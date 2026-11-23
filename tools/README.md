@@ -24,6 +24,29 @@ runtime.
 CLAUDE.md's "Verifying" section gives the order to run them in after a game
 update.
 
+## The game harness
+
+`game_harness.py` and `gametest/Bench.java` run machines in the game's own
+headless test server (`net.minecraft.gametest`, which ships in the client
+jar) and read back what the game did. The Python side writes a data pack:
+each case a structure this library saves (`Schematic.save(format=
+"structure")`), a test instance, and a scenario of steps. The Java side,
+run in single-file source mode with the game's classpath, registers one
+test function per scenario and performs its steps tick by tick: snapshot
+the structure, wake it (one block update everywhere), pull a lever, wait,
+record a cell, force-load and await a remote area. Every observation goes
+into a result file and every test passes, so a misbehaving machine is data
+and only a missing result is the harness failing.
+
+```bash
+python tools/game_harness.py --version 26.3 --smoke
+```
+
+runs the game's own `minecraft:always_pass` and says how long the server
+took (about 4 seconds). Like the probes, it needs the game installed, and
+nothing in the test suite runs it. `gametest/` is the harness's own Java
+source, not a reference build.
+
 ## Reference builds
 
 `roman_city/`, `secret_lab/`, `park/`, `lake/`, `frozen_lake/`,

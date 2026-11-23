@@ -230,6 +230,14 @@ fixture lists and the table does not answer, and `tests/test_heightmaps.py`
 fails until the heightmap table is what the generator writes, and holds it
 to every map the game stored in both fixtures.
 
+Behavior -- does a machine work -- is asked of the game itself:
+`tools/game_harness.py` and `tools/gametest/Bench.java` run structures this
+library writes in the game's own headless test server, which ships in the
+client jar (`python tools/game_harness.py --version 26.3 --smoke` starts it in
+about 4 seconds). Like the probes it is development tooling: the suite never
+runs it, and what it finds is vendored as fixtures. "The game's test server
+answers three ways wrong" below is what driving it cost.
+
 `fixtures/conformance/` is the language-neutral corpus ports verify against
 (see [PORTING.md](PORTING.md)). `tests/test_conformance.py` regenerates it
 every run and fails on drift; after a deliberate behavior change, rerun
@@ -1556,6 +1564,32 @@ well is found, so a Mix rail over a well with no floor round it was taken
 without a word and the flight built. Each such argument now refuses a Mix
 itself, before anything is read, and `tests/test_style.py` holds each one
 to that with any chunk read made to fail.
+
+**The game's test server answers three ways wrong until it is driven the way
+the game drives itself.** Read off the 26.3 bytecode and then run (the phase 0
+notes of the redstone plan, 2026-11-22). First, a structure is not placed as
+an offline write leaves it: its cells are, but the runner then fences it in
+barrier blocks with full updates, notifies the comparators beside every block
+entity, deletes every scheduled tick in the box, and lets two setup ticks run
+before the test's first line. A stale dust line on the top face was a cross
+by tick 0 while the same line one cell in stayed stale, a hopper had already
+moved an item, and a comparator stored wrong stayed wrong, its correcting tick
+deleted. So a case keeps one inert cell on all six sides of what it judges.
+Second, the server ticks as fast as it can, so a fixed wait is no wait: 40
+ticks passed before worker threads had generated a chunk forced 30 blocks
+away. Every wait on the world is a condition, the runner's own readiness test
+(`isPositionTicking` and `areEntitiesActuallyLoadedAndTicking`). Third, a
+chunk can tick without running scheduled ticks: those also need the chunk's
+entities loaded, which never happens in a chunk forced from inside a test, so
+a lamp stayed lit and a comparator read 0 for 2,000 ticks while its piston
+moved and its hopper emptied. A player's tickets load entities, so the
+framework's mock player stands near the site -- registered with
+`ServerChunkCache.move` after it is teleported, or the chunk map never sees it
+move and nothing spawns or loads round it (0 monsters in 4,000 ticks in a dark
+room 35 blocks away, until it was). And the runner keys its scheduled
+runnables by the runnable in a hash map and runs those due on one tick in no
+fixed order, so the driver is a pump of one distinct runnable per tick,
+scheduled before the first.
 
 ## Design decisions worth not relitigating
 
