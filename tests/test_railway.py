@@ -168,6 +168,16 @@ class SupportRuleTests(unittest.TestCase):
         self.assertEqual(wrong[:5], [], f"{len(wrong)} states disagree with "
                                         f"the game's rigid top face")
 
+    def test_the_rule_is_the_promoted_rigid_top(self):
+        """The rigid top a machine reads (``block_facts.mechanics``) is the
+        same column, promoted, so a rail and a repeater stand on one
+        rule."""
+        from heaton_voxel.craft.block_facts import mechanics
+
+        wrong = [f"{name}{props}" for name, props, _ in block_shapes()
+                 if _holds_rail_top(name, props) != mechanics(name, props).rigid]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} disagreements")
+
     def test_what_holds_water_and_what_falls_are_the_games_answers(self):
         air = BlockState("minecraft:air")
         wet, falls = [], []

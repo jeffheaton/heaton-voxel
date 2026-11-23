@@ -101,6 +101,17 @@ Provenance -- ``block_shapes.json``:
     each dimension type's monster spawn light rules
     (:func:`dimension_types`); and, from the game's classes, which villager
     type each biome gives (:func:`villager_types`).
+    And, in sections of their own before ``blocks``, how every state takes
+    part in a redstone machine (:func:`block_mechanics`: its signals each
+    way, asked through a getter that throws on any read of the world, so a
+    signal that reads it is -1; whether dust joins it, a comparator reads
+    it, how a piston treats it, and the rest), what a comparator reads of
+    it where its state alone says (:func:`block_analog`: asked with no
+    level, so a read of the world is -1), what every state stands on
+    (:func:`block_footings`, by its own ``canSurvive``, held to the game
+    neighbor by neighbor, or unmodeled and why), and per block its block
+    entity, its note block instrument and its classes, with the classes of
+    the jar whose bytecode reads a signal (:func:`machine_facts`).
 
 Set ``MINECRAFT_SAVE`` to a world directory to run the suite against a live
 save as well; the fixture is used either way.
@@ -378,6 +389,210 @@ def villager_types(path: str = FIXTURE_BLOCK_SHAPES) -> VillagerTypes:
     table = _load(path)["villager_types"]
     return VillagerTypes(dict(table["by_biome"]), table["default"],
                          frozenset(table["kinds"]))
+
+
+class BlockMechanics(NamedTuple):
+    """How one block state takes part in a machine, as the game answers:
+    ``craft.block_facts.Mechanics``, spelled out state by state."""
+
+    #: ``isSignalSource``.
+    source: bool
+    #: ``getSignal`` toward each face, in the game's order (down, up,
+    #: north, south, west, east): what the neighbor looking at the state
+    #: toward that face -- the one on its opposite side -- receives. -1
+    #: where the answer read the world.
+    weak: tuple[int, ...]
+    #: ``getDirectSignal``, likewise.
+    strong: tuple[int, ...]
+    #: ``shouldRedstoneWireConnectTo`` for dust whose side north, south,
+    #: west or east points at the state, then for none (dust climbing past).
+    connects: tuple[bool, ...]
+    #: ``hasAnalogOutputSignal``.
+    analog: bool
+    #: ``getPistonPushReaction``, by the game's own name.
+    push: str
+    #: ``hasBlockEntity``.
+    block_entity: bool
+    #: A destroy speed of -1.
+    unbreakable: bool
+    #: ``PistonStructureResolver.isSticky``.
+    sticky: bool
+    #: ``isFaceSturdy(UP, RIGID)``: the shape table's ``rigid``, promoted.
+    rigid: bool
+    #: ``isRandomlyTicking``.
+    random_ticks: bool
+    #: ``ignitedByLava``.
+    ignited_by_lava: bool
+    #: ``Block.getFriction``, the decimal Java prints.
+    friction: float
+    #: Bit 1, dust stands on it (``RedstoneWireBlock.canSurviveOn``); bit
+    #: 2, it is a trapdoor, which dust climbs over.
+    dust: int
+
+
+#: What :func:`_expand_section` is given for a section naming every block.
+_EVERY = object()
+
+
+def _expand_section(document: dict, section: str, key: str, decode,
+                    absent=_EVERY
+                    ) -> Iterator[tuple[str, dict[str, str], object]]:
+    """Every state of a per-state section, in :func:`block_shapes`' order:
+    each block's states from its property domains in ``blocks``, each
+    state's record from the section's own entry for the block (its
+    commonest record under ``key``, the exceptions under ``key +
+    "_except"``, or a ``like`` pointer), through ``decode``. A block the
+    section leaves out is a KeyError where the section names every block,
+    and with ``absent`` given every state of it reads ``absent``."""
+    blocks = document["blocks"]
+    table = document[section]
+    for name in blocks:
+        domains = _entry(blocks, name).get("props", {})
+        keys = sorted(domains)
+        if absent is not _EVERY and name not in table:
+            for values in itertools.product(*(domains[k] for k in keys)):
+                yield name, dict(zip(keys, values)), absent
+            continue
+        entry = _entry(table, name)
+        for values in itertools.product(*(domains[k] for k in keys)):
+            properties = dict(zip(keys, values))
+            record = entry[key]
+            for when, found in entry.get(key + "_except", ()):
+                if all(properties.get(k) == v for k, v in when.items()):
+                    record = found
+                    break
+            yield name, properties, decode(record)
+
+
+def block_mechanics(path: str = FIXTURE_BLOCK_SHAPES
+                    ) -> Iterator[tuple[str, dict[str, str], BlockMechanics]]:
+    """Every block state in the fixture, as ``(name, properties,
+    mechanics)``, expanded once per content of the file as
+    :func:`block_shapes` is, each ``properties`` a fresh dict."""
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    for name, properties, record in _mechanics_expanded(raw):
+        yield name, dict(properties), record
+
+
+@functools.lru_cache(maxsize=4)
+def _mechanics_expanded(raw: bytes
+                        ) -> tuple[tuple[str, tuple, BlockMechanics], ...]:
+    document = json.loads(raw.decode("utf-8"))
+    signals = [tuple(found) for found in document["signals"]]
+    push = document["push_reactions"]
+
+    def decode(record) -> BlockMechanics:
+        (source, weak, strong, joins, analog, reaction, block_entity,
+         unbreakable, sticky, rigid, random_ticks, ignited, friction,
+         dust) = record
+        return BlockMechanics(
+            bool(source), signals[weak], signals[strong],
+            tuple(bool(joins >> i & 1) for i in range(5)), bool(analog),
+            push[reaction], bool(block_entity), bool(unbreakable),
+            bool(sticky), bool(rigid), bool(random_ticks), bool(ignited),
+            float(friction), dust)
+
+    return tuple((name, tuple(properties.items()), record)
+                 for name, properties, record
+                 in _expand_section(document, "mechanics", "mech", decode))
+
+
+def block_analog(path: str = FIXTURE_BLOCK_SHAPES
+                 ) -> Iterator[tuple[str, dict[str, str], int | None]]:
+    """Every block state in the fixture, as ``(name, properties, value)``:
+    what a comparator reads of the state where its state alone says, -1
+    where the game's answer read the world, and None for a state no
+    comparator reads an analog signal from -- a block the ``analog``
+    section, which lists only the blocks a comparator reads, leaves out.
+    Expanded once per content of the file, each ``properties`` a fresh
+    dict."""
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    for name, properties, value in _analog_expanded(raw):
+        yield name, dict(properties), value
+
+
+@functools.lru_cache(maxsize=4)
+def _analog_expanded(raw: bytes) -> tuple[tuple[str, tuple, object], ...]:
+    document = json.loads(raw.decode("utf-8"))
+    return tuple((name, tuple(properties.items()), value)
+                 for name, properties, value
+                 in _expand_section(document, "analog", "value",
+                                    lambda value: value, absent=None))
+
+
+def block_footings(path: str = FIXTURE_BLOCK_SHAPES
+                   ) -> Iterator[tuple[str, dict[str, str], object]]:
+    """Every block state in the fixture, as ``(name, properties,
+    footing)``: ``()`` for a state that stands anywhere, a tuple of
+    ``(side, kind)`` pairs for one held from those sides, or the
+    ``"unmodeled:..."`` string saying why no rule says. Expanded once per
+    content of the file, each ``properties`` a fresh dict."""
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    for name, properties, footing in _footings_expanded(raw):
+        yield name, dict(properties), footing
+
+
+@functools.lru_cache(maxsize=4)
+def _footings_expanded(raw: bytes) -> tuple[tuple[str, tuple, object], ...]:
+    document = json.loads(raw.decode("utf-8"))
+    values = [value if isinstance(value, str)
+              else tuple(tuple(pair) for pair in value)
+              for value in document["footings"]]
+    return tuple((name, tuple(properties.items()), footing)
+                 for name, properties, footing
+                 in _expand_section(document, "footing", "foot",
+                                    values.__getitem__))
+
+
+class MachineFacts(NamedTuple):
+    """The machine facts the fixture keeps per block and of the game."""
+
+    #: The game's push reactions, in its order.
+    push_reactions: tuple[str, ...]
+    #: ``MAX_PUSH_DEPTH`` and ``SIGNAL_MAX``, by name.
+    constants: dict[str, int]
+    #: Every class of the jar whose bytecode reads a signal, by binary
+    #: name, sorted.
+    signal_readers: tuple[str, ...]
+    #: The blocks any of whose signals read the world.
+    world_signal: frozenset[str]
+    #: Block -> ``(block entity type, slots)``, for every block holding one:
+    #: slots -1 for no container, None where the probe could not ask.
+    block_entities: dict[str, tuple]
+    #: Block -> why its block entity's slots are unknown.
+    slots_unknown: dict[str, str]
+    #: Block -> the instrument a note block sounds over it, every block.
+    instruments: dict[str, str]
+    #: The instruments that sound from above a note block.
+    above_note_block: frozenset[str]
+    #: Block -> its classes by simple name, its own first, up to and not
+    #: including ``Block``; every block, ``()`` for a plain one.
+    classes: dict[str, tuple[str, ...]]
+
+
+def machine_facts(path: str = FIXTURE_BLOCK_SHAPES) -> MachineFacts:
+    """The fixture's per-block and game-wide machine facts, as
+    :class:`MachineFacts`."""
+    document = _load(path)
+    entities: dict[str, tuple] = {}
+    unknown: dict[str, str] = {}
+    for name, value in document["block_entities"].items():
+        entities[name] = (value[0], value[1])
+        if value[1] is None:
+            unknown[name] = value[2]
+    return MachineFacts(
+        tuple(document["push_reactions"]), dict(document["constants"]),
+        tuple(document["signal_readers"]), frozenset(document["world_signal"]),
+        entities, unknown,
+        {name: instrument
+         for instrument, names in document["instruments"].items()
+         for name in names},
+        frozenset(document["above_note_block"]),
+        {name: tuple(chain.split())
+         for chain, names in document["classes"].items() for name in names})
 
 
 def snapshot_region(source: str) -> tuple[str | None, str | None]:

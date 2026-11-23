@@ -78,8 +78,8 @@ from ..block_defaults import BLOCK_DEFAULTS
 from ..blocks import AIR_BLOCKS, BlockState
 from ..blocks import chunk_finished as _finished
 from ._plan import read_overlay
-from .block_facts import (FULL_FACE, facts, holds_fluid, holds_water,
-                          in_heightmap, known)
+from .block_facts import (FULL_FACE, facts, footing, holds_fluid,
+                          holds_water, in_heightmap, known, mechanics)
 from .blockinfo import _current, falls
 from .errors import Refused
 from .geometry import COMPASS, OPPOSITE
@@ -1470,6 +1470,58 @@ def _falls_into(state: BlockState) -> bool:
 
 _STANDING_TORCHES = frozenset("torch soul_torch redstone_torch copper_torch".split())
 
+# What holds dust, a repeater or a comparator up is the game's own
+# canSurvive, which tools/probe_block_shapes.py holds to the game neighbor
+# by neighbor and vendors as block_facts.footing -- for dust, a sturdy top
+# or a hopper; for the two diodes, a rigid top, a hopper's rim among them.
+# These three are judged by it and by no name list. The adoption is named
+# here and held by tests/test_survey.py: a listed block whose generated
+# footing is unmodeled, stands anywhere, or names a kind or a side
+# _holds_by does not judge, fails there as stale rather than going
+# unjudged.
+
+#: The blocks judged by their generated footing, each as a fault names it.
+_FOOTING_ADOPTED = {
+    "minecraft:redstone_wire": "redstone dust",
+    "minecraft:repeater": "a repeater",
+    "minecraft:comparator": "a comparator",
+}
+#: The footings judged from the generated tables, each ``(kind, side)``
+#: with the step to the neighbor it asks of and, in a fault's words, what
+#: it asks: dust's and a diode's, both of the block under it -- all
+#: ``_FOOTING_ADOPTED`` needs. Any other kind or side a footing may name
+#: is not judged here, and :func:`_holds_by` raises on it, so that no
+#: judging ships untested.
+_JUDGED = {
+    ("dust", "down"): ((0, -1, 0),
+                       "a block with a sturdy top, or a hopper, under it"),
+    ("rigid", "down"): ((0, -1, 0), "a rigid top under it"),
+}
+
+
+def _holds_by(kind: str, side: str, neighbor) -> bool:
+    """Whether ``neighbor``, the block on a footing's ``side`` as the game
+    loads it, holds the block up by ``kind``: what dust stands on
+    (``Mechanics.dust``) or a rigid top (``Mechanics.rigid``), each asked
+    of the block under it -- the two footings ``_JUDGED`` names. An id the
+    game does not have holds nothing up, since the game loads it as air; an
+    old name is the block it became
+    (:data:`~heaton_voxel.craft.blockinfo.RENAMED`); and nothing read --
+    under the world's floor -- is no footing. Raises ValueError naming any
+    other kind or side, which ``_FOOTING_ADOPTED`` is held never to need."""
+    if (kind, side) not in _JUDGED:
+        raise ValueError(f"no judging a {kind!r} footing on the {side!r} "
+                         f"side: survey judges only {sorted(_JUDGED)}")
+    if neighbor is None:
+        return False
+    name = _current(neighbor.name)
+    if not known(name):
+        return False
+    found = mechanics(name, neighbor.properties)
+    if kind == "rigid":
+        return found.rigid
+    return bool(found.dust & 1)
+
 
 class Unsupported:
     """One block the game will not keep, or a door or a chest nobody can open.
@@ -1513,9 +1565,11 @@ def _chest(bare: str) -> bool:
 def _fragile(name: str) -> bool:
     """Whether a block can be lost to its surroundings, or shut by them, by
     name: the cheap test that lets a whole section be skipped by its
-    palette alone."""
+    palette alone. The blocks judged by their generated footing
+    (``_FOOTING_ADOPTED``) are fragile by that adoption, not by a name."""
     bare = _bare(name)
-    if name in _POWER_DOORS or falls(name) or _chest(bare):
+    if (name in _FOOTING_ADOPTED or name in _POWER_DOORS or falls(name)
+            or _chest(bare)):
         return True
     if "half" in BLOCK_DEFAULTS.get(name, ()) and BLOCK_DEFAULTS[name]["half"] == "lower":
         return True        # doors and two-block plants
@@ -1619,6 +1673,34 @@ def _check(block_at, cell, state) -> list[Unsupported]:
         if below is None or below.name in AIR_BLOCKS:
             fault("no footing", "a carpet needs something under it")
 
+    # What the game holds up by the rule probed out of it
+    # (block_facts.footing): any one of the sides it names, its neighbor
+    # passing that side's kind.
+    #
+    # Two conventions stand side by side in this function, and phase 4,
+    # which retires the hand rules above, is to end that: an adopted
+    # block's neighbor is asked known() first (_holds_by), so an id the
+    # game does not have holds nothing up, as the game loads it as air,
+    # while the older branches above read facts(), which answers a cube for
+    # such an id, so a torch, a pressure plate or a sign standing on one
+    # passes them.
+    adopted = _FOOTING_ADOPTED.get(name)
+    if adopted is not None:
+        rule = footing(name, props)
+
+        def neighbor(kind, side):
+            judged = _JUDGED.get((kind, side))
+            if judged is None:
+                return None      # _holds_by refuses it, by name
+            dx, dy, dz = judged[0]
+            return block_at(x + dx, y + dy, z + dz)
+
+        if isinstance(rule, tuple) and rule and not any(
+                _holds_by(kind, side, neighbor(kind, side))
+                for side, kind in rule):
+            fault("no footing", f"{adopted} needs " + " or ".join(
+                _JUDGED[kind, side][1] for side, kind in rule))
+
     # What falls.
     if falls(name):
         below = block_at(x, y - 1, z)
@@ -1687,6 +1769,10 @@ def unsupported(save, corner1, corner2, *, overlay=None,
       pressure plate or a carpet with nothing able to hold it -- by the
       game's own sturdy faces, from :mod:`~heaton_voxel.craft.block_facts`,
       so a button on a fence or a torch on leaves is caught;
+    * redstone dust, a repeater or a comparator off the footing the game's
+      own ``canSurvive`` gives it (``block_facts.footing``, generated from
+      the jar: dust on a sturdy top or a hopper, a diode on a rigid top, a
+      hopper's rim among them), so dust on a bottom slab is caught;
     * sand, gravel, concrete powder and anvils over a hole;
     * a flower, a sapling, grass, an azalea, a dead bush or sugar cane off
       the footing its block's game tag names (``supports_vegetation``,

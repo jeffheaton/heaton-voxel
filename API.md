@@ -5358,6 +5358,34 @@ tier writes whatever it is given, by design, and `block_defaults` (which the
 26.3 palette codec needs) is a different generator's table, held to this
 one by test so the two cannot be regenerated from different games.
 
+How every state takes part in a machine is in tables of their own beside
+those, written by the same run:
+
+```python
+from heaton_voxel.craft.block_facts import (
+    WORLD, WIRE_SIDES, mechanics, analog_of, footing, block_entity_of,
+    classes_of, family_of, instrument_of)
+m = mechanics("minecraft:lever", {"face": "floor", "powered": "true"})
+m.weak, m.strong   # (15,)*6 and (0, 15, 0, 0, 0, 0): strong into the block under it
+mechanics("minecraft:observer", {"facing": "west"}).connects
+                   # (False, False, True, False, False): the dust east of it, at its back
+mechanics("minecraft:shulker_box").push       # "POPPED": popped, contents and all
+mechanics("minecraft:redstone_wire", {"power": "15"}).weak  # (0, 15, WORLD, WORLD, WORLD, WORLD)
+analog_of("minecraft:cake", {"bites": "1"})   # 12: its state alone says
+analog_of("minecraft:chest")                  # WORLD: its contents are the world's
+analog_of("minecraft:stone")                  # None: no comparator reads it
+footing("minecraft:repeater")                 # (("down", "rigid"),)
+footing("minecraft:wheat")                    # "unmodeled:it reads getLightEngine"
+footing("minecraft:rail", {"shape": "ascending_east"})  # unmodeled: neighborChanged's rule
+footing("minecraft:nether_portal")            # unmodeled: no complete frame, no portal
+block_entity_of("minecraft:hopper")           # ("minecraft:hopper", 5)
+block_entity_of("minecraft:vault")            # ("minecraft:vault", -1): no Container
+family_of("minecraft:comparator")             # "DiodeBlock"
+family_of("minecraft:observer")               # None: it gives a signal and reads none
+```
+
+A signal index is the face the game asks toward: the receiver sits on the opposite side, and `WORLD` means the answer read the world. `connects[i]` is `shouldRedstoneWireConnectTo` toward `WIRE_SIDES[i]`, the direction from the dust to the block, so it is about dust on the block's side opposite `WIRE_SIDES[i]`; None is the climb check, asked of a block a step up or down from the dust. `push` is the game's `PushReaction` and not the whole of `PistonBaseBlock.isPushable`, which, past the world's edges and air, asks a piston by a branch of its own (an extended one refused, a retracted one pushed), then refuses an unbreakable block, then reads `push` -- `IMMOVEABLE` refuses, `POPPED` pops the block where the piston may destroy, whatever it holds, and `PUSH` passes only where the block is pushed, never pulled or dragged -- and refuses a block entity only for `PUSH_PULL` and `IGNORE_ENTITY`. `analog_of` is `getAnalogOutputSignal` asked with no level, `WORLD` where it read the world, which the probe knows by a `NullPointerException` naming the `level`. `footing` is `canSurvive`'s rule: one a block keeps in `neighborChanged` or `updateShape` is outside it unless named, and the three named (an ascending rail, a bell between two walls, a nether portal) are unmodeled, saying so; every modeled state was updated from each side, and only a lone bed half, a door's or a tall plant's lower half with no upper half over it, and an attached stem whose fruit is gone came back another block, which the footing does not say. Kinds are tests of the neighbor's face toward the block, and tied kinds name one rule. An unknown id answers as a plain cube, and `analog_of` None.
+
 ## `heaton_voxel.craft.blockinfo` — what a block is
 
 The game refuses nothing: an id it does not know loads as air, and a

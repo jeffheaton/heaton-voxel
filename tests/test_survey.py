@@ -1791,6 +1791,159 @@ class FootingTagTests(unittest.TestCase):
                           if soil is not None and name.startswith("potted_")])
 
 
+class RedstoneFootingTests(unittest.TestCase):
+    """Dust, a repeater and a comparator are judged by the footing the
+    game's own ``canSurvive`` gives them, generated from the jar
+    (``block_facts.footing``), and by no name list: dust on a sturdy top or
+    a hopper, a diode on a rigid top -- a hopper's rim is one -- each by
+    the facts of the block under it as the game loads it."""
+
+    def setUp(self):
+        from heaton_voxel.craft.survey import unsupported
+
+        self.unsupported = unsupported
+        self.dir = tempfile.mkdtemp(prefix="redstone-footing-tests-")
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        make_save(self.dir, [(0, 0)])
+        self.save = MinecraftSave.load(self.dir)
+        self.save.fill((0, 60, 0), (15, 63, 15), "minecraft:stone")
+
+    def faults(self, on: dict, block: str) -> dict:
+        """``{x: kind}`` for ``block`` set at y=65 over each ``on[x]`` at
+        y=64 (None leaving air under it), on a row along z=3."""
+        for x, under in on.items():
+            if under is not None:
+                self.save.set_block(x, 64, 3, under)
+            self.save.set_block(x, 65, 3, block)
+        found = {}
+        for fault in self.unsupported(self.save, (0, 60, 0), (15, 70, 15)):
+            self.assertEqual(fault.cell[1:], (65, 3), fault)
+            found[fault.cell[0]] = fault.kind
+        return found
+
+    def test_dust_stands_on_a_sturdy_top_or_a_hopper(self):
+        under = {1: "minecraft:glass", 2: "minecraft:hopper",
+                 3: "minecraft:oak_slab[type=top,waterlogged=false]",
+                 4: "minecraft:oak_slab[type=bottom,waterlogged=false]",
+                 5: None, 6: "minecraft:oak_fence", 7: "minecraft:modded_xyz",
+                 8: "minecraft:oak_trapdoor[facing=north,half=bottom,"
+                    "open=false,powered=false,waterlogged=false]",
+                 9: "minecraft:stone"}
+        self.assertEqual(self.faults(under, "minecraft:redstone_wire"),
+                         {4: "no footing", 5: "no footing", 6: "no footing",
+                          7: "no footing", 8: "no footing"},
+                         "a trapdoor dust climbs it cannot stand on, and an "
+                         "id the game does not have is air to it")
+
+    def test_a_diode_stands_on_a_rigid_top_a_hoppers_rim_among_them(self):
+        under = {1: "minecraft:glass", 2: "minecraft:hopper",
+                 3: "minecraft:oak_slab[type=top,waterlogged=false]",
+                 4: "minecraft:oak_slab[type=bottom,waterlogged=false]",
+                 5: None, 6: "minecraft:oak_fence", 9: "minecraft:stone"}
+        for block in ("minecraft:repeater", "minecraft:comparator"):
+            with self.subTest(block):
+                found = self.faults(under, block)
+                self.assertEqual(found, {4: "no footing", 5: "no footing",
+                                         6: "no footing"})
+
+    def test_a_fault_says_what_the_rule_asks(self):
+        self.save.set_block(4, 64, 3, "minecraft:redstone_wire")
+        self.save.set_block(6, 64, 3, "minecraft:repeater")
+        reasons = {fault.cell[0]: fault.reason for fault in
+                   self.unsupported(self.save, (0, 60, 0), (15, 70, 15))}
+        self.assertEqual(reasons, {}, "both stand on the stone floor")
+        self.save.set_block(4, 63, 3, "minecraft:air")
+        self.save.set_block(6, 63, 3, "minecraft:air")
+        reasons = {fault.cell[0]: fault.reason for fault in
+                   self.unsupported(self.save, (0, 60, 0), (15, 70, 15))}
+        self.assertEqual(reasons, {
+            4: "redstone dust needs a block with a sturdy top, or a hopper, "
+               "under it",
+            6: "a repeater needs a rigid top under it"})
+
+    def test_a_plan_is_judged_before_it_is_written(self):
+        plan = {(4, 64, 3): BlockState.parse("minecraft:oak_slab[type=bottom]"),
+                (4, 65, 3): BlockState.parse("minecraft:redstone_wire")}
+        found = {(fault.cell, fault.kind) for fault in self.unsupported(
+            self.save, (0, 60, 0), (15, 70, 15), overlay=plan)}
+        self.assertEqual(found, {((4, 65, 3), "no footing")})
+
+    def test_dust_on_the_worlds_bottom_row_has_nothing_under_it(self):
+        # Nothing is read under y=-64, the world's floor: there the game
+        # sees void air, which holds nothing up, and so does the judge.
+        self.save.set_block(4, -64, 3, "minecraft:redstone_wire")
+        self.save.set_block(6, -63, 3, "minecraft:stone")
+        self.save.set_block(6, -62, 3, "minecraft:redstone_wire")
+        found = {fault.cell: (fault.kind, fault.reason) for fault in
+                 self.unsupported(self.save, (0, -64, 0), (15, -60, 15))}
+        self.assertEqual(found, {(4, -64, 3): (
+            "no footing", "redstone dust needs a block with a sturdy top, or "
+                          "a hopper, under it")})
+
+
+class FootingAdoptionTests(unittest.TestCase):
+    """The blocks survey judges by their generated footing are a named
+    adoption, held to the generated facts: a listed block whose footing the
+    probe can no longer model, that stands anywhere, or that names a kind
+    or a side the judge does not read fails here as stale. The judge reads
+    two footings, dust's and a rigid top, both of the block under it, each
+    held state by state to the facts it is; anything else it refuses by
+    name rather than judge untested."""
+
+    def test_every_adopted_block_has_a_rule_the_judge_can_judge(self):
+        from fixtures import block_footings
+        from heaton_voxel.craft.survey import _FOOTING_ADOPTED, _holds_by
+
+        stone = BlockState.parse("minecraft:stone")
+        rules: dict = {}
+        for name, props, footing in block_footings():
+            if name in _FOOTING_ADOPTED:
+                rules.setdefault(name, set()).add(footing)
+        self.assertEqual(sorted(rules), sorted(_FOOTING_ADOPTED))
+        for name, found in sorted(rules.items()):
+            for footing in found:
+                with self.subTest(name=name, footing=footing):
+                    self.assertIsInstance(footing, tuple, "stale: unmodeled")
+                    self.assertTrue(footing, "stale: it stands anywhere")
+                    for side, kind in footing:
+                        _holds_by(kind, side, stone)
+
+    def test_the_judge_reads_each_kind_as_the_generated_facts_have_it(self):
+        from fixtures import block_mechanics
+        from heaton_voxel.craft.survey import _holds_by
+
+        wrong = []
+        shapes = {(name, tuple(sorted(props.items()))): shape
+                  for name, props, shape in block_shapes()}
+        for name, props, record in block_mechanics():
+            state = BlockState(name, props)
+            shape = shapes[name, tuple(sorted(props.items()))]
+            if _holds_by("dust", "down", state) != bool(record.dust & 1):
+                wrong.append(f"dust {name}{props}")
+            if _holds_by("rigid", "down", state) != shape.rigid:
+                wrong.append(f"rigid {name}{props}")
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} disagreements")
+
+    def test_the_judge_refuses_what_it_does_not_read(self):
+        from heaton_voxel.craft.survey import _holds_by
+
+        stone = BlockState.parse("minecraft:stone")
+        for kind, side in (("rigid", "north"), ("dust", "up"),
+                           ("full", "down"), ("center", "down"),
+                           ("rigid_or_center", "down"), ("solid", "down"),
+                           ("any", "down"), ("#supports_vegetation", "down")):
+            with self.subTest(kind=kind, side=side):
+                with self.assertRaises(ValueError) as caught:
+                    _holds_by(kind, side, stone)
+                self.assertIn(repr(kind), str(caught.exception))
+                self.assertIn(repr(side), str(caught.exception))
+        self.assertFalse(_holds_by("dust", "down", None),
+                         "nothing read is no footing")
+        self.assertFalse(_holds_by("rigid", "down",
+                                   BlockState.parse("minecraft:modded_xyz")),
+                         "the game loads an id it lacks as air")
+
+
 class SpawnTests(unittest.TestCase):
     """A stone floor at y=63 over chunk (0, 0), open sky above it, and the
     same chunk again as the nether."""
