@@ -232,6 +232,7 @@ from .worksite import (
     Worksite,
     WorksiteSummary,
     list_worksites,
+    worksite_directory,
 )
 
 __all__ = [
@@ -372,6 +373,7 @@ __all__ = [
     "RollbackResult",
     "WorksiteSummary",
     "list_worksites",
+    "worksite_directory",
     "check_state",
     "is_block",
     "is_air",

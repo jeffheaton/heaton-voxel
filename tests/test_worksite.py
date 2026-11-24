@@ -10,20 +10,26 @@ inside it while ignoring legitimate edits beside it.
 from __future__ import annotations
 
 import json
+import ntpath
 import os
+import posixpath
 import re
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from datetime import datetime
+from unittest import mock
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
 import heaton_voxel.craft as craft  # noqa: E402
+import heaton_voxel.craft.worksite as worksite_module  # noqa: E402
 from heaton_voxel.blocks import BlockState  # noqa: E402
-from heaton_voxel.craft import Worksite, list_worksites  # noqa: E402
+from heaton_voxel.craft import (  # noqa: E402
+    Worksite, list_worksites, worksite_directory)
 from heaton_voxel.craft.build import (  # noqa: E402
     LANE_MIX, MELT_SNOW, NO_SPAWNS, Builder, Railway)
 from heaton_voxel.craft.errors import Refused  # noqa: E402
@@ -64,6 +70,62 @@ class WorksiteTestCase(unittest.TestCase):
 needs_permissions = unittest.skipIf(
     os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
     "this process can read a path whatever its permissions say")
+
+
+def _bytes(path: str) -> bytes:
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def _tree(root: str) -> dict:
+    """Every directory, link and file under ``root``, root-relative, each
+    file with its bytes: what a refusal must leave exactly as it found it."""
+    found: dict = {}
+    for path, directories, names in os.walk(root):
+        rel = os.path.relpath(path, root)
+        for name in directories + names:
+            full = os.path.join(path, name)
+            key = os.path.join(rel, name)
+            if os.path.islink(full):
+                found[key] = ("link", os.readlink(full))
+            elif os.path.isdir(full):
+                found[key] = "directory"
+            else:
+                with open(full, "rb") as handle:
+                    found[key] = handle.read()
+    return found
+
+
+#: Names no worksite may have, on any system: each is refused wherever a name
+#: becomes a path, and checked by every path module there is.
+REFUSED_NAMES = (
+    "", ".", "..",
+    # leaving the worksites, or never entering them
+    "../test-site", "a/b", "a\\b", "x/../test-site", "x\\..\\test-site",
+    "/test-site", "\\test-site", "//server/share", "\\\\server\\share",
+    "C:\\test-site", "C:/test-site", "C:test-site", "C:", "c:",
+    # a file's stream, and the rest of what Windows refuses in a name
+    "test-site:x", "name:", "a<b", "a>b", 'a"b', "a|b", "a?b", "a*b",
+    *(f"a{chr(code)}b" for code in range(32)),
+    # what Windows reads without the space or period it ends in
+    "test-site.", "test-site ", "test-site. ", "test-site .", "x..", "...",
+    " ", ". ", ".. ",
+    # the names Windows keeps for its devices, in any case, whatever follows
+    "con", "CON", "Con", "con.txt", "CON.tar.gz", "con .tower", "nul .txt",
+    "Nul  .x", "aux", "AUX.json", "prn", "conin$", "CONIN$", "CONOUT$",
+    "conout$.log", "com1", "COM9", "lpt5.x", "LPT1", "COM\u00b9", "com\u00b2",
+    "LPT\u00b3", "lpt\u00b9.txt",
+    # what the worksite tools read as a retire cut short
+    ".retiring-test-site", ".RETIRING-test-site", ".Retiring-x", ".retiring-",
+)
+
+#: Plain names: one directory under the worksites on every system.
+ACCEPTED_NAMES = (
+    "harbor", "test-site", "lamp-switch", "a.b", "x.y.z", "a b", " leading",
+    ".hidden", "caf\u00e9", "con-tower", "conx", "auxiliary", "nul_", "COM10",
+    "LPT10", "COM", "LPT", "CONIN", "CONOUT", "COM\u00b90", "retiring-x",
+    ".retiring", "2026-11-23", "x~", "x$", "x" * 100,
+)
 
 
 class SnapshotTests(WorksiteTestCase):
@@ -335,6 +397,15 @@ class RollbackTests(WorksiteTestCase):
         self.assertEqual(len(result.files) + result.already,
                          len(site._manifest["files"]),
                          "moved plus already-right is the whole snapshot")
+
+    def test_with_a_directory_given_the_name_is_only_a_label(self):
+        """Where the name is no path it is not held to the rule: refusing an
+        undo over what its messages call it would cost more than it saves."""
+        directory = os.path.join(self.tmp, "elsewhere", "site")
+        Worksite.open(self.world, *BOX, name="test-site", directory=directory)
+        planned = Worksite.rollback(self.world, "an old name: before the rule",
+                                    directory=directory, dry_run=True)
+        self.assertEqual(planned.files, [])
 
 
 class ListingTests(WorksiteTestCase):
@@ -927,6 +998,72 @@ class RetireTests(WorksiteTestCase):
         self.assertFalse(os.path.exists(site.directory))
         self.assertFalse(os.path.exists(tomb))
 
+    def test_the_dry_run_names_the_earlier_leftover_that_goes_too(self):
+        """It stands where this retire renames the worksite on its way out,
+        so it goes first; what a retire removes, its look says."""
+        tomb = self.cut_short()
+        with open(os.path.join(tomb, "old"), "wb") as handle:
+            handle.write(b"x" * 1000)
+        self.accepted()
+        plan = Worksite.retire(self.world, "test-site")
+        self.assertEqual(plan.leftover, ".retiring-test-site")
+        self.assertGreaterEqual(plan.leftover_size, 1000)
+        self.assertIn(".retiring-test-site", repr(plan))
+        self.assertTrue(os.path.isdir(tomb), "a dry run removes nothing")
+        result = Worksite.retire(self.world, "test-site", dry_run=False)
+        self.assertEqual(result.leftover, ".retiring-test-site")
+        self.assertFalse(os.path.exists(tomb))
+
+    def test_with_no_leftover_there_is_none_to_name(self):
+        self.accepted()
+        plan = Worksite.retire(self.world, "test-site")
+        self.assertIsNone(plan.leftover)
+        self.assertIsNone(plan.leftover_size)
+        self.assertNotIn("cut short", repr(plan))
+        self.cut_short("other")
+        plan = Worksite.retire(self.world, ".retiring-other")
+        self.assertIsNone(plan.leftover, "a leftover retired is no leftover's")
+
+    def test_what_stands_where_the_rename_lands_and_no_retire_left_is_kept(self):
+        site = self.accepted()
+        target = os.path.join(self.world, "worksites", ".retiring-test-site")
+        with open(target, "wb") as handle:
+            handle.write(b"somebody's file")
+        before = _tree(self.tmp)
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                with self.assertRaises(NBTError) as caught:
+                    Worksite.retire(self.world, "test-site", dry_run=dry_run)
+                self.assertIn("no directory a retire left", str(caught.exception))
+                self.assertEqual(_tree(self.tmp), before)
+        self.assertTrue(os.path.isdir(site.directory))
+
+    def test_a_leftover_under_another_spelling_is_left_for_a_person(self):
+        """A system that reads names without their case finds
+        ``.Retiring-test-site`` where a retire of test-site renames to, and
+        no retire made it: it is refused there, and passed by elsewhere."""
+        site = self.accepted()
+        other = os.path.join(self.world, "worksites", ".Retiring-test-site")
+        os.makedirs(other)
+        with open(os.path.join(other, "keep"), "wb") as handle:
+            handle.write(b"keep")
+        folds = os.path.isdir(os.path.join(self.world, "worksites",
+                                           ".retiring-test-site"))
+        if folds:
+            before = _tree(self.tmp)
+            for dry_run in (True, False):
+                with self.subTest(dry_run=dry_run):
+                    with self.assertRaises(NBTError) as caught:
+                        Worksite.retire(self.world, "test-site", dry_run=dry_run)
+                    self.assertIn("another spelling", str(caught.exception))
+                    self.assertEqual(_tree(self.tmp), before)
+        else:
+            self.assertIsNone(Worksite.retire(self.world, "test-site").leftover)
+            Worksite.retire(self.world, "test-site", dry_run=False)
+            self.assertFalse(os.path.exists(site.directory))
+        with open(os.path.join(other, "keep"), "rb") as handle:
+            self.assertEqual(handle.read(), b"keep")
+
     def test_a_directory_that_will_not_move_stands_as_it_was(self):
         site = self.accepted()
         import heaton_voxel.craft.worksite as module
@@ -1056,6 +1193,23 @@ class RetireCommandTests(CommandLineTests):
         self.assertEqual(code, 0, err)
         self.assertFalse(os.path.exists(tomb))
 
+    def test_the_look_names_an_earlier_leftover_and_delete_takes_both(self):
+        site = self.accepted("test-site")
+        tomb = os.path.join(self.world, "worksites", ".retiring-test-site")
+        os.replace(site.directory, tomb)
+        self.accepted("test-site")
+        code, out, err = self.run_main("worksite", "retire", self.world,
+                                       "test-site")
+        self.assertEqual(code, 0, err)
+        self.assertRegex(out, r"what an earlier retire of test-site cut short "
+                              r"goes too.*: \.retiring-test-site, \d+ [KM]B")
+        self.assertTrue(os.path.isdir(tomb), "a look removes nothing")
+        code, out, err = self.run_main("worksite", "retire", self.world,
+                                       "test-site", "--delete")
+        self.assertEqual(code, 0, err)
+        self.assertIn("removed test-site and .retiring-test-site", out)
+        self.assertFalse(os.path.exists(tomb))
+
     def test_list_says_how_big_each_one_is_and_the_total(self):
         self.accepted("test-site")
         backup = os.path.join(self.world, "worksites", "backup")
@@ -1112,6 +1266,443 @@ class SnapshotIntegrityTests(WorksiteTestCase):
         self.assertTrue(os.path.exists(created))
 
 
+class NameRuleTests(WorksiteTestCase):
+    """A worksite's name is its directory under the world's worksites, and a
+    world is copied from one system to another: a name is refused unless it
+    is one plain directory there on every system, wherever a name becomes a
+    path, and a refusal leaves the world and its worksites as it found them,
+    byte for byte."""
+
+    run_main = CommandLineTests.run_main
+
+    def setUp(self):
+        super().setUp()
+        # Something to damage: a build saved and accepted, which a name read
+        # as this one on some system would roll back or retire.
+        site = Worksite.open(self.world, *BOX, name="test-site")
+        x, y, z = INSIDE
+        site.save.set_block(x, y, z, "minecraft:gold_block")
+        site.save.save()
+        site.accept()
+        self.before = _tree(self.tmp)
+
+    def assertRefusedAndNothingMoved(self, call, name):
+        with self.assertRaises(NBTError) as caught:
+            call(name)
+        self.assertIn("not a worksite's name", str(caught.exception))
+        self.assertEqual(_tree(self.tmp), self.before,
+                         f"refusing {name!r} moved something")
+
+    def test_every_system_refuses_what_any_system_cannot_take(self):
+        for name in REFUSED_NAMES + (None, 7, b"test-site"):
+            for path in (os.path, ntpath, posixpath):
+                with self.subTest(name=name, path=path.__name__):
+                    with self.assertRaises(NBTError) as caught:
+                        worksite_directory(self.world, name, path=path)
+                    self.assertIn("not a worksite's name", str(caught.exception))
+
+    def test_a_plain_name_is_one_directory_under_the_worksites_everywhere(self):
+        for name in ACCEPTED_NAMES:
+            for path in (os.path, ntpath, posixpath):
+                with self.subTest(name=name, path=path.__name__):
+                    home = path.join(self.world, "worksites")
+                    found = worksite_directory(self.world, name, path=path)
+                    self.assertEqual(found, path.join(home, name))
+                    self.assertEqual(path.dirname(path.abspath(found)),
+                                     path.abspath(home))
+
+    def test_a_name_resolving_elsewhere_is_refused_whatever_else_it_passes(self):
+        """The last check stands behind the others: a path module that reads
+        a plain name as somewhere else is believed."""
+        elsewhere = types.ModuleType("elsewhere")
+        elsewhere.join = posixpath.join
+        elsewhere.dirname = posixpath.dirname
+        elsewhere.abspath = (lambda path: posixpath.abspath(
+            path.replace("harbor", "../harbor")))
+        with self.assertRaises(NBTError) as caught:
+            worksite_directory(self.world, "harbor", path=elsewhere)
+        self.assertIn("elsewhere resolves elsewhere", str(caught.exception))
+
+    def test_open_refuses_and_writes_nothing(self):
+        for name in REFUSED_NAMES + (os.path.join(self.tmp, "elsewhere"), None):
+            with self.subTest(name=name):
+                self.assertRefusedAndNothingMoved(
+                    lambda n: Worksite.open(self.world, *BOX, name=n), name)
+
+    def test_open_refuses_even_with_the_snapshot_put_elsewhere(self):
+        """The name is what lists a worksite and rolls it back, so a dry run
+        whose snapshot goes in a scratch directory refuses what a write
+        under the world would."""
+        scratch = os.path.join(self.tmp, "scratch", "site")
+        for name in ("aux", "a:b", "test-site.", "../test-site"):
+            with self.subTest(name=name):
+                self.assertRefusedAndNothingMoved(
+                    lambda n: Worksite.open(self.world, *BOX, name=n,
+                                            directory=scratch), name)
+
+    def test_rollback_refuses_and_moves_nothing(self):
+        for name in REFUSED_NAMES:
+            with self.subTest(name=name):
+                self.assertRefusedAndNothingMoved(
+                    lambda n: Worksite.rollback(self.world, n), name)
+
+    def test_retire_refuses_and_removes_nothing(self):
+        for name in REFUSED_NAMES:
+            if name.startswith(".retiring-"):
+                continue            # what a retire cut short: below
+            with self.subTest(name=name):
+                self.assertRefusedAndNothingMoved(
+                    lambda n: Worksite.retire(self.world, n, dry_run=False),
+                    name)
+
+    def test_what_a_retire_cut_short_is_held_to_the_rest_of_the_rule(self):
+        for name in (".retiring-a:b", ".retiring-test-site.",
+                     ".retiring-test-site ", ".retiring-x\\..\\test-site",
+                     ".retiring-../test-site", ".retiring-\x01", ".retiring-a?"):
+            with self.subTest(name=name):
+                self.assertRefusedAndNothingMoved(
+                    lambda n: Worksite.retire(self.world, n, dry_run=False),
+                    name)
+
+    def test_the_command_line_refuses_them_too(self):
+        for action, extra in (("rollback", ()), ("retire", ("--delete",))):
+            for name in ("test-site.", "aux", "a:b", "x\\..\\test-site", "a|b"):
+                with self.subTest(action=action, name=name):
+                    code, out, err = self.run_main("worksite", action,
+                                                   self.world, name, *extra)
+                    self.assertEqual(code, 2)
+                    self.assertIn("not a worksite's name", err)
+                    self.assertNotIn("Traceback", err)
+                    self.assertEqual(_tree(self.tmp), self.before)
+
+    @unittest.skipUnless(hasattr(ntpath, "isreserved"),
+                         "ntpath.isreserved is Python 3.13's")
+    def test_the_device_table_is_the_standard_library_s(self):
+        devices = worksite_module._DEVICES
+        self.assertTrue(all(ntpath.isreserved(device) for device in devices))
+        table = getattr(ntpath, "_reserved_names", None)   # private, so a bonus
+        if table is not None:
+            self.assertEqual(devices, frozenset(table))
+        stems = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CONIN",
+                 "CONOUT", "CON$", "CONIN$$", "NULL", "AUX1", "PRN0", "COM",
+                 "LPT", "COM0", "LPT0", "COM10", "LPT99"}
+        stems |= {port + chr(code) for port in ("COM", "LPT")
+                  for code in range(0x21, 0x3000)}
+        disagree = []
+        for stem in sorted(stems):
+            for spelled in (stem, stem.lower(), stem.title()):
+                if any(mark in worksite_module._NOT_IN_A_NAME or mark in ". "
+                       for mark in spelled):
+                    continue        # refused for what it holds, whatever it is
+                if (spelled.upper() in devices) != ntpath.isreserved(spelled):
+                    disagree.append(spelled)
+        self.assertEqual(disagree, [])
+
+    @unittest.skipUnless(hasattr(ntpath, "isreserved"),
+                         "ntpath.isreserved is Python 3.13's")
+    def test_the_rule_reads_windows_names_as_the_standard_library_does(self):
+        corpus = set(REFUSED_NAMES) | set(ACCEPTED_NAMES)
+        for device in worksite_module._DEVICES:
+            for spelled in (device, device.lower()):
+                corpus |= {spelled, spelled + ".txt", spelled + " .txt",
+                           spelled + "  .a.b", spelled + "x", "x" + spelled,
+                           spelled + ".", spelled + " "}
+        corpus |= {f"x{chr(code)}y" for code in range(0x80)}
+        corpus |= {f"x{chr(code)}" for code in range(0x80)}
+        disagree = []
+        for name in sorted(corpus):
+            if ("/" in name or "\\" in name or name in ("", ".", "..")
+                    or ntpath.splitroot(name)[:2] != ("", "")
+                    or name.casefold().startswith(".retiring-")):
+                continue    # separators, drives and the tools' own prefix
+            try:
+                worksite_directory(self.world, name)
+                refused = False
+            except NBTError:
+                refused = True
+            if refused != ntpath.isreserved(name):
+                disagree.append(name)
+        self.assertEqual(disagree, [])
+
+
+class ManifestlessDirectoryTests(WorksiteTestCase):
+    """No write takes its snapshot into, or removes, a directory that holds no
+    manifest.json. JeffWorld's ``worksites/building-swap-backup`` is a backup
+    made by hand: a snapshot taken into it would have made it a worksite, and
+    a retire of that name would then have removed the backup with it."""
+
+    def make_backup(self, directory: str) -> str:
+        os.makedirs(os.path.join(directory, "files", "region"))
+        with open(os.path.join(directory, "files", "region", "r.0.0.mca"),
+                  "wb") as handle:
+            handle.write(b"somebody's copy")
+        with open(os.path.join(directory, "README"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("pristine, from before the swap")
+        return directory
+
+    def test_open_takes_no_snapshot_into_a_backup_made_by_hand(self):
+        self.make_backup(os.path.join(self.world, "worksites", "backup"))
+        before = _tree(self.tmp)
+        with self.assertRaises(NBTError) as caught:
+            Worksite.open(self.world, *BOX, name="backup")
+        self.assertIn("holds no manifest.json", str(caught.exception))
+        self.assertEqual(_tree(self.tmp), before)
+        # So it never becomes a worksite, and a retire still refuses it.
+        with self.assertRaises(NBTError) as caught:
+            Worksite.retire(self.world, "backup", dry_run=False)
+        self.assertIn("made by hand", str(caught.exception))
+        self.assertEqual(_tree(self.tmp), before)
+
+    def test_nor_into_one_a_caller_names(self):
+        elsewhere = self.make_backup(os.path.join(self.tmp, "elsewhere"))
+        before = _tree(self.tmp)
+        with self.assertRaises(NBTError) as caught:
+            Worksite.open(self.world, *BOX, name="test-site",
+                          directory=elsewhere)
+        self.assertIn("holds no manifest.json", str(caught.exception))
+        self.assertEqual(_tree(self.tmp), before)
+
+    def test_nor_over_a_file_or_a_link_to_nothing(self):
+        base = os.path.join(self.world, "worksites")
+        os.makedirs(base)
+        with open(os.path.join(base, "plain"), "wb") as handle:
+            handle.write(b"a file")
+        names = ["plain"]
+        try:
+            os.symlink(os.path.join(self.tmp, "nowhere"),
+                       os.path.join(base, "dangling"))
+            names.append("dangling")
+        except (OSError, NotImplementedError):
+            pass                        # this file system has no links
+        before = _tree(self.tmp)
+        for name in names:
+            with self.subTest(name=name):
+                with self.assertRaises(NBTError) as caught:
+                    Worksite.open(self.world, *BOX, name=name)
+                self.assertIn("is no directory", str(caught.exception))
+                self.assertEqual(_tree(self.tmp), before)
+
+    def test_an_empty_directory_holds_nothing_to_lose_and_is_used(self):
+        """What a caller makes in one step to claim a name, and a scratch
+        directory straight from mkdtemp."""
+        claimed = os.path.join(self.world, "worksites", "claimed")
+        os.makedirs(claimed)
+        site = Worksite.open(self.world, *BOX, name="claimed")
+        self.assertEqual(site.directory, claimed)
+        scratch = tempfile.mkdtemp(dir=self.tmp)
+        other = Worksite.open(self.world, *BOX, name="scratch",
+                              directory=scratch)
+        for opened in (site, other):
+            with self.subTest(directory=opened.directory):
+                self.assertTrue(os.path.isfile(
+                    os.path.join(opened.directory, "manifest.json")))
+                self.assertEqual(
+                    self.world_bytes(REGION_REL),
+                    _bytes(os.path.join(opened.directory, "files", REGION_REL)))
+
+    def test_a_first_snapshot_that_stops_short_leaves_nothing_behind(self):
+        """Its own directory, and the worksites directory it made, go again:
+        a directory with no manifest left there would refuse the next open."""
+        before = _tree(self.tmp)
+        with mock.patch.object(worksite_module.shutil, "copyfile",
+                               side_effect=OSError("the disk went away")):
+            with self.assertRaises(OSError):
+                self.open_site()
+        self.assertEqual(_tree(self.tmp), before, "not even worksites/")
+        site = self.open_site()             # and the name is free
+        self.assertTrue(os.path.isfile(os.path.join(site.directory,
+                                                    "manifest.json")))
+
+    def test_one_that_stops_short_in_an_empty_directory_leaves_it_empty(self):
+        os.makedirs(os.path.join(self.world, "worksites", "test-site"))
+        before = _tree(self.tmp)
+        with mock.patch.object(worksite_module.shutil, "copyfile",
+                               side_effect=OSError("the disk went away")):
+            with self.assertRaises(OSError):
+                self.open_site()
+        self.assertEqual(_tree(self.tmp), before)
+
+    def test_a_snapshot_that_finished_stays_whole_whatever_stopped_the_open(self):
+        real = Worksite._take_snapshot
+
+        def finished_then_stopped(site):
+            real(site)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(Worksite, "_take_snapshot",
+                               finished_then_stopped):
+            with self.assertRaises(KeyboardInterrupt):
+                self.open_site()
+        site = self.open_site()             # a worksite, whole: it resumes
+        self.assertEqual(self.world_bytes(REGION_REL),
+                         _bytes(os.path.join(site.directory, "files",
+                                             REGION_REL)))
+
+    def test_a_directory_somebody_makes_meanwhile_is_judged_like_one_there(self):
+        """The claim makes the directory in one step, so a backup made
+        between the look and the claim is refused, not written into."""
+        directory = os.path.join(self.world, "worksites", "test-site")
+        real = os.mkdir
+        first = [True]
+
+        def beaten(path, *args, **kwargs):
+            if first[0] and os.path.abspath(path) == directory:
+                first[0] = False
+                self.make_backup(directory)     # somebody got there first
+            return real(path, *args, **kwargs)
+
+        with mock.patch.object(worksite_module.os, "mkdir", beaten):
+            with self.assertRaises(NBTError) as caught:
+                self.open_site()
+        self.assertIn("holds no manifest.json", str(caught.exception))
+        with open(os.path.join(directory, "README"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "pristine, from before the swap")
+        self.assertFalse(os.path.exists(os.path.join(directory,
+                                                     "manifest.json")))
+
+
+class ResumeIntegrityTests(WorksiteTestCase):
+    """A resume checks the snapshot's own copies, so rot is found before a
+    build is made on it rather than by the restore meant to undo that build:
+    restore() refuses a rotten snapshot, and a build on one has no way back."""
+
+    def rot(self, site: Worksite) -> None:
+        with open(os.path.join(site.directory, "files", REGION_REL),
+                  "r+b") as handle:
+            handle.seek(4096)
+            handle.write(b"\x00" * 64)
+
+    def test_a_rotted_copy_refuses_the_resume_by_name(self):
+        self.rot(self.open_site())
+        before = _tree(self.tmp)
+        with self.assertRaises(NBTError) as caught:
+            self.open_site()
+        message = str(caught.exception)
+        self.assertIn("not what it was when it was taken", message)
+        self.assertIn(REGION_REL, message)
+        self.assertIn("resnapshot=True", message)
+        self.assertEqual(_tree(self.tmp), before, "the rot left as it is")
+
+    def test_a_missing_copy_refuses_it_too(self):
+        site = self.open_site()
+        os.remove(os.path.join(site.directory, "files", REGION_REL))
+        with self.assertRaises(NBTError) as caught:
+            self.open_site()
+        self.assertIn("missing from the snapshot", str(caught.exception))
+
+    def test_resnapshot_takes_it_again_from_the_world(self):
+        site = self.open_site()
+        site.protect((-330, 60, 6), (-326, 75, 10), name="shrine")
+        self.rot(site)
+        again = self.open_site(resnapshot=True)
+        with open(os.path.join(again.directory, "files", REGION_REL),
+                  "rb") as handle:
+            self.assertEqual(handle.read(), self.world_bytes(REGION_REL))
+        self.assertIn("shrine", again._manifest["zones"])
+        self.assertEqual(again.check(), [])
+        self.assertEqual(again.restore(dry_run=True).files, [])
+
+    def test_a_clean_resume_vouches_for_every_copy_once(self):
+        """What the resume hashed, a diff does not hash again."""
+        first = self.open_site()
+        again = self.open_site()
+        self.assertEqual(again._sound, set(first._manifest["files"]))
+        with mock.patch.object(worksite_module, "_sha256",
+                               side_effect=AssertionError("hashed again")):
+            again.diff((-344, 60, 0), (-320, 70, 24))
+
+    def test_drift_is_still_what_it_names_first(self):
+        self.rot(self.open_site())
+        outside = MinecraftSave.load(self.world)
+        x, y, z = INSIDE
+        outside.set_block(x, y, z, "minecraft:tnt")
+        outside.save()
+        with self.assertRaises(NBTError) as caught:
+            self.open_site()
+        self.assertIn("changed since the snapshot", str(caught.exception))
+
+
+class MisnamedListingTests(WorksiteTestCase):
+    """A directory under the worksites whose name is no worksite's -- made by
+    hand, or by a version that let such names through, on a system that
+    takes them -- is listed for what it is, and never read: on Windows a name
+    ending in a period, or naming a device, reads some other file."""
+
+    run_main = CommandLineTests.run_main
+
+    MISNAMED = ("aux", "nul.txt", "x.", "x ", "a:b", "a|b", ".Retiring-y",
+                "COM\u00b9")
+
+    def make_misnamed(self, manifest: bytes) -> list:
+        """Each name of :attr:`MISNAMED` this system makes, a manifest
+        inside; the names it made under exactly that spelling."""
+        base = os.path.join(self.world, "worksites")
+        made = []
+        for name in self.MISNAMED:
+            path = os.path.join(base, name)
+            try:
+                os.mkdir(path)
+            except OSError:
+                continue                # this system takes no such name
+            if name not in os.listdir(base):
+                shutil.rmtree(path)     # it made another, as Windows does
+                continue
+            with open(os.path.join(path, "manifest.json"), "wb") as handle:
+                handle.write(manifest)
+            made.append(name)
+        if not made:
+            self.skipTest("this system makes no directory with a name no "
+                          "worksite may have")
+        return made
+
+    def test_it_is_listed_and_never_read(self):
+        site = self.open_site()
+        with open(os.path.join(site.directory, "manifest.json"), "rb") as handle:
+            made = self.make_misnamed(handle.read())
+        listed = {entry.name: entry for entry in list_worksites(self.world)}
+        self.assertFalse(listed["test-site"].misnamed)
+        self.assertIsNone(listed["test-site"].problem)
+        for name in made:
+            with self.subTest(name=name):
+                entry = listed[name]
+                self.assertTrue(entry.misnamed)
+                self.assertTrue(entry.has_manifest, "nothing says there is none")
+                self.assertIn("not a worksite's name", entry.problem)
+                self.assertIsNone(entry.box, "a manifest inside, never read")
+                self.assertEqual(entry.paths, ())
+                self.assertIsNone(entry.size)
+
+    def test_the_command_line_names_it_and_cannot_rule_it_out(self):
+        site = self.open_site()
+        x, y, z = INSIDE
+        site.save.set_block(x, y, z, "minecraft:gold_block")
+        site.save.save()
+        with open(os.path.join(site.directory, "manifest.json"), "rb") as handle:
+            made = self.make_misnamed(handle.read())
+        before = _tree(self.tmp)
+
+        code, out, err = self.run_main("worksite", "list", self.world)
+        self.assertEqual(code, 1, "a directory nothing reads must not exit clean")
+        for name in made:
+            self.assertRegex(out, re.escape(name) + r" +MISNAMED: not a "
+                                                    r"worksite's name")
+        self.assertRegex(out, r"test-site +not accepted")
+
+        code, out, err = self.run_main("worksite", "rollback", self.world,
+                                       "test-site")
+        self.assertEqual(code, 1, "one of them may be a later build here")
+        for name in made:
+            self.assertIn(f"could not check {name} ", out)
+
+        for action, extra in (("rollback", ()), ("retire", ("--delete",))):
+            code, out, err = self.run_main("worksite", action, self.world,
+                                           made[0], *extra)
+            self.assertEqual(code, 2)
+            self.assertIn("not a worksite's name", err)
+        self.assertEqual(_tree(self.tmp), before)
+
+
 class GuardrailTests(WorksiteTestCase):
     def test_a_flipped_block_inside_trips_the_zone(self):
         site = self.open_site()
@@ -1140,6 +1731,33 @@ class EndingTests(WorksiteTestCase):
         path = site.render("before", scale=1)
         with open(path, "rb") as handle:
             self.assertEqual(handle.read(8), b"\x89PNG\r\n\x1a\n")
+
+    def test_render_refuses_a_label_that_is_no_plain_name(self):
+        """``<label>.png`` is written in the worksite's own directory, so the
+        label is held to a worksite's name rule, all but the retiring prefix:
+        ``../../x`` would write past the worksite, ``files/x`` among the
+        snapshot's copies, and ``con`` is one of Windows' devices."""
+        site = self.open_site()
+        before = _tree(self.tmp)
+        labels = tuple(name for name in REFUSED_NAMES
+                       if not name.casefold().startswith(".retiring-"))
+        for label in labels + ("../../x", "files/x",
+                               os.path.join(self.tmp, "x"), None):
+            with self.subTest(label=label):
+                with self.assertRaises(NBTError) as caught:
+                    site.render(label, scale=1)
+                self.assertIn("not a render's label", str(caught.exception))
+                self.assertEqual(_tree(self.tmp), before,
+                                 f"refusing {label!r} moved something")
+
+    def test_a_plain_label_lands_directly_in_the_worksite(self):
+        site = self.open_site()
+        for label in ("after", "a.b", ".retiring-x"):
+            with self.subTest(label=label):
+                path = site.render(label, scale=1)
+                self.assertEqual(path,
+                                 os.path.join(site.directory, f"{label}.png"))
+                self.assertEqual(_bytes(path)[:8], b"\x89PNG\r\n\x1a\n")
 
     def test_accept_stamps_the_manifest(self):
         site = self.open_site()

@@ -28,18 +28,25 @@ history and run again.
 
 ``retire`` looks too, unless told ``--delete``: it says what removing an
 accepted worksite's snapshot would free and what would be lost, every other
-snapshot over the same files among it, by
+snapshot over the same files among it, and what an earlier retire of the same
+name cut short, which goes with it, by
 :meth:`~heaton_voxel.craft.worksite.Worksite.retire`'s every check. It can have
 a flag where ``rollback`` cannot because it touches no file of the world: what
 it costs is an undo, never a build.
 
+A name is the worksite's directory, held to
+:func:`~heaton_voxel.craft.worksite.worksite_directory` by every action: one
+that is no worksite's is refused, and ``list`` names a directory so named as
+misnamed and never reads inside it.
+
 Exit codes: 0 when everything read; 1 when a manifest could not be read --
-any, for ``list``; another worksite's, for ``rollback``, which then cannot
-say whether that build goes back too, and for a ``retire`` that only looked
-(damage must not exit clean); 2 for a refusal -- a path that is not a save, a
-worksite that does not exist or cannot be read, a world open in Minecraft, a
-snapshot whose bytes have rotted, one a ``retire`` will not take -- with the
-reason on stderr.
+any, for ``list``, where a misnamed directory counts too; another
+worksite's, for ``rollback``, which then cannot say whether that build goes
+back too, and for a ``retire`` that only looked (damage must not exit
+clean); 2 for a refusal -- a path that is not a save, a name that is no
+worksite's, a worksite that does not exist or cannot be read, a world open
+in Minecraft, a snapshot whose bytes have rotted, one a ``retire`` will not
+take -- with the reason on stderr.
 """
 
 from __future__ import annotations
@@ -56,6 +63,7 @@ from .worksite import (
     WorksiteSummary,
     _summarize,
     list_worksites,
+    worksite_directory,
 )
 
 
@@ -123,6 +131,10 @@ def _list(world: str) -> int:
     damaged = 0
     for summary in summaries:
         name = summary.name.ljust(width)
+        if summary.misnamed:
+            damaged += 1
+            print(f"{name}  MISNAMED: {summary.problem}")
+            continue
         if summary.name.startswith(_RETIRING):
             print(f"{name}  a retire cut short: 'retire --delete' finishes it"
                   f"  {_size(summary.size)}")
@@ -166,7 +178,7 @@ def _rollback(world: str, name: str) -> int:
     except (NBTError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    summary = _summarize(os.path.join(world, "worksites", name), name)
+    summary = _summarize(worksite_directory(world, name), name)
 
     print(f"worksite {name}: {summary.dimension} {_box(summary)}, "
           f"margin {summary.margin}")
@@ -317,9 +329,19 @@ def _retire(world: str, name: str, delete: bool) -> int:
         unchecked = []
     else:
         unchecked = _losses(summaries, name, planned)
+    removing = name
+    if planned.leftover is not None:
+        print(f"what an earlier retire of {name} cut short goes too, since it "
+              f"stands where this one renames the worksite on its way out: "
+              f"{planned.leftover}, {_size(planned.leftover_size)}, no "
+              f"worksite, and nothing to lose.")
+        removing += f" and {planned.leftover}"
+    sizes = [planned.size] + ([planned.leftover_size]
+                              if planned.leftover is not None else [])
+    freed = None if None in sizes else sum(sizes)
 
     if not delete:
-        print(f"dry run: nothing removed. --delete removes {_size(planned.size)}"
+        print(f"dry run: nothing removed. --delete removes {_size(freed)}"
               f", and that cannot be undone.")
         return 1 if unchecked else 0
     try:
@@ -327,7 +349,7 @@ def _retire(world: str, name: str, delete: bool) -> int:
     except (NBTError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    print(f"removed {name}: {_size(planned.size)} freed.")
+    print(f"removed {removing}: {_size(freed)} freed.")
     return 0
 
 

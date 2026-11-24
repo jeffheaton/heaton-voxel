@@ -23,9 +23,22 @@ corruption over a world is worse than the build it was undoing. And a
 worksite that finds its world changed since the snapshot refuses to
 resume, naming the files: building on a stale baseline is how one session
 overwrote an evening of play, and ``resnapshot=True`` is the deliberate
-way past it.
+way past it. A resume also checks the snapshot's own copies, so that rot
+is found before a build is made on it rather than by the restore meant to
+undo that build.
 
-That last refusal has a consequence worth stating, because it looks like
+A worksite's name is its directory under the world's worksites, and a world
+is copied from one system to another, so a name is refused unless it is one
+plain directory there on every system (:func:`worksite_directory`): no
+separator, no colon, nothing else Windows refuses in a name, no space or
+period at its end, no name Windows keeps for a device, and no
+``.retiring-`` at its start. The one rule holds wherever a name becomes a
+path -- :meth:`Worksite.open`, :meth:`Worksite.rollback`,
+:meth:`Worksite.retire` and :func:`list_worksites` -- and beside it, no
+write takes its snapshot into, or removes, a directory that holds no
+manifest: a backup somebody made by hand there is theirs.
+
+That drift refusal has a consequence worth stating, because it looks like
 a bug the first time it bites. Once a build is saved, *its own bytes are
 drift*: from the digests alone there is nothing to tell a build you meant
 from a week of somebody's play, so a later session cannot reopen the
@@ -65,6 +78,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import ntpath
 import os
 import posixpath
 import re
@@ -101,6 +115,150 @@ _FILES = "files"
 #: An oversized chunk's payload, kept beside its region as
 #: ``c.<chunk x>.<chunk z>.mcc`` in global chunk coordinates.
 _SIDECAR = re.compile(r"^c\.(-?\d+)\.(-?\d+)\.mcc$")
+
+#: What no worksite's name may hold. A name is a directory under the world's
+#: worksites, and a world is copied from one system to another: a separator
+#: of either kind; a colon, which on Windows makes a name a path on a drive
+#: -- ``C:x`` the directory x in drive C's current one, wherever the world
+#: is -- or, after a name, a stream of a file (``name:x``); and the rest of
+#: what Windows refuses in a name, ``<>"|?*`` and the control characters,
+#: NUL among them, which no path holds anywhere.
+_NOT_IN_A_NAME = frozenset('/\\:<>"|?*') | frozenset(map(chr, range(32)))
+
+#: The names Windows keeps for its devices, read in any case and whatever
+#: follows a period: ``worksites\aux`` there is the auxiliary device,
+#: wherever the world is, and ``nul.txt`` the null one. They are the
+#: standard library's, which ``ntpath.isreserved`` reads from Python 3.13
+#: on, and ``tests/test_worksite.py`` holds them to it.
+_DEVICES = frozenset(
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+    | {port + digit for port in ("COM", "LPT")
+       for digit in "123456789\u00b9\u00b2\u00b3"})
+
+_RETIRING_NAME = (", which the worksite tools read as a retire cut short, "
+                  "never a worksite")
+
+
+def _name_fault(name, home: str, path) -> str | None:
+    """Why ``name`` is not one plain name directly under ``home`` on every
+    system, as the clause a refusal ends on, or None when it is.
+
+    The whole rule of :func:`worksite_directory` but the retiring prefix,
+    so that :meth:`Worksite.retire` can hold the ``.retiring-<name>`` a
+    retire cut short to the rest of it, and :meth:`Worksite.render` a
+    picture's label, which names a file in the worksite's directory. The
+    system's own ``path`` module, Windows' ``ntpath`` and POSIX's
+    ``posixpath`` must each resolve the name directly under ``home``: on
+    Windows ``abspath`` is the system's own reading, devices and dropped
+    periods included, and elsewhere the checks before it already hold
+    every name to that reading."""
+    if not isinstance(name, str) or name in ("", ".", ".."):
+        return ""
+    mark = next((mark for mark in name if mark in _NOT_IN_A_NAME), None)
+    if mark is not None:
+        return f", which holds {mark!r}"
+    if name.endswith((" ", ".")):
+        return ", which Windows reads without the space or period it ends in"
+    if name.partition(".")[0].rstrip(" ").upper() in _DEVICES:
+        return ", which Windows reads as one of its devices"
+    for module in dict.fromkeys((path, ntpath, posixpath)):
+        if (module.dirname(module.abspath(module.join(home, name)))
+                != module.abspath(home)):
+            return f", which {module.__name__} resolves elsewhere"
+    return None
+
+
+def _name_refusal(name, why: str) -> NBTError:
+    """The refusal a name that is no worksite's gets, wherever it is met."""
+    return NBTError(
+        f"{name!r} is not a worksite's name{why}: a worksite's name is its "
+        f"directory, one plain name directly under the world's worksites on "
+        f"every system the world may be copied to, such as harbor")
+
+
+def worksite_directory(world, name, *, path=os.path) -> str:
+    """``<world>/worksites/<name>``: where a worksite's snapshot lives, and
+    the one directory :meth:`Worksite.retire` may take out again.
+
+    Refused (an :class:`NBTError` saying why) unless ``name`` is one plain
+    directory directly under the world's worksites on every system a world
+    may be copied to: not empty, ``.`` or ``..``; holding no separator of
+    either kind, no colon, none of ``<>"|?*`` and no control character;
+    not ending in a space or a period, which Windows drops, so that
+    ``harbor.`` would be another session's ``harbor`` there and ``.. `` the
+    world itself; not one of the names Windows keeps for its devices --
+    CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM1 to COM9 and LPT1 to LPT9
+    with ¹²³ beside the digits, in any case, judged on the part before the
+    first period with the spaces at its end let go; not beginning
+    ``.retiring-`` in any case, which is what a retire cut short leaves;
+    and resolving directly under the worksites by the system's own path
+    module, by ``ntpath`` and by ``posixpath``.
+
+    ``path`` is the module that joins the answer: the system's own unless a
+    caller asks what another makes of a name, as the tests ask ``ntpath``
+    on every system.
+    """
+    home = path.join(os.fspath(world), "worksites")
+    why = _name_fault(name, home, path)
+    if why is None and name.casefold().startswith(_RETIRING):
+        why = _RETIRING_NAME
+    if why is not None:
+        raise _name_refusal(name, why)
+    return path.join(home, name)
+
+
+def _refuse_unless_a_leftover(base: str, entry: str) -> None:
+    """Refuse to remove ``<base>/<entry>``, a ``.retiring-<name>`` a retire
+    is about to clear out of its way, unless it is what an earlier retire
+    of that name cut short: a directory, no link, listed under exactly that
+    name. A system that reads names without their case finds
+    ``.Retiring-<name>`` at that path too, which no retire made -- once a
+    worksite's name, perhaps, before such names were refused -- and which
+    is a person's to judge."""
+    path = os.path.join(base, entry)
+    if os.path.islink(path) or not os.path.isdir(path):
+        raise NBTError(
+            f"{path!r} is there, where this retire renames the worksite on its "
+            f"way out, and is no directory a retire left: remove it by hand "
+            f"if it is yours to remove")
+    try:
+        listed = entry in os.listdir(base)
+    except OSError as exc:
+        raise NBTError(
+            f"{base!r} cannot be read as a save's worksites directory: {exc}"
+        ) from exc
+    if not listed:
+        raise NBTError(
+            f"{path!r} names a directory listed under another spelling, which "
+            f"this system reads as the same name and no retire made: rename or "
+            f"remove it by hand first")
+
+
+def _refuse_unless_empty(directory: str) -> None:
+    """Refuse a first snapshot into ``directory``, which is there and holds
+    no manifest, unless it is an empty directory, which holds nothing
+    anybody could lose. Whatever else stands there -- a backup somebody
+    made by hand, a snapshot that stopped short of its manifest, a file --
+    is not this worksite's to take its snapshot into, nor later
+    :meth:`Worksite.retire`'s to remove along with it."""
+    if not os.path.isdir(directory):
+        raise NBTError(
+            f"{directory!r} is there and is no directory, so no snapshot can "
+            f"be taken into it: give this worksite another name")
+    try:
+        inside = os.listdir(directory)
+    except OSError as exc:
+        raise NBTError(
+            f"{directory!r} cannot be read as a worksite directory: {exc}"
+        ) from exc
+    if inside:
+        raise NBTError(
+            f"{directory!r} holds no {_MANIFEST}, so it is no worksite: what "
+            f"is there -- a backup somebody made by hand, or a snapshot that "
+            f"stopped short of its manifest, which nothing tells apart -- is "
+            f"not this worksite's to take its snapshot into, nor later to "
+            f"remove with it. Give this worksite another name, or move that "
+            f"directory aside by hand")
 
 
 def _ground_box(corner1, corner2) -> tuple[int, int, int, int]:
@@ -247,10 +405,15 @@ class RetireResult:
     file it covered, ``zones`` the protected zones it held and ``note``
     whatever a person left in its manifest. ``taken`` and ``accepted`` are
     its own timestamps.
+
+    ``leftover`` is the ``.retiring-<name>`` an earlier retire of the same
+    name cut short, which goes too -- it stands where this retire renames
+    the worksite on its way out -- and ``leftover_size`` its bytes; both
+    are None when there is none, and when the name retired is a leftover.
     """
 
     __slots__ = ("name", "taken", "accepted", "size", "files", "zones", "note",
-                 "dry_run")
+                 "dry_run", "leftover", "leftover_size")
 
     def __init__(self, summary, *, dry_run: bool):
         self.name = summary.name
@@ -261,11 +424,17 @@ class RetireResult:
         self.zones = summary.zones
         self.note = summary.note
         self.dry_run = bool(dry_run)
+        self.leftover: str | None = None
+        self.leftover_size: int | None = None
 
     def __repr__(self) -> str:
         verb = "would remove" if self.dry_run else "removed"
+        also = ""
+        if self.leftover is not None:
+            also = (f", and {self.leftover!r}, {self.leftover_size} bytes, "
+                    f"that an earlier retire cut short")
         return (f"<RetireResult {verb} {self.name!r}, {self.size} bytes, "
-                f"{len(self.files)} files, snapshot taken {self.taken}>")
+                f"{len(self.files)} files, snapshot taken {self.taken}{also}>")
 
 
 class RollbackResult:
@@ -601,26 +770,44 @@ class Worksite:
         First open takes the snapshot; later opens resume against it,
         refusing by file name if the world has changed since (a stale
         snapshot restored over new play is the disaster this class
-        exists to prevent). ``resnapshot=True`` is the deliberate way to
-        rebase: a fresh snapshot, protected zones kept but re-digested
-        against the world as it now stands.
+        exists to prevent), and refusing a snapshot whose own copies are
+        no longer the bytes its manifest recorded, since a build made on
+        it would have no way back. ``resnapshot=True`` is the deliberate
+        way past either: a fresh snapshot, protected zones kept but
+        re-digested against the world as it now stands.
+
+        Refused (an ``NBTError``) with nothing written: a ``name`` that is
+        no worksite's (:func:`worksite_directory` says what one is), even
+        when ``directory`` puts the snapshot elsewhere, since the name is
+        what lists it and rolls it back; a world open in Minecraft; a
+        dimension the save does not have; a directory that is there and
+        holds no ``manifest.json`` and is not empty, since what somebody
+        made there -- a backup by hand, say -- is not this worksite's to
+        take its snapshot into, nor later :meth:`retire`'s to remove with
+        it; a manifest that does not read; and different corners. A first
+        snapshot that stops short takes out what it made, so a failed open
+        leaves no directory that holds no manifest behind it.
 
         Args:
             world: The save directory.
             corner1, corner2: Opposite ground corners, ``(x, z)`` or
                 ``(x, y, z)`` — y is ignored; snapshots cover whole
                 region files.
-            name: The worksite's name; also its directory name.
+            name: The worksite's name; also its directory name, so one
+                plain name that is a directory under the worksites on
+                every system (:func:`worksite_directory`).
             dimension: Defaults to the player's, then the overworld.
             directory: Where the snapshot lives. Defaults to
                 ``<world>/worksites/<name>`` — inside the save, so it
                 travels with the world and the game ignores it.
             margin: Blocks of slack around the box, for the aftercare
                 passes that reach into neighboring chunks.
-            resnapshot: Replace a stale snapshot instead of refusing.
+            resnapshot: Replace a stale or rotten snapshot instead of
+                refusing.
         """
         site = cls()
         site.world = os.path.abspath(os.path.expanduser(os.fspath(world)))
+        home = worksite_directory(site.world, name)
         if world_is_open(site.world):
             raise NBTError(
                 f"the world at {site.world!r} is open in Minecraft; a "
@@ -629,17 +816,19 @@ class Worksite:
             )
         site.name = name
         site.directory = (os.path.abspath(directory) if directory is not None
-                          else os.path.join(site.world, "worksites", name))
+                          else home)
         site.box = _ground_box(corner1, corner2)
         site.margin = int(margin)
         site.dimension = (dimension if dimension is not None
                           else site.save.dimension().name)
+        site.save.dimension(site.dimension)     # refused before a byte is made
 
-        manifest_path = os.path.join(site.directory, _MANIFEST)
-        if os.path.exists(manifest_path):
-            with open(manifest_path, encoding="utf-8") as handle:
-                site._manifest = json.load(handle)
-            recorded_box = tuple(site._manifest["box"])
+        if _present(os.path.join(site.directory, _MANIFEST),
+                    "a worksite manifest"):
+            site._manifest = _load_manifest(site.directory, name)
+            recorded = site._manifest.get("box")
+            recorded_box = (tuple(recorded) if isinstance(recorded, list)
+                            else recorded)
             if recorded_box != site.box:
                 raise NBTError(
                     f"worksite {name!r} covers {recorded_box}, not "
@@ -657,15 +846,35 @@ class Worksite:
                     "baseline risks restoring over real play; pass "
                     "resnapshot=True to rebase deliberately."
                 )
-            if drifted:
-                zones = site._manifest.get("zones", {})
-                site._take_snapshot()
-                for zone_name, zone in zones.items():
-                    site.protect(zone["box"][:3], zone["box"][3:],
-                                 name=zone_name)
+            if not drifted:
+                # The rollback must still be the rollback before anything
+                # is built on it: rot found here costs a hash of the copies,
+                # rot found by restore() costs the build.
+                rotten = site._rotten_snapshot()
+                if not rotten:
+                    site._sound.update(site._manifest[_FILES])
+                    return site
+                if not resnapshot:
+                    raise site._rotten_refusal(
+                        rotten, "A build made on it would have no way back, "
+                        "since restore() refuses a snapshot like this one. "
+                        "Nothing has written the world's files since it was "
+                        "taken, so they still hold the bytes these copies "
+                        "were taken from: resnapshot=True takes it again "
+                        "from them, its protected zones kept.")
+            zones = site._manifest.get("zones", {})
+            site._take_snapshot()
+            for zone_name, zone in zones.items():
+                site.protect(zone["box"][:3], zone["box"][3:],
+                             name=zone_name)
             return site
 
-        site._take_snapshot()
+        made = site._claim()
+        try:
+            site._take_snapshot()
+        except BaseException:
+            site._take_back(made, adopted=site.directory not in made)
+            raise
         return site
 
     @property
@@ -723,6 +932,68 @@ class Worksite:
                 for rz in range(r0z, r1z + 1):
                     paths.append(posixpath.join(directory, f"r.{rx}.{rz}.mca"))
         return paths + self._sidecars(directories, (r0x, r0z, r1x, r1z))
+
+    def _claim(self) -> list[str]:
+        """Make the directory a first snapshot goes into, with any parents
+        it lacks, and hand back the directories this call made, shallowest
+        first; or adopt an empty directory standing there.
+
+        Anything else standing there is refused by
+        :func:`_refuse_unless_empty`, whichever came first: each directory
+        is made by ``os.mkdir``, which makes one or finds one in a single
+        step, so one that somebody makes meanwhile is judged as one that
+        was there all along, and never written into unless it is empty."""
+        missing = []
+        probe = self.directory
+        while not os.path.lexists(probe):
+            missing.append(probe)
+            parent = os.path.dirname(probe)
+            if parent == probe:
+                break
+            probe = parent
+        made: list[str] = []
+        try:
+            for path in reversed(missing):
+                try:
+                    os.mkdir(path)
+                except FileExistsError:
+                    continue            # made meanwhile, and not this call's
+                made.append(path)
+            if self.directory not in made:
+                _refuse_unless_empty(self.directory)
+        except BaseException as exc:
+            self._take_back(made)
+            if isinstance(exc, OSError):
+                raise NBTError(f"{self.directory!r} could not be made for the "
+                               f"snapshot: {exc}") from exc
+            raise
+        return made
+
+    def _take_back(self, made: list[str], *, adopted: bool = False) -> None:
+        """Take out what a first snapshot that stopped short wrote: the
+        directory :meth:`_claim` made for it, or, when ``adopted``, the
+        copies it wrote into the empty one it adopted; then each parent the
+        claim made, deepest first, while it is empty again. The manifest is
+        written last, so a snapshot that has one finished before whatever
+        stopped the open, and stays whole for a later open to resume; one
+        that has none never was a worksite. Only what this call made goes --
+        a directory the claim refused is never looked into -- and a part
+        that will not go stays, holding no manifest, which :meth:`open`
+        refuses until somebody removes it."""
+        ours = self.directory in made or adopted
+        if ours and os.path.lexists(os.path.join(self.directory, _MANIFEST)):
+            return
+        if self.directory in made:
+            shutil.rmtree(self.directory, ignore_errors=True)
+        elif adopted:
+            shutil.rmtree(os.path.join(self.directory, _FILES),
+                          ignore_errors=True)
+        for path in reversed([path for path in made
+                              if path != self.directory]):
+            try:
+                os.rmdir(path)
+            except OSError:
+                break
 
     def _take_snapshot(self) -> None:
         directories, span = self._covered()
@@ -1126,8 +1397,23 @@ class Worksite:
 
     def render(self, label: str, *, scale: int = 2) -> str:
         """A top-down PNG of the worksite into its own directory,
-        margin included. ``render("before")`` right after open and
-        ``render("after")`` before accept is the habit worth keeping."""
+        margin included, as ``<label>.png``. ``render("before")`` right
+        after open and ``render("after")`` before accept is the habit
+        worth keeping.
+
+        The label is held to the rule a worksite's name is
+        (:func:`worksite_directory`, all but the retiring prefix, which
+        means nothing to a picture), so the picture lands directly in the
+        worksite's directory on every system: ``render("../../x")``, which
+        would write past it, and ``render("files/x")``, which would write
+        among the snapshot's copies, are refused before anything is read
+        or written."""
+        why = _name_fault(label, self.directory, os.path)
+        if why is not None:
+            raise NBTError(
+                f"{label!r} is not a render's label{why}: a label names the "
+                f"picture, <label>.png, directly in the worksite's own "
+                f"directory on every system, such as before or after")
         from .render import render_area
 
         x0, z0, x1, z1 = self.box
@@ -1238,13 +1524,17 @@ class Worksite:
         yours, not this method's. ``dry_run=True`` names every file it
         would move first, and the result carries the snapshot's own dates
         so you can see how old a baseline you are about to reinstate.
-        Refuses while Minecraft has the world open.
+        Refuses while Minecraft has the world open, and refuses a ``name``
+        that is no worksite's (:func:`worksite_directory`) where it is the
+        directory; given ``directory``, the name is only what messages call
+        it, since refusing an undo over a label would cost more than it
+        could save.
         """
         site = cls()
         site.world = os.path.abspath(os.path.expanduser(os.fspath(world)))
         site.name = name
         site.directory = (os.path.abspath(directory) if directory is not None
-                          else os.path.join(site.world, "worksites", name))
+                          else worksite_directory(site.world, name))
         site._manifest = _load_manifest(site.directory, name)
         site.box = tuple(site._manifest.get("box", (0, 0, 0, 0)))
         site.margin = int(site._manifest.get("margin", DEFAULT_MARGIN))
@@ -1265,43 +1555,52 @@ class Worksite:
         That cannot be undone, so ``dry_run`` is on unless turned off, and
         it makes every check and removes nothing. The result says what goes.
 
-        Refused (an ``NBTError``), with nothing removed: a name that is not
-        one directory's under ``<world>/worksites/``; a path with no
-        ``level.dat``; a world open in Minecraft; a worksite that is not
-        there; a link, whose target is no snapshot of this save's; a
-        directory with no manifest, since a backup somebody made by hand is
-        not this method's to judge; a manifest that does not read, since
-        nothing then says what would be lost; and a worksite never accepted,
-        since nothing then says its build is settled. A session that saved
-        without :meth:`accept` leaves one of those for good, because
-        :meth:`open` refuses its build as drift: whether that snapshot is
-        still wanted is a person's call, and its directory theirs to remove.
+        Refused (an ``NBTError``), with nothing removed: a name that is no
+        worksite's (:func:`worksite_directory`), but for the
+        ``.retiring-<name>`` a retire cut short, which is held to the rest
+        of that rule; a path with no ``level.dat``; a world open in
+        Minecraft; a worksite that is not there; a link, whose target is no
+        snapshot of this save's; a directory with no manifest, since a
+        backup somebody made by hand is not this method's to judge; a
+        manifest that does not read, since nothing then says what would be
+        lost; and a worksite never accepted, since nothing then says its
+        build is settled. A session that saved without :meth:`accept` leaves
+        one of those for good, because :meth:`open` refuses its build as
+        drift: whether that snapshot is still wanted is a person's call, and
+        its directory theirs to remove.
 
         The directory is renamed before it is deleted, so a delete cut short
         leaves ``.retiring-<name>`` and never a part of a snapshot under the
         name that restores from it. That name is no worksite any more, and
-        retiring it finishes the job.
+        retiring it finishes the job. A leftover of that kind standing
+        under the name a retire renames to goes first, and the result names
+        it (``leftover``) whether or not this is a dry run; one that is a
+        link, no directory, or listed under some other spelling -- a system
+        that reads names without their case finds ``.Retiring-<name>`` there,
+        which no retire made -- is refused, and left for a person.
         """
-        if (not isinstance(name, str) or name in ("", ".", "..")
-                or any(mark in name for mark in ("/", "\\", "\0"))):
-            raise NBTError(f"{name!r} is not a worksite's name: it is one "
-                           f"directory under worksites/, as list shows it")
         root = os.path.abspath(os.path.expanduser(os.fspath(world)))
+        base = os.path.join(root, "worksites")
+        unfinished = isinstance(name, str) and name.startswith(_RETIRING)
+        if unfinished:
+            why = _name_fault(name, base, os.path)
+            if why is not None:
+                raise _name_refusal(name, why)
+            directory = os.path.join(base, name)
+        else:
+            directory = worksite_directory(root, name)
         if not _present(os.path.join(root, "level.dat"), "a save's level.dat"):
             raise NBTError(f"{root!r} does not look like a Minecraft save: "
                            f"no level.dat")
         if world_is_open(root):
             raise NBTError(f"the world at {root!r} is open in Minecraft. "
                            f"Close the world first.")
-        base = os.path.join(root, "worksites")
-        directory = os.path.join(base, name)
         if os.path.islink(directory):
             raise NBTError(f"{directory!r} is a link, not a snapshot: remove "
                            f"it by hand if it is yours to remove")
         if not _present(directory, "a worksite directory"):
             raise NBTError(f"no worksite {name!r} under {base!r}")
         summary = _summarize(directory, name)
-        unfinished = name.startswith(_RETIRING)
         if not unfinished:
             if not summary.has_manifest:
                 raise NBTError(
@@ -1317,13 +1616,17 @@ class Worksite:
                     f"it: accept it in the session that built it, or judge it "
                     f"yourself and remove {directory!r} by hand")
         result = RetireResult(summary, dry_run=dry_run)
-        if dry_run:
-            return result
         retiring = directory if unfinished else os.path.join(base,
                                                              _RETIRING + name)
+        if not unfinished and os.path.lexists(retiring):
+            _refuse_unless_a_leftover(base, _RETIRING + name)
+            result.leftover = _RETIRING + name
+            result.leftover_size = _disk_size(retiring)
+        if dry_run:
+            return result
         try:
             if not unfinished:
-                if os.path.isdir(retiring):     # an earlier one of this name
+                if result.leftover is not None:  # an earlier one, cut short
                     shutil.rmtree(retiring)
                 os.replace(directory, retiring)
         except OSError as exc:
@@ -1381,12 +1684,21 @@ class WorksiteSummary:
     ``.retiring-<name>`` directory is what a :meth:`Worksite.retire` cut short
     left, and reads as no worksite whatever of its manifest is left, so
     nothing counts a half-deleted snapshot as a way back.
+
+    ``misnamed`` is True for a directory whose name is no worksite's
+    (:func:`worksite_directory`): one made by hand, or by a version that let
+    such names through, on a system that takes them. Nothing reads inside
+    it -- on Windows a name ending in a period, or naming a device, would
+    read some other file -- so ``problem`` says why, ``size`` is None and
+    ``has_manifest`` is True, since nothing says there is none: what lists
+    the builds over some files names it as unchecked rather than pass over
+    it. Renamed by hand to a plain name, it reads like any other.
     """
 
     __slots__ = ("name", "directory", "has_manifest", "problem", "world",
                  "dimension", "box", "margin", "created", "accepted",
                  "copies", "absent", "paths", "zones", "sidecars_tracked",
-                 "note", "size")
+                 "note", "size", "misnamed")
 
     def __init__(self, name: str, directory: str):
         self.name = name
@@ -1406,6 +1718,7 @@ class WorksiteSummary:
         self.sidecars_tracked = False
         self.note: str | None = None
         self.size: int | None = None
+        self.misnamed = False
 
     def __repr__(self) -> str:
         if self.problem is not None:
@@ -1417,6 +1730,16 @@ class WorksiteSummary:
             where = f" ({x0}, {z0})..({x1}, {z1})"
         return (f"<WorksiteSummary {self.name!r} {state}, {self.dimension}"
                 f"{where}, {len(self.paths)} files>")
+
+
+def _misnamed_summary(directory: str, name: str, why: str) -> WorksiteSummary:
+    """A listed directory whose name is no worksite's, never looked into."""
+    summary = WorksiteSummary(name, directory)
+    summary.misnamed = True
+    summary.has_manifest = True
+    summary.problem = (f"not a worksite's name{why}, so nothing reads inside "
+                       f"it or acts on it: rename it by hand to a plain name")
+    return summary
 
 
 def _summarize(directory: str, name: str) -> WorksiteSummary:
@@ -1478,9 +1801,14 @@ def list_worksites(world) -> list[WorksiteSummary]:
     so is the point -- and a manifest that cannot be read is listed with
     the reason, so one damaged record neither hides the others nor reads
     as no worksite at all. Plain files there are not worksites and are not
-    listed. Refuses a path with no ``level.dat``: a mistyped world must not
-    come back as an empty list. A ``worksites/`` directory that cannot be
-    read is refused for the same reason, rather than listed as empty.
+    listed. A directory whose name is no worksite's
+    (:func:`worksite_directory`) is listed ``misnamed`` and never looked
+    into, so the listing names nothing :meth:`Worksite.rollback` and
+    :meth:`Worksite.retire` would refuse as a worksite; a
+    ``.retiring-<name>`` is held to the rest of that rule, as ``retire``
+    holds it. Refuses a path with no ``level.dat``: a mistyped world must
+    not come back as an empty list. A ``worksites/`` directory that cannot
+    be read is refused for the same reason, rather than listed as empty.
     """
     root = os.path.abspath(os.path.expanduser(os.fspath(world)))
     if not _present(os.path.join(root, "level.dat"), "a save's level.dat"):
@@ -1502,4 +1830,13 @@ def list_worksites(world) -> list[WorksiteSummary]:
         raise NBTError(
             f"{base!r} cannot be read as a save's worksites directory: {exc}"
         ) from exc
-    return [_summarize(os.path.join(base, name), name) for name in names]
+    summaries = []
+    for name in names:
+        directory = os.path.join(base, name)
+        why = _name_fault(name, base, os.path)
+        if (why is None and not name.startswith(_RETIRING)
+                and name.casefold().startswith(_RETIRING)):
+            why = _RETIRING_NAME
+        summaries.append(_summarize(directory, name) if why is None
+                         else _misnamed_summary(directory, name, why))
+    return summaries

@@ -6085,7 +6085,8 @@ The snapshot copies the region, entity and POI files the box (plus a
 margin) can touch, byte for byte, into `<world>/worksites/<name>/` — and
 records the files that *don't* exist, so a build that creates one is
 undone by deleting it. Re-opening the same worksite resumes against the
-snapshot and **refuses by file name if the world changed since**
+snapshot and **refuses by file name if the world changed since**, or if
+the snapshot's own copies are no longer the bytes its manifest recorded
 (`resnapshot=True` rebases deliberately, keeping protected zones but
 re-digesting them). `check()` reads through the open save, so it catches
 in-memory damage before anything reaches disk. It returns a `CheckResult`,
@@ -6101,6 +6102,72 @@ both refuse while Minecraft has the world open, and `restore()` also
 refuses a snapshot whose own bytes no longer match the manifest — writing
 corruption over a world is worse than the build it was undoing. `accept()`
 stamps the manifest and keeps the snapshot — disk is cheap, worlds are not.
+
+### A worksite's name, and what is already there
+
+A worksite's name is its directory, `<world>/worksites/<name>/`, and a world
+is copied from one system to another, so a name is refused (an `NBTError`,
+before anything is read or written) unless it is one plain directory there on
+every system. `worksite_directory` is the rule, and returns that directory:
+
+```python
+from heaton_voxel.craft import worksite_directory
+
+worksite_directory(world, "harbor")     # <world>/worksites/harbor
+worksite_directory(world, "harbor.")    # NBTError: Windows reads it as harbor
+```
+
+Refused: an empty name, `.` and `..`; a separator of either kind; a colon,
+which on Windows makes `C:x` a path on drive C, wherever the world is, and
+`name:x` a stream of a file; the rest of what Windows refuses in a name,
+`<>"|?*` and the control characters; a name ending in a space or a period,
+which Windows drops, so `harbor.` is another session's `harbor` there; the
+names Windows keeps for its devices — CON, PRN, AUX, NUL, CONIN$, CONOUT$,
+COM1 to COM9 and LPT1 to LPT9, with ¹²³ beside the digits — in any case and
+whatever follows a period (`nul.txt`, `Con .x`); a name beginning
+`.retiring-` in any case, which is what a retire cut short leaves; and,
+behind those, a name the system's own path module, `ntpath` or `posixpath`
+resolves anywhere but directly under the worksites. The device table is the
+standard library's and is held to `ntpath.isreserved` where that exists
+(Python 3.13 on); `path=ntpath` asks what Windows makes of a name, which is
+how the tests read every name as Windows would on every system.
+
+The one rule holds wherever a name becomes a path. `open` holds a name to it
+even when `directory=` puts the snapshot elsewhere, since the name is what
+lists a worksite and rolls it back, so a dry run into a scratch directory
+refuses what a write would. `rollback` holds it where the name is the
+directory; given `directory=`, the name is only what its messages call it,
+since refusing an undo over a label would cost more than it saves. `retire`
+holds a `.retiring-<name>` to the rest of the rule. `render(label)` holds its
+label to the rule too, all but the retiring prefix, since `<label>.png` is a
+file in the worksite's own directory: `render("../../x")` would write past
+it, and `render("files/x")` among the snapshot's copies. `list_worksites`
+lists a directory whose name fails it as `misnamed` and never reads inside
+it, and `worksite list|rollback|retire` refuse or flag what the library does.
+
+Beside the name, **no write takes its snapshot into, or removes, a directory
+that holds no `manifest.json`**. JeffWorld's `worksites/building-swap-backup`
+is a backup made by hand: `open` under that name once would have taken its
+snapshot into it, and a `retire` of the name would then have removed the
+backup along with it. `open` refuses such a directory unless it is empty --
+an empty one holds nothing to lose, such as a directory a caller makes in one
+step to claim a name, or one straight from `mkdtemp` -- and refuses a file or
+a link to nothing in its place. It makes each directory it needs with
+`os.mkdir`, which makes one or finds one in a single step, so one somebody
+makes meanwhile is judged as one that was there. A first snapshot that stops
+short takes out what it made, its directory and a `worksites/` it created
+with it, so a failed open leaves nothing behind to refuse the next; the
+manifest is written last, so a snapshot that has one had finished, and stays
+whole for the next open to resume.
+
+A resume checks the snapshot's own copies too, as `restore()` does, before
+anything is built on them: a build on a rotten snapshot would have no way
+back, since the restore that should undo it refuses. The world has not
+changed since a clean snapshot, so its files are still the bytes the copies
+were taken from, and the refusal says `resnapshot=True` takes it again from
+them, its zones kept. It costs a hash of the copies, the same bytes the drift
+check already hashes in the world (about 35 ms per 100 MB from a warm cache,
+measured 2026-11-23), and `diff` hashes none of those copies again.
 
 ### Building inside it, and seeing what the build changed
 
@@ -6240,6 +6307,12 @@ recorded, which differs from the save it sits in when the save was copied;
 `sidecars_tracked` is False for snapshots older than `.mcc` tracking, which a
 restore leaves alone. `size` is the bytes a directory holds, a hand-made
 backup's as much as a worksite's, and None if some of it cannot be looked at.
+A directory whose name is no worksite's — made by hand, or by a version that
+let such names through, on a system that takes them — is listed `misnamed`
+and never read, since on Windows a name ending in a period or naming a device
+reads some other file: `problem` says why, `size` is None and `has_manifest`
+True, since nothing says there is none. Renamed by hand to a plain name, it
+reads like any other.
 
 The command line over both only looks, and `worksite list` ends with what
 the save's snapshots come to:
@@ -6257,29 +6330,32 @@ it), the other worksites over the same files whose builds there would go
 back with it, the sidecar caveat and any note. Snapshots copy whole region
 files, so every *later* worksite is named, and so is every earlier one not
 accepted before this snapshot was taken — two sessions open over the same
-region at once undo each other — while one whose manifest does not read is
-named as unchecked rather than left out. **There is no `--write`.** A
+region at once undo each other — while one whose manifest does not read, or
+a misnamed directory nothing reads, is named as unchecked rather than left
+out. **There is no `--write`.** A
 rollback overwrites whatever is in its files now, and in a played world one
 region is commonly covered by several worksites and rewritten for months
 after each was accepted; the undo stays a deliberate
 `Worksite.rollback(world, name)` call, which the output ends by naming.
 Exit status is 0 when everything read, 1 when a manifest could not be read
-(any, for `list`; another worksite's, for `rollback`, which then cannot say
-whether that build goes back too), and 2 for a refusal, with the reason on
-stderr.
+(any, for `list`, which prints a misnamed directory `MISNAMED` and counts it
+too; another worksite's, for `rollback`, which then cannot say whether that
+build goes back too), and 2 for a refusal — a name that is no worksite's
+among them — with the reason on stderr.
 
 | call | does |
 | --- | --- |
 | `Worksite.builder(*, seed=0, allow=(), palette=None)` | a `Builder` over the site's save and dimension whose every write is admitted by the worksite's guard (`.guard`): refused before it writes in a region file the snapshot does not hold, reaches one through the chunks `finish()` settles, or touches a protected zone; ended by `restore()`. `palette` is the Builder's own |
 | `Worksite.check()` | a `CheckResult`: the violated zones, then the files `save()` would write that the snapshot does not hold; `.zones`, `.uncovered` |
 | `Worksite.diff(corner1, corner2, *, save=None)` | a `SiteDiff` of every cell whose state differs from the snapshot's, `{(x, y, z): CellChange(before, after)}`, sorted; `.box` |
-| `Worksite.rollback(world, name, *, directory=None, dry_run=False)` | reinstate a snapshot from any process; returns a `RollbackResult` |
+| `Worksite.rollback(world, name, *, directory=None, dry_run=False)` | reinstate a snapshot from any process; returns a `RollbackResult`. `name` is held to `worksite_directory` unless `directory` is given |
 | `Worksite.restore(*, dry_run=False)` | the same, for the session that still has the worksite open; ends the builders `builder()` handed out |
 | `Worksite.retire(world, name, *, dry_run=True)` | what removing an accepted worksite's snapshot would free and lose; with `dry_run=False`, remove it. Returns a `RetireResult` |
 | `RollbackResult.files` / `.removed` / `.deleted` / `.already` / `.taken` / `.accepted` | what moved, which of those were deletions (and how many), what already matched, and how old a baseline it is |
+| `worksite_directory(world, name, *, path=os.path)` | `<world>/worksites/<name>`, or an `NBTError` saying why `name` is no worksite's on some system; `path` is the module that joins the answer, `ntpath` to ask what Windows makes of a name |
 | `list_worksites(world)` | every worksite a save holds, as `WorksiteSummary`, in name order; refuses a path with no `level.dat` |
-| `WorksiteSummary` | `.name`, `.directory`, `.has_manifest`, `.problem`, `.world`, `.dimension`, `.box`, `.margin`, `.created`, `.accepted`, `.copies` / `.absent` (files snapshotted / recorded absent), `.paths`, `.zones`, `.sidecars_tracked`, `.note`, `.size` |
-| `RetireResult` | `.name`, `.taken`, `.accepted`, `.size`, `.files`, `.zones`, `.note`, `.dry_run` |
+| `WorksiteSummary` | `.name`, `.directory`, `.has_manifest`, `.problem`, `.world`, `.dimension`, `.box`, `.margin`, `.created`, `.accepted`, `.copies` / `.absent` (files snapshotted / recorded absent), `.paths`, `.zones`, `.sidecars_tracked`, `.note`, `.size`, `.misnamed` (a name that is no worksite's: never read) |
+| `RetireResult` | `.name`, `.taken`, `.accepted`, `.size`, `.files`, `.zones`, `.note`, `.dry_run`, `.leftover` / `.leftover_size` (an earlier retire's `.retiring-<name>` that goes too, or None) |
 
 ### Retiring a snapshot
 
@@ -6310,9 +6386,11 @@ It may have a `--delete` where `worksite rollback` has no `--write` because it
 moves no file of the world: what it costs is an undo, never a build. It is a
 dry run unless told otherwise, from Python as much as from the command line.
 
-Refused, with nothing removed: a name that is not one directory under
-`<world>/worksites/`; a path with no `level.dat`; a world open in Minecraft; a
-worksite that is not there; a link; a directory with no manifest, since a
+Refused, with nothing removed: a name that is no worksite's
+(`worksite_directory`), but for the `.retiring-<name>` a retire cut short,
+which is held to the rest of that rule; a path with no `level.dat`; a world
+open in Minecraft; a worksite that is not there; a link; a directory with no
+manifest, since a
 backup somebody made by hand is theirs to judge; a manifest that does not
 read, since nothing then says what would be lost; and a worksite never
 accepted, since nothing then says its build is settled and the snapshot may be
@@ -6325,10 +6403,16 @@ The directory is renamed before it is deleted, so a delete cut short leaves
 `.retiring-<name>` and never part of a snapshot under the name that restores
 from it. `list` names that directory for what it is, nothing counts it as a
 worksite however much of its manifest is left, and `retire` on that name
-finishes the job. Exit status is 0 when everything read, 1 when a look could
-not read another worksite's manifest (`--delete` goes on, or one damaged
-record would stop all cleanup), and 2 for a refusal, with the reason on
-stderr.
+finishes the job. A leftover of that kind standing where a later retire of
+the same name renames to goes first, and the look says so: `leftover` names
+it and `leftover_size` gives its bytes, and `worksite retire` prints it and
+counts it in what `--delete` frees. One there that is a link, no directory,
+or a directory listed under another spelling — a system that reads names
+without their case finds `.Retiring-<name>` at that path, which no retire
+made — is refused and left for a person. Exit status is 0 when everything
+read, 1 when a look could not read another worksite's manifest (`--delete`
+goes on, or one damaged record would stop all cleanup), and 2 for a refusal,
+with the reason on stderr.
 
 ### A whole session
 
