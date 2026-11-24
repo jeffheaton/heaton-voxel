@@ -80,7 +80,7 @@ jobs:
           cat csharp/HeatonVoxel/Version.cs
 
       - name: Build (Release)
-        run: dotnet build csharp/HeatonVoxel.slnx -c Release --no-restore -p:Version=$VERSION
+        run: dotnet build csharp/HeatonVoxel.slnx -c Release --no-restore -p:Version="$VERSION"
 
       # The conformance runner is the C# side's test suite: it replays every
       # artifact in fixtures/conformance/ against this build and exits nonzero
@@ -104,19 +104,23 @@ jobs:
           retention-days: 7
           path: heatonvoxel-dotnet-*.zip
 
+      # no-cache: a rerun at the same version replaces this zip under the same
+      # name, and CloudFront (data.heatonresearch.com) would otherwise keep serving
+      # the earlier run's copy for up to a day. With it, CloudFront asks S3 whether
+      # its copy is current on every request and serves the newest.
       - name: Upload to S3
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
-        run: aws s3 cp "heatonvoxel-dotnet-${VERSION}.zip" s3://data.heatonresearch.com/library/ --acl public-read
+        run: aws s3 cp "heatonvoxel-dotnet-${VERSION}.zip" s3://data.heatonresearch.com/library/ --acl public-read --cache-control no-cache
 
       # The .nupkg (DLL, IntelliSense XML, README, NOTICE) and its .snupkg of
       # symbols, Source Link pointing them at this commit on GitHub.
       - name: Pack NuGet package
         run: |
           dotnet pack csharp/HeatonVoxel/HeatonVoxel.csproj -c Release --no-build \
-            -p:Version=$VERSION -o nupkgs
+            -p:Version="$VERSION" -o nupkgs
           ls -l nupkgs
 
       # What deploy-lib-dotnet.yml tags: the commit this package was built from.
@@ -141,6 +145,7 @@ jobs:
           retention-days: 7
           path: nupkgs/*
 
+      # no-cache for the same reason as the zip above.
       - name: Upload NuGet packages to S3
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -148,7 +153,7 @@ jobs:
           AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
         run: |
           for f in nupkgs/*; do
-            aws s3 cp "$f" s3://data.heatonresearch.com/library/ --acl public-read
+            aws s3 cp "$f" s3://data.heatonresearch.com/library/ --acl public-read --cache-control no-cache
           done
 
       - name: Clean up build artifacts
