@@ -49,6 +49,7 @@ packages = [
     "heaton_voxel.schem",
     "heaton_voxel.craft",
     "heaton_voxel.craft.build",
+    "heaton_voxel.craft.build.machines",
 ]
 
 # The PEP 561 marker: without it a type checker ignores every annotation the

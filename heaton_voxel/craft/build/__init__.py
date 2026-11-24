@@ -226,6 +226,23 @@ says why.
 |                                   | ``Piece`` has no material default:      |
 |                                   | every block is named                    |
 +-----------------------------------+-----------------------------------------+
+| machines: none -- a casing, a     | the game's default states, so a part    |
+| button's and a plate's block are  | names nothing it does not mean --       |
+| always named; a part's rest       | except a lone dust, written as a cross  |
+| values are its block's own        | so it powers the blocks beside it       |
+| defaults (a repeater at delay 1,  |                                         |
+| unpowered, unlocked; a torch lit; |                                         |
+| a lamp unlit; a lever off; a      |                                         |
+| floor or ceiling lever's or       |                                         |
+| button's handle north), and a     |                                         |
+| lone dust is a cross, which is    |                                         |
+| ours: the game's default dust is  |                                         |
+| a dot (all four sides ``none``,   |                                         |
+| ``RedstoneWireBlock``'s default   |                                         |
+| state), which powers nothing      |                                         |
+| beside it, and ``dot=True`` asks  |                                         |
+| for one                           |                                         |
++-----------------------------------+-----------------------------------------+
 
 The first two rows are the eight legacy writers' materials, and they are
 the roles of :data:`~heaton_voxel.craft.style.DEFAULT_PALETTE`: each of
@@ -399,6 +416,9 @@ from .railway import (  # noqa: F401
 )
 from .journal import Journal  # noqa: F401
 from .framed import _frame_op, _Turned, Framed  # noqa: F401
+from .machines.circuit import Circuit, Net, Port  # noqa: F401
+from .machines.parts import Part  # noqa: F401
+from .machines.mixin import MachineResult  # noqa: F401
 from .builder import (  # noqa: F401
     _AUDIT_REACH,
     _CONNECT_REACH,
@@ -437,4 +457,5 @@ __all__ = ["Builder", "BuildFinish", "FlightResult", "Framed", "Journal",
            "ROAD_MIX", "LANE_MIX",
            "PLAZA_MIX", "LIGHT_SOURCES", "MELT_LIGHT",
            "LightLevel", "DimensionLightLevel", "NO_SPAWNS",
-           "NO_NEW_SNOW_OR_ICE", "MELT_ICE", "MELT_SNOW"]
+           "NO_NEW_SNOW_OR_ICE", "MELT_ICE", "MELT_SNOW",
+           "Circuit", "Net", "Port", "Part", "MachineResult"]

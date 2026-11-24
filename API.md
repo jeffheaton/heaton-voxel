@@ -1225,7 +1225,26 @@ of water. The one height that names the feet is `spawn(x, y, z)`, which
 places an entity where `MinecraftSave.spawn_entity` does; the tools that
 came before count their own ways (the yellow tower's layouts put the cell
 on the floor at `dy=1`, the Roman city's furnishings take the feet cell as
-their `y`).
+their `y`). A machine counts the
+way a piece does: its `up=0` is the feet cell and `up=-1` its floor
+course, and it is placed by a frame whose origin is the floor block under
+its `(0, 0, 0)` -- `circuit.at(x, y, z)` lays its local `(a, u, o)` at
+`(x + a, y + 1 + u, z + o)` -- with the one difference that a machine, unlike
+a piece of furniture, may write its floor course.
+
+**A machine is written at rest.** No block of it changes until a stimulus
+at one of its ports: every part holds its rest values -- a lever off, a
+repeater unpowered and unlocked, a lamp unlit unless the machine itself
+lights it, a button and a plate unpressed -- and every dust the one power
+the game's wire rule settles it to. No scheduled tick is ever written with
+it (`block_ticks`), and the game schedules none for a block written outside
+it, so a pressed button or a lamp lit by nothing would stay that way. What
+the game changes while a machine runs -- a lever's `powered`, a lamp's
+`lit`, a dust's `power`, a repeater's `powered` -- is play, never a fault:
+`Circuit.verify` and `Builder.machine`'s occupancy check compare such a
+cell modulo `machines.standing.played(block)`, every property a game run
+was seen to change (`proven.PLAYED`) and three named choices no run has
+observed yet.
 
 **Every writer plans its whole call, then commits it.** A writer reads
 what it needs, plans every cell it will write, and checks the plan whole
@@ -1285,7 +1304,10 @@ choices, which is also why it is Python-only and outside the C# port. The
 `furniture`, `framed`, `planting`, `approach`, `extrude`) with each rule
 beside its writer, but every name is imported from `heaton_voxel.craft.build` or
 `heaton_voxel.craft`: which file a name lives in is not part of the
-contract.
+contract. The machine program is a package of its own,
+`heaton_voxel.craft.build.machines` (below), whose modules are part of
+its contract; `Circuit`, `Part`, `Port`, `Net` and `MachineResult` are on
+`craft.build` and `craft` as well.
 
 
 ```python
@@ -1364,7 +1386,10 @@ carves a channel under the roof, invisible from above; declare deliberate
 crossings with `through=("plaza",)`. And **`finish()` is the whole
 aftercare litany** — `connect_blocks`, `rebuild_heightmaps`,
 `invalidate_poi`, `reset_lighting` over what it wrote, chunk by chunk,
-so beds get claimed, fences join, surfaces are true and torches light.
+so beds get claimed, fences join, surfaces are true and torches light --
+and last it checks every machine the session wrote again, listing what it
+finds in `BuildFinish.machines` ("Machines: a circuit placed, checked and
+proven", below).
 
 **A road says what it laid, and refuses a dam.** `road()` returns a
 `RoadResult`: `points` (the waypoints, as checked) and `width`, which
@@ -2529,9 +2554,12 @@ Minecraft than `level.dat` is an `NBTError`, as the lower tier's paste
 refuses it, and so are bad arguments (a `"y"` mirror among them: flip the
 `Schematic` itself), before anything is read. Biomes are never written,
 and nothing is relit until `finish()`, which settles a stamp as it settles
-any write. The journal holds the box, counted as the blocks pasted, or with
-`paste_air=False` each cell written; `entities_added` counts the entities;
-the result is the lower tier's `SchemImportResult`.
+any write. The journal holds the box, counted as the blocks pasted, when
+the paste wrote all of it -- `paste_air` on and no `structure_void` in it --
+and otherwise each cell written, never a void and with `paste_air=False`
+never an air, so a paste of voids that only carries entities journals
+nothing and `finish()` settles no chunk for it; `entities_added` counts the
+entities; the result is the lower tier's `SchemImportResult`.
 
 **A block entity or an entity does not cross a DataVersion.** The game
 reads a stored block entity and a stored entity by the DataVersion of the
@@ -2547,10 +2575,12 @@ Blocks themselves are never refused for it: each chunk keeps its own palette
 codec, and legality covers the states. Entity storage that cannot be read
 is a plain `NBTError`.
 
-**Only a stamp clears stale block entities.** A stamp removes the block
+**Only a paste clears stale block entities.** A stamp removes the block
 entities its paste overwrites, inside its own box, as the lower tier's
 paste does: stone stamped over a chest takes the chest's inventory with
-it. `Builder.set`, `fill` and `place` -- and the lower tier's `set_block`,
+it. `Builder.machine`, which writes one paste a chunk, clears the same way
+under every cell it writes, and leaves the cells of its voids as they are.
+`Builder.set`, `fill` and `place` -- and the lower tier's `set_block`,
 `fill` and `place_block` under them -- write states only, and leave a
 block entity where the block that owned it was; a per-cell
 `save.set_block_entity` is a separate, twinned item still to come.
@@ -4221,6 +4251,902 @@ see "A plan that lets water out is refused, or sealed" -- before anything
 is read, whether or not the line finds any water), and any plan whose
 `verify` is not clean. Then it verifies the written line again.
 
+### Machines: a circuit placed, checked and proven
+
+```python
+from heaton_voxel.craft import Frame, Worksite
+from heaton_voxel.craft.build.machines import LampSwitch
+
+switch = LampSwitch(casing="minecraft:stone")
+placed = switch.turned(Frame((x, y, z), "west"))  # y: the floor block under the lever
+site = Worksite.open(world, (x0, z0), (x1, z1), name="lamp-switch")
+b = site.builder()
+r = b.machine(placed, doorstep=placed.world_cell((0, -1, -3)),
+              dig=True, name="lamp-switch")  # every check first, then one write
+print(r.describe())          # written, standing, cleared; the proof; not judged
+print(r.proof)               # run, 26.3: the game ran this exact layout ...
+report = b.finish()          # report.machines: every machine checked again
+```
+
+`Builder.machine(placed, *, doorstep=None, walk=True, dig=False,
+overwrite=False, spill=(), name=None, proof="model", allow_destruction=False)`
+writes a placed `Circuit` -- a rule's `.at(x, y, z)` or `.turned(frame)`, or
+any circuit's (see `heaton_voxel.craft.build.machines`, below) -- at rest,
+the way every craft writer writes its rule: every check over the whole of it
+first, every fault of a check named in one refusal, then one write, or none.
+A refusal before the write leaves the save, the journal, the claims, the
+session's record of its machines, its reservations and `rng` as they were;
+nothing draws from `rng` at all. The circuit's every cell is written as the
+circuit settled it, its volume kept empty, and nothing else touched.
+
+**The checks**, in the order made -- the plan's fourteen, as phase 1 can
+make them:
+
+0. a session whose worksite was restored: a plain `NBTError`, as from every
+   writer;
+1. the arguments, before anything is read: `placed` not a placed `Circuit`;
+   a flag not a bool; a `doorstep` not three whole numbers, or left out
+   while the circuit has a control worked by hand and `walk` is on; `spill`
+   not world cells; `proof` none of the five levels; a `name` that is no
+   non-empty string, or one a pad or a reservation already has -- each an
+   `NBTError`;
+2. what phase 1 does not write yet, read off the circuit and the generated
+   facts: a block that holds a block entity, an entity, a rail, a piston, a
+   machine that needs something of where it stands -- one `Refused` naming
+   each; a machine that destroys what it reaches, an `NBTError` without
+   `allow_destruction=True` and refused from a Builder no worksite made;
+   and lava or flowing water among its cells, an `NBTError`;
+3. the proof (`proof_of`, below): the layout looked up by its digest, turn,
+   hand and site in the generated verdict table, against `level.dat`'s
+   DataVersion. A layout the game failed is refused whatever `proof=` says;
+   one below `proof=` is refused, saying why and how to earn it;
+4. a world whose `level.dat` enables `redstone_experiments`
+   (`read_flags(save).experimental`): refused, since the test server runs
+   the default wire evaluator and nothing here models the other;
+5. states, chunks and heights, as `_commit` refuses them: every state one
+   the game has, every chunk the cells and the volume reach generated and
+   finished, every height inside the world;
+6. every chunk it writes in no newer than `level.dat`, each named: the
+   lower tier refuses such a paste only when its turn comes, after the
+   pastes ahead of it have landed;
+7. the proof again, with the DataVersion of each chunk it stands in;
+8. no cell of its claim -- its cells and its volume -- claimed already by a
+   flight, an approach or an earlier machine of the session, each named;
+9. what stands in its cells: each holds its block already, which is left as
+   it stands -- a running machine's lit lamp and thrown lever stay as they
+   are, compared modulo play -- or air. `dig=True` takes what an earthwork
+   writer takes (natural ground, cover, a tree, an ore), and
+   `overwrite=True` anything but water or lava, which no machine is written
+   into; `MachineResult.removed` counts what went, by block;
+10. what the plan would leave that the game will not keep (`_audit_plan`);
+11. water the plan would let out (`_contain_plan`), but into the cells
+    `spill=` names and the volume the circuit keeps for a `flow`;
+12. its signals, over the world with the plan laid
+    (`machines.standing.signal_check`): the surroundings rule, below; then
+    rest, every cell of the model's five families as its next update leaves
+    it (`redstone.rest_state`); then the declared nets, each sink reached
+    from its levers (`redstone.unreached`). One `Refused` holds every fault
+    of the check, the surroundings' first. A cell or a net the model cannot
+    judge is named in the result, and is a fault unless the proof is `run`
+    or `equivalent`;
+13. motion: nothing left, pistons being refused at 2;
+14. the walk from `doorstep` to the cell a player stands on to work each
+    control worked by hand, and back, with the plan laid (`walk=False`
+    skips it, and says so in `unjudged`);
+15. the write: one paste a chunk, at that chunk's own DataVersion, its box
+    tight to the cells it writes and a `structure_void` in every other cell
+    of the box, so nothing else in it is touched, made by `_paste_of` and
+    written by `_commit`, whose last check, a worksite's guard, may still
+    refuse it whole. A stale block entity under a machine cell goes with
+    the block it belonged to, as a stamp's does.
+
+Then, written, the session keeps its record of the machine and takes its
+claim under the machine's name, and reads every cell and its signals back. A
+cell that does not stand as planned there is a fault in this writer, never a
+judgment of the machine: an `NBTError` saying not to save, raised after the
+record is kept, so that `finish()` lists the same faults and
+`finish(strict=True)` refuses. Every `Refused` the writer raises comes
+before its first write. With `name=`, a reservation over the machine's
+columns follows, which `road`, `railway` and `approach` keep out of.
+
+**`proof=`** is the least proof level the machine is written at, one of
+`PROOF_LEVELS`, strongest first: `run`, `equivalent`, `tiled`, `model`,
+`static`. The default, `"model"`, accepts anything but `"static"` -- which
+says nothing has run the layout, and must be asked for out loud. Phase 1
+makes only `run` and `static`, so by default a machine is written only where
+the game has run its exact layout at this turn and hand, over this site's
+hash class, in this game ("Proof: what the game was asked", below); a site
+whose footprint crosses a hash seam, at a residue the game did not run, is
+refused naming the shifts onto an interior one. `python
+tools/probe_machines.py --version 26.3 --rule <Rule>` is how a rule's
+layouts earn `run`.
+
+**The surroundings rule** is phase 1's "nothing else powered". Until the
+signal model is whole (phase 4), what passes between a machine and the world
+beside it is not judged, so a machine is written clear of it:
+
+- the skin: two blocks clear of every signal source and every signal reader
+  it does not own, by the generated facts, and an observer of its own
+  watching a cell of its own;
+- power past a conductor: no piston, sticky piston, dispenser or dropper --
+  which answer power at the cell above them as well as at their own
+  (`PistonBaseBlock.getNeighborSignal`, `DispenserBlock.neighborChanged`) --
+  within two blocks of a world conductor beside one of its signal sources,
+  which may carry that part's strong power on to it;
+- light: no ice within `e - MELT_ICE` blocks, no frosted ice within
+  `e - MELT_ICE + 4` and no snow layer within `e - MELT_SNOW` of a part that
+  lights to block light `e` (a lamp's 15). Every other pass of the Builder
+  counts a lamp a lever holds lit as dark (`light.durable_emission`), an ice
+  lid over a cave floods it once it melts, and frosted ice melts at less
+  light the older it is, and one that melts ages the frosted ice beside it;
+- updates: nothing within two blocks of a part that changes in play runs
+  anywhere `spill=` does not name -- water by the water model
+  (`survey.contained`), lava beside a cell it can run into, or with water
+  above or beside it, which turns it to obsidian or cobblestone
+  (`LiquidBlock.shouldSpreadLiquid`) -- and no block within one of such a
+  part is one the game would not keep: what `survey.unsupported` faults, and
+  every other block by its generated footing (`block_facts.footing`), a
+  footing no rule here reads being a fault as much as one nothing holds. A
+  state play changes sends updates, and water or lava a script wrote, or
+  sand over a hole, stands only until one reaches it;
+- sound: no sculk sensor within hearing of a lever, a button or a pressure
+  plate, each of which sends a vibration when it is used -- 8 blocks, 16
+  for a calibrated one, by squared distance as the game measures it -- since
+  it answers with a signal of its own, past the skin.
+
+Every chunk within those reaches -- 8 blocks round a part that lights, 16
+horizontally round a control -- must be generated and finished, since what will
+stand there is not known; and a block id the game does not have within two
+blocks of the machine is a fault, since a modded world may load it as
+something else. Each clause refuses
+what may prove harmless; a false refusal is the price until the model
+judges the world beside a machine rather than keeping it away. `spill=`
+excuses lava as well as water, at checks 11 and 12 and wherever `finish()`
+checks the machine again, and so does the volume kept for a `flow`.
+
+**Claims.** A machine's cells and volume are claimed under its name, and
+`machine` refuses another machine there (`_claimant` names "a machine" where
+a machine alone claims a cell, and the flight's or approach's claim where
+theirs covers it too). No other writer reads a machine's claim yet -- the
+flights, approaches, furniture, shells, extrusions and plantings read only
+their own, until each has a machine branch -- so `finish()` checks every
+machine the session wrote again, and lists what a later write did to one.
+
+| `MachineResult` | what it holds |
+| --- | --- |
+| `.name` | the machine's word in every message: `name=`, or the circuit's |
+| `.circuit` / `.frame` / `.box` / `.ports` / `.claim` | the placed circuit written, its frame, its world box (cells and volume), its ports in world terms, every world cell it takes |
+| `.written` / `.already` / `.cleared` | machine blocks written; cells that held their block, left as they stand; volume cells written air |
+| `.removed` | what `dig=` or `overwrite=` took, by block |
+| `.proof` | the `Proof` it was written at |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4 |
+| `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
+| `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, the proof, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
+
+**`finish()`** checks the session's machines again as its last pass, in the
+order written, over the world as it then stands: written cells as written
+but for what a block update derives, cells that stood already as they may
+stand in play, the volume empty, and the signals by the same signal check
+with the cells the write excused. Each fault goes in `BuildFinish.machines`
+(`"machine '<name>': <fault>"`) and `machines_checked` counts the machines;
+for a machine proven `run` or `equivalent`, each entry the signal check did
+not judge goes in `machines_unjudged` (`"machine '<name>': not judged:
+<entry>"`), and below those levels each is a fault in `machines`, so nothing
+it did not judge goes unnamed. The repr ends ` <k> machines checked again:
+<f> faults, <u> not judged` whenever a machine was checked, and
+`strict=True` refuses on any machine fault. A session whose journal is empty
+-- every machine it laid stood already, or it only carried entities in a
+paste of voids -- gets this pass alone, the others empty (connections
+`None`, empty heightmap and light results, no POI dropped); one that did
+neither still raises "nothing was built". On a 26.3 test scene a LampSwitch
+`machine()` call takes about 20 ms and its `finish()` about 10 ms.
+
+**The example** is `python examples/lamp_switch.py <world> --at X Z [--y Y]
+[--facing F] [--mirrored] [--casing ID] [--name N] [--write]`: a LampSwitch
+laid the guarded way, its lever at column `X Z` on the floor block `--y`
+(the ground there by default), its line on `--casing`
+(`minecraft:stone`), a dry run unless `--write`. It prints the site's hash
+class before anything is opened -- a seamed site is almost always one no
+verdict covers, which the default proof refuses, and the line says how far
+to move -- then opens a worksite over the
+switch and four blocks round it, protects a ring three to four blocks out,
+writes through `machine` with the doorstep three blocks in front of the
+lever, finishes, audits the box and checks the worksite, and saves and
+accepts only with `--write` and nothing found. A dry run keeps even its
+snapshot out of the world, and a write that saves nothing takes out the
+snapshot directory it made, its manifest first, and `worksites/` if it made
+that, and nothing else.
+
+**`--name` is the worksite's directory**, so it must be one plain directory
+directly under the world's `worksites` on every system the world is copied
+to (`worksite_directory(world, name, *, path=os.path)`, a public helper of
+the example): not empty, `.` or `..`; holding no separator of either kind, no
+colon -- on Windows `C:x` is a directory on drive C wherever the world is,
+and a colon after a name a stream of a file -- no NUL, and none of `<>"|?*`
+or the other control characters (`NOT_IN_A_NAME`); not ending in a space or
+a period, which Windows drops, so that `lamp-switch.` would be another
+session's `lamp-switch` there; not a device Windows keeps, in any case and
+whatever follows a period (`CON`, `NUL`, `COM1`: `DEVICES`, the standard
+library's list); not beginning `.retiring-`, which the worksite tools read
+as a retire cut short; and resolving directly under `worksites`. A `--write`
+under a name whose directory exists and holds no `manifest.json` -- a backup
+somebody made by hand -- is refused too: a write neither takes its snapshot
+into it nor removes it. Both refusals come before anything is printed. The
+example keeps this rule for itself: `Worksite.open` keeps none. Exit 0
+when it saved, or when a dry run found nothing; 1 when a check found
+something and nothing was saved (or what reached the disk is not what was
+built, and the save is left unaccepted beside its snapshot); 2 when the
+writer refused or something failed -- an open world, a casing that does not
+parse or that the game has no block for -- with the reason on stderr.
+
+On a scratch copy of FlatWorld on 2026-11-23, `--at 100 -100 --write`
+printed `hash class 237` and `proof: run, 26.3`, `finish()` checked the
+machine again with no fault, the checks found nothing, and it saved and
+accepted. It changed one region file of the copy and added its worksite's
+snapshot, every other file left byte for byte; the switch read back from
+disk gave `placed.verify(...) == []`.
+
+---
+
+## `heaton_voxel.craft.build.machines` — circuits as values
+
+Redstone built as checked rules. A machine is a circuit of parts -- a lever,
+dust, a repeater, a lamp -- with the ports a player or another machine meets
+it by, the nets its signal must reach and the space it keeps clear; it is
+written at rest as one checked plan (`Builder.machine`, above), and a
+catalog rule's layouts are run in the game's own test server to the depth
+the catalog states (phase 1: LampSwitch), which is what `proof=` reads -- a
+circuit a session composes, or a rule laid in another casing, is a layout
+the game has not run, and says so. Here are the
+values a session names, the scenarios the game is asked, what it answered,
+and the rules. Unlike `craft.build`'s families, the module a name lives in is
+part of the contract: the names a session types most are on the package --
+`Circuit`, `Found`, `HAND`, `Joined`, `LAYOUT_FORMAT`, `LampSwitch`, `Net`,
+`PART_KINDS`, `PORT_KINDS`, `PROOF_LEVELS`, `Part`, `Port`, `Proof`, `Tiled`,
+`VOLUMES`, `casing_class`, `casing_members`, `catalog`, `played`, `proof_of`
+-- and `Circuit`, `Part`, `Port`, `Net` and `MachineResult` on `craft.build`
+and `craft` as well; everything else is imported from its module.
+
+| module | what it holds |
+| --- | --- |
+| `layout` | the layout text every verdict is pinned to, and its digest |
+| `parts` | `Part`, one cell named by what it does, and `PART_KINDS` |
+| `circuit` | `Circuit` and its `Port`, `Net` and provenance values; `casing_class`, `casing_members` |
+| `catalog` | every machine the plan was asked for, and each written rule's entry |
+| `rigs` | each part's rig, and the twin built to fail beside it |
+| `scenario` | the steps the game is asked, cases, hash classes and the verdict lookup; it reads no world and imports none of the world checks |
+| `proven` | **generated** by `tools/probe_machines.py`: what the game has run, and what play changes |
+| `proof` | `Proof`, `PROOF_LEVELS`, `proof_of`: what the game was asked of a layout, as a level |
+| `standing` | `played`, the signal check and `verify`: what a machine is held to before it is written and after |
+| `mixin` | `Builder.machine`'s mixin and `MachineResult` |
+| `amenities` | `LampSwitch`, the rules of the catalog's last category |
+
+```python
+from heaton_voxel.craft import Circuit, Frame, Net, Part, Port
+from heaton_voxel.craft.build.machines import HAND
+
+line = Circuit([Part.block((a, -1, 0), "minecraft:smooth_stone", casing=True)
+                for a in range(5)]
+               + [Part.lever((0, 0, 0), on="down"),         # a floor lever
+                  Part.dust((1, 0, 0)), Part.dust((2, 0, 0)),
+                  Part.repeater((3, 0, 0), toward="east"),  # its signal leaves east
+                  Part.lamp((4, 0, 0))],
+               name="lamp line",
+               ports=[Port("pull", (0, 0, 0), "north", HAND, stand=(0, -1, -1))],
+               nets=[Net("light", ((0, 0, 0),), ((4, 0, 0),))])
+print(line.describe())                  # one fact a line, digests last
+print(line.text(0))                     # 0 Ld----R>O
+line.layout_digest()                    # a4e723a631de...: what a verdict is pinned to
+placed = line.turned(Frame((40, 63, -12), "west"))   # on the floor block (40, 63, -12)
+placed.world_cells(), placed.placed_digest()         # the layout as it would stand
+```
+
+`examples/circuits.py` keeps six such circuits as `SAMPLES` -- a lamp line, the
+dust shapes, a garden corner of walls, panes, fences and stairs, a torch
+inverter, a tiled repeater chain and two circuits joined -- the corpus every
+frame, file and read of a circuit is held to; `python examples/circuits.py
+[--sample NAME] [--mode kind|power|fault] [--legend] [--schem PATH] [--nbt
+PATH]` prints them in words and as text and writes one as a `.schem` or a
+structure `.nbt` (exit 0, or 1 when a file cannot be written).
+
+### Parts, named by what they do
+
+A `Part` is one cell of a machine in the circuit's own coordinates, holding
+one complete canonical state -- every property its block has, defaults
+filled, in name order -- and the intent it was named by. **No part takes a
+raw facing**, because a wrong one is invisible in every render and the
+game's word for a direction is not always the builder's: a repeater's
+`facing` is its *input* side (`DiodeBlock.getInputSignal` reads
+`pos.relative(FACING)`), and a wall torch, a wall lever and a wall button
+each face *away* from the block they hang on. So each constructor takes its
+direction by intent, `at` positional and every intent keyword-only, and a raw
+property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
+`orientation=`, `shape=`, `half=`, `hinge=`, `type=`, `attachment=`,
+`north=` to `down=` -- is a `TypeError` naming the argument to use instead.
+
+| constructor | writes |
+| --- | --- |
+| `Part.block(at, block, *, casing=False)` | `block`, every property it does not name at its default: casing, a carrier, a floor, glass. `casing` marks a cell a rule may swap for another block of its facts class |
+| `Part.dust(at, *, dot=False)` | `minecraft:redstone_wire` at power 0, all four sides `side` -- a cross -- or `none` with `dot=True`; the circuit derives the sides and settles the power |
+| `Part.repeater(at, *, toward, delay=1, powered=False, locked=False)` | `minecraft:repeater` with `facing` the side opposite `toward`, so its signal leaves by `toward` |
+| `Part.torch(at, *, on, lit=True)` | `minecraft:redstone_torch` on the block below (`on="down"`), or `minecraft:redstone_wall_torch` on the block to its side `on`, facing away from it |
+| `Part.lever(at, *, on, handle=None, powered=False)` | `minecraft:lever`: `face=floor` on `down`, `ceiling` on `up`, `wall` on a block beside it, facing away from that block |
+| `Part.button(at, *, on, block, handle=None)` | the button `block`, hung as the lever, unpressed |
+| `Part.plate(at, *, block)` | the pressure plate `block`, unpressed |
+| `Part.lamp(at, *, lit=False)` | `minecraft:redstone_lamp` |
+
+`on=` is the block a part stands or hangs on. `handle=` is which way a lever
+or button on a floor or ceiling lies, north when left out (its block's own
+default): there its `facing` decides no signal and no footing, only its
+shape, yet it turns with a frame, so without it such a part could not be
+turned and stay a part; on a wall the facing follows from `on=` and
+`handle=` is refused. `powered`, `locked` and `lit` are the part's **rest
+values**, which the circuit keeps as declared and the writer's rest check
+judges -- a twin may declare one the game will not keep. A button and a
+plate are written unpressed, always: one pressed with no scheduled tick never
+releases. A lone dust is a cross unless `dot=True`, because the game's
+default dust is a dot, which powers nothing beside it.
+
+**What `Part.block` takes** is a plain block. The first of these that applies
+is why it refuses one: any of the game's airs (a cell kept empty is volume);
+`minecraft:structure_void`; a block that holds a block entity (phase 2's --
+the comparator's refusal names `Part.comparator`); a state that holds fluid,
+a waterlogged one included; a block a part here writes (named by the part to
+use); any other block that reads a signal -- a piston, a door, TNT, a rail, a
+note block -- named with the part and phase that bring it where one is
+planned; a signal source the game aims (an observer, a lightning rod, a
+tripwire hook); a target holding the power a hit leaves it, which only a
+scheduled tick takes away again, so a target is written at power 0; slime
+and honey; a piston's arm; and a state naming a property a block update
+derives -- a fence's sides, a stair's shape -- which the circuit settles from
+its neighbors. A block of redstone or a target at power 0 is plain, and so is
+a block that falls or takes random ticks: whether it stands is the writer's
+audit. A `Mix`, a `Material` or `FROM_PALETTE` is a `TypeError`: a part is one
+block, named at the call. A block the game lacks, or a property or value its
+block does not take, is an `IllegalBlock`; a word, a delay or a flag a part
+does not take, an `NBTError`.
+
+A part read off a world or a schematic is the part its state is; a legal
+state no constructor names -- a pressed button, a door, an observer, a hit
+target -- is kept **as found** (`kind == "found"`), a part no session types.
+`PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
+"plate", "lamp", "found")`, append-only. A part has `.kind`, `.at`, `.cells`
+(`{at: state}`), `.casing`, `.intent` (as given and defaulted) and
+`.describe()`; parts are immutable and hashable, equal when kind, cells,
+casing and intent are, and pickle through their constructors. Each mapping is
+held three ways: to the generated facts (what each state gives off, which
+way, what it stands on, what dust joins), to every frame a circuit is placed
+by, and to the game itself by a rig per heading and its twin
+(`machines.rigs`, run by `tools/probe_machines.py --family parts`).
+
+### `Circuit`
+
+`Circuit(parts, *, name, ports=(), nets=(), volume=None)` gathers parts into a
+machine in its own coordinates: local `(across, up, out)` as a `Frame`'s
+identity takes them, across +x, up +y and out +z, `up=0` the cell its feet
+stand in and `up=-1` its floor course. Beside its cells it declares its
+**ports** -- `Port(name, cell, face, kind, stand=None)`, where a player or
+another machine meets it: a cell of it, the face of that cell the outside
+meets, one of `PORT_KINDS` (`power_in`, `power_out`, `item_in`, `item_out`,
+`entity_in`, `entity_out`, `hand`), and for a port worked by hand (`HAND`)
+the floor block a player stands on to work it -- its **nets** -- `Net(name,
+sources, sinks, level=None)`, cells only: where its signal starts (a signal
+source, or the cell of an in port), the cells it must reach while a source is
+on, and the least strength they must reach -- and its **volume**, `{local
+cell: kind}`, the cells it keeps clear, each for one of `VOLUMES` (`sweep`,
+`drop`, `flight`, `flow`, `access`, `spawn`, `clear`).
+
+**What its neighbors decide, a circuit settles over itself alone**, reading
+every cell outside it as air, as the game's test server judges a structure:
+a fence's, wall's, pane's and bars' sides, a wall's post, a gate's
+`in_wall` and a stair's corner shape by the lower tier's own rule
+(`connect_blocks`'s, in its order, again until a pass changes nothing), and
+then each dust's four sides as the game's wire rule derives them -- a dot
+only where its part was made one and nothing joins it, which a dot something
+joins is refused for -- and the one power every dust comes to with every
+other cell as declared (`redstone.wire_sides`, `settle_wires`). So
+`finish()` finds nothing of a circuit's own to change, and no circuit is
+written with the provisional cross or dot its part carries. Two parts in one
+cell merge when they write one state, the cell casing only if each says so,
+and are refused otherwise. Every port, net and volume cell is held to the
+settled cells: a port names a cell of the circuit and faces out of it, a hand
+port names the floor its player stands on, a net's sources and sinks are its
+cells, each source a signal source or an in port's cell, and no volume cell
+is one it puts a block in. A refusal is an `NBTError` naming the circuit,
+the cell and what to do instead; a value that is no part, port or net, a
+`TypeError`.
+
+**Placed**, a circuit is a rule laid in the world, as a piece of furniture
+is: `.at(x, y, z)` stands it on the floor block `(x, y, z)` unturned,
+`.turned(frame)` lays it by a frame whose origin is the floor block under
+local `(0, 0, 0)` -- each cell at `frame.cell(a, u, o)` one row up, each
+state turned by `frame.state` and made canonical, each port's face by
+`frame.heading` -- and a placed circuit placed again composes the two frames
+(`Frame.within`). `.unplaced()` is the rule alone. A placed circuit answers
+in world cells: `world_cell(cell)`, `world_face(face)`, `world_cells()`
+(`{cell: state}`, complete and canonical), `world_volume()`, `world_ports()`,
+`world_nets()`, `claim()` (cells and volume), `box(volume=True)`, `corner()`
+(the low corner of its cells, never of its volume: the point a hash class is
+taken of) and `footprint()`; any circuit answers `bounds(volume=True)`, its
+local box. `world_expects()`, `world_block_entities()` and
+`world_entities()` are empty in phase 1, and `needs` (`()`) and
+`destructive` (`False`) are properties a later phase fills. A world answer of
+an unplaced circuit is an `NBTError`; a state the turn cannot turn is
+`Refused`, in any frame that turns.
+
+**Composed**, before it is placed: `.mirrored()` is the other hand -- every
+cell `(-a, u, o)`, every part the part its mirrored state is, casing marks
+kept -- so that `c.mirrored().turned(F)` places what `c` placed by `F` with
+its hand toggled does; `.moved(across, up, out)` the same rule shifted, its
+digests unmoved; `.joined(*others, connect=None, name=None)` several circuits
+as one, an out port met face to face with an in port of its kind in the next
+cell (`connect={out: in}`), the two ports gone and the net ending at the one
+and the net starting at the other made one; `.tiled(count, step, *,
+chain=None, name=None)` copies of a unit, copy `k` moved by `k * step`, its
+ports and nets named `name[k]`, each copy's out port met to the next's in
+port; and `.relabeled(*, ports=None, nets=None)` its ports and nets renamed.
+Each settles afresh, so dust and shapes at a seam join as the game would
+join them; a placed circuit refuses all five. How a circuit was made is its
+provenance, never part of its value: `Joined(members, connect)`,
+`Tiled(unit, count, step, chain)` -- what a joined or tiled layout is, not
+what its members ran -- or `Found(source, taken=())`, where it was read and
+what of a schematic's intent came with it.
+
+**In words and as text**, `.describe()` says a circuit one fact a line, no
+`minecraft:` namespace -- its size, its parts by kind, each part that is not
+a plain block or dust, its ports, nets and volume, each casing block a later
+earthwork takes without being told (natural ground, vegetation), how it was
+made and its digests -- and `.text(up=0, *, mode="kind", legend=False)` draws
+row `up` of it alone as `machine_text` draws a world (in world cells placed,
+in its own unplaced). `len(c)` is its cell count; `repr` counts blocks,
+ports and nets. Circuits are immutable and hashable, equal when their names,
+settled cells, casing, volume, ports, nets and frames are; a copy is the
+circuit itself, and a pickle rebuilds it through its constructor.
+
+`casing_class(state)` is the facts class of a state as 64 hex: the sha256 of
+every generated per-state and per-block record of its canonical state (facts,
+mechanics, analog signal, footing, fluid, heightmaps, block entity, classes,
+instrument, registry flags, what a wall reads of it, which sides are full).
+Two states share a class exactly when every record agrees -- stone and smooth
+stone do; sand, which falls, does not, nor glass -- and a game update moves
+the classes, staling every verdict that leans on one. `casing_members(state)`
+is every state the game has in that class, a tool's call (it reads the
+registry) for choosing the second member a class is run with.
+
+### Digests: what a verdict is pinned to
+
+A layout is a machine's blocks and where they stand relative to one another,
+and nothing else: the game judges blocks, so a verdict is pinned to them, and
+one module, `machines.layout`, writes the text every digest is taken of:
+
+```
+heaton-voxel circuit layout 1
+size 1 2 1
+0 0 0 minecraft:smooth_stone
+0 1 0 minecraft:repeater[delay=1,facing=west,locked=false,powered=false]
+```
+
+UTF-8, every line ending in one newline and no other whitespace: the header
+(`LAYOUT_HEADER`, format `LAYOUT_FORMAT` = 1), the size of the cells'
+bounding box, then one line a cell in `(y, z, x)` order, its coordinates
+counted from the box's low corner -- so moving a layout never moves its
+digest -- and its state as `state_text` writes it, `str(state.canonical())`:
+the id, then every property the block has with its defaults filled from the
+26.3 table, in name order. The text above digests to `d46e7033...56e89427`,
+and with `facing=north` to `f0611b14...91398574`. Not in it: any of the
+game's airs and `minecraft:structure_void` (no cell of a machine; the text
+refuses them), names, ports, nets, volume and casing marks, and a schematic's
+DataVersion, offset, metadata and palette order. Format 1 holds no block
+entity and no entity; a later format appends a section for each only when it
+is non-empty, so no format-1 digest ever moves.
+
+| digest | of |
+| --- | --- |
+| `Circuit.layout_digest()` (`layout_text()`) | the rule's own cells, the same placed or unplaced: **the verdict key**, the turn and hand it ran at beside it in the verdict |
+| `Circuit.placed_digest()` (`placed_text()`) | the cells as the frame lays them, the layout as built -- what a structure in the game is; the layout digest when unplaced |
+| `Circuit.class_digest()` (`class_text()`) | the layout text with each casing cell said as its `casing_class`, so a casing swapped within its class keeps it |
+| `scenario.schematic_digest(schematic)` | the cells of a schematic that are neither air nor void (`scenario.layout_cells`): a case's layout on the schematic path |
+
+`layout.state_text`, `cells_box`, `layout_text` and `layout_digest` are the
+module's functions over any `{(x, y, z): BlockState}`. A schematic a circuit
+writes digests as the circuit does: `schematic_digest(c.to_schematic(dv))`
+is `c.layout_digest()` unplaced and `c.placed_digest()` placed.
+
+### Schematics and reading a machine that stands
+
+`.to_schematic(data_version, *, void=False, within=None)` is the circuit as a
+`Schematic` stamped `data_version`: the box of its cells and volume
+(`bounds()` unplaced, `box()` placed), each cell its state, each volume cell
+`minecraft:air` (a `structure_void` with `void=True`), and every other cell
+of the box a `structure_void`, which a paste and the game's structure
+placement both leave as the world has it. Cells are set in `(y, z, x)`
+order, so the palette is the layout's alone and two equal circuits give the
+same file. Its `offset` is the box's low corner less the floor block under
+local `(0, 0, 0)`, so `Builder.stamp(s, at)` and `import_schem(s, at,
+anchor="origin")` lay what `self.at(*at)` places. Its metadata, under
+`HeatonVoxel`, is the circuit's intent -- kind `circuit`, the layout format,
+its name, the digest of the layout the schematic holds, the schematic's size
+and offset, and the casing, volume, ports and nets in the schematic's own
+terms. `within=`, two corners of a world box, keeps only a placed circuit's
+cells and volume inside it, tight, with no metadata: a paste of one chunk's
+share. A structure `.nbt` holds no offset and no metadata, so a circuit
+written as one reads back its cells alone.
+
+`Circuit.from_schematic(schematic, *, name=None, intent=True)` is the circuit
+a schematic holds, unplaced, in the schematic's own frame -- a schematic cell
+`(x, y, z)` is local `(offset_x + x, offset_y + y - 1, offset_z + z)` -- each
+air a volume cell kept `"clear"`, every other state the part it is. **A
+schematic's metadata does not turn with it**, so with `intent` the metadata
+is taken -- name, casing, volume kinds, ports, nets -- only once the cells,
+size and offset are checked to be the ones written: a schematic turned or
+edited since is refused naming both layouts, and metadata that is malformed
+or says what its cells do not hold is refused, each ending "pass
+intent=False to read its cells alone", which reads a schematic another tool
+wrote, or a structure file, the same way. (A layout symmetric under a turn
+about its own origin keeps its digest and offset, and then its ports' faces
+are the ones before the turn.) `Found.taken` lists what of the intent came,
+and `describe` says it.
+
+`Circuit.read(save, corner1, corner2, *, frame=None, name=None,
+dimension=None)` takes the machine standing in a world box (inclusive, any
+order) as its circuit: every cell that is not air as the part it is, read as
+the game loads it -- a property a chunk older than 26.3 leaves unsaid filled
+at its default -- before `frame` turns it, settled over the box alone, and
+placed by `frame` (by default `Frame((x0, y0 - 1, z0))`, so local `(0, 0, 0)`
+is the box's low corner). Nothing is written. **The replay**: every dust must
+stand as the wire rule derives it over the box, so a box cutting through a
+machine, a moved cell beside a dust, or dust written with no block update is
+refused, naming each; power is play and is not compared, nor are the shapes
+a block update derives. Both readers refuse in one `Refused`, every fault: a
+block entity or an entity (a circuit carries them from phase 2); a block that
+keeps a block entity standing with none stored, which the game makes it the
+first time something asks for it, and a moving piston with none, which it
+never makes; a structure void standing in a world; and every dust the replay
+finds. A chunk the box reaches that is not generated, not readable or not
+finished is an `NBTError`; a block the game lacks, a renamed one included,
+an `IllegalBlock`.
+
+### The catalog
+
+`machines.catalog` is data, and importing it imports no rule. `CATALOG` is
+the plan's catalog of requested machines, row for row: the fifty requests in
+six `CATEGORIES`, each a `CatalogRow(category, requested, rules, phases,
+depth, status)` -- its rule expressions in the plan's own words
+(`'PistonDoor(3,3)'`, `'HiddenDoor("bookshelf")'`), the phases (`PHASES`)
+that build them, the depth the game runs them to (`DEPTHS`: `F` game-run
+functional, `Y` game-run yield, `S` static only; `"(tiled)"` run at counts 1
+to 3) and the plan's status. `row(rule)` is the row naming a rule expression
+or its leading name (a name starting expressions in several rows, or none, is
+an `NBTError`); `rows(*, category=None, phase=None)` filters them.
+`READ_RULES` are the rules the plan gives a `read`, and `OPTIONAL_BLOCKS` the
+building blocks dropped if their first rig fails.
+
+`RULES` registers each rule written so far as a `RuleEntry(rule, module,
+family, samples, depth, requested)`: the module under this package holding
+it, the verdict fixture its family's runs go to
+(`fixtures/machines/<family>.json`), the sample instances the probe builds,
+as keyword arguments, and the requests it answers (none for a slice). Phase 1
+holds one, `RuleEntry("LampSwitch", "amenities", "amenities",
+((("casing", "minecraft:stone"),),), "F", ())`. `rule_class(entry)` and
+`samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
+requested rule the game has not passed, refused by name with its last trace
+(`Unproven(rule, decided, reason, trace)`): a row goes there only by the
+owner's decision, and none has.
+
+`machines.rigs.cases()` gives the 54 rig cases the game runs for the parts,
+each a `RigCase(id, part, intent, circuit, steps, outcome)`: the smallest
+circuit in which the part's intent decides what the game does -- a lever on
+smooth stone powering a lamp beyond it, a repeater fed from behind lighting a
+lamp ahead -- and its **twin**, the same rig with the intent turned the other
+way (the lever hung on glass, which conducts nothing; the repeater facing
+back), which must fail in every copy: a rig that holds both ways proves
+nothing. Levers 12, buttons 12, torches 10, repeaters 8 and delays 2 to 4, two
+plates and their twins, the lamp, the dust and their twins, and the block's
+twin; no two of them, rigs and twins together, share a layout digest. Their
+steps are neutral tuples in `STEP_VERBS` (`wake`, `use`, `press`, `drop`,
+`expect`, `delay`), which `scenario.compile_rig_steps` turns into a
+`Scenario`; each runs in the identity frame only.
+
+### Scenarios: what the game is asked
+
+`machines.scenario` is the loop's vocabulary, with no game and no world in
+it. A **step** is an immutable value, its cells `(x, y, z)` tuples of whole
+numbers (before `Scenario.resolved(ports)`, a port's name may stand for
+one); `to_json()` writes `[op, params]`, leaving out a parameter at its
+format-1 default, and `from_json` reads one back. The ops `put` (phase 2),
+`spawn` (4), `player` (5) and `random_tick` (MC) are reserved, refused naming
+their phase.
+
+| step | op | what the game is asked |
+| --- | --- | --- |
+| `Use(at)` | `use` | pull the lever at `at`; anything else there is the case's failure, never the harness's. A stimulus |
+| `Press(at)` | `press` | press the button at `at`, released by its own tick. A stimulus |
+| `Drop(at, item, count=1)` | `drop` | `count` of `item` (1 to 64) at rest at the cell's center; a stimulus, and the case is then judged on its expectations alone |
+| `Pulse(at, ticks)` | `pulse` | a redstone block at `at` for `ticks`, then what stood there put back, each with a full update. A stimulus |
+| `SetTime(time)` | `time` | the overworld clock set. A stimulus |
+| `Wait(ticks)` | `wait` | hold the steps |
+| `Wake(settle=20, changes=0)` | `wake` | one update for every cell of the box, then `settle` ticks watched; holds when exactly `changes` cells changed and no tick is pending (`changes=None`, the bench's alone, records without judging) |
+| `Snapshot(name)` | `snapshot` | every state and block entity of the box |
+| `Expect(at, props=None, *, block=None, within=0, name=None)` | `expect` | the cell holds `block` and `props` now, or by `within` ticks after the last stimulus; named, its count of ticks is a measure |
+| `Unchanged(since, *, block_entities=False, name=None)` | `expect` | every state of the box (and block entity, asked) as snapshot `since` held it |
+| `WaitUntil(at, props, *, timeout, name, block=None)` | `wait_until` | hold until the cell holds them, or `timeout` ticks after the last stimulus: a measure, never an assertion |
+| `Delay(first, then, ticks, *, timeout, name=None)` | `delay` | after the last stimulus, `then` first holds exactly `ticks` after `first` first holds; each half a `(cell, props)` |
+| `Sample(cells, *, every, ticks, name)` | `sample` | those cells recorded every `every` ticks, in the background |
+
+`STIMULI` are `Use`, `Press`, `Pulse`, `Drop` and `SetTime`. A timed
+observation counts from the last stimulus before it, and one whose step
+began after that stimulus's tick and found its condition already holding
+shows only that it arose by then: its measure is unknown, an `Expect` read
+past its window fails, and so does a `Delay`. **`Scenario(name, steps)`** is
+a name (`[a-z][a-z0-9_]*`) and a non-empty tuple of steps, refusing two
+snapshots of one name, an `Unchanged` naming no earlier snapshot and two
+measures of one name; it has `resolved(ports)`, `mapped(cell, props=None)`
+(every cell through `cell`, every props mapping -- an `Expect`'s, a
+`WaitUntil`'s and both halves of a `Delay`'s -- through `props`), `cells()`,
+`length()`, `to_json()`, `from_json(data)` and `digest()`: the hex sha256 of
+`b"heaton-voxel scenario 1\n"` and the canonical JSON of the object
+`{"steps": [...]}`, each step as `to_json()` writes it (keys sorted, no
+spaces, ASCII), so renaming a scenario reruns nothing while a step's name,
+which names an observation, is in it.
+
+A **case** is one layout at one turn and hand, asked one scenario: `Case`
+holds its `rule`, `family`, `facing`, `mirrored`, `pin` (the digest of the
+**unturned** layout, the verdict's key), `layout` (the **turned** layout that
+runs, a fresh copy at every read), `placed` (that layout's digest), `local`
+(the scenario as written) and `scenario` (compiled into the layout's cells),
+and `expect` (`pass`, `fail`, or for the bench alone `varies`).
+`compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
+expect="pass", frames=FRAMES, pin=None)` compiles a layout that is no circuit,
+turning the schematic -- flipped along x when mirrored, then a quarter turn
+clockwise per quarter of the facing, the lower tier's flip-then-rotate --
+and every cell and props mapping of its scenarios with it (`mapped`); a
+circuit is turned through its own `turned` by the probe, which maps the
+scenarios the same way. `FACINGS` is `("south", "west", "north", "east")`,
+south the identity, and `FRAMES` their eight `(facing, mirrored)` pairs.
+`layout_cells(schematic)` and `schematic_digest(schematic)` are the
+schematic path's cells and digest; `compile_rig_steps(steps, *, name="rig")`
+turns a rig's tuples into steps, naming each delay `delay_<i>` so it is a
+measure. Outside the bench a case refuses a stimulus before a
+`Wake(changes=0)`, an `expect` other than pass or fail, and a
+`Wake(changes=None)`: a machine is written at rest, and a case says so first.
+
+### Hash classes, and what a verdict covers
+
+The game's default wire evaluator meets the seven cells a dust updates in a
+`HashSet<BlockPos>`'s order, and a piston clears the cells it vacates in a
+`HashMap`'s, so where a layout stands decides the order its neighbors hear of
+a change. `Vec3i.hashCode` is `(y + 31z) * 31 + x` and a 16-bucket table
+takes bits 0-3 xor bits 16-19, so every order a layout can meet is a function
+of its reference's hash mod 2^20 -- its **residue** -- the reference being
+the world cell of the low corner of its cells (`placed.corner()`), never of
+its volume. Where no cell of its footprint (the cells' box grown by one)
+carries across a multiple of 2^16 in the low sixteen bits, the site is
+**interior** and its orders a function of the 256 **classes** `low + 16 *
+high` (bits 0-3 and 16-19 of the hash); a site whose footprint crosses the
+carry is **seamed**, in no class, `(W + 31H + 961D + 993) / 65536` of all
+sites (`seamed_fraction`): 6.0% for a 3 x 2 x 3 layout, about one LampSwitch
+site in five, every site of a narrow layout 68 or more deep. Only a layout
+holding dust or a piston (`POSITIONAL_BLOCKS`) meets such a collection at
+all, so only its verdicts depend on the site.
+
+| call | answers |
+| --- | --- |
+| `hash_class(reference, size)` | a `HashClass(low, high, residue, interior)` with `.index`, `low + 16 * high` where interior and None otherwise; `size` the cells' box |
+| `site_class(reference, size)` | `.index` alone: the interior class, or None at a seamed site |
+| `covers(verdict, reference, size)` | whether the verdict speaks for the site: one that is not `positional` covers every site, another an interior site whose class it ran at and any site whose residue it ran at |
+| `nearest_interior(reference, size)` | the shifts `(dx, dy, dz)` onto an interior site, the nearest along each of +x, -x, +y, -y, +z and -z, nearest first; `((0, 0, 0),)` for a site interior already, `()` where none exists |
+| `position_hash(x, y, z)`, `bucket(x, y, z)`, `wire_set_order(x, y, z)` | the game's hash as a Java int, its bucket, and the evaluator's set at a cell as the game iterates it |
+
+`INTERIOR_CLASSES` is 256 and `FOOTPRINT_LOW` -993, the footprint's lowest
+offset from the reference.
+
+### What a verdict says
+
+A verdict is the game's answer for one rule's scenarios at one turn and hand,
+keyed by the unturned layout's digest: `proven.Verdict(facing, mirrored,
+outcome, classes, seams, positional, scenarios, scenario_digests, failed,
+rule, family, placed, deterministic, launches, repeats, game,
+data_version)`. Its `outcome` is `pass` only where every scenario's case
+passed in every copy of every run -- a case whose traces split where they
+must be one makes it `fail`, its `failed` saying how -- and `failed` names
+the scenario and the first observation that did not hold, in the scenario's
+own cells. `classes` and `seams` are the interior classes and seamed residues
+every scenario ran at -- a positional layout runs at all 256
+(`proven.ALL_CLASSES`) and the 16 seamed residues a vendoring run samples (a
+run of fewer vendors nothing); any other holds at every site, its verdict
+every class and no seam. `placed` is the digest of the turned
+layout the game placed, `scenarios` and `scenario_digests` its scenarios in
+name order (the one order a fixture keeps), and `game` and `data_version` the
+game that ran it. A seamed site at a residue no verdict ran at was never
+run, whatever the classes say.
+
+| call | answers |
+| --- | --- |
+| `scenario.verdicts(pin)` | every vendored verdict pinned to `pin`, one a frame in `FRAMES` order |
+| `scenario.verdict_for(pin, facing, mirrored, *, verdicts=None)` | the one at that turn and hand, or None; `verdicts` a table of `proven.VERDICTS`'s shape |
+| `scenario.read_verdicts(path)` | a family fixture aggregated as `proven.py` aggregates it: what a test reading a fixture uses |
+| `scenario.read_cases(path)` | the same fixture, one `CaseRecord(rule, facing, mirrored, scenario_name, pin, placed, scenario, verdict, deterministic, held, copies, wake_changes, measures, game)` a case: what an aggregate drops -- how many copies held, what the wake changed, what each measure counted |
+| `scenario.pin_message(case)` | why no verdict pins a case at its frame, and the command that would vendor one: `python tools/probe_machines.py --version 26.3 --rule <rule>` |
+| `scenario.NEVER_PLAY` | the properties that are the build and never play -- `facing`, `axis`, `rotation`, `half`, `hinge`, `face`, `attachment`, `type`, `mode`, `delay`, `inverted`, `note`, `instrument`, `orientation`, `part`, `shape`, the six sides and `waterlogged` |
+
+Both loaders refuse, naming the file and the case, a fixture out of format 1
+and a case its own counts contradict, since a verdict read from it would say
+what no run said: `runs.copies` below 1 or `held` outside 0 to it, a pass or a
+split that did not hold in every copy or that names a failure, a failure that
+held in every copy, a case expected to fail that held in any, and a case that
+names no class and no seam. `read_cases` refuses besides a negative
+`wake_changes`, and a measure that is neither a whole number of ticks, 0 or
+more, nor null.
+
+**`proven.py`** is generated by `tools/probe_machines.py` from the family
+fixtures under `fixtures/machines/` and never edited: `GAME_VERSION` (`"26.3"`),
+`DATA_VERSION` (5023), `FORMAT`, `BENCH` (the sha256 of
+`tools/gametest/Bench.java` as it ran), `FEATURES` and `DISABLED` (the test
+server's feature flags, which hold `trade_rebalance` on and
+`minecart_improvements` and `redstone_experiments` off), `ALL_CLASSES`,
+`VERDICTS` (`{pin: (Verdict, ...)}`, at most one a frame, fails included)
+and `PLAYED` (`{block: frozenset(properties)}`): every property the game
+changed after the wake of a passing case, less `NEVER_PLAY`, and nothing
+from a case whose wake records without judging. As shipped on 2026-11-23 it
+holds 82 verdicts over 61 layouts -- the bench's self-tests, the 54 rigs and
+LampSwitch with its twin -- and `PLAYED` holds a lever's `powered`, a lamp's
+`lit`, a dust's `power` and a repeater's `powered`. Every reader --
+`proof_of`, `played`, `verdict_for` -- reads the tables when called, so a
+test may patch them. **`standing.played(block)`** is that block's `PLAYED`
+entry with the named choices of `standing._PLAY_CHOICES` -- properties the
+game changes in play that no vendored trace has observed yet, each failing as
+stale once one does: a standing and a wall torch's `lit` and a repeater's
+`locked`.
+
+### Proof: what the game was asked
+
+Every machine result names a proof level and the game whose verdicts were
+read for it, and a result is its weakest part. `PROOF_LEVELS`, strongest
+first:
+
+| level | says |
+| --- | --- |
+| `run` | this exact layout ran in the game's test server at this turn and hand, over this site's hash class or residue, and did what its rule says |
+| `equivalent` | a layout equal to it ran: casing swapped between blocks the generated facts cannot tell apart (phase 2) |
+| `tiled` | every unit and unit pair of a tiled rule ran, at counts 1, 2 and 3; this count did not (phase M3) |
+| `model` | a world-routed line the planner agrees with the game on, over a sampled corpus of routes (phase M1) |
+| `static` | nothing ran: the static checks alone |
+
+Phase 1 makes only `run` and `static`. `proof_of(digest, *, facing,
+mirrored, placed, reference, size, world_version, chunk_versions=None,
+verdicts=None)` is world-free: `digest` is the unturned layout's
+(`layout_digest()`), `placed` the turned layout's about to be written
+(`placed_digest()`), `reference` and `size` its site (`corner()` and the
+cells' box), `world_version` the DataVersion `level.dat` names and
+`chunk_versions` `{(cx, cz): DataVersion}` of the chunks it stands in. The
+first of these that applies is the answer:
+
+1. no verdict pins the digest: `static`;
+2. none at this turn and hand: `static`, naming the turns it ran at;
+3. the verdict at this turn and hand placed another turned layout than the
+   one about to stand -- craft's turn of a state has moved since -- so it
+   says nothing of this one, pass or fail: `static`, naming both digests and
+   the command that runs it again;
+4. the game failed it: `static` with `failed` set, which the writer refuses
+   whatever `proof=` says;
+5. the verdict does not cover the site (`scenario.covers`): `static`, naming
+   the classes it ran at and this site's, or at a seamed site the shifts
+   `nearest_interior` gives;
+6. `level.dat` is at another DataVersion than the game that ran it:
+   `static`;
+7. a chunk the machine stands in is at another DataVersion: `static`, naming
+   the first such chunk and how many, since nothing here has shown the
+   game's own fixer turns that chunk into the case that ran;
+8. otherwise `run`.
+
+A `Proof(level, game, facing, mirrored, digest, site_class, classes,
+scenarios, failed, why)` names its game at every level (`proven.GAME_VERSION`),
+the site's interior class (None at a seamed site), how many classes the
+verdict found covers and its scenarios; `at_least(level)` compares levels,
+and `str(proof)` is `"<level>, <game>: <why>"` -- `run, 26.3: the game ran
+this exact layout facing west, at all 256 hash classes (this site's is 21),
+and its scenario on_off came out as the rule says`; `static, 26.3: nothing
+here has run this layout in the game (layout a3f9c0e1d2b4...)`; or, for
+LampSwitch's twin, `static, 26.3: the game ran this layout facing west, and
+it failed on_off: lit_after at (10, 0, 11) asked {lit: true}, found
+minecraft:redstone_lamp[lit=false] at tick 24`. The verdicts ran with the
+test server's feature flags, `trade_rebalance` among them, which a vanilla
+world does not enable; it changes villager trades alone and no block a
+phase-1 machine holds, so the lookup compares no flag (the writer's check 4
+refuses a world with `redstone_experiments`), and the first rule a flag
+changes -- a villager rule, phase M4 -- names its flags, and the lookup then
+gives `static` where the world and `FEATURES` disagree. Only `proof.py`'s
+words may say that a layout ran: they quote the verdict read.
+
+### `Circuit.verify`
+
+`placed.verify(save, *, overlay=None, dimension=None, at_rest=False,
+signals=False)` is every reason a placed circuit does not stand as its rule
+says, as readable complaints, against a save or a plan laid over it, as
+`Railway.verify` answers. Each cell of `world_cells()` must hold the block
+planned there -- with `at_rest=True` the same state but for what a block
+update derives and a door's play, and with `at_rest=False` but also for
+play (`played`) -- and a cell with nothing to read is a complaint of its own,
+naming why. A cell whose block holds a block entity must hold one of its
+type, every volume cell must be empty and every expected cell hold what it
+expects; a piston base, arm or moving piston is the complaint that motion is
+not judged yet; and with `signals=True` every fault of the signal check over
+the world (and overlay) is one, and every aspect it did not judge is one too,
+as `"not judged: ..."`. Complaints come in a total order: cells sorted, then
+volume, expects and signals. An empty list says the cells stand as the rule
+says, and nothing of what the machine does when a control is used: that is
+the game's to answer, in the proof. An unplaced circuit is an `NBTError`.
+
+### `LampSwitch`
+
+```python
+from heaton_voxel.craft.build.machines import LampSwitch
+
+switch = LampSwitch(casing="minecraft:stone")
+switch.circuit()      # the switch, unplaced: 44 cells in an 11 x 2 x 12 box
+switch.twin()         # its repeater turned round, which must fail
+switch.scenarios()    # (on_off,): what the game is asked
+placed = switch.at(x, y, z)     # the lever over the floor block (x, y, z)
+```
+
+A floor lever lighting a redstone lamp twenty cells of wire away, round a
+corner -- the phase-1 slice of the machine program, small enough to run in
+every turn at every hash class and long enough that the line needs its
+repeater. Its layout, local `(across, up, out)` designed facing south: the
+casing course, 22 cells marked `casing=True`, at `(0, -1, 0..11)` and
+`(1..10, -1, 11)`; the lever at `LEVER = (0, 0, 0)`; dust along
+`(0, 0, 1..11)`, the last the corner, and `(1..4, 0, 11)` and `(6..9, 0,
+11)`; the repeater toward east, delay 1, at `REPEATER = (5, 0, 11)`; and the
+lamp at `LAMP = (10, 0, 11)`. One port, `switch`, the lever worked by hand
+from the world's floor block in front of it (`STAND = (0, -1, -1)`), and one
+net, from the lever to the lamp; `ROUTE` is the 20 cells of wire between
+them. A lever thrown gives the first dust 15 and each after one less, and the
+repeater restores 15 past the fifteenth, which is why it stands where it
+does. The line is an L, not straight, because a straight line along `out`
+mirrors onto itself, which would make its eight turns four layouts; the L's
+eight are eight structures in the game.
+
+`casing` names the block the line stands on, always, since a machine has no
+material default: an id, a `BlockState` or `(name, properties)`, kept as its
+canonical state less what a block update derives. Refused as it is made, with
+nothing read: a `Mix` or a `Material` (as every machine role refuses one in
+phase 1), `FROM_PALETTE`, `None` or anything that is no block (a `TypeError`);
+text that does not parse; a block the game lacks (`IllegalBlock`); and, as an
+`NBTError` naming why, a casing the line cannot stand on -- the first of
+nothing to stand dust on (an air, a structure void, a fluid), a top dust
+does not stand on, no rigid top for the repeater, no full top for the floor
+lever, a signal source, a block that reads a signal, a block entity, a block
+that falls, one that takes random ticks -- or one that is no plain block
+(slime, a piston's arm, a stair naming its shape). The rigid-top row is
+reached by no 26.3 state (every top dust stands on is rigid), and the hopper
+is refused at the floor-lever row before its block entity is reached. Stone,
+smooth stone, stone bricks, glass and dirt all carry it.
+
+`scenarios()` is one scenario, `on_off`, in the unturned circuit's cells: a
+snapshot of the switch at rest and a `Wake()` that must change nothing; the
+lamp dark; the lever pulled, and the lamp lit within 4 ticks, the ticks
+measured as `lit_after`; twenty ticks on still lit, and `Snapshot("on")`
+recording every cell of the line at work, which is how `PLAYED` learns a
+dust's `power` and a repeater's `powered`; the lever pushed back, the lamp
+still lit a tick later and dark within 10 ticks of the push, measured as
+`dark_after`; and four ticks on every cell as it stood at rest. `cases()` is
+what `tools/probe_machines.py --rule LampSwitch` runs: the switch, which must
+pass, and the twin, which must fail, each in all eight turns. The game
+answered on 2026-11-23 (`fixtures/machines/amenities.json`): the switch held
+in all eight turns at all 256 hash classes and 16 seamed residues, 2,720
+copies each, its wake changing nothing, `lit_after` 2 (the repeater's two
+ticks) and `dark_after` 6 (the repeater's two and the lamp's four) in every
+copy; and the twin failed in all eight, none of its 2,720 copies holding,
+which the writer refuses as failed in the game (check 3), whatever `proof=`
+says; its static check would refuse it too (check 12), its lamp a declared
+sink no lever reaches. So
+`b.machine(LampSwitch(casing="minecraft:stone").at(x, y, z), doorstep=(x, y, z - 3))`
+at an interior site of a 26.3 world is `run, 26.3`, as is one at any of the
+sixteen seamed residues it ran at. Another casing is another layout, which the game
+has not run: `static` until phase 2's `equivalent` admits a casing of the
+same facts class. Equal and hashable by casing;
+a copy is the value itself, and a pickle rebuilds it through its constructor.
+
 ---
 
 ## `heaton_voxel.craft.worksite` — the session's seatbelt
@@ -4827,6 +5753,104 @@ python -m heaton_voxel render <world> --slice x 169 20 164 55 150 -o profile.png
 python -m heaton_voxel render <world> --elevation south X0 Y0 Z0 X1 Y1 Z1 -o face.png
 ```
 
+### Machines as text: `machine_text`
+
+```python
+from heaton_voxel.craft import machine_text
+
+print(machine_text(save, 64, (x0, 0, z0), (x1, 0, z1)))               # kind
+print(machine_text(save, 64, (x0, 0, z0), (x1, 0, z1), mode="power"))
+print(machine_text(view, 64, c1, c2, mode="fault", legend=True))      # a PlanView
+```
+
+A machine is drawn as text rather than pixels, since what decides it --
+which way a repeater points, which sides a dust joins, the signal a cell
+holds -- is not a color. `machine_text(view, y, corner1, corner2, *,
+mode="kind", legend=False, overlay=None, dimension=None)` cuts one height of
+a box at two characters a cell, north up the page and east to the right,
+with `x` rulers above and `z` labels down the side, the corners' own `y`
+ignored, as `render_plan` takes them. `view` is a `PlanView`, or a save read
+through `PlanView.over(save, overlay=overlay, dimension=dimension)`, so a
+plan not yet written is drawn standing in its world. `MACHINE_MODES` are its
+three views:
+
+- `"kind"`: each block by the game's own classes, its first character from
+  `MACHINE_GLYPHS` and its second the arrow its row draws -- the way a
+  repeater's signal leaves, the block a lever or a torch hangs on, the way a
+  piston pushes. It reads the blocks alone, every arrow a function of the
+  state, so it draws a world that runs the experimental redstone too;
+- `"power"`: the one number each cell shows, `redstone.power_level` -- `.`
+  for none, a hex digit, `?` where the model cannot say;
+- `"fault"`: each block's kind character and a mark from one
+  `redstone.rest_state` over every cell of the cut that holds a block or
+  could not be read: `!` a cell that would change at its next update with no
+  stimulus, `?` one no rule judged.
+
+A cell that could not be read is `??`, and air two spaces. The power view
+ends `"<n> cells read, <u> not judged."` and the fault view `"<n> cells read,
+<j> judged, <f> would change, <u> not judged."` (a cell that could not be
+read counted among those not judged), each then `This says it sits as
+written. Nothing here has run it.` `legend=True` adds what each character or
+mark means, and in the fault view each cell that would change and each cell
+not judged, with why, in cell order. Refused: a `mode` it does not draw
+(`ValueError`); a `y` or corner that is not whole numbers, a `legend` that is
+not a bool, and `overlay=` or `dimension=` with a `PlanView`, which carries
+its own (`NBTError`); and the power and fault views over a world that runs
+the experimental redstone (`Refused`), before the model is asked anything.
+`Circuit.text(up)` is the same view of a circuit alone, every other cell air:
+the lamp line of `heaton_voxel.craft.build.machines` (above) draws as
+
+```
+   0 0 0 0 0
+   0 1 2 3 4
+0 Ld----R>O
+y=0, kind
+```
+
+a floor lever (`L`, on the block `d`own), two dust joined east and west
+(`--`, the second character drawn `-` where a dust joins east so a line
+reads unbroken), a repeater whose signal leaves east (`R>`) and a lamp.
+
+`MACHINE_GLYPHS` is a tuple of rows `(class, chars, arrow, words)`, tried in
+order: a block is drawn by the first row naming one of its classes
+(`block_facts.classes_of`), never by its id; `chars` holds several
+characters where the state picks one; `arrow` is a character drawn as it is,
+or a rule -- `output` the side its signal leaves by, opposite its `facing`;
+`on` the block it hangs on, by its `face` and `facing`; `facing`; `front`
+the front of its `orientation`; `east` a dust's `-` where it joins east. The
+arrows are `^` north, `v` south, `>` east, `<` west, `u` up and `d` down.
+Rows are only ever appended, so a new one changes a picture only where it
+draws a block it names.
+
+| chars | block (class) | second character |
+| --- | --- | --- |
+| `.` `-` `\|` `+` | dust (`RedstoneWireBlock`): a dot, along x, along z, both ways | `-` where it joins east |
+| `R` | repeater (`RepeaterBlock`) | its output |
+| `C` `S` | comparator (`ComparatorBlock`), `S` subtracting | its output |
+| `T` | redstone torch (`RedstoneWallTorchBlock`, `RedstoneTorchBlock`) | the block it is on |
+| `L` | lever (`LeverBlock`) | the block it is on |
+| `B` | button (`ButtonBlock`) | the block it is on |
+| `_` | pressure plate (`BasePressurePlateBlock`) | `d` |
+| `O` | redstone lamp (`RedstoneLampBlock`) | |
+| `E` | observer (`ObserverBlock`) | its output |
+| `P` `Q` | piston (`PistonBaseBlock`), `Q` sticky | the way it pushes |
+| `=` | piston arm (`PistonHeadBlock`) | its facing |
+| `M` | moving piston (`MovingPistonBlock`) | |
+| `H` | hopper (`HopperBlock`) | where it sends items |
+| `D` / `X` | dropper (`DropperBlock`) / dispenser (`DispenserBlock`) | the way it fires |
+| `F` | crafter (`CrafterBlock`) | its front |
+| `N` / `U` / `&` / `Y` / `@` / `*` | note block, copper bulb, TNT, daylight detector, target, block of redstone | |
+| `s` / `h` | slime block / honey block | |
+| `/` / `t` / `g` | door / trapdoor / fence gate | its facing |
+| `r` | rail (`BaseRailBlock`) | |
+| `c` / `b` / `f` | chest / barrel / furnace (`AbstractFurnaceBlock`) | its facing |
+| `~` | water or lava, or a block that always holds water (no class names it) | `~` |
+| `e` | a block entity no row names | |
+| `$` | a signal source no row names | |
+| `%` | a block that reads a signal and no row names | |
+| `#` | a block that conducts | `#` |
+| `:` | a block that does not conduct | `:` |
+
 ### `heaton_voxel.craft.colors` — the colors, in one public place
 
 Every color the pictures draw, and every color the Unity app bakes: the
@@ -4984,6 +6008,14 @@ in their palettes are skipped unread, so a whole town takes under a second.
 `Builder.finish()` runs it over what it wrote and two blocks around it,
 and lists the result as `.unsupported`; `finish(strict=True)` refuses
 instead, except for one-way doors -- a blocked chest included.
+
+A machine's footing, water and signals are judged before it is written --
+`Builder.machine`'s checks 10 to 12 hold the whole machine, laid as the
+overlay, to this audit, to the water check and to the static signal model
+and its surroundings rule -- and checked again by `finish()` over every
+machine the session wrote, which lists what it finds in
+`BuildFinish.machines` (`finish(strict=True)` refuses), since no other writer
+reads a machine's claim yet.
 
 ### Can you walk it?
 
@@ -5265,6 +6297,230 @@ the cell holds, the cell is starved and the flows it fed are read again,
 down to whatever else feeds them or to nothing. A source is never starved:
 the game never re-reads one. A stream cut off from its source starves
 whole; falling water beside a fill is fed from above, and is not.
+
+## Reading a plan over the world: `PlanView`
+
+```python
+from heaton_voxel.craft import PlanView
+
+view = PlanView.over(save, overlay={(10, 64, 5): "minecraft:redstone_lamp"})
+view.state((10, 64, 5))       # the plan's lamp, every property spelled out
+view.state((11, 64, 5))       # the world's block there, as the game loads it
+view.experimental             # does level.dat enable redstone_experiments?
+alone = PlanView.of(circuit_cells)   # a plan with no world: air everywhere else
+```
+
+`heaton_voxel.craft._plan` is the one reader of a plan laid over the world --
+`{(x, y, z): block}`, the blocks a build is about to write -- which the walk,
+light, water and signal checks, `Railway.verify` and the machine writer
+share. A block in a plan is a name (`"minecraft:oak_slab[type=top]"`), a
+`BlockState` or a `(name, properties)` pair, read the same way everywhere by
+`as_state`, `read_overlay` and `refuse_many`; those three live in
+`craft._plan_entry`, a leaf that `geometry` and `blockinfo` stand on, and
+`_plan` re-exports them. `PlanView` and `WorldFlags` are on `craft` too.
+
+**`loads_as(state)`** is a block as the game loads it, every property it has
+spelled out, by one rule in the game's order: an id with no namespace, or an
+empty one, is minecraft's; a retired name is the block it became
+(`blockinfo.RENAMED`); an id the game does not have is `minecraft:air`, as
+the game loads and writes back; then each property the block has takes the
+value given where the block takes it and its default otherwise -- left out,
+or a value it does not have -- and a key it does not have is dropped. Which
+text a property takes is the game's `getValue`'s to say: a name, or `true`
+and `false`, exactly, and a number as `Integer.parseInt` reads it, so
+`power=015` is power 15 and `delay=+2` delay 2, a number out of range taking
+the default. A property whose name or value is not text -- `{"delay": 3}`,
+`{"powered": True}` -- is an `NBTError` naming it: no chunk stores one, and
+read as the default the game would put in its place it would be another
+block than the one meant. The result is complete, its properties in name
+order, so its `str()` is the canonical text; answers are kept. survey's and
+light's older readings (`_as_loaded`, the defaults half, and `_game_reads`,
+the namespace half) live here now, one copy each, and survey's `_loads_as` is
+this.
+
+**`read_flags(save)`** is what a world's `level.dat` turns on, read where the
+game reads it, as `WorldFlags(features, packs_enabled, packs_disabled)`:
+`Data.enabled_features` (each id as the game parses it, so one with no
+namespace is minecraft's) and `Data.DataPacks`' `Enabled` and `Disabled`, a
+key left out taking the game's default -- the vanilla feature set, the
+vanilla pack enabled and nothing disabled, which is `VANILLA_FLAGS`. Its
+`.experiments` is the bare names of the game's experiments the world turns on
+by either source (`redstone_experiments`, `minecart_improvements`,
+`trade_rebalance`), and `.experimental` whether `redstone_experiments` is
+among them, whose wire settles by another evaluator than the one the machine
+program models. A save with nothing loaded, a `Data` that is no compound and
+a key whose tag is not the kind the game stores there are `NBTError`s: the
+game falls back to its default for a key it cannot read, which would take a
+damaged world for vanilla.
+
+| `PlanView` | answers |
+| --- | --- |
+| `PlanView.over(save, *, overlay=None, block_entities=None, entities=(), dimension=None, paste=True)` | the save's dimension with a plan laid over it. `overlay` is any form `read_overlay` reads; a cell the plan clears is in it as `minecraft:air` (there is no `cleared=`). `block_entities` maps a cell the overlay writes to the compound written there; `entities` are entity compounds, `Pos` in world doubles. `paste=True` (the machine writer's) reads every overlay cell as the lower tier's paste leaves it, the world's block entity there cleared and the plan's in its place; `paste=False` keeps a world block entity under an overlay block holding one of the same type. `level.dat` is read once, here |
+| `PlanView.of(cells, *, block_entities=None, entities=(), elsewhere="minecraft:air", flags=VANILLA_FLAGS)` | a plan with no world: a cell outside it reads as `elsewhere`, air by default -- a plan alone in empty space, as the test server places one -- or with `elsewhere=None` as not read. `flags` stands for `level.dat` |
+| `.with_cells(cells)` | this view with more cells laid over it, later winning, sharing everything read so far: how a reader works out where a plan settles without reading the world again |
+| `.state(cell)` | the block as the game would load it, the plan's where it lays one and the world's elsewhere; `minecraft:air` past the world's floor or top, and `None` only where nothing can be read -- a chunk not generated, or not readable |
+| `.why(cell)` | why `state` is `None` there; `None` for a cell that was read |
+| `.written(cell)` | whether the plan lays the cell |
+| `.block_entity(cell)` | the block entity the cell holds once the plan is written, by the paste's rule; elsewhere the world's, not to be changed |
+| `.entities(corner1, corner2)` | every entity in the box as `(id, x, y, z, tag)`, the plan's and then the world's; storage that cannot be read is an `NBTError` naming each chunk, since an answer leaving them out would read as a box with nobody in it |
+| `.cells`, `.flags`, `.experimental`, `.dimension`, `.save` | the cells the plan lays, sorted; what `level.dat` turns on; the dimension read and the save (`None` for a plan alone) |
+
+A view is a snapshot -- whatever it reads it keeps, so a caller that changes
+the save makes another -- and it reads and never writes. Refused as a plan
+is laid: a `Mix` or a `Material` (`TypeError`), and as `NBTError` a
+`minecraft:structure_void` (a paste's hole, no block a cell holds), a
+property that is not text, a block entity at a cell the plan does not write,
+an entity with no `id` or no three-number `Pos`, and a save with nothing
+loaded. It imports nothing from the readers that use it: redstone, survey,
+light, the builders, geometry.
+
+## `craft.redstone`: the static signal model
+
+```python
+from heaton_voxel.craft import PlanView, redstone
+
+view = PlanView.over(save)
+redstone.signal(view, (10, 64, 5), "east")   # what that block gives its east neighbor
+report = redstone.rest_state(view, cells)    # what would change at the next update
+print(report.text())                         # ends: This says it sits as written.
+                                             # Nothing here has run it.
+```
+
+What the game's own redstone code says of a plan laid over a world, worked
+out without running the game. Five families are modeled, each by its block's
+own class (`FAMILIES`): dust (`RedstoneWireBlock`), the repeater, the
+standing and the wall redstone torch, the redstone lamp and the lever. Every
+other block takes part only as the generated facts record it
+(`block_facts.mechanics` and `facts`): the signal it gives each way, weak
+and strong, whether it conducts, whether dust joins it, and what dust stands
+on and climbs. Its classes and the functions below are imported from the
+module (`from heaton_voxel.craft import redstone`); `RestReport` and
+`Unknown` are on `craft` as well.
+
+**Conventions.**
+
+- A cell is `(x, y, z)`; a side is one of `SIDES` (`down`, `up`, `north`,
+  `south`, `west`, `east`, the game's `Direction.values()` order), with
+  `STEP`, `OPPOSITE`, `HORIZONTAL` and `CLOCKWISE`. A malformed cell or side
+  is an `NBTError` naming it.
+- A signal function names the emitter's cell and `toward`, the side of it
+  the receiver is on: `signal(view, lamp, "east")` is what the block at
+  `lamp` gives the cell east of it. The game names the receiver's view
+  instead, so the game's direction is `OPPOSITE[toward]`, everywhere.
+- A value is an `int` 0..15, a `bool`, a `BlockState` or an `Unknown`.
+  Nothing returns `None` for a cell it could not read: where the game would
+  read something the model cannot -- a chunk not generated, a signal that
+  reads a block entity -- the answer is an `Unknown` saying why. Each
+  function reads cells where, and in the order, the ported method reads
+  them, so an `Unknown` stands only where the game would have read
+  something, and a known answer that dominates it (a known 15 in a maximum, a
+  known signal in "is anything powering it") is given as known.
+- States are read through the view, as the game loads them (`loads_as`);
+  the game's identity tests (`is(Blocks.REDSTONE_WIRE)`) are made by exact
+  id, as the game makes them.
+- Every public function refuses a view whose world runs the experimental
+  redstone (`Refused`): its dust follows another evaluator, which nothing
+  here ports.
+- Nothing writes, schedules or ticks, and every sweep over cells runs in
+  sorted cell order, so an answer never depends on the order of a set.
+- A report says what it read and what it did not judge, and ends `This
+  says it sits as written. Nothing here has run it.`: only a verdict of the
+  game's says a machine ran.
+
+**`Unknown` is never a number.** `Unknown(reason, *, cells=(), low=0,
+high=15)` knows only the bounds the value lies in (`0 <= low < high <= 15`;
+a yes or no is `0..1`, and a point would be a known value), its reasons in
+plain words (`.reasons`, and `.reason` joined by `"; "`) and the cells it
+came from. `bool()`, `int()`, `float()`, an index, `<`, `<=`, `>`, `>=`, `+`
+and `-` raise `TypeError`: ask `known(value)` first. Two are equal when all
+four fields are, and an `Unknown` never equals an `int` or a `bool`.
+
+| function | answers (the game's method) |
+| --- | --- |
+| `emission(view, cell, toward, *, for_wire=False)` | the weak signal the block gives the cell on its `toward` side before any conducting (`BlockState.getSignal`) |
+| `strong(view, cell, toward, *, for_wire=False)` | the strong signal, which powers a conductor through (`getDirectSignal`); dust gives as strongly as weakly |
+| `signal(view, cell, toward, *, for_wire=False)` | what that neighbor receives (`SignalGetter.getSignal`): the block's own emission, and for a conductor the larger of that and `strong_into` -- weak power never goes through a block |
+| `strong_into(view, cell, *, for_wire=False)` | the strongest strong signal any neighbor gives the cell (`getDirectSignalTo`): what a conductor hands on |
+| `power_into(view, cell, *, for_wire=False)` | the strongest signal reaching the cell (`getBestNeighborSignal`); with `for_wire=True` the wire's own `getBlockSignal`, asked with every dust silenced |
+| `powered(view, cell)` | whether any neighbor gives the cell a signal (`hasNeighborSignal`): what a lamp is lit by |
+| `control_input(view, cell, toward, *, diodes_only)` | what a diode on that side takes from the cell as a side input (`getControlInputSignal`) |
+| `wire_side(view, cell, side)`, `wire_sides(view, cell)` | which way a dust meets a side, `"none"`, `"side"` or `"up"` (`getConnectingSide`), and the dust with its four sides derived and its power as stored (`getConnectionState`): which ways it points, which decides what it powers |
+| `incoming_wire(view, cell)`, `wire_target(view, cell)` | the power a dust takes from other dust (`getIncomingWireSignal`), and the power it comes to at its next neighbor update (`calculateTargetStrength`) |
+| `settle_wires(view, cells)` | `{dust cell: int or Unknown}`: the one power every dust among the cells comes to, every other cell held as the view holds it, whatever order the game updates them in |
+| `diode_input`, `alternate`, `locked`, `prioritized` (`view, cell`) | a repeater's input from the block at its `facing` (its input side), its side input from the diodes beside it, whether the world locks it, whether it ticks ahead (`DiodeBlock`, `RepeaterBlock`) |
+| `torch_fed(view, cell)` | whether the block a torch stands or hangs on gives it a signal, which puts it out |
+| `survives(view, cell)` | whether a block of the five stays where it stands (`canSurvive`), by its generated footing |
+
+**One update, and rest** -- a machine is at rest when no block changes
+without a stimulus. `next_update(view, cell)` is what one round of updates
+does to a cell of the five families -- a shape update from each of its six
+sides and one neighbor update -- as an `Update(cell, stored, shape,
+neighbor, after)` with `.at_rest`, or an `Unjudged(cell, block, reason)`
+where it cannot be said. `rest_state(view, cells=None, *, intended=())`
+judges every cell into a `RestReport`: `.read` (the cells read), `.judged`
+(the cells of the five whose rule ran), `.faults` (a `RestFault(cell, block,
+kind, props, derived, by, delay, reason)` for each cell the game would
+change, `breaks` or `stale`), `.intended` (the same on cells the caller
+declared not at rest) and `.unjudged` (an `Unjudged` for each cell no rule
+here judges -- every other source, reader or block a comparator reads,
+`considered(state)` -- and each cell that could not be read), and `.text()`.
+Stone, glass and air are counted in `read` and nothing else; there is no
+yes-or-no "at rest" on the report, and consumers read `.cell` and `.reason`
+by attribute. A block outside the five is named with the phase that brings
+its rule: a comparator, hopper, dropper or dispenser phase 2, a piston phase
+3, anything else phase 4.
+
+**The power view**, `power_level(view, cell, *, derived=False)`, is the one
+number a cell shows, the first that applies: `Unknown` where it was not read;
+`None` for any air; a dust's stored power (`derived=True`: `wire_target`);
+for a signal source the most it gives any side; for a block that reads a
+signal what reaches it (`power_into`); for a conductor the strong power it
+hands on; anything else 0. `output_sides(view, cell, *, strong=False)` is
+the sides a block could give a signal toward at all, over every state of its
+block aimed as it is.
+
+**Steady state and nets.** `settle(view, cells, *, forced=None, rounds=64)`
+brings the five families among some cells to rest, a `forced` cell (a lever
+thrown) held at its state, round by round, into a `Settled(states, changed,
+rounds, loops, outside, unjudged)`, naming an `Unknown` wherever no rest can
+be named: a loop through a torch or a repeater it disturbs, a lock that moves
+while it settles, a cell that would break, a circuit still changing after
+its rounds. `rest_states(view, cells)` is the states a machine is written in,
+or a `Refused` naming every cell it cannot say. `reach(view, cells, trials)`
+settles a circuit again with each `Driver(cell, active)` of each
+`Trial(name, drivers, loads)` thrown and compares every load's reading,
+into a `ReachReport` of `Reach` values, `Finding`s, what it could not judge
+and what changed `outside` the cells; `worked(state)` is a lever with
+`powered` flipped, and an `NBTError` for anything else -- a button's press is
+a pulse, which no rule here follows. `unreached(view, nets, *, cells)` is the
+writer's form: `nets` as `(name, sources, sinks)` triples of world cells,
+giving, sorted by net and cell, a `Finding("unreached", net, cell, reason)`
+for each sink no source of its net changes and a `Finding("unjudged", ...)`
+for each sink, source or net it could not try. It never raises for what it
+cannot judge, and raises `NBTError` for a source or sink outside `cells`.
+
+**Not promised:** tick timing and pulse widths; the order updates spread in
+(the default evaluator walks a `HashSet`, and its order is the hash class's,
+which only the game's run covers); torch burnout; inputs an entity drives;
+random ticks; block events; the experimental evaluator; anything in a chunk
+not read; any family but the five, which a later phase names rather than
+judges quietly.
+
+`tools/probe_redstone.py` holds the model to the game: it asks the 26.3
+jar's own redstone code, with no server, what this module answers over
+45,579 generated cases -- 1,086,765 answers, compared token for token -- and
+writes `fixtures/redstone.json`, a sample of 1,108 of them the suite
+re-answers, only when every answer agrees (it did on 2026-11-23). The
+`Level`-taking methods (a wire's target strength, a diode's input, a torch's,
+every `neighborChanged`) are asked over a generated `Level` that answers
+blocks out of a grid and refuses the run on any other read
+(`stages.getter.level` is `"grid"` in the fixture), so that half of the
+getter stage stands on a grid rather than a server; a sample of the `update`
+sweep is to be asked again inside the test server in phase 3.
+`python examples/redstone_rest.py <world> --box X0 Y0 Z0 X1 Y1 Z1
+[--dimension ID]` prints `rest_state` over a box of a world, reading only
+(exit 0, the report printed; 1, the world could not be read; 3, it runs the
+experimental redstone).
 
 ## `heaton_voxel.craft.block_facts` and `block_registry` — the game's answers
 

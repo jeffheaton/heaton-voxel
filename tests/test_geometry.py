@@ -200,8 +200,9 @@ class LeafTests(unittest.TestCase):
 
         self.assertEqual(inward(os.path.join(craft, "geometry.py")),
                          {"..blocks", "..nbt", "..schem.transforms",
-                          "._plan", ".errors"})
-        self.assertEqual(inward(os.path.join(craft, "_plan.py")), {"..blocks"})
+                          "._plan_entry", ".errors"})
+        self.assertEqual(inward(os.path.join(craft, "_plan_entry.py")),
+                         {"..blocks"})
         self.assertEqual(inward(os.path.join(craft, "errors.py")), {"..nbt"})
 
 

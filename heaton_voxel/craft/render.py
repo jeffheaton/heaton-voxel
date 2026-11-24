@@ -29,6 +29,20 @@ unmatched names draw gray and are counted on the map object
 A stair, slab or wall the game has is drawn as the block it is cut from,
 and counted as that block when it has no color.
 
+A machine is drawn as text rather than pixels, since what decides it --
+which way a repeater points, which sides a dust joins, the signal a cell
+holds -- is not a color: :func:`machine_text` cuts one height of a box,
+or of a plan laid over it, at two characters a cell. Its ``kind`` view
+draws each block by the game's own class (:data:`MACHINE_GLYPHS`) with an
+arrow for the way it points; its ``power`` view, the signal each cell
+shows by :mod:`heaton_voxel.craft.redstone`'s static model; its ``fault``
+view, the cells that model says would change at their next update with no
+stimulus. The last two say what they read and what they did not judge,
+and end saying that nothing here has run the machine: only a verdict of
+the game's says a machine ran.
+:meth:`~heaton_voxel.craft.build.machines.circuit.Circuit.text` is the
+same view of a circuit alone.
+
 There is a CLI: ``python -m heaton_voxel render <world> --area X0 Z0 X1 Z1``.
 Nothing here writes to the world.
 """
@@ -44,7 +58,14 @@ import zlib
 # them, so a room reads as a room.
 from ..blocks import AIR_BLOCKS
 from ..nbt import NBTError
-from .block_facts import holds_water
+from .block_facts import (
+    classes_of,
+    facts,
+    family_of,
+    holds_water,
+    mechanics,
+)
+from .block_registry import FLUIDS
 from .blockinfo import cut_shapes
 from .colors import (
     BLOCK_UNKNOWN,
@@ -53,6 +74,7 @@ from .colors import (
     block_heuristics,
     block_palette,
 )
+from .errors import Refused
 from .survey import walk_surface
 
 __all__ = [
@@ -63,6 +85,9 @@ __all__ = [
     "render_area",
     "render_slice",
     "render_plan",
+    "MACHINE_MODES",
+    "MACHINE_GLYPHS",
+    "machine_text",
 ]
 
 UNGENERATED = (0, 0, 0)
@@ -560,6 +585,355 @@ def render_elevation(
                 line += bytes(pixel(name, depth, spot))
             _scaled_rows(png, bytes(line), scale)
     return colors
+
+
+# --------------------------------------------------------------------------
+# Machine text -- one height of a machine, two characters a cell
+# --------------------------------------------------------------------------
+
+#: The machine views :func:`machine_text` draws: ``kind``, what stands in
+#: each cell and which way it points; ``power``, the signal each cell
+#: shows; ``fault``, the cells that would change at their next update.
+MACHINE_MODES = ("kind", "power", "fault")
+
+#: The kind view's table: one row ``(class, chars, arrow, words)`` a kind
+#: of block, in the order they are tried.
+#:
+#: ``class`` is one of the game's own block classes by its simple name
+#: (:func:`~heaton_voxel.craft.block_facts.classes_of`): a block is drawn by
+#: the first row naming one of its classes, never by its id. ``chars`` is
+#: the character it is drawn with, or several where its state picks one:
+#: dust by its shape (``.`` a dot, ``-`` joined east or west only, ``|``
+#: north or south only, ``+`` both ways), ``S`` a comparator subtracting,
+#: ``Q`` a sticky piston. ``arrow`` is how the second character is drawn:
+#: a character drawn as it is, or a rule -- ``output``, the side its signal
+#: leaves by, opposite its ``facing``; ``on``, the block it hangs on, by its
+#: ``face`` and ``facing``; ``facing``, its ``facing``; ``front``, the front
+#: of its ``orientation``; ``east``, a dust's ``-`` where it joins east, so
+#: a line along x reads unbroken. Every arrow is a function of the state
+#: alone. ``words`` is what the legend says of the row.
+#:
+#: The six rows with no class are the fallbacks, tried in order once no row
+#: names a class of the block: a fluid, a block entity, a signal source, a
+#: block that reads a signal, a conductor, and anything else. Rows are only
+#: ever appended, so a new one changes a picture only where it draws a
+#: block it names.
+MACHINE_GLYPHS = (
+    ("RedstoneWireBlock", ".-|+", "east",
+     "dust: . a dot, - along x, | along z, + both ways"),
+    ("RepeaterBlock", "R", "output", "repeater, arrow its output"),
+    ("ComparatorBlock", "CS", "output",
+     "comparator (S subtracting), arrow its output"),
+    ("RedstoneWallTorchBlock", "T", "on",
+     "redstone torch, arrow the block it is on"),
+    ("RedstoneTorchBlock", "T", "d",
+     "redstone torch, arrow the block it is on"),
+    ("LeverBlock", "L", "on", "lever, arrow the block it is on"),
+    ("ButtonBlock", "B", "on", "button, arrow the block it is on"),
+    ("BasePressurePlateBlock", "_", "d", "pressure plate"),
+    ("RedstoneLampBlock", "O", " ", "redstone lamp"),
+    ("ObserverBlock", "E", "output", "observer, arrow its output"),
+    ("PistonBaseBlock", "PQ", "facing",
+     "piston (Q sticky), arrow the way it pushes"),
+    ("PistonHeadBlock", "=", "facing", "piston arm"),
+    ("MovingPistonBlock", "M", " ", "moving piston"),
+    ("HopperBlock", "H", "facing", "hopper, arrow where it sends items"),
+    ("DropperBlock", "D", "facing", "dropper, arrow the way it fires"),
+    ("DispenserBlock", "X", "facing", "dispenser, arrow the way it fires"),
+    ("CrafterBlock", "F", "front", "crafter, arrow its front"),
+    ("NoteBlock", "N", " ", "note block"),
+    ("CopperBulbBlock", "U", " ", "copper bulb"),
+    ("TntBlock", "&", " ", "TNT"),
+    ("DaylightDetectorBlock", "Y", " ", "daylight detector"),
+    ("TargetBlock", "@", " ", "target"),
+    ("PoweredBlock", "*", " ", "block of redstone"),
+    ("SlimeBlock", "s", " ", "slime block"),
+    ("HoneyBlock", "h", " ", "honey block"),
+    ("DoorBlock", "/", "facing", "door"),
+    ("TrapDoorBlock", "t", "facing", "trapdoor"),
+    ("FenceGateBlock", "g", "facing", "fence gate"),
+    ("BaseRailBlock", "r", " ", "rail"),
+    ("ChestBlock", "c", "facing", "chest"),
+    ("BarrelBlock", "b", "facing", "barrel"),
+    ("AbstractFurnaceBlock", "f", "facing", "furnace"),
+    (None, "~", "~", "water or lava, or a block that always holds water"),
+    (None, "e", " ", "a block entity no row names"),
+    (None, "$", " ", "a signal source no row names"),
+    (None, "%", " ", "a block that reads a signal and no row names"),
+    (None, "#", "#", "a block that conducts"),
+    (None, ":", ":", "a block that does not conduct"),
+)
+
+#: The rows that name a class, as ``(class, row)``, in table order.
+_CLASS_ROWS = tuple((row[0], i) for i, row in enumerate(MACHINE_GLYPHS)
+                    if row[0] is not None)
+
+#: The fallback rows, by what each draws, in the order they are tried.
+_FALLBACK = dict(zip(("fluid", "block entity", "source", "reader",
+                      "conductor", "other"),
+                     (i for i, row in enumerate(MACHINE_GLYPHS)
+                      if row[0] is None)))
+
+#: The second character for each of the six directions.
+_ARROWS = {"north": "^", "south": "v", "east": ">", "west": "<", "up": "u",
+           "down": "d"}
+
+#: Each direction's opposite.
+_OPPOSITE = {"north": "south", "south": "north", "east": "west",
+             "west": "east", "up": "down", "down": "up"}
+
+#: What the legends say of the arrows, of a cell no view could read, of the
+#: power view's levels and of the fault view's marks.
+_ARROW_WORDS = "arrows: ^ north, v south, > east, < west, u up, d down"
+_UNREAD_WORDS = "?? a cell that could not be read"
+_LEVEL_WORDS = "levels: . none, 1 to f the signal in hex, ? not judged"
+_MARK_WORDS = "marks: ! would change at its next update, ? not judged"
+
+#: What every static view ends with (D7): it says what it read, never that
+#: anything ran.
+_D7 = "This says it sits as written. Nothing here has run it."
+
+_EXPERIMENTAL_VIEW = (
+    "the world runs redstone_experiments, whose wire evaluator the static "
+    "model does not read: the power and fault views refuse it, and the kind "
+    "view draws it")
+
+# BlockState -> (row, first character, second character), as kind draws it.
+_KINDS: dict = {}
+
+
+def _row_of(name: str, properties: dict) -> int:
+    """The :data:`MACHINE_GLYPHS` row that draws a block that is not air:
+    the first naming one of its classes, else the first fallback whose
+    test it meets."""
+    classes = set(classes_of(name))
+    for cls, row in _CLASS_ROWS:
+        if cls in classes:
+            return row
+    record = mechanics(name, properties)
+    if name in FLUIDS:
+        return _FALLBACK["fluid"]
+    if record.block_entity:
+        return _FALLBACK["block entity"]
+    if record.source:
+        return _FALLBACK["source"]
+    if family_of(name) is not None:
+        return _FALLBACK["reader"]
+    if facts(name, properties).conductor:
+        return _FALLBACK["conductor"]
+    return _FALLBACK["other"]
+
+
+def _char_of(row: int, name: str, properties: dict) -> str:
+    """The first character a row draws a state with."""
+    cls, chars = MACHINE_GLYPHS[row][:2]
+    if cls == "RedstoneWireBlock":
+        along_x = any(properties.get(side, "none") != "none"
+                      for side in ("east", "west"))
+        along_z = any(properties.get(side, "none") != "none"
+                      for side in ("north", "south"))
+        return chars[along_x + 2 * along_z]
+    if cls == "ComparatorBlock":
+        return chars[properties.get("mode") == "subtract"]
+    if name == "minecraft:sticky_piston":
+        return "Q"
+    return chars[0]
+
+
+def _arrow_of(rule: str, properties: dict) -> str:
+    """The second character a row's ``arrow`` draws for a state."""
+    if len(rule) == 1:
+        return rule
+    if rule == "east":
+        return "-" if properties.get("east") in ("side", "up") else " "
+    if rule == "on":
+        face = properties.get("face")
+        if face == "floor":
+            return "d"
+        if face == "ceiling":
+            return "u"
+        side = _OPPOSITE.get(properties.get("facing"))
+    elif rule == "output":
+        side = _OPPOSITE.get(properties.get("facing"))
+    elif rule == "facing":
+        side = properties.get("facing")
+    else:  # "front": FrontAndTop spells its front first, as north_up.
+        side = properties.get("orientation", "").partition("_")[0]
+    return _ARROWS.get(side, " ")
+
+
+def _kind(state) -> tuple:
+    """``(row, char, arrow)`` for a state that is not air: the row of
+    :data:`MACHINE_GLYPHS` drawing it, and its two characters."""
+    found = _KINDS.get(state)
+    if found is None:
+        name, properties = state.name, state.properties
+        row = _row_of(name, properties)
+        found = _KINDS[state] = (row, _char_of(row, name, properties),
+                                 _arrow_of(MACHINE_GLYPHS[row][2], properties))
+    return found
+
+
+def _counted(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _corner(corner, what: str) -> tuple:
+    """A corner as three ints, or a refusal naming it."""
+    if (isinstance(corner, (tuple, list)) and len(corner) == 3
+            and all(isinstance(v, int) and not isinstance(v, bool)
+                    for v in corner)):
+        return tuple(int(v) for v in corner)
+    raise NBTError(f"{what}={corner!r} is not a cell: a corner is three whole "
+                   f"numbers, (x, y, z), its y ignored")
+
+
+def _bare(name: str) -> str:
+    """A block id without its namespace."""
+    return name.partition(":")[2] or name
+
+
+def machine_text(view, y: int, corner1, corner2, *, mode: str = "kind",
+                 legend: bool = False, overlay=None,
+                 dimension: str | None = None) -> str:
+    """One height of a machine as text, two characters a cell. Read-only.
+
+    ``view`` is a :class:`~heaton_voxel.craft._plan.PlanView`, or a save,
+    read through ``PlanView.over(save, overlay=overlay,
+    dimension=dimension)`` -- so a plan not yet written is drawn standing
+    in its world, a cell it clears as the air the overlay holds there. The
+    cut is the cells at height ``y`` over the ``x`` and ``z`` the corners
+    span, the corners' own ``y`` ignored, as :func:`render_plan` takes
+    them: north up the page, east to the right, ``x`` rulers above and
+    ``z`` labels down the side.
+
+    ``mode`` is one of :data:`MACHINE_MODES`:
+
+    * ``"kind"`` -- each block by the game's own classes, its first
+      character from :data:`MACHINE_GLYPHS` and its second the arrow its
+      row draws: the way a repeater's signal leaves, the block a lever or a
+      torch hangs on, the way a piston pushes. It reads the blocks alone,
+      so it draws a world that runs the experimental redstone as well.
+    * ``"power"`` -- the one number each cell shows,
+      :func:`~heaton_voxel.craft.redstone.power_level`: a dust's stored
+      power, the most a source gives, what reaches a reader, the strong
+      power a conductor hands on; ``.`` for none, a hex digit, ``?`` where
+      the model cannot say.
+    * ``"fault"`` -- each block's kind character and a mark, from one
+      :func:`~heaton_voxel.craft.redstone.rest_state` over every cell of the
+      cut that holds a block or could not be read: ``!`` a cell that would
+      change at its next update with no stimulus, ``?`` one no rule here
+      judged.
+
+    A cell that could not be read is ``??``, and air two spaces. The power
+    and fault views end with a line saying how many cells were read and how
+    many were not judged -- a cell that could not be read among them -- and
+    that nothing here has run the machine: only a verdict of the game's
+    says a machine ran. ``legend=True`` adds what each character or mark
+    means, and in the fault view each cell that would change and each cell
+    not judged, with why.
+
+    Refused: a ``mode`` it does not draw (``ValueError``); a ``y`` or a
+    corner that is not whole numbers, a ``legend`` that is not a bool, and
+    ``overlay=`` or ``dimension=`` with a ``PlanView``, which carries its
+    own (``NBTError``); and the power and fault views over a world that
+    runs the experimental redstone, whose dust follows another evaluator
+    (:class:`~heaton_voxel.craft.errors.Refused`), before the model is
+    asked anything.
+    """
+    from . import redstone
+    from ._plan import PlanView
+
+    if mode not in MACHINE_MODES:
+        raise ValueError(f"unknown machine view mode {mode!r}: use 'kind', "
+                         f"'power' or 'fault'")
+    if not isinstance(y, int) or isinstance(y, bool):
+        raise NBTError(f"y={y!r} is not a whole number: the cut is one "
+                       f"height")
+    ax, _, az = _corner(corner1, "corner1")
+    bx, _, bz = _corner(corner2, "corner2")
+    if not isinstance(legend, bool):
+        raise NBTError(f"legend={legend!r}: say True or False")
+    if isinstance(view, PlanView):
+        if overlay is not None or dimension is not None:
+            raise NBTError("pass overlay= and dimension= with a save, not "
+                           "with a PlanView that already carries its own")
+    else:
+        view = PlanView.over(view, overlay=overlay, dimension=dimension)
+    if mode != "kind" and view.experimental:
+        raise Refused(_EXPERIMENTAL_VIEW)
+
+    xs = range(min(ax, bx), max(ax, bx) + 1)
+    zs = range(min(az, bz), max(az, bz) + 1)
+    states = {(x, z): view.state((x, y, z)) for z in zs for x in xs}
+    unread = sum(1 for state in states.values() if state is None)
+    blocks = {key: state for key, state in states.items()
+              if state is not None and state.name not in AIR_BLOCKS}
+    drawn = {key: "??" if state is None else "  "
+             for key, state in states.items() if key not in blocks}
+    footer: list = []
+    notes: list = []
+
+    if mode == "kind":
+        used, arrows = set(), False
+        for key, state in blocks.items():
+            row, char, arrow = _kind(state)
+            drawn[key] = char + arrow
+            used.add(row)
+            arrows = arrows or arrow in "^v<>ud"
+        for row in sorted(used):
+            _, chars, _, words = MACHINE_GLYPHS[row]
+            if f"{chars} {words}" not in notes:
+                notes.append(f"{chars} {words}")
+        if arrows:
+            notes.append(_ARROW_WORDS)
+    elif mode == "power":
+        unknown = 0
+        for (x, z), state in blocks.items():
+            level = redstone.power_level(view, (x, y, z))
+            if isinstance(level, redstone.Unknown):
+                drawn[(x, z)] = " ?"
+                unknown += 1
+            else:
+                drawn[(x, z)] = f"{level:>2x}" if level else " ."
+        footer.append(f"{_counted(len(blocks), 'cell', 'cells')} read, "
+                      f"{unknown + unread} not judged. {_D7}")
+        notes.append(_LEVEL_WORDS)
+    else:
+        report = redstone.rest_state(view, sorted(
+            (x, y, z) for (x, z), state in states.items()
+            if state is None or (x, z) in blocks))
+        faults = {fault.cell for fault in report.faults}
+        unjudged = {entry.cell for entry in report.unjudged}
+        for (x, z), state in blocks.items():
+            mark = ("!" if (x, y, z) in faults
+                    else "?" if (x, y, z) in unjudged else " ")
+            drawn[(x, z)] = _kind(state)[1] + mark
+        footer.append(f"{_counted(report.read, 'cell', 'cells')} read, "
+                      f"{report.judged} judged, {len(report.faults)} would "
+                      f"change, {len(report.unjudged)} not judged. {_D7}")
+        said = [(fault.cell, f"{fault.cell} {_bare(fault.block.name)}: "
+                             f"{fault.reason}") for fault in report.faults]
+        said += [(entry.cell, f"{entry.cell}"
+                  + ("" if entry.block is None
+                     else f" {_bare(entry.block.name)}")
+                  + f": not judged ({entry.reason})")
+                 for entry in report.unjudged]
+        notes = [_MARK_WORDS] + [text for _, text in sorted(said)]
+    if unread:
+        notes.insert(0, _UNREAD_WORDS)
+
+    label = max(len(str(z)) for z in zs)
+    pad = " " * (label + 1)
+    lines = [pad + "".join(f"{abs(x) // 10 % 10:>2}" for x in xs),
+             pad + "".join(f"{abs(x) % 10:>2}" for x in xs)]
+    lines += [f"{z:>{label}} " + "".join(drawn[(x, z)] for x in xs)
+              for z in zs]
+    lines.append(f"y={y}, {mode}")
+    lines += footer
+    if legend:
+        lines += notes
+    return "\n".join(line.rstrip(" ") for line in lines)
 
 
 # --------------------------------------------------------------------------

@@ -149,7 +149,8 @@ class TierBoundaryTests(unittest.TestCase):
     #: and not by an import nobody notices.
     PRIVATE_DOORS = {
         ("connect", "_candidate"): {"craft/build/builder.py"},
-        ("connect", "_derived_state"): {"craft/build/_common.py"},
+        ("connect", "_derived_state"): {"craft/build/_common.py",
+                                        "craft/build/machines/circuit.py"},
         ("place", "_cells_for"): {"craft/build/builder.py",
                                   "craft/build/furniture.py"},
         # The water a placement takes, read by a plan before its first
@@ -249,6 +250,106 @@ class DownstreamApiTests(unittest.TestCase):
                         or module.split(".")[0] == "heaton_voxel")
         self.assertEqual(inward, [], "craft/colors.py imports the package")
 
+
+
+def _absolute(module: str, package: str) -> str:
+    """``module`` as :func:`_imports_of` gives it, resolved against the
+    dotted ``package`` of the file that imports it."""
+    level = len(module) - len(module.lstrip("."))
+    if not level:
+        return module
+    parts = package.split(".")
+    rest = module[level:]
+    return ".".join(parts[:len(parts) - level + 1] + ([rest] if rest else []))
+
+
+class MachineImportTests(unittest.TestCase):
+    """The machine program's import rules. The Builder imports the machine
+    writer, so a machine module that imported the Builder -- or the build
+    package, which imports it -- would be a cycle; and the layout text and
+    the generated verdict table are leaves, so every part of the program
+    can read them."""
+
+    DOTTED = "heaton_voxel.craft.build.machines"
+    FOLDER = os.path.join(PACKAGE, "craft", "build", "machines")
+
+    def imports(self, name: str) -> set[str]:
+        return {_absolute(module, self.DOTTED)
+                for module in _imports_of(os.path.join(self.FOLDER, name))}
+
+    def imported(self, name: str) -> set[str]:
+        """Every module a file imports and every name it imports from one,
+        resolved: ``from ... import survey`` gives ``heaton_voxel.craft``
+        and ``heaton_voxel.craft.survey``, where :meth:`imports` keeps the
+        module alone and would let the second through."""
+        path = os.path.join(self.FOLDER, name)
+        with open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read(), filename=path)
+        found: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                found.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                module = _absolute("." * node.level + (node.module or ""),
+                                   self.DOTTED)
+                found.add(module)
+                found.update(f"{module}.{alias.name}" for alias in node.names)
+        return found
+
+    def test_no_machine_module_imports_the_builder(self):
+        barred = ("heaton_voxel.craft.build", "heaton_voxel.craft.build.builder")
+        offenders = {}
+        for name in sorted(os.listdir(self.FOLDER)):
+            if name.endswith(".py"):
+                found = sorted(m for m in self.imported(name)
+                               if m in barred or m.startswith(barred[1] + "."))
+                if found:
+                    offenders[name] = found
+        self.assertEqual(offenders, {}, "a machine module imports the Builder")
+
+    def test_the_layout_text_and_the_verdict_table_are_leaves(self):
+        self.assertLessEqual(self.imports("layout.py"),
+                             {"__future__", "hashlib", "heaton_voxel.blocks",
+                              "heaton_voxel.nbt", "heaton_voxel.schem.structure"})
+        self.assertLessEqual(self.imports("proven.py"), {"__future__", "typing"})
+
+    def test_the_scenarios_and_verdicts_stand_apart_from_the_world_checks(self):
+        barred = ("heaton_voxel.craft.build.builder",
+                  "heaton_voxel.craft.build._common",
+                  "heaton_voxel.craft.survey", "heaton_voxel.craft.redstone",
+                  "heaton_voxel.craft.motion")
+        for name in ("scenario.py", "proven.py"):
+            found = sorted(m for m in self.imported(name) if m.startswith(barred))
+            self.assertEqual(found, [], f"{name} reaches the world checks")
+
+
+class SignalModelImportTests(unittest.TestCase):
+    """_plan <- redstone <- motion <- survey: the signal model stands below
+    survey, and the plan reader below both."""
+
+    ALLOWED = {
+        "craft/_plan.py": {"..blocks", "..block_defaults", "..nbt",
+                           ".block_facts", ".block_registry", ".errors",
+                           # STRUCTURE_VOID, the one constant for the void
+                           # an overlay refuses
+                           "..schem.structure",
+                           # loads_as reads RENAMED from it at first use,
+                           # the one import _plan keeps inside a function
+                           ".blockinfo",
+                           # the plan-entry leaf it re-exports (as_state,
+                           # read_overlay, refuse_many), which geometry and
+                           # blockinfo read without the rest of _plan
+                           "._plan_entry"},
+        "craft/_plan_entry.py": {"..blocks"},
+        "craft/redstone.py": {"..blocks", "..nbt", "._plan", ".block_facts",
+                              ".block_registry", ".errors"},
+    }
+
+    def test_the_signal_model_imports_only_what_stands_below_it(self):
+        for rel, allowed in self.ALLOWED.items():
+            found = {m for m in _imports_of(os.path.join(PACKAGE, rel))
+                     if m.startswith(".")}
+            self.assertLessEqual(found, allowed, rel)
 
 
 class PackagingTests(unittest.TestCase):

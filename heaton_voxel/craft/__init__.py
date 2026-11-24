@@ -79,6 +79,7 @@ from .build import (
     BlendResult,
     BuildFinish,
     Builder,
+    Circuit,
     CityBlock,
     CityLot,
     CityPlan,
@@ -103,12 +104,16 @@ from .build import (
     Ladder,
     Layers,
     LineLampsResult,
+    MachineResult,
     Massing,
     Merlon,
+    Net,
     Opening,
+    Part,
     PaveResult,
     Piece,
     plan_city,
+    Port,
     Railway,
     RailwayResult,
     Rhythm,
@@ -146,6 +151,7 @@ from .build import (
     pointed_arch_profile,
     rise_of,
 )
+from ._plan import PlanView, WorldFlags
 from .audit import Audit, audit
 from .blockinfo import (
     check_state,
@@ -178,8 +184,11 @@ from .light import (
     plan_lights,
     simulate_block_light,
 )
+from .redstone import RestReport, Unknown
 from .render import (
+    MACHINE_GLYPHS,
     ColorMap,
+    machine_text,
     render_area,
     render_elevation,
     render_plan,
@@ -312,6 +321,8 @@ __all__ = [
     "render_area",
     "render_plan",
     "render_slice",
+    "MACHINE_GLYPHS",
+    "machine_text",
     "LightField",
     "LightPlan",
     "simulate_block_light",
@@ -374,4 +385,13 @@ __all__ = [
     "NoSurface",
     "IllegalBlock",
     "Frame",
+    "Circuit",
+    "Part",
+    "Port",
+    "Net",
+    "MachineResult",
+    "PlanView",
+    "WorldFlags",
+    "RestReport",
+    "Unknown",
 ]

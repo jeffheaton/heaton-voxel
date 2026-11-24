@@ -1,0 +1,2307 @@
+"""Scenarios: what the game is asked about a machine, and how its answers
+are looked up.
+
+The game's own test server is the oracle for whether a machine behaves
+(the plan's D2): ``tools/probe_machines.py`` places a layout, gives it the
+steps of a :class:`Scenario` and vendors what the game did as a verdict.
+This module is that loop's vocabulary, with no game and no world in it:
+
+* **steps and scenarios** -- the stimuli (:class:`Use`, :class:`Press`,
+  :class:`Pulse`, :class:`Drop`, :class:`SetTime`), the holds
+  (:class:`Wait`, :class:`Wake`) and the observations (:class:`Snapshot`,
+  :class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`, :class:`Delay`,
+  :class:`Sample`), as immutable values that write themselves as JSON and
+  digest to the same hex on every platform;
+* **cases** -- a layout and its scenarios turned through the eight turns
+  and hands (:data:`FRAMES`), one :class:`Case` a frame and scenario, each
+  pinned to the digest of the unturned layout (:func:`schematic_digest`,
+  the one layout text ``layout.py`` writes);
+* **hash classes** -- the default wire evaluator meets its neighbors in a
+  ``HashSet<BlockPos>``'s order, which a site's position fixes, so a
+  verdict says which sites it covers (:func:`hash_class`, :func:`covers`);
+* **verdicts** -- what the game answered, looked up by pin and frame in the
+  generated ``proven.py`` (:func:`verdict_for`) or read from a family
+  fixture under ``fixtures/machines/`` (:func:`read_verdicts`,
+  :func:`read_cases`);
+* :data:`NEVER_PLAY`, the properties that are the build, never play.
+
+**Steps.** Each step is a value: equal and hashable by its fields, its
+cells ``(x, y, z)`` tuples of whole numbers. Before :meth:`Scenario.resolved`
+a port's name -- ``[a-z][a-z0-9_]*`` -- may stand for a cell.
+``to_json()`` writes ``[op, params]``, and a parameter at its format-1
+default is left out (``Wake()`` is ``["wake", {}]``), so a later format can
+add a defaulted parameter without moving any digest; a format-1 default
+never changes. The ops ``put`` (phase 2), ``spawn`` (4), ``player`` (5) and
+``random_tick`` (MC) are reserved, and refused naming their phase.
+
+===============  ============  ============================================
+step             op            what it does
+===============  ============  ============================================
+``Use``          use           pull the lever at ``at``; a stimulus
+``Press``        press         press the button at ``at``; a stimulus
+``Drop``         drop          ``count`` of ``item`` at rest at the cell's
+                               center; a stimulus, and the case is judged
+                               on its expectations alone
+``Pulse``        pulse         a redstone block at ``at`` for ``ticks``,
+                               then what stood there put back; a stimulus
+``SetTime``      time          the overworld clock set; a stimulus
+``Wait``         wait          hold the steps ``ticks`` ticks
+``Wake``         wake          one update for every cell of the box, then
+                               ``settle`` ticks watched; holds when exactly
+                               ``changes`` cells changed
+``Snapshot``     snapshot      every state and block entity of the box
+``Expect``       expect        the cell holds ``block`` and ``props`` now,
+                               or by ``within`` ticks after the last
+                               stimulus; named, a measure
+``Unchanged``    expect        every state of the box (and block entity,
+                               asked) as snapshot ``since`` held it
+``WaitUntil``    wait_until    hold until the cell holds them, or
+                               ``timeout`` ticks after the last stimulus;
+                               a measure, never an assertion
+``Delay``        delay         after the last stimulus, ``then`` first
+                               holds exactly ``ticks`` after ``first``
+                               first holds; named, a measure
+``Sample``       sample        those cells recorded every ``every`` ticks,
+                               in the background
+===============  ============  ============================================
+
+**A scenario's digest** is the hex sha256 of ``b"heaton-voxel scenario
+1\\n"`` and the canonical JSON of ``{"steps": [...]}`` (keys sorted, no
+spaces, ASCII): the scenario's own name is not in it, so renaming one
+reruns nothing, while a step's name is, since it names an observation.
+
+**Cases.** :func:`compile_cases` turns a layout schematic and its
+scenarios through each frame -- the layout flipped along x when mirrored,
+then rotated a quarter turn clockwise per quarter of the facing (south 0,
+west 1, north 2, east 3), the lower tier's flip-then-rotate, which
+``geometry.Frame`` holds equal to a frame's turn -- and maps every cell
+and every property mapping the scenarios name with it
+(:meth:`Scenario.mapped`). A circuit is turned through its own
+``turned`` by the probe instead (``probe_machines.compile_circuit_cases``),
+which maps the scenarios through the same :meth:`Scenario.mapped`.
+
+**Hash classes.** ``Vec3i.hashCode`` is ``(y + 31 z) 31 + x`` as a Java
+int, and a 16-bucket ``HashMap`` puts a position in bucket ``(h ^ h >>>
+16) & 15``: bits 0-3 of its hash xor bits 16-19. The hash is linear, so a
+machine whose reference -- the low corner of its cells -- hashes to ``h``
+meets every bucket order its cells can meet as a function of ``h mod
+2**20``, its residue; and where no cell of its footprint (its cells' box
+grown by one) carries across a multiple of ``2**16``, an interior site, as
+a function of the 256 classes ``low + 16 * high``. A site whose footprint
+crosses a carry is seamed, and in none of them (:func:`seamed_fraction`).
+Only a layout holding dust or a piston reaches such a collection, so only
+its verdicts depend on the site at all.
+
+**Verdicts.** A verdict aggregates one rule's scenarios at one turn and
+hand: a pass only where every scenario's case passed. It names them in name
+order, the one order a fixture keeps: its cases are sorted by rule, hand,
+facing and scenario name, so the order a rule gave its scenarios in is not
+in it. ``proven.VERDICTS``
+is read when :func:`verdicts` or :func:`verdict_for` is called, never bound
+at import, so a test may patch it.
+
+Nothing here reads a world, and nothing imports the Builder, its world
+checks or the signal model: the probe and the proof lookup read this module
+without them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Mapping
+from typing import NamedTuple
+
+from ....blocks import AIR_BLOCKS, BlockState
+from ....nbt import NBTError
+from ....schem import (Schematic, directional_leftovers, properties_mirrored,
+                       properties_rotated_cw)
+from ....schem.structure import STRUCTURE_VOID
+from . import proven
+from .layout import cells_box, layout_digest
+
+__all__ = [
+    "Case", "CaseRecord", "Delay", "Drop", "Expect", "FACINGS", "FIXTURE_FORMAT",
+    "FOOTPRINT_LOW", "FRAMES", "HashClass", "INTERIOR_CLASSES", "NEVER_PLAY",
+    "POSITIONAL_BLOCKS", "Press", "Pulse", "SCENARIO_FORMAT", "Sample", "Scenario",
+    "SetTime", "Snapshot", "Step", "STIMULI", "Unchanged", "Use", "Wait",
+    "WaitUntil", "Wake", "bucket", "compile_cases", "compile_rig_steps", "covers",
+    "failed_text", "fixture_cases", "fixture_verdicts", "hash_class",
+    "layout_cells", "nearest_interior", "pin_message", "position_hash",
+    "read_cases", "read_verdicts", "schematic_digest", "seamed_fraction",
+    "site_class", "verdict_for", "verdicts", "wire_set_order",
+]
+
+#: The scenario format this module writes and reads. A change to what a
+#: step means is a new format, and every verdict pinned to the old one
+#: reruns.
+SCENARIO_FORMAT = 1
+
+_DIGEST_HEADER = b"heaton-voxel scenario 1\n"
+
+#: A scenario's, a snapshot's, a measure's and a port's name.
+_NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
+
+#: An item or block id, ``namespace:path``.
+_ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+\Z")
+
+_HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+
+#: The longest any step holds the steps: an hour at 20 ticks a second,
+#: three of the game's days.
+_MAX_TICKS = 72000
+
+
+def _whole(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _cell(value, what: str) -> tuple[int, int, int]:
+    """``value`` as a cell, three whole numbers, or an NBTError naming it."""
+    if isinstance(value, (str, bytes)):
+        raise NBTError(f"{what} is a cell, three whole numbers (x, y, z), "
+                       f"not {value!r}")
+    try:
+        x, y, z = value
+    except (TypeError, ValueError):
+        raise NBTError(f"{what} is a cell, three whole numbers (x, y, z), "
+                       f"not {value!r}") from None
+    if not all(_whole(v) for v in (x, y, z)):
+        raise NBTError(f"{what} is a cell, three whole numbers (x, y, z), "
+                       f"not {value!r}")
+    return (x, y, z)
+
+
+def _place(value, what: str):
+    """A cell, or a port's name standing for one until the scenario is
+    resolved."""
+    if isinstance(value, str):
+        if not _NAME.match(value):
+            raise NBTError(f"{what} is a cell (x, y, z) or a port's name "
+                           f"([a-z][a-z0-9_]*), not {value!r}")
+        return value
+    return _cell(value, what)
+
+
+def _ranged(value, low: int, high: int, what: str) -> int:
+    if not _whole(value) or not low <= value <= high:
+        raise NBTError(f"{what} is a whole number from {low} to {high}, "
+                       f"not {value!r}")
+    return value
+
+
+def _named(value, what: str) -> str:
+    if not isinstance(value, str) or not _NAME.match(value):
+        raise NBTError(f"{what} is a name of the form [a-z][a-z0-9_]*, "
+                       f"not {value!r}")
+    return value
+
+
+def _maybe_named(value, what: str):
+    return None if value is None else _named(value, what)
+
+
+def _an_id(value, what: str) -> str:
+    if not isinstance(value, str) or not _ID.match(value):
+        raise NBTError(f"{what} is an id of the form namespace:path, "
+                       f"not {value!r}")
+    return value
+
+
+def _props(value, what: str) -> tuple:
+    """A props mapping as sorted ``(name, value)`` pairs, from a mapping or
+    from pairs, every name and value a non-empty str and no name twice."""
+    if isinstance(value, Mapping):
+        pairs = list(value.items())
+    elif isinstance(value, (str, bytes)):
+        pairs = None
+    else:
+        try:
+            pairs = [tuple(pair) for pair in value]
+        except TypeError:
+            pairs = None
+        if pairs is not None and any(len(pair) != 2 for pair in pairs):
+            pairs = None
+    if pairs is None:
+        raise NBTError(f"{what} is a mapping of property names to values, "
+                       f"not {value!r}")
+    seen = set()
+    for key, given in pairs:
+        if not (isinstance(key, str) and key and isinstance(given, str) and given):
+            raise NBTError(f"{what} maps property names to values, each a "
+                           f"non-empty str, and holds {key!r}: {given!r}")
+        if key in seen:
+            raise NBTError(f"{what} names the property {key!r} twice")
+        seen.add(key)
+    return tuple(sorted(pairs))
+
+
+def _json_place(place):
+    return place if isinstance(place, str) else list(place)
+
+
+def _params(data, op: str, allowed: tuple, required: tuple) -> dict:
+    """A step's params read from ``[op, params]``, refusing a name format 1
+    does not have and one it needs that is missing."""
+    params = data[1]
+    if not isinstance(params, Mapping):
+        raise NBTError(f"step {op!r}: its params are a JSON object, not {params!r}")
+    unknown = sorted(set(params) - set(allowed))
+    if unknown:
+        raise NBTError(f"step {op!r} has no parameter {unknown[0]!r} in "
+                       f"scenario format {SCENARIO_FORMAT}: it takes "
+                       f"{', '.join(allowed)}")
+    missing = [name for name in required if name not in params]
+    if missing:
+        raise NBTError(f"step {op!r} needs the parameter {missing[0]!r}")
+    return dict(params)
+
+
+# --------------------------------------------------------------------------
+# Steps
+# --------------------------------------------------------------------------
+
+
+class Step:
+    """One step of a :class:`Scenario`: an immutable value, equal and
+    hashable by its fields.
+
+    ``to_json()`` writes ``[op, params]``, a parameter at its format-1
+    default left out; :meth:`from_json` reads one back, as this class or,
+    called on :class:`Step` itself, as whichever step its op names.
+    :attr:`stimulus` is true of the steps a machine is worked by.
+    """
+
+    __slots__ = ()
+
+    #: The step's JSON op.
+    op = ""
+    #: Whether the step works the machine: the last one before an
+    #: observation is what its window counts from.
+    stimulus = False
+    #: Field names, in constructor order.
+    _fields: tuple = ()
+
+    def _values(self) -> tuple:
+        return tuple(getattr(self, "_" + name) for name in self._fields)
+
+    def _set(self, **values) -> None:
+        for name, value in values.items():
+            object.__setattr__(self, "_" + name, value)
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f"a {type(self).__name__} is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError(f"a {type(self).__name__} is immutable")
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Step):
+            return NotImplemented
+        return type(self) is type(other) and self._values() == other._values()
+
+    def __hash__(self) -> int:
+        return hash((type(self).__name__, self._values()))
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        return _step_from_json, (self.to_json(),)
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({', '.join(self._repr_parts())})"
+
+    def _repr_parts(self) -> list:
+        return [repr(value) for value in self._values()]
+
+    def to_json(self) -> list:
+        """``[op, params]``, the parameters at their format-1 defaults left
+        out and the keys sorted."""
+        return [self.op, dict(sorted(self._params().items()))]
+
+    def _params(self) -> dict:
+        raise NotImplementedError
+
+    @classmethod
+    def from_json(cls, data) -> "Step":
+        """The step ``[op, params]`` describes. Raises :class:`NBTError` for
+        a reserved op (naming the phase that brings it), an op format 1 does
+        not have, a parameter it does not take, a missing one, and any value
+        the step's constructor refuses -- and, called on a subclass, for
+        data describing another kind of step."""
+        step = _step_from_json(data)
+        if cls is not Step and not isinstance(step, cls):
+            raise NBTError(f"{data!r} describes a {type(step).__name__}, "
+                           f"not a {cls.__name__}")
+        return step
+
+    def cells(self) -> tuple:
+        """Every cell (or port name) the step names, in field order."""
+        return ()
+
+    @property
+    def measure(self):
+        """The name of the measure the step records, or None."""
+        return None
+
+    def _mapped(self, cell, props) -> "Step":
+        return self
+
+    def _resolved(self, lookup) -> "Step":
+        return self
+
+    def _span(self) -> tuple[int, int]:
+        """``(hold, background)``: the most ticks the step holds the steps,
+        and the most it runs beside them."""
+        return (0, 0)
+
+
+class _AtStep(Step):
+    """A step at one cell."""
+
+    __slots__ = ("_at",)
+    _fields = ("at",)
+
+    def __init__(self, at):
+        self._set(at=_place(at, f"{type(self).__name__}: at"))
+
+    @property
+    def at(self):
+        """The cell, or a port's name until resolved."""
+        return self._at
+
+    def _params(self) -> dict:
+        return {"at": _json_place(self._at)}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at",), ("at",))
+        return cls(params["at"])
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        return type(self)(cell(self._at))
+
+    def _resolved(self, lookup):
+        return type(self)(lookup(self._at))
+
+
+class Use(_AtStep):
+    """Pull the lever at ``at``. A stimulus. The game finding anything but a
+    lever there is the case's failure, never the harness's: the machine may
+    have moved it."""
+
+    __slots__ = ()
+    op = "use"
+    stimulus = True
+
+
+class Press(_AtStep):
+    """Press the button at ``at``; it releases on its own scheduled tick. A
+    stimulus; no button there is the case's failure, as for :class:`Use`."""
+
+    __slots__ = ()
+    op = "press"
+    stimulus = True
+
+
+class Drop(Step):
+    """An item entity of ``count`` x ``item`` at rest at the center of
+    ``at``. A stimulus: an item the game lacks is a harness fault naming
+    it, and a case that drops anything is judged on its expectations alone,
+    never on identical traces."""
+
+    __slots__ = ("_at", "_item", "_count")
+    op = "drop"
+    stimulus = True
+    _fields = ("at", "item", "count")
+
+    def __init__(self, at, item, count=1):
+        self._set(at=_place(at, "Drop: at"),
+                  item=_an_id(item, "Drop: item"),
+                  count=_ranged(count, 1, 64, "Drop: count"))
+
+    at = property(lambda self: self._at, doc="The cell, or a port's name.")
+    item = property(lambda self: self._item, doc="The item's id.")
+    count = property(lambda self: self._count, doc="How many, 1 to 64.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._at), repr(self._item)]
+        if self._count != 1:
+            parts.append(repr(self._count))
+        return parts
+
+    def _params(self) -> dict:
+        params = {"at": _json_place(self._at), "item": self._item}
+        if self._count != 1:
+            params["count"] = self._count
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "count", "item"), ("at", "item"))
+        return cls(params["at"], params["item"], params.get("count", 1))
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        return Drop(cell(self._at), self._item, self._count)
+
+    def _resolved(self, lookup):
+        return Drop(lookup(self._at), self._item, self._count)
+
+
+class Pulse(Step):
+    """A redstone block at ``at`` for ``ticks`` ticks (1 to 1200), set with
+    a full update, then what stood there put back with a full update. A
+    stimulus; a block entity at ``at`` is the case's failure."""
+
+    __slots__ = ("_at", "_ticks")
+    op = "pulse"
+    stimulus = True
+    _fields = ("at", "ticks")
+
+    def __init__(self, at, ticks):
+        self._set(at=_place(at, "Pulse: at"),
+                  ticks=_ranged(ticks, 1, 1200, "Pulse: ticks"))
+
+    at = property(lambda self: self._at, doc="The cell, or a port's name.")
+    ticks = property(lambda self: self._ticks, doc="How long, 1 to 1200.")
+
+    def _params(self) -> dict:
+        return {"at": _json_place(self._at), "ticks": self._ticks}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "ticks"), ("at", "ticks"))
+        return cls(params["at"], params["ticks"])
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        return Pulse(cell(self._at), self._ticks)
+
+    def _resolved(self, lookup):
+        return Pulse(lookup(self._at), self._ticks)
+
+    def _span(self):
+        return (0, self._ticks)
+
+
+class SetTime(Step):
+    """The overworld clock set to ``time`` (0 to 24000). A stimulus."""
+
+    __slots__ = ("_time",)
+    op = "time"
+    stimulus = True
+    _fields = ("time",)
+
+    def __init__(self, time):
+        self._set(time=_ranged(time, 0, 24000, "SetTime: time"))
+
+    time = property(lambda self: self._time, doc="The day time set.")
+
+    def _params(self) -> dict:
+        return {"time": self._time}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("time",), ("time",))
+        return cls(params["time"])
+
+
+class Wait(Step):
+    """Hold the steps ``ticks`` ticks (1 to 72000)."""
+
+    __slots__ = ("_ticks",)
+    op = "wait"
+    _fields = ("ticks",)
+
+    def __init__(self, ticks):
+        self._set(ticks=_ranged(ticks, 1, _MAX_TICKS, "Wait: ticks"))
+
+    ticks = property(lambda self: self._ticks, doc="How long.")
+
+    def _params(self) -> dict:
+        return {"ticks": self._ticks}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("ticks",), ("ticks",))
+        return cls(params["ticks"])
+
+    def _span(self):
+        return (self._ticks, 0)
+
+
+class Wake(Step):
+    """One update for every cell of the box, then ``settle`` ticks (0 to
+    1200) watched. It holds when exactly ``changes`` distinct cells changed,
+    in the passes or the settle, and no scheduled tick is still pending: 0
+    for a machine at rest. ``changes=None`` records without judging, for the
+    harness's own self-tests only. Not a stimulus."""
+
+    __slots__ = ("_settle", "_changes")
+    op = "wake"
+    _fields = ("settle", "changes")
+
+    def __init__(self, settle=20, changes=0):
+        if changes is not None and (not _whole(changes) or changes < 0):
+            raise NBTError(f"Wake: changes is a whole number of cells, 0 or "
+                           f"more, or None, not {changes!r}")
+        self._set(settle=_ranged(settle, 0, 1200, "Wake: settle"),
+                  changes=changes)
+
+    settle = property(lambda self: self._settle, doc="The ticks watched.")
+    changes = property(lambda self: self._changes,
+                       doc="The cells that must change, or None.")
+
+    def _repr_parts(self) -> list:
+        parts = []
+        if self._settle != 20:
+            parts.append(f"settle={self._settle!r}")
+        if self._changes != 0:
+            parts.append(f"changes={self._changes!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {}
+        if self._settle != 20:
+            params["settle"] = self._settle
+        if self._changes != 0:
+            params["changes"] = self._changes
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("changes", "settle"), ())
+        return cls(params.get("settle", 20), params.get("changes", 0))
+
+    def _span(self):
+        return (self._settle, 0)
+
+
+class Snapshot(Step):
+    """Every state and block entity of the box, under ``name``."""
+
+    __slots__ = ("_name",)
+    op = "snapshot"
+    _fields = ("name",)
+
+    def __init__(self, name):
+        self._set(name=_named(name, "Snapshot: name"))
+
+    name = property(lambda self: self._name, doc="The snapshot's name.")
+
+    def _params(self) -> dict:
+        return {"name": self._name}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("name",), ("name",))
+        return cls(params["name"])
+
+
+class _StateCheck(Step):
+    """What :class:`Expect` and :class:`WaitUntil` share: a cell, the block
+    it holds and the properties it has."""
+
+    __slots__ = ()
+
+    @property
+    def at(self):
+        """The cell, or a port's name until resolved."""
+        return self._at
+
+    @property
+    def props(self):
+        """The properties asked, as a new dict in name order, or None."""
+        return None if self._props is None else dict(self._props)
+
+    @property
+    def block(self):
+        """The block id asked, or None."""
+        return self._block
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _turned(self, props):
+        if self._props is None or props is None:
+            return self.props
+        return props(dict(self._props), self._block)
+
+
+def _check_props(props, block, what: str):
+    """An Expect's or WaitUntil's props, an empty mapping read as none, and
+    at least one of them and a block."""
+    pairs = None if props is None else _props(props, f"{what}: props")
+    if pairs == ():
+        pairs = None
+    block = None if block is None else _an_id(block, f"{what}: block")
+    if pairs is None and block is None:
+        raise NBTError(f"{what} asks nothing: give it props, a block, or both")
+    return pairs, block
+
+
+class Expect(_StateCheck):
+    """An assertion: the cell holds ``block`` (if given) and every
+    ``props`` value, at once (``within=0``) or by the tick ``within`` (0 to
+    72000) after the **last stimulus** before this step -- the scenario's
+    tick 0 if none has run. Named, its count of ticks from that stimulus is
+    a measure."""
+
+    __slots__ = ("_at", "_props", "_block", "_within", "_name")
+    op = "expect"
+    _fields = ("at", "props", "block", "within", "name")
+
+    def __init__(self, at, props=None, *, block=None, within=0, name=None):
+        pairs, block = _check_props(props, block, "Expect")
+        self._set(at=_place(at, "Expect: at"), props=pairs, block=block,
+                  within=_ranged(within, 0, _MAX_TICKS, "Expect: within"),
+                  name=_maybe_named(name, "Expect: name"))
+
+    within = property(lambda self: self._within,
+                      doc="Ticks after the last stimulus it may take.")
+    name = property(lambda self: self._name, doc="Its measure's name, or None.")
+
+    @property
+    def measure(self):
+        return self._name
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._at)]
+        if self._props is not None:
+            parts.append(repr(dict(self._props)))
+        if self._block is not None:
+            parts.append(f"block={self._block!r}")
+        if self._within:
+            parts.append(f"within={self._within!r}")
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"at": _json_place(self._at)}
+        if self._props is not None:
+            params["props"] = dict(self._props)
+        if self._block is not None:
+            params["block"] = self._block
+        if self._within:
+            params["within"] = self._within
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "block", "name", "props", "within"),
+                         ("at",))
+        return cls(params["at"], params.get("props"), block=params.get("block"),
+                   within=params.get("within", 0), name=params.get("name"))
+
+    def _mapped(self, cell, props):
+        return Expect(cell(self._at), self._turned(props), block=self._block,
+                      within=self._within, name=self._name)
+
+    def _resolved(self, lookup):
+        return Expect(lookup(self._at), self.props, block=self._block,
+                      within=self._within, name=self._name)
+
+    def _span(self):
+        return (self._within, 0)
+
+
+class Unchanged(Step):
+    """An assertion: every state of the box -- and every block entity's
+    SNBT, with ``block_entities=True`` -- equals snapshot ``since``, which an
+    earlier :class:`Snapshot` of the scenario took. Written as an
+    ``expect`` with ``unchanged_since``."""
+
+    __slots__ = ("_since", "_block_entities", "_name")
+    op = "expect"
+    _fields = ("since", "block_entities", "name")
+
+    def __init__(self, since, *, block_entities=False, name=None):
+        if not isinstance(block_entities, bool):
+            raise NBTError(f"Unchanged: block_entities is True or False, "
+                           f"not {block_entities!r}")
+        self._set(since=_named(since, "Unchanged: since"),
+                  block_entities=block_entities,
+                  name=_maybe_named(name, "Unchanged: name"))
+
+    since = property(lambda self: self._since, doc="The snapshot compared.")
+    block_entities = property(lambda self: self._block_entities,
+                              doc="Whether block entities are compared too.")
+    name = property(lambda self: self._name, doc="Its name, or None.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._since)]
+        if self._block_entities:
+            parts.append("block_entities=True")
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"unchanged_since": self._since}
+        if self._block_entities:
+            params["block_entities"] = True
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("block_entities", "name", "unchanged_since"),
+                         ("unchanged_since",))
+        return cls(params["unchanged_since"],
+                   block_entities=params.get("block_entities", False),
+                   name=params.get("name"))
+
+
+class WaitUntil(_StateCheck):
+    """Hold the steps until the cell holds ``block`` and ``props``, or until
+    ``timeout`` ticks (0 to 72000) after the last stimulus. Never an
+    assertion: its count of ticks from that stimulus, or none, is the
+    measure ``name``."""
+
+    __slots__ = ("_at", "_props", "_timeout", "_name", "_block")
+    op = "wait_until"
+    _fields = ("at", "props", "timeout", "name", "block")
+
+    def __init__(self, at, props, *, timeout, name, block=None):
+        pairs, block = _check_props(props, block, "WaitUntil")
+        self._set(at=_place(at, "WaitUntil: at"), props=pairs,
+                  timeout=_ranged(timeout, 0, _MAX_TICKS, "WaitUntil: timeout"),
+                  name=_named(name, "WaitUntil: name"), block=block)
+
+    timeout = property(lambda self: self._timeout,
+                       doc="Ticks after the last stimulus it waits at most.")
+    name = property(lambda self: self._name, doc="Its measure's name.")
+
+    @property
+    def measure(self):
+        return self._name
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._at),
+                 repr(None if self._props is None else dict(self._props)),
+                 f"timeout={self._timeout!r}", f"name={self._name!r}"]
+        if self._block is not None:
+            parts.append(f"block={self._block!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"at": _json_place(self._at), "timeout": self._timeout,
+                        "name": self._name}
+        if self._props is not None:
+            params["props"] = dict(self._props)
+        if self._block is not None:
+            params["block"] = self._block
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "block", "name", "props", "timeout"),
+                         ("at", "name", "timeout"))
+        return cls(params["at"], params.get("props"), timeout=params["timeout"],
+                   name=params["name"], block=params.get("block"))
+
+    def _mapped(self, cell, props):
+        return WaitUntil(cell(self._at), self._turned(props), timeout=self._timeout,
+                         name=self._name, block=self._block)
+
+    def _resolved(self, lookup):
+        return WaitUntil(lookup(self._at), self.props, timeout=self._timeout,
+                         name=self._name, block=self._block)
+
+    def _span(self):
+        return (self._timeout, 0)
+
+
+def _half(value, what: str) -> tuple:
+    """One half of a :class:`Delay`: ``(cell, props)``, the props a
+    non-empty mapping."""
+    try:
+        at, props = value
+    except (TypeError, ValueError):
+        raise NBTError(f"{what} is a pair (cell, props), not {value!r}") from None
+    pairs = _props(props, f"{what}: props")
+    if not pairs:
+        raise NBTError(f"{what} asks no property: a condition that always "
+                       f"holds measures nothing")
+    return (_place(at, f"{what}: cell"), pairs)
+
+
+class Delay(Step):
+    """An assertion: after the last stimulus, the first tick ``then`` holds
+    is exactly ``ticks`` (0 to 72000) after the first tick ``first`` holds,
+    each half a pair ``(cell, props)``; ``timeout`` (1 to 72000) bounds the
+    wait. Named, the difference is a measure: a repeater's delay is read
+    this way."""
+
+    __slots__ = ("_first", "_then", "_ticks", "_timeout", "_name")
+    op = "delay"
+    _fields = ("first", "then", "ticks", "timeout", "name")
+
+    def __init__(self, first, then, ticks, *, timeout, name=None):
+        self._set(first=_half(first, "Delay: first"),
+                  then=_half(then, "Delay: then"),
+                  ticks=_ranged(ticks, 0, _MAX_TICKS, "Delay: ticks"),
+                  timeout=_ranged(timeout, 1, _MAX_TICKS, "Delay: timeout"),
+                  name=_maybe_named(name, "Delay: name"))
+
+    @property
+    def first(self) -> tuple:
+        """``(cell, props)``: the condition counted from."""
+        return (self._first[0], dict(self._first[1]))
+
+    @property
+    def then(self) -> tuple:
+        """``(cell, props)``: the condition counted to."""
+        return (self._then[0], dict(self._then[1]))
+
+    ticks = property(lambda self: self._ticks, doc="The delay asked.")
+    timeout = property(lambda self: self._timeout, doc="The longest wait.")
+    name = property(lambda self: self._name, doc="Its measure's name, or None.")
+
+    @property
+    def measure(self):
+        return self._name
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self.first), repr(self.then), repr(self._ticks),
+                 f"timeout={self._timeout!r}"]
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {
+            "first": {"at": _json_place(self._first[0]), "props": dict(self._first[1])},
+            "then": {"at": _json_place(self._then[0]), "props": dict(self._then[1])},
+            "ticks": self._ticks, "timeout": self._timeout}
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("first", "name", "then", "ticks", "timeout"),
+                         ("first", "then", "ticks", "timeout"))
+        halves = []
+        for key in ("first", "then"):
+            half = params[key]
+            if not isinstance(half, Mapping) or set(half) != {"at", "props"}:
+                raise NBTError(f"step 'delay': {key} is an object of 'at' and "
+                               f"'props', not {half!r}")
+            halves.append((half["at"], half["props"]))
+        return cls(halves[0], halves[1], params["ticks"], timeout=params["timeout"],
+                   name=params.get("name"))
+
+    def cells(self) -> tuple:
+        return (self._first[0], self._then[0])
+
+    def _mapped(self, cell, props):
+        halves = []
+        for at, pairs in (self._first, self._then):
+            given = dict(pairs)
+            halves.append((cell(at), given if props is None else props(given, None)))
+        return Delay(halves[0], halves[1], self._ticks, timeout=self._timeout,
+                     name=self._name)
+
+    def _resolved(self, lookup):
+        return Delay((lookup(self._first[0]), dict(self._first[1])),
+                     (lookup(self._then[0]), dict(self._then[1])), self._ticks,
+                     timeout=self._timeout, name=self._name)
+
+    def _span(self):
+        return (self._timeout, 0)
+
+
+class Sample(Step):
+    """Those cells' states recorded every ``every`` ticks (1 to 1200) for
+    ``ticks`` ticks (1 to 72000), in the background: the next step runs at
+    once. For clocks; never an assertion in format 1."""
+
+    __slots__ = ("_cells", "_every", "_ticks", "_name")
+    op = "sample"
+    _fields = ("cells", "every", "ticks", "name")
+
+    def __init__(self, cells, *, every, ticks, name):
+        if isinstance(cells, (str, bytes)):
+            raise NBTError(f"Sample: cells is a list of cells, not {cells!r}")
+        try:
+            given = list(cells)
+        except TypeError:
+            raise NBTError(f"Sample: cells is a list of cells, not {cells!r}") from None
+        if not 1 <= len(given) <= 64:
+            raise NBTError(f"Sample: cells holds 1 to 64 cells, not {len(given)}")
+        self._set(cells=tuple(_place(c, "Sample: a cell") for c in given),
+                  every=_ranged(every, 1, 1200, "Sample: every"),
+                  ticks=_ranged(ticks, 1, _MAX_TICKS, "Sample: ticks"),
+                  name=_named(name, "Sample: name"))
+
+    every = property(lambda self: self._every, doc="Ticks between rows.")
+    ticks = property(lambda self: self._ticks, doc="How long it records.")
+    name = property(lambda self: self._name, doc="The sample's name.")
+
+    def _repr_parts(self) -> list:
+        return [repr(list(self._cells)), f"every={self._every!r}",
+                f"ticks={self._ticks!r}", f"name={self._name!r}"]
+
+    def _params(self) -> dict:
+        return {"cells": [_json_place(c) for c in self._cells], "every": self._every,
+                "ticks": self._ticks, "name": self._name}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("cells", "every", "name", "ticks"),
+                         ("cells", "every", "name", "ticks"))
+        return cls(params["cells"], every=params["every"], ticks=params["ticks"],
+                   name=params["name"])
+
+    def cells(self) -> tuple:
+        return self._cells
+
+    def _mapped(self, cell, props):
+        return Sample([cell(c) for c in self._cells], every=self._every,
+                      ticks=self._ticks, name=self._name)
+
+    def _resolved(self, lookup):
+        return Sample([lookup(c) for c in self._cells], every=self._every,
+                      ticks=self._ticks, name=self._name)
+
+    def _span(self):
+        return (0, self._ticks)
+
+
+#: The steps that work a machine. A window counts from the last of them.
+STIMULI = (Use, Press, Pulse, Drop, SetTime)
+
+#: Ops later phases bring, refused by name until then.
+_RESERVED = {"put": "2", "spawn": "4", "player": "5", "random_tick": "MC"}
+
+_BY_OP = {step.op: step for step in (Use, Press, Drop, Pulse, SetTime, Wait, Wake,
+                                     Snapshot, WaitUntil, Delay, Sample)}
+
+
+def _step_from_json(data) -> Step:
+    if isinstance(data, (str, bytes, Mapping)) or not isinstance(data, (list, tuple)) \
+            or len(data) != 2 or not isinstance(data[0], str):
+        raise NBTError(f"a step is written [op, params], not {data!r}")
+    op = data[0]
+    if op in _RESERVED:
+        raise NBTError(f"the step {op!r} is reserved: it arrives with phase "
+                       f"{_RESERVED[op]}, and scenario format "
+                       f"{SCENARIO_FORMAT} has no such step")
+    if op == "expect":
+        params = data[1]
+        if isinstance(params, Mapping) and "unchanged_since" in params:
+            return Unchanged._from_params(data)
+        return Expect._from_params(data)
+    kind = _BY_OP.get(op)
+    if kind is None:
+        raise NBTError(f"scenario format {SCENARIO_FORMAT} has no step "
+                       f"{op!r}: it has {', '.join(sorted(set(_BY_OP) | {'expect'}))}")
+    return kind._from_params(data)
+
+
+# --------------------------------------------------------------------------
+# Scenarios
+# --------------------------------------------------------------------------
+
+
+class Scenario:
+    """A named sequence of steps: what the game is asked of a layout.
+
+    ``name`` is ``[a-z][a-z0-9_]*``; ``steps`` a non-empty sequence of
+    :class:`Step` values. Refused as made: no steps (an NBTError); a value
+    that is not a step (a TypeError); two snapshots of one name; an
+    :class:`Unchanged` naming no earlier snapshot; two named observations
+    (:class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`,
+    :class:`Delay`) of one name, since a failure is told apart by its
+    step's name; two samples of one name. Equal and hashable by name and
+    steps.
+    """
+
+    __slots__ = ("_name", "_steps")
+
+    def __init__(self, name, steps):
+        name = _named(name, "a scenario's name")
+        if isinstance(steps, (str, bytes, Mapping)):
+            raise TypeError(f"scenario {name!r}: steps is a sequence of "
+                            f"steps, not {steps!r}")
+        steps = tuple(steps)
+        if not steps:
+            raise NBTError(f"scenario {name!r} has no steps")
+        snapshots: set = set()
+        observed: set = set()
+        samples: set = set()
+        for index, step in enumerate(steps):
+            if not isinstance(step, Step) or type(step) in (Step, _AtStep, _StateCheck):
+                raise TypeError(f"scenario {name!r}: step {index} is not a "
+                                f"step value: {step!r}")
+            if isinstance(step, Snapshot):
+                if step.name in snapshots:
+                    raise NBTError(f"scenario {name!r} takes two snapshots "
+                                   f"named {step.name!r}")
+                snapshots.add(step.name)
+            elif isinstance(step, Unchanged) and step.since not in snapshots:
+                raise NBTError(f"scenario {name!r}: step {index} compares "
+                               f"with the snapshot {step.since!r}, which no "
+                               f"earlier step takes")
+            if isinstance(step, Sample):
+                if step.name in samples:
+                    raise NBTError(f"scenario {name!r} takes two samples "
+                                   f"named {step.name!r}")
+                samples.add(step.name)
+            label = getattr(step, "name", None) if isinstance(
+                step, (Expect, Unchanged, WaitUntil, Delay)) else None
+            if label is not None:
+                if label in observed:
+                    raise NBTError(f"scenario {name!r} names two observations "
+                                   f"{label!r}")
+                observed.add(label)
+        object.__setattr__(self, "_name", name)
+        object.__setattr__(self, "_steps", steps)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a Scenario is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a Scenario is immutable")
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        return Scenario, (self._name, self._steps)
+
+    @property
+    def name(self) -> str:
+        """The scenario's name; not in its digest."""
+        return self._name
+
+    @property
+    def steps(self) -> tuple:
+        """The steps, in order."""
+        return self._steps
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Scenario):
+            return NotImplemented
+        return (self._name, self._steps) == (other._name, other._steps)
+
+    def __hash__(self) -> int:
+        return hash((Scenario, self._name, self._steps))
+
+    def __repr__(self) -> str:
+        return f"Scenario({self._name!r}, {len(self._steps)} steps)"
+
+    def ports(self) -> tuple:
+        """The port names its steps name, sorted: empty once resolved."""
+        return tuple(sorted({c for c in self.cells() if isinstance(c, str)}))
+
+    def resolved(self, ports) -> "Scenario":
+        """This scenario with every port name replaced by its cell.
+
+        ``ports`` is a mapping of name to cell, or an iterable of values
+        with a ``name`` and a ``cell`` (``Port``). Raises :class:`NBTError`
+        naming a port the steps name and ``ports`` does not hold."""
+        table = {}
+        if isinstance(ports, Mapping):
+            items = ports.items()
+        else:
+            try:
+                items = [(port.name, port.cell) for port in ports]
+            except (AttributeError, TypeError):
+                raise NBTError(f"scenario {self._name!r}: ports is a mapping "
+                               f"of name to cell, or ports, not {ports!r}") from None
+        for key, cell in items:
+            table[key] = _cell(cell, f"port {key!r}")
+
+        def lookup(place):
+            if not isinstance(place, str):
+                return place
+            if place not in table:
+                known = ", ".join(sorted(map(str, table))) or "none"
+                raise NBTError(f"scenario {self._name!r} names the port "
+                               f"{place!r}, and the ports given are {known}")
+            return table[place]
+
+        return Scenario(self._name, [step._resolved(lookup) for step in self._steps])
+
+    def mapped(self, cell, props=None) -> "Scenario":
+        """This scenario with every cell through ``cell(c)`` and every props
+        mapping through ``props(p, block)``: an :class:`Expect`'s and a
+        :class:`WaitUntil`'s, ``block`` the step's own, and both halves of a
+        :class:`Delay`'s, ``block`` None. A props mapping goes in as a new
+        dict and must come back a mapping of str to str. Both of a case's
+        compile paths turn their props here. Raises :class:`NBTError` for a
+        scenario whose ports are not yet resolved."""
+        names = self.ports()
+        if names:
+            raise NBTError(f"scenario {self._name!r} still names the ports "
+                           f"{', '.join(names)}: resolve them before mapping it")
+
+        def to_cell(place):
+            return _cell(cell(place), f"scenario {self._name!r}: a mapped cell")
+
+        return Scenario(self._name, [step._mapped(to_cell, props) for step in self._steps])
+
+    def cells(self) -> tuple:
+        """Every cell (or port name) a step names, in step order."""
+        return tuple(c for step in self._steps for c in step.cells())
+
+    def length(self) -> int:
+        """The most ticks the steps take: waits, windows, timeouts and
+        settles in sequence, and pulses and samples running beside them to
+        their end."""
+        clock = end = 0
+        for step in self._steps:
+            hold, background = step._span()
+            end = max(end, clock + background)
+            clock += hold
+        return max(clock, end)
+
+    def to_json(self) -> dict:
+        """``{"name": ..., "steps": [[op, params], ...]}``."""
+        return {"name": self._name, "steps": [step.to_json() for step in self._steps]}
+
+    @classmethod
+    def from_json(cls, data) -> "Scenario":
+        """The scenario :meth:`to_json` wrote. Raises :class:`NBTError` for
+        anything else, naming what it found."""
+        if not isinstance(data, Mapping):
+            raise NBTError(f"a scenario is a JSON object of 'name' and "
+                           f"'steps', not {data!r}")
+        unknown = sorted(set(data) - {"name", "steps"})
+        if unknown or "name" not in data or "steps" not in data:
+            raise NBTError(f"a scenario is a JSON object of 'name' and "
+                           f"'steps', and this one holds {sorted(data)}")
+        steps = data["steps"]
+        if not isinstance(steps, list):
+            raise NBTError(f"scenario {data['name']!r}: its steps are a "
+                           f"JSON list, not {steps!r}")
+        return cls(data["name"], [Step.from_json(step) for step in steps])
+
+    def digest(self) -> str:
+        """The hex sha256 of the scenario's steps, written as canonical
+        JSON after ``heaton-voxel scenario 1``. Its name is not in it.
+        Raises :class:`NBTError` while a port is left unresolved."""
+        names = self.ports()
+        if names:
+            raise NBTError(f"scenario {self._name!r} still names the ports "
+                           f"{', '.join(names)}: a digest is of cells")
+        text = json.dumps({"steps": [step.to_json() for step in self._steps]},
+                          sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        return hashlib.sha256(_DIGEST_HEADER + text.encode("ascii")).hexdigest()
+
+
+# --------------------------------------------------------------------------
+# A rig's verbs
+# --------------------------------------------------------------------------
+
+#: 1c's rig verbs and the length of each verb's tuple.
+_RIG_VERBS = {"wake": 2, "use": 2, "press": 2, "drop": 4, "expect": 4, "delay": 6}
+
+
+def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
+    """A rig's neutral steps (``craft.build.machines.rigs``) as a
+    :class:`Scenario` named ``name``.
+
+    ============================================  ==============================
+    rig step                                      step
+    ============================================  ==============================
+    ``("wake", n)``                               ``Wake(changes=n)``
+    ``("use", c)``                                ``Use(c)``
+    ``("press", c)``                              ``Press(c)``
+    ``("drop", c, item, n)``                      ``Drop(c, item, n)``
+    ``("expect", c, props, w)``                   ``Expect(c, props, within=w)``
+    ``("delay", a, pa, b, pb, t)``                ``Delay((a, pa), (b, pb), t,
+                                                  timeout=t + 40,
+                                                  name=f"delay_{i}")``
+    ============================================  ==============================
+
+    ``i`` counts the rig's delay steps from 1, so each delay is a recorded
+    measure: a rig's first is ``delay_1``. Raises :class:`NBTError` naming a
+    verb it does not have, or a step of the wrong length.
+    """
+    out = []
+    delays = 0
+    for index, step in enumerate(steps):
+        if isinstance(step, (str, bytes)) or not isinstance(step, (tuple, list)) \
+                or not step or not isinstance(step[0], str):
+            raise NBTError(f"rig step {index} is a tuple naming its verb, "
+                           f"not {step!r}")
+        verb = step[0]
+        if verb not in _RIG_VERBS:
+            raise NBTError(f"rig step {index} names the verb {verb!r}, and a "
+                           f"rig's verbs are {', '.join(_RIG_VERBS)}")
+        if len(step) != _RIG_VERBS[verb]:
+            raise NBTError(f"rig step {index}, {verb!r}, is {_RIG_VERBS[verb]} "
+                           f"long, not {len(step)}: {step!r}")
+        if verb == "wake":
+            out.append(Wake(changes=step[1]))
+        elif verb == "use":
+            out.append(Use(step[1]))
+        elif verb == "press":
+            out.append(Press(step[1]))
+        elif verb == "drop":
+            out.append(Drop(step[1], step[2], step[3]))
+        elif verb == "expect":
+            out.append(Expect(step[1], step[2], within=step[3]))
+        else:
+            delays += 1
+            _, first, first_props, then, then_props, ticks = step
+            ticks = _ranged(ticks, 0, _MAX_TICKS - 40, f"rig step {index}: ticks")
+            out.append(Delay((first, first_props), (then, then_props), ticks,
+                             timeout=ticks + 40, name=f"delay_{delays}"))
+    return Scenario(name, out)
+
+
+# --------------------------------------------------------------------------
+# Layouts, frames and cases
+# --------------------------------------------------------------------------
+
+#: The four facings, in ``Frame``'s words: south is the identity, and each
+#: is one more clockwise quarter turn.
+FACINGS = ("south", "west", "north", "east")
+
+#: The eight turns and hands, unmirrored first.
+FRAMES = tuple((facing, mirrored) for mirrored in (False, True) for facing in FACINGS)
+
+_QUARTERS = {facing: quarter for quarter, facing in enumerate(FACINGS)}
+
+#: The blocks that reach a position-ordered collection: the wire
+#: evaluator's set, and the map a piston's stroke clears its cells by.
+POSITIONAL_BLOCKS = frozenset({"minecraft:redstone_wire", "minecraft:piston",
+                               "minecraft:sticky_piston", "minecraft:piston_head",
+                               "minecraft:moving_piston"})
+
+_VERDICT_WORDS = ("pass", "fail", "varies")
+
+
+def layout_cells(schematic) -> dict:
+    """``{(x, y, z): BlockState}``: every cell of ``schematic`` holding
+    neither one of the game's airs nor ``minecraft:structure_void``, keyed by
+    the schematic's own coordinates, in ``(y, z, x)`` order.
+
+    Raises :class:`NBTError` for a schematic holding a block entity or an
+    entity (format 1 of the layout text has no line for either), or no cell
+    at all; ``TypeError`` for anything but a
+    :class:`~heaton_voxel.schem.Schematic`."""
+    if not isinstance(schematic, Schematic):
+        raise TypeError(f"a layout is a Schematic, not {schematic!r}")
+    if schematic.block_entities:
+        first = sorted(schematic.block_entities)[0]
+        raise NBTError(f"a layout holds no block entity in format 1, and this "
+                       f"one holds {len(schematic.block_entities)}, the first "
+                       f"at {first}")
+    if schematic.entities:
+        raise NBTError(f"a layout holds no entity in format 1, and this one "
+                       f"holds {len(schematic.entities)}")
+    palette = schematic.palette
+    keep = [state.name not in AIR_BLOCKS and state.name != STRUCTURE_VOID
+            for state in palette]
+    indices = schematic.indices()
+    width, height, length = schematic.size
+    cells = {}
+    position = 0
+    for y in range(height):
+        for z in range(length):
+            for x in range(width):
+                slot = indices[position]
+                position += 1
+                if keep[slot]:
+                    cells[(x, y, z)] = palette[slot]
+    if not cells:
+        raise NBTError(f"a layout holds at least one block, and this "
+                       f"{width}x{height}x{length} schematic holds only air "
+                       f"and structure voids")
+    return cells
+
+
+def schematic_digest(schematic) -> str:
+    """The layout digest of ``schematic``'s cells (``layout.layout_digest``
+    of :func:`layout_cells`): a case's ``placed``, and its ``pin`` where no
+    circuit gives one. For a circuit ``c``, ``schematic_digest(c.to_schematic(
+    dv))`` is ``c.layout_digest()``, and placed, ``placed_digest()``."""
+    return layout_digest(layout_cells(schematic))
+
+
+def _content(schematic) -> tuple:
+    """What a schematic holds, for comparing two layouts: their size,
+    DataVersion and every cell's state, air and voids included."""
+    palette = schematic.palette
+    return (schematic.size, schematic.data_version,
+            tuple(palette[slot] for slot in schematic.indices()))
+
+
+def _copy(schematic) -> Schematic:
+    """A copy of a layout: a turn of no quarters copies every store."""
+    return schematic.rotated(0)
+
+
+def _canonical(schematic) -> Schematic:
+    """A copy of ``schematic`` with every state's defaults filled in, so a
+    turn turns the property a state leaves unsaid as it turns the rest."""
+    width, height, length = schematic.size
+    copy = Schematic(width, height, length, schematic.data_version,
+                     offset=schematic.offset)
+    palette = [state.canonical() for state in schematic.palette]
+    indices = schematic.indices()
+    position = 0
+    for y in range(height):
+        for z in range(length):
+            for x in range(width):
+                copy.set_block(x, y, z, palette[indices[position]])
+                position += 1
+    return copy
+
+
+def _frame(facing, mirrored, what: str) -> tuple[str, bool]:
+    if (facing, mirrored) not in FRAMES or not isinstance(mirrored, bool):
+        raise NBTError(f"{what}: a frame is a facing of {', '.join(FACINGS)} "
+                       f"and mirrored True or False, not ({facing!r}, {mirrored!r})")
+    return facing, mirrored
+
+
+def _at_rest_rule(family: str, expect: str, scenario: Scenario, what: str) -> None:
+    """The rules a case outside ``bench`` keeps: it expects a pass or a
+    fail, it is woken with ``changes=0`` before it is worked, and its wake
+    is judged."""
+    if expect not in _VERDICT_WORDS:
+        raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
+                       f"not {expect!r}")
+    if family == "bench":
+        return
+    if expect == "varies":
+        raise NBTError(f"{what}: only the harness's own bench cases may "
+                       f"expect 'varies'; a machine's case expects 'pass' or "
+                       f"'fail'")
+    awake = False
+    for index, step in enumerate(scenario.steps):
+        if isinstance(step, Wake):
+            if step.changes is None:
+                raise NBTError(f"{what}: step {index} wakes without judging "
+                               f"(changes=None), which only the bench may do")
+            if step.changes == 0:
+                awake = True
+        elif step.stimulus and not awake:
+            raise NBTError(f"{what}: step {index}, {step!r}, is a stimulus "
+                           f"before a Wake(changes=0) has held the machine at "
+                           f"rest: a machine is written at rest, and its case "
+                           f"wakes it first")
+
+
+def _inside(cells, size, what: str) -> None:
+    """Every cell within the box ``size`` grown by one, the margin."""
+    for cell in cells:
+        if not all(-1 <= c <= n for c, n in zip(cell, size)):
+            raise NBTError(f"{what}: the cell {cell} lies outside the layout's "
+                           f"{size[0]}x{size[1]}x{size[2]} box and the margin "
+                           f"of one cell round it")
+
+
+class Case:
+    """One layout, at one turn and hand, asked one scenario.
+
+    Fields, each a read-only attribute:
+
+    * ``rule`` -- a catalog rule's case id, a rig's id, or ``bench.<test>``;
+    * ``family`` -- ``[a-z][a-z0-9_]*``, the fixture
+      ``fixtures/machines/<family>.json`` it is vendored in;
+    * ``facing``, ``mirrored`` -- the frame, one of :data:`FRAMES`;
+    * ``pin`` -- the digest of the **unturned** layout, the verdict's key;
+    * ``layout`` -- the **turned** layout that runs, without its margin:
+      the case holds a copy of the schematic it was given, and each read
+      gives a copy of that, so nothing done to either moves the layout away
+      from ``placed``;
+    * ``placed`` -- :func:`schematic_digest` of ``layout``;
+    * ``local`` -- the scenario as written, in local cells;
+    * ``scenario`` -- compiled: its cells in ``layout``'s coordinates;
+    * ``expect`` -- ``"pass"``, ``"fail"`` or (``bench`` only) ``"varies"``.
+
+    Refused (:class:`NBTError`, naming the rule): a layout that is not a
+    schematic, or holds a block entity or an entity; a frame not in
+    :data:`FRAMES`; a ``pin`` that is not 64 hex; a ``placed`` other than
+    the layout's digest; a scenario still naming a port, or two that are
+    not one scenario turned; a compiled cell outside the layout's box grown
+    by one; and, outside ``bench``, an ``expect`` other than pass or fail,
+    a stimulus before a ``Wake(changes=0)``, and a ``Wake(changes=None)``.
+
+    Immutable, and not hashable: it holds a schematic. Two cases are equal
+    when every field is, a layout by what it holds.
+    """
+
+    __slots__ = ("_rule", "_family", "_facing", "_mirrored", "_pin", "_layout",
+                 "_placed", "_local", "_scenario", "_expect", "_positional",
+                 "_reference", "_size")
+    __hash__ = None  # type: ignore[assignment]
+
+    def __init__(self, rule, family, facing, mirrored, pin, layout, placed, local,
+                 scenario, expect):
+        if not isinstance(rule, str) or not rule or any(ch.isspace() for ch in rule):
+            raise NBTError(f"a case's rule is a non-empty name with no spaces, "
+                           f"not {rule!r}")
+        what = f"case {rule}"
+        _named(family, f"{what}: family")
+        _frame(facing, mirrored, what)
+        for label, digest in (("pin", pin), ("placed", placed)):
+            if not isinstance(digest, str) or not _HEX64.match(digest):
+                raise NBTError(f"{what}: {label} is a layout digest, 64 hex "
+                               f"digits, not {digest!r}")
+        if not isinstance(layout, Schematic):
+            raise NBTError(f"{what}: its layout is a Schematic, not {layout!r}")
+        cells = layout_cells(layout)
+        found = layout_digest(cells)
+        if placed != found:
+            raise NBTError(f"{what}: placed is {placed[:12]}..., and the layout "
+                           f"it holds digests to {found[:12]}...")
+        for label, value in (("local", local), ("scenario", scenario)):
+            if not isinstance(value, Scenario):
+                raise NBTError(f"{what}: {label} is a Scenario, not {value!r}")
+            if value.ports():
+                raise NBTError(f"{what}: its {label} scenario still names the "
+                               f"ports {', '.join(value.ports())}")
+        if (local.name != scenario.name or len(local.steps) != len(scenario.steps)
+                or any(type(a) is not type(b)
+                       for a, b in zip(local.steps, scenario.steps))):
+            raise NBTError(f"{what}: its compiled scenario {scenario.name!r} is "
+                           f"not its scenario {local.name!r} turned")
+        if not isinstance(expect, str):
+            raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
+                           f"not {expect!r}")
+        _at_rest_rule(family, expect, local, what)
+        _inside(scenario.cells(), layout.size, f"{what}, scenario {scenario.name!r}")
+        set_ = object.__setattr__
+        set_(self, "_rule", rule)
+        set_(self, "_family", family)
+        set_(self, "_facing", facing)
+        set_(self, "_mirrored", mirrored)
+        set_(self, "_pin", pin)
+        set_(self, "_layout", _copy(layout))
+        set_(self, "_placed", placed)
+        set_(self, "_local", local)
+        set_(self, "_scenario", scenario)
+        set_(self, "_expect", expect)
+        set_(self, "_positional",
+             any(state.name in POSITIONAL_BLOCKS for state in cells.values()))
+        corner, size = cells_box(cells)
+        set_(self, "_reference", corner)
+        set_(self, "_size", size)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a Case is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a Case is immutable")
+
+    def __reduce__(self):
+        return Case, (self._rule, self._family, self._facing, self._mirrored,
+                      self._pin, self._layout, self._placed, self._local,
+                      self._scenario, self._expect)
+
+    rule = property(lambda self: self._rule)
+    family = property(lambda self: self._family)
+    facing = property(lambda self: self._facing)
+    mirrored = property(lambda self: self._mirrored)
+    pin = property(lambda self: self._pin)
+    layout = property(lambda self: _copy(self._layout))
+    placed = property(lambda self: self._placed)
+    local = property(lambda self: self._local)
+    scenario = property(lambda self: self._scenario)
+    expect = property(lambda self: self._expect)
+
+    @property
+    def id(self) -> str:
+        """``"m"`` and 15 hex of the sha256 of ``rule|facing|mirrored|pin|``
+        and the local scenario's digest: the test the runner knows it by."""
+        key = (f"{self._rule}|{self._facing}|{self._mirrored}|{self._pin}|"
+               f"{self._local.digest()}")
+        return "m" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:15]
+
+    @property
+    def positional(self) -> bool:
+        """Whether the layout holds dust or a piston: whether it reaches a
+        position-ordered collection, so its behavior may depend on the
+        site."""
+        return self._positional
+
+    @property
+    def reference(self) -> tuple:
+        """The low corner of the layout's cells, in its own coordinates:
+        where a site's hash class is taken."""
+        return self._reference
+
+    @property
+    def size(self) -> tuple:
+        """The size of the layout's cells' box, which a hash class is taken
+        with."""
+        return self._size
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Case):
+            return NotImplemented
+        mine = (self._rule, self._family, self._facing, self._mirrored, self._pin,
+                self._placed, self._local, self._scenario, self._expect)
+        theirs = (other._rule, other._family, other._facing, other._mirrored,
+                  other._pin, other._placed, other._local, other._scenario,
+                  other._expect)
+        return mine == theirs and _content(self._layout) == _content(other._layout)
+
+    def __repr__(self) -> str:
+        hand = ", mirrored" if self._mirrored else ""
+        return (f"Case({self._rule!r}, {self._facing}{hand}, "
+                f"scenario {self._local.name!r}, placed {self._placed[:12]}...)")
+
+
+def _turn_props(mirrored: bool, quarters: int):
+    """The frame's turn of a props mapping: mirrored along x when the frame
+    is, then a clockwise quarter turn per quarter -- ``Frame.state``'s turn
+    of the properties a state carries."""
+    def turn(props, block):
+        if mirrored:
+            props = properties_mirrored(props, "x", block=block)
+        for _ in range(quarters):
+            props = properties_rotated_cw(props)
+        return props
+    return turn
+
+
+def _turn_cell(origin, size, mirrored: bool, quarters: int):
+    """A local cell's place in the turned layout: plus ``origin``, then
+    ``x -> W - 1 - x`` when mirrored, then the map ``Schematic.rotated``
+    applies for the quarters -- which holds for margin cells too."""
+    ox, oy, oz = origin
+    width, _, length = size
+
+    def turn(cell):
+        x, y, z = cell[0] + ox, cell[1] + oy, cell[2] + oz
+        if mirrored:
+            x = width - 1 - x
+        if quarters == 1:
+            return (length - 1 - z, y, x)
+        if quarters == 2:
+            return (width - 1 - x, y, length - 1 - z)
+        if quarters == 3:
+            return (z, y, width - 1 - x)
+        return (x, y, z)
+    return turn
+
+
+def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
+                  expect="pass", frames=FRAMES, pin=None) -> tuple:
+    """The cases of a layout that is no circuit: one :class:`Case` a frame
+    of ``frames`` and a scenario of ``scenarios``, frames first, each in the
+    order given.
+
+    ``layout`` is the unturned layout schematic; ``origin`` is the
+    schematic cell where local ``(0, 0, 0)`` stands; ``scenarios`` hold
+    local cells, their ports resolved. Each frame's layout is the unturned
+    one, its states' defaults filled in, flipped along x when mirrored and
+    then rotated a quarter turn clockwise per quarter of its facing (south
+    0, west 1, north 2, east 3) -- the lower tier's flip-then-rotate. Every
+    scenario cell goes through the same map, and every props mapping
+    through ``properties_mirrored(props, "x")`` when mirrored and then
+    ``properties_rotated_cw`` per quarter, by :meth:`Scenario.mapped`.
+    ``pin`` is :func:`schematic_digest` of the unturned layout unless given
+    (a circuit's ``layout_digest()``, the same text), and ``placed`` each
+    turned layout's.
+
+    Refused (:class:`NBTError`, naming the rule): a layout that is not a
+    schematic, or holds a block entity or an entity; a frame not in
+    :data:`FRAMES`, or one twice; no scenario, a value that is not a
+    scenario, two of one name, or one still naming a port; a scenario cell
+    outside the layout's box grown by one, after ``origin``; in a frame that
+    turns, a state carrying a direction the vocabulary cannot turn
+    (``directional_leftovers``); and every rule :class:`Case` keeps.
+    """
+    if not isinstance(rule, str) or not rule or any(ch.isspace() for ch in rule):
+        raise NBTError(f"a case's rule is a non-empty name with no spaces, "
+                       f"not {rule!r}")
+    what = f"rule {rule}"
+    _named(family, f"{what}: family")
+    if not isinstance(layout, Schematic):
+        raise NBTError(f"{what}: its layout is a Schematic, not {layout!r}")
+    cells = layout_cells(layout)
+    origin = _cell(origin, f"{what}: origin")
+    if isinstance(scenarios, Scenario):
+        scenarios = (scenarios,)
+    scenarios = tuple(scenarios)
+    if not scenarios:
+        raise NBTError(f"{what}: a case needs a scenario, and none is given")
+    names = set()
+    for scenario in scenarios:
+        if not isinstance(scenario, Scenario):
+            raise NBTError(f"{what}: {scenario!r} is not a Scenario")
+        if scenario.name in names:
+            raise NBTError(f"{what} has two scenarios named {scenario.name!r}")
+        names.add(scenario.name)
+        if scenario.ports():
+            raise NBTError(f"{what}: scenario {scenario.name!r} still names the "
+                           f"ports {', '.join(scenario.ports())}")
+        if not isinstance(expect, str):
+            raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
+                           f"not {expect!r}")
+        _at_rest_rule(family, expect, scenario, f"{what}, scenario {scenario.name!r}")
+        shifted = [tuple(c + o for c, o in zip(cell, origin)) for cell in scenario.cells()]
+        _inside(shifted, layout.size, f"{what}, scenario {scenario.name!r}")
+    found = layout_digest(cells)
+    if pin is None:
+        pin = found
+    elif not isinstance(pin, str) or not _HEX64.match(pin):
+        raise NBTError(f"{what}: pin is a layout digest, 64 hex digits, not {pin!r}")
+    elif pin != found:
+        raise NBTError(f"{what}: the pin given, {pin[:12]}..., is not the digest "
+                       f"of the layout given, {found[:12]}...: a verdict would be "
+                       f"keyed to a layout that did not run")
+    frames = tuple(frames)
+    if not frames:
+        raise NBTError(f"{what}: no frame is given, so no case would be made")
+    seen = set()
+    for facing, mirrored in frames:
+        _frame(facing, mirrored, what)
+        if (facing, mirrored) in seen:
+            raise NBTError(f"{what}: the frame ({facing}, {mirrored}) is given twice")
+        seen.add((facing, mirrored))
+    if any(frame != ("south", False) for frame in frames):
+        leftovers = directional_leftovers(sorted(
+            {state.canonical() for state in cells.values()}, key=str))
+        if leftovers:
+            raise NBTError(f"{what} cannot be turned: {leftovers[0]}")
+    base = _canonical(layout)
+    cases = []
+    for facing, mirrored in frames:
+        quarters = _QUARTERS[facing]
+        turned = base.flipped("x") if mirrored else base
+        turned = turned.rotated(90 * quarters)
+        cell_map = _turn_cell(origin, layout.size, mirrored, quarters)
+        props_map = _turn_props(mirrored, quarters)
+        placed = schematic_digest(turned)
+        for scenario in scenarios:
+            cases.append(Case(rule, family, facing, mirrored, pin, turned, placed,
+                              scenario, scenario.mapped(cell_map, props_map), expect))
+    return tuple(cases)
+
+
+# --------------------------------------------------------------------------
+# Hash classes
+# --------------------------------------------------------------------------
+
+#: The classes an interior site falls in: ``low + 16 * high``.
+INTERIOR_CLASSES = 256
+
+#: The offset ``dx + 31 dy + 961 dz`` of the footprint's low corner, the
+#: cell ``(-1, -1, -1)`` from the reference: ``-1 - 31 - 961``.
+FOOTPRINT_LOW = -993
+
+_UINT = 0xFFFFFFFF
+
+#: The wire evaluator's set, filled as it fills it: the wire, then
+#: ``Direction.values()``.
+_SET_ORDER = (("self", (0, 0, 0)), ("down", (0, -1, 0)), ("up", (0, 1, 0)),
+              ("north", (0, 0, -1)), ("south", (0, 0, 1)), ("west", (-1, 0, 0)),
+              ("east", (1, 0, 0)))
+
+
+def position_hash(x: int, y: int, z: int) -> int:
+    """``Vec3i.hashCode`` of the cell: ``(y + 31 z) 31 + x`` as a Java int,
+    wrapped to 32 bits and signed. Raises :class:`NBTError` for a coordinate
+    that is not a whole number."""
+    _cell((x, y, z), "a hashed cell")
+    h = ((y + 31 * z) * 31 + x) & _UINT
+    return h - (1 << 32) if h & 0x80000000 else h
+
+
+def bucket(x: int, y: int, z: int) -> int:
+    """The cell's bucket in a 16-bucket ``HashMap``: ``(h ^ h >>> 16) &
+    15``, bits 0-3 of its hash xor bits 16-19."""
+    h = position_hash(x, y, z) & _UINT
+    return (h ^ (h >> 16)) & 15
+
+
+def wire_set_order(x: int, y: int, z: int) -> tuple:
+    """The default wire evaluator's set at a wire in the cell, as it is
+    iterated: ``"self"`` and the six neighbors by name, the 16 buckets in
+    ascending order and each bucket's chain in the order the evaluator
+    added to it -- the wire, then down, up, north, south, west, east."""
+    entries = []
+    for index, (name, (dx, dy, dz)) in enumerate(_SET_ORDER):
+        entries.append((bucket(x + dx, y + dy, z + dz), index, name))
+    return tuple(name for _, _, name in sorted(entries))
+
+
+class HashClass(NamedTuple):
+    """Where a site falls among the orders the game's position-ordered
+    collections can take. ``str`` gives ``"class 137"`` or ``"seamed,
+    residue 0x8f3a1"``."""
+
+    #: Bits 0-3 of the reference's hash.
+    low: int
+    #: Bits 16-19.
+    high: int
+    #: The hash mod 2**20, which fixes every bucket of every cell.
+    residue: int
+    #: Whether no footprint cell carries across a multiple of 2**16.
+    interior: bool
+
+    @property
+    def index(self):
+        """``low + 16 * high`` for an interior site, else None."""
+        return self.low + 16 * self.high if self.interior else None
+
+    def __str__(self) -> str:
+        if self.interior:
+            return f"class {self.index}"
+        return f"seamed, residue 0x{self.residue:05x}"
+
+
+def _size(size, what: str = "a hash class's size") -> tuple[int, int, int]:
+    width, height, depth = _cell(size, what)
+    if min(width, height, depth) < 1:
+        raise NBTError(f"{what} is three whole numbers of 1 or more, "
+                       f"not {size!r}")
+    return width, height, depth
+
+
+def _reach(size) -> int:
+    """``W + 31 H + 961 D``: the footprint's high corner, ``(W, H, D)``
+    from the reference, as an offset in hash."""
+    width, height, depth = size
+    return width + 31 * height + 961 * depth
+
+
+def hash_class(reference, size) -> HashClass:
+    """The hash class of a site: ``reference`` the world cell of the low
+    corner of the layout's cells (``placed.corner()``), ``size`` the cells'
+    box. Interior when ``993 <= L`` and ``L + W + 31 H + 961 D <= 65535``,
+    ``L`` the low 16 bits of the reference's hash. Raises :class:`NBTError`
+    for a reference that is not three whole numbers or a size that is not
+    three whole numbers of 1 or more."""
+    x, y, z = _cell(reference, "a hash class's reference")
+    size = _size(size)
+    h = position_hash(x, y, z) & _UINT
+    word = h & 0xFFFF
+    interior = -FOOTPRINT_LOW <= word and word + _reach(size) <= 0xFFFF
+    return HashClass(h & 15, (h >> 16) & 15, h & 0xFFFFF, interior)
+
+
+def site_class(reference, size):
+    """``hash_class(reference, size).index``: the interior class, or None
+    for a seamed site."""
+    return hash_class(reference, size).index
+
+
+def covers(verdict, reference, size) -> bool:
+    """Whether ``verdict`` speaks for the site: a verdict that is not
+    ``positional`` covers every site; another covers an interior site whose
+    class it ran at and any site whose residue it ran at."""
+    site = hash_class(reference, size)
+    if not verdict.positional:
+        return True
+    return (site.interior and site.index in verdict.classes) or \
+        site.residue in verdict.seams
+
+
+def seamed_fraction(size) -> float:
+    """The fraction of sites at which a layout of cells' box ``size`` is
+    seamed: ``(W + 31 H + 961 D + 993) / 65536``, and 1 where no interior
+    site exists."""
+    return min(1.0, (_reach(_size(size)) - FOOTPRINT_LOW) / 65536)
+
+
+#: The six directions :func:`nearest_interior` steps in, as (axis, sign).
+_SHIFTS = ((0, 1), (0, -1), (1, 1), (1, -1), (2, 1), (2, -1))
+_STEP = (1, 31, 961)
+
+
+def nearest_interior(reference, size) -> tuple:
+    """The shifts ``(dx, dy, dz)`` that move a site onto an interior one:
+    for each of +x, -x, +y, -y, +z and -z, the nearest along it, sorted by
+    distance (ties in that order). ``((0, 0, 0),)`` for a site that is
+    interior already, and ``()`` for a size no interior site exists for."""
+    site = hash_class(reference, size)
+    if site.interior:
+        return ((0, 0, 0),)
+    reach = _reach(_size(size))
+    top = 0xFFFF - reach
+    if top < -FOOTPRINT_LOW:
+        return ()
+    word = position_hash(*_cell(reference, "a hash class's reference")) & 0xFFFF
+    low = -FOOTPRINT_LOW
+    found = []
+    for order, (axis, sign) in enumerate(_SHIFTS):
+        if axis == 0:
+            # One block of x is one step of the hash: straight to the band's
+            # nearer edge the way it points, round the 2**16 if it must.
+            distance = ((low - word) if sign > 0 else (word - top)) % 0x10000
+        else:
+            step = sign * _STEP[axis]
+            distance = next(d for d in range(1, 0x10001)
+                            if low <= (word + step * d) & 0xFFFF <= top)
+        shift = [0, 0, 0]
+        shift[axis] = sign * distance
+        found.append((distance, order, tuple(shift)))
+    return tuple(shift for _, _, shift in sorted(found))
+
+
+# --------------------------------------------------------------------------
+# Verdicts
+# --------------------------------------------------------------------------
+
+#: The verdict fixture's format.
+FIXTURE_FORMAT = 1
+
+#: Properties that are the build, or derived from it, and never play: a
+#: vendored trace that changes one records it among the case's build
+#: changes and never in ``proven.PLAYED``.
+NEVER_PLAY = frozenset({"facing", "axis", "rotation", "half", "hinge", "face",
+                        "attachment", "type", "mode", "delay", "inverted", "note",
+                        "instrument", "orientation", "part", "shape", "north",
+                        "south", "east", "west", "up", "down", "waterlogged"})
+
+_HEADER_FIELDS = ("format", "family", "game", "data_version", "features",
+                  "disabled", "bench", "protocol", "cases", "traces")
+
+_CASE_FIELDS = ("rule", "facing", "mirrored", "scenario_name", "pin", "placed",
+                "scenario", "compiled", "size", "expect", "verdict",
+                "deterministic", "positional", "classes", "seams", "runs",
+                "held", "trace", "wake_changes", "measures", "played",
+                "build_changes", "groups", "failures", "spread")
+
+_FAILURE_FIELDS = ("scenario", "expect", "launch", "repeat", "copy", "observed",
+                   "tick")
+
+
+class CaseRecord(NamedTuple):
+    """One case of a family fixture, as vendored: what an aggregated
+    verdict keeps no trace of."""
+
+    rule: str
+    facing: str
+    mirrored: bool
+    scenario_name: str
+    pin: str
+    placed: str
+    #: The local scenario's digest.
+    scenario: str
+    #: "pass", "fail" or "varies".
+    verdict: str
+    deterministic: bool
+    #: How many copies held, of ``copies``.
+    held: int
+    copies: int
+    wake_changes: int
+    #: Measure name to ticks, or None where it timed out; {} for none.
+    measures: dict
+    #: The fixture header's game.
+    game: str
+
+
+def verdicts(pin) -> tuple:
+    """Every vendored verdict pinned to ``pin``, one a frame in
+    :data:`FRAMES` order: ``proven.VERDICTS.get(pin, ())``, read now."""
+    return tuple(proven.VERDICTS.get(pin, ()))
+
+
+def verdict_for(pin, facing, mirrored, *, verdicts=None):
+    """The verdict pinned to ``pin`` at ``(facing, mirrored)``, or None.
+    ``verdicts`` is a table of that shape, ``proven.VERDICTS`` (read now)
+    when not given. Raises :class:`NBTError` for a frame not in
+    :data:`FRAMES`."""
+    _frame(facing, mirrored, f"the verdict for {str(pin)[:12]}...")
+    table = proven.VERDICTS if verdicts is None else verdicts
+    for verdict in table.get(pin, ()):
+        if verdict.facing == facing and verdict.mirrored == mirrored:
+            return verdict
+    return None
+
+
+def _refuse(source, where: str, message: str):
+    raise NBTError(f"{source}: {where}{message}")
+
+
+def _hex(value) -> bool:
+    return isinstance(value, str) and bool(_HEX64.match(value))
+
+
+def _check_header(data, source) -> None:
+    if not isinstance(data, Mapping):
+        _refuse(source, "", f"a verdict fixture is a JSON object, not {type(data).__name__}")
+    if "format" not in data:
+        _refuse(source, "", "the fixture has no field 'format'")
+    if not _whole(data["format"]) or data["format"] != FIXTURE_FORMAT:
+        _refuse(source, "", f"the fixture's format is {data['format']!r}, and "
+                f"this reads format {FIXTURE_FORMAT} alone")
+    for field in _HEADER_FIELDS:
+        if field not in data:
+            _refuse(source, "", f"the fixture has no field {field!r}")
+    if not isinstance(data["family"], str) or not _NAME.match(data["family"]):
+        _refuse(source, "", f"family is a name, not {data['family']!r}")
+    if not isinstance(data["game"], str) or not data["game"]:
+        _refuse(source, "", f"game is a version, not {data['game']!r}")
+    if not _whole(data["data_version"]):
+        _refuse(source, "", f"data_version is a whole number, not {data['data_version']!r}")
+    for field in ("features", "disabled"):
+        value = data[field]
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            _refuse(source, "", f"{field} is a list of names, not {value!r}")
+    if not _hex(data["bench"]):
+        _refuse(source, "", f"bench is a sha256, 64 hex digits, not {data['bench']!r}")
+    if not _whole(data["protocol"]):
+        _refuse(source, "", f"protocol is a whole number, not {data['protocol']!r}")
+    if not isinstance(data["cases"], list):
+        _refuse(source, "", f"cases is a list, not {data['cases']!r}")
+    traces = data["traces"]
+    if not isinstance(traces, Mapping) or not all(_hex(key) for key in traces):
+        _refuse(source, "", "traces maps trace digests, 64 hex digits, to traces")
+
+
+def _check_case(case, index: int, source) -> None:
+    """The fields every reader of a fixture case relies on, and what its
+    counts say of its verdict."""
+    if not isinstance(case, Mapping):
+        _refuse(source, f"case {index}: ", f"a case is a JSON object, not {case!r}")
+    for field in _CASE_FIELDS:
+        if field not in case:
+            _refuse(source, f"case {index}: ", f"the case has no field {field!r}")
+    where = f"case {index} ({case['rule']!r}): "
+
+    def need(ok, message):
+        if not ok:
+            _refuse(source, where, message)
+
+    need(isinstance(case["rule"], str) and case["rule"], f"rule is a name, not {case['rule']!r}")
+    need(case["facing"] in FACINGS, f"facing is one of {', '.join(FACINGS)}, "
+         f"not {case['facing']!r}")
+    need(isinstance(case["mirrored"], bool), f"mirrored is true or false, not "
+         f"{case['mirrored']!r}")
+    need(isinstance(case["scenario_name"], str) and _NAME.match(case["scenario_name"]),
+         f"scenario_name is a name, not {case['scenario_name']!r}")
+    for field in ("pin", "placed", "scenario", "compiled"):
+        need(_hex(case[field]), f"{field} is a digest, 64 hex digits, not {case[field]!r}")
+    need(case["trace"] is None or _hex(case["trace"]),
+         f"trace is a digest, 64 hex digits, or null, not {case['trace']!r}")
+    size = case["size"]
+    need(isinstance(size, list) and len(size) == 3
+         and all(_whole(v) and v >= 1 for v in size),
+         f"size is three whole numbers of 1 or more, not {size!r}")
+    for field in ("expect", "verdict"):
+        need(case[field] in _VERDICT_WORDS, f"{field} is one of "
+             f"{', '.join(_VERDICT_WORDS)}, not {case[field]!r}")
+    for field in ("deterministic", "positional"):
+        need(isinstance(case[field], bool), f"{field} is true or false, not {case[field]!r}")
+    classes = case["classes"]
+    if classes != "all":
+        need(isinstance(classes, list) and all(_whole(c) for c in classes),
+             f"classes is \"all\" or a list of classes, not {classes!r}")
+        bad = [c for c in classes if not 0 <= c < INTERIOR_CLASSES]
+        need(not bad, f"classes holds {bad[0] if bad else None}, and a class is "
+             f"0 to {INTERIOR_CLASSES - 1}")
+        need(classes == sorted(set(classes)), "classes is sorted, each class once")
+    seams = case["seams"]
+    need(isinstance(seams, list) and all(_whole(s) for s in seams),
+         f"seams is a list of residues, not {seams!r}")
+    bad = [s for s in seams if not 0 <= s < 1 << 20]
+    need(not bad, f"seams holds {bad[0] if bad else None}, and a residue is 0 "
+         f"to {(1 << 20) - 1}")
+    need(seams == sorted(set(seams)), "seams is sorted, each residue once")
+    need(classes or seams, "the case names no class and no seam, and every copy "
+         "stood at an interior class or a seamed residue")
+    runs = case["runs"]
+    need(isinstance(runs, Mapping) and all(_whole(runs.get(k)) for k in
+                                           ("launches", "repeats", "copies")),
+         f"runs holds whole numbers of launches, repeats and copies, not {runs!r}")
+    for field in ("held", "wake_changes"):
+        need(_whole(case[field]), f"{field} is a whole number, not {case[field]!r}")
+    copies, held = runs["copies"], case["held"]
+    need(copies >= 1, f"runs.copies is {copies}, and a vendored case placed "
+         f"at least one copy")
+    need(0 <= held <= copies, f"held is {held}, outside 0 to its {copies} copies")
+    for field in ("measures", "played", "build_changes", "spread"):
+        need(case[field] is None or isinstance(case[field], Mapping),
+             f"{field} is an object or null, not {case[field]!r}")
+    measures = case["measures"] or {}
+    need(all(isinstance(k, str) for k in measures), "measures are named")
+    for field in ("groups", "failures"):
+        need(case[field] is None or isinstance(case[field], list),
+             f"{field} is a list or null, not {case[field]!r}")
+    if case["verdict"] == "fail":
+        failures = case["failures"] or []
+        need(failures and all(isinstance(f, Mapping) and set(_FAILURE_FIELDS) <= set(f)
+                              for f in failures),
+             f"a case that failed names its failures, each of "
+             f"{', '.join(_FAILURE_FIELDS)}")
+    if case["verdict"] == "varies":
+        groups = case["groups"] or []
+        need(len(groups) >= 2 and all(isinstance(g, Mapping) and {"classes", "seams"}
+                                      <= set(g) for g in groups),
+             "a case that varied names at least two groups, each with its "
+             "classes and seams")
+    # What the counts say of the verdict. A copy holds where nothing it was
+    # asked failed: a pass, and a case whose traces split, held in every
+    # copy and name no failure; a failure is a copy that did not hold; and
+    # a case expected to fail held in none, since the run that wrote the
+    # fixture stops on one that held anywhere (gate 3).
+    named = case["failures"] or []
+    if case["verdict"] == "pass":
+        need(held == copies, f"the case passed, and held in {held} of its "
+             f"{copies} copies: a pass holds in every copy")
+        need(not named, f"the case passed, and names {len(named)} failures: a "
+             f"pass names none")
+    elif case["verdict"] == "varies":
+        need(held == copies, f"the case varied, and held in {held} of its "
+             f"{copies} copies: a case varies only where every copy held and "
+             f"the traces split")
+        need(not named, f"the case varied, and names {len(named)} failures: "
+             f"every copy of a case that varies held")
+    else:
+        need(held < copies, f"the case failed, and held in all {copies} of its "
+             f"copies: a failure is a copy that did not hold")
+    if case["expect"] == "fail":
+        need(held == 0, f"the case was expected to fail, and held in {held} of "
+             f"its {copies} copies: a case expected to fail holds in none, and "
+             f"the run that wrote this would have stopped on it")
+
+
+def _check_record(case, index: int, source) -> None:
+    """What :func:`read_cases` reads besides."""
+    where = f"case {index} ({case['rule']!r}): "
+    if case["wake_changes"] < 0:
+        _refuse(source, where, f"wake_changes is {case['wake_changes']}, and a "
+                f"wake changes 0 cells or more")
+    for name, ticks in sorted((case["measures"] or {}).items()):
+        if ticks is not None and (not _whole(ticks) or ticks < 0):
+            _refuse(source, where, f"the measure {name!r} is {ticks!r}, and a "
+                    f"measure is a whole number of ticks, 0 or more, or null")
+
+
+def _fixture(data, source) -> dict:
+    """The cases of a fixture held to format 1, grouped by pin and frame:
+    ``{(pin, facing, mirrored): [(index, case), ...]}`` in the fixture's
+    order. Within a frame of one pin every case must name one rule, one
+    layout that ran and each scenario once: the composer refuses two rule
+    ids pinning one layout at one frame, and so does every reader."""
+    _check_header(data, source)
+    grouped: dict = {}
+    for index, case in enumerate(data["cases"]):
+        _check_case(case, index, source)
+        grouped.setdefault((case["pin"], case["facing"], case["mirrored"]),
+                           []).append((index, case))
+    for (pin, facing, mirrored), members in grouped.items():
+        first_index, first = members[0]
+        where = f"case {first_index} ({first['rule']!r}): "
+        names = set()
+        for index, case in members:
+            if case["rule"] != first["rule"]:
+                _refuse(source, where, f"the rules {first['rule']!r} and "
+                        f"{case['rule']!r} pin one layout ({pin[:12]}...) at "
+                        f"one frame ({facing}{', mirrored' if mirrored else ''})")
+            if case["placed"] != first["placed"] or case["positional"] != first["positional"]:
+                _refuse(source, where, f"the cases of {first['rule']!r} at one "
+                        f"frame disagree on the layout placed")
+            if case["scenario_name"] in names:
+                _refuse(source, where, f"{first['rule']!r} holds two cases of "
+                        f"the scenario {case['scenario_name']!r} at one frame")
+            names.add(case["scenario_name"])
+    return grouped
+
+
+def _ranges(numbers) -> str:
+    """``0-3, 5, 7-9``; ``all`` and ``none`` for the two ends."""
+    if numbers == "all":
+        return "all"
+    numbers = sorted(numbers)
+    if not numbers:
+        return "none"
+    runs = []
+    start = previous = numbers[0]
+    for number in numbers[1:] + [None]:
+        if number is not None and number == previous + 1:
+            previous = number
+            continue
+        runs.append(str(start) if start == previous else f"{start}-{previous}")
+        if number is not None:
+            start = previous = number
+    return ", ".join(runs)
+
+
+def _residues(seams) -> str:
+    return ", ".join(f"0x{s:05x}" for s in seams) if seams else "none"
+
+
+def _part(value) -> str:
+    return value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+
+
+def failed_text(case):
+    """The ``failed`` line a vendored case gives its verdict: None for a
+    pass. For a case that failed, its first failure, ``"<scenario>:
+    <expect>, found <observed> at tick <tick>"``, the ``found`` part left out
+    where ``observed`` is null and the ``at tick`` part where ``tick`` is --
+    so ``expect`` says what the step asked and where, in local cells (``"lit
+    at (5, 1, 2) asked {lit: true}"``, ``"the use at (0, 1, 1)"``, ``"the
+    wake changed 2 cells, first (1, 1, 0) from <was> to <now>"``) and
+    ``observed`` what stood. For a case that varied, ``"<scenario>: every
+    copy held, and the traces split into <k> groups by site: classes <...>
+    and residues <...>; ..."``. ``case`` is a fixture case's JSON object;
+    ``tools/probe_machines.py`` composes ``proven.py``'s ``failed`` with
+    this, so a fixture read back gives the verdicts ``proven.py`` holds."""
+    if case["verdict"] == "pass":
+        return None
+    scenario = case["scenario_name"]
+    if case["verdict"] == "varies":
+        groups = case["groups"]
+        sites = "; ".join(f"classes {_ranges(g['classes'])} and residues "
+                          f"{_residues(g['seams'])}" for g in groups)
+        return (f"{scenario}: every copy held, and the traces split into "
+                f"{len(groups)} groups by site: {sites}")
+    first = case["failures"][0]
+    text = f"{_part(first.get('scenario', scenario))}: {_part(first['expect'])}"
+    if first.get("observed") is not None:
+        text += f", found {_part(first['observed'])}"
+    if first.get("tick") is not None:
+        text += f" at tick {_part(first['tick'])}"
+    return text
+
+
+def fixture_verdicts(data, *, source="a verdict fixture") -> dict:
+    """``{pin: (Verdict, ...)}`` from a family fixture's parsed JSON,
+    aggregated as ``proven.py`` aggregates it: one verdict a pin and frame,
+    in :data:`FRAMES` order, over that frame's cases in scenario-name order
+    -- the one order a fixture keeps, since it sorts its cases by rule,
+    hand, facing and scenario name -- so a verdict's ``scenarios`` and
+    ``scenario_digests`` are in name order, not the order the rule gave.
+
+    A verdict's outcome is ``pass`` only where every case passed (one that
+    varied makes it ``fail``), its ``failed`` the first other case's
+    :func:`failed_text`; its classes and seams those every case ran at, and
+    for a layout that is not positional every class and no seam (it holds
+    at every site); deterministic where every case was; launches and
+    repeats the fewest any case ran. Raises :class:`NBTError` naming
+    ``source`` and the field for anything format 1 does not hold; for a
+    case whose counts say otherwise than its verdict -- ``runs.copies``
+    below 1, ``held`` outside 0 to it, a pass or a split that did not hold
+    in every copy or that names a failure, a failure that held in every
+    copy, a case expected to fail that held in any; and for two rule ids
+    pinning one layout at one frame."""
+    grouped = _fixture(data, source)
+    every = frozenset(range(INTERIOR_CLASSES))
+    table: dict = {}
+    for (pin, facing, mirrored), members in grouped.items():
+        first = members[0][1]
+        ordered = [case for _, case in sorted(members, key=lambda m: (
+            m[1]["scenario_name"], m[0]))]
+        positional = first["positional"]
+        if positional:
+            classes = every
+            seams = None
+            for case in ordered:
+                ran = every if case["classes"] == "all" else frozenset(case["classes"])
+                classes = classes & ran
+                ran_seams = frozenset(case["seams"])
+                seams = ran_seams if seams is None else seams & ran_seams
+        else:
+            classes, seams = every, frozenset()
+        failed = next((failed_text(case) for case in ordered
+                       if case["verdict"] != "pass"), None)
+        verdict = proven.Verdict(
+            facing=facing, mirrored=mirrored,
+            outcome="pass" if failed is None else "fail",
+            classes=classes, seams=frozenset(seams or ()), positional=positional,
+            scenarios=tuple(case["scenario_name"] for case in ordered),
+            scenario_digests=tuple(case["scenario"] for case in ordered),
+            failed=failed, rule=first["rule"], family=data["family"],
+            placed=first["placed"],
+            deterministic=all(case["deterministic"] for case in ordered),
+            launches=min(case["runs"]["launches"] for case in ordered),
+            repeats=min(case["runs"]["repeats"] for case in ordered),
+            game=data["game"], data_version=data["data_version"])
+        table.setdefault(pin, []).append(verdict)
+    order = {frame: index for index, frame in enumerate(FRAMES)}
+    return {pin: tuple(sorted(found, key=lambda v: order[(v.facing, v.mirrored)]))
+            for pin, found in sorted(table.items())}
+
+
+def fixture_cases(data, *, source="a verdict fixture") -> tuple:
+    """One :class:`CaseRecord` a case of a family fixture's parsed JSON, in
+    the fixture's order. Refuses all :func:`fixture_verdicts` refuses --
+    ``held`` outside 0 to ``runs.copies`` and ``copies`` below 1 among it --
+    and besides: a negative ``wake_changes``, and a measure neither a whole
+    number of 0 or more nor null."""
+    _fixture(data, source)
+    cases = data["cases"]
+    for index, case in enumerate(cases):
+        _check_record(case, index, source)
+    return tuple(CaseRecord(
+        rule=case["rule"], facing=case["facing"], mirrored=case["mirrored"],
+        scenario_name=case["scenario_name"], pin=case["pin"], placed=case["placed"],
+        scenario=case["scenario"], verdict=case["verdict"],
+        deterministic=case["deterministic"], held=case["held"],
+        copies=case["runs"]["copies"], wake_changes=case["wake_changes"],
+        measures=dict(case["measures"] or {}), game=data["game"])
+        for case in cases)
+
+
+def _load(path):
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise NBTError(f"{path}: a verdict fixture is JSON, and this does not "
+                       f"read: {error}") from None
+
+
+def read_verdicts(path) -> dict:
+    """``{pin: (Verdict, ...)}``, the family fixture at ``path`` aggregated
+    as ``proven.py`` aggregates it (:func:`fixture_verdicts`): what a test
+    that reads a fixture uses, and a Builder handed a verdict file."""
+    return fixture_verdicts(_load(path), source=str(path))
+
+
+def read_cases(path) -> tuple:
+    """The family fixture at ``path``, one :class:`CaseRecord` a case in
+    the fixture's order (:func:`fixture_cases`): the per-case evidence an
+    aggregated verdict drops -- how many copies held, what the wake
+    changed, what each measure counted."""
+    return fixture_cases(_load(path), source=str(path))
+
+
+def pin_message(case) -> str:
+    """Why no verdict pins ``case`` (a :class:`Case`, or anything with its
+    ``rule``, ``facing``, ``mirrored`` and ``pin``) at its frame, and the
+    command that would vendor one."""
+    hand = ", mirrored" if case.mirrored else ""
+    frame = f"facing {case.facing}{hand}"
+    found = verdicts(case.pin)
+    command = (f"python tools/probe_machines.py --version {proven.GAME_VERSION} "
+               f"--rule {case.rule}")
+    head = f"{case.rule} {frame}, layout {case.pin[:12]}...: "
+    standing = [v for v in found if (v.facing, v.mirrored) == (case.facing, case.mirrored)]
+    if standing:
+        return (f"{head}the game's verdict for this layout at this frame is "
+                f"{standing[0].outcome}; to run it again: {command}")
+    if found:
+        frames = "; ".join(f"facing {v.facing}{', mirrored' if v.mirrored else ''}"
+                           for v in found)
+        return (f"{head}the game has a verdict for this layout at {frames}, and "
+                f"none at this frame; to run it: {command}")
+    return (f"{head}no verdict pins this layout, so nothing in the game has "
+            f"run it at any frame; to run it: {command}")

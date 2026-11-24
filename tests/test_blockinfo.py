@@ -110,7 +110,7 @@ def _craft_sources():
     package. The generated tables are the game's own answers, and name
     every block it has."""
     root = os.path.dirname(blockinfo.__file__)
-    generated = {"block_registry.py", "block_facts.py"}
+    generated = {"block_registry.py", "block_facts.py", "proven.py"}
     for folder, _, files in sorted(os.walk(root)):
         for file in sorted(files):
             if not file.endswith(".py") or file in generated:

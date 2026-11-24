@@ -1,0 +1,3044 @@
+#!/usr/bin/env python3
+"""Run machine layouts in the game's own test server and vendor its verdicts.
+
+The game is the oracle for whether a machine behaves (the plan's D2). This
+is the steward's tool that asks it: it compiles the cases -- the harness's
+own self-tests (family ``bench``), the part rigs of
+``craft.build.machines.rigs`` (``parts``) and the sample instances of every
+rule in ``craft.build.machines.catalog`` (each rule's own family) -- places
+every case's copies in the 26.3 test server through ``game_harness.py``
+and ``gametest/Bench.java`` (protocol 2), reads every copy back, judges it
+against its scenario, holds the whole run to seven gates, and only then
+writes the family fixtures ``fixtures/machines/<family>.json`` and the
+generated ``heaton_voxel/craft/build/machines/proven.py``. A fault anywhere
+stops the run with every other fault listed, and nothing is written.
+
+**Cases.** A layout and a scenario at one turn and hand
+(``scenario.Case``), compiled two ways: a layout that is no circuit by
+``scenario.compile_cases``, turning the schematic (the self-tests), and a
+circuit by :func:`compile_circuit_cases`, turning the circuit itself through
+``Circuit.turned`` -- the layout the writer will paste. A rule's verdict is
+pinned to its unturned layout's digest and records the turned layout that
+ran (``placed``). The rigs run in the identity frame only; a catalog rule
+in all eight.
+
+**Where the copies stand** (:func:`plan_sweep`, :func:`plan_launch`). The
+default wire evaluator meets its neighbors in a ``HashSet``'s order and a
+piston clears its cells in a ``HashMap``'s, and a site's position fixes
+both (``scenario.hash_class``). The runner draws its own test corner at
+random each launch, so it cannot walk a layout through the classes: each
+case is a 1x1x1 token test, and the driver places the copies itself at
+positions planned here. A layout holding dust or a piston runs 272 copies an
+execution -- one at each of the 256 interior classes, sixteen rows of
+sixteen with an odd pitch, and sixteen seamed residues; any other layout
+reaches no position-ordered collection and runs one copy an execution, its
+verdict holding at every site. Every execution is shifted by ``(250, 0,
+2182)`` -- exactly ``2**21`` of hash -- so each class runs at ten places
+with one residue. The copies stand on the flat test world's sandstone, the
+margin layer at y 4; mock players stand on the gap lines between the rows
+as :data:`PLAYER_REACH` says the readiness of fresh chunks needs, which
+``--calibrate`` measures. Cases are batched by test environment, at most
+``50 // repeats`` cases and :data:`CHUNKS_PER_BATCH` forced chunks a batch,
+and a case that sets the clock in a batch of its own.
+
+**Judgment** (:func:`evaluate`, :func:`judge`). Each copy's result is
+normalized to its trace (:func:`normalize`): what the game did at each
+scenario tick, at the layout's cells, its position and the run's identity
+left out. A copy holds when every assertion of the scenario holds, every
+lever or button it worked was there, and its wake changed exactly the cells
+asked. An observation counts from the last stimulus, and one whose step
+began after that stimulus's tick and found its condition already holding on
+its first reading shows only that it arose by then: its measure is unknown,
+an ``Expect`` read past its window fails, and a ``Delay`` fails. A case
+**passes** when every copy of every execution held and their traces are
+one, or several where the case may differ by chance (a dropped item); it
+**varies** when every copy held but a case that must be identical split;
+it **fails** otherwise. The play table is every property a passing case
+changed after its wake, the build's properties (``scenario.NEVER_PLAY``)
+left out; a case whose wake records without judging (the bench's own)
+never showed its machine at rest, so it teaches the table nothing.
+
+**The gates**, every fault of every gate collected before anything stops:
+
+1. *harness*: ``game_harness.check_run`` -- the server's exit, one result
+   and one report entry per execution, protocol, mode, game, every fault
+   the driver met, the copies as planned -- and the dimension, the bench's
+   game rules, the clock and the weather as each test ran, each as the
+   driver recorded it (a value it left out is a fault); and every copy the
+   plan stood judged, so a verdict's launches, repeats and copies are the
+   runs there were;
+2. *placement*: every copy's hash, class and wire-set order as the model
+   says, and its ``_placed`` snapshot the layout in its margin state for
+   state, a structure void read as the air the game leaves there;
+3. *expectations*: a ``bench`` or ``parts`` case whose verdict is not the
+   one it expects, ``bench.locational`` not split as
+   :func:`predict_locational` says, and in any family a case expected to
+   fail in which any copy held. A catalog case expected to pass that fails
+   is no fault: it is vendored as the ``fail`` it is and printed first,
+   under "findings";
+4. *calibration* (``bench``): the measurement no longer supports
+   :data:`PLAYER_REACH`;
+5. *same game, same case*: a committed case of the game being run whose
+   verdict or trace moved, unless ``--replace`` names it;
+6. *one game, one driver*: every fixture composed names one game, one
+   DataVersion, one set of feature flags, one ``Bench.java`` digest and one
+   protocol;
+7. *readback*: the composed ``proven.py`` imported answers every composed
+   case, its play table is the union of the fixtures', and its text says
+   none of the words ``tests/test_machine_words.py`` bars.
+
+Every case is built at the running game's DataVersion, so a new game's
+first run builds what it runs. A run refuses before any launch a case the
+protocol cannot run -- a layout brought in at another DataVersion than the
+game's, and outside ``bench`` a layout holding a piston, whose footprint
+phase 3's motion model computes -- and a plan that cannot stand: a row of
+copies deeper than the players' reach covers.
+
+**Writing.** Every family fixture whose text changed, then ``proven.py``
+last, by :func:`write_files`: each whole to a temporary file beside its
+target, flushed, renamed over it in order, the directories flushed. Only a
+run of five repeats in each of two launches, a positional case sampling
+sixteen seamed residues an execution, vendors; ``--quick`` (one launch, one
+repeat, the sixteen classes of the diagonal, no calibration), fewer
+launches, fewer repeats or fewer seams (``--seams`` below 16, which would
+narrow every positional verdict it wrote) are development runs, which run
+and judge as a vendoring run does and write nothing, and ``--dry-run``
+prints the plan and runs nothing.
+
+Usage::
+
+    python tools/probe_machines.py --version 26.3 --family bench
+    python tools/probe_machines.py --version 26.3 --rule LampSwitch
+    python tools/probe_machines.py --version 26.3 --all
+    python tools/probe_machines.py --version 26.3 --calibrate
+    python tools/probe_machines.py --version 26.3 --canned
+    python tools/probe_machines.py --version 26.3 --family bench --quick
+    python tools/probe_machines.py --version 26.3 --all --dry-run
+
+``--family NAME`` runs a family (``bench``, ``parts``, or a catalog
+family); ``--rule NAME`` a catalog rule (all its cases) or every case whose
+rule id is NAME (a rig, ``bench.lamp_line``, a catalog case id such as
+``lamp_switch``), ``--facing`` and ``--mirrored`` narrowing its frames;
+``--all`` every family. ``--calibrate`` measures which fresh chunks come
+ready with and without a mock player and writes the table to a temporary
+file, never to the repository. ``--canned`` captures one small run for the
+parser tests under ``fixtures/machines/canned/``. Exit 0 when written (or
+when a development run met no fault), 1 when refused.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+import textwrap
+import types
+from copy import deepcopy
+from functools import lru_cache
+from typing import NamedTuple
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+
+import game_harness  # noqa: E402
+from game_harness import (BENCH_CLOCK, BENCH_JAVA, BENCH_RULES, MARGIN,  # noqa: E402
+                          NAMESPACE, PROTOCOL, CalibrationCase, CopiesCase)
+from generate_block_defaults import game_classpath  # noqa: E402
+
+from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.craft.build.machines import proven  # noqa: E402
+from heaton_voxel.craft.build.machines.layout import state_text  # noqa: E402
+from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    FACINGS, FRAMES, NEVER_PLAY, Case, Delay, Drop, Expect, HashClass, Press,
+    Pulse, Sample, Scenario, SetTime, Snapshot, Unchanged, Use, Wait, WaitUntil,
+    Wake, compile_cases, compile_rig_steps, fixture_verdicts, hash_class,
+    position_hash, verdict_for, wire_set_order)
+from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    _QUARTERS, _ranges, _residues, _turn_cell, _turn_props)
+from heaton_voxel.craft.geometry import Frame  # noqa: E402
+from heaton_voxel.nbt import NBTError, _fsync_directory, _replace  # noqa: E402
+from heaton_voxel.schem import Schematic  # noqa: E402
+from heaton_voxel.schem.structure import STRUCTURE_VOID  # noqa: E402
+from heaton_voxel.snbt import parse_snbt, to_snbt  # noqa: E402
+
+#: The family fixtures, one a family, and the canned run of the parser tests.
+FIXTURES = os.path.join(REPO_ROOT, "fixtures", "machines")
+CANNED = os.path.join(FIXTURES, "canned")
+#: The generated verdict table, and its path as the word scan names it.
+PROVEN = os.path.join(REPO_ROOT, "heaton_voxel", "craft", "build", "machines",
+                      "proven.py")
+PROVEN_PATH = "heaton_voxel/craft/build/machines/proven.py"
+
+#: How far from a mock player the test server makes forced fresh chunks
+#: ready: ``"none"`` (no player is needed), ``"anywhere"`` (one player in
+#: the level is enough), or a number of chunks ``R`` (a player every
+#: ``2R + 1`` chunks along every row). None means not measured: a run that
+#: would vendor refuses, and a development run stands a player in every
+#: chunk along each row (R = 0) and says so.
+#:
+#: Set from ``python tools/probe_machines.py --version 26.3 --calibrate``
+#: on 2026-11-23, against 26.3 (DataVersion 5023): every cluster came
+#: ready, its chunks ticking and their entities loaded -- with no player
+#: in the level, the 2x2 clusters of fresh chunks forced 16, 256 and 4,096
+#: chunks along x; with one player, the single chunks 0, 1, 2, 4, 8, 16,
+#: 64 and 256 chunks along x from the chunk it stood in -- so no copy
+#: needs a player near it. Every ``--family bench`` measures again in its
+#: own two calibration launches, and gate 4 refuses a measurement that no
+#: longer supports this.
+PLAYER_REACH = "none"
+
+#: Every vendored verdict is five repeats in each of two launches.
+LAUNCHES = 2
+REPEATS = 5
+#: Seamed residues sampled a positional case's execution.
+SEAMS = 16
+#: Forced chunks a batch of concurrent executions may hold.
+CHUNKS_PER_BATCH = 6000
+#: Tests the runner puts in one batch.
+TESTS_PER_BATCH = 50
+#: Scheduled ticks a level drains a game tick
+#: (``ServerLevel.MAX_SCHEDULED_TICKS_PER_TICK``); a batch's expected load
+#: is kept under half of it, and the driver's guard catches the rest.
+TICK_BUDGET = 65536
+#: One execution's shift from the one before: exactly 2**21 of hash, so a
+#: copy keeps its residue, its class and its seam.
+STRIDE = (250, 0, 2182)
+#: The first air layer over the flat test world's sandstone, where a
+#: structure's margin layer and the players' feet stand.
+FLOOR = 4
+#: Blocks of x between one case's region and the next.
+CASE_GAP = 128
+#: How far west of a region the one player of ``"anywhere"`` stands.
+PLAYER_OFFSET = 16
+#: Every phase-1 case runs in the overworld.
+OVERWORLD = "minecraft:overworld"
+#: The environment of batch ``b``: every bench batch's definition is the
+#: same, and a batch is the runner's unit of concurrent tests.
+BATCH = f"{NAMESPACE}:bench_{{}}"
+CALIBRATE = f"{NAMESPACE}:calibrate"
+#: Interior classes a ``--quick`` run takes: the diagonal, low = high.
+DIAGONAL = frozenset(17 * k for k in range(16))
+#: The blocks whose ticks a copy schedules, counted against the budget.
+_TICKING = ("minecraft:repeater", "minecraft:comparator", "minecraft:redstone_torch",
+            "minecraft:redstone_wall_torch", "minecraft:observer",
+            "minecraft:redstone_lamp", "minecraft:piston", "minecraft:sticky_piston")
+#: The blocks a layout outside ``bench`` may not hold until phase 3.
+_STROKE_BLOCKS = frozenset({"minecraft:piston", "minecraft:sticky_piston",
+                            "minecraft:piston_head", "minecraft:moving_piston"})
+_ALL_CLASSES = frozenset(range(256))
+_TRACE_HEADER = b"heaton-voxel trace 1\n"
+_SOUTH = (("south", False),)
+
+
+# --------------------------------------------------------------------------
+# Records
+# --------------------------------------------------------------------------
+
+
+class Copy(NamedTuple):
+    """One placement of a sweep."""
+
+    #: ``"c137"`` for interior class 137, ``"s04"`` for a seamed sample.
+    label: str
+    #: The world cell of the low corner of the layout's cells, where the
+    #: class is taken.
+    reference: tuple
+    #: The world cell of the structure's ``(0, 0, 0)``, its margin's corner.
+    at: tuple
+    #: ``scenario.hash_class(reference, the cells' size)``.
+    hash_class: HashClass
+
+
+class Sweep(NamedTuple):
+    """One execution's plan, before the execution's shift."""
+
+    #: The cells' box of the turned layout.
+    size: tuple
+    #: Blocks of x between one copy of a row and the next: odd, so sixteen
+    #: copies take all sixteen values of the low nibble.
+    pitch: int
+    #: Interior copies in class order, then the seamed ones.
+    copies: tuple
+    #: The region's extent in x and in z, structures and margins.
+    width: int
+    depth: int
+    #: False where no interior placement exists, so every copy is seamed.
+    sweepable: bool
+
+
+class Failure(NamedTuple):
+    """One thing a copy's scenario asked that did not hold."""
+
+    scenario: str
+    #: The step's name, ``"expect #i"`` for an unnamed one, ``"the use"``,
+    #: ``"the press"`` or ``"the pulse"`` for a stimulus, ``"the wake"``.
+    step: str
+    #: The cell, local to the scenario as written, or None.
+    cell: tuple | None
+    #: What the step asked, in words.
+    asked: str
+    #: What stood there, or None.
+    found: str | None
+    tick: int | None
+    #: ``"assertion"``, ``"stimulus"``, ``"wake"`` or ``"unchanged"``.
+    kind: str
+
+
+class Outcome(NamedTuple):
+    """One copy, judged."""
+
+    #: Its trace digest.
+    trace: str
+    #: Whether every assertion, every stimulus and the wake's count held.
+    held: bool
+    failures: tuple
+    #: Measure name to ticks, or None where it timed out.
+    measures: dict
+    #: Distinct cells its wakes changed.
+    wake_changes: int
+    #: ``(block, property)`` pairs changed after the wake.
+    played: frozenset
+    #: The ``NEVER_PLAY`` ones among them.
+    build_changes: frozenset
+
+
+class Observed(NamedTuple):
+    """A copy's outcome, and where it stood."""
+
+    launch: int
+    repeat: int
+    label: str
+    reference: tuple
+    outcome: Outcome
+
+
+class Group(NamedTuple):
+    """The copies that left one trace."""
+
+    trace: str
+    copies: int
+    classes: frozenset
+    seams: frozenset
+    executions: tuple
+    #: Whether its copies held (a trace decides it).
+    held: bool
+
+
+class Judgment(NamedTuple):
+    """One case, over every copy of every execution."""
+
+    case: Case
+    #: ``"pass"``, ``"fail"`` or ``"varies"``.
+    verdict: str
+    #: Every trace digest equal.
+    deterministic: bool
+    #: The one digest, when they are.
+    trace: str | None
+    groups: tuple
+    #: The first eight failures, as the fixture records them.
+    failures: tuple
+    measures: dict
+    #: Measure name to ``[least, most]`` where the copies differ.
+    spread: dict | None
+    wake_changes: int
+    #: ``{block: [property, ...]}`` for a pass, else None.
+    played: dict | None
+    build_changes: dict | None
+    classes: frozenset
+    seams: frozenset
+    #: How many launches it was observed in, and the fewest repeats any of
+    #: them was observed in.
+    launches: int
+    repeats: int
+    copies: int
+    #: How many copies held.
+    held: int
+    #: Every distinct normalized trace, by digest.
+    traces: dict
+
+
+class Planned(NamedTuple):
+    """One case as a launch places it."""
+
+    case: Case
+    #: The protocol-2 case the harness runs.
+    test: CopiesCase
+    #: Per repeat, the copies the execution stands.
+    runs: tuple
+    #: Per repeat, the forced chunks.
+    chunks: tuple
+    environment: str
+
+
+# --------------------------------------------------------------------------
+# Cases
+# --------------------------------------------------------------------------
+
+#: Where each compiled case's local ``(0, 0, 0)`` stands in its turned
+#: layout, by case id: a cell of the layout maps back to the scenario's own
+#: cells through it and the frame (:func:`local_cell`).
+_LOCAL_ORIGINS: dict = {}
+
+
+def compile_layout_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
+                         expect="pass", frames=FRAMES) -> tuple:
+    """``scenario.compile_cases``, its cases' local origins kept so a
+    failure names the cells the scenario was written in."""
+    cases = compile_cases(rule, family, layout, scenarios, origin=origin,
+                          expect=expect, frames=frames)
+    for case in cases:
+        turn = _turn_cell(tuple(origin), layout.size, case.mirrored, _QUARTERS[case.facing])
+        _LOCAL_ORIGINS[case.id] = turn((0, 0, 0))
+    return cases
+
+
+def _data_version(data_version) -> int:
+    """The DataVersion a case's layout is built at: the running game's
+    when given, else the one ``proven.py`` was composed for."""
+    return proven.DATA_VERSION if data_version is None else data_version
+
+
+def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
+                          frames=FRAMES, data_version=None) -> tuple:
+    """The cases of a circuit: one ``Case`` a frame of ``frames`` and a
+    scenario of ``scenarios``, frames first.
+
+    Each frame turns the circuit itself, ``circuit.turned(Frame((0, 0, 0),
+    facing, mirrored=m))``, and the layout that runs is that placed
+    circuit's ``to_schematic(data_version)`` -- what the writer pastes, at
+    the running game's DataVersion (``proven.DATA_VERSION`` when none is
+    given). Each local cell ``c`` of a scenario goes to
+    ``placed.world_cell(c)`` less ``placed.box()[0]``, and every props
+    mapping turns with the frame by ``Scenario.mapped``, as on the schematic
+    path. ``pin`` is ``circuit.layout_digest()``; ``placed`` each turn's
+    ``placed_digest()``. Duck-typed on those six methods. Raises
+    :class:`NBTError` for a frame not in ``FRAMES`` or given twice, no
+    scenario, and every rule ``Case`` keeps."""
+    if isinstance(scenarios, Scenario):
+        scenarios = (scenarios,)
+    scenarios = tuple(scenarios)
+    if not scenarios:
+        raise NBTError(f"rule {rule}: a case needs a scenario, and none is given")
+    frames = tuple(frames)
+    if not frames:
+        raise NBTError(f"rule {rule}: no frame is given, so no case would be made")
+    seen = set()
+    for frame in frames:
+        if frame not in FRAMES or not isinstance(frame[1], bool):
+            raise NBTError(f"rule {rule}: a frame is a facing of {', '.join(FACINGS)} "
+                           f"and mirrored True or False, not {frame!r}")
+        if frame in seen:
+            raise NBTError(f"rule {rule}: the frame {frame!r} is given twice")
+        seen.add(frame)
+    pin = circuit.layout_digest()
+    cases = []
+    for facing, mirrored in frames:
+        placed = circuit.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
+        layout = placed.to_schematic(_data_version(data_version))
+        low = tuple(placed.box()[0])
+
+        def cell_map(cell, placed=placed, low=low):
+            world = placed.world_cell(cell)
+            return (world[0] - low[0], world[1] - low[1], world[2] - low[2])
+
+        turn = _turn_props(mirrored, _QUARTERS[facing])
+        digest = placed.placed_digest()
+        origin = cell_map((0, 0, 0))
+        for scenario in scenarios:
+            if not isinstance(scenario, Scenario):
+                raise NBTError(f"rule {rule}: {scenario!r} is not a Scenario")
+            case = Case(rule, family, facing, mirrored, pin, layout, digest, scenario,
+                        scenario.mapped(cell_map, turn), expect)
+            _LOCAL_ORIGINS[case.id] = origin
+            cases.append(case)
+    return tuple(cases)
+
+
+def local_cell(case, cell) -> tuple:
+    """A cell of ``case``'s turned layout, in the cells its scenario was
+    written in: the frame's turn undone about where local ``(0, 0, 0)``
+    stands. A case this tool did not compile finds that place from a cell
+    its scenario names, and failing that is taken as unturned."""
+    origin = _LOCAL_ORIGINS.get(case.id)
+    frame = Frame((0, 0, 0), case.facing, mirrored=case.mirrored)
+    if origin is None:
+        pairs = [(a, b) for a, b in zip(case.local.cells(), case.scenario.cells())]
+        if pairs:
+            local, turned = pairs[0]
+            step = frame.cell(*local)
+            origin = tuple(t - s for t, s in zip(turned, step))
+        else:
+            origin = (0, 0, 0)
+    x, y, z = (c - o for c, o in zip(cell, origin))
+    return frame.local(x, y, z)
+
+
+def _layout(size, cells, data_version=None) -> Schematic:
+    """A bench layout: stone under every column of the box at y 0, and the
+    states given, at ``data_version`` (:func:`_data_version`)."""
+    width, height, length = size
+    layout = Schematic.new(width, height, length, _data_version(data_version))
+    stone = BlockState("minecraft:stone")
+    for x in range(width):
+        for z in range(length):
+            layout.set_block(x, 0, z, stone)
+    for cell, text in cells.items():
+        layout.set_block(*cell, BlockState.parse(text))
+    return layout
+
+
+_LEVER = "minecraft:lever[face=floor,facing=east,powered=false]"
+_DUST_X = "minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+_DUST_WS = "minecraft:redstone_wire[east=none,north=none,power=0,south=side,west=side]"
+_DUST_NE = "minecraft:redstone_wire[east=side,north=side,power=0,south=none,west=none]"
+_DUST_LINE = "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+_DUST_CROSS = "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]"
+_LAMP = "minecraft:redstone_lamp[lit=false]"
+_OBSERVER = "minecraft:observer[facing=north,powered=false]"
+
+
+def _lamp_line(facing: str, data_version=None) -> Schematic:
+    return _layout((6, 2, 3), {
+        (0, 1, 1): _LEVER, (1, 1, 1): _DUST_X, (2, 1, 1): _DUST_X,
+        (3, 1, 1): _DUST_WS, (3, 1, 2): _DUST_NE,
+        (4, 1, 2): f"minecraft:repeater[delay=1,facing={facing},locked=false,powered=false]",
+        (5, 1, 2): _LAMP}, data_version)
+
+
+def toggle() -> Scenario:
+    """``bench.lamp_line``'s scenario: the lever on, the lamp lit within 8
+    ticks, the lever off, the lamp dark within 12."""
+    return Scenario("toggle", (
+        Wake(), Use((0, 1, 1)),
+        Expect((5, 1, 2), {"lit": "true"}, within=8, name="lit"),
+        Use((0, 1, 1)),
+        Expect((5, 1, 2), {"lit": "false"}, within=12, name="dark"),
+        Snapshot("end")))
+
+
+def self_tests(data_version=None) -> tuple:
+    """The ``bench`` family: the harness's own cases, each with what it
+    must come out as, built at ``data_version`` (the running game's).
+
+    * ``bench.lamp_line``, in all eight frames, must pass: a floor lever,
+      four dust, a repeater facing west and a lamp, on stone;
+    * ``bench.lamp_line_twin``, the repeater turned round, must fail;
+    * ``bench.observer_rest``, an observer watching stone, must wake with no
+      change: the wake leaves an observer out of its shape pass;
+    * ``bench.observer_fires``, the same observer watching a line of dust
+      the wake makes a cross, must fire: a real change still reaches it;
+    * ``bench.locational``, two pistons powered through the cell above
+      them racing for the cell between, must vary exactly as
+      :func:`predict_locational` says the wire evaluator's set orders them.
+    """
+    observer_rest = _layout((3, 2, 3), {(1, 1, 0): "minecraft:stone",
+                                        (1, 1, 1): _OBSERVER}, data_version)
+    observer_fires = _layout((3, 2, 3), {(1, 1, 0): _DUST_LINE, (1, 1, 1): _OBSERVER},
+                             data_version)
+    locational = _layout((3, 4, 3), {
+        (0, 1, 0): "minecraft:piston[extended=false,facing=east]",
+        (2, 1, 0): "minecraft:piston[extended=false,facing=west]",
+        (1, 1, 1): _DUST_CROSS,
+        (0, 3, 0): "minecraft:redstone_block", (2, 3, 0): "minecraft:redstone_block"},
+        data_version)
+    cases = []
+    cases += compile_layout_cases("bench.lamp_line", "bench",
+                                  _lamp_line("west", data_version), (toggle(),))
+    cases += compile_layout_cases("bench.lamp_line_twin", "bench",
+                                  _lamp_line("east", data_version), (toggle(),),
+                                  expect="fail", frames=_SOUTH)
+    cases += compile_layout_cases("bench.observer_rest", "bench", observer_rest,
+                                  (Scenario("rest", (Wake(settle=10),)),), frames=_SOUTH)
+    cases += compile_layout_cases(
+        "bench.observer_fires", "bench", observer_fires,
+        (Scenario("fires", (Wake(settle=0, changes=None),
+                            Expect((1, 1, 1), {"powered": "true"}, within=4,
+                                   name="fired"))),), frames=_SOUTH)
+    cases += compile_layout_cases(
+        "bench.locational", "bench", locational,
+        (Scenario("race", (Pulse((1, 1, 2), 4), Wait(8), Snapshot("after"))),),
+        expect="varies", frames=_SOUTH)
+    return tuple(cases)
+
+
+def _module(name: str):
+    """A module of the machine program, or None where it is not there yet."""
+    full = f"heaton_voxel.craft.build.machines.{name}"
+    try:
+        return importlib.import_module(full)
+    except ModuleNotFoundError as error:
+        if error.name != full:
+            raise
+        return None
+
+
+def rig_cases(data_version=None) -> tuple:
+    """The ``parts`` family: each of ``rigs.cases()``, its neutral steps
+    through ``scenario.compile_rig_steps``, run in the identity frame only,
+    built at ``data_version`` (the running game's). ``()``, said, where
+    ``craft.build.machines.rigs`` is not there yet."""
+    rigs = _module("rigs")
+    if rigs is None:
+        print("no part rigs yet: heaton_voxel.craft.build.machines.rigs is not there")
+        return ()
+    cases = []
+    for rig in rigs.cases():
+        cases += compile_circuit_cases(rig.id, "parts", rig.circuit,
+                                       (compile_rig_steps(rig.steps),),
+                                       expect=rig.outcome, frames=_SOUTH,
+                                       data_version=data_version)
+    return tuple(cases)
+
+
+def catalog_entries():
+    """``catalog.RULES``, or None where the catalog is not there yet."""
+    catalog = _module("catalog")
+    return None if catalog is None else tuple(catalog.RULES)
+
+
+def catalog_cases(entries=None, data_version=None) -> tuple:
+    """Every case of the catalog rules ``entries`` (all of ``catalog.RULES``
+    when None): for each sample instance of each, every ``(id, circuit,
+    scenarios, expect)`` of its ``cases()``, in all eight frames, in the
+    entry's own family, built at ``data_version`` (the running game's).
+    ``()``, said, where the catalog is not there yet.
+    An entry whose module or class is not there raises the catalog's
+    :class:`NBTError` naming it: only the entries asked for are imported."""
+    catalog = _module("catalog")
+    if catalog is None:
+        print("no catalog yet: heaton_voxel.craft.build.machines.catalog is not there")
+        return ()
+    cases = []
+    for entry in (catalog.RULES if entries is None else entries):
+        for instance in catalog.samples(entry):
+            for rule, circuit, scenarios, expect in instance.cases():
+                cases += compile_circuit_cases(rule, entry.family, circuit, scenarios,
+                                               expect=expect, data_version=data_version)
+    return tuple(cases)
+
+
+def with_margin(layout) -> Schematic:
+    """``layout`` inside one cell of air on every side: the structure a copy
+    places. Block entities move with their cells; an entity is refused
+    (format 1 has none; phase 2 brings them)."""
+    if layout.entities:
+        raise NBTError(f"a layout of format 1 holds no entity, and this one holds "
+                       f"{len(layout.entities)}")
+    width, height, length = layout.size
+    structure = Schematic(width + 2 * MARGIN, height + 2 * MARGIN, length + 2 * MARGIN,
+                          layout.data_version)
+    palette = layout.palette
+    indices = layout.indices()
+    position = 0
+    for y in range(height):
+        for z in range(length):
+            for x in range(width):
+                structure.set_block(x + MARGIN, y + MARGIN, z + MARGIN,
+                                    palette[indices[position]])
+                position += 1
+    for (x, y, z), data in sorted(layout.block_entities.items()):
+        structure.set_block_entity(x + MARGIN, y + MARGIN, z + MARGIN, deepcopy(data))
+    return structure
+
+
+def runnable_faults(case, data_version: int) -> list:
+    """Why the protocol cannot run ``case`` as it stands, before any launch:
+    a layout at another DataVersion than the game's (every case this tool
+    builds is at the running game's, so only a layout brought in from
+    elsewhere is), an entity, and outside ``bench`` a piston, whose
+    footprint phase 3's motion model computes."""
+    faults = []
+    what = f"{case.rule} ({case.facing}{', mirrored' if case.mirrored else ''})"
+    layout = case.layout
+    if layout.data_version != data_version:
+        faults.append(f"{what}: its layout is at DataVersion {layout.data_version}, "
+                      f"and the game runs {data_version}: the game would upgrade "
+                      f"it first, and the verdict would be of another layout")
+    if layout.entities:
+        faults.append(f"{what}: its layout holds an entity, which format 1 has no "
+                      f"place for")
+    if case.family != "bench":
+        held = sorted({state.name for state in layout.palette
+                       if state.name in _STROKE_BLOCKS})
+        if held:
+            faults.append(f"{what}: its layout holds {', '.join(held)}, and a "
+                          f"piston's footprint is phase 3's to compute; until then "
+                          f"only the bench runs one")
+    try:
+        protocol_steps(case.scenario)
+    except NBTError as error:
+        faults.append(f"{what}: {error}")
+    return faults
+
+
+# --------------------------------------------------------------------------
+# Where the copies stand
+# --------------------------------------------------------------------------
+
+
+def _hash_word(x: int, y: int, z: int) -> tuple[int, int]:
+    """``(L, high)``: the low 16 bits of a cell's hash and bits 16-19 --
+    ``scenario.position_hash``'s arithmetic, unchecked, for the planner's
+    own whole numbers."""
+    h = ((y + 31 * z) * 31 + x) & 0xFFFFFFFF
+    return h & 0xFFFF, (h >> 16) & 15
+
+
+def _structure_size(case) -> tuple:
+    """The size of a copy's structure: the case's layout and its margin. A
+    case hands out a copy of its layout at each read, so a caller reads
+    this once per case, not once per copy."""
+    width, height, length = case.layout.size
+    return (width + 2 * MARGIN, height + 2 * MARGIN, length + 2 * MARGIN)
+
+
+def _place(case, reference, label) -> Copy:
+    at = tuple(r - c - MARGIN for r, c in zip(reference, case.reference))
+    return Copy(label, tuple(reference), at, hash_class(reference, case.size))
+
+
+#: How far a scan for a row may run before it gives up, in blocks of z.
+_SCAN_LIMIT = 1 << 17
+
+
+def _scan(z: int, what: str):
+    if z > _SCAN_LIMIT:
+        raise NBTError(f"no {what} within {_SCAN_LIMIT} blocks of z")
+
+
+def plan_sweep(case, base, *, seams=SEAMS) -> Sweep:
+    """Where one execution stands ``case``'s copies, before its shift.
+
+    ``base`` is ``(X0, Y0, Z0)``, the first copy's reference, ``Y0`` five
+    above the margin layer plus the layout's own reference height so the
+    margin stands at y 4. Sixteen rows, one for each high nibble, each of
+    sixteen copies ``pitch`` apart in x -- the structure's width and a gap,
+    made odd so the low nibble takes all sixteen values -- whose first
+    reference's low 16 bits keep the whole row interior; a row is taken at
+    the first z where its high nibble is new, and the scan jumps the
+    structure's depth and a gap. Then ``seams`` seamed copies: three in four
+    on the carry side and the rest on the borrow side, rows found by z and,
+    where a step of z skips the window, x offsets 0 to 63. A layout too
+    wide in hash for a row of sixteen takes rows of one; one with no
+    interior placement at all is unsweepable, and runs 64 seamed copies in
+    sixteen rows of four."""
+    width, height, depth = case.size
+    sw, _, sd = _structure_size(case)
+    x0, y0, z0 = base
+    pitch = sw + 1
+    if pitch % 2 == 0:
+        pitch += 1
+    reach = width + 31 * height + 961 * depth
+    interior = []
+    seamed = []
+    sweepable = True
+    z = z0
+    if 65535 - reach - 15 * pitch >= 993:
+        top = 65535 - reach - 15 * pitch
+        taken = set()
+        while len(taken) < 16:
+            _scan(z - z0, "row of interior copies")
+            word, high = _hash_word(x0, y0, z)
+            # An offset east of x0 raises the low bits without carrying
+            # (the band ends far below 65535): the least that reaches it.
+            dx = max(0, 993 - word)
+            if high not in taken and dx < 64 and word + dx <= top:
+                taken.add(high)
+                for j in range(16):
+                    reference = (x0 + dx + j * pitch, y0, z)
+                    site = hash_class(reference, case.size)
+                    interior.append(_place(case, reference, f"c{site.index:03d}"))
+                z += sd + 1
+            else:
+                z += 1
+    elif 65535 - reach >= 993:
+        # Too wide in hash for a row of sixteen: a row a class, each copy's
+        # x chosen so its hash is the class's, the low 16 bits the band's
+        # first value with the class's low nibble. A class the band holds
+        # no such value for has no interior site at this size.
+        top = 65535 - reach
+        for index in range(256):
+            low, high = index & 15, index >> 4
+            word = 993 + (low - 993) % 16
+            if word > top:
+                continue
+            origin = position_hash(x0, y0, z) & 0xFFFFF
+            dx = (high * 65536 + word - origin) % (1 << 20)
+            reference = (x0 + dx, y0, z)
+            interior.append(_place(case, reference, f"c{index:03d}"))
+            z += sd + 1
+    else:
+        sweepable = False
+    if sweepable:
+        borrow = min(seams // 4, 992 // pitch + 1)
+        carry = seams - borrow
+        z = _seam_rows(case, seamed, x0, y0, z, carry, pitch, side="carry")
+        z = _seam_rows(case, seamed, x0, y0, z, borrow, pitch, side="borrow")
+    else:
+        taken = set()
+        while len(taken) < 16:
+            _scan(z - z0, "row of seamed copies")
+            high = _hash_word(x0, y0, z)[1]
+            if high not in taken:
+                taken.add(high)
+                for j in range(4):
+                    seamed.append(_place(case, (x0 + j * pitch, y0, z),
+                                         f"s{len(seamed):02d}"))
+                z += sd + 1
+            else:
+                z += 1
+    interior.sort(key=lambda copy: copy.hash_class.index)
+    copies = tuple(interior) + tuple(seamed)
+    for copy in copies:
+        interior_now = copy.hash_class.interior
+        if interior_now != copy.label.startswith("c"):
+            raise NBTError(f"{case.rule}: the plan put {copy.label} at "
+                           f"{copy.reference}, which is {copy.hash_class}")
+    xs = [copy.at[0] for copy in copies]
+    zs = [copy.at[2] for copy in copies]
+    return Sweep(tuple(case.size), pitch, copies, max(xs) + sw - min(xs),
+                 max(zs) + sd - min(zs), sweepable)
+
+
+def _seam_rows(case, out, x0, y0, z, count, pitch, *, side) -> int:
+    """Rows of seamed copies after ``z``, ``count`` in all, appended to
+    ``out``: on the carry side, references whose low 16 bits lie where the
+    footprint runs past 65535; on the borrow side, below 993. Returns the
+    next free z."""
+    width, height, depth = case.size
+    sd = _structure_size(case)[2]
+    reach = width + 31 * height + 961 * depth
+    start = z
+    while count > 0:
+        _scan(z - start, f"row of seamed copies on the {side} side")
+        if side == "carry":
+            most = min(count, (reach - 1) // pitch + 1)
+            low, high = 65536 - reach, 65535 - (most - 1) * pitch
+        else:
+            most = min(count, 992 // pitch + 1)
+            low, high = 0, 992 - (most - 1) * pitch
+        for dx in range(64):
+            word = _hash_word(x0 + dx, y0, z)[0]
+            if low <= word <= high:
+                for j in range(most):
+                    copy = _place(case, (x0 + dx + j * pitch, y0, z), f"s{len(out):02d}")
+                    if copy.hash_class.interior:
+                        raise NBTError(f"{case.rule}: a {side} copy at "
+                                       f"{copy.reference} came out interior")
+                    out.append(copy)
+                count -= most
+                z += sd + 1
+                break
+        else:
+            z += 1
+    return z
+
+
+def _shifted(copy: Copy, shift) -> Copy:
+    """``copy`` moved by an execution's shift: a whole multiple of ``2**21``
+    of hash, which moves no bit below 20, so its class and residue stay."""
+    reference = tuple(a + b for a, b in zip(copy.reference, shift))
+    at = tuple(a + b for a, b in zip(copy.at, shift))
+    return Copy(copy.label, reference, at, copy.hash_class)
+
+
+def _box_chunks(copy: Copy, size) -> set:
+    x0, _, z0 = copy.at
+    x1, z1 = x0 + size[0] - 1, z0 + size[2] - 1
+    return {(cx, cz) for cx in range(x0 >> 4, (x1 >> 4) + 1)
+            for cz in range(z0 >> 4, (z1 >> 4) + 1)}
+
+
+def _stands(copies, size, reach) -> list:
+    """Where the mock players of one execution stand, per ``reach``:
+    ``"none"`` nobody; ``"anywhere"`` one, west of the region; ``R`` (a
+    number) enough on the free lines just north and south of each row that
+    every chunk under the row is within ``R`` chunks of one. Raises
+    :class:`NBTError` for a row with a chunk farther than ``R`` from both
+    lines, which no stand there covers (a layout deep enough that its row
+    spans three rows of chunks, at ``R`` 0)."""
+    if reach == "none" or not copies:
+        return []
+    if reach == "anywhere":
+        first = min(copies, key=lambda copy: (copy.reference[2], copy.reference[0]))
+        west = min(copy.at[0] for copy in copies)
+        return [(west - PLAYER_OFFSET, FLOOR, first.reference[2])]
+    stands = []
+    rows: dict = {}
+    for copy in copies:
+        rows.setdefault(copy.at[2], []).append(copy)
+    for row_z, row in sorted(rows.items()):
+        chunks = set()
+        for copy in row:
+            chunks |= _box_chunks(copy, size)
+        lines = (row_z - 1, row_z + size[2])
+        right = max(cx for cx, _ in chunks)
+        uncovered = sorted(chunks)
+        while uncovered:
+            cx, cz = uncovered[0]
+            line = min(lines, key=lambda z: (abs((z >> 4) - cz), z))
+            if abs((line >> 4) - cz) > reach:
+                raise NBTError(f"a row of copies at z {row_z} reaches chunk row {cz}, "
+                               f"more than {reach} from either free line beside it: "
+                               f"no stand covers it")
+            px = min(cx + reach, right)
+            stands.append((px * 16 + 8, FLOOR, line))
+            pz = line >> 4
+            uncovered = [(x, z) for x, z in uncovered
+                         if max(abs(x - px), abs(z - pz)) > reach]
+    return stands
+
+
+def _one_copy(sweep, p) -> list:
+    """The copy execution ``p`` of a case that meets no position-ordered
+    collection stands: interior class ``(37 p + 11) mod 256`` where the
+    sweep holds it, else one of the sweep's interior copies, or where it has
+    none any of its copies, taken in turn. Its verdict holds at every site,
+    so the sites only spread it over the executions; what matters is that
+    every execution stands one."""
+    wanted = (37 * p + 11) % 256
+    for copy in sweep.copies:
+        if copy.hash_class.index == wanted:
+            return [copy]
+    pool = [copy for copy in sweep.copies if copy.hash_class.interior] or list(sweep.copies)
+    return [pool[wanted % len(pool)]] if pool else []
+
+
+def _load(case) -> int:
+    """The scheduled ticks one copy of ``case`` may hold at once: its
+    repeaters, comparators, torches, observers, lamps, buttons and pistons."""
+    count = 0
+    layout = case.layout
+    palette = layout.palette
+    for slot in layout.indices():
+        name = palette[slot].name
+        if name in _TICKING or name.endswith("_button"):
+            count += 1
+    return count
+
+
+def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS):
+    """``(tests, plan)``: the protocol-2 cases one launch runs, and where.
+
+    Each case's region is laid out in x, ``CASE_GAP`` past the last, its
+    sweep planned by :func:`plan_sweep`. Repeat ``r`` of launch ``l`` is
+    execution ``p = repeats (l - 1) + (r - 1)``, every copy shifted by
+    ``p * STRIDE`` (doubled until a step exceeds the deepest region). A
+    positional case stands its interior copies -- those of ``classes`` when
+    given, a ``--quick`` run's diagonal -- and its seams; any other one copy
+    an execution (:func:`_one_copy`), at class ``(37 p + 11) mod 256`` where
+    its sweep holds that class. Players stand per ``reach`` (:func:`_stands`;
+    None stands one every chunk, R = 0). Cases go into numbered
+    environments, a new one when the next case would take a batch past
+    ``50 // repeats`` cases, :data:`CHUNKS_PER_BATCH` chunks or half the
+    tick budget, and a case that sets the clock alone. Raises
+    :class:`NBTError`, naming the case, for an execution that would stand
+    no copy or a row no player stand within ``reach`` covers.
+
+    ``plan`` holds ``"cases"`` (case id to :class:`Planned`), ``"batches"``
+    (environment to case ids), ``"chunks"``, ``"players"`` and
+    ``"stride"``."""
+    cases = list(cases)
+    ids = [case.id for case in cases]
+    if len(set(ids)) != len(ids):
+        seen = set()
+        twice = next(i for i in ids if i in seen or seen.add(i))
+        raise NBTError(f"two cases are one test, {twice}: one rule, frame, layout "
+                       f"and scenario given twice")
+    radius = 0 if reach is None else reach
+    sizes = {case.id: _structure_size(case) for case in cases}
+    sweeps = []
+    x0 = 0
+    for number, case in enumerate(cases):
+        sweep = plan_sweep(case, (x0, FLOOR + MARGIN + case.reference[1], 0), seams=seams)
+        sweeps.append(sweep)
+        if number + 1 < len(cases):
+            # The next region starts CASE_GAP past this one's east edge.
+            right = max(copy.at[0] for copy in sweep.copies) + sizes[case.id][0] - 1
+            x0 = right + 1 + CASE_GAP + MARGIN + cases[number + 1].reference[0]
+    depth = max(max(copy.at[2] for copy in sweep.copies) + sizes[case.id][2]
+                - min(copy.at[2] for copy in sweep.copies)
+                for case, sweep in zip(cases, sweeps)) if cases else 0
+    scale = 1
+    while STRIDE[2] * scale <= depth + 1:
+        scale *= 2
+    stride = tuple(axis * scale for axis in STRIDE)
+    planned = {}
+    loads = []
+    for case, sweep in zip(cases, sweeps):
+        size = sizes[case.id]
+        inside = [copy for copy in sweep.copies if copy.hash_class.interior
+                  and (classes is None or copy.hash_class.index in classes)]
+        seamed = [copy for copy in sweep.copies if not copy.hash_class.interior]
+        runs, chunks, copies = [], [], []
+        for repeat in range(1, repeats + 1):
+            p = repeats * (launch - 1) + (repeat - 1)
+            if case.positional:
+                standing = inside + seamed
+            else:
+                standing = _one_copy(sweep, p)
+            if not standing:
+                raise NBTError(f"{_what(case)}: repeat {repeat} of launch {launch} would "
+                               f"stand no copy, and its verdict would count a run "
+                               f"that placed nothing")
+            shift = tuple(axis * p for axis in stride)
+            moved = [_shifted(copy, shift) for copy in standing]
+            try:
+                players = _stands(moved, size, radius)
+            except NBTError as error:
+                hint = ("; PLAYER_REACH is not measured yet, so a player is asked in "
+                        "every chunk: --calibrate measures it" if reach is None else "")
+                raise NBTError(f"{_what(case)}: {error}{hint}") from None
+            forced = set()
+            for copy in moved:
+                forced |= _box_chunks(copy, size)
+            for x, _, z in players:
+                forced.add((x >> 4, z >> 4))
+            runs.append({"copies": [{"label": copy.label, "at": list(copy.at),
+                                     "reference": list(copy.reference)} for copy in moved],
+                         "players": [list(stand) for stand in players]})
+            chunks.append(len(forced))
+            copies.append(tuple(moved))
+        planned[case.id] = (runs, chunks, copies)
+        load = _load(case) * sum(len(run["copies"]) for run in runs)
+        clock = any(isinstance(step, SetTime) for step in case.scenario.steps)
+        loads.append((case, sum(chunks), load, clock))
+    environments = {}
+    batch, count, forced, ticks, alone = 0, 0, 0, 0, False
+    per_batch = max(1, TESTS_PER_BATCH // repeats)
+    for case, chunks, load, clock in loads:
+        if count and (alone or clock or count + 1 > per_batch
+                      or forced + chunks > CHUNKS_PER_BATCH
+                      or ticks + load > TICK_BUDGET // 2):
+            batch, count, forced, ticks = batch + 1, 0, 0, 0
+        environments[case.id] = BATCH.format(batch)
+        count, forced, ticks, alone = count + 1, forced + chunks, ticks + load, clock
+    tests = []
+    cases_planned = {}
+    batches: dict = {}
+    for case in cases:
+        runs, chunks, copies = planned[case.id]
+        environment = environments[case.id]
+        test = CopiesCase(id=case.id, structure=with_margin(case.layout),
+                          steps=protocol_steps(case.scenario), runs=runs,
+                          environment=environment)
+        tests.append(test)
+        cases_planned[case.id] = Planned(case, test, tuple(copies), tuple(chunks),
+                                         environment)
+        batches.setdefault(environment, []).append(case.id)
+    plan = {"cases": cases_planned, "batches": batches,
+            "chunks": sum(sum(p.chunks) for p in cases_planned.values()),
+            "players": sum(len(run["players"]) for p in cases_planned.values()
+                           for run in p.test.runs),
+            "stride": stride}
+    return tests, plan
+
+
+# --------------------------------------------------------------------------
+# The protocol
+# --------------------------------------------------------------------------
+
+
+def _label(step, index: int):
+    """The label an observation step's event carries: its name, or
+    ``_expect_<i>`` / ``_delay_<i>`` for an unnamed one."""
+    if isinstance(step, Expect):
+        return step.name or f"_expect_{index}"
+    if isinstance(step, WaitUntil):
+        return step.name
+    if isinstance(step, Delay):
+        return step.name or f"_delay_{index}"
+    return None
+
+
+def _op(step) -> str:
+    """The protocol op a step compiles to."""
+    if isinstance(step, Expect):
+        return "record" if step.within == 0 else "wait_until"
+    if isinstance(step, Unchanged):
+        return "snapshot"
+    if isinstance(step, WaitUntil):
+        return "wait_until"
+    if isinstance(step, Delay):
+        return "watch"
+    return step.op
+
+
+def _condition(at, props, block) -> dict:
+    condition = {"at": list(at)}
+    if props:
+        condition["props"] = dict(sorted(props.items()))
+    if block is not None:
+        condition["block"] = block
+    return condition
+
+
+def protocol_steps(scenario) -> list:
+    """``scenario``'s steps as the driver takes them (protocol 2), its cells
+    already the layout's: an ``Expect`` at once is a ``record`` (judged here,
+    from the scenario), one with a window and a ``WaitUntil`` a
+    ``wait_until`` with that window as its ``timeout``, a ``Delay`` a
+    ``watch`` of its two conditions, an ``Unchanged`` a ``snapshot`` named
+    ``_unchanged_<i>``; every observation labeled by its name or by
+    ``_expect_<i>`` / ``_delay_<i>``, ``i`` its index. Raises
+    :class:`NBTError` for a port left unresolved."""
+    if scenario.ports():
+        raise NBTError(f"scenario {scenario.name!r} still names the ports "
+                       f"{', '.join(scenario.ports())}")
+    out = []
+    for index, step in enumerate(scenario.steps):
+        label = _label(step, index)
+        if isinstance(step, Snapshot):
+            out.append({"op": "snapshot", "name": step.name})
+        elif isinstance(step, Unchanged):
+            out.append({"op": "snapshot", "name": f"_unchanged_{index}"})
+        elif isinstance(step, Wake):
+            out.append({"op": "wake", "settle": step.settle})
+        elif isinstance(step, Expect) and step.within == 0:
+            out.append({"op": "record", "label": label, "at": list(step.at)})
+        elif isinstance(step, (Expect, WaitUntil)):
+            timeout = step.within if isinstance(step, Expect) else step.timeout
+            out.append({"op": "wait_until", "label": label,
+                        **_condition(step.at, step.props, step.block),
+                        "timeout": timeout})
+        elif isinstance(step, Delay):
+            (a, pa), (b, pb) = step.first, step.then
+            out.append({"op": "watch", "label": label, "first": _condition(a, pa, None),
+                        "then": _condition(b, pb, None), "timeout": step.timeout})
+        elif isinstance(step, (Use, Press)):
+            out.append({"op": step.op, "at": list(step.at)})
+        elif isinstance(step, Pulse):
+            out.append({"op": "pulse", "at": list(step.at), "ticks": step.ticks})
+        elif isinstance(step, Drop):
+            out.append({"op": "drop", "at": list(step.at), "item": step.item,
+                        "count": step.count})
+        elif isinstance(step, SetTime):
+            out.append({"op": "time", "time": step.time})
+        elif isinstance(step, Wait):
+            out.append({"op": "wait", "ticks": step.ticks})
+        elif isinstance(step, Sample):
+            out.append({"op": "sample", "name": step.name,
+                        "cells": [list(cell) for cell in step.cells()],
+                        "every": step.every, "ticks": step.ticks})
+        else:
+            raise NBTError(f"scenario {scenario.name!r}: step {index}, {step!r}, has "
+                           f"no op in protocol {PROTOCOL}")
+    return out
+
+
+# --------------------------------------------------------------------------
+# Traces
+# --------------------------------------------------------------------------
+
+
+@lru_cache(maxsize=None)
+def _snbt(text: str) -> str:
+    return to_snbt(parse_snbt(text))
+
+
+def _snapshot(snapshot) -> dict:
+    palette = list(snapshot["palette"])
+    order = sorted(palette)
+    remap = [order.index(name) for name in palette]
+    entities = snapshot.get("block_entities")
+    if not isinstance(entities, dict):
+        # Left out, it is unread, never a box with none in it.
+        raise ValueError("a snapshot recorded no block entities")
+    return {"tick": snapshot["tick"], "palette": order,
+            "cells": [remap[slot] for slot in snapshot["cells"]],
+            "block_entities": {key: _snbt(text) for key, text in sorted(entities.items())}}
+
+
+def _sample(sample) -> dict:
+    palette = list(sample["palette"])
+    order = sorted(palette)
+    remap = [order.index(name) for name in palette]
+    runs = []
+    for tick, slots in sample["rows"]:
+        slots = [remap[slot] for slot in slots]
+        if runs and runs[-1][2] == slots and tick == runs[-1][0] + runs[-1][1] * sample["every"]:
+            runs[-1][1] += 1
+        else:
+            runs.append([tick, 1, slots])
+    return {"every": sample["every"], "cells": sample["cells"], "palette": order,
+            "runs": runs}
+
+
+def normalize(copy) -> dict:
+    """One copy's trace: what the game did at each scenario tick, seen at
+    the layout's cells.
+
+    Kept: every event in order, ``[tick, op, payload]``, its label among
+    the payload (a block entity's text through ``parse_snbt`` and
+    ``to_snbt``); every snapshot but ``_placed``, its palette sorted and its
+    cells indexed into it; every sample, its rows run-length encoded
+    (``[first tick, rows, states]``). Left out: the copy's label, ``at``,
+    ``reference``, ``hash``, ``set_order`` and ``occupied_before``, which
+    differ by design and are held by the gates, and the ``_placed``
+    snapshot, held to the layout by gate 2; the run's own identity is not
+    in a copy at all."""
+    events = []
+    for event in copy.get("events", []):
+        payload = {key: value for key, value in event.items() if key not in ("tick", "op")}
+        if isinstance(payload.get("be"), str):
+            payload["be"] = _snbt(payload["be"])
+        events.append([event["tick"], event["op"], payload])
+    snapshots = {name: _snapshot(snapshot) for name, snapshot in
+                 sorted(copy.get("snapshots", {}).items()) if name != "_placed"}
+    samples = {name: _sample(sample) for name, sample in
+               sorted(copy.get("samples", {}).items())}
+    return {"events": events, "snapshots": snapshots, "samples": samples}
+
+
+def trace_digest(trace) -> str:
+    """The hex sha256 of ``heaton-voxel trace 1`` and the trace as canonical
+    JSON (keys sorted, no spaces, ASCII)."""
+    text = json.dumps(trace, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(_TRACE_HEADER + text.encode("ascii")).hexdigest()
+
+
+# --------------------------------------------------------------------------
+# Judgment
+# --------------------------------------------------------------------------
+
+
+@lru_cache(maxsize=None)
+def _state(text: str) -> BlockState:
+    return BlockState.parse(text)
+
+
+@lru_cache(maxsize=None)
+def _canonical_text(text: str) -> str:
+    return state_text(BlockState.parse(text))
+
+
+def _holds(text: str, props, block) -> bool:
+    state = _state(text)
+    if block is not None and state.name != block:
+        return False
+    found = state.properties
+    return all(found.get(key) == value for key, value in (props or {}).items())
+
+
+def _cell_text(cell) -> str:
+    return "(" + ", ".join(str(c) for c in cell) + ")"
+
+
+def _props_text(props, block=None) -> str:
+    parts = []
+    if block is not None:
+        parts.append(block)
+    if props:
+        parts.append("{" + ", ".join(f"{k}: {v}" for k, v in sorted(props.items())) + "}")
+    return " ".join(parts)
+
+
+def _box_cell(index: int, size) -> tuple:
+    """The layout-relative cell of an index of a structure box (y, z, x)."""
+    width, _, length = size
+    return (index % width - MARGIN, index // (width * length) - MARGIN,
+            (index // width) % length - MARGIN)
+
+
+def _decoded(snapshot) -> list:
+    palette = snapshot["palette"]
+    return [palette[slot] for slot in snapshot["cells"]]
+
+
+def deterministic_required(case) -> bool:
+    """Whether every copy of ``case`` must leave one trace: unless its layout
+    holds an entity or a dispenser or dropper holding more than one stack,
+    or its scenario drops an item -- each a draw from the level's unseeded
+    random, so such a case is judged on its assertions alone. A scenario
+    cannot opt out by itself."""
+    layout = case.layout
+    if layout.entities:
+        return False
+    for data in layout.block_entities.values():
+        if str(data.get("id")) in ("minecraft:dispenser", "minecraft:dropper"):
+            stacks = [item for item in data.get("Items") or []
+                      if str(item.get("id", "minecraft:air")) != "minecraft:air"
+                      and int(item.get("count", 1)) > 0]
+            if len(stacks) > 1:
+                return False
+    return not any(isinstance(step, Drop) for step in case.scenario.steps)
+
+
+def _wake_failure(case, name, count, asked, pending, changes) -> Failure:
+    if count != asked:
+        if count:
+            first = changes[0]
+            text = (f"the wake changed {count} cells, first "
+                    f"{_cell_text(local_cell(case, tuple(first['at'])))} from "
+                    f"{first['was']} to {first['now']}")
+            if asked:
+                text += f", where {asked} were asked"
+        else:
+            text = f"the wake changed 0 cells, where {asked} were asked"
+        if pending:
+            text += f", and left {pending} scheduled ticks pending"
+    else:
+        text = (f"the wake changed {count} cells and left {pending} scheduled "
+                f"ticks pending")
+    return Failure(name, "the wake", None, text, None, None, "wake")
+
+
+def _snapshot_observations(snapshot, size, index) -> list:
+    tick = snapshot["tick"]
+    return [(tick, index, _box_cell(i, size), state)
+            for i, state in enumerate(_decoded(snapshot))]
+
+
+def _first_difference(before, after, entities: bool, size):
+    """``(cell, was, now)`` of the first cell two snapshots disagree on, or
+    None; with ``entities``, a block entity's text counts."""
+    was, now = _decoded(before), _decoded(after)
+    for i, (a, b) in enumerate(zip(was, now)):
+        if a != b:
+            return _box_cell(i, size), a, b
+    if entities:
+        keys = sorted(set(before["block_entities"]) | set(after["block_entities"]))
+        for key in keys:
+            a = before["block_entities"].get(key)
+            b = after["block_entities"].get(key)
+            if a != b:
+                cell = tuple(int(c) for c in key.split(","))
+                return cell, f"a block entity {a}", f"a block entity {b}"
+    return None
+
+
+def _ticks(count: int) -> str:
+    return f"{count} tick" if count == 1 else f"{count} ticks"
+
+
+def _recorded(payload, key: str, where: str):
+    """``payload[key]``, the driver's record of a step: a key it left out is
+    the harness's fault (``ValueError``), never a value read as nothing."""
+    if key not in payload:
+        raise ValueError(f"{where} recorded no {key!r}")
+    return payload[key]
+
+
+def _assess(case, trace, placed) -> tuple:
+    """``(held, failures, measures, wake_changes, played, build_changes)`` of
+    one normalized trace. Raises ``ValueError`` where the trace does not
+    follow the scenario, or leaves out what its step records: that is the
+    harness's fault, never the machine's."""
+    name = case.local.name
+    size = _structure_size(case)
+    events = [event for event in trace["events"] if event[1] != "pulse_end"]
+    snapshots = trace["snapshots"]
+    samples = trace["samples"]
+    position = 0
+    last = 0
+    failures = []
+    measures = {}
+    changed = set()
+    observations = []
+    wakes = []
+    for index, (step, written) in enumerate(zip(case.scenario.steps, case.local.steps)):
+        op = _op(step)
+        label = _label(step, index)
+        title = getattr(step, "name", None) or f"{_op_word(step)} #{index}"
+        tick, payload = None, None
+        if op in ("wake", "record", "wait_until", "watch", "use", "press", "pulse",
+                  "drop", "time"):
+            if position >= len(events):
+                raise ValueError(f"{name}: step {index}, {op}, left no event")
+            tick, found, payload = events[position]
+            position += 1
+            if found != op or (label is not None and payload.get("label") != label):
+                raise ValueError(f"{name}: step {index} is {op} {label or ''}, and its "
+                                 f"event is {found} {payload.get('label') or ''}")
+        context = f"{name}: step {index}, {op},"
+        if isinstance(step, Snapshot):
+            snapshot = _named(snapshots, step.name, name)
+            observations += _snapshot_observations(snapshot, size, index)
+        elif isinstance(step, Unchanged):
+            snapshot = _named(snapshots, f"_unchanged_{index}", name)
+            observations += _snapshot_observations(snapshot, size, index)
+            difference = _first_difference(_named(snapshots, step.since, name), snapshot,
+                                           step.block_entities, size)
+            if difference is not None:
+                cell, was, now = difference
+                where = local_cell(case, cell)
+                failures.append(Failure(
+                    name, title, where, f"every cell as snapshot {step.since} held it",
+                    f"{now} at {_cell_text(where)}, where it held {was}",
+                    snapshot["tick"], "unchanged"))
+        elif isinstance(step, Wake):
+            moved = list(_recorded(payload, "immediate", context)) + \
+                list(_recorded(payload, "settle", context))
+            cells = {tuple(change["at"]) for change in moved}
+            changed |= cells
+            pending = _recorded(payload, "pending", context)
+            wakes.append((index, tick, tick + step.settle, moved))
+            if step.changes is not None and (len(cells) != step.changes or pending):
+                failures.append(_wake_failure(case, name, len(cells), step.changes,
+                                              pending, moved))
+        elif isinstance(step, (Use, Press)):
+            found_state = _recorded(payload, "found", context)
+            observations.append((tick, index, tuple(_recorded(payload, "at", context)),
+                                 found_state))
+            if not _recorded(payload, "done", context):
+                failures.append(Failure(name, f"the {step.op}", written.at,
+                                        f"a {'lever' if step.op == 'use' else 'button'}",
+                                        found_state, tick, "stimulus"))
+            last = tick
+        elif isinstance(step, Pulse):
+            if not _recorded(payload, "done", context):
+                failures.append(Failure(name, "the pulse", written.at,
+                                        "no block entity", _recorded(payload, "was", context),
+                                        tick, "stimulus"))
+            last = tick
+        elif isinstance(step, (Drop, SetTime)):
+            last = tick
+        elif isinstance(step, Expect) and step.within == 0:
+            state = _recorded(payload, "state", context)
+            observations.append((tick, index, step.at, state))
+            if step.name is not None:
+                measures[step.name] = tick - last
+            if not _holds(state, step.props, step.block):
+                failures.append(Failure(name, title, written.at,
+                                        _props_text(written.props, written.block),
+                                        state, tick, "assertion"))
+        elif isinstance(step, (Expect, WaitUntil)):
+            window = step.within if isinstance(step, Expect) else step.timeout
+            since = _recorded(payload, "since", context)
+            satisfied = _recorded(payload, "satisfied", context)
+            state = _recorded(payload, "state", context)
+            if since != last:
+                raise ValueError(f"{name}: step {index} counted from tick {since}, and "
+                                 f"the last stimulus was at tick {last}")
+            if satisfied is not None and not _holds(state, step.props, step.block):
+                raise ValueError(f"{name}: step {index} was satisfied at tick "
+                                 f"{satisfied} by {state}, which does not hold "
+                                 f"{_props_text(step.props, step.block)}")
+            seen = satisfied if satisfied is not None else max(tick, since + window)
+            observations.append((seen, index, step.at, state))
+            # A step that began after the stimulus's own tick and found its
+            # condition already holding on its first reading shows only
+            # that the condition arose by then, not when: its count from
+            # the stimulus is unknown, and it is no measure.
+            late = satisfied is not None and satisfied == tick > since
+            if step.measure is not None:
+                measures[step.measure] = (None if satisfied is None or late
+                                          else satisfied - since)
+            if isinstance(step, Expect) and satisfied is None:
+                failures.append(Failure(name, title, written.at,
+                                        _props_text(written.props, written.block),
+                                        state, seen, "assertion"))
+            elif isinstance(step, Expect) and satisfied - since > step.within:
+                # Read only after its window closed: holding then shows
+                # nothing about the window.
+                failures.append(Failure(
+                    name, title, written.at,
+                    f"{_props_text(written.props, written.block)} within "
+                    f"{_ticks(step.within)} of the stimulus at tick {since}",
+                    f"{state} on the step's first reading", satisfied, "assertion"))
+        elif isinstance(step, Delay):
+            since = _recorded(payload, "since", context)
+            first = _recorded(payload, "first", context)
+            then = _recorded(payload, "then", context)
+            if since != last:
+                raise ValueError(f"{name}: step {index} counted from tick {since}, and "
+                                 f"the last stimulus was at tick {last}")
+            (a, pa), (b, pb) = written.first, written.then
+            asked = (f"{_props_text(pa)}, then {_cell_text(b)} {_props_text(pb)} "
+                     f"{_ticks(step.ticks)} later")
+            # A condition the watch's own first reading found holding, taken
+            # after the stimulus's tick, first held somewhere between the
+            # two, so no gap from it is the delay: a failure, said, and no
+            # measure. So is a second condition that held before the first,
+            # since a measure is a count of ticks, 0 or more.
+            early = next((which for which, held_at in (("first", first), ("second", then))
+                          if held_at is not None and held_at == tick > since), None)
+            gap = then - first if first is not None and then is not None else None
+            measure = gap if early is None and gap is not None and gap >= 0 else None
+            if step.name is not None:
+                measures[step.name] = measure
+            if early is not None:
+                failures.append(Failure(
+                    name, title, a, f"{asked}, after the stimulus at tick {since}",
+                    f"the {early} already holding on the watch's first reading", tick,
+                    "assertion"))
+            elif gap != step.ticks:
+                found = (f"{_ticks(gap)} later" if measure is not None
+                         else f"the second held {_ticks(-gap)} before the first"
+                         if gap is not None
+                         else "the first never held" if first is None
+                         else "the second never held")
+                failures.append(Failure(
+                    name, title, a, asked, found,
+                    then if then is not None else since + step.timeout, "assertion"))
+        elif isinstance(step, Sample):
+            sample = _named(samples, step.name, name)
+            cells = [tuple(cell) for cell in sample["cells"]]
+            for first_tick, rows, slots in sample["runs"]:
+                for row in range(rows):
+                    row_tick = first_tick + row * sample["every"]
+                    for cell, slot in zip(cells, slots):
+                        observations.append((row_tick, index, cell, sample["palette"][slot]))
+    if position != len(events):
+        raise ValueError(f"{name}: {len(events) - position} events past the last step "
+                         f"the scenario makes")
+    if any(isinstance(step, Wake) and step.changes is None for step in case.scenario.steps):
+        # A wake that records without judging (the bench's own) never
+        # showed the copy at rest, so what changed after it may be the
+        # wake's own doing still running, and what a wake causes is rest,
+        # never play: such a case teaches the play table nothing.
+        played, built = frozenset(), frozenset()
+    else:
+        played, built = _play(case, observations, wakes, placed, size)
+    held = not failures
+    return held, tuple(failures), measures, len(changed), played, built
+
+
+def _op_word(step) -> str:
+    return "delay" if isinstance(step, Delay) else "expect"
+
+
+def _named(table, key, scenario):
+    if key not in table:
+        raise ValueError(f"{scenario}: the trace holds no {key!r}")
+    return table[key]
+
+
+def _placed_states(case, placed, size) -> dict:
+    """``{cell: state}`` of the box as placed: the copy's own ``_placed``
+    snapshot, or the layout in its margin where a copy has none."""
+    if placed is not None:
+        return {_box_cell(i, size): state for i, state in enumerate(_decoded(placed))}
+    structure = with_margin(case.layout)
+    palette = ["minecraft:air" if state.name == STRUCTURE_VOID else state_text(state)
+               for state in structure.palette]
+    return {_box_cell(i, size): palette[slot]
+            for i, slot in enumerate(structure.indices())}
+
+
+def _play(case, observations, wakes, placed, size) -> tuple:
+    """``(played, build_changes)``: every ``(block, property)`` a cell seen
+    twice with one block changed, from the end of the first wake (or from
+    ``_placed`` with none). A wake's own changes are rest corrections,
+    never play."""
+    seen = _placed_states(case, placed, size)
+    if wakes:
+        index, tick, end, moved = wakes[0]
+        for change in moved:
+            seen[tuple(change["at"])] = change["now"]
+        start = (end, index)
+    else:
+        start = (0, -1)
+    later = []
+    for index, tick, end, moved in wakes[1:]:
+        for change in moved:
+            later.append((change.get("tick", tick), index, tuple(change["at"]),
+                          change["now"], True))
+    windows = [(tick, end, index) for index, tick, end, _ in wakes]
+    entries = [(t, i, c, s, False) for t, i, c, s in observations
+               if (t, i) > start and not any(i < w and a < t <= b for a, b, w in windows)]
+    played, built = set(), set()
+    for tick, index, cell, state, silent in sorted(entries + later, key=lambda e: (e[0], e[1])):
+        previous = seen.get(cell)
+        seen[cell] = state
+        if silent or previous is None or previous == state:
+            continue
+        a, b = _state(previous), _state(state)
+        if a.name != b.name:
+            continue
+        was, now = a.properties, b.properties
+        for prop in sorted(set(was) | set(now)):
+            if was.get(prop) != now.get(prop):
+                (built if prop in NEVER_PLAY else played).add((a.name, prop))
+    return frozenset(played), frozenset(built)
+
+
+def evaluate(case, copy) -> Outcome:
+    """One copy of ``case`` as the driver wrote it, judged: every assertion
+    of its scenario (``Expect``, ``Unchanged``, ``Delay``), every stimulus
+    (a use or press that met no lever or button, a pulse at a block entity),
+    and each wake's count of distinct cells changed, with no scheduled tick
+    left pending; its measures counted from the last stimulus before each,
+    a ``Delay``'s the difference of its two first ticks; and what it played
+    after its wake. A step that began after the stimulus's tick and found
+    its condition already holding on its first reading measures nothing: an
+    ``Expect`` read so past its window fails, and a ``Delay`` so read fails
+    whatever its gap. A case whose wake records without judging plays
+    nothing. Every cell a failure names is local to the scenario as
+    written. Raises ``ValueError`` where the copy does not follow the
+    scenario or leaves out what a step records."""
+    trace = normalize(copy)
+    digest = trace_digest(trace)
+    return _outcome(case, trace, digest, copy.get("snapshots", {}).get("_placed"))
+
+
+def _outcome(case, trace, digest, placed) -> Outcome:
+    held, failures, measures, wake_changes, played, built = _assess(case, trace, placed)
+    return Outcome(digest, held, failures, measures, wake_changes, played, built)
+
+
+def _failure_parts(failure: Failure) -> tuple:
+    """``(expect, observed, tick)`` of a fixture's failure record, the forms
+    ``scenario.failed_text`` renders."""
+    if failure.kind == "stimulus":
+        return (f"{failure.step} at {_cell_text(failure.cell)} found {failure.found}",
+                None, None)
+    if failure.kind == "wake":
+        return failure.asked, None, None
+    if failure.kind == "unchanged":
+        return f"{failure.step} asked {failure.asked}", failure.found, failure.tick
+    return (f"{failure.step} at {_cell_text(failure.cell)} asked {failure.asked}",
+            failure.found, failure.tick)
+
+
+def failure_record(failure: Failure, launch: int, repeat: int, label: str) -> dict:
+    """A failure as a fixture records it."""
+    expect, observed, tick = _failure_parts(failure)
+    return {"scenario": failure.scenario, "expect": expect, "launch": launch,
+            "repeat": repeat, "copy": label, "observed": observed, "tick": tick}
+
+
+class _Judge:
+    """Every copy of one case, judged as it arrives: a trace once judged is
+    not judged again, since a copy's outcome is its trace's."""
+
+    def __init__(self, case):
+        self.case = case
+        self.observed = []
+        self.traces = {}
+        self._known = {}
+
+    def add(self, launch: int, repeat: int, copy) -> Outcome:
+        trace = normalize(copy)
+        digest = trace_digest(trace)
+        known = self._known.get(digest)
+        if known is None:
+            known = _outcome(self.case, trace, digest,
+                             copy.get("snapshots", {}).get("_placed"))
+            self._known[digest] = known
+            self.traces[digest] = trace
+        self.observed.append(Observed(launch, repeat, copy.get("label"),
+                                      tuple(copy.get("reference")), known))
+        return known
+
+    def judgment(self) -> Judgment:
+        return verdict_of(self.case, self.observed, self.traces)
+
+
+def judge(case, executions) -> Judgment:
+    """``case``'s verdict over every copy of every execution, each
+    ``(launch, repeat, result)`` as the driver wrote it."""
+    judging = _Judge(case)
+    for launch, repeat, result in executions:
+        for copy in result.get("copies") or []:
+            judging.add(launch, repeat, copy)
+    return judging.judgment()
+
+
+def verdict_of(case, observed, traces) -> Judgment:
+    """The verdict of every observed copy of ``case``: a pass when every
+    copy held and left one trace, or several where the case may differ by
+    chance (:func:`deterministic_required`); ``varies`` when every copy held
+    and a case that must be identical left several; ``fail`` otherwise."""
+    if not observed:
+        raise ValueError(f"{case.rule}: no copy was observed")
+    outcomes = [o.outcome for o in observed]
+    digests = sorted({o.trace for o in outcomes})
+    every = all(o.held for o in outcomes)
+    if not every:
+        verdict = "fail"
+    elif len(digests) == 1 or not deterministic_required(case):
+        verdict = "pass"
+    else:
+        verdict = "varies"
+    deterministic = len(digests) == 1
+    classes, seams = set(), set()
+    by_trace: dict = {}
+    for o in observed:
+        site = hash_class(o.reference, case.size)
+        entry = by_trace.setdefault(o.outcome.trace, [0, set(), set(), set(), o.outcome.held])
+        entry[0] += 1
+        entry[3].add((o.launch, o.repeat))
+        if site.interior:
+            classes.add(site.index)
+            entry[1].add(site.index)
+        else:
+            seams.add(site.residue)
+            entry[2].add(site.residue)
+    groups = tuple(Group(digest, entry[0], frozenset(entry[1]), frozenset(entry[2]),
+                         tuple(sorted(entry[3])), entry[4])
+                   for digest, entry in sorted(by_trace.items()))
+    failures = []
+    for o in observed:
+        for failure in o.outcome.failures:
+            if len(failures) < 8:
+                failures.append(failure_record(failure, o.launch, o.repeat, o.label))
+    names = sorted({name for o in outcomes for name in o.measures})
+    if deterministic:
+        measures, spread = dict(outcomes[0].measures), None
+    else:
+        measures, spread = {}, {}
+        for name in names:
+            values = [o.measures.get(name) for o in outcomes]
+            if all(v == values[0] for v in values):
+                measures[name] = values[0]
+            whole = [v for v in values if v is not None]
+            spread[name] = [min(whole) if whole else None,
+                            None if None in values or not whole else max(whole)]
+    played = built = None
+    if verdict == "pass":
+        played = _by_block(p for o in outcomes for p in o.played)
+        built = _by_block(p for o in outcomes for p in o.build_changes)
+    launches = sorted({o.launch for o in observed})
+    repeats = min(len({o.repeat for o in observed if o.launch == launch})
+                  for launch in launches)
+    return Judgment(
+        case=case, verdict=verdict, deterministic=deterministic,
+        trace=digests[0] if deterministic else None, groups=groups,
+        failures=tuple(failures), measures=measures, spread=spread,
+        wake_changes=max(o.wake_changes for o in outcomes), played=played,
+        build_changes=built, classes=frozenset(classes), seams=frozenset(seams),
+        launches=len(launches), repeats=repeats, copies=len(observed),
+        held=sum(1 for o in outcomes if o.held),
+        traces={digest: traces[digest] for digest in digests if digest in traces})
+
+
+def _by_block(pairs) -> dict:
+    table: dict = {}
+    for block, prop in pairs:
+        table.setdefault(block, set()).add(prop)
+    return {block: sorted(props) for block, props in sorted(table.items())}
+
+
+def predict_locational(reference) -> str:
+    """Which piston of ``bench.locational`` wins at a site: ``"east"`` when
+    the dust's evaluator set, at ``reference + (1, 1, 1)``, meets its east
+    neighbor before both its north and its west, else ``"west"``."""
+    x, y, z = reference
+    order = wire_set_order(x + 1, y + 1, z + 1)
+    east = order.index("east")
+    return "east" if east < order.index("north") and east < order.index("west") else "west"
+
+
+def locational_winner(trace, size) -> str | None:
+    """Which piston of ``bench.locational`` extended, read off its ``after``
+    snapshot: the head in the cell between them faces the way it was
+    pushed. None where no head stands there."""
+    snapshot = trace["snapshots"].get("after")
+    if snapshot is None:
+        return None
+    states = _decoded(snapshot)
+    width, _, length = size
+    index = (1 + MARGIN) * width * length + (0 + MARGIN) * width + (1 + MARGIN)
+    state = _state(states[index])
+    if state.name != "minecraft:piston_head":
+        return None
+    return {"east": "west", "west": "east"}.get(state.properties.get("facing"))
+
+
+# --------------------------------------------------------------------------
+# The gates
+# --------------------------------------------------------------------------
+
+
+def _what(case) -> str:
+    return f"{case.rule} ({case.facing}{', mirrored' if case.mirrored else ''})"
+
+
+def environment_faults(result) -> list:
+    """Gate 1's own half: the dimension, the bench's game rules, the clock
+    and the weather as a test ran, each read as the driver recorded it: a
+    value it left out is a fault, never taken for the bench's."""
+    label = f"{result.get('id')}#{result.get('run')}"
+    if result.get("mode") != "copies" and result.get("mode") != "calibrate":
+        return []
+    faults = []
+    if result.get("dimension") != OVERWORLD:
+        faults.append(f"{label}: ran in {result.get('dimension')!r}, not {OVERWORLD}")
+    environment = result.get("environment")
+    if not isinstance(environment, dict):
+        return faults + [f"{label}: the result records no environment"]
+    if "error" in environment:
+        return faults + [f"{label}: the environment did not read: {environment['error']}"]
+    rules = environment.get("rules")
+    if not isinstance(rules, dict):
+        faults.append(f"{label}: the environment records no game rules")
+    else:
+        for rule, value in sorted(BENCH_RULES.items()):
+            wanted = str(value).lower() if isinstance(value, bool) else str(value)
+            if rules.get(rule) != wanted:
+                faults.append(f"{label}: the game rule {rule} stood at "
+                              f"{rules.get(rule)!r}, and the bench sets it to {wanted!r}")
+    clock = environment.get("clock")
+    if clock != BENCH_CLOCK or isinstance(clock, bool):
+        faults.append(f"{label}: the overworld clock stood at {clock!r}, and the bench "
+                      f"pins it at {BENCH_CLOCK}")
+    for weather in ("raining", "thundering"):
+        if environment.get(weather) is not False:
+            faults.append(f"{label}: {weather} stood at {environment.get(weather)!r}, "
+                          f"and the bench clears the weather")
+    return faults
+
+
+def placement_expectation(case) -> list:
+    """What gate 2 holds a ``_placed`` snapshot to, cell by cell over the
+    structure box: the layout in its margin, each state as ``state_text``
+    writes it and a structure void as the air the game leaves there."""
+    structure = with_margin(case.layout)
+    palette = ["minecraft:air" if state.name == STRUCTURE_VOID else state_text(state)
+               for state in structure.palette]
+    return [palette[slot] for slot in structure.indices()]
+
+
+def placement_faults(case, copy, expected=None) -> list:
+    """Gate 2 over one copy: its hash, its class or seam and its wire-set
+    order as the model computes them at its reference, its ``_placed``
+    snapshot the layout state for state (``expected``, from
+    :func:`placement_expectation`), and a block entity, readable, wherever
+    the layout holds one. The driver records a block entity as
+    ``BlockEntity.saveWithoutMetadata`` writes it, which holds no ``id``
+    (javap 26.3: ``saveAdditional`` and the components, nothing else): its
+    type is its block's, which the state for state comparison holds."""
+    label = copy.get("label")
+    what = f"{_what(case)}, copy {label}"
+    reference = tuple(copy.get("reference") or ())
+    faults = []
+    if len(reference) != 3:
+        return [f"{what}: no reference"]
+    if copy.get("hash") != position_hash(*reference):
+        faults.append(f"{what}: the game hashed {reference} to {copy.get('hash')}, "
+                      f"and the model to {position_hash(*reference)}")
+    site = hash_class(reference, case.size)
+    if isinstance(label, str) and label.startswith("c"):
+        if not site.interior or f"c{site.index:03d}" != label:
+            faults.append(f"{what}: planned as {label}, and its reference {reference} "
+                          f"is {site}")
+    elif site.interior:
+        faults.append(f"{what}: planned seamed, and its reference {reference} is {site}")
+    order = tuple(copy.get("set_order") or ())
+    if order != wire_set_order(*reference):
+        faults.append(f"{what}: the game's wire set at {reference} iterates "
+                      f"{' '.join(order)}, the model's {' '.join(wire_set_order(*reference))}")
+    placed = (copy.get("snapshots") or {}).get("_placed")
+    if placed is None:
+        return faults + [f"{what}: no _placed snapshot"]
+    if expected is None:
+        expected = placement_expectation(case)
+    layout = case.layout
+    size = tuple(n + 2 * MARGIN for n in layout.size)
+    try:
+        texts = [_canonical_text(name) for name in placed["palette"]]
+        found = [texts[slot] for slot in placed["cells"]]
+    except (ValueError, IndexError, TypeError) as error:
+        return faults + [f"{what}: the _placed snapshot does not read: {error}"]
+    if found != expected:
+        if len(found) != len(expected):
+            faults.append(f"{what}: _placed holds {len(found)} cells, the structure "
+                          f"{len(expected)}")
+        else:
+            index = next(i for i, (a, b) in enumerate(zip(found, expected)) if a != b)
+            cell = _box_cell(index, size)
+            void = layout.get_block(*cell).name == STRUCTURE_VOID \
+                if all(0 <= c < n for c, n in zip(cell, layout.size)) else False
+            held = ("the layout leaves it void, so the air of the fresh box stands"
+                    if void else f"the layout holds {expected[index]}")
+            faults.append(f"{what}: placed {found[index]} at {cell}, where {held}")
+    entities = placed.get("block_entities")
+    if not isinstance(entities, dict):
+        return faults + [f"{what}: the _placed snapshot records no block entities"]
+    for (x, y, z), data in sorted(layout.block_entities.items()):
+        text = entities.get(f"{x},{y},{z}")
+        held = f"the layout holds a block entity ({data.get('id')}) at {(x, y, z)}"
+        if text is None:
+            faults.append(f"{what}: {held}, and the copy placed none there")
+            continue
+        try:
+            parse_snbt(text)
+        except NBTError as error:
+            faults.append(f"{what}: {held}, and what the copy placed there does not "
+                          f"read: {error}")
+    return faults
+
+
+def expectation_faults(judgment) -> tuple:
+    """Gate 3: ``(faults, findings)``. A fault: a ``bench`` or ``parts`` case
+    whose verdict is not its ``expect``; ``bench.locational`` not split as
+    :func:`predict_locational` says; and in any family a case expected to
+    fail in which any copy held, since one failing copy makes the verdict
+    while the copies that held are sites where rig and twin agree. A
+    finding: a catalog case expected to pass that came out otherwise,
+    vendored as it came out."""
+    case = judgment.case
+    what = _what(case)
+    faults, findings = [], []
+    # The race's own verdict is held by locational_faults, to the split its
+    # copies' sites predict.
+    if case.family in ("bench", "parts") and case.rule != "bench.locational" \
+            and judgment.verdict != case.expect:
+        faults.append(f"{what}: the game's verdict is {judgment.verdict}, and the "
+                      f"case expects {case.expect}")
+    if case.expect == "fail" and judgment.held:
+        held = [g for g in judgment.groups if g.held]
+        classes = frozenset().union(*(g.classes for g in held))
+        seams = frozenset().union(*(g.seams for g in held))
+        executions = sorted({e for g in held for e in g.executions})
+        faults.append(
+            f"{what}: the twin held in {judgment.held} of {judgment.copies} copies, at "
+            f"classes {_ranges(sorted(classes))} and seams {_residues(sorted(seams))}, "
+            f"executions {', '.join(f'{a}.{b}' for a, b in executions)}: the rig proves "
+            f"nothing there")
+    if case.family not in ("bench", "parts") and case.expect == "pass" \
+            and judgment.verdict != "pass":
+        line = judgment.failures[0] if judgment.failures else None
+        findings.append(f"{what}: the game's verdict is {judgment.verdict}"
+                        + (f"; first, {line['expect']}" if line else ""))
+    return faults, findings
+
+
+def locational_faults(judgment, observed) -> list:
+    """Gate 3 for ``bench.locational``: every copy's trace the one
+    :func:`predict_locational` names at its reference, and as many traces as
+    the copies' sites predict winners -- two over the 256 classes, which
+    split 128 each way, so the race must vary there; one, and a pass, where
+    every site a run sampled predicts the same piston (a ``--quick`` run's
+    diagonal does)."""
+    case = judgment.case
+    faults = []
+    predicted = {predict_locational(o.reference) for o in observed}
+    wanted = "varies" if len(predicted) == 2 else "pass"
+    if judgment.verdict != wanted:
+        faults.append(f"{_what(case)}: the game's verdict is {judgment.verdict}, and "
+                      f"sites predicting {' and '.join(sorted(predicted))} make it "
+                      f"{wanted}")
+    if len(judgment.groups) != len(predicted):
+        faults.append(f"{_what(case)}: {len(judgment.groups)} traces, where the race "
+                      f"splits into exactly {len(predicted)}")
+    size = _structure_size(case)
+    wrong = []
+    for o in observed:
+        trace = judgment.traces.get(o.outcome.trace)
+        winner = None if trace is None else locational_winner(trace, size)
+        predicted = predict_locational(o.reference)
+        if winner != predicted:
+            wrong.append(f"{o.label} of {o.launch}.{o.repeat} ({winner or 'no head'}, "
+                         f"predicted {predicted})")
+    if wrong:
+        faults.append(f"{_what(case)}: {len(wrong)} copies split against the "
+                      f"prediction, the first {', '.join(wrong[:4])}")
+    return faults
+
+
+# -- calibration -----------------------------------------------------------
+
+#: The chunk the clusters without a player are counted from, and the one a
+#: player stands in: far from every sweep, which runs east of x 0.
+CALIBRATION_ALONE = (-40000, -40000)
+CALIBRATION_PLAYER = (-80000, -80000)
+ALONE_DISTANCES = (16, 256, 4096)
+PLAYER_DISTANCES = (0, 1, 2, 4, 8, 16, 64, 256)
+
+
+def calibration_cases() -> tuple:
+    """The two calibration launches' cases: clusters of 2x2 fresh chunks
+    16, 256 and 4,096 chunks along x from a base with no player in the
+    level; and single chunks 0 to 256 chunks along x from one player."""
+    cx, cz = CALIBRATION_ALONE
+    alone = CalibrationCase(
+        id="calibrate_alone", players=[], environment=CALIBRATE,
+        clusters=[{"label": f"d{d}", "chunks": [[cx + d + i, cz + j] for i in (0, 1)
+                                                for j in (0, 1)]}
+                  for d in ALONE_DISTANCES])
+    px, pz = CALIBRATION_PLAYER
+    near = CalibrationCase(
+        id="calibrate_player", environment=CALIBRATE,
+        players=[[px * 16 + 8, FLOOR, pz * 16 + 8]],
+        clusters=[{"label": f"d{d}", "chunks": [[px + d, pz]]} for d in PLAYER_DISTANCES])
+    return alone, near
+
+
+def calibration_table(alone, near) -> dict:
+    """The readiness table from the two calibration results: per distance,
+    whether its cluster came ready."""
+    def ready(result, distances):
+        found = {cluster.get("label"): cluster.get("ready_tick") is not None
+                 for cluster in result.get("clusters") or []}
+        return {str(d): found.get(f"d{d}", False) for d in distances}
+    return {"without_player": ready(alone, ALONE_DISTANCES),
+            "with_player": ready(near, PLAYER_DISTANCES)}
+
+
+def supported_reach(table):
+    """The ``PLAYER_REACH`` a readiness table supports: ``"none"`` when every
+    cluster came ready with no player, ``"anywhere"`` when every one did with
+    one, else the largest distance up to which all did; None when not even
+    the player's own chunk did."""
+    if all(table["without_player"].values()):
+        return "none"
+    near = table["with_player"]
+    if all(near.values()):
+        return "anywhere"
+    reach = None
+    for distance in sorted(int(d) for d in near):
+        if not near[str(distance)]:
+            break
+        reach = distance
+    return reach
+
+
+def supports(measured, reach) -> bool:
+    """Whether a measured reach supports the planner's: no player needed
+    supports every plan, one player anywhere every plan that stands one,
+    and a measured distance any constant no farther."""
+    if reach is None or measured is None:
+        return False
+    if measured == "none":
+        return True
+    if measured == "anywhere":
+        return reach != "none"
+    return isinstance(reach, int) and not isinstance(reach, bool) and reach <= measured
+
+
+def calibration_faults(table, reach) -> list:
+    """Gate 4."""
+    measured = supported_reach(table)
+    if supports(measured, reach):
+        return []
+    return [f"the calibration supports PLAYER_REACH {measured!r}, and the planner's "
+            f"constant is {reach!r}: set it from python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --calibrate"]
+
+
+# -- the committed fixtures ------------------------------------------------
+
+
+def fixture_path(family: str) -> str:
+    return os.path.join(FIXTURES, f"{family}.json")
+
+
+def read_fixture(family: str):
+    """The committed fixture of ``family``, parsed, or None."""
+    path = fixture_path(family)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def committed_families() -> list:
+    """Every family with a committed fixture, sorted."""
+    if not os.path.isdir(FIXTURES):
+        return []
+    return sorted(name[:-5] for name in os.listdir(FIXTURES)
+                  if name.endswith(".json") and os.path.isfile(os.path.join(FIXTURES, name)))
+
+
+_HEADER_KEYS = ("game", "data_version", "features", "disabled", "bench", "protocol")
+
+
+def same_case_faults(records, committed, game, replace=()) -> list:
+    """Gate 5: where ``committed`` (a fixture, parsed) was written by the
+    game being run, a case of ``records`` with the same pin, frame, local
+    scenario and placed layout whose verdict or trace moved -- unless
+    ``replace`` names it ``(rule, facing, mirrored, scenario_name)``."""
+    if not committed or committed.get("game") != game:
+        return []
+    old = {(c["pin"], c["facing"], c["mirrored"], c["scenario"], c["placed"]): c
+           for c in committed.get("cases", [])}
+    faults = []
+    for record in records:
+        key = (record["pin"], record["facing"], record["mirrored"], record["scenario"],
+               record["placed"])
+        before = old.get(key)
+        if before is None:
+            continue
+        name = (record["rule"], record["facing"], record["mirrored"], record["scenario_name"])
+        if name in replace:
+            continue
+        if before["verdict"] != record["verdict"] or before["trace"] != record["trace"]:
+            hand = ":mirrored" if record["mirrored"] else ""
+            frame = record["facing"] + (", mirrored" if record["mirrored"] else "")
+            faults.append(
+                f"{record['rule']} ({frame}), "
+                f"scenario {record['scenario_name']}: the committed verdict of {game} is "
+                f"{before['verdict']} with trace {str(before['trace'])[:12]}, and this run's "
+                f"{record['verdict']} with {str(record['trace'])[:12]}; pass --replace "
+                f"{record['rule']}:{record['facing']}{hand}:{record['scenario_name']} "
+                f"to vendor the change")
+    return faults
+
+
+def driver_faults(headers) -> list:
+    """Gate 6: every fixture to be composed, ``{family: header}``, names one
+    game, DataVersion, feature set, Bench.java digest and protocol."""
+    faults = []
+    families = sorted(headers)
+    for key in _HEADER_KEYS:
+        values = {family: headers[family].get(key) for family in families}
+        if len({json.dumps(v, sort_keys=True) for v in values.values()}) > 1:
+            faults.append(f"the fixtures disagree on {key}: " + "; ".join(
+                f"{family} {values[family]!r}" for family in families)
+                + ": rerun every family, --all")
+    return faults
+
+
+def prelaunch_faults(untouched, game, bench) -> list:
+    """Before any launch: every committed fixture the run will compose and
+    not rerun must already name the game, the Bench.java digest and the
+    protocol about to run, or gate 6 would refuse it after the launches."""
+    faults = []
+    for family, data in sorted(untouched.items()):
+        for key, wanted in (("game", game), ("bench", bench), ("protocol", PROTOCOL)):
+            if data.get(key) != wanted:
+                faults.append(f"fixtures/machines/{family}.json names {key} "
+                              f"{data.get(key)!r}, and this run {wanted!r}: rerun "
+                              f"every family, --all")
+    return faults
+
+
+# --------------------------------------------------------------------------
+# Composition
+# --------------------------------------------------------------------------
+
+
+def _classes_json(classes):
+    return "all" if frozenset(classes) == _ALL_CLASSES else sorted(classes)
+
+
+def case_record(judgment) -> dict:
+    """A judgment as its family fixture records it (``scenario.CaseRecord``
+    reads it back)."""
+    case = judgment.case
+    groups = None
+    if judgment.verdict != "pass":
+        groups = [{"trace": g.trace, "copies": g.copies, "classes": _classes_json(g.classes),
+                   "seams": sorted(g.seams), "executions": [list(e) for e in g.executions]}
+                  for g in judgment.groups]
+    return {
+        "rule": case.rule, "facing": case.facing, "mirrored": case.mirrored,
+        "scenario_name": case.local.name, "pin": case.pin, "placed": case.placed,
+        "scenario": case.local.digest(), "compiled": case.scenario.digest(),
+        "size": list(case.size), "expect": case.expect, "verdict": judgment.verdict,
+        "deterministic": judgment.deterministic, "positional": case.positional,
+        "classes": _classes_json(judgment.classes), "seams": sorted(judgment.seams),
+        "runs": {"launches": judgment.launches, "repeats": judgment.repeats,
+                 "copies": judgment.copies},
+        "held": judgment.held, "trace": judgment.trace,
+        "wake_changes": judgment.wake_changes, "measures": judgment.measures,
+        "played": judgment.played, "build_changes": judgment.build_changes,
+        "groups": groups,
+        "failures": list(judgment.failures) if judgment.verdict == "fail" else None,
+        "spread": judgment.spread}
+
+
+def _case_order(record):
+    return (record["rule"], record["mirrored"], FACINGS.index(record["facing"]),
+            record["scenario_name"], record["pin"])
+
+
+def _traces_of(record) -> list:
+    found = [record["trace"]] if record.get("trace") else []
+    found += [group["trace"] for group in record.get("groups") or []]
+    return found
+
+
+def compose_family(family, header, judgments, kept=()) -> str:
+    """The text of ``fixtures/machines/<family>.json``: its header -- the
+    game, DataVersion, feature flags, ``Bench.java`` digest and protocol,
+    and for ``bench`` the calibration and hash samples -- the cases, each
+    judgment's and each kept committed case as it stood (``kept`` holds
+    ``(record, traces)`` pairs), sorted by rule, hand, facing and scenario,
+    and every trace they name, once. ``json.dumps(..., indent=1,
+    sort_keys=True)`` and a newline."""
+    records = []
+    traces = {}
+    for judgment in judgments:
+        records.append(case_record(judgment))
+        traces.update(judgment.traces)
+    for record, kept_traces in kept:
+        records.append(record)
+        traces.update(kept_traces)
+    records.sort(key=_case_order)
+    named = sorted({digest for record in records for digest in _traces_of(record)})
+    missing = [digest for digest in named if digest not in traces]
+    if missing:
+        raise NBTError(f"{family}: a case names the trace {missing[0][:12]}..., which "
+                       f"no run kept")
+    data = {"format": 1, "family": family, **header, "cases": records,
+            "traces": {digest: traces[digest] for digest in named}}
+    return json.dumps(data, indent=1, sort_keys=True) + "\n"
+
+
+def played_union(families) -> dict:
+    """``{block: frozenset(properties)}``: every property a passing case of
+    any fixture changed after its wake, ``NEVER_PLAY`` left out."""
+    table: dict = {}
+    for data in families.values():
+        for case in data.get("cases", []):
+            if case.get("verdict") != "pass":
+                continue
+            for block, props in (case.get("played") or {}).items():
+                table.setdefault(block, set()).update(
+                    p for p in props if p not in NEVER_PLAY)
+    return {block: frozenset(props) for block, props in sorted(table.items()) if props}
+
+
+def verdict_table(families) -> dict:
+    """``{pin: (Verdict, ...)}`` over every fixture, each aggregated as
+    ``scenario.fixture_verdicts`` aggregates it, in ``FRAMES`` order.
+    Raises :class:`NBTError` for one pin at one frame in two families."""
+    table: dict = {}
+    owners: dict = {}
+    for family in sorted(families):
+        found = fixture_verdicts(families[family], source=f"fixtures/machines/{family}.json")
+        for pin, verdicts in found.items():
+            for verdict in verdicts:
+                key = (pin, verdict.facing, verdict.mirrored)
+                if key in owners:
+                    raise NBTError(f"the layout {pin[:12]}... at facing {verdict.facing}"
+                                   f"{', mirrored' if verdict.mirrored else ''} is pinned "
+                                   f"by {owners[key].rule} of {owners[key].family} and "
+                                   f"by {verdict.rule} of {verdict.family}")
+                owners[key] = verdict
+            table.setdefault(pin, []).extend(verdicts)
+    order = {frame: index for index, frame in enumerate(FRAMES)}
+    return {pin: tuple(sorted(found, key=lambda v: order[(v.facing, v.mirrored)]))
+            for pin, found in sorted(table.items())}
+
+
+def _literal(value) -> str:
+    """A Python literal, written the one way: strings in double quotes."""
+    if value is None or isinstance(value, bool):
+        return repr(value)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=True)
+    if isinstance(value, tuple):
+        inner = ", ".join(_literal(v) for v in value)
+        return f"({inner},)" if len(value) == 1 else f"({inner})"
+    if isinstance(value, frozenset):
+        if value == _ALL_CLASSES:
+            return "ALL_CLASSES"
+        if not value:
+            return "frozenset()"
+        return "frozenset({" + ", ".join(_literal(v) for v in sorted(value)) + "})"
+    raise TypeError(f"no literal for {value!r}")
+
+
+def _wrapped(head: str, items, indent: str, tail: str = ")") -> list:
+    """``head`` and ``items`` joined by commas, filled to 79 columns, each
+    continuation line under the first item; an item longer than a line
+    stands on a line of its own."""
+    first = indent + head
+    pad = " " * len(first)
+    lines = []
+    line = first
+    for i, item in enumerate(items):
+        text = item + ("," if i + 1 < len(items) else tail)
+        if line == first:
+            line += text
+        elif len(line) + 1 + len(text) <= 79:
+            line += " " + text
+        else:
+            lines.append(line)
+            line = pad + text
+    lines.append(line)
+    return lines
+
+
+_VERDICT_CLASS = '''class Verdict(NamedTuple):
+    """One rule's scenarios at one turn and hand, as the game judged them."""
+
+    #: The turn it ran at: "south", "west", "north" or "east".
+    facing: str
+    #: Whether it ran mirrored.
+    mirrored: bool
+    #: "pass" or "fail".
+    outcome: str
+    #: The interior hash classes (low + 16 * high) every scenario ran at.
+    classes: frozenset
+    #: The seamed residues (the hash mod 2**20) every scenario ran at.
+    seams: frozenset
+    #: False where the layout reaches no position-ordered collection, so
+    #: the verdict holds at every site, seamed ones included.
+    positional: bool
+    #: The scenario names, in name order: the one order a fixture keeps.
+    scenarios: tuple
+    #: Their digests (``Scenario.digest``, local cells), in the same order.
+    scenario_digests: tuple
+    #: None for a pass; else one line: the scenario and the first
+    #: observation that did not hold, in local cells.
+    failed: str | None
+    #: The case's rule id.
+    rule: str
+    #: Its family: ``fixtures/machines/<family>.json``.
+    family: str
+    #: The layout digest of the turned layout that ran.
+    placed: str
+    #: Whether every trace was the same.
+    deterministic: bool
+    #: How many launches it ran in, and the repeats in each.
+    launches: int
+    repeats: int
+    #: The game that ran it, and its DataVersion.
+    game: str
+    data_version: int
+'''
+
+
+def compose_proven(families, header) -> str:
+    """``proven.py``'s text from every family fixture, ``{family: parsed}``,
+    and the header they share (``game``, ``data_version``, ``features``,
+    ``disabled``, ``bench``): ``VERDICTS`` aggregated as
+    ``scenario.fixture_verdicts`` aggregates each fixture, one verdict a pin
+    and frame in ``FRAMES`` order, fails included; ``PLAYED`` the union of
+    every passing case's play. Keys sorted and sets written sorted, so the
+    text is a function of the fixtures alone. Raises :class:`NBTError` for
+    one layout pinned at one frame by two families."""
+    table = verdict_table(families)
+    played = played_union(families)
+    names = ", ".join(sorted(families)) or "none"
+    written = textwrap.wrap(
+        f"Written by tools/probe_machines.py from Minecraft {header['game']} "
+        f"(DataVersion {header['data_version']}) and the verdict fixtures under "
+        f"fixtures/machines/ ({names}). Regenerate rather than edit:", 74)
+    lines = [
+        '"""Which machine layouts the game has run, and what play changes. GENERATED.',
+        "",
+        *written,
+        f"python tools/probe_machines.py --version {header['game']} --all",
+        "",
+        "A verdict is the game's answer for one rule's scenarios at one turn and",
+        "hand, keyed by the layout digest of the unturned layout (``layout.py``)",
+        "and holding the digest of the turned layout the game placed. A layout",
+        "holding dust or a piston was placed at the 256 interior hash classes",
+        "(``ALL_CLASSES``) and at the seamed residues its verdict lists; any other",
+        "meets no position-ordered collection, so its verdict holds at every site.",
+        "A verdict whose outcome is fail says why in ``failed``, in the cells the",
+        "scenario was written in. ``PLAYED`` is every property the game changed",
+        "after a passing case's wake, the build's own properties",
+        "(``scenario.NEVER_PLAY``) left out, and nothing from a case whose wake",
+        "records without judging, which never showed its machine at rest.",
+        "``FEATURES`` and ``DISABLED`` are the test server's feature flags.",
+        '"""',
+        "",
+        "from __future__ import annotations",
+        "",
+        "from typing import NamedTuple",
+        "",
+        f"GAME_VERSION = {_literal(header['game'])}",
+        f"DATA_VERSION = {header['data_version']}",
+        "FORMAT = 1",
+        "#: sha256 of tools/gametest/Bench.java as it ran.",
+        f"BENCH = {_literal(header['bench'])}",
+        "#: The test server's feature flags, on and off, by the game's names",
+        "#: without their namespace.",
+        f"FEATURES = {_literal(tuple(header['features']))}",
+        f"DISABLED = {_literal(tuple(header['disabled']))}",
+        "",
+        "",
+    ]
+    lines += _VERDICT_CLASS.splitlines()
+    lines += [
+        "",
+        "",
+        "#: The 256 interior hash classes, low + 16 * high.",
+        "ALL_CLASSES = frozenset(range(256))",
+        "",
+        "#: Every vendored verdict, by the layout digest of the unturned layout it",
+        "#: pins, one a turn and hand, in FRAMES order.",
+        "VERDICTS: dict = {",
+    ]
+    for pin, verdicts in table.items():
+        lines.append(f"    {_literal(pin)}: (")
+        for verdict in verdicts:
+            items = [f"{field}={_literal(getattr(verdict, field))}"
+                     for field in verdict._fields]
+            lines += _wrapped("Verdict(", items, " " * 8, tail="),")
+        lines.append("    ),")
+    lines.append("}")
+    lines += [
+        "",
+        "#: Every property the game changed after the wake in a vendored passing",
+        "#: case, by block, NEVER_PLAY left out.",
+        "PLAYED: dict = {",
+    ]
+    for block, props in played.items():
+        lines.append(f"    {_literal(block)}: {_literal(frozenset(props))},")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def _composed(text: str):
+    """``proven.py`` made from its composed text, as a module of its own:
+    it imports nothing of the package."""
+    module = types.ModuleType("heaton_voxel._composed_proven")
+    exec(compile(text, "<composed proven.py>", "exec"), module.__dict__)  # nosec B102
+    return module
+
+
+def readback_faults(text: str, families) -> list:
+    """Gate 7: the composed ``proven.py`` imported must answer every case of
+    every fixture with the verdict its fixture aggregates to, its
+    ``PLAYED`` must be the fixtures' union, and its text must say none of
+    the words ``tests/test_machine_words.py`` bars -- its own scanner,
+    imported -- nor any name it holds: a rule id, a family or a scenario
+    name read with its dots and underscores as spaces, as the scan reads a
+    record's field names. Each finding is named."""
+    faults = []
+    try:
+        module = _composed(text)
+    except (Exception, SystemExit) as error:  # whatever the text raises, said
+        return [f"the composed proven.py does not import: {error!r}"]
+    for table in ("VERDICTS", "PLAYED"):
+        if not isinstance(getattr(module, table, None), dict):
+            return [f"the composed proven.py defines no {table} table"]
+    expected = verdict_table(families)
+    for family, data in sorted(families.items()):
+        for case in data.get("cases", []):
+            found = verdict_for(case["pin"], case["facing"], case["mirrored"],
+                                verdicts=module.VERDICTS)
+            wanted = verdict_for(case["pin"], case["facing"], case["mirrored"],
+                                 verdicts=expected)
+            if found is None or tuple(found) != tuple(wanted) \
+                    or found._fields != wanted._fields:
+                faults.append(f"the composed proven.py answers {case['rule']} "
+                              f"({case['facing']}) with {found!r}, and "
+                              f"fixtures/machines/{family}.json with {wanted!r}")
+    if module.PLAYED != played_union(families):
+        faults.append("the composed proven.py's PLAYED is not the fixtures' union")
+    from tests.test_machine_words import barred_words, scan_source, unexcused
+    for finding in unexcused(scan_source(text, path=PROVEN_PATH)):
+        faults.append(f"the composed proven.py says a barred word: {finding}")
+    names = set()
+    for verdicts in module.VERDICTS.values():
+        for verdict in verdicts:
+            names.update({("rule", verdict.rule), ("family", verdict.family)})
+            names.update(("scenario", scenario) for scenario in verdict.scenarios)
+    for kind, name in sorted(names, key=str):
+        for word in barred_words(re.sub(r"[._]", " ", str(name))):
+            faults.append(f"the composed proven.py names the {kind} {name!r}, which "
+                          f"says the barred word {word!r}")
+    return faults
+
+
+# --------------------------------------------------------------------------
+# Writing
+# --------------------------------------------------------------------------
+
+
+def _new_file_mode() -> int:
+    """The mode ``open()`` gives a file it creates: ``0o666`` less the
+    process's umask (read by setting it and putting it back)."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return 0o666 & ~mask
+
+
+def write_files(outputs) -> None:
+    """Write every ``(path, data)`` of ``outputs``, ``data`` a ``str``
+    (encoded UTF-8) or ``bytes``, with ``probe_block_shapes.write_all``'s
+    discipline: every target's directory made first; each whole to a
+    temporary file beside its target, flushed to disk and given the mode of
+    the file it replaces (a new file the mode ``open()`` gives one); and
+    only once every one is written, each renamed over its target in the
+    order given (``heaton_voxel.nbt``'s ``_replace``, which waits out
+    another process's hold on Windows), then the directories flushed. A
+    failure before the renames leaves every target as it stood and no
+    temporary file behind."""
+    outputs = [(os.path.abspath(path), data) for path, data in outputs]
+    for path, _ in outputs:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    pending: list = []
+    try:
+        for path, data in outputs:
+            blob = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+            handle, temporary = tempfile.mkstemp(
+                dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.",
+                suffix=".tmp")
+            pending.append((temporary, path))
+            with os.fdopen(handle, "wb") as out:
+                out.write(blob)
+                out.flush()
+                os.fsync(out.fileno())
+            os.chmod(temporary, stat.S_IMODE(os.stat(path).st_mode)
+                     if os.path.exists(path) else _new_file_mode())
+        directories = list(dict.fromkeys(os.path.dirname(path) for _, path in pending))
+        while pending:
+            temporary, path = pending[0]
+            _replace(temporary, path)
+            pending.pop(0)
+        for directory in directories:
+            _fsync_directory(directory)
+    finally:
+        for temporary, _ in pending:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+
+# --------------------------------------------------------------------------
+# Running
+# --------------------------------------------------------------------------
+
+
+def read_version(version: str) -> dict:
+    """The installed game's ``version.json``."""
+    return game_classpath(version)[1]
+
+
+def bench_digest() -> str:
+    """The sha256 of ``tools/gametest/Bench.java`` as it stands."""
+    with open(BENCH_JAVA, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def _strip(names) -> list:
+    return sorted({str(name).split(":")[-1] for name in names})
+
+
+def run_header(results, version_info, bench) -> tuple:
+    """``(header, faults)``: what every fixture of this run names -- the
+    game and DataVersion, the feature flags each test ran with, on and off,
+    without their namespace, the ``Bench.java`` digest and the protocol --
+    and a fault for results that disagree on the flags."""
+    features = {json.dumps(_strip(r.get("features") or [])) for r in results}
+    disabled = {json.dumps(_strip(r.get("disabled") or [])) for r in results}
+    faults = []
+    if len(features) > 1 or len(disabled) > 1:
+        faults.append("the tests of this run ran with different feature flags")
+    header = {"game": str(version_info["id"]),
+              "data_version": int(version_info["world_version"]),
+              "features": json.loads(min(features)) if features else [],
+              "disabled": json.loads(min(disabled)) if disabled else [],
+              "bench": bench, "protocol": PROTOCOL}
+    return header, faults
+
+
+def _parse_replace(texts) -> set:
+    names = set()
+    for text in texts or ():
+        parts = text.split(":")
+        if len(parts) == 3 and parts[1] in FACINGS:
+            names.add((parts[0], parts[1], False, parts[2]))
+        elif len(parts) == 4 and parts[1] in FACINGS and parts[2] == "mirrored":
+            names.add((parts[0], parts[1], True, parts[3]))
+        else:
+            raise NBTError(f"--replace takes RULE:FACING[:mirrored]:SCENARIO, not {text!r}")
+    return names
+
+
+def family_cases(family: str, data_version=None) -> tuple:
+    """Every case of ``family`` as the code stands now, built at
+    ``data_version`` (the running game's)."""
+    if family == "bench":
+        return self_tests(data_version)
+    if family == "parts":
+        return rig_cases(data_version)
+    entries = catalog_entries() or ()
+    return catalog_cases([entry for entry in entries if entry.family == family],
+                         data_version)
+
+
+def select(args, data_version=None) -> tuple:
+    """``(cases, families)``: the cases the selectors pick, frames narrowed,
+    and every family they touch, built at ``data_version`` (the running
+    game's). Raises :class:`NBTError` naming a selector that picks nothing,
+    or a catalog entry that is not there."""
+    if args.all:
+        for name in ("rigs", "catalog"):
+            if _module(name) is None:
+                raise NBTError(f"--all: heaton_voxel.craft.build.machines.{name} is not "
+                               f"there, and a family composed without it would drop "
+                               f"its verdicts")
+        families = ["bench", "parts"] + sorted({e.family for e in catalog_entries() or ()})
+        cases = [case for family in families for case in family_cases(family, data_version)]
+    elif args.family:
+        cases = list(family_cases(args.family, data_version))
+        families = [args.family]
+        if args.family not in ("bench", "parts") and not any(
+                e.family == args.family for e in catalog_entries() or ()):
+            raise NBTError(f"--family {args.family}: no such family; the families are "
+                           f"bench, parts and those of craft.build.machines.catalog")
+    else:
+        entries = [e for e in catalog_entries() or () if e.rule == args.rule]
+        if entries:
+            cases = list(catalog_cases(entries, data_version))
+        elif args.rule.startswith("bench."):
+            cases = [case for case in self_tests(data_version) if case.rule == args.rule]
+        else:
+            cases = [case for case in rig_cases(data_version) if case.rule == args.rule]
+            if not cases:
+                cases = [case for case in catalog_cases(data_version=data_version)
+                         if case.rule == args.rule]
+        families = sorted({case.family for case in cases})
+    if args.facing or args.mirrored:
+        cases = [case for case in cases
+                 if (args.facing is None or case.facing == args.facing)
+                 and (case.mirrored if args.mirrored else not case.mirrored
+                      if args.facing else True)]
+    if not cases:
+        chosen = ("--all" if args.all else f"--family {args.family}" if args.family
+                  else f"--rule {args.rule}")
+        raise NBTError(f"{chosen} picks no case")
+    return tuple(cases), tuple(families)
+
+
+def _hash_samples(result) -> list:
+    return [[*copy["reference"], copy["hash"], " ".join(copy["set_order"])]
+            for copy in result.get("copies") or []]
+
+
+def run_launches(cases, args, version_info, reach, *, launches, repeats, classes,
+                 seams, keep, plans=None) -> dict:
+    """Every launch over ``cases``: planned (``plans``, one ``plan_launch``
+    answer a launch, when they were made before any launch), run, held to
+    gates 1 and 2, every copy judged as it is read. ``{"judges", "faults",
+    "results", "samples", "planned"}``, ``planned`` each case's copies over
+    every execution of the plans."""
+    judges = {case.id: _Judge(case) for case in cases}
+    faults: list = []
+    every_result: list = []
+    samples: list = []
+    expectations = {case.id: placement_expectation(case) for case in cases}
+    misplaced = {case.id: 0 for case in cases}
+    planned = {case.id: 0 for case in cases}
+    for launch in range(1, launches + 1):
+        if plans is None:
+            tests, plan = plan_launch(cases, launch, repeats=repeats, reach=reach,
+                                      classes=classes, seams=seams)
+        else:
+            tests, plan = plans[launch - 1]
+        for case in cases:
+            planned[case.id] += sum(len(copies) for copies in plan["cases"][case.id].runs)
+        print(f"launch {launch}: {len(tests)} cases in {len(plan['batches'])} batches, "
+              f"{plan['chunks']} chunks, {plan['players']} players")
+        harness = game_harness.run(tests, args.version, repeat=repeats, keep=keep)
+        print(f"  {harness.seconds:.1f} s, server exit {harness.returncode}"
+              + (f", work directory {harness.workdir}" if keep else ""))
+        faults += harness.faults
+        for case in cases:
+            key = case.id
+            judging, expected = judges[key], expectations[key]
+            results = harness.results.pop(key, [])
+            for result in results:
+                every_result.append({name: result.get(name) for name in
+                                     ("id", "run", "features", "disabled")})
+                faults += environment_faults(result)
+                if case.rule == "bench.lamp_line" and case.facing == "south" \
+                        and not case.mirrored and launch == 1 and result.get("run") == 1:
+                    samples = _hash_samples(result)
+                for copy in result.get("copies") or []:
+                    found = placement_faults(case, copy, expected)
+                    if found:
+                        misplaced[key] += 1
+                        if misplaced[key] <= 8:
+                            faults += found
+                    try:
+                        judging.add(launch, result.get("run"), copy)
+                    except (ValueError, KeyError, TypeError) as error:
+                        faults.append(f"{_what(case)}, copy {copy.get('label')} of "
+                                      f"{launch}.{result.get('run')}: {error}")
+    for case in cases:
+        if misplaced[case.id] > 8:
+            faults.append(f"{_what(case)}: {misplaced[case.id]} copies in all stood "
+                          f"otherwise than planned, the first eight named above")
+    return {"judges": judges, "faults": faults, "results": every_result,
+            "samples": samples, "planned": planned}
+
+
+def count_faults(judgment, planned: int, launches: int, repeats: int) -> list:
+    """Every copy the plan stood came back judged: the runs a verdict
+    records -- its launches, repeats and copies -- are the runs there were,
+    never more than came back."""
+    ran = (judgment.copies, judgment.launches, judgment.repeats)
+    if ran == (planned, launches, repeats):
+        return []
+    return [f"{_what(judgment.case)}: {judgment.copies} copies came back judged over "
+            f"{judgment.launches} launches of {judgment.repeats} repeats, and the plan "
+            f"stood {planned} over {launches} of {repeats}"]
+
+
+def calibrate(version: str, keep: bool) -> tuple:
+    """``(table, faults)``: the two calibration launches, each held to
+    gate 1."""
+    alone, near = calibration_cases()
+    found = {}
+    faults: list = []
+    for case in (alone, near):
+        harness = game_harness.run([case], version, keep=keep)
+        faults += harness.faults
+        results = harness.results.get(case.id) or []
+        for result in results:
+            faults += environment_faults(result)
+            origin = result.get("test_origin")
+            if origin:
+                print(f"  {case.id}: the test's origin stood at {origin}")
+        found[case.id] = results[0] if results else {}
+    return calibration_table(found[alone.id], found[near.id]), faults
+
+
+def _print_table(table) -> None:
+    for key in ("without_player", "with_player"):
+        cells = ", ".join(f"{d}: {'ready' if ok else 'not ready'}"
+                          for d, ok in table[key].items())
+        print(f"  {key.replace('_', ' ')} (chunks away): {cells}")
+
+
+def _print_judgment(judgment) -> None:
+    case = judgment.case
+    classes = _ranges(sorted(judgment.classes)) if judgment.classes != _ALL_CLASSES else "all"
+    measures = ", ".join(f"{k} {v}" for k, v in sorted(judgment.measures.items()))
+    print(f"  {case.rule} {case.facing}{' mirrored' if case.mirrored else ''} "
+          f"{case.local.name}: {judgment.verdict}"
+          f"{'' if judgment.deterministic else ', traces differ'}; classes {classes}, "
+          f"{len(judgment.seams)} seams, {judgment.copies} copies, {judgment.held} held, "
+          f"wake {judgment.wake_changes}" + (f"; {measures}" if measures else ""))
+
+
+def canned(args, version_info, reach) -> int:
+    """``--canned``: ``bench.lamp_line`` facing south and ``toggle``, one
+    launch of two repeats, two copies a run (classes 0 and 255), held to
+    gates 1 and 2 and judged a pass, written under
+    ``fixtures/machines/canned/`` as the game and the tool wrote it, but
+    for the report's times, the results' await and the test's origin,
+    zeroed so a recapture is the same text."""
+    case = next(c for c in self_tests(int(version_info["world_version"]))
+                if c.rule == "bench.lamp_line" and c.facing == "south" and not c.mirrored)
+    try:
+        tests, plan = plan_launch([case], 1, repeats=2, reach=reach,
+                                  classes=frozenset({0, 255}), seams=0)
+    except NBTError as error:
+        print(f"refused: {error}: nothing run, nothing written")
+        return 1
+    test = tests[0]
+    test = CopiesCase(id="canned", structure=test.structure, steps=test.steps,
+                      runs=test.runs, environment=test.environment)
+    harness = game_harness.run([test], args.version, repeat=2, keep=True)
+    print(f"  {harness.seconds:.1f} s, server exit {harness.returncode}")
+    try:
+        faults = list(harness.faults)
+        judging = _Judge(case)
+        for result in harness.results.get("canned", []):
+            faults += environment_faults(result)
+            for copy in result.get("copies") or []:
+                faults += placement_faults(case, copy)
+                try:
+                    judging.add(1, result.get("run"), copy)
+                except (ValueError, KeyError, TypeError) as error:
+                    faults.append(f"the canned case, copy {copy.get('label')} of run "
+                                  f"{result.get('run')}: {error}")
+        if not faults and not judging.observed:
+            faults.append("the canned case: no copy came back")
+        if not faults:
+            judgment = judging.judgment()
+            if judgment.verdict != "pass":
+                faults.append(f"the canned case came out {judgment.verdict}")
+        if faults:
+            for fault in faults:
+                print(f"  fault: {fault}")
+            print("refused: nothing written")
+            return 1
+        outputs = []
+        work = harness.workdir
+        with open(os.path.join(work, "report.xml"), encoding="utf-8") as handle:
+            report = re.sub(r'\b(time|timestamp)="[^"]*"', r'\1="0"', handle.read())
+        outputs.append((os.path.join(CANNED, "report.xml"), report))
+        with open(os.path.join(work, "in", "canned.json"), "rb") as handle:
+            outputs.append((os.path.join(CANNED, "in", "canned.json"), handle.read()))
+        for name in sorted(os.listdir(os.path.join(work, "out"))):
+            with open(os.path.join(work, "out", name), encoding="utf-8") as handle:
+                result = json.load(handle)
+            result["test_origin"] = [0, 0, 0]
+            result["await"] = {key: 0 for key in result.get("await") or {}}
+            text = json.dumps(result, separators=(",", ":"), ensure_ascii=False)
+            outputs.append((os.path.join(CANNED, "out", name), text))
+        packs = os.path.join(work, "packs")
+        for folder, dirs, names in os.walk(packs):
+            dirs.sort()
+            for name in sorted(names):
+                source = os.path.join(folder, name)
+                with open(source, "rb") as handle:
+                    outputs.append((os.path.join(CANNED, "pack",
+                                                 os.path.relpath(source, packs)),
+                                    handle.read()))
+        write_files(outputs)
+        print(f"wrote {len(outputs)} files under "
+              f"{os.path.relpath(CANNED, REPO_ROOT)}")
+        return 0
+    finally:
+        if not args.keep:
+            shutil.rmtree(harness.workdir, ignore_errors=True)
+
+
+def conclude(outputs, faults, findings, *, vendor: bool) -> int:
+    """Print the findings and the faults, and write ``outputs`` -- only when
+    there is no fault and the run vendors. ``outputs`` are ``(path, text)``
+    pairs; a target already holding its text is left alone."""
+    if findings:
+        print("findings:")
+        for finding in findings:
+            print(f"  {finding}")
+    if faults:
+        for fault in faults:
+            print(f"  fault: {fault}")
+        print(f"refused: {len(faults)} faults, nothing written")
+        return 1
+    changed = []
+    for path, text in outputs:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                if handle.read() == text:
+                    continue
+        except FileNotFoundError:
+            pass
+        changed.append((path, text))
+    if not vendor:
+        print("a development run: nothing written"
+              + (f" ({len(changed)} files would change)" if changed else ""))
+        return 0
+    if changed:
+        write_files(changed)
+    for path, _ in changed:
+        print(f"wrote {os.path.relpath(path, REPO_ROOT)}")
+    if not changed:
+        print("every file already as composed: nothing written")
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--version", required=True,
+                        help="an installed game version, e.g. 26.3")
+    chosen = parser.add_mutually_exclusive_group()
+    chosen.add_argument("--all", action="store_true", help="every family")
+    chosen.add_argument("--family", help="one family: bench, parts, or a catalog family")
+    chosen.add_argument("--rule", help="a catalog rule, or every case of one rule id")
+    parser.add_argument("--facing", choices=FACINGS, help="only this facing (with --rule)")
+    parser.add_argument("--mirrored", action="store_true",
+                        help="only the mirrored frames (with --rule)")
+    parser.add_argument("--launches", type=int, default=LAUNCHES,
+                        help=f"launches; fewer than {LAUNCHES} is a development run")
+    parser.add_argument("--repeats", type=int, default=REPEATS,
+                        help=f"repeats a launch; fewer than {REPEATS} is a development run")
+    parser.add_argument("--seams", type=int, default=SEAMS,
+                        help=f"seamed residues a positional case samples an "
+                             f"execution; fewer than {SEAMS} is a development run")
+    parser.add_argument("--keep", action="store_true",
+                        help="keep the harness's work directories")
+    parser.add_argument("--replace", nargs="+", default=[],
+                        metavar="RULE:FACING[:mirrored]:SCENARIO",
+                        help="a committed case of this game whose verdict may move")
+    parser.add_argument("--calibrate", action="store_true",
+                        help="measure where fresh chunks come ready, and write nothing")
+    parser.add_argument("--canned", action="store_true",
+                        help="capture the parser tests' canned run")
+    parser.add_argument("--quick", action="store_true",
+                        help="one launch, one repeat, sixteen classes; writes nothing")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the plan, run nothing, write nothing")
+    args = parser.parse_args(argv)
+    if (args.facing or args.mirrored) and not args.rule:
+        parser.error("--facing and --mirrored narrow a --rule")
+    if not (args.calibrate or args.canned) and not (args.all or args.family or args.rule):
+        parser.error("nothing to run: pass --all, --family, --rule, --calibrate or --canned")
+    if args.launches < 1 or args.repeats < 1 or args.seams < 0:
+        parser.error("--launches and --repeats are 1 or more, --seams 0 or more")
+
+    version_info = read_version(args.version)
+    game = str(version_info["id"])
+    data_version = int(version_info["world_version"])
+    bench = bench_digest()
+
+    if args.calibrate:
+        print(f"calibrating {game}: two launches")
+        table, faults = calibrate(args.version, args.keep)
+        _print_table(table)
+        measured = supported_reach(table)
+        print(f"  the measurement supports PLAYER_REACH = {measured!r}")
+        handle, path = tempfile.mkstemp(prefix="heaton-voxel-calibration-", suffix=".json")
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
+            json.dump({"game": game, "table": table, "supports": measured,
+                       "faults": faults}, out, indent=1, sort_keys=True)
+            out.write("\n")
+        print(f"  the table is kept at {path}")
+        for fault in faults:
+            print(f"  fault: {fault}")
+        return 1 if faults else 0
+
+    vendor = (not args.quick and not args.dry_run and args.launches >= LAUNCHES
+              and args.repeats >= REPEATS and args.seams >= SEAMS)
+    reach = PLAYER_REACH
+    unmeasured = ("refused: PLAYER_REACH is not set yet; measure it first with "
+                  f"python tools/probe_machines.py --version {game} --calibrate")
+    if args.canned:
+        if reach is None:
+            print(unmeasured)
+            return 1
+        return canned(args, version_info, reach)
+
+    try:
+        replace = _parse_replace(args.replace)
+        cases, families = select(args, data_version)
+    except NBTError as error:
+        print(f"refused: {error}")
+        return 1
+    refusals = [fault for case in cases for fault in runnable_faults(case, data_version)]
+    if refusals:
+        for fault in refusals:
+            print(f"  refused: {fault}")
+        print("refused before any launch: nothing run, nothing written")
+        return 1
+    if reach is None and vendor:
+        print(unmeasured)
+        return 1
+    if reach is None:
+        print("PLAYER_REACH is not set: a player stands in every chunk along each row "
+              "(R = 0), as a development run may")
+    launches = 1 if args.quick else args.launches
+    repeats = 1 if args.quick else args.repeats
+    classes = DIAGONAL if args.quick else None
+
+    ran_families = set(families)
+    untouched = {family: read_fixture(family) for family in committed_families()
+                 if family not in ran_families}
+    early = prelaunch_faults(untouched, game, bench)
+    if early and vendor:
+        for fault in early:
+            print(f"  refused: {fault}")
+        return 1
+    for fault in early:
+        print(f"  note: {fault}")
+    try:
+        plans = [plan_launch(cases, launch, repeats=repeats, reach=reach, classes=classes,
+                             seams=args.seams) for launch in range(1, launches + 1)]
+    except NBTError as error:
+        print(f"  refused: {error}")
+        print("refused before any launch: nothing run, nothing written")
+        return 1
+
+    if args.dry_run:
+        for launch, (tests, plan) in enumerate(plans, 1):
+            print(f"launch {launch}: {len(tests)} cases, stride {plan['stride']}")
+            for environment, ids in sorted(plan["batches"].items()):
+                planned = [plan["cases"][i] for i in ids]
+                print(f"  {environment}: {len(ids)} cases, "
+                      f"{sum(sum(p.chunks) for p in planned)} chunks")
+                for p in planned:
+                    print(f"    {_what(p.case)} {p.case.local.name}: "
+                          f"{len(p.runs[0])} copies an execution, chunks "
+                          f"{list(p.chunks)}, players "
+                          f"{[len(run['players']) for run in p.test.runs]}")
+        print("a dry run: nothing run, nothing written")
+        return 0
+
+    table = None
+    faults: list = []
+    if "bench" in ran_families and not args.quick:
+        print(f"calibrating {game}: two launches")
+        table, calibration = calibrate(args.version, args.keep)
+        faults += calibration
+        _print_table(table)
+        if vendor:
+            faults += calibration_faults(table, reach)
+    ran = run_launches(cases, args, version_info, reach, launches=launches,
+                       repeats=repeats, classes=classes, seams=args.seams,
+                       keep=args.keep, plans=plans)
+    faults += ran["faults"]
+    header, header_faults = run_header(ran["results"], version_info, bench)
+    faults += header_faults
+    judgments = {}
+    findings: list = []
+    for case in cases:
+        judging = ran["judges"][case.id]
+        if not judging.observed:
+            faults.append(f"{_what(case)}: no copy came back")
+            continue
+        judgment = judging.judgment()
+        judgments[case.id] = judgment
+        faults += count_faults(judgment, ran["planned"][case.id], launches, repeats)
+        found, finding = expectation_faults(judgment)
+        faults += found
+        findings += finding
+        if case.rule == "bench.locational":
+            faults += locational_faults(judgment, judging.observed)
+    print("verdicts:")
+    for judgment in judgments.values():
+        _print_judgment(judgment)
+
+    composed: dict = {}
+    outputs = []
+    for family in sorted(ran_families):
+        current = family_cases(family, data_version)
+        produced = {(c.pin, c.facing, c.mirrored, c.local.digest(), c.placed) for c in current}
+        rerun = {(c.pin, c.facing, c.mirrored, c.local.digest(), c.placed)
+                 for c in cases if c.family == family}
+        committed = read_fixture(family)
+        kept = []
+        if committed:
+            old_traces = committed.get("traces", {})
+            for record in committed.get("cases", []):
+                key = (record["pin"], record["facing"], record["mirrored"],
+                       record["scenario"], record["placed"])
+                if key in rerun:
+                    continue
+                if key in produced:
+                    kept.append((record, {d: old_traces[d] for d in _traces_of(record)
+                                          if d in old_traces}))
+                else:
+                    print(f"  dropped: {record['rule']} {record['facing']} "
+                          f"{record['scenario_name']}, a case no longer made")
+            if kept:
+                faults += driver_faults({
+                    f"{family} (this run)": header,
+                    f"{family} (committed)": {key: committed.get(key)
+                                              for key in _HEADER_KEYS}})
+        done = {(r["pin"], r["facing"], r["mirrored"], r["scenario"], r["placed"])
+                for r, _ in kept} | rerun
+        for c in current:
+            if (c.pin, c.facing, c.mirrored, c.local.digest(), c.placed) not in done:
+                print(f"  unproven: {_what(c)} {c.local.name}, no verdict yet")
+        family_header = dict(header)
+        if family == "bench":
+            family_header["calibration"] = table if table is not None else (
+                (committed or {}).get("calibration") or {})
+            family_header["hash_samples"] = ran["samples"] or (
+                (committed or {}).get("hash_samples") or [])
+        ran_judgments = [judgments[c.id] for c in cases
+                         if c.family == family and c.id in judgments]
+        records = [case_record(j) for j in ran_judgments]
+        faults += same_case_faults(records, committed, game, replace)
+        try:
+            text = compose_family(family, family_header, ran_judgments, kept)
+        except NBTError as error:
+            faults.append(str(error))
+            continue
+        composed[family] = json.loads(text)
+        outputs.append((fixture_path(family), text))
+    every = dict(untouched)
+    every.update(composed)
+    every = {family: data for family, data in every.items() if data is not None}
+    faults += driver_faults({family: {key: data.get(key) for key in _HEADER_KEYS}
+                             for family, data in every.items()})
+    if not faults:
+        try:
+            proven_text = compose_proven(every, header)
+        except NBTError as error:
+            faults.append(str(error))
+        else:
+            faults += readback_faults(proven_text, every)
+            outputs.append((PROVEN, proven_text))
+    return conclude(outputs, faults, findings, vendor=vendor)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

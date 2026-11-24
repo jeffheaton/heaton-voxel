@@ -77,7 +77,7 @@ from ..nbt import NBTError
 from ..block_defaults import BLOCK_DEFAULTS
 from ..blocks import AIR_BLOCKS, BlockState
 from ..blocks import chunk_finished as _finished
-from ._plan import read_overlay
+from ._plan import _as_loaded, loads_as, read_overlay
 from .block_facts import (FULL_FACE, facts, footing, holds_fluid,
                           holds_water, in_heightmap, known, mechanics)
 from .blockinfo import _current, falls
@@ -1579,23 +1579,6 @@ def _fragile(name: str) -> bool:
     return bare in _STANDING_TORCHES or bare in _AZALEAS or bare in (
         "ladder", "lever", "lantern", "soul_lantern", "sugar_cane",
         "dead_bush") or bare.endswith("_lantern") and "hanging" in BLOCK_DEFAULTS.get(name, ())
-
-
-def _as_loaded(state: BlockState) -> BlockState:
-    """``state`` as the game loads it: a property the state leaves out
-    takes its block's default, because the palette codec fills it from the
-    default state (``StateDefinition.appendPropertyCodec``, ``orElseGet``).
-    So a bare ``wall_torch`` faces north and hangs on the block to its
-    south, a bare stone button is on a wall facing north, and a bare iron
-    door is a closed lower half facing north. A block the defaults table
-    does not name is left as it is."""
-    defaults = BLOCK_DEFAULTS.get(state.name)
-    if not defaults:
-        return state
-    props = state.properties
-    if all(key in props for key in defaults):
-        return state
-    return BlockState(state.name, {**defaults, **props})
 
 
 def _check(block_at, cell, state) -> list[Unsupported]:
@@ -3100,17 +3083,12 @@ _UNSEEN = object()
 
 def _loads_as(state):
     """``state`` as the game loads it, to tell whether a plan changes what
-    stands in a cell: under the id the game reads (no namespace is
-    minecraft's, a retired name the block it became), an id it does not
-    have as air, and every property left out at its default. None and
-    ``_VOID`` are themselves."""
-    if state is None or state is _VOID:
-        return state
-    read = _game_reads(state)
-    name = _current(read.name)
-    if not known(name):
-        return _AIR_STATE
-    return _as_loaded(BlockState(name, read.properties))
+    stands in a cell: :func:`~heaton_voxel.craft._plan.loads_as`, the one
+    reading -- under the id the game reads (no namespace is minecraft's, a
+    retired name the block it became), an id it does not have as air, and
+    every property at the value given where the block takes it and at its
+    default otherwise. None and ``_VOID`` are themselves."""
+    return state if state is None or state is _VOID else loads_as(state)
 
 
 def _airy(state) -> bool:

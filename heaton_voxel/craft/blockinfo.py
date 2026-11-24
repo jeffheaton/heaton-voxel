@@ -43,7 +43,7 @@ from functools import lru_cache
 
 from ..blocks import AIR_BLOCKS, BlockState
 from ..nbt import NBTError
-from ._plan import as_state
+from ._plan_entry import as_state
 from .block_facts import holds_fluid, holds_water
 from .block_registry import (
     BLOCK_IDS,

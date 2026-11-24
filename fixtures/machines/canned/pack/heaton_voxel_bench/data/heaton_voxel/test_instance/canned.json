@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:function",
+ "environment": "heaton_voxel:bench_0",
+ "function": "heaton_voxel:canned",
+ "structure": "minecraft:empty",
+ "max_ticks": 1000000,
+ "setup_ticks": 0,
+ "required": true
+}

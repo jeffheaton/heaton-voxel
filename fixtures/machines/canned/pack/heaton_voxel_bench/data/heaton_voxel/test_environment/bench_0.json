@@ -1,0 +1,28 @@
+{
+ "type": "minecraft:all_of",
+ "definitions": [
+  {
+   "type": "minecraft:game_rules",
+   "rules": {
+    "minecraft:advance_time": false,
+    "minecraft:advance_weather": false,
+    "minecraft:random_tick_speed": 0,
+    "minecraft:spawn_mobs": false,
+    "minecraft:spawn_monsters": false,
+    "minecraft:spawn_patrols": false,
+    "minecraft:spawn_phantoms": false,
+    "minecraft:spawn_wandering_traders": false,
+    "minecraft:spawn_wardens": false
+   }
+  },
+  {
+   "type": "minecraft:clock_time",
+   "clock": "minecraft:overworld",
+   "time": 6000
+  },
+  {
+   "type": "minecraft:weather",
+   "weather": "clear"
+  }
+ ]
+}

@@ -7,10 +7,17 @@ a flip and a turn make -- and before that paste runs, it must pass every
 check a Builder write passes: legality, the chunks and heights it reaches,
 the worksite's guard, and two refusals of its own, a state its turn cannot
 turn and a block entity or an entity crossing a DataVersion.
+
+Beneath it, ``PastePlanTests`` hold the plan's paste itself -- as
+``Builder._paste_of`` makes one for a stamp and for a machine -- where no
+stamp reaches: cells left as the world has them (``structure_void``),
+several pastes in one plan across DataVersions, and a paste carrying
+entities and no block at all.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import struct
 import sys
@@ -36,8 +43,11 @@ from heaton_voxel.nbt import (  # noqa: E402
     TagList,
     TagString,
 )
+from heaton_voxel.craft.worksite import Worksite  # noqa: E402
 from heaton_voxel.schem import Schematic, SchemImportResult  # noqa: E402
+from heaton_voxel.schem.structure import STRUCTURE_VOID  # noqa: E402
 from heaton_voxel.world import MinecraftSave  # noqa: E402
+from tests import machine_scene  # noqa: E402
 from tests.test_style import MixWriteBase  # noqa: E402
 from tests.test_world import DATA_VERSION  # noqa: E402
 from tests.test_worksite import (  # noqa: E402
@@ -738,6 +748,439 @@ class StampGuardTests(SyntheticSiteCase):
         self.assertEqual(b.blocks_set, 1)
         self.assertEqual(b.entities_added, 0)
         self.assertEqual(site.save.get_block(5, 64, 5).name, STONE)
+
+
+class PastePlanTests(StampBase):
+    """The paste a plan carries, as ``Builder._paste_of`` makes it and
+    ``_commit`` writes it, on the paths no stamp of a whole schematic has
+    taken: cells a paste leaves as the world has them, several pastes in
+    one plan each at its own chunk's DataVersion, and a box of nothing
+    carrying entities. A paste journals the cells it wrote and no others,
+    since what the journal holds is what finish() settles."""
+
+    LAMP = "minecraft:redstone_lamp[lit=false]"
+    GOLD = "minecraft:gold_block"
+    OLD = DATA_VERSION - 463           # an older Minecraft than the world's
+
+    @staticmethod
+    def landed(sch, at, rotate, mirror):
+        """The schematic as a stamp lands it -- flipped, then turned, about
+        its origin, a copy -- and the world cell of its minimum corner."""
+        placed = sch
+        if mirror is not None:
+            placed = placed.flipped(mirror)
+        if rotate % 360:
+            placed = placed.rotated(rotate)
+        return placed, tuple(at[i] + placed.offset[i] for i in range(3))
+
+    @staticmethod
+    def cells(placed, corner):
+        """Every cell of a landed schematic, ``(world cell, state)``, in
+        ``y``, ``z``, ``x`` order."""
+        width, height, length = placed.size
+        return [((corner[0] + x, corner[1] + y, corner[2] + z),
+                 placed.get_block(x, y, z))
+                for y in range(height) for z in range(length)
+                for x in range(width)]
+
+    @staticmethod
+    def chest(version, label="larder"):
+        """A chest and its block entity, saved at ``version``."""
+        sch = Schematic.new(1, 1, 1, version)
+        sch.set_block(0, 0, 0, CHEST)
+        sch.set_block_entity(0, 0, 0, TagCompound({
+            "id": TagString("minecraft:chest"),
+            "CustomName": TagString(label)}))
+        return sch
+
+    @staticmethod
+    def carried(version, pos):
+        """A box of nothing -- one ``structure_void`` -- carrying an armor
+        stand, ``pos`` from its corner, saved at ``version``."""
+        sch = Schematic.new(1, 1, 1, version, fill=STRUCTURE_VOID)
+        sch.entities.append(stand("minecraft:armor_stand", pos))
+        return sch
+
+    @staticmethod
+    def block_entities(save, *chunks):
+        """Every block entity stored in ``chunks``, as ``(id, (x, y, z),
+        custom name)``."""
+        found = []
+        for chunk in chunks:
+            for entry in save.dimension().chunk(*chunk).data.get(
+                    "block_entities", []):
+                name = entry.get("CustomName")
+                found.append((str(entry["id"]),
+                              (int(entry["x"]), int(entry["y"]),
+                               int(entry["z"])),
+                              None if name is None else str(name)))
+        return sorted(found)
+
+    def plan(self, b):
+        """Three pastes for the mixed scene: a chest at the world's version
+        into chunk (0, 0), a chest at 26.2's into chunk (1, 0), which is
+        26.2's, and a box of nothing carrying an armor stand into chunk
+        (0, 1)."""
+        return [b._paste_of(self.chest(5023, "new"), (5, 64, 5),
+                            paste_air=True, entities=False),
+                b._paste_of(self.chest(4903, "old"), (20, 64, 5),
+                            paste_air=True, entities=False),
+                b._paste_of(self.carried(5023, (0.5, 0.0, 0.5)), (5, 64, 20),
+                            paste_air=True, entities=True)]
+
+    def test_paste_of_is_what_stamp_built(self):
+        """In the eight orientations, the paste stamp hands its plan is
+        field for field the one stamp's own recipe made before _paste_of
+        was drawn out of it -- worked out here from the turned schematic
+        as that recipe worked it -- but that its states never hold a
+        structure_void, which a paste never writes; and _paste_of of the
+        same turned schematic, with the air and the entities each on and
+        off, makes that recipe's paste."""
+        sch = lodge()
+        sch.set_block(3, 2, 4, STRUCTURE_VOID)          # an air cell of it
+        sch.entities.append(stand("minecraft:pig", (3.5, 2.0, 0.5),
+                                  (5, 6, 7, 8)))
+        _, save = self.world()
+        flags = [(True, True), (False, True), (True, False), (False, False)]
+        orientations = [(rotate, mirror) for rotate in (0, 90, 180, 270)
+                        for mirror in (None, "x")]
+        for turn_index, (rotate, mirror) in enumerate(orientations):
+            placed, corner = self.landed(sch, self.AT, rotate, mirror)
+            width, height, length = placed.size
+            box = (*corner, corner[0] + width - 1, corner[1] + height - 1,
+                   corner[2] + length - 1)
+            for paste_air, entities in flags:
+                recipe = tuple(state for state in placed.histogram()
+                               if paste_air or state.name not in AIR_BLOCKS)
+                self.assertIn(STRUCTURE_VOID, [s.name for s in recipe])
+                cells = (tuple(tuple(math.floor(float(entity["Pos"][i])
+                                                + corner[i])
+                                     for i in range(3))
+                               for entity in placed.entities)
+                         if entities else ())
+                made = Builder(save)._paste_of(placed, corner,
+                                               paste_air=paste_air,
+                                               entities=entities)
+                pastes = [made]
+                if (paste_air, entities) == flags[turn_index % 4]:
+                    with mock.patch.object(
+                            Builder, "_stamp_versions", autospec=True,
+                            side_effect=Builder._stamp_versions) as asked:
+                        Builder(save).stamp(sch, self.AT, rotate=rotate,
+                                            mirror=mirror,
+                                            paste_air=paste_air,
+                                            entities=entities)
+                    (call,) = asked.call_args_list
+                    stamped = call.args[1]
+                    self.assertEqual(stamped.schematic.palette,
+                                     placed.palette)
+                    self.assertTrue(stamped.schematic.indices()
+                                    == placed.indices())
+                    pastes.append(stamped)
+                for paste in pastes:
+                    with self.subTest(rotate=rotate, mirror=mirror,
+                                      paste_air=paste_air, entities=entities,
+                                      stamped=paste is not made):
+                        self.assertEqual(paste.corner, corner)
+                        self.assertEqual(paste.box, box)
+                        self.assertEqual(paste.states, tuple(
+                            state for state in recipe
+                            if state.name != STRUCTURE_VOID))
+                        self.assertIs(paste.paste_air, paste_air)
+                        self.assertIs(paste.entities, entities)
+                        self.assertEqual(paste.entity_cells, cells)
+                self.assertIs(made.schematic, placed)
+
+    def test_a_void_carrying_paste_leaves_the_world_under_its_voids(self):
+        """A paste of stone, air, a structure_void and a lamp laid over
+        three chests and air: the void's cell keeps its chest and the
+        chest its block entity; the stone takes the first chest's with it;
+        and the air, written only with paste_air on, takes the second's
+        then and leaves it otherwise. The journal lists the cells written
+        and never the void, counted as the blocks pasted, so finish()
+        settles no more than was written."""
+        for paste_air in (True, False):
+            with self.subTest(paste_air=paste_air):
+                _, save = self.world()
+                for x in (20, 21, 22):
+                    self.assertTrue(save.set_block(x, 64, 20, CHEST))
+                save.dimension().chunk(1, 1).data["block_entities"] = TagList(
+                    [TagCompound({"id": TagString("minecraft:chest"),
+                                  "x": TagInt(x), "y": TagInt(64),
+                                  "z": TagInt(20)}) for x in (20, 21, 22)],
+                    element_type=TAG_COMPOUND)
+                sch = Schematic.new(4, 1, 1, DATA_VERSION)
+                sch.set_block(0, 0, 0, STONE)
+                sch.set_block(2, 0, 0, STRUCTURE_VOID)
+                sch.set_block(3, 0, 0, self.LAMP)
+                b = Builder(save)
+                paste = b._paste_of(sch, (20, 64, 20), paste_air=paste_air,
+                                    entities=False)
+                (result,) = b._commit([("paste", paste)],
+                                      what="a paste with a void in it")
+                self.assertEqual(result.voids_skipped, 1)
+                self.assertEqual(result.air_skipped, 0 if paste_air else 1)
+                self.assertEqual(save.get_block(20, 64, 20).name, STONE)
+                self.assertEqual(save.get_block(21, 64, 20),
+                                 BlockState("minecraft:air") if paste_air
+                                 else BlockState.parse(CHEST))
+                self.assertEqual(save.get_block(22, 64, 20),
+                                 BlockState.parse(CHEST))
+                self.assertEqual(save.get_block(23, 64, 20),
+                                 BlockState.parse(self.LAMP))
+                kept = [(21, 64, 20)] if not paste_air else []
+                self.assertEqual(self.block_entities(save, (1, 1)),
+                                 [("minecraft:chest", cell, None)
+                                  for cell in kept + [(22, 64, 20)]])
+                self.assertEqual(result.block_entities_removed,
+                                 2 if paste_air else 1)
+                written = ([(20, 64, 20)] + ([(21, 64, 20)] if paste_air
+                                             else []) + [(23, 64, 20)])
+                self.assertEqual(sorted(b.journal.written()), written)
+                self.assertEqual(result.blocks_pasted, len(written))
+                self.assertEqual(b.blocks_set, result.blocks_pasted)
+                self.assertEqual(b.journal._chunk_boxes(),
+                                 {(1, 1): (20, 64, 20, 23, 64, 20)})
+
+    def test_several_pastes_in_one_commit(self):
+        """A world played across the update -- a 26.3 level.dat, chunk
+        (1, 0) still at 26.2's DataVersion -- takes one plan of three
+        pastes: a chest at each chunk's own version into chunks (0, 0) and
+        (1, 0), and a box of nothing carrying an armor stand into chunk
+        (0, 1). Each is held to its chunk's version (a chest at the world's
+        version is refused in the older chunk), and one _commit writes them
+        all: results in plan order, each block entity in its own chunk,
+        each chunk at the version it was, the stand landed with a fresh
+        identity, and the journal holding the two chests and nothing of
+        the chunk only the stand landed in."""
+        directory, save = machine_scene.scene(self, 5023, older=[(1, 0)])
+        self.assertEqual(save.dimension().blocks(1, 0).data_version, 4903)
+        b = Builder(save)
+        plan = self.plan(b)
+        for paste in plan:
+            b._stamp_versions(paste, what="a plan of pastes")
+        wrong = b._paste_of(self.chest(5023), (20, 64, 5), paste_air=True,
+                            entities=False)
+        with self.assertRaises(Refused) as caught:
+            b._stamp_versions(wrong, what="a chest at the world's version")
+        (fault,) = caught.exception.faults
+        self.assertIn("chunk (1, 0), at DataVersion 4903", fault)
+
+        results = b._commit([("paste", paste) for paste in plan],
+                            what="a plan of pastes")
+        self.assertEqual([result.placed_box for result in results],
+                         [((5, 64, 5), (5, 64, 5)), ((20, 64, 5), (20, 64, 5)),
+                          ((5, 64, 20), (5, 64, 20))])
+        self.assertEqual([(result.blocks_pasted, result.block_entities_added,
+                           result.entities_added) for result in results],
+                         [(1, 1, 0), (1, 1, 0), (0, 0, 1)])
+        self.assertEqual(sorted(b.journal.written()),
+                         [(5, 64, 5), (20, 64, 5)])
+        self.assertEqual(sorted(b.journal._chunk_boxes()), [(0, 0), (1, 0)])
+        self.assertEqual((b.blocks_set, b.entities_added), (2, 1))
+
+        save.save()
+        save = MinecraftSave.load(directory)
+        dim = save.dimension()
+        self.assertEqual({chunk: dim.blocks(*chunk).data_version
+                          for chunk in ((0, 0), (1, 0), (0, 1))},
+                         {(0, 0): 5023, (1, 0): 4903, (0, 1): 5023})
+        self.assertEqual(self.block_entities(save, (0, 0)),
+                         [("minecraft:chest", (5, 64, 5), "new")])
+        self.assertEqual(self.block_entities(save, (1, 0)),
+                         [("minecraft:chest", (20, 64, 5), "old")])
+        self.assertEqual(self.entities(save),
+                         [("minecraft:armor_stand", (5.5, 64.0, 20.5))])
+        self.assertNotIn((1, 2, 3, 4), self.uuids(save))
+        self.assertEqual(int(dim.entity_chunk(0, 1).data["DataVersion"]), 5023)
+
+    def test_a_plan_of_pastes_is_refused_whole(self):
+        """The same plan with a fourth paste, last, reaching chunk (3, 0),
+        which the world never generated: refused before the first write
+        -- no paste is written at all -- naming the chunk, with nothing
+        journaled, spawned or drawn and every region file the bytes it
+        was."""
+        directory, save = machine_scene.scene(self, 5023, older=[(1, 0)])
+        before = self.regions(directory)
+        b = Builder(save, seed=5)
+        drawn = b.rng.getstate()
+        lamp = Schematic.new(1, 1, 1, 5023)
+        lamp.set_block(0, 0, 0, self.LAMP)
+        plan = self.plan(b) + [b._paste_of(lamp, (50, 64, 5), paste_air=True,
+                                           entities=False)]
+        with mock.patch.object(Builder, "_write_paste",
+                               side_effect=AssertionError("a paste landed")):
+            with self.assertRaises(Refused) as caught:
+                b._commit([("paste", paste) for paste in plan],
+                          what="a plan of pastes")
+        self.assertIn("chunk (3, 0) is not generated", caught.exception.faults)
+        self.assertIn("a plan of pastes cannot be written",
+                      str(caught.exception))
+        self.assertUntouched(directory, save, b, drawn, before=before)
+        self.assertEqual(self.block_entities(save, (0, 0), (1, 0)), [])
+
+    def test_an_entity_only_paste(self):
+        """A box of nothing carrying an armor stand lands the stand and
+        journals nothing, so finish() settles no chunk for it -- and says
+        so with empty passes, the session having spawned something, where
+        a session that did nothing at all is still told it built nothing;
+        its entity chunk's version is held to the schematic's, as a
+        stamp's is; and a worksite whose snapshot lacks the entities file
+        the stand lands in refuses it whole, writing nothing -- the same
+        paste without its entity is admitted."""
+        _, save = self.world()
+        b = Builder(save)
+        paste = b._paste_of(self.carried(DATA_VERSION, (0.5, 0.0, 0.5)),
+                            (20, 64, 20), paste_air=True, entities=True)
+        self.assertEqual(paste.states, ())
+        self.assertEqual(paste.entity_cells, ((20, 64, 20),))
+        b._stamp_versions(paste, what="an entity-only paste")
+        (result,) = b._commit([("paste", paste)], what="an entity-only paste")
+        self.assertEqual((result.blocks_pasted, result.voids_skipped,
+                          result.entities_added), (0, 1, 1))
+        self.assertEqual((b.blocks_set, b.entities_added), (0, 1))
+        self.assertEqual(list(b.journal.written()), [])
+        self.assertEqual(b.journal._chunk_boxes(), {})
+        self.assertEqual(save.get_block(20, 64, 20).name, "minecraft:air")
+        self.assertEqual(self.entities(save),
+                         [("minecraft:armor_stand", (20.5, 64.0, 20.5))])
+        report = b.finish()
+        self.assertIsNone(report.connections)
+        self.assertEqual((report.poi_records, report.unsupported,
+                          report.machines, report.machines_checked),
+                         (0, [], [], 0))
+        self.assertTrue(repr(report).endswith(" poi_dropped=0>"),
+                        repr(report))
+        with self.assertRaises(NBTError) as caught:
+            Builder(save).finish()
+        self.assertIn("nothing was built", str(caught.exception))
+
+        # Into an entity chunk an older game stored: refused by its version.
+        directory, save = self.world()
+        self.assertTrue(save.spawn_entity("minecraft:pig", 20.5, 64.0, 20.5))
+        save.dimension().entity_chunk(1, 1).data["DataVersion"] = \
+            TagInt(self.OLD)
+        save.save()
+        before = self.regions(directory)
+        save = MinecraftSave.load(directory)
+        b = Builder(save)
+        paste = b._paste_of(self.carried(DATA_VERSION, (0.5, 0.0, 0.5)),
+                            (21, 64, 21), paste_air=True, entities=True)
+        with self.assertRaises(Refused) as caught:
+            b._stamp_versions(paste, what="an entity-only paste")
+        self.assertIn("the entity chunk (1, 1)", str(caught.exception))
+        self.assertIn(f"at DataVersion {self.OLD}", str(caught.exception))
+        self.assertEqual((b.blocks_set, b.entities_added), (0, 0))
+        save.save()
+        after = self.regions(directory)
+        self.assertEqual(sorted(after), sorted(before))
+        for name in after:
+            self.assertTrue(after[name] == before[name], name)
+        self.assertEqual(self.entities(save),
+                         [("minecraft:pig", (20.5, 64.0, 20.5))])
+
+        # Under a worksite holding region (0, 0) alone: the box is held,
+        # the entities file of region (-1, 0), where the stand lands, is
+        # not.
+        directory, _ = self.world()
+        site = Worksite.open(directory, (0, 0), (15, 15), name="paste",
+                             margin=0)
+        b = site.builder(seed=6)
+        drawn = b.rng.getstate()
+        before = self.regions(directory)
+        far = self.carried(DATA_VERSION, (-27.5, 0.0, 0.5))
+        paste = b._paste_of(far, (20, 64, 20), paste_air=True, entities=True)
+        self.assertEqual(paste.entity_cells, ((-8, 64, 20),))
+        with self.assertRaises(Refused) as caught:
+            b._commit([("paste", paste)], what="an entity-only paste")
+        (fault,) = caught.exception.faults
+        self.assertIn(f"{ENTITIES_DIR}/r.-1.0.mca", fault)
+        self.assertUntouched(directory, site.save, b, drawn, before=before)
+        self.assertEqual(site.check(), [])
+        bare = b._paste_of(far, (20, 64, 20), paste_air=True, entities=False)
+        (result,) = b._commit([("paste", bare)], what="its box alone")
+        self.assertEqual((result.blocks_pasted, result.entities_added), (0, 0))
+        self.assertFalse(b.journal, "a box of nothing journals nothing")
+
+    def test_a_stamp_with_voids_is_import_schem_byte_for_byte(self):
+        """A schematic holding structure_void cells -- a structure file's
+        cells nobody claimed, a litematic's uncovered ones -- stamped saves
+        the very terrain bytes import_schem saves, the world's gold kept
+        under each void, turned or not and with the air on or off; and the
+        stamp's journal lists the cells it wrote and never a void."""
+        sch = lodge()
+        sch.set_block(1, 0, 4, STRUCTURE_VOID)
+        sch.set_block(2, 1, 1, STRUCTURE_VOID)
+        for rotate, mirror, paste_air in ((0, None, True), (90, "x", True),
+                                          (270, None, False),
+                                          (180, "z", False)):
+            with self.subTest(rotate=rotate, mirror=mirror,
+                              paste_air=paste_air):
+                placed, corner = self.landed(sch, self.AT, rotate, mirror)
+                cells = self.cells(placed, corner)
+                voids = [cell for cell, state in cells
+                         if state.name == STRUCTURE_VOID]
+                self.assertEqual(len(voids), 2)
+                stamped, save = self.world()
+                for cell in voids:
+                    save.set_block(*cell, self.GOLD)
+                b = Builder(save)
+                result = b.stamp(sch, self.AT, rotate=rotate, mirror=mirror,
+                                 paste_air=paste_air)
+                for cell in voids:
+                    self.assertEqual(save.get_block(*cell).name, self.GOLD)
+                save.save()
+                pasted, other = self.world()
+                for cell in voids:
+                    other.set_block(*cell, self.GOLD)
+                other.import_schem(sch, self.AT, rotate=rotate, flip=mirror,
+                                   paste_air=paste_air, relight=False,
+                                   keep_loaded=True)
+                other.save()
+                self.assertSameBytes(stamped, pasted,
+                                     "stamp against import_schem")
+                expected = sorted(
+                    cell for cell, state in cells
+                    if state.name != STRUCTURE_VOID
+                    and (paste_air or state.name not in AIR_BLOCKS))
+                self.assertEqual(sorted(b.journal.written()), expected)
+                self.assertEqual(result.voids_skipped, 2)
+                self.assertEqual(result.blocks_pasted, len(expected))
+                self.assertEqual(b.blocks_set, result.blocks_pasted)
+
+    def test_paste_of_refuses_as_stamp_does_before_reading_the_world(self):
+        """A schematic newer than level.dat -- which the lower tier refuses
+        only at its own paste, after the pastes ahead of it in a plan have
+        landed -- and an entity with no position: each an NBTError in
+        stamp's words, with no block read; an entity left out is not
+        asked about."""
+        directory, save = self.world()
+        b = Builder(save)
+        newer = Schematic.new(1, 1, 1, DATA_VERSION + 120)
+        newer.set_block(0, 0, 0, self.LAMP)
+        nowhere = Schematic.new(1, 1, 1, DATA_VERSION, fill=STRUCTURE_VOID)
+        nowhere.entities.append(TagCompound(
+            {"id": TagString("minecraft:armor_stand")}))
+        dim = type(save.dimension())
+        with mock.patch.object(MinecraftSave, "get_block",
+                               side_effect=AssertionError("a block read")), \
+                mock.patch.object(dim, "blocks",
+                                  side_effect=AssertionError("a chunk read")):
+            with self.assertRaises(NBTError) as caught:
+                b._paste_of(newer, (20, 64, 20), paste_air=True,
+                            entities=False)
+            self.assertNotIsInstance(caught.exception, Refused)
+            self.assertIn(f"newer Minecraft (DataVersion {DATA_VERSION + 120})"
+                          f" than the world (DataVersion {DATA_VERSION})",
+                          str(caught.exception))
+            with self.assertRaises(NBTError) as caught:
+                b._paste_of(nowhere, (20, 64, 20), paste_air=True,
+                            entities=True)
+            self.assertIn("(minecraft:armor_stand) has no position to stand "
+                          "at", str(caught.exception))
+            self.assertEqual(b._paste_of(nowhere, (20, 64, 20), paste_air=True,
+                                         entities=False).entity_cells, ())
+        self.assertUntouched(directory, save, b)
 
 
 if __name__ == "__main__":

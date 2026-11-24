@@ -1,0 +1,84 @@
+"""Say whether the redstone in a box of a world sits at rest, reading only.
+
+    python examples/redstone_rest.py <world> --box X0 Y0 Z0 X1 Y1 Z1
+    python examples/redstone_rest.py <world> --box ... --dimension minecraft:the_nether
+
+Every cell of the box is read as the game would load it and handed to
+``craft.redstone.rest_state``. Dust, repeaters, redstone torches, lamps and
+levers are judged by the game's own rules for one round of block updates --
+would the dust take another power or another shape, a torch go dark, a lamp
+light, a repeater lock or turn on, anything break -- with no stimulus, which
+is what "at rest" means for a machine written into a world. Every other
+signal source, reader or block a comparator reads (a button, an observer, a
+comparator, a hopper) is named as not judged, with why, and so is every cell
+that could not be read. The report ends by saying what it is: a reading of
+the blocks as they stand, which nothing here has run in the game.
+
+It writes nothing. A world the game has open can change under the read, so
+close it first if the answer matters. Every cell of the box is read, so a
+box of a million cells takes a while.
+
+Exit codes: 0, the report printed; 1, the world could not be read; 3, the
+world runs the experimental redstone (level.dat enables
+``redstone_experiments``), whose dust settles by rules the model does not
+follow.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+# Make the modules importable when run from anywhere.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from heaton_voxel.nbt import NBTError  # noqa: E402
+from heaton_voxel.craft._plan import PlanView  # noqa: E402
+from heaton_voxel.craft.errors import Refused  # noqa: E402
+from heaton_voxel.craft.redstone import rest_state  # noqa: E402
+from heaton_voxel.world import MinecraftSave  # noqa: E402
+
+
+def box_cells(corner1, corner2) -> list:
+    """Every cell of the box two corners span, in ``(y, z, x)`` order."""
+    low = tuple(min(a, b) for a, b in zip(corner1, corner2))
+    high = tuple(max(a, b) for a, b in zip(corner1, corner2))
+    return [(x, y, z)
+            for y in range(low[1], high[1] + 1)
+            for z in range(low[2], high[2] + 1)
+            for x in range(low[0], high[0] + 1)]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("world", help="path to the save directory (holds level.dat)")
+    parser.add_argument("--box", nargs=6, type=int, required=True,
+                        metavar=("X0", "Y0", "Z0", "X1", "Y1", "Z1"),
+                        help="two opposite corners of the box to read")
+    parser.add_argument("--dimension", default=None,
+                        help="the dimension to read, as its id (default: the "
+                             "overworld)")
+    args = parser.parse_args(argv)
+
+    corner1, corner2 = tuple(args.box[:3]), tuple(args.box[3:])
+    cells = box_cells(corner1, corner2)
+    try:
+        save = MinecraftSave.load(os.path.expanduser(args.world))
+        view = PlanView.over(save, dimension=args.dimension)
+        report = rest_state(view, cells)
+    except Refused as refused:
+        print(f"refused: {refused}", file=sys.stderr)
+        return 3
+    except (NBTError, OSError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    low = tuple(min(a, b) for a, b in zip(corner1, corner2))
+    high = tuple(max(a, b) for a, b in zip(corner1, corner2))
+    print(f"{view.dimension}, the box {low} to {high}:")
+    print(report.text())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

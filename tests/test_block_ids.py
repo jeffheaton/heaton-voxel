@@ -44,6 +44,7 @@ OTHER_IDS = {
     "minecraft:carvers": "a chunk status",
     "minecraft:freeze_top_layer": "a placed feature",
     "minecraft:villager": "an entity",
+    "minecraft:vanilla": "a feature flag",
 }
 
 #: Where each retired name (``RENAMED``) may still be named. Chunks saved

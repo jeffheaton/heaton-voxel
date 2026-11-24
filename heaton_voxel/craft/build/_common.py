@@ -123,6 +123,31 @@ def _same_crown(found: BlockState, expect: BlockState) -> bool:
     return a == b
 
 
+def _same_standing(found: BlockState, expect: BlockState,
+                   played=frozenset()) -> bool:
+    """Whether a cell holds the machine block a rule laid there, as it may
+    stand in play: _same_crown -- the same game state apart from the
+    properties a block update derives and a door's open and powered --
+    with played, the properties of found's block that the game changes
+    while the machine runs (a lamp's lit, dust's power, a lever's
+    powered), also dropped. The machine tier names played (proven.PLAYED
+    and its named choices); empty, this is _same_crown.
+
+    ``played`` is any collection of property names; a single name given
+    bare is a ``TypeError``, since it would be read as its letters."""
+    if isinstance(played, str):
+        raise TypeError(f"played is a collection of property names, not "
+                        f"the one name {played!r}: pass ({played!r},)")
+    if found.name != expect.name:
+        return False
+    skip = _derived(found.name) | frozenset(played)
+    if found.name.endswith("_door"):
+        skip = skip | _DOOR_PLAY
+    a = {k: v for k, v in found.canonical().properties.items() if k not in skip}
+    b = {k: v for k, v in expect.canonical().properties.items() if k not in skip}
+    return a == b
+
+
 def _state_matches(found, want) -> bool:
     """Whether ``found`` satisfies the state a rule asks for.
 

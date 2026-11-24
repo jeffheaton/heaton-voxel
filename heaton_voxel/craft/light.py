@@ -56,7 +56,7 @@ from ..block_defaults import default_properties
 from ..blocks import BlockState
 from ..nbt import NBTError
 from ..world.dimension import END, NETHER, OVERWORLD
-from ._plan import as_state, read_overlay
+from ._plan import _game_reads, as_state, read_overlay
 from .block_facts import FULL_FACE, NO_FACES, facts, known
 from .errors import Refused
 
@@ -80,18 +80,6 @@ __all__ = [
 
 #: What the game loads an id it does not have as.
 _AIR_FACTS = facts("minecraft:air")
-
-
-def _game_reads(state: BlockState) -> BlockState:
-    """``state`` under the id the game reads its name as. An id with no
-    namespace, or an empty one, is minecraft's (``Identifier.parse``): a
-    bare ``stone`` in a palette loads as ``minecraft:stone``, and is a wall
-    to light, not the air of an id nobody has."""
-    namespace, colon, path = state.name.partition(":")
-    if colon and namespace:
-        return state
-    return BlockState(f"minecraft:{path if colon else state.name}",
-                      state.properties)
 
 
 def _facts(state: BlockState):

@@ -21,12 +21,23 @@
 // ignored, and a registry class touched before it dies with "Not
 // bootstrapped". So main() reads the scenarios as plain JSON, registers the
 // loader and hands over; game types are first used inside the functions.
+//
+// Two protocols share the file. An input with no "protocol" (or 1) is phase
+// 0's: the runner places the case's structure and Run performs its steps,
+// exactly as phase 0 ran them. An input with "protocol": 2 is the machine
+// bench's, whose test is a token and whose copies the driver places itself:
+// the section "Protocol 2" below describes it, and tools/game_harness.py
+// writes its inputs.
 
+import com.google.common.collect.Sets;
+import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -35,11 +46,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -47,8 +65,11 @@ import java.util.stream.Stream;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestMainUtil;
 import net.minecraft.gametest.framework.TestFunctionLoader;
@@ -59,15 +80,35 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.NaturalSpawner;
+import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.ObserverBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.ticks.LevelChunkTicks;
+import net.minecraft.world.ticks.ScheduledTick;
+import net.minecraft.world.ticks.TickContainerAccess;
 
 public class Bench {
     private static final String NAMESPACE = "heaton_voxel";
@@ -81,7 +122,9 @@ public class Bench {
         Path out = Path.of(required("heaton.bench.out"));
         String seed = System.getProperty("heaton.bench.seed");
         Files.createDirectories(out);
-        List<Scenario> scenarios = Scenario.readAll(in);
+        List<Scenario> scenarios = new ArrayList<>();
+        List<Input> inputs = new ArrayList<>();
+        Input.readAll(in, scenarios, inputs);
         Map<String, Integer> runs = new HashMap<>();
         TestFunctionLoader.registerLoader(new TestFunctionLoader() {
             @Override
@@ -94,6 +137,13 @@ public class Bench {
                                 int run = runs.merge(scenario.id, 1, Integer::sum);
                                 new Run(scenario, helper, out, run).start();
                             });
+                }
+                for (Input input : inputs) {
+                    register.accept(
+                            ResourceKey.create(Registries.TEST_FUNCTION,
+                                    Identifier.fromNamespaceAndPath(NAMESPACE, input.id)),
+                            helper -> Execution.start(input, helper, out,
+                                    runs.merge(input.id, 1, Integer::sum)));
                 }
             }
         });
@@ -664,6 +714,1609 @@ public class Bench {
                 throw new UncheckedIOException("writing " + file, e);
             }
             helper.succeed();
+        }
+    }
+
+    // ======================================================================
+    // Protocol 2: the machine bench.
+    //
+    // A protocol-2 test is a token: its test instance names the jar's own
+    // 1x1x1 minecraft:empty, which the runner places and fences as it does
+    // any structure, at a corner it draws at random each launch. The driver
+    // places the case's copies itself, at absolute positions the Python side
+    // planned before the launch (tools/probe_machines.py), so one execution
+    // runs a layout at every hash class the plan names. The inputs,
+    // in/<id>.json, plain JSON read before the game bootstraps:
+    //
+    //   {"protocol": 2, "id": ..., "mode": "copies",
+    //    "structure": "heaton_voxel:<id>", "size": [w, h, l], "margin": 1,
+    //    "await_seconds": 300,
+    //    "runs": [{"copies": [{"label": "c000", "at": [x, y, z],
+    //                          "reference": [x, y, z]}, ...],
+    //              "players": [[x, y, z], ...]}, ...one a repeat...],
+    //    "steps": [{"op": ..., ...}, ...]}
+    //
+    //   {"protocol": 2, "id": ..., "mode": "calibrate",
+    //    "clusters": [{"label": ..., "chunks": [[cx, cz], ...]}, ...],
+    //    "players": [[x, y, z], ...], "await_seconds": 60}
+    //
+    //   {"protocol": 2, "id": ..., "mode": "sweep", "kind": ..., "cases": [...]}
+    //
+    // "size" is the structure's, its margin included; "at" is where the
+    // structure's (0, 0, 0), the margin's corner, goes, and the layout's
+    // (0, 0, 0) is "margin" further along each axis; "reference" is where
+    // the hash probe is taken: the low corner of the layout's cells. An
+    // execution's run is the 1-based count of its test id's executions in
+    // the launch, and picks its entry of "runs". Sweep (the level stage) is
+    // phase 3's, and an unknown protocol, mode or op is refused by name.
+    //
+    // Copies mode, call by call: force every chunk under every copy's box
+    // and each player's own chunk, stand the mock players (each move
+    // registered with the chunk map, phase 0's rule 4), then await the
+    // runner's own readiness test on every one of those chunks within a
+    // wall-clock bound, never a tick count (rule 2). Then place every copy
+    // in one call, in list order, as the runner places a structure -- the
+    // template written with flags 818, an offline write, then the box's
+    // scheduled ticks and block events deleted -- but with no clearing (the
+    // box must be air already), no barriers and no setup ticks: the _placed
+    // snapshot and the first step run in the placement tick, before any
+    // level tick (rule 5). Then the steps, in lockstep: at each call the
+    // pulses due to end (in the order they began), then the samples due,
+    // then every step due, each performed on copy 0, then copy 1, and so on.
+    // A cell a step names is layout-relative, and a "label" a step carries is
+    // echoed into every event it makes:
+    //
+    //   snapshot   {name}                        every state and block entity of the box
+    //   wake       {settle: 20}                  one update for every cell (see wake());
+    //                                            then settle ticks watched, steps held
+    //   record     {at}                          the state there, and its block entity
+    //   wait_until {at, props, block, timeout}   holds until the cell holds props and
+    //                                            block, or until timeout ticks after
+    //                                            the copy's last stimulus
+    //   watch      {first: {at, props, block}, then: {at, props, block}, timeout}
+    //                                            holds until both have held once, or the
+    //                                            timeout: the first tick of each
+    //   use        {at}                          pull the lever there
+    //   press      {at}                          press the button there
+    //   pulse      {at, ticks}                   a redstone block there for that many
+    //                                            ticks, then what stood there put back
+    //   drop       {at, item, count: 1}          an item entity at the cell's center,
+    //                                            at rest
+    //   time       {time}                        the overworld clock set
+    //   wait       {ticks}                       the steps held
+    //   sample     {name, cells, every, ticks}   those cells every so many ticks, from
+    //                                            now, in the background
+    //
+    // use, press, pulse, drop and time are stimuli: each copy's last
+    // stimulus becomes that tick. A use or press that finds no lever or
+    // button, and a pulse at a block entity, is recorded as not done: the
+    // machine's failure, never the harness's. put, spawn, player and
+    // random_tick are reserved for the phases that bring them.
+    //
+    // The result, out/<id>#<run>.json, compact and written whole: a header
+    // (protocol, id, run, mode, game, data_version, features, disabled,
+    // dimension, test_origin, environment), "faults" (every harness fault),
+    // "players" and "await", and per mode "copies" or "clusters". Each copy:
+    // label, at, reference, hash (BlockPos.hashCode of the reference),
+    // set_order (the wire evaluator's HashSet at the reference, iterated),
+    // occupied_before, events, snapshots, samples. Ticks are scenario ticks,
+    // the game time less the game time at placement; snapshot cells are
+    // palette indices over the structure's box, y, then z, then x, the
+    // layout-relative (-margin, -margin, -margin) first.
+    // ======================================================================
+
+    // Input: one protocol-2 test as the Python side wrote it, plain JSON,
+    // read before the game bootstraps, as a protocol-1 scenario is.
+    static final class Input {
+        final String id;
+        final JsonObject json;
+
+        Input(JsonObject json) {
+            this.id = json.get("id").getAsString();
+            this.json = json;
+        }
+
+        // Every input of the directory, in file name order: protocol 1's to
+        // its scenarios, any other to the inputs -- an unknown protocol
+        // among them, whose test writes a result naming it.
+        static void readAll(Path directory, List<Scenario> scenarios, List<Input> inputs) throws IOException {
+            try (Stream<Path> files = Files.list(directory)) {
+                for (Path file : (Iterable<Path>) files.filter(f -> f.toString().endsWith(".json")).sorted()::iterator) {
+                    String text = Files.readString(file, StandardCharsets.UTF_8);
+                    JsonObject json = JsonParser.parseString(text).getAsJsonObject();
+                    JsonElement protocol = json.get("protocol");
+                    if (protocol == null || Execution.isInteger(protocol, 1)) {
+                        scenarios.add(new Scenario(json));
+                    } else {
+                        inputs.add(new Input(json));
+                    }
+                }
+            }
+        }
+    }
+
+    // One execution of one protocol-2 test. It is driven by one
+    // GameTestSequence whose one event throws until the execution has
+    // written its result: the sequence retries an event that throws a
+    // GameTestAssertException on the next tick (tickAndContinue, javap
+    // 26.3), so the pump runs exactly once a tick, after every level has
+    // ticked, and nothing goes into the runner's map of timed runnables
+    // (rule 1). Every fault is the harness's, kept apart from what a
+    // machine did: the result is always written and the test always
+    // passes (rule 7).
+    abstract static class Execution {
+        // Compact, with every null written: a cluster never ready and an
+        // observation never satisfied are answers, not absences.
+        static final Gson COMPACT = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
+
+        // What the runner's TestInstanceBlockEntity.placeStructure places a
+        // structure with (sipush 818, javap 26.3): no onPlace, no block-entity
+        // side effects, no drops, known shape, clients told -- an offline
+        // write, with no neighbor update and no shape update.
+        static final int PLACE_FLAGS = 818;
+
+        // The runner lays its grid of tests round the test's origin; a copy
+        // nearer than this could meet a token's barriers or its clearing.
+        static final int GRID_CLEARANCE = 256;
+
+        // The ops a later phase brings, and the phase.
+        static final Map<String, String> RESERVED = Map.of(
+                "put", "2", "spawn", "4", "player", "5", "random_tick", "MC");
+
+        static final Comparator<Long> CHUNK_ORDER = Comparator
+                .comparingInt((Long chunk) -> ChunkPos.getX(chunk))
+                .thenComparingInt(chunk -> ChunkPos.getZ(chunk));
+
+        // Chunks the driver forced, counted per level: an execution forces
+        // what it needs and gives it back as it ends, so a launch holds only
+        // its running executions' chunks; a chunk somebody else forced first
+        // (the runner forces every test's own) is never unforced. Every test
+        // function runs on the server thread.
+        static final Map<ServerLevel, Map<Long, int[]>> FORCED = new IdentityHashMap<>();
+
+        final Input input;
+        final GameTestHelper helper;
+        final ServerLevel level;
+        final Path out;
+        final int run;
+        final JsonObject result = new JsonObject();
+        final JsonArray faults = new JsonArray();
+        final List<ServerPlayer> players = new ArrayList<>();
+        final List<Long> chunks = new ArrayList<>();
+        // Thrown at every tick the execution runs on, built once: a long
+        // await is tens of thousands of ticks.
+        final GameTestAssertException running;
+        boolean started;
+        boolean finished;
+        long startTime;
+        long startNanos;
+
+        Execution(Input input, GameTestHelper helper, Path out, int run) {
+            this.input = input;
+            this.helper = helper;
+            this.level = helper.getLevel();
+            this.out = out;
+            this.run = run;
+            this.running = helper.assertionException("bench: running");
+        }
+
+        static void start(Input input, GameTestHelper helper, Path out, int run) {
+            Execution execution = create(input, helper, out, run);
+            helper.startSequence().thenWaitUntil(execution::pump).thenSucceed();
+        }
+
+        static Execution create(Input input, GameTestHelper helper, Path out, int run) {
+            JsonElement protocol = input.json.get("protocol");
+            if (!isInteger(protocol, 2)) {
+                return new Refusal(input, helper, out, run, "protocol " + plain(protocol) + ": no such protocol");
+            }
+            String mode = plain(input.json.get("mode"));
+            return switch (mode) {
+                case "copies" -> new Copies(input, helper, out, run);
+                case "calibrate" -> new Calibration(input, helper, out, run);
+                case "sweep" -> new Refusal(input, helper, out, run,
+                        "sweep kind " + plain(input.json.get("kind")) + ": no such kind");
+                default -> new Refusal(input, helper, out, run, "mode " + mode + ": no such mode");
+            };
+        }
+
+        // One call a tick: the first writes the header and starts the mode;
+        // every later one is the mode's, with the ticks since the first.
+        void pump() {
+            if (!finished) {
+                try {
+                    if (!started) {
+                        started = true;
+                        startTime = level.getGameTime();
+                        startNanos = System.nanoTime();
+                        header();
+                        begin();
+                    } else {
+                        call(level.getGameTime() - startTime);
+                    }
+                } catch (Throwable error) {
+                    error.printStackTrace();
+                    fault("driver error: " + error);
+                    finish();
+                }
+            }
+            if (!finished) {
+                throw running;
+            }
+        }
+
+        abstract void begin();
+
+        abstract void call(long tick);
+
+        // What the mode adds to the result as it ends.
+        abstract void complete();
+
+        void fault(String text) {
+            faults.add(text);
+        }
+
+        double seconds() {
+            return Math.round((System.nanoTime() - startNanos) / 1e6) / 1e3;
+        }
+
+        void header() {
+            result.addProperty("protocol", 2);
+            result.addProperty("id", input.id);
+            result.addProperty("run", run);
+            result.add("mode", input.json.has("mode") ? input.json.get("mode") : JsonNull.INSTANCE);
+            var version = SharedConstants.getCurrentVersion();
+            result.addProperty("game", version.id());
+            result.addProperty("data_version", version.dataVersion().version());
+            TreeSet<String> enabled = flagNames(level.enabledFeatures());
+            TreeSet<String> disabled = flagNames(FeatureFlags.REGISTRY.allFlags());
+            disabled.removeAll(enabled);
+            result.add("features", strings(enabled));
+            result.add("disabled", strings(disabled));
+            result.addProperty("dimension", level.dimension().identifier().toString());
+            result.add("test_origin", array(helper.absolutePos(BlockPos.ZERO)));
+            result.add("environment", environment());
+            result.add("faults", faults);
+        }
+
+        // What the batch's test environment left in the level: every game
+        // rule off its default, the clock and the weather. An environment
+        // that did not apply shows here, never in a machine's trace.
+        JsonObject environment() {
+            JsonObject json = new JsonObject();
+            try {
+                GameRules rules = level.getGameRules();
+                TreeMap<String, String> changed = new TreeMap<>();
+                rules.availableRules().forEach(rule -> {
+                    String value = rules.getAsString(rule);
+                    if (!value.equals(defaultText(rule))) {
+                        changed.put(rule.getIdentifier().toString(), value);
+                    }
+                });
+                JsonObject values = new JsonObject();
+                changed.forEach(values::addProperty);
+                json.add("rules", values);
+                json.addProperty("clock", level.getDefaultClockTime());
+                json.addProperty("raining", level.isRaining());
+                json.addProperty("thundering", level.isThundering());
+            } catch (Throwable error) {
+                json.addProperty("error", error.toString());
+            }
+            return json;
+        }
+
+        // Stand the framework's mock players, each move registered with the
+        // chunk map, which never sees a mock player move otherwise (rule 4).
+        @SuppressWarnings("removal")  // the test framework's own mock player
+        void standPlayers(JsonArray stands) {
+            JsonArray stood = new JsonArray();
+            for (JsonElement stand : stands) {
+                int[] at = cell(stand, "a player's cell");
+                ServerPlayer player = helper.makeMockServerPlayerInLevel();
+                players.add(player);
+                player.teleportTo(at[0] + 0.5, at[1], at[2] + 0.5);
+                level.getChunkSource().move(player);
+                stood.add(array(player.blockPosition()));
+            }
+            result.add("players", stood);
+        }
+
+        // Force a chunk: its ticket only. ServerLevel.setChunkForced adds the
+        // same ticket (ServerChunkCache.updateChunkForced) and then loads the
+        // chunk to full before it returns (javap 26.3), which, for every chunk
+        // of every execution a batch starts in one tick, generated thousands
+        // of chunks one after another inside that tick. With the ticket alone
+        // they generate on the server's worker threads while the server
+        // ticks, and the await is what waits for them.
+        void acquire(long chunk) {
+            chunks.add(chunk);
+            Map<Long, int[]> counts = FORCED.computeIfAbsent(level, key -> new HashMap<>());
+            int[] entry = counts.get(chunk);
+            if (entry == null) {
+                boolean ours = level.getChunkSource().updateChunkForced(ChunkPos.unpack(chunk), true);
+                entry = new int[] {0, ours ? 1 : 0};
+                counts.put(chunk, entry);
+            }
+            entry[0]++;
+        }
+
+        // Give back what the execution held: its players and its chunks.
+        void release() {
+            for (ServerPlayer player : players) {
+                try {
+                    level.getServer().getPlayerList().remove(player);
+                } catch (Throwable error) {
+                    error.printStackTrace();
+                }
+            }
+            players.clear();
+            Map<Long, int[]> counts = FORCED.get(level);
+            for (long chunk : chunks) {
+                int[] entry = counts == null ? null : counts.get(chunk);
+                if (entry == null || --entry[0] > 0) {
+                    continue;
+                }
+                counts.remove(chunk);
+                if (entry[1] == 1) {
+                    try {
+                        level.getChunkSource().updateChunkForced(ChunkPos.unpack(chunk), false);
+                    } catch (Throwable error) {
+                        error.printStackTrace();
+                    }
+                }
+            }
+            chunks.clear();
+        }
+
+        void finish() {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            try {
+                complete();
+            } catch (Throwable error) {
+                error.printStackTrace();
+                fault("driver error: " + error);
+            }
+            if (!result.has("faults")) {
+                result.add("faults", faults);
+            }
+            Path file = out.resolve(input.id + "#" + run + ".json");
+            Path partial = out.resolve(input.id + "#" + run + ".json.partial");
+            try {
+                Files.writeString(partial, COMPACT.toJson(result), StandardCharsets.UTF_8);
+                Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException error) {
+                // No result file is the harness fault the Python side names.
+                error.printStackTrace();
+            }
+            release();
+        }
+
+        // The runner's own readiness test for a test's chunks, and what a
+        // scheduled tick needs besides block ticking (rule 2).
+        static boolean ready(ServerLevel level, long chunk) {
+            return level.getChunkSource().isPositionTicking(chunk)
+                    && level.areEntitiesActuallyLoadedAndTicking(ChunkPos.unpack(chunk));
+        }
+
+        static JsonObject event(long tick, String op) {
+            JsonObject event = new JsonObject();
+            event.addProperty("tick", tick);
+            event.addProperty("op", op);
+            return event;
+        }
+
+        static void label(JsonObject event, JsonObject step) {
+            if (step.has("label")) {
+                event.add("label", step.get("label"));
+            }
+        }
+
+        static String text(BlockState state) {
+            return BlockStateParser.serialize(state);
+        }
+
+        static String blockId(BlockState state) {
+            return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        }
+
+        // Whether a state is what a condition asks: its block, when it names
+        // one, and every property it names at the value named, by the game's
+        // own name of the value. A property the block lacks never holds.
+        static boolean holds(BlockState state, JsonObject condition) {
+            if (condition.has("block") && !blockId(state).equals(condition.get("block").getAsString())) {
+                return false;
+            }
+            if (condition.has("props")) {
+                for (Map.Entry<String, JsonElement> entry : condition.getAsJsonObject("props").entrySet()) {
+                    Property<?> property = state.getBlock().getStateDefinition().getProperty(entry.getKey());
+                    if (property == null || !entry.getValue().getAsString().equals(valueName(state, property))) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        static <T extends Comparable<T>> String valueName(BlockState state, Property<T> property) {
+            return property.getName(state.getValue(property));
+        }
+
+        static <T> String defaultText(GameRule<T> rule) {
+            return rule.serialize(rule.defaultValue());
+        }
+
+        static TreeSet<String> flagNames(FeatureFlagSet flags) {
+            TreeSet<String> names = new TreeSet<>();
+            for (Identifier name : FeatureFlags.REGISTRY.toNames(flags)) {
+                names.add(name.toString());
+            }
+            return names;
+        }
+
+        static JsonArray strings(Iterable<String> values) {
+            JsonArray strings = new JsonArray();
+            values.forEach(strings::add);
+            return strings;
+        }
+
+        // The ticks of a chunk's container due by a time, inside a box (or
+        // anywhere, for none). Only LevelChunkTicks can be read, and any
+        // other kind of container stops the execution rather than read as
+        // holding nothing.
+        static <T> List<ScheduledTick<T>> within(TickContainerAccess<T> access, BoundingBox box, long by) {
+            if (!(access instanceof LevelChunkTicks<T> ticks)) {
+                throw new IllegalStateException("a chunk's ticks are a " + access.getClass().getName()
+                        + ", not LevelChunkTicks");
+            }
+            return ticks.getAll()
+                    .filter(tick -> tick.triggerTick() <= by && (box == null || box.isInside(tick.pos())))
+                    .toList();
+        }
+
+        // Reading an input: each refuses with a message naming what it read,
+        // which the execution reports as its fault.
+        static boolean isInteger(JsonElement element, long value) {
+            return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()
+                    && element.getAsDouble() == value;
+        }
+
+        static String plain(JsonElement element) {
+            return element != null && element.isJsonPrimitive() ? element.getAsString() : String.valueOf(element);
+        }
+
+        static int integer(JsonElement element, String what, long min, long max) {
+            if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+                throw new IllegalArgumentException(what + " is " + element + ", not an integer");
+            }
+            double value = element.getAsDouble();
+            if (value != Math.rint(value) || value < min || value > max) {
+                throw new IllegalArgumentException(what + " is " + element + ", not an integer in "
+                        + min + ".." + max);
+            }
+            return (int) value;
+        }
+
+        static int integer(JsonObject json, String key, long min, long max, int fallback) {
+            return json.has(key) ? integer(json.get(key), key, min, max) : fallback;
+        }
+
+        static double number(JsonObject json, String key, double fallback) {
+            JsonElement element = json.get(key);
+            if (element == null) {
+                return fallback;
+            }
+            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber() || element.getAsDouble() <= 0) {
+                throw new IllegalArgumentException(key + " is " + element + ", not a positive number");
+            }
+            return element.getAsDouble();
+        }
+
+        static String string(JsonObject json, String key) {
+            JsonElement element = json.get(key);
+            if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+                throw new IllegalArgumentException(key + " is " + element + ", not a string");
+            }
+            return element.getAsString();
+        }
+
+        static JsonObject object(JsonElement element, String what) {
+            if (element == null || !element.isJsonObject()) {
+                throw new IllegalArgumentException(what + " is " + element + ", not an object");
+            }
+            return element.getAsJsonObject();
+        }
+
+        static JsonArray list(JsonObject json, String key) {
+            JsonElement element = json.get(key);
+            if (element == null || !element.isJsonArray()) {
+                throw new IllegalArgumentException(key + " is " + element + ", not a list");
+            }
+            return element.getAsJsonArray();
+        }
+
+        static int[] cell(JsonElement element, String what) {
+            if (element == null || !element.isJsonArray() || element.getAsJsonArray().size() != 3) {
+                throw new IllegalArgumentException(what + " is " + element + ", not three integers");
+            }
+            int[] cell = new int[3];
+            for (int i = 0; i < 3; i++) {
+                cell[i] = integer(element.getAsJsonArray().get(i), what, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            }
+            return cell;
+        }
+    }
+
+    // An input the driver will not run -- an unknown protocol or mode, or
+    // the level stage's sweep, which phase 3 brings -- answered with a
+    // result that names why.
+    static final class Refusal extends Execution {
+        final String reason;
+
+        Refusal(Input input, GameTestHelper helper, Path out, int run, String reason) {
+            super(input, helper, out, run);
+            this.reason = reason;
+        }
+
+        @Override
+        void begin() {
+            fault(reason);
+            finish();
+        }
+
+        @Override
+        void call(long tick) {
+        }
+
+        @Override
+        void complete() {
+        }
+    }
+
+    // Mode calibrate: force clusters of fresh chunks, stand the players, and
+    // time how long each cluster takes to pass the readiness test -- what
+    // the planner's PLAYER_REACH is set from (1b 5.8). A cluster not ready
+    // within await_seconds is null, and every cluster says how many of its
+    // chunks passed each half of the test as the execution ended.
+    static final class Calibration extends Execution {
+        final List<String> labels = new ArrayList<>();
+        final List<List<Long>> clusters = new ArrayList<>();
+        long[] readyTick;
+        double[] readySeconds;
+        double awaitSeconds;
+        long lastTick;
+        double lastSeconds;
+
+        Calibration(Input input, GameTestHelper helper, Path out, int run) {
+            super(input, helper, out, run);
+        }
+
+        @Override
+        void begin() {
+            TreeSet<Long> needed = new TreeSet<>(CHUNK_ORDER);
+            JsonArray stands;
+            try {
+                awaitSeconds = number(input.json, "await_seconds", 60.0);
+                for (JsonElement element : list(input.json, "clusters")) {
+                    JsonObject cluster = object(element, "a cluster");
+                    labels.add(string(cluster, "label"));
+                    List<Long> members = new ArrayList<>();
+                    for (JsonElement chunk : list(cluster, "chunks")) {
+                        if (!chunk.isJsonArray() || chunk.getAsJsonArray().size() != 2) {
+                            throw new IllegalArgumentException("a cluster's chunk is " + chunk + ", not two integers");
+                        }
+                        int x = integer(chunk.getAsJsonArray().get(0), "a chunk", Integer.MIN_VALUE, Integer.MAX_VALUE);
+                        int z = integer(chunk.getAsJsonArray().get(1), "a chunk", Integer.MIN_VALUE, Integer.MAX_VALUE);
+                        members.add(ChunkPos.pack(x, z));
+                    }
+                    if (members.isEmpty()) {
+                        throw new IllegalArgumentException("cluster " + labels.get(labels.size() - 1) + " has no chunk");
+                    }
+                    clusters.add(members);
+                    needed.addAll(members);
+                }
+                stands = input.json.has("players") ? list(input.json, "players") : new JsonArray();
+                for (JsonElement stand : stands) {
+                    cell(stand, "a player's cell");
+                }
+            } catch (IllegalArgumentException error) {
+                fault("input: " + error.getMessage());
+                finish();
+                return;
+            }
+            readyTick = new long[clusters.size()];
+            Arrays.fill(readyTick, -1);
+            readySeconds = new double[clusters.size()];
+            for (long chunk : needed) {
+                acquire(chunk);
+            }
+            standPlayers(stands);
+        }
+
+        @Override
+        void call(long tick) {
+            double seconds = seconds();
+            boolean all = true;
+            for (int i = 0; i < clusters.size(); i++) {
+                if (readyTick[i] >= 0) {
+                    continue;
+                }
+                boolean whole = true;
+                for (long chunk : clusters.get(i)) {
+                    if (!ready(level, chunk)) {
+                        whole = false;
+                        break;
+                    }
+                }
+                if (whole) {
+                    readyTick[i] = tick;
+                    readySeconds[i] = seconds;
+                } else {
+                    all = false;
+                }
+            }
+            lastTick = tick;
+            lastSeconds = seconds;
+            if (all || seconds > awaitSeconds) {
+                finish();
+            }
+        }
+
+        @Override
+        void complete() {
+            JsonObject awaited = new JsonObject();
+            awaited.addProperty("ticks", lastTick);
+            awaited.addProperty("seconds", lastSeconds);
+            result.add("await", awaited);
+            JsonArray json = new JsonArray();
+            for (int i = 0; readyTick != null && i < clusters.size(); i++) {
+                JsonObject cluster = new JsonObject();
+                cluster.addProperty("label", labels.get(i));
+                cluster.add("ready_tick", readyTick[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(readyTick[i]));
+                cluster.add("ready_seconds", readyTick[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(readySeconds[i]));
+                int ticking = 0;
+                int entities = 0;
+                for (long chunk : clusters.get(i)) {
+                    if (level.getChunkSource().isPositionTicking(chunk)) {
+                        ticking++;
+                    }
+                    if (level.areEntitiesActuallyLoadedAndTicking(ChunkPos.unpack(chunk))) {
+                        entities++;
+                    }
+                }
+                cluster.addProperty("chunks", clusters.get(i).size());
+                cluster.addProperty("ticking", ticking);
+                cluster.addProperty("entities", entities);
+                json.add(cluster);
+            }
+            result.add("clusters", json);
+        }
+    }
+
+    // Mode copies: a case's structure placed at every position its plan
+    // names, and its steps performed on every copy in lockstep.
+    static final class Copies extends Execution {
+        // Something that holds the steps, done once its condition is met.
+        interface Hold {
+            boolean done(long tick);
+        }
+
+        record Pulse(Copy copy, BlockPos pos, JsonElement at, BlockState was, long end) {
+        }
+
+        int sizeX;
+        int sizeY;
+        int sizeZ;
+        int volume;
+        int margin;
+        double awaitSeconds;
+        StructureTemplate template;
+        final List<JsonObject> steps = new ArrayList<>();
+        final List<Copy> copies = new ArrayList<>();
+        final List<Long> waiting = new ArrayList<>();
+        final List<Long> boxChunks = new ArrayList<>();
+        final List<Pulse> pulses = new ArrayList<>();
+        final List<Sampler> samplers = new ArrayList<>();
+        final JsonObject awaited = new JsonObject();
+        boolean placed;
+        long placedTime;
+        int index;
+        Hold hold;
+        int overdue;
+
+        Copies(Input input, GameTestHelper helper, Path out, int run) {
+            super(input, helper, out, run);
+        }
+
+        @Override
+        void begin() {
+            JsonArray stands = new JsonArray();
+            try {
+                stands = read();
+            } catch (IllegalArgumentException error) {
+                fault("input: " + error.getMessage());
+            }
+            if (!faults.isEmpty()) {
+                finish();
+                return;
+            }
+            TreeSet<Long> under = new TreeSet<>(CHUNK_ORDER);
+            for (Copy copy : copies) {
+                under.addAll(copy.chunks);
+            }
+            TreeSet<Long> needed = new TreeSet<>(CHUNK_ORDER);
+            needed.addAll(under);
+            for (JsonElement stand : stands) {
+                int[] at = cell(stand, "a player's cell");
+                needed.add(ChunkPos.pack(at[0] >> 4, at[2] >> 4));
+            }
+            boxChunks.addAll(under);
+            for (long chunk : needed) {
+                acquire(chunk);
+            }
+            waiting.addAll(needed);
+            awaited.addProperty("chunks", needed.size());
+            standPlayers(stands);
+        }
+
+        // The plan of this run, held to what protocol 2 takes; the players'
+        // cells come back. A step the driver will not run is a fault naming
+        // it, as is a copy inside the runner's grid.
+        JsonArray read() {
+            JsonObject json = input.json;
+            int[] size = cell(json.get("size"), "size");
+            if (size[0] < 1 || size[1] < 1 || size[2] < 1) {
+                throw new IllegalArgumentException("size is " + json.get("size") + ", not a box");
+            }
+            sizeX = size[0];
+            sizeY = size[1];
+            sizeZ = size[2];
+            volume = sizeX * sizeY * sizeZ;
+            margin = integer(json, "margin", 0, 64, 1);
+            awaitSeconds = number(json, "await_seconds", 300.0);
+            String structure = string(json, "structure");
+            JsonArray runs = list(json, "runs");
+            if (run > runs.size()) {
+                throw new IllegalArgumentException("run " + run + ": the input plans " + runs.size() + " runs");
+            }
+            JsonObject plan = object(runs.get(run - 1), "run " + run);
+            JsonArray stands = plan.has("players") ? list(plan, "players") : new JsonArray();
+            for (JsonElement stand : stands) {
+                cell(stand, "a player's cell");
+            }
+            for (JsonElement element : list(plan, "copies")) {
+                JsonObject copy = object(element, "a copy");
+                copies.add(new Copy(string(copy, "label"), cell(copy.get("at"), "a copy's at"),
+                        cell(copy.get("reference"), "a copy's reference")));
+            }
+            JsonArray given = list(json, "steps");
+            for (int i = 0; i < given.size(); i++) {
+                try {
+                    JsonObject step = object(given.get(i), "the step");
+                    check(step);
+                    steps.add(step);
+                } catch (IllegalArgumentException error) {
+                    fault("step " + i + ": " + error.getMessage());
+                }
+            }
+            Identifier id = Identifier.tryParse(structure);
+            Optional<StructureTemplate> found = id == null ? Optional.empty()
+                    : level.getStructureTemplateManager().get(id);
+            if (found.isEmpty()) {
+                fault("structure " + structure + ": not in the data pack");
+            } else {
+                template = found.get();
+                Vec3i actual = template.getSize();
+                if (actual.getX() != sizeX || actual.getY() != sizeY || actual.getZ() != sizeZ) {
+                    fault("structure " + structure + " is " + actual.getX() + " x " + actual.getY() + " x "
+                            + actual.getZ() + ", and the input says " + sizeX + " x " + sizeY + " x " + sizeZ);
+                }
+            }
+            BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+            for (Copy copy : copies) {
+                int dx = Math.max(0, Math.max(copy.box.minX() - origin.getX(), origin.getX() - copy.box.maxX()));
+                int dz = Math.max(0, Math.max(copy.box.minZ() - origin.getZ(), origin.getZ() - copy.box.maxZ()));
+                if (Math.max(dx, dz) < GRID_CLEARANCE) {
+                    fault("copy " + copy.label + " stands " + Math.max(dx, dz) + " blocks from the test's origin ("
+                            + origin.getX() + ", " + origin.getY() + ", " + origin.getZ()
+                            + "), inside the runner's grid");
+                }
+            }
+            return stands;
+        }
+
+        // A step as protocol 2 takes it, or the reason it does not.
+        void check(JsonObject step) {
+            String op = string(step, "op");
+            if (RESERVED.containsKey(op)) {
+                throw new IllegalArgumentException("op " + op + ": reserved for phase " + RESERVED.get(op));
+            }
+            switch (op) {
+                case "snapshot" -> {
+                    String name = string(step, "name");
+                    if (name.isEmpty() || name.equals("_placed")) {
+                        throw new IllegalArgumentException("snapshot \"" + name + "\": the name is not one a step takes");
+                    }
+                }
+                case "wake" -> integer(step, "settle", 0, 72000, 20);
+                case "record", "use", "press" -> inside(step.get("at"));
+                case "wait_until" -> {
+                    condition(step);
+                    integer(step.get("timeout"), "timeout", 0, 72000);
+                }
+                case "watch" -> {
+                    condition(object(step.get("first"), "first"));
+                    condition(object(step.get("then"), "then"));
+                    integer(step.get("timeout"), "timeout", 0, 72000);
+                }
+                case "pulse" -> {
+                    inside(step.get("at"));
+                    integer(step.get("ticks"), "ticks", 1, 72000);
+                }
+                case "drop" -> {
+                    inside(step.get("at"));
+                    String item = string(step, "item");
+                    Identifier id = Identifier.tryParse(item);
+                    if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+                        throw new IllegalArgumentException("drop: the game has no item " + item);
+                    }
+                    integer(step, "count", 1, 64, 1);
+                }
+                case "time" -> integer(step.get("time"), "time", 0, Integer.MAX_VALUE);
+                case "wait" -> integer(step.get("ticks"), "ticks", 1, Integer.MAX_VALUE);
+                case "sample" -> {
+                    string(step, "name");
+                    JsonArray cells = list(step, "cells");
+                    if (cells.isEmpty() || cells.size() > 64) {
+                        throw new IllegalArgumentException("sample: " + cells.size() + " cells, not 1 to 64");
+                    }
+                    for (JsonElement cell : cells) {
+                        inside(cell);
+                    }
+                    integer(step.get("every"), "every", 1, 72000);
+                    integer(step.get("ticks"), "ticks", 1, 72000);
+                }
+                default -> throw new IllegalArgumentException("op " + op + ": no such op");
+            }
+            if (step.has("label")) {
+                string(step, "label");
+            }
+        }
+
+        // A condition names a cell inside the box and asks something of it.
+        void condition(JsonObject condition) {
+            inside(condition.get("at"));
+            if (!condition.has("props") && !condition.has("block")) {
+                throw new IllegalArgumentException("a condition at " + condition.get("at") + " asks nothing");
+            }
+            if (condition.has("block")) {
+                string(condition, "block");
+            }
+            if (condition.has("props")) {
+                for (Map.Entry<String, JsonElement> entry : object(condition.get("props"), "props").entrySet()) {
+                    JsonElement value = entry.getValue();
+                    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                        throw new IllegalArgumentException("props " + entry.getKey() + " is " + value + ", not a string");
+                    }
+                }
+            }
+        }
+
+        // A layout-relative cell inside the structure's box, margin included.
+        void inside(JsonElement at) {
+            int[] cell = cell(at, "at");
+            if (cell[0] < -margin || cell[0] >= sizeX - margin || cell[1] < -margin || cell[1] >= sizeY - margin
+                    || cell[2] < -margin || cell[2] >= sizeZ - margin) {
+                throw new IllegalArgumentException("cell " + at + " is outside the structure's box");
+            }
+        }
+
+        @Override
+        void call(long tick) {
+            if (!placed) {
+                waiting.removeIf(chunk -> ready(level, chunk));
+                double seconds = seconds();
+                awaited.addProperty("ticks", tick);
+                awaited.addProperty("seconds", seconds);
+                if (waiting.isEmpty()) {
+                    place();
+                    placed = true;
+                    placedTime = level.getGameTime();
+                    advance(0);
+                } else if (seconds > awaitSeconds) {
+                    long first = waiting.get(0);
+                    awaited.addProperty("waiting", waiting.size());
+                    fault("await: " + waiting.size() + " of " + chunks.size() + " chunks not ready after "
+                            + seconds + " s, the first (" + ChunkPos.getX(first) + ", " + ChunkPos.getZ(first) + ")");
+                    finish();
+                }
+                return;
+            }
+            long now = level.getGameTime() - placedTime;
+            guard(now);
+            endPulses(now);
+            sampleDue(now);
+            advance(now);
+        }
+
+        // Every copy placed in one call, in list order, as the runner places
+        // a structure (TestInstanceBlockEntity.placeStructure, javap 26.3):
+        // the template written with flags 818 (setChanged on every block
+        // entity inside placeInWorld), then every scheduled tick, fluid tick
+        // and block event in the box deleted.
+        void place() {
+            StructurePlaceSettings settings = new StructurePlaceSettings()
+                    .setRotation(Rotation.NONE)
+                    .setMirror(Mirror.NONE)
+                    .setIgnoreEntities(false)
+                    .setKnownShape(true);
+            for (Copy copy : copies) {
+                int occupied = 0;
+                for (int i = 0; i < volume; i++) {
+                    if (!level.getBlockState(copy.position(i)).isAir()) {
+                        occupied++;
+                    }
+                }
+                copy.occupiedBefore = occupied;
+                if (occupied > 0) {
+                    fault("occupied: copy " + copy.label + " found " + occupied + " cells of its box not air");
+                }
+                if (!template.placeInWorld(level, copy.at, copy.at, settings, level.getRandom(), PLACE_FLAGS)) {
+                    fault("copy " + copy.label + ": the structure did not place");
+                }
+                level.getBlockTicks().clearArea(copy.box);
+                level.getFluidTicks().clearArea(copy.box);
+                level.clearBlockEvents(copy.box);
+                copy.hash = copy.reference.hashCode();
+                copy.setOrder = setOrder(copy.reference);
+                copy.stood = true;
+                copy.snapshots.add("_placed", copy.snapshot(0));
+            }
+        }
+
+        // The default wire evaluator's set at a cell, filled as
+        // DefaultRedstoneWireEvaluator.updatePowerStrength fills it -- the
+        // wire, then its neighbors in Direction.values() order (javap 26.3)
+        // -- and iterated by the JVM's own HashSet, so the probe can hold the
+        // order to its model at every copy.
+        static JsonArray setOrder(BlockPos reference) {
+            Set<BlockPos> set = Sets.newHashSet();
+            set.add(reference);
+            for (Direction direction : Direction.values()) {
+                set.add(reference.relative(direction));
+            }
+            JsonArray order = new JsonArray();
+            for (BlockPos pos : set) {
+                String name = "self";
+                for (Direction direction : Direction.values()) {
+                    if (reference.relative(direction).equals(pos)) {
+                        name = direction.getSerializedName();
+                    }
+                }
+                order.add(name);
+            }
+            return order;
+        }
+
+        // Run the steps due: a held step first, then each in turn until one
+        // holds; with every step done and no pulse or sample running, the
+        // execution ends.
+        void advance(long now) {
+            if (hold != null) {
+                if (!hold.done(now)) {
+                    return;
+                }
+                hold = null;
+            }
+            while (index < steps.size()) {
+                hold = perform(steps.get(index++), now);
+                if (hold != null) {
+                    return;
+                }
+            }
+            if (pulses.isEmpty() && samplers.isEmpty()) {
+                finish();
+            }
+        }
+
+        Hold perform(JsonObject step, long now) {
+            String op = step.get("op").getAsString();
+            switch (op) {
+                case "snapshot" -> {
+                    String name = step.get("name").getAsString();
+                    for (Copy copy : copies) {
+                        copy.snapshots.add(name, copy.snapshot(now));
+                    }
+                }
+                case "wake" -> {
+                    return wake(step, now);
+                }
+                case "record" -> record(step, now);
+                case "wait_until" -> {
+                    return waitUntil(step, now);
+                }
+                case "watch" -> {
+                    return watch(step, now);
+                }
+                case "use" -> use(step, now, false);
+                case "press" -> use(step, now, true);
+                case "pulse" -> pulse(step, now);
+                case "drop" -> drop(step, now);
+                case "time" -> time(step, now);
+                case "wait" -> {
+                    long until = now + step.get("ticks").getAsLong();
+                    return tick -> tick >= until;
+                }
+                case "sample" -> sample(step, now);
+                default -> throw new IllegalStateException("op " + op);
+            }
+            return null;
+        }
+
+        // The wake (1b 5.6): for every cell of the box, margin included, in
+        // y, z, x order, a shape pass -- the state re-derived from its
+        // neighbors' shapes, set with a full update where it differs -- and
+        // after it a neighbor pass, every cell told a neighbor changed. An
+        // observer is left out of the shape pass: ObserverBlock.updateShape
+        // starts a signal on any update from its face (javap 26.3), so a
+        // blanket pass would fire every observer, while a real change still
+        // reaches it through its neighbor's setBlock. What changed is
+        // recorded at once, then every change of the next settle ticks with
+        // its tick, the steps held, and then the scheduled ticks still
+        // pending in the box, block and fluid. Copy by copy.
+        Hold wake(JsonObject step, long now) {
+            int settle = integer(step, "settle", 0, 72000, 20);
+            for (Copy copy : copies) {
+                BlockState[] before = copy.states();
+                for (int i = 0; i < volume; i++) {
+                    BlockPos at = copy.position(i);
+                    BlockState found = level.getBlockState(at);
+                    if (found.getBlock() instanceof ObserverBlock) {
+                        continue;
+                    }
+                    BlockState updated = Block.updateFromNeighbourShapes(found, level, at);
+                    if (updated != found) {
+                        level.setBlock(at, updated, Block.UPDATE_ALL);
+                    }
+                }
+                for (int i = 0; i < volume; i++) {
+                    BlockPos at = copy.position(i);
+                    BlockState found = level.getBlockState(at);
+                    level.neighborChanged(found, at, found.getBlock(), null, false);
+                }
+                BlockState[] after = copy.states();
+                JsonObject event = event(now, "wake");
+                label(event, step);
+                event.add("immediate", copy.changes(before, after, -1));
+                event.add("settle", new JsonArray());
+                copy.events.add(event);
+                copy.wake = event;
+                copy.previous = after;
+            }
+            if (settle == 0) {
+                endWake();
+                return null;
+            }
+            long until = now + settle;
+            return tick -> {
+                for (Copy copy : copies) {
+                    BlockState[] states = copy.states();
+                    copy.wake.getAsJsonArray("settle").addAll(copy.changes(copy.previous, states, tick));
+                    copy.previous = states;
+                }
+                if (tick < until) {
+                    return false;
+                }
+                endWake();
+                return true;
+            };
+        }
+
+        void endWake() {
+            for (Copy copy : copies) {
+                int pending = 0;
+                for (long chunk : copy.chunks) {
+                    LevelChunk loaded = loaded(chunk);
+                    pending += within(loaded.getBlockTicks(), copy.box, Long.MAX_VALUE).size();
+                    pending += within(loaded.getFluidTicks(), copy.box, Long.MAX_VALUE).size();
+                }
+                copy.wake.addProperty("pending", pending);
+                copy.wake = null;
+                copy.previous = null;
+            }
+        }
+
+        void record(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                BlockPos pos = copy.world(step.get("at"));
+                JsonObject event = event(now, "record");
+                label(event, step);
+                event.add("at", step.get("at"));
+                event.addProperty("state", text(level.getBlockState(pos)));
+                String entity = copy.blockEntity(pos);
+                if (entity != null) {
+                    event.addProperty("be", entity);
+                }
+                copy.events.add(event);
+            }
+        }
+
+        // Held until every copy's cell holds the step's props and block, or
+        // until timeout ticks after that copy's last stimulus; checked at
+        // once, so a condition already met, or a window already past, holds
+        // nothing. Each copy records the tick it was satisfied (or null) and
+        // the state it found then.
+        Hold waitUntil(JsonObject step, long now) {
+            int timeout = step.get("timeout").getAsInt();
+            int count = copies.size();
+            BlockPos[] cells = new BlockPos[count];
+            long[] since = new long[count];
+            boolean[] done = new boolean[count];
+            JsonObject[] events = new JsonObject[count];
+            for (int i = 0; i < count; i++) {
+                Copy copy = copies.get(i);
+                cells[i] = copy.world(step.get("at"));
+                since[i] = copy.lastStimulus;
+                JsonObject event = event(now, "wait_until");
+                label(event, step);
+                event.add("at", step.get("at"));
+                event.addProperty("since", since[i]);
+                copy.events.add(event);
+                events[i] = event;
+            }
+            Hold check = tick -> {
+                boolean all = true;
+                for (int i = 0; i < count; i++) {
+                    if (done[i]) {
+                        continue;
+                    }
+                    BlockState state = level.getBlockState(cells[i]);
+                    boolean held = holds(state, step);
+                    if (held || tick >= since[i] + timeout) {
+                        done[i] = true;
+                        events[i].add("satisfied", held ? new JsonPrimitive(tick) : JsonNull.INSTANCE);
+                        events[i].addProperty("state", text(state));
+                    } else {
+                        all = false;
+                    }
+                }
+                return all;
+            };
+            return check.done(now) ? null : check;
+        }
+
+        // Held until every copy has seen both conditions hold once, or until
+        // timeout ticks after its last stimulus: the first tick of each, or
+        // null, is what a delay is judged by.
+        Hold watch(JsonObject step, long now) {
+            JsonObject first = step.getAsJsonObject("first");
+            JsonObject then = step.getAsJsonObject("then");
+            int timeout = step.get("timeout").getAsInt();
+            int count = copies.size();
+            BlockPos[] firstAt = new BlockPos[count];
+            BlockPos[] thenAt = new BlockPos[count];
+            long[] since = new long[count];
+            long[] seenFirst = new long[count];
+            long[] seenThen = new long[count];
+            boolean[] done = new boolean[count];
+            JsonObject[] events = new JsonObject[count];
+            Arrays.fill(seenFirst, -1);
+            Arrays.fill(seenThen, -1);
+            for (int i = 0; i < count; i++) {
+                Copy copy = copies.get(i);
+                firstAt[i] = copy.world(first.get("at"));
+                thenAt[i] = copy.world(then.get("at"));
+                since[i] = copy.lastStimulus;
+                JsonObject event = event(now, "watch");
+                label(event, step);
+                event.addProperty("since", since[i]);
+                copy.events.add(event);
+                events[i] = event;
+            }
+            Hold check = tick -> {
+                boolean all = true;
+                for (int i = 0; i < count; i++) {
+                    if (done[i]) {
+                        continue;
+                    }
+                    if (seenFirst[i] < 0 && holds(level.getBlockState(firstAt[i]), first)) {
+                        seenFirst[i] = tick;
+                    }
+                    if (seenThen[i] < 0 && holds(level.getBlockState(thenAt[i]), then)) {
+                        seenThen[i] = tick;
+                    }
+                    if (seenFirst[i] >= 0 && seenThen[i] >= 0 || tick >= since[i] + timeout) {
+                        done[i] = true;
+                        events[i].add("first", seenFirst[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(seenFirst[i]));
+                        events[i].add("then", seenThen[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(seenThen[i]));
+                    } else {
+                        all = false;
+                    }
+                }
+                return all;
+            };
+            return check.done(now) ? null : check;
+        }
+
+        // A lever pulled (LeverBlock.pull) or a button pressed
+        // (ButtonBlock.press, which its own scheduled tick releases), as a
+        // player's use does it: a button already down is left alone, as
+        // the game leaves it. Anything else there is left alone and the step
+        // recorded as not done -- the machine's failure, never the harness's.
+        void use(JsonObject step, long now, boolean press) {
+            for (Copy copy : copies) {
+                BlockPos pos = copy.world(step.get("at"));
+                BlockState found = level.getBlockState(pos);
+                boolean done = false;
+                if (!press && found.getBlock() instanceof LeverBlock lever) {
+                    lever.pull(found, level, pos, null);
+                    done = true;
+                } else if (press && found.getBlock() instanceof ButtonBlock button) {
+                    if (!found.getValue(ButtonBlock.POWERED)) {
+                        button.press(found, level, pos, null);
+                    }
+                    done = true;
+                }
+                JsonObject event = event(now, press ? "press" : "use");
+                label(event, step);
+                event.add("at", step.get("at"));
+                event.addProperty("done", done);
+                event.addProperty("found", text(found));
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // A redstone block with a full update, and what stood there put back
+        // with a full update when its ticks are up, both by the pump: never
+        // GameTestHelper.pulseRedstone, which schedules a runnable. A block
+        // entity there is the machine's failure, and nothing is placed.
+        void pulse(JsonObject step, long now) {
+            long ticks = step.get("ticks").getAsLong();
+            for (Copy copy : copies) {
+                BlockPos pos = copy.world(step.get("at"));
+                BlockState was = level.getBlockState(pos);
+                boolean done = level.getBlockEntity(pos) == null;
+                if (done) {
+                    level.setBlock(pos, Blocks.REDSTONE_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                    pulses.add(new Pulse(copy, pos, step.get("at"), was, now + ticks));
+                }
+                JsonObject event = event(now, "pulse");
+                label(event, step);
+                event.add("at", step.get("at"));
+                event.addProperty("ticks", ticks);
+                event.addProperty("was", text(was));
+                event.addProperty("done", done);
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        void endPulses(long now) {
+            for (Iterator<Pulse> iterator = pulses.iterator(); iterator.hasNext(); ) {
+                Pulse pulse = iterator.next();
+                if (pulse.end() > now) {
+                    continue;
+                }
+                level.setBlock(pulse.pos(), pulse.was(), Block.UPDATE_ALL);
+                JsonObject event = event(now, "pulse_end");
+                event.add("at", pulse.at());
+                event.addProperty("now", text(level.getBlockState(pulse.pos())));
+                pulse.copy().events.add(event);
+                iterator.remove();
+            }
+        }
+
+        // An item entity at the cell's center, at rest. The entity's id is
+        // its type's, as an entity's id is in the game's own data.
+        void drop(JsonObject step, long now) {
+            String name = step.get("item").getAsString();
+            int count = integer(step, "count", 1, 64, 1);
+            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(name));
+            for (Copy copy : copies) {
+                BlockPos pos = copy.world(step.get("at"));
+                ItemEntity entity = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        new ItemStack(item, count), 0, 0, 0);
+                if (!level.addFreshEntity(entity)) {
+                    fault("drop: copy " + copy.label + ": the item entity was not added");
+                }
+                JsonObject event = event(now, "drop");
+                label(event, step);
+                event.add("at", step.get("at"));
+                event.addProperty("item", name);
+                event.addProperty("count", count);
+                event.addProperty("entity", EntityType.getKey(entity.getType()).toString());
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        void time(JsonObject step, long now) {
+            long time = step.get("time").getAsLong();
+            helper.setTime(time);
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "time");
+                label(event, step);
+                event.addProperty("set", time);
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        void sample(JsonObject step, long now) {
+            String name = step.get("name").getAsString();
+            int every = step.get("every").getAsInt();
+            long end = now + step.get("ticks").getAsLong();
+            for (Copy copy : copies) {
+                Sampler sampler = new Sampler(copy, step.getAsJsonArray("cells"), every, now, end);
+                copy.samples.add(name, sampler.json);
+                sampler.row(now);
+                if (!sampler.over(now)) {
+                    samplers.add(sampler);
+                }
+            }
+        }
+
+        void sampleDue(long now) {
+            for (Iterator<Sampler> iterator = samplers.iterator(); iterator.hasNext(); ) {
+                Sampler sampler = iterator.next();
+                if ((now - sampler.start) % sampler.every == 0) {
+                    sampler.row(now);
+                }
+                if (sampler.over(now)) {
+                    iterator.remove();
+                }
+            }
+        }
+
+        // The tick-budget guard (1b 5.9): a level drains at most 65,536
+        // scheduled ticks a game tick, so with thousands of copies ticking
+        // together the rest would run late and one copy's timing would hang
+        // on the others. Called first in every call after placement, before
+        // the call schedules anything: a tick in a copy's box due by now is
+        // one the level's own drain left behind.
+        void guard(long now) {
+            long time = level.getGameTime();
+            int blocks = 0;
+            int fluids = 0;
+            BlockPos first = null;
+            for (long chunk : boxChunks) {
+                LevelChunk loaded = loaded(chunk);
+                for (ScheduledTick<Block> tick : within(loaded.getBlockTicks(), null, time)) {
+                    if (inCopy(tick.pos())) {
+                        blocks++;
+                        first = first == null ? tick.pos() : first;
+                    }
+                }
+                for (ScheduledTick<Fluid> tick : within(loaded.getFluidTicks(), null, time)) {
+                    if (inCopy(tick.pos())) {
+                        fluids++;
+                        first = first == null ? tick.pos() : first;
+                    }
+                }
+            }
+            if (first != null && overdue++ < 10) {
+                fault("overdue: " + blocks + " block ticks" + (fluids > 0 ? " and " + fluids + " fluid ticks" : "")
+                        + " past their tick, first at (" + first.getX() + ", " + first.getY() + ", " + first.getZ()
+                        + "), scenario tick " + now);
+            }
+        }
+
+        boolean inCopy(BlockPos pos) {
+            for (Copy copy : copies) {
+                if (copy.box.isInside(pos)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // A chunk under a copy, loaded: it is forced, and one that is not
+        // there stops the execution rather than read as holding nothing.
+        LevelChunk loaded(long chunk) {
+            LevelChunk loaded = level.getChunkSource().getChunkNow(ChunkPos.getX(chunk), ChunkPos.getZ(chunk));
+            if (loaded == null) {
+                throw new IllegalStateException("chunk (" + ChunkPos.getX(chunk) + ", " + ChunkPos.getZ(chunk)
+                        + ") under a copy is not loaded");
+            }
+            return loaded;
+        }
+
+        @Override
+        void complete() {
+            result.add("await", awaited);
+            JsonArray json = new JsonArray();
+            for (Copy copy : copies) {
+                if (copy.stood) {
+                    json.add(copy.json());
+                }
+            }
+            result.add("copies", json);
+        }
+
+        // One copy: where it stands, and everything recorded of it.
+        final class Copy {
+            final String label;
+            final BlockPos at;
+            final BlockPos origin;
+            final BlockPos reference;
+            final BoundingBox box;
+            final List<Long> chunks = new ArrayList<>();
+            final JsonArray events = new JsonArray();
+            final JsonObject snapshots = new JsonObject();
+            final JsonObject samples = new JsonObject();
+            long lastStimulus;
+            int hash;
+            JsonArray setOrder = new JsonArray();
+            int occupiedBefore;
+            boolean stood;
+            BlockState[] previous;
+            JsonObject wake;
+
+            Copy(String label, int[] at, int[] reference) {
+                this.label = label;
+                this.at = new BlockPos(at[0], at[1], at[2]);
+                this.origin = this.at.offset(margin, margin, margin);
+                this.reference = new BlockPos(reference[0], reference[1], reference[2]);
+                this.box = new BoundingBox(at[0], at[1], at[2],
+                        at[0] + sizeX - 1, at[1] + sizeY - 1, at[2] + sizeZ - 1);
+                for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++) {
+                    for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
+                        chunks.add(ChunkPos.pack(cx, cz));
+                    }
+                }
+            }
+
+            // The world cell of an index of the box: y, then z, then x.
+            BlockPos position(int index) {
+                return at.offset(index % sizeX, index / (sizeX * sizeZ), (index / sizeX) % sizeZ);
+            }
+
+            // The layout-relative cell of an index of the box.
+            JsonArray relative(int index) {
+                JsonArray cell = new JsonArray();
+                cell.add(index % sizeX - margin);
+                cell.add(index / (sizeX * sizeZ) - margin);
+                cell.add((index / sizeX) % sizeZ - margin);
+                return cell;
+            }
+
+            // The world cell of a layout-relative one, as a step names it.
+            BlockPos world(JsonElement relative) {
+                int[] cell = cell(relative, "at");
+                return origin.offset(cell[0], cell[1], cell[2]);
+            }
+
+            String blockEntity(BlockPos pos) {
+                BlockEntity entity = level.getBlockEntity(pos);
+                return entity == null ? null : entity.saveWithoutMetadata(level.registryAccess()).toString();
+            }
+
+            BlockState[] states() {
+                BlockState[] states = new BlockState[volume];
+                for (int i = 0; i < volume; i++) {
+                    states[i] = level.getBlockState(position(i));
+                }
+                return states;
+            }
+
+            // Every cell whose state differs between two readings of the box,
+            // with the tick of the second (none for -1).
+            JsonArray changes(BlockState[] before, BlockState[] after, long tick) {
+                JsonArray changes = new JsonArray();
+                for (int i = 0; i < volume; i++) {
+                    if (before[i] == after[i]) {
+                        continue;
+                    }
+                    JsonObject change = new JsonObject();
+                    change.add("at", relative(i));
+                    change.addProperty("was", text(before[i]));
+                    change.addProperty("now", text(after[i]));
+                    if (tick >= 0) {
+                        change.addProperty("tick", tick);
+                    }
+                    changes.add(change);
+                }
+                return changes;
+            }
+
+            // Every state and block entity of the box, the states as indices
+            // into a palette in the order first met.
+            JsonObject snapshot(long tick) {
+                Map<String, Integer> palette = new HashMap<>();
+                JsonArray names = new JsonArray();
+                JsonArray cells = new JsonArray();
+                JsonObject entities = new JsonObject();
+                for (int i = 0; i < volume; i++) {
+                    BlockPos pos = position(i);
+                    String name = text(level.getBlockState(pos));
+                    Integer slot = palette.get(name);
+                    if (slot == null) {
+                        slot = palette.size();
+                        palette.put(name, slot);
+                        names.add(name);
+                    }
+                    cells.add(slot);
+                    String entity = blockEntity(pos);
+                    if (entity != null) {
+                        JsonArray cell = relative(i);
+                        entities.addProperty(cell.get(0) + "," + cell.get(1) + "," + cell.get(2), entity);
+                    }
+                }
+                JsonObject snapshot = new JsonObject();
+                snapshot.addProperty("tick", tick);
+                snapshot.add("palette", names);
+                snapshot.add("cells", cells);
+                snapshot.add("block_entities", entities);
+                return snapshot;
+            }
+
+            JsonObject json() {
+                JsonObject json = new JsonObject();
+                json.addProperty("label", label);
+                json.add("at", array(at));
+                json.add("reference", array(reference));
+                json.addProperty("hash", hash);
+                json.add("set_order", setOrder);
+                json.addProperty("occupied_before", occupiedBefore);
+                json.add("events", events);
+                json.add("snapshots", snapshots);
+                json.add("samples", samples);
+                return json;
+            }
+        }
+
+        // Some cells of one copy, read every so many ticks from the step that
+        // starts it until its ticks are up: a row at start + k * every for
+        // every k that stays within them, the start's own among them.
+        final class Sampler {
+            final List<BlockPos> cells = new ArrayList<>();
+            final int every;
+            final long start;
+            final long last;
+            final Map<String, Integer> palette = new HashMap<>();
+            final JsonArray names = new JsonArray();
+            final JsonArray rows = new JsonArray();
+            final JsonObject json = new JsonObject();
+
+            Sampler(Copy copy, JsonArray at, int every, long start, long end) {
+                this.every = every;
+                this.start = start;
+                this.last = start + (end - start) / every * every;
+                for (JsonElement cell : at) {
+                    cells.add(copy.world(cell));
+                }
+                json.addProperty("every", every);
+                json.add("cells", at);
+                json.add("palette", names);
+                json.add("rows", rows);
+            }
+
+            void row(long tick) {
+                JsonArray slots = new JsonArray();
+                for (BlockPos pos : cells) {
+                    String name = text(level.getBlockState(pos));
+                    Integer slot = palette.get(name);
+                    if (slot == null) {
+                        slot = palette.size();
+                        palette.put(name, slot);
+                        names.add(name);
+                    }
+                    slots.add(slot);
+                }
+                JsonArray row = new JsonArray();
+                row.add(tick);
+                row.add(slots);
+                rows.add(row);
+            }
+
+            // Whether the last row's tick has come: asked at every call, not
+            // only at a row's, so it is the last row's tick that decides.
+            boolean over(long tick) {
+                return tick >= last;
+            }
         }
     }
 }

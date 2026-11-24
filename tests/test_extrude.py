@@ -432,14 +432,15 @@ class BandTests(unittest.TestCase):
 class ExtrudeTests(ExtrudeBase):
     def test_the_builder_is_assembled_as_decided(self):
         """The mixin sits after RailwayMixin and before ApproachMixin, in
-        the one MRO line every phase-four mixin takes its place in."""
+        the one MRO line every phase-four mixin takes its place in; the
+        machine writer, ``MachineMixin``, comes last."""
         self.assertEqual(
             [kind.__name__ for kind in Builder.__mro__[1:-1]],
             ["LightingMixin", "SiteMixin", "WaterMixin", "ShellsMixin",
              "WallsMixin", "RoofMixin", "FurnitureMixin", "VaultMixin",
              "StairsMixin", "RailwayMixin", "ExtrudeMixin", "ApproachMixin",
              "PlantingMixin", "MassingMixin", "CrownMixin", "StreetsMixin",
-             "CityMixin"])
+             "CityMixin", "MachineMixin"])
 
     def test_flat_battlement_equals_battlement(self):
         """On level ground a section of a course and a Merlon lays what

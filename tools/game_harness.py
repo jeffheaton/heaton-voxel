@@ -32,6 +32,76 @@ the reason for the shape of every case:
 So a case keeps one inert cell on all six sides of what it judges, and its
 first step records every state.
 
+Two protocols share the driver. Protocol 1 is phase 0's and stays as it
+ran: a :class:`Case` is a structure the runner places itself, and one
+execution performs the case's steps on it. Protocol 2 is the machine
+bench's, which ``tools/probe_machines.py`` drives:
+
+* a :class:`CopiesCase` is a *token* test -- its test instance names the
+  jar's 1x1x1 ``minecraft:empty`` -- whose structure the driver places
+  itself, as many copies as the plan lists, at absolute positions computed
+  before the launch. The runner draws its own corner at random each launch,
+  so only positions planned here can walk a layout through the hash classes
+  that fix the game's update orders. Every repeat (``run``) has its own
+  entry of ``runs``: the copies and the mock players that execution stands;
+* a :class:`CalibrationCase` forces clusters of fresh chunks, stands mock
+  players, and times how long each cluster takes to pass the runner's own
+  readiness test, which is what the planner's player spacing is set from;
+* a :class:`SweepCase` is the envelope of the level stage, phase 3's, which
+  the driver refuses by name until then.
+
+A protocol-2 execution forces every chunk under its copies and each
+player's own chunk, stands its players (each move registered with the chunk
+map), awaits readiness within ``await_seconds`` of wall clock -- the server
+ticks without waiting, so a wait on the world is a condition and its bound
+is in seconds -- then places every copy in one tick, as the runner places a
+structure but with no barriers and no setup ticks, and performs the steps
+on every copy in lockstep. Its steps (``STEP_OPS``; cells relative to the
+layout's ``(0, 0, 0)``, which is ``at`` plus ``MARGIN``; a ``label`` is
+echoed into the event):
+
+============  =========================================  ==============================
+op            parameters                                 does
+============  =========================================  ==============================
+snapshot      ``name``                                   every state and block entity
+wake          ``settle`` (20)                            one update for every cell,
+                                                         then ``settle`` ticks watched
+record        ``at``                                     the state, and block entity
+wait_until    ``at``, ``props``, ``block``, ``timeout``  holds until the cell holds
+                                                         them, or ``timeout`` ticks
+                                                         after the last stimulus
+watch         ``first``, ``then`` (each ``at``,          the first tick each holds,
+              ``props``, ``block``), ``timeout``         or the timeout
+use           ``at``                                     pull the lever
+press         ``at``                                     press the button
+pulse         ``at``, ``ticks``                          a redstone block, then back
+drop          ``at``, ``item``, ``count`` (1)            an item entity, at rest
+time          ``time``                                   the overworld clock
+wait          ``ticks``                                  the steps held
+sample        ``name``, ``cells``, ``every``, ``ticks``  rows of states, in the
+                                                         background
+============  =========================================  ==============================
+
+``use``, ``press``, ``pulse``, ``drop`` and ``time`` are stimuli: each
+copy's last stimulus becomes that tick, and a ``wait_until`` or ``watch``
+counts its window from it. A use or press that finds no lever or button,
+or a pulse at a block entity, is recorded as not done: the machine's
+failure, never the harness's. The ops in ``RESERVED_OPS`` arrive with the
+phase each names and are refused by name, as is any op not listed.
+
+A protocol-2 result, ``out/<id>#<run>.json``, is compact JSON: a header
+(``protocol``, ``id``, ``run``, ``mode``, ``game``, ``data_version``,
+``features``, ``disabled``, ``dimension``, ``test_origin``, and
+``environment``, the game rules off their defaults and the clock and
+weather as the level held them), ``faults`` (every harness fault the
+driver met), ``players``, ``await``, and per mode ``copies`` (each with
+``label``, ``at``, ``reference``, ``hash``, ``set_order``,
+``occupied_before``, ``events``, ``snapshots`` and ``samples``) or
+``clusters`` (each with ``label``, ``ready_tick``, ``ready_seconds`` --
+null when never ready -- and how many of its ``chunks`` were ``ticking``
+and had their ``entities`` loaded at the end). :func:`check_run` holds a
+launch to all of it.
+
 Usage::
 
     python tools/game_harness.py --version 26.3 --smoke
@@ -43,8 +113,10 @@ server took to start, which is the first thing to know on a new machine.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -63,6 +135,68 @@ from generate_block_defaults import JRE, game_classpath  # noqa: E402
 BENCH_JAVA = os.path.join(REPO_ROOT, "tools", "gametest", "Bench.java")
 NAMESPACE = "heaton_voxel"
 PACK = "heaton_voxel_bench"
+
+#: The protocol of the machine bench's cases; a :class:`Case` speaks 1.
+PROTOCOL = 2
+#: One inert cell on all six sides of every copy's layout (the structure a
+#: :class:`CopiesCase` carries is its layout inside this margin).
+MARGIN = 1
+#: A token test's structure: the jar's own 1x1x1 air.
+TOKEN_STRUCTURE = "minecraft:empty"
+#: A token test's ``max_ticks``, the runner's timeout. The driver bounds its
+#: own waits in seconds, since the server ticks without waiting and a
+#: region's chunks can take tens of thousands of ticks to come ready.
+TOKEN_MAX_TICKS = 1_000_000
+#: The steps protocol 2 performs, in the order the module docstring lists them.
+STEP_OPS = ("snapshot", "wake", "record", "wait_until", "watch", "use", "press",
+            "pulse", "drop", "time", "wait", "sample")
+#: The ops a later phase brings, each with that phase; the driver refuses
+#: them by name until then.
+RESERVED_OPS = {"put": "2", "spawn": "4", "player": "5", "random_tick": "MC"}
+#: The game rules of every bench environment, by the game's 26.3 ids. No
+#: natural spawning (the sweep's mock players and seed 0's slime chunks would
+#: put mobs on machines and pressure plates), no random ticks (a copper bulb
+#: weathers, a crop grows: a scenario that wants one asks for it), and the
+#: clock and the weather frozen (daylight detectors).
+BENCH_RULES = {
+    "minecraft:advance_time": False,
+    "minecraft:advance_weather": False,
+    "minecraft:random_tick_speed": 0,
+    "minecraft:spawn_mobs": False,
+    "minecraft:spawn_monsters": False,
+    "minecraft:spawn_patrols": False,
+    "minecraft:spawn_phantoms": False,
+    "minecraft:spawn_wandering_traders": False,
+    "minecraft:spawn_wardens": False,
+}
+#: The overworld clock every bench environment pins: noon, which the
+#: rules then hold still. The driver records the clock a test ran at, and
+#: ``probe_machines.py`` holds it to this.
+BENCH_CLOCK = 6000
+_ENVIRONMENT_NAME = re.compile(rf"{NAMESPACE}:[a-z0-9_]+")
+
+
+def environment_definition(*, rules=BENCH_RULES, clock_time: int = BENCH_CLOCK,
+                           weather: str = "clear") -> dict:
+    """A test environment, as the jar's ``TestEnvironmentDefinition`` codecs
+    read one: the game rules set, the overworld clock at ``clock_time``
+    (noon, and frozen by the rules) and the weather. Every batch the runner
+    makes is one environment and one dimension, so a different environment
+    is a new name, never an edit of the bench's. The rules are copied, so
+    the definition shares nothing with ``BENCH_RULES``."""
+    return {"type": "minecraft:all_of", "definitions": [
+        {"type": "minecraft:game_rules", "rules": dict(rules)},
+        {"type": "minecraft:clock_time", "clock": "minecraft:overworld",
+         "time": clock_time},
+        {"type": "minecraft:weather", "weather": weather}]}
+
+
+def token_instance(case_id: str, environment: str) -> dict:
+    """A token test's instance: the jar's 1x1x1 air for the runner to place
+    and fence, and the function the driver registers under the case's id."""
+    return {"type": "minecraft:function", "environment": environment,
+            "function": f"{NAMESPACE}:{case_id}", "structure": TOKEN_STRUCTURE,
+            "max_ticks": TOKEN_MAX_TICKS, "setup_ticks": 0, "required": True}
 
 
 @dataclass
@@ -114,6 +248,95 @@ class Case:
 
 
 @dataclass
+class CopiesCase:
+    """One protocol-2 case: a token test whose copies the driver places.
+
+    ``structure`` is the layout inside its ``MARGIN`` of air (a
+    :class:`~heaton_voxel.schem.Schematic`, saved as a structure file under
+    the case's id). ``steps`` are protocol 2's (the module docstring's
+    table). ``runs`` holds one plan a repeat, ``{"copies": [{"label", "at",
+    "reference"}, ...], "players": [[x, y, z], ...]}``, every position
+    absolute: ``at`` where the structure's ``(0, 0, 0)`` goes, ``reference``
+    the low corner of the layout's cells, where the hash is taken. The
+    driver's ``run`` counts the case's executions from 1 and takes that
+    entry. ``environment`` names the batch the runner puts the test in.
+    """
+
+    id: str
+    structure: object
+    steps: list
+    runs: list
+    environment: str
+    await_seconds: float = 300.0
+
+    def instance(self) -> dict:
+        return token_instance(self.id, self.environment)
+
+    def scenario(self) -> dict:
+        width, height, length = self.structure.size
+        return {"protocol": PROTOCOL, "id": self.id, "mode": "copies",
+                "structure": f"{NAMESPACE}:{self.id}",
+                "size": [width, height, length], "margin": MARGIN,
+                "await_seconds": self.await_seconds,
+                "runs": self.runs, "steps": self.steps}
+
+
+@dataclass
+class CalibrationCase:
+    """A token test that forces clusters of fresh chunks, stands the mock
+    players, and times how long each cluster takes to pass the runner's own
+    readiness test (``{"label": str, "chunks": [[cx, cz], ...]}`` each,
+    absolute; ``players`` absolute cells). A cluster not ready within
+    ``await_seconds`` of wall clock comes back with ``ready_tick`` null."""
+
+    id: str
+    clusters: list
+    players: list
+    environment: str
+    await_seconds: float = 60.0
+
+    def instance(self) -> dict:
+        return token_instance(self.id, self.environment)
+
+    def scenario(self) -> dict:
+        return {"protocol": PROTOCOL, "id": self.id, "mode": "calibrate",
+                "clusters": self.clusters, "players": self.players,
+                "await_seconds": self.await_seconds}
+
+
+@dataclass
+class SweepCase:
+    """The level stage's envelope (phase 3): ``kind`` names what is swept and
+    ``cases`` its inputs. Protocol 2 knows no kind yet, so the driver answers
+    every one with the fault ``"sweep kind <kind>: no such kind"``."""
+
+    id: str
+    kind: str
+    cases: list
+    environment: str
+
+    def instance(self) -> dict:
+        return token_instance(self.id, self.environment)
+
+    def scenario(self) -> dict:
+        return {"protocol": PROTOCOL, "id": self.id, "mode": "sweep",
+                "kind": self.kind, "cases": self.cases}
+
+
+def case_mode(case) -> str | None:
+    """The protocol-2 mode a case runs in; None for a protocol-1 :class:`Case`."""
+    if isinstance(case, CopiesCase):
+        return "copies"
+    if isinstance(case, CalibrationCase):
+        return "calibrate"
+    if isinstance(case, SweepCase):
+        return "sweep"
+    if isinstance(case, Case):
+        return None
+    raise TypeError(f"{case!r} is no harness case")
+
+
+@dataclass
 class TestReport:
     """One test case of the game's JUnit-like report."""
 
@@ -154,20 +377,57 @@ def pack_metadata(version_info: dict) -> dict:
                      "min_format": major, "max_format": major}}
 
 
-def write_pack(directory: str, cases, version_info: dict) -> str:
-    """Write the data pack the server copies into its test world."""
+def pack_environments(cases, environments=None) -> dict:
+    """The test environments a pack defines, by id: every one given, and the
+    bench's own (:func:`environment_definition`) for each environment in
+    this namespace a case names and nobody defined. An id is
+    ``heaton_voxel:<name>``, a lowercase name; the jar's own environments,
+    ``minecraft:default`` among them, are the jar's to define."""
+    definitions = {}
+    for name, definition in sorted((environments or {}).items()):
+        if not _ENVIRONMENT_NAME.fullmatch(name):
+            raise ValueError(f"environment {name!r}: a pack defines {NAMESPACE}:<name> only")
+        definitions[name] = definition
+    for case in cases:
+        name = case.environment
+        if name.startswith(f"{NAMESPACE}:") and name not in definitions:
+            if not _ENVIRONMENT_NAME.fullmatch(name):
+                raise ValueError(f"{case.id}: environment {name!r} is no {NAMESPACE}:<name>")
+            definitions[name] = environment_definition()
+    return definitions
+
+
+def _write_json(path: str, data) -> None:
+    # One newline on every platform: the game reads either, and a pack
+    # written twice is the same text wherever it was written.
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(data, handle, indent=1)
+
+
+def write_pack(directory: str, cases, version_info: dict, environments=None) -> str:
+    """Write the data pack the server copies into its test world: the pack's
+    metadata, a structure for every case that has one (a :class:`Case`'s
+    schematic, a :class:`CopiesCase`'s structure), every case's test
+    instance, and the environments :func:`pack_environments` names."""
+    cases = list(cases)
+    definitions = pack_environments(cases, environments)
     root = os.path.join(directory, "packs", PACK)
     data = os.path.join(root, "data", NAMESPACE)
     os.makedirs(os.path.join(data, "structure"))
     os.makedirs(os.path.join(data, "test_instance"))
-    with open(os.path.join(root, "pack.mcmeta"), "w", encoding="utf-8") as handle:
-        json.dump(pack_metadata(version_info), handle, indent=1)
+    _write_json(os.path.join(root, "pack.mcmeta"), pack_metadata(version_info))
     for case in cases:
-        case.schematic.save(os.path.join(data, "structure", f"{case.id}.nbt"),
-                            format="structure")
-        with open(os.path.join(data, "test_instance", f"{case.id}.json"), "w",
-                  encoding="utf-8") as handle:
-            json.dump(case.instance(), handle, indent=1)
+        structure = (case.schematic if isinstance(case, Case)
+                     else case.structure if isinstance(case, CopiesCase) else None)
+        if structure is not None:
+            structure.save(os.path.join(data, "structure", f"{case.id}.nbt"),
+                           format="structure")
+        _write_json(os.path.join(data, "test_instance", f"{case.id}.json"), case.instance())
+    if definitions:
+        os.makedirs(os.path.join(data, "test_environment"))
+        for name, definition in definitions.items():
+            _write_json(os.path.join(data, "test_environment",
+                                     name.split(":", 1)[1] + ".json"), definition)
     return os.path.join(directory, "packs")
 
 
@@ -189,34 +449,161 @@ def read_report(path: str) -> list[TestReport]:
 
 
 def read_results(directory: str) -> dict[str, list[dict]]:
-    """Every result file the driver wrote, by case id, in run order."""
+    """Every result file the driver wrote, by case id, in run order.
+
+    Protocol 1's and protocol 2's alike: each is a JSON object naming its
+    ``id`` and its 1-based ``run``, in ``<id>#<run>.json``, written whole and
+    moved into place (a ``.partial`` is never read). A file that is not one
+    raises ``ValueError`` naming it: a result that cannot be read is the
+    harness failing, never a machine's answer.
+    """
     results: dict[str, list[dict]] = {}
     if not os.path.isdir(directory):
         return results
     for name in sorted(os.listdir(directory)):
         if not name.endswith(".json"):
             continue
-        with open(os.path.join(directory, name), encoding="utf-8") as handle:
-            result = json.load(handle)
+        path = os.path.join(directory, name)
+        with open(path, encoding="utf-8") as handle:
+            try:
+                result = json.load(handle)
+            except ValueError as error:
+                raise ValueError(f"{path}: not a result file: {error}") from error
+        if (not isinstance(result, dict) or not isinstance(result.get("id"), str)
+                or type(result.get("run")) is not int):
+            raise ValueError(f"{path}: not a result file: no id and run")
+        if name != f"{result['id']}#{result['run']}.json":
+            raise ValueError(f"{path}: holds {result['id']}#{result['run']}")
         results.setdefault(result["id"], []).append(result)
     for runs in results.values():
         runs.sort(key=lambda r: r["run"])
     return results
 
 
+def _copies_planned(case, result, label: str) -> list[str]:
+    run_number = result.get("run")
+    if type(run_number) is not int or not 1 <= run_number <= len(case.runs):
+        return [f"{label}: the plan has no run {run_number}, only {len(case.runs)}"]
+    planned = [(copy["label"], list(copy["at"]), list(copy["reference"]))
+               for copy in case.runs[run_number - 1]["copies"]]
+    placed = [(copy.get("label"), copy.get("at"), copy.get("reference"))
+              for copy in result.get("copies") or []]
+    if placed == planned or not placed and result.get("faults"):
+        return []
+    if len(placed) != len(planned):
+        return [f"{label}: {len(placed)} copies placed, {len(planned)} planned"]
+    first = next(i for i, pair in enumerate(zip(placed, planned)) if pair[0] != pair[1])
+    return [f"{label}: copy {first} stood as {placed[first]}, planned as {planned[first]}"]
+
+
+def _clusters_planned(case, result, label: str) -> list[str]:
+    planned = [cluster["label"] for cluster in case.clusters]
+    measured = [cluster.get("label") for cluster in result.get("clusters") or []]
+    if measured == planned or not measured and result.get("faults"):
+        return []
+    return [f"{label}: clusters {measured} measured, {planned} planned"]
+
+
+def _result_faults(case, result, game, data_version) -> list[str]:
+    label = f"{case.id}#{result.get('run')}"
+    mode = case_mode(case)
+    if mode is None:
+        if "protocol" in result:
+            return [f"{label}: a protocol-1 case answered in protocol {result['protocol']!r}"]
+        return []
+    faults = []
+    if result.get("protocol") != PROTOCOL:
+        faults.append(f"{label}: protocol {result.get('protocol')!r}, not {PROTOCOL}")
+    if result.get("mode") != mode:
+        faults.append(f"{label}: mode {result.get('mode')!r}, not {mode!r}")
+    if result.get("game") != game or result.get("data_version") != data_version:
+        faults.append(f"{label}: the driver ran {result.get('game')!r} at DataVersion "
+                      f"{result.get('data_version')!r}, the jar is {game!r} at {data_version!r}")
+    for fault in result.get("faults") or []:
+        faults.append(f"{label}: {fault}")
+    if mode == "copies":
+        faults += _copies_planned(case, result, label)
+    elif mode == "calibrate":
+        faults += _clusters_planned(case, result, label)
+    return faults
+
+
+def check_run(harness, cases, repeat: int, version_info: dict) -> list[str]:
+    """Every harness fault of one launch over ``cases``, none of them a
+    machine's; an empty list says the harness itself held, nothing about
+    the machines.
+
+    The server's exit code; for every case, exactly ``repeat`` result files
+    numbered 1 to ``repeat`` and ``repeat`` report entries named exactly
+    ``heaton_voxel:<id>`` (a name containing another, ``case_1`` in
+    ``case_10``, is not it); every entry of the report that failed or was
+    skipped; result files or report entries in this namespace for no case;
+    and for a protocol-2 case, each result's protocol, its mode, the game
+    and DataVersion the driver ran against ``version_info`` (the jar's
+    ``version.json``), every fault the driver recorded, and the copies (or
+    the clusters) it placed against the plan, label for label and cell for
+    cell. A result that recorded a fault and placed nothing is reported by
+    its fault alone.
+    """
+    faults = []
+    if harness.returncode != 0:
+        faults.append(f"the server exited {harness.returncode}")
+    game = version_info.get("id")
+    data_version = version_info.get("world_version")
+    reported: dict[str, int] = {}
+    for entry in harness.report:
+        reported[entry.name] = reported.get(entry.name, 0) + 1
+    ids = set()
+    for case in cases:
+        ids.add(case.id)
+        name = f"{NAMESPACE}:{case.id}"
+        results = harness.results.get(case.id, [])
+        if len(results) != repeat:
+            faults.append(f"{case.id}: {len(results)} result files, expected {repeat}")
+        numbers = [result.get("run") for result in results]
+        whole = sorted(number for number in numbers if type(number) is int)
+        if whole != list(range(1, len(results) + 1)):
+            faults.append(f"{case.id}: runs numbered {numbers}, not 1 to {len(results)}")
+        if reported.get(name, 0) != repeat:
+            faults.append(f"{case.id}: {reported.get(name, 0)} entries named {name} "
+                          f"in the server's report, expected {repeat}")
+        for result in results:
+            faults += _result_faults(case, result, game, data_version)
+    for entry in harness.report:
+        if entry.failure is not None:
+            faults.append(f"{entry.name}: failed: {entry.failure}")
+        if entry.skipped is not None:
+            faults.append(f"{entry.name}: skipped: {entry.skipped}")
+    for case_id in sorted(set(harness.results) - ids):
+        faults.append(f"{case_id}: result files, but no such case was run")
+    prefix = f"{NAMESPACE}:"
+    for name in sorted(reported):
+        if name.startswith(prefix) and name[len(prefix):] not in ids:
+            faults.append(f"{name}: in the server's report, but no such case was run")
+    return faults
+
+
 def run(cases, version: str = "26.3", *, tests: str | None = None,
         repeat: int = 1, seed: str | None = None, keep: bool = False,
-        timeout: float = 900.0, memory: str = "2G") -> HarnessRun:
+        timeout: float = 1800.0, memory: str = "4G",
+        environments: dict | None = None) -> HarnessRun:
     """Launch the test server once over ``cases`` and read back what it did.
 
+    ``cases`` may mix protocol 1's :class:`Case` with protocol 2's
+    :class:`CopiesCase`, :class:`CalibrationCase` and :class:`SweepCase`.
     ``tests`` selects which test instances run (the server's own selector,
     wildcards allowed); by default every case here. ``repeat`` runs each that
     many times. ``seed`` is a directory of world files copied into the test
     world before it opens -- region files under ``dimensions/...`` -- so the
-    game loads chunks this library wrote. The work directory is a fresh
-    temporary one, also the server's working directory (the game writes
-    ``logs/`` into its working directory and deletes and recreates the
-    universe it is given), and is removed afterwards unless ``keep``.
+    game loads chunks this library wrote. ``environments`` are test
+    environment definitions by id, for the pack (:func:`pack_environments`).
+    The work directory is a fresh temporary one, also the server's working
+    directory (the game writes ``logs/`` into its working directory and
+    deletes and recreates the universe it is given), and is removed
+    afterwards unless ``keep``. The run's faults are :func:`check_run`'s
+    over the cases the selector names, after a server that ran past
+    ``timeout`` seconds and was stopped, and a result file that cannot be
+    read.
     """
     cases = list(cases)
     ids = [case.id for case in cases]
@@ -225,12 +612,12 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
     classpath, version_info = game_classpath(version)
     workdir = tempfile.mkdtemp(prefix="heaton-voxel-gametest-")
     try:
-        packs = write_pack(workdir, cases, version_info)
+        packs = write_pack(workdir, cases, version_info, environments)
         scenarios = os.path.join(workdir, "in")
         os.makedirs(scenarios)
         for case in cases:
             with open(os.path.join(scenarios, f"{case.id}.json"), "w",
-                      encoding="utf-8") as handle:
+                      encoding="utf-8", newline="\n") as handle:
                 json.dump(case.scenario(), handle)
         out = os.path.join(workdir, "out")
         report = os.path.join(workdir, "report.xml")
@@ -246,29 +633,31 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
         if repeat != 1:
             command += ["--repeatCount", str(repeat)]
         started = time.monotonic()
+        returncode = None
         with open(os.path.join(workdir, "server.log"), "w", encoding="utf-8") as log:
-            completed = subprocess.run(command, cwd=workdir, stdout=log,
-                                       stderr=subprocess.STDOUT,
-                                       timeout=timeout, check=False)
+            try:
+                completed = subprocess.run(command, cwd=workdir, stdout=log,
+                                           stderr=subprocess.STDOUT,
+                                           timeout=timeout, check=False)
+                returncode = completed.returncode
+            except subprocess.TimeoutExpired:
+                pass  # the server was killed; the fault below says so
         seconds = time.monotonic() - started
-        harness = HarnessRun(returncode=completed.returncode, seconds=seconds,
-                             workdir=workdir, report=read_report(report),
-                             results=read_results(out))
-        if completed.returncode != 0:
-            harness.faults.append(f"the server exited {completed.returncode}")
-        selected = ids if tests is None else []
-        for case_id in selected:
-            found = len(harness.results.get(case_id, []))
-            if found != repeat:
-                harness.faults.append(
-                    f"{case_id}: {found} result files, expected {repeat}")
-        reported = {r.name for r in harness.report}
-        for case_id in selected:
-            if not any(case_id in name for name in reported):
-                harness.faults.append(f"{case_id}: not in the server's report")
-        for entry in harness.report:
-            if entry.failure is not None:
-                harness.faults.append(f"{entry.name}: {entry.failure}")
+        harness = HarnessRun(returncode=-1 if returncode is None else returncode,
+                             seconds=seconds, workdir=workdir)
+        if returncode is None:
+            harness.faults.append(f"the server ran past {timeout:.0f} s and was stopped")
+        try:
+            harness.report = read_report(report)
+        except ElementTree.ParseError as error:
+            harness.faults.append(f"{report}: the server's report does not read: {error}")
+        try:
+            harness.results = read_results(out)
+        except ValueError as error:
+            harness.faults.append(str(error))
+        selected = cases if tests is None else [
+            case for case in cases if fnmatch.fnmatchcase(f"{NAMESPACE}:{case.id}", tests)]
+        harness.faults += check_run(harness, selected, repeat, version_info)
         return harness
     finally:
         if not keep:

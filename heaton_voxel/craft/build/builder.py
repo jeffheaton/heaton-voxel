@@ -26,6 +26,7 @@ from ...connect import ConnectResult, _candidate
 from ...nbt import NBTError, TagCompound, TagInt, TagString
 from ...place import _cells_for, _with_water
 from ...schem import Schematic, SchemImportResult
+from ...schem.structure import STRUCTURE_VOID
 from ...schem.transforms import directional_leftovers
 from ...world.results import HeightmapResult, LightResetResult
 from ..biomes import VILLAGER_KINDS, villager_type
@@ -46,6 +47,7 @@ from .framed import Framed
 from .furniture import FurnitureMixin
 from .journal import Journal
 from .lighting import LightingMixin
+from .machines.mixin import MachineMixin
 from .massing import MassingMixin
 from .planting import PlantingMixin
 from .railway import RailwayMixin
@@ -70,13 +72,14 @@ def _describe(op) -> str:
 
 
 class _Paste:
-    """A schematic standing in a plan, as :meth:`Builder.stamp` makes one
-    and :meth:`Builder._commit` writes it: ``schematic`` already flipped
-    and turned, its minimum corner at the world cell ``corner``, filling
-    the inclusive ``box``; ``states``, the distinct states the paste
-    writes (air left out where ``paste_air`` is off), in the order the
-    schematic's cells first hold them; and ``entity_cells``, the world
-    cell each of its entities lands in, in its order -- none when
+    """A schematic standing in a plan, as :meth:`Builder._paste_of` makes
+    one and :meth:`Builder._commit` writes it: ``schematic`` already
+    flipped and turned, its minimum corner at the world cell ``corner``,
+    filling the inclusive ``box``; ``states``, the distinct states the
+    paste writes, in the order the schematic's cells first hold them --
+    never a ``structure_void``, whose cells a paste leaves as the world has
+    them, and no air where ``paste_air`` is off; and ``entity_cells``, the
+    world cell each of its entities lands in, in its order -- none when
     ``entities`` is off, since none are written."""
 
     __slots__ = ("schematic", "corner", "box", "states", "paste_air",
@@ -336,33 +339,53 @@ def _merge(into, part):
 
 class BuildFinish:
     """Everything :meth:`Builder.finish` did, one report per aftercare
-    pass, each the sum of that pass over every chunk it ran on."""
+    pass, each the sum of that pass over every chunk it ran on, and what
+    it found when it checked the session's machines again."""
 
     __slots__ = ("connections", "heightmaps", "lighting", "poi_records",
-                 "unsupported")
+                 "unsupported", "machines", "machines_checked",
+                 "machines_unjudged")
 
     def __init__(self, connections, heightmaps, lighting, poi_records,
-                 unsupported=()):
+                 unsupported=(), machines=(), machines_checked=0,
+                 machines_unjudged=()):
         self.connections = connections    # ConnectResult
         self.heightmaps = heightmaps      # HeightmapResult
         self.lighting = lighting          # LightResetResult
         self.poi_records = poi_records    # chunk records dropped for rescan
         #: What the game will not keep, from :func:`~heaton_voxel.craft.survey.unsupported`.
         self.unsupported = list(unsupported)
+        #: Every fault found checking again the machines the session wrote
+        #: (:meth:`Builder.machine`), each opened ``machine '<name>': ``.
+        self.machines = list(machines)
+        #: How many machines it checked again.
+        self.machines_checked = machines_checked
+        #: For a machine the game has run (proof ``run`` or ``equivalent``),
+        #: each entry its signal check did not judge, opened ``machine
+        #: '<name>': not judged: ``; below those levels each is a fault in
+        #: :attr:`machines` instead, so nothing it did not judge goes
+        #: unnamed.
+        self.machines_unjudged = list(machines_unjudged)
 
     def __repr__(self) -> str:
         connections = ("connections skipped" if self.connections is None
                        else repr(self.connections))
         audit = (f" {len(self.unsupported)} unsupported" if self.unsupported
                  else "")
+        machines = (f" {self.machines_checked} machines checked again: "
+                    f"{len(self.machines)} faults, "
+                    f"{len(self.machines_unjudged)} not judged"
+                    if self.machines_checked else "")
         return (f"<BuildFinish {connections} {self.heightmaps!r} "
-                f"{self.lighting!r} poi_dropped={self.poi_records}{audit}>")
+                f"{self.lighting!r} poi_dropped={self.poi_records}{audit}"
+                f"{machines}>")
 
 
 class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
               RoofMixin, FurnitureMixin, VaultMixin, StairsMixin,
               RailwayMixin, ExtrudeMixin, ApproachMixin, PlantingMixin,
-              MassingMixin, CrownMixin, StreetsMixin, CityMixin):
+              MassingMixin, CrownMixin, StreetsMixin, CityMixin,
+              MachineMixin):
     """A construction session over one save.
 
     Journals every write it makes (:attr:`journal`, counted under the
@@ -408,7 +431,11 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
     by :meth:`stamp`; both are checked, journaled and settled as every
     other write is. A room is furnished by :meth:`furnish`, its
     :class:`~heaton_voxel.craft.build.furniture.Piece` values placed as
-    items are and the room walked before and after.
+    items are and the room walked before and after. A redstone machine --
+    a placed :class:`~heaton_voxel.craft.build.machines.circuit.Circuit`
+    -- is written at rest by :meth:`machine`, every check over the whole
+    of it first and one paste a chunk after, and :meth:`finish` checks
+    every machine the session wrote again.
 
     ``palette`` is the :class:`~heaton_voxel.craft.style.Palette` the
     eight legacy writers read a material from wherever their caller leaves
@@ -469,6 +496,15 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         # Those of them an approach claims, so a refusal can say whose
         # (:meth:`_claimant`).
         self._approached: set[tuple[int, int, int]] = set()
+        # Cells a machine this session wrote claims -- its blocks, the
+        # volume it keeps empty, the cells it expects -- by the machine's
+        # name: what Builder.machine refuses another machine, and what
+        # finish() checks again. Kept apart from _claimed, which the
+        # flight, approach, furnish, shell, extrude and scatter writers
+        # read, until each of them has a machine branch (phase 4).
+        self._machined: dict[tuple[int, int, int], str] = {}
+        # Every machine this session wrote, in write order (_MachineRecord).
+        self._machines: list = []
         # The columns this session paved -- a road's swath, a pave's
         # rectangle -- recorded once they are written and read by
         # PlantingMixin.scatter alone, which plants nothing on them: a path
@@ -715,9 +751,11 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         * the arguments -- ``rotate`` not a multiple of 90, a ``mirror``
           other than ``"x"`` or ``"z"``, a flag that is not a bool, an
           ``at`` that is not three ints -- an ``NBTError`` before the
-          schematic is even read, and a schematic made by a newer
-          Minecraft than the world's ``level.dat``, which the lower tier
-          refuses too;
+          schematic is even read; then, as the paste is made of it
+          (:meth:`_paste_of`) and before anything is read from the world,
+          a schematic made by a newer Minecraft than the world's
+          ``level.dat``, which the lower tier refuses too, and an entity
+          with no position to stand at;
         * every state the paste writes is one the game has, an
           :class:`~heaton_voxel.craft.errors.IllegalBlock` naming each
           (a 1.20 file's chain, renamed since, is refused with the iron
@@ -748,9 +786,11 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         * and a worksite's :attr:`guard` admits the box as a block write
           and each entity's cell as a spawn.
 
-        Journaled as written: the whole box with ``paste_air`` on, as a
-        fill is, counted as the blocks pasted, and otherwise each cell it
-        wrote, air skipped. :attr:`entities_added` counts the entities.
+        Journaled as written: the whole box when the paste wrote all of it
+        -- ``paste_air`` on and no ``structure_void`` in it -- as a fill
+        is, counted as the blocks pasted, and otherwise each cell it wrote,
+        never a ``structure_void`` and, with ``paste_air`` off, never an
+        air. :attr:`entities_added` counts the entities.
         Returns the lower tier's
         :class:`~heaton_voxel.schem.SchemImportResult`. Draws nothing from
         :attr:`rng`.
@@ -783,13 +823,6 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         elif not isinstance(schematic, Schematic):
             raise TypeError(f"a stamp is of a Schematic or a .schem path, "
                             f"not {type(schematic).__name__}")
-        world = self._world_version()
-        if world is not None and schematic.data_version > world:
-            raise NBTError(
-                f"this schematic was made by a newer Minecraft (DataVersion "
-                f"{schematic.data_version}) than the world (DataVersion "
-                f"{world}), so its blocks may not exist there; nothing was "
-                f"written")
 
         # The schematic as it lands: flipped, then turned, as the lower
         # tier turns it -- copies, so the caller's is never altered.
@@ -800,35 +833,18 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
             placed = placed.rotated(rotate)
         offset = placed.offset
         corner = (ax + offset[0], ay + offset[1], az + offset[2])
-        width, height, length = placed.size
-        box = (*corner, corner[0] + width - 1, corner[1] + height - 1,
-               corner[2] + length - 1)
-        states = tuple(state for state in placed.histogram()
-                       if paste_air or state.name not in AIR_BLOCKS)
-        cells = []
-        if entities:
-            for entity in placed.entities:
-                pos = entity.get("Pos")
-                if pos is None or len(pos) != 3:
-                    raise NBTError(
-                        f"an entity in this schematic "
-                        f"({entity.get('id', '?')}) has no position to stand "
-                        f"at; stamp it with entities=False, or mend the "
-                        f"schematic")
-                cells.append(tuple(math.floor(float(pos[i]) + corner[i])
-                                   for i in range(3)))
+        paste = self._paste_of(placed, corner, paste_air=paste_air,
+                               entities=entities)
         size = "x".join(str(n) for n in schematic.size)
         turned = [f"mirrored along {mirror}"] if mirror is not None else []
         if rotate % 360:
             turned.append(f"turned {rotate}")
         what = (f"stamp of a {size} schematic at {(ax, ay, az)}"
                 + (f", {' and '.join(turned)}" if turned else ""))
-        paste = _Paste(placed, corner, box, states, paste_air, entities,
-                       tuple(cells))
         op = ("paste", paste)
         self._legal([op], {}, what=what)
         if rotate % 360 or mirror is not None:
-            leftovers = directional_leftovers(states)
+            leftovers = directional_leftovers(paste.states)
             if leftovers:
                 count = (f"{len(leftovers)} properties, first: {leftovers[0]}"
                          if len(leftovers) > 1 else leftovers[0])
@@ -849,6 +865,56 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
             return None
         stamp = level.root["Data"].get("DataVersion")
         return None if stamp is None else int(stamp)
+
+    def _paste_of(self, schematic, corner, *, paste_air: bool,
+                  entities: bool) -> _Paste:
+        """The paste of ``schematic`` -- already flipped and turned as it
+        lands -- with its minimum corner at the world cell ``corner``: the
+        one way :meth:`stamp` and the machine writer make a
+        :class:`_Paste`. Its ``box`` runs from ``corner`` over the
+        schematic's size; its ``states`` are those its cells hold, in the
+        order they first hold them, never a ``structure_void`` -- a paste
+        leaves those cells as the world has them, and :meth:`_write_paste`
+        never asks it to write one -- and no air where ``paste_air`` is
+        off; and its ``entity_cells`` are the cell each entity lands in,
+        its ``Pos`` from ``corner`` floored, with ``entities`` on, and none
+        with it off.
+
+        Refused, each in :meth:`stamp`'s words and before anything is read
+        from the world: a schematic made by a newer Minecraft than the
+        world's ``level.dat`` -- which the lower tier refuses only when the
+        paste's own turn comes, after the pastes ahead of it in a plan
+        have landed, so a plan of several would half-write -- and then,
+        with ``entities`` on, an entity with no position to stand at, an
+        ``NBTError`` each. Reads only ``level.dat``
+        (:meth:`_world_version`)."""
+        world = self._world_version()
+        if world is not None and schematic.data_version > world:
+            raise NBTError(
+                f"this schematic was made by a newer Minecraft (DataVersion "
+                f"{schematic.data_version}) than the world (DataVersion "
+                f"{world}), so its blocks may not exist there; nothing was "
+                f"written")
+        x0, y0, z0 = corner
+        width, height, length = schematic.size
+        box = (x0, y0, z0, x0 + width - 1, y0 + height - 1, z0 + length - 1)
+        states = tuple(state for state in schematic.histogram()
+                       if state.name != STRUCTURE_VOID
+                       and (paste_air or state.name not in AIR_BLOCKS))
+        cells = []
+        if entities:
+            for entity in schematic.entities:
+                pos = entity.get("Pos")
+                if pos is None or len(pos) != 3:
+                    raise NBTError(
+                        f"an entity in this schematic "
+                        f"({entity.get('id', '?')}) has no position to stand "
+                        f"at; stamp it with entities=False, or mend the "
+                        f"schematic")
+                cells.append(tuple(math.floor(float(pos[i]) + corner[i])
+                                   for i in range(3)))
+        return _Paste(schematic, (x0, y0, z0), box, states, paste_air,
+                      entities, tuple(cells))
 
     def _stamp_versions(self, paste: _Paste, *, what: str) -> None:
         """Refuse a stamp that would store a block entity or an entity in a
@@ -1052,7 +1118,11 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         fill's box, a placement's own cells, and a paste's box when it
         writes its air. The neighbors a placement re-derives keep their
         water, and a paste leaving its air unwritten keeps the world's,
-        so those are read as the world holds them."""
+        so those are read as the world holds them. A paste's
+        ``structure_void`` cells are taken as written with its box, though
+        the paste leaves them as the world has them: no plan yet places a
+        block into a void of a paste ahead of it, and one that does must
+        read those cells as the world's."""
         points: set = set()
         boxes: list = []
 
@@ -1962,14 +2032,20 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         self.journal.record_box(corner1, corner2, result.blocks_filled)
 
     def _write_paste(self, paste: _Paste) -> SchemImportResult:
-        """Write a paste :meth:`stamp` planned and :meth:`_commit` checked,
-        by the lower tier's paste, minimum corner first and the schematic
-        already turned, unrelit: :meth:`finish` relights. Journals the box,
-        or with ``paste_air`` off each cell it wrote, in ``y``, ``z``,
-        ``x`` order, and counts the entities. A paste that did not land
-        whole -- a section missing inside a chunk's own height, entity
-        storage that could not take an entity -- is corruption the checks
-        could not see, an ``NBTError``."""
+        """Write a paste :meth:`_paste_of` made and :meth:`_commit`
+        checked, by the lower tier's paste, minimum corner first and the
+        schematic already turned, unrelit: :meth:`finish` relights.
+        Journals the box, as a fill is, when the paste wrote all of it --
+        ``paste_air`` on, and no ``structure_void`` cell left as the world
+        has it -- and otherwise each cell it wrote, in ``y``, ``z``, ``x``
+        order: never a ``structure_void``, and with ``paste_air`` off never
+        an air, so a paste of voids alone -- entities carried in a box of
+        nothing -- journals nothing, and :meth:`finish` settles no chunk
+        for it. Either way the cells journaled are the blocks pasted. It
+        counts the entities. A paste that did not land whole -- a section
+        missing inside a chunk's own height, entity storage that could not
+        take an entity -- is corruption the checks could not see, an
+        ``NBTError``."""
         result = self.save.import_schem(
             paste.schematic, paste.corner, anchor="min",
             entities=paste.entities, biomes=False, paste_air=paste.paste_air,
@@ -1979,16 +2055,24 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
             raise NBTError(f"the stamp at {paste.corner} did not land whole: "
                            f"{result!r}")
         x0, y0, z0, x1, y1, z1 = paste.box
-        if paste.paste_air:
+        if paste.paste_air and not result.voids_skipped:
+            # The whole box was written, as a fill is.
             self.journal.record_box((x0, y0, z0), (x1, y1, z1),
                                     result.blocks_pasted)
         else:
+            # Cell by cell, in y, z, x order: never a structure_void, which
+            # a paste never writes, nor, with paste_air off, an air -- so an
+            # entity-only paste, all void, journals nothing.
             palette = paste.schematic.palette
+            skipped = frozenset(
+                index for index, state in enumerate(palette)
+                if state.name == STRUCTURE_VOID
+                or (not paste.paste_air and state.name in AIR_BLOCKS))
             cells = iter(paste.schematic.indices())
             for y in range(y0, y1 + 1):
                 for z in range(z0, z1 + 1):
                     for x in range(x0, x1 + 1):
-                        if palette[next(cells)].name not in AIR_BLOCKS:
+                        if next(cells) not in skipped:
                             self.journal.record(x, y, z)
         self.entities_added += result.entities_added
         return result
@@ -2117,10 +2201,18 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         return self.save.get_block(*cell, dimension=self.dimension)
 
     def _claimant(self, cell) -> str:
-        """Who claims ``cell``, one of the cells this session's flights and
-        approaches own (``_claimed``), in a refusal's words: ``"an
+        """Who claims ``cell``, one of the cells this session's flights,
+        approaches and machines own, in a refusal's words: ``"an
         approach"`` where an :meth:`approach` claims it, ``"a flight"``
-        otherwise."""
+        where a flight does (``_claimed``), and ``"a machine"`` where a
+        :meth:`machine` alone does (``_machined``, which names the
+        machine). A cell a flight or an approach claims is theirs to name
+        even where a machine claims it too: a machine refuses a cell either
+        has, but neither reads ``_machined`` yet (phase 4), so either may
+        be laid over a machine's cell with ``overwrite=``, and a writer
+        that found its clash in ``_claimed`` hears whose claim that is."""
+        if cell in self._machined and cell not in self._claimed:
+            return "a machine"
         return "an approach" if cell in self._approached else "a flight"
 
     # -- keep-outs -----------------------------------------------------------
@@ -2340,6 +2432,19 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
           reaches, the faults in cell order, as one call over them lists
           them. A chunk beside the build that cannot be read is not
           audited, and ``lighting`` reports it.
+        * **the machines** this session wrote (:meth:`machine`), checked
+          again: their cells, their volume, and their signals over the
+          world as it now stands, every fault listed in ``machines`` and
+          counted in ``machines_checked``. No other writer reads a
+          machine's claim yet, so this is where a later write over one, or
+          a signal or a block brought within its reach, is found. What its
+          signal check did not judge is a fault there for a machine the
+          game has not run, and is listed in ``machines_unjudged`` for one
+          it has. Only writes are settled: a session that wrote no block
+          -- its machines all stood already, or it spawned entities alone,
+          a stamp of voids carrying them -- gets this pass alone, the
+          others empty. A session that did neither has nothing to settle,
+          an ``NBTError``.
 
         Within a chunk the box is one bounding box: of the writes there,
         with their margin, and of every margin reaching in from the chunks
@@ -2367,7 +2472,8 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         a block that conducts power, iron doors nothing opens -- in the
         result's ``unsupported``, earlier work within its reach included.
         Read it before saving; ``strict=True`` refuses instead, for
-        anything but a one-way door, which is often meant. A writer that
+        anything but a one-way door, which is often meant, and then for
+        any fault ``machines`` lists. A writer that
         must not leave such a thing behind refuses its plan before it
         writes (:meth:`_audit_plan`), counting only what the plan itself
         would leave.
@@ -2393,7 +2499,18 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         self._alive()
         written = self.journal._chunk_boxes()
         if not written:
-            raise NBTError("nothing was built; finish() has nothing to settle")
+            if not self._machines and not self.entities_added:
+                raise NBTError("nothing was built; finish() has nothing to "
+                               "settle")
+            # Every machine laid stood already, or only entities were
+            # spawned -- a paste of voids carrying them journals no block:
+            # nothing to settle, and the machines to check again.
+            machines, unjudged = self._machines_checked_again()
+            self._machines_refused(machines, strict)
+            return BuildFinish(None, HeightmapResult(), LightResetResult(),
+                               0, (), machines=machines,
+                               machines_checked=len(self._machines),
+                               machines_unjudged=unjudged)
         dimension = self.dimension
         guard = self._guard
         if guard is not None:
@@ -2521,6 +2638,7 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         # Every cell lies in one chunk, so this is the order one call over
         # all of them gives: by cell, and a cell's faults as it found them.
         audit.sort(key=lambda fault: fault.cell)
+        machines, unjudged = self._machines_checked_again()
         if strict:
             faults = [fault for fault in audit if fault.kind != "one-way door"]
             if faults:
@@ -2529,7 +2647,11 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
                     f"{faults[0]}. The build is in memory and unsaved; fix "
                     f"them, or finish without strict=True to save it as it "
                     f"is", faults=faults)
-        return BuildFinish(connections, heightmaps, lighting, poi, audit)
+        self._machines_refused(machines, strict)
+        return BuildFinish(connections, heightmaps, lighting, poi, audit,
+                           machines=machines,
+                           machines_checked=len(self._machines),
+                           machines_unjudged=unjudged)
 
     def _connecting_in(self, chunk, corner1, corner2) -> int:
         """How many fences, walls, panes, bars, gates and stairs stand in

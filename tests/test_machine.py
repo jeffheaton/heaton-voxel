@@ -1,0 +1,3179 @@
+"""Builder.machine, the writer: every check and refusal, claims, the write,
+verify and finish -- and beneath them the stone scenes every machine test
+builds on (``SceneTests``), how a cell a machine laid may stand once it
+plays (``PlayTableTests``), the proof looked up for a layout over patched
+verdict tables (``ProofLookupTests``), and the signal check and ``verify``
+over a world (``StandingTests``).
+
+The writer's own classes, from ``ArgumentTests`` to ``ResultTests``, run
+every check of ``Builder.machine`` in its order over stone scenes, on
+verdict and play tables each test patches (``WriterCase``): never the
+shipped ``proven.py``, whose verdicts the game's runs vendor (CONTRACT
+R36); a layout no verdict covers is written with ``proof="static"`` said
+out loud. A block no part constructor admits -- a piston, a rail, TNT,
+lava, flowing water, an observer, a door -- is read into a circuit as a
+found part (``found_part``), and the writer's branches no phase-1 circuit
+can reach -- a block entity, an entity, a need -- by patching ``Circuit``
+for the one test (R43).
+
+What the game answered is held apart, on the shipped tables and nothing
+patched (E9): ``ShippedTests`` -- the twin the game failed refused as
+failed whatever ``proof=`` says, a switch already running left as it
+stands under the shipped play table, and the stand-in verdicts the
+writer's tests patch in held to the shipped ones -- and the last two
+methods of ``PlayTableTests``: the shipped ``proven.PLAYED`` holding the
+slice's play, and no named choice it covers, which would be stale. The
+switch's own verdicts, measures and snapshots are
+``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``.
+
+Every refusal is held to the region bytes of a fresh copy, through
+:meth:`tests.machine_scene.MachineSceneCase.assertNothingWritten`, never to
+a message alone. Every class here is defined once; a later task adds its
+methods to the class an earlier one made (``DefinedOnceTests``).
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _ROOT)
+
+from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.craft import redstone  # noqa: E402
+from heaton_voxel.craft._plan import PlanView  # noqa: E402
+from heaton_voxel.craft.block_registry import (  # noqa: E402
+    BLOCK_IDS,
+    properties_of,
+)
+from heaton_voxel.craft.build import Builder  # noqa: E402
+from heaton_voxel.craft.build._common import (  # noqa: E402
+    _same_crown,
+    _same_standing,
+)
+from heaton_voxel.craft.build.machines import proven  # noqa: E402
+from heaton_voxel.craft.build.machines.amenities import (  # noqa: E402
+    LampSwitch,
+)
+from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
+    Circuit,
+    HAND,
+    Net,
+    Port,
+)
+from heaton_voxel.craft.build.machines.mixin import (  # noqa: E402
+    _ASPECT,
+    _PLAY,
+    MachineMixin,
+    MachineResult,
+)
+from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
+from heaton_voxel.craft.build.machines.proof import (  # noqa: E402
+    PROOF_LEVELS,
+    Proof,
+    proof_of,
+)
+from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    FRAMES,
+    NEVER_PLAY,
+    hash_class,
+    nearest_interior,
+    site_class,
+    verdict_for,
+)
+from heaton_voxel.craft.build.machines.standing import (  # noqa: E402
+    _PLAY_CHOICES,
+    SignalCheck,
+    played,
+    signal_check,
+    verify,
+)
+from heaton_voxel.craft.errors import IllegalBlock, Refused  # noqa: E402
+from heaton_voxel.craft.geometry import Frame  # noqa: E402
+from heaton_voxel.craft.redstone import Finding, RestFault  # noqa: E402
+from heaton_voxel.craft.survey import Leak, ReachMap, Unsupported  # noqa: E402
+from heaton_voxel.craft.worksite import Worksite  # noqa: E402
+from heaton_voxel.nbt import (  # noqa: E402
+    TAG_COMPOUND,
+    TAG_DOUBLE,
+    TAG_STRING,
+    NBTError,
+    TagCompound,
+    TagDouble,
+    TagInt,
+    TagList,
+    TagString,
+)
+from heaton_voxel.schem import Schematic, SchemImportResult  # noqa: E402
+from heaton_voxel.world import MinecraftSave  # noqa: E402
+from heaton_voxel.world.dimension import Dimension  # noqa: E402
+from heaton_voxel.world.results import (  # noqa: E402
+    HeightmapResult,
+    LightResetResult,
+)
+from tests import machine_scene  # noqa: E402
+from tests.machine_scene import (  # noqa: E402
+    BOTTOM,
+    CHUNKS,
+    FLOOR,
+    MachineSceneCase,
+    regions,
+)
+from tests.test_machine_words import barred_words  # noqa: E402
+
+STONE = "minecraft:stone"
+GOLD = "minecraft:gold_block"
+
+
+class SceneTests(MachineSceneCase):
+    """Each remembered scene is the scene the library builds, byte for
+    byte, and holds the chunks it says it holds: a memo held to what it
+    stands in for."""
+
+    #: (version, older, newer): the four kinds of scene the writer's tests
+    #: build on -- 26.3, 26.2, a 26.3 world with a chunk left at 26.2, and a
+    #: 26.2 world with a chunk newer than it.
+    CASES = ((5023, (), ()), (4903, (), ()),
+             (5023, ((1, 0),), ()), (4903, (), ((1, 0),)))
+
+    def assertSameListing(self, found, expected, msg):
+        """Two listings, every directory and every file's name, mode and
+        bytes alike -- the bytes compared whole, never diffed."""
+        (directories, files), (want_directories, want_files) = found, expected
+        self.assertEqual(directories, want_directories, msg)
+        self.assertEqual([(name, mode) for name, _, mode in files],
+                         [(name, mode) for name, _, mode in want_files], msg)
+        for (name, data, _), (_, want, _) in zip(files, want_files):
+            self.assertTrue(data == want, f"{msg}: {name} differs")
+
+    def test_a_remembered_scene_is_the_scene_built(self):
+        """Two copies of each scene -- the second, at least, written from
+        what the first left remembered -- are a fresh build into an empty
+        directory, file for file and byte for byte, and each is a directory
+        of its own."""
+        for version, older, newer in self.CASES:
+            with self.subTest(version=version, older=older, newer=newer):
+                first, _ = self.scene(version, older=older, newer=newer)
+                second, _ = self.scene(version, older=older, newer=newer)
+                self.assertNotEqual(first, second)
+                fresh = tempfile.mkdtemp(prefix="machine-scene-fresh-")
+                self.addCleanup(shutil.rmtree, fresh, ignore_errors=True)
+                expected = machine_scene.build(fresh, version, older=older,
+                                               newer=newer)
+                self.assertSameListing(machine_scene._listing(fresh),
+                                       expected, "what build returns")
+                for directory in (first, second):
+                    self.assertSameListing(machine_scene._listing(directory),
+                                           expected, f"{version}, {directory}")
+                # Built once: a later copy, its chunks named in any order or
+                # twice over, is written from the memo, never built again.
+                with mock.patch.object(machine_scene, "build",
+                                       side_effect=AssertionError("built")):
+                    third, _ = self.scene(version, older=list(older) * 2,
+                                          newer=list(reversed(newer)))
+                self.assertSameListing(machine_scene._listing(third),
+                                       expected, "from the memo")
+
+    def test_its_chunks_are_at_the_versions_it_says(self):
+        """level.dat at the scene's version, and the player it names
+        standing on the floor in the overworld; every chunk of CHUNKS, and
+        no other, finished at that version but those older= and newer=
+        name; stone from y=56 to the floor at 63, air under and over it,
+        and the heightmaps standing on the floor."""
+        for version, older, newer in self.CASES:
+            with self.subTest(version=version, older=older, newer=newer):
+                directory, save = self.scene(version, older=older,
+                                             newer=newer)
+                self.assertEqual(int(save.level.root["Data"]["DataVersion"]),
+                                 version)
+                self.assertEqual(save.player_dimension(), "minecraft:overworld")
+                self.assertEqual(save.player_position(), machine_scene.PLAYER_AT)
+                self.assertTrue(os.path.isfile(os.path.join(
+                    directory, machine_scene.PLAYER_FILE)))
+                dim = save.dimension()
+                found = {chunk: dim.blocks(*chunk).data_version
+                         for chunk in CHUNKS}
+                expected = {chunk: 4903 if chunk in older
+                            else 5023 if chunk in newer else version
+                            for chunk in CHUNKS}
+                self.assertEqual(found, expected)
+                self.assertTrue(all(dim.blocks(*chunk).finished
+                                    for chunk in CHUNKS))
+                for chunk in ((-2, 0), (3, 0), (0, -2), (0, 3)):
+                    self.assertIsNone(dim.blocks(*chunk), chunk)
+                self.assertEqual(sorted(regions(directory)),
+                                 ["r.-1.-1.mca", "r.-1.0.mca", "r.0.-1.mca",
+                                  "r.0.0.mca"])
+                for x, z in ((-16, -16), (47, 47), (0, 0), (17, 5), (-1, 40)):
+                    column = [save.get_block(x, y, z).name
+                              for y in range(BOTTOM - 1, FLOOR + 2)]
+                    self.assertEqual(column, ["minecraft:air"]
+                                     + [STONE] * (FLOOR - BOTTOM + 1)
+                                     + ["minecraft:air"], (x, z))
+                    self.assertEqual(save.surface_y(x, z), FLOOR, (x, z))
+                    self.assertEqual(save.surface_y(x, z, "WORLD_SURFACE"),
+                                     FLOOR, (x, z))
+
+    def test_each_copy_is_its_own_and_goes_with_its_test(self):
+        """A write saved into one copy is in no copy made after it, and a
+        copy is removed with the test that made it."""
+        directory, save = self.scene()
+        self.assertTrue(save.set_block(0, 64, 0, GOLD))
+        save.save()
+        _, other = self.scene()
+        self.assertEqual(other.get_block(0, 64, 0).name, "minecraft:air")
+
+        holder = unittest.TestCase()
+        made, _ = machine_scene.scene(holder, 4903)
+        self.assertTrue(os.path.isdir(made))
+        holder.doCleanups()
+        self.assertFalse(os.path.exists(made))
+
+    def test_a_scene_no_world_holds_is_refused_before_anything_is_made(self):
+        """A version that is neither 4903 nor 5023, a chunk outside the
+        scene, older= under 4903 and newer= under 5023: each a ValueError,
+        and no directory made for it."""
+        cases = {
+            "another version": dict(version=4904),
+            "a bool": dict(version=True),
+            "a float": dict(version=5023.0),
+            "older under 4903": dict(version=4903, older=[(1, 0)]),
+            "newer under 5023": dict(version=5023, newer=[(1, 0)]),
+            "a chunk past the scene": dict(older=[(3, 0)]),
+            "a chunk not a pair": dict(older=[(1, 0, 0)]),
+            "a chunk of floats": dict(older=[(1.0, 0)]),
+        }
+        for name, kwargs in cases.items():
+            with self.subTest(name):
+                with mock.patch.object(machine_scene.tempfile, "mkdtemp",
+                                       side_effect=AssertionError("made")):
+                    with self.assertRaises(ValueError):
+                        machine_scene.scene(self, **kwargs)
+
+    def test_nothing_written_holds_a_call_to_every_kind_of_write(self):
+        """The assertion every refusal is held to passes on a session that
+        did nothing, and fails on each thing a call could leave behind: a
+        journaled write, a write the journal never saw, a draw from the
+        rng, and a reservation -- so a refusal test that passes it is not
+        passing it by default -- and on each it holds alone, the bytes on
+        disk the same: a journal entry, a machine's claim, a machine's
+        record and an entity counted."""
+        def session():
+            directory, save = self.scene()
+            b = Builder(save, seed=3)
+            return directory, save, b, regions(directory), b.rng.getstate()
+
+        directory, save, b, before, drawn = session()
+        self.assertNothingWritten(directory, save, b, before=before,
+                                  drawn=drawn)
+
+        for name, leave in (
+                ("a journal entry", lambda b: b.journal.record(0, 64, 0)),
+                ("a claim", lambda b: b._machined.update({(0, 64, 0): "x"})),
+                ("a record", lambda b: b._machines.append("x")),
+                ("an entity", lambda b: setattr(b, "entities_added", 1))):
+            with self.subTest(name):
+                directory, save, b, before, drawn = session()
+                leave(b)
+                with self.assertRaises(AssertionError):
+                    self.assertNothingWritten(directory, save, b,
+                                              before=before, drawn=drawn)
+
+        directory, save, b, before, drawn = session()
+        b.set(0, 64, 0, GOLD)
+        with self.assertRaises(AssertionError):
+            self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+
+        directory, save, b, before, drawn = session()
+        self.assertTrue(save.set_block(0, 64, 0, GOLD))
+        with self.assertRaises(AssertionError):
+            self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+
+        directory, save, b, before, drawn = session()
+        b.rng.random()
+        with self.assertRaises(AssertionError):
+            self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+
+        directory, save, b, before, drawn = session()
+        b.reserve(0, 0, 3, 3, name="garden")
+        with self.assertRaises(AssertionError):
+            self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+        self.assertNothingWritten(directory, save, b, before=before,
+                                  drawn=drawn,
+                                  reserved={"garden": (0, 0, 3, 3)})
+
+
+class PlayTableTests(unittest.TestCase):
+    """How a cell a machine laid may stand once the machine plays:
+    ``_same_standing`` is ``_same_crown`` with the properties the game
+    changes in play dropped as well, and nothing else."""
+
+    #: What the comparison drops of each block apart from what it is told
+    #: the game changes in play, written out from the game's rules and not
+    #: read from the code: the sides, post and in_wall a block update
+    #: derives (fences, walls, panes, bars, gates, a stair's shape), and a
+    #: door's open and powered. A trapdoor and a gate are no doors, and
+    #: dust's sides are the circuit's to say, never derived here.
+    DROPPED = {
+        "minecraft:redstone_lamp": frozenset(),
+        "minecraft:lever": frozenset(),
+        "minecraft:redstone_wire": frozenset(),
+        "minecraft:repeater": frozenset(),
+        "minecraft:redstone_torch": frozenset(),
+        "minecraft:oak_trapdoor": frozenset(),
+        "minecraft:oak_fence": frozenset({"east", "north", "south", "west"}),
+        "minecraft:glass_pane": frozenset({"east", "north", "south", "west"}),
+        "minecraft:iron_bars": frozenset({"east", "north", "south", "west"}),
+        "minecraft:cobblestone_wall": frozenset({"east", "north", "south",
+                                                 "west", "up"}),
+        "minecraft:oak_stairs": frozenset({"shape"}),
+        "minecraft:oak_fence_gate": frozenset({"in_wall"}),
+        "minecraft:oak_door": frozenset({"open", "powered"}),
+        "minecraft:iron_door": frozenset({"open", "powered"}),
+    }
+
+    @staticmethod
+    def changes(name):
+        """``(property, changed state, default state)`` for every value of
+        every property of block ``name`` but its default, the rest of the
+        state at its defaults."""
+        default = BlockState(name).canonical()
+        for key, values in sorted(properties_of(name).items()):
+            for value in values:
+                if value != default.properties[key]:
+                    yield key, BlockState(
+                        name, {**default.properties, key: value}), default
+
+    def test_it_drops_exactly_what_play_and_updates_change(self):
+        """Over blocks of every kind the comparison treats apart, a state
+        one property off its default stands as the default exactly when
+        that property is derived, a door's play, or named played -- both
+        ways round, whatever else is named."""
+        for name, dropped in self.DROPPED.items():
+            properties = frozenset(properties_of(name))
+            self.assertLessEqual(dropped, properties, name)
+            for key, changed, default in self.changes(name):
+                others = sorted(properties - {key})
+                for played in ((), (key,), others[:1], tuple(properties)):
+                    with self.subTest(name=name, key=key, played=played):
+                        expected = key in dropped or key in played
+                        self.assertEqual(
+                            _same_standing(changed, default, played),
+                            expected, changed)
+                        self.assertEqual(
+                            _same_standing(default, changed, played),
+                            expected, changed)
+
+    def test_with_nothing_played_it_is_same_crown(self):
+        """With ``played`` empty -- left out, or an empty list -- it
+        answers as ``_same_crown`` over a sample of states: a
+        third of the blocks that have properties, by name, and every block
+        above, each state one value off its default, every property at its
+        last value, a property the block does not take, and blocks side by
+        side by name, which are never one block."""
+        with_properties = sorted(name for name in BLOCK_IDS
+                                 if properties_of(name))
+        sample = sorted(set(with_properties[::3]) | set(self.DROPPED))
+        pairs = []
+        for name in sample:
+            pairs += [(changed, default)
+                      for _, changed, default in self.changes(name)]
+            default = BlockState(name).canonical()
+            pairs.append((BlockState(name, {key: values[-1] for key, values
+                                            in properties_of(name).items()}),
+                          default))
+            pairs.append((BlockState(name), default))
+            pairs.append((BlockState(name, {**default.properties,
+                                            "glowing": "true"}), default))
+        names = sorted(BLOCK_IDS)
+        pairs += [(BlockState(a), BlockState(b))
+                  for a, b in zip(names[::7], names[1::7])]
+        disagreeing = []
+        for found, expect in pairs:
+            crown = _same_crown(found, expect)
+            for args in ((), ([],)):
+                if _same_standing(found, expect, *args) != crown:
+                    disagreeing.append((str(found), str(expect), args))
+        self.assertEqual(disagreeing, [])
+        self.assertGreater(len(pairs), 1000)
+
+    def test_two_blocks_are_never_one(self):
+        """However much is dropped, a cell holding another block does not
+        hold the block laid: an oak door is not an iron one, and a lamp is
+        not dust."""
+        for found, expect in (("minecraft:oak_door", "minecraft:iron_door"),
+                              ("minecraft:redstone_lamp",
+                               "minecraft:redstone_wire")):
+            every = (frozenset(properties_of(found))
+                     | frozenset(properties_of(expect)))
+            self.assertFalse(_same_standing(BlockState(found),
+                                            BlockState(expect), every))
+
+    def test_a_property_left_out_is_its_default(self):
+        """A state either side leaves a property out of carries its block's
+        default there, as the game loads it (a 26.3 chunk stores a default
+        state as its bare id): a bare lamp is an unlit one, and a lit lamp
+        stands as one only where ``lit`` is played."""
+        bare = BlockState("minecraft:redstone_lamp")
+        unlit = BlockState.parse("minecraft:redstone_lamp[lit=false]")
+        lit = BlockState.parse("minecraft:redstone_lamp[lit=true]")
+        self.assertTrue(_same_standing(bare, unlit))
+        self.assertTrue(_same_standing(unlit, bare))
+        self.assertFalse(_same_standing(lit, bare))
+        self.assertTrue(_same_standing(lit, bare, {"lit"}))
+        powered = BlockState.parse("minecraft:lever[face=floor,facing=north,"
+                                   "powered=true]")
+        laid = BlockState.parse("minecraft:lever[face=floor,facing=north]")
+        self.assertFalse(_same_standing(powered, laid))
+        self.assertTrue(_same_standing(powered, laid, ["powered"]))
+        # A lever's default lies on a wall, so a bare one is another lever.
+        self.assertFalse(_same_standing(powered, BlockState("minecraft:lever"),
+                                        ["powered"]))
+
+    def test_played_is_any_collection_of_names_and_never_one_bare(self):
+        """A frozenset, a set, a tuple, a list, a dict's keys or a
+        generator of names are all one; a bare name is refused rather than
+        read as its letters, which would drop nothing it names."""
+        lit = BlockState.parse("minecraft:redstone_lamp[lit=true]")
+        unlit = BlockState("minecraft:redstone_lamp")
+        for played in (frozenset({"lit"}), {"lit"}, ("lit",), ["lit"],
+                       {"lit": "why"}.keys(), (name for name in ["lit"])):
+            with self.subTest(played=type(played).__name__):
+                self.assertTrue(_same_standing(lit, unlit, played))
+        with self.assertRaises(TypeError) as caught:
+            _same_standing(lit, unlit, "lit")
+        self.assertIn("('lit',)", str(caught.exception))
+
+    # -- the play table's entries (E5) ---------------------------------------
+
+    #: What the patched table says the game changed in play: what the slice's
+    #: traces are expected to show (CONTRACT 1.5), and a block they do not.
+    TRACED = {
+        "minecraft:lever": frozenset({"powered"}),
+        "minecraft:redstone_lamp": frozenset({"lit"}),
+        "minecraft:redstone_wire": frozenset({"power"}),
+        "minecraft:repeater": frozenset({"powered"}),
+        "minecraft:stone_button": frozenset({"powered"}),
+    }
+
+    def test_each_choice_names_a_property_its_block_has(self):
+        """Every named choice is a block the game has and a property that
+        block takes, never one of NEVER_PLAY -- the build, which no play
+        changes -- and says why the game changes it."""
+        for (block, prop), why in sorted(_PLAY_CHOICES.items()):
+            with self.subTest(block=block, prop=prop):
+                self.assertIn(block, BLOCK_IDS)
+                self.assertIn(prop, properties_of(block))
+                self.assertNotIn(prop, NEVER_PLAY)
+                self.assertIsInstance(why, str)
+                self.assertTrue(why.strip())
+
+    def test_the_choices_are_the_slices_three(self):
+        """The three families of the model's slice whose play no phase-1
+        trace observes (CONTRACT R16): a torch's and a wall torch's lit,
+        and a repeater's lock. A choice the shipped table comes to cover
+        is stale, and goes (E9)."""
+        self.assertEqual(sorted(_PLAY_CHOICES),
+                         [("minecraft:redstone_torch", "lit"),
+                          ("minecraft:redstone_wall_torch", "lit"),
+                          ("minecraft:repeater", "locked")])
+
+    def test_played_is_the_traces_and_the_choices_together(self):
+        """played(name) is what the table says the game changed of that
+        block, with the choices for it added: the union, over a patched
+        table, for every block either names, and nothing for a block
+        neither does. The table is read when played is called."""
+        blocks = sorted(set(self.TRACED) | {block for block, _ in _PLAY_CHOICES}
+                        | {"minecraft:stone"})
+        for table in (self.TRACED, {}):
+            with mock.patch.object(proven, "PLAYED", table):
+                for block in blocks:
+                    with self.subTest(table=bool(table), block=block):
+                        chosen = {prop for named, prop in _PLAY_CHOICES
+                                  if named == block}
+                        found = played(block)
+                        self.assertIsInstance(found, frozenset)
+                        self.assertEqual(found,
+                                         table.get(block, frozenset()) | chosen)
+        with mock.patch.object(proven, "PLAYED", self.TRACED):
+            self.assertEqual(played("minecraft:repeater"),
+                             frozenset({"powered", "locked"}))
+            self.assertEqual(played("minecraft:redstone_torch"),
+                             frozenset({"lit"}))
+            self.assertEqual(played("minecraft:stone"), frozenset())
+        # Unpatched, it is the shipped table's answer, whatever that holds.
+        self.assertEqual(played("minecraft:redstone_lamp"),
+                         frozenset(proven.PLAYED.get("minecraft:redstone_lamp",
+                                                     ())))
+
+    def test_a_bare_name_is_the_games_and_a_name_is_text(self):
+        """A name without its namespace is minecraft's, as the game reads
+        one; anything that is not a name is refused rather than read as
+        nothing played."""
+        with mock.patch.object(proven, "PLAYED", self.TRACED):
+            self.assertEqual(played("repeater"), played("minecraft:repeater"))
+            self.assertEqual(played("lever"), frozenset({"powered"}))
+        for wrong in (None, "", 3, BlockState("minecraft:lever")):
+            with self.subTest(name=wrong):
+                with self.assertRaises(NBTError):
+                    played(wrong)
+
+    # -- the play table the game's runs left (E9) ----------------------------
+
+    def test_the_shipped_table_holds_the_play_of_the_slice(self):
+        """The shipped ``proven.PLAYED``, composed from every vendored
+        family, holds the play of the slice's own traces (CONTRACT R16):
+        the levers' ``powered``, from the states their pulls met, the
+        lamps' ``lit``, from what was recorded of them, and the dust's
+        ``power`` and the repeater's ``powered``, from ``on_off``'s
+        snapshot of the lamp switch at work -- the play the writer's tests
+        patch in (``LINE_PLAY``), whatever later families add. Shown on a
+        scratch copy: the dust's ``power`` taken out of the shipped table
+        fails it."""
+        for block, props in sorted(LINE_PLAY.items()):
+            with self.subTest(block=block):
+                self.assertLessEqual(props,
+                                     proven.PLAYED.get(block, frozenset()))
+
+    def test_no_choice_is_play_the_shipped_table_holds(self):
+        """A named choice stands only until a vendored trace shows the
+        game changing it: one the shipped ``proven.PLAYED`` lists is
+        stale, and fails here by name until it is taken out of
+        ``standing._PLAY_CHOICES`` (R16). The game's runs of the slice
+        show none of the three, so all three stand
+        (:meth:`test_the_choices_are_the_slices_three`). Shown on a scratch
+        copy: the repeater's ``locked`` added to the shipped table fails
+        it, naming that entry."""
+        for block, prop in sorted(_PLAY_CHOICES):
+            with self.subTest(block=block, prop=prop):
+                self.assertNotIn(
+                    prop, proven.PLAYED.get(block, frozenset()),
+                    f"stale: the shipped proven.PLAYED lists {block}'s "
+                    f"{prop}, so a vendored trace shows the game changing "
+                    f"it; take ({block!r}, {prop!r}) out of "
+                    f"standing._PLAY_CHOICES")
+
+
+# --------------------------------------------------------------------------
+# The proof lookup (E4), over patched verdict tables
+# --------------------------------------------------------------------------
+
+#: A layout digest no layout has -- what the tables below pin -- and the
+#: turned layout it stands as.
+DIGEST = "a3f9c0e1d2b4" + "0" * 52
+PLACED = "b" * 64
+
+#: The cells' box of a layout the size of LampSwitch's: 11 across, 2 up and
+#: 12 out.
+SIZE = (11, 2, 12)
+
+
+def site_of(index: int) -> tuple:
+    """A world cell whose site, for a layout of :data:`SIZE`, is interior
+    and of hash class ``index``: its hash's low 16 bits 2000 to 2015, bits
+    0-3 the class's low nibble and bits 16-19 its high one."""
+    low, high = index % 16, index // 16
+    word = 2000 + (low - 2000) % 16
+    return (high * 65536 + word - 31 * 64, 64, 0)
+
+
+#: A seamed site: its hash's low 16 bits are 100, under the 993 an interior
+#: site's footprint needs below it.
+SEAMED = (100 - 31 * 64, 64, 0)
+
+
+def verdict(facing="south", mirrored=False, **fields):
+    """A verdict for :data:`DIGEST` at one turn and hand: a pass of the
+    scenario on_off over every class, deterministic, unless told."""
+    made = dict(facing=facing, mirrored=mirrored, outcome="pass",
+                classes=proven.ALL_CLASSES, seams=frozenset(),
+                positional=True, scenarios=("on_off",),
+                scenario_digests=("c" * 64,), failed=None,
+                rule="lamp_switch", family="amenities", placed=PLACED,
+                deterministic=True, launches=2, repeats=5,
+                game=proven.GAME_VERSION, data_version=proven.DATA_VERSION)
+    made.update(fields)
+    return proven.Verdict(**made)
+
+
+class ProofLookupTests(unittest.TestCase):
+    """``proof_of`` over patched verdict tables, step by step in CONTRACT
+    1.2's order: the first step that applies answers, every answer names
+    the game whose table it read, and a static one says why."""
+
+    def look(self, table, *, facing="south", mirrored=False, placed=PLACED,
+             reference=None, world_version=None, **arguments) -> Proof:
+        """``proof_of(DIGEST, ...)`` over ``table`` at a site of class 137
+        in a 5023 world, but as told."""
+        return proof_of(
+            DIGEST, facing=facing, mirrored=mirrored, placed=placed,
+            reference=site_of(137) if reference is None else reference,
+            size=SIZE, verdicts=table,
+            world_version=(proven.DATA_VERSION if world_version is None
+                           else world_version), **arguments)
+
+    def assertStatic(self, proof, *pieces, failed=None, classes=256,
+                     scenarios=("on_off",)):
+        """A static proof naming each of ``pieces``, its other fields as
+        given."""
+        self.assertEqual(proof.level, "static", proof)
+        self.assertEqual(proof.game, proven.GAME_VERSION)
+        self.assertEqual(proof.failed, failed)
+        self.assertEqual(proof.classes, classes)
+        self.assertEqual(proof.scenarios, scenarios)
+        for piece in pieces:
+            self.assertIn(piece, proof.why)
+        self.assertEqual(str(proof),
+                         f"static, {proven.GAME_VERSION}: {proof.why}")
+
+    def test_the_site_classes_the_tests_stand_on_are_what_they_say(self):
+        for index in (0, 1, 16, 137, 255):
+            site = hash_class(site_of(index), SIZE)
+            self.assertTrue(site.interior, index)
+            self.assertEqual(site.index, index)
+        self.assertFalse(hash_class(SEAMED, SIZE).interior)
+
+    def test_1_a_layout_nothing_pins_is_static(self):
+        for table in ({}, {"f" * 64: (verdict(),)}, {DIGEST: ()}):
+            with self.subTest(table=len(table)):
+                proof = self.look(table)
+                self.assertStatic(proof, classes=0, scenarios=())
+                self.assertEqual(proof.why, "nothing here has run this layout "
+                                            "in the game (layout "
+                                            "a3f9c0e1d2b4...)")
+                self.assertEqual(str(proof), f"static, {proven.GAME_VERSION}: "
+                                             f"nothing here has run this "
+                                             f"layout in the game (layout "
+                                             f"a3f9c0e1d2b4...)")
+
+    def test_2_a_turn_it_never_ran_at_names_the_turns_it_did(self):
+        table = {DIGEST: (verdict("east"), verdict("north", True))}
+        proof = self.look(table)
+        self.assertStatic(proof, classes=0, scenarios=())
+        self.assertEqual(proof.why, "the game ran this layout facing east and "
+                                    "facing north mirrored, and never facing "
+                                    "south")
+        mirrored = self.look(table, facing="east", mirrored=True)
+        self.assertStatic(mirrored, "and never facing east mirrored",
+                          classes=0, scenarios=())
+
+    def test_3_a_verdict_for_another_turned_layout_says_nothing_of_this(self):
+        """The game ran another turned layout at this turn and hand: craft's
+        turn of a state has moved since, so its verdict, pass or fail, is
+        no verdict of this layout (R34)."""
+        rerun = (f"python tools/probe_machines.py --version "
+                 f"{proven.GAME_VERSION} --rule lamp_switch")
+        for outcome, failed in (("pass", None), ("fail", "on_off: dark")):
+            with self.subTest(outcome=outcome):
+                proof = self.look({DIGEST: (verdict(placed="d" * 64,
+                                                    outcome=outcome,
+                                                    failed=failed),)})
+                self.assertStatic(proof, "d" * 12 + "...", "b" * 12 + "...",
+                                  rerun)
+
+    def test_4_a_layout_the_game_failed_carries_its_failure(self):
+        """A fail verdict at this turn and hand is static with the game's
+        failure, which comes before the site, the world and the chunks."""
+        failure = ("on_off: lit_after at (10, 0, 11) asked {lit: true}, found "
+                   "minecraft:redstone_lamp[lit=false] at tick 4")
+        table = {DIGEST: (verdict(outcome="fail", failed=failure,
+                                  classes=frozenset({3})),)}
+        for arguments in ({}, {"world_version": 4903},
+                          {"chunk_versions": {(0, 0): 4903}},
+                          {"reference": SEAMED}):
+            with self.subTest(**{key: str(value) for key, value
+                                 in arguments.items()}):
+                proof = self.look(table, **arguments)
+                self.assertStatic(proof, failure, failed=failure, classes=1)
+                self.assertIn("the game ran this layout facing south, and it "
+                              "failed ", proof.why)
+
+    def test_5_a_site_no_verdict_covers_is_static(self):
+        """An interior site of a class the verdict did not run at, and a
+        seamed site whose residue it did not run at, each say so: the
+        second with the shifts that put it on an interior site."""
+        proof = self.look({DIGEST: (verdict(classes=frozenset({3, 4})),)})
+        self.assertStatic(proof, "at 2 hash classes", "this site's (137)",
+                          classes=2)
+        self.assertEqual(proof.site_class, 137)
+        one = self.look({DIGEST: (verdict(classes=frozenset({3})),)})
+        self.assertStatic(one, "at 1 hash class,", classes=1)
+
+        seamed = self.look({DIGEST: (verdict(),)}, reference=SEAMED)
+        site = hash_class(SEAMED, SIZE)
+        shifts = nearest_interior(SEAMED, SIZE)
+        self.assertTrue(shifts)
+        self.assertStatic(seamed, str(site), "crosses a hash seam",
+                          *(str(shift) for shift in shifts))
+        self.assertIsNone(seamed.site_class)
+        for shift in shifts:
+            moved = tuple(a + b for a, b in zip(SEAMED, shift))
+            self.assertTrue(hash_class(moved, SIZE).interior, shift)
+
+    def test_5_a_site_a_verdict_covers_is_not_refused_for_its_class(self):
+        """Covered: a seamed site whose residue the game ran at, and any
+        site of a layout that holds no dust or piston, which no position
+        orders."""
+        residue = hash_class(SEAMED, SIZE).residue
+        for kept in (verdict(seams=frozenset({residue})),
+                     verdict(positional=False)):
+            with self.subTest(positional=kept.positional):
+                proof = self.look({DIGEST: (kept,)}, reference=SEAMED)
+                self.assertEqual(proof.level, "run", proof)
+                self.assertIsNone(proof.site_class)
+
+    def test_6_a_world_at_another_version_is_static(self):
+        proof = self.look({DIGEST: (verdict(),)}, world_version=4903)
+        self.assertStatic(proof, "DataVersion 4903",
+                          f"{proven.GAME_VERSION} ({proven.DATA_VERSION})")
+        self.assertEqual(proof.why, f"the world was last saved by DataVersion "
+                                    f"4903, and the game that ran this layout "
+                                    f"is {proven.GAME_VERSION} "
+                                    f"({proven.DATA_VERSION})")
+        named = proof_of(DIGEST, facing="south", mirrored=False,
+                         placed=PLACED, reference=site_of(137), size=SIZE,
+                         world_version=None, verdicts={DIGEST: (verdict(),)})
+        self.assertStatic(named, "the world names no DataVersion")
+        # A newer world is another game than the one that ran it, as much
+        # as an older one.
+        newer = proven.DATA_VERSION + 100
+        self.assertStatic(self.look({DIGEST: (verdict(),)},
+                                    world_version=newer),
+                          f"DataVersion {newer}")
+
+    def test_7_a_chunk_at_another_version_names_the_first_and_how_many(self):
+        table = {DIGEST: (verdict(),)}
+        now = proven.DATA_VERSION
+        many = self.look(table, chunk_versions={(0, 0): now, (1, 0): 4903,
+                                                (-1, 2): 4903})
+        self.assertStatic(many, "chunk (-1, 2) is at DataVersion 4903",
+                          "one of 2 chunks")
+        one = self.look(table, chunk_versions={(0, 0): now, (1, 0): 4903})
+        self.assertStatic(one, f"chunk (1, 0) is at DataVersion 4903, and the "
+                               f"game ran this layout in {now} chunks")
+        self.assertNotIn("one of", one.why)
+        # A chunk a newer game saved is as far from the run as an older.
+        newer = self.look(table, chunk_versions={(0, 0): now,
+                                                 (2, 0): now + 100})
+        self.assertStatic(newer, f"chunk (2, 0) is at DataVersion {now + 100}")
+        for chunks in ({}, {(0, 0): now, (5, -3): now}, None):
+            with self.subTest(chunks=chunks):
+                self.assertEqual(self.look(table, chunk_versions=chunks).level,
+                                 "run")
+
+    def test_8_otherwise_it_is_run_at_every_frame_and_class(self):
+        table = {DIGEST: tuple(verdict(f, m) for f, m in FRAMES)}
+        for facing, mirrored in FRAMES:
+            for index in (0, 137, 255):
+                with self.subTest(facing=facing, mirrored=mirrored,
+                                  index=index):
+                    proof = self.look(table, facing=facing, mirrored=mirrored,
+                                      reference=site_of(index))
+                    self.assertEqual(proof, Proof(
+                        "run", proven.GAME_VERSION, facing, mirrored, DIGEST,
+                        index, 256, ("on_off",), None, proof.why))
+                    self.assertIn(f"(this site's is {index})", proof.why)
+                    self.assertIn("the game ran this exact layout", proof.why)
+                    self.assertEqual(str(proof), f"run, {proven.GAME_VERSION}"
+                                                 f": {proof.why}")
+        few = self.look({DIGEST: (verdict(classes=frozenset({137, 4})),)})
+        self.assertEqual(few.level, "run")
+        self.assertEqual(few.classes, 2)
+        self.assertIn("at 2 hash classes, this site's (137) among them",
+                      few.why)
+
+    def test_the_first_step_that_applies_answers(self):
+        """Steps in order: an unpinned layout in an old world is unpinned; a
+        site not covered in an old world is the site; an old world with an
+        old chunk is the world."""
+        unpinned = self.look({}, world_version=4903)
+        self.assertIn("nothing here has run this layout", unpinned.why)
+        uncovered = self.look({DIGEST: (verdict(classes=frozenset({3})),)},
+                              world_version=4903)
+        self.assertIn("not at this site's (137)", uncovered.why)
+        old = self.look({DIGEST: (verdict(),)}, world_version=4903,
+                        chunk_versions={(0, 0): 4903})
+        self.assertIn("the world was last saved by DataVersion 4903", old.why)
+
+    def test_every_proof_names_the_game_its_table_is(self):
+        """The game is the table's, read when called, at every level."""
+        with mock.patch.object(proven, "GAME_VERSION", "26.9"):
+            for table in ({}, {DIGEST: (verdict(),)}):
+                proof = self.look(table)
+                self.assertEqual(proof.game, "26.9")
+                self.assertTrue(str(proof).startswith(f"{proof.level}, 26.9: "))
+
+    def test_the_table_is_read_when_called(self):
+        with mock.patch.object(proven, "VERDICTS", {DIGEST: (verdict(),)}):
+            found = proof_of(DIGEST, facing="south", mirrored=False,
+                             placed=PLACED, reference=site_of(137), size=SIZE,
+                             world_version=proven.DATA_VERSION)
+        self.assertEqual(found.level, "run")
+        with mock.patch.object(proven, "VERDICTS", {}):
+            empty = proof_of(DIGEST, facing="south", mirrored=False,
+                             placed=PLACED, reference=site_of(137), size=SIZE,
+                             world_version=proven.DATA_VERSION)
+        self.assertEqual(empty.level, "static")
+
+    def test_at_least_orders_the_five_levels(self):
+        self.assertEqual(PROOF_LEVELS,
+                         ("run", "equivalent", "tiled", "model", "static"))
+        for have, rank in zip(PROOF_LEVELS, range(5)):
+            proof = Proof(have, "26.3", "south", False, DIGEST, 0, 0, (),
+                          None, "why")
+            for want, other in zip(PROOF_LEVELS, range(5)):
+                with self.subTest(have=have, want=want):
+                    self.assertEqual(proof.at_least(want), rank <= other)
+        run = self.look({DIGEST: (verdict(),)})
+        self.assertTrue(run.at_least("model"))
+        self.assertFalse(self.look({}).at_least("model"))
+        self.assertTrue(self.look({}).at_least("static"))
+        for wrong in ("Run", "ran", "", None, 1):
+            with self.subTest(level=wrong):
+                with self.assertRaises(NBTError) as caught:
+                    run.at_least(wrong)
+                self.assertIn("run, equivalent, tiled, model, static",
+                              str(caught.exception))
+
+    def test_what_is_no_turn_site_or_table_is_refused(self):
+        table = {DIGEST: (verdict(),)}
+        wrongs = {
+            "a facing that is no compass word": dict(facing="up"),
+            "a facing capitalized": dict(facing="North"),
+            "no facing": dict(facing=None),
+            "a hand that is no bool": dict(mirrored=1),
+            "a placed digest that is no text": dict(placed=None),
+            "a reference that is no cell": dict(reference=(0, 64)),
+            "a world version that is no number": dict(world_version="5023"),
+            "a world version that is a bool": dict(world_version=True),
+            "chunk versions that are no mapping": dict(
+                chunk_versions=[((0, 0), 5023)]),
+        }
+        for name, arguments in wrongs.items():
+            with self.subTest(name):
+                with self.assertRaises(NBTError):
+                    self.look(table, **arguments)
+        for digest in (None, "", b"ab"):
+            with self.subTest(digest=digest):
+                with self.assertRaises(NBTError):
+                    proof_of(digest, facing="south", mirrored=False,
+                             placed=PLACED, reference=site_of(137), size=SIZE,
+                             world_version=5023, verdicts=table)
+        with self.assertRaises(NBTError):
+            proof_of(DIGEST, facing="south", mirrored=False, placed=PLACED,
+                     reference=site_of(137), size=(0, 2, 12),
+                     world_version=5023, verdicts=table)
+        with self.assertRaises(NBTError):
+            self.look([verdict()])
+
+
+# --------------------------------------------------------------------------
+# How a machine stands (E5): the signal check and verify, over a world
+# --------------------------------------------------------------------------
+
+LAMP = "minecraft:redstone_lamp"
+SMOOTH = "minecraft:smooth_stone"
+
+
+def lamp_line(toward: str = "east", volume=None) -> Circuit:
+    """A floor lever, two dust and a repeater toward ``toward`` lighting a
+    lamp, on a smooth stone casing course; the lever pulled from the north
+    and its net the lamp, and ``volume`` the space it keeps, none unless
+    told. Toward the west the repeater faces the lamp and the line never
+    lights it."""
+    return Circuit(
+        [Part.block((a, -1, 0), SMOOTH, casing=True) for a in range(5)]
+        + [Part.lever((0, 0, 0), on="down"), Part.dust((1, 0, 0)),
+           Part.dust((2, 0, 0)), Part.repeater((3, 0, 0), toward=toward),
+           Part.lamp((4, 0, 0))],
+        name="lamp line" if toward == "east" else "lamp line, reversed",
+        ports=[Port("pull", (0, 0, 0), "north", HAND, stand=(0, -1, -1))],
+        nets=[Net("light", ((0, 0, 0),), ((4, 0, 0),))], volume=volume)
+
+
+#: The lamp line keeping clear the cell two over its second dust: at
+#: (4, 63, 4), the cell (6, 66, 4).
+KEPT_CLEAR = {(2, 2, 0): "clear"}
+
+
+#: What the signal check judges of a machine that declares a net.
+JUDGED = ("surroundings", "rest", "declared nets")
+
+
+def lay(save, placed) -> None:
+    """Every cell of ``placed`` set into ``save`` as planned, with no
+    update."""
+    for cell, state in placed.world_cells().items():
+        if not save.set_block(*cell, state):
+            raise AssertionError(f"{cell} could not be set to {state}")
+
+
+def found_part(*cells, name: str) -> Circuit:
+    """A circuit of one column of found parts, bottom up from the floor
+    course (local ``(0, -1, 0)``): blocks no constructor admits."""
+    schematic = Schematic.new(1, len(cells), 1, 5023)
+    for y, state in enumerate(cells):
+        schematic.set_block(0, y, 0, state)
+    return Circuit.from_schematic(schematic, intent=False, name=name)
+
+
+class StandingTests(MachineSceneCase):
+    """``signal_check`` and ``verify`` over a 5023 scene, the circuits laid
+    by hand or given as the plan: the surroundings rule and each of its
+    clauses beside a twin it does not refuse, rest, the declared nets, what
+    is not judged, and every complaint ``verify`` makes."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Made here, not on import, so a circuit that will not build stops
+        # these tests and no other class of the file.
+        #: The line stood on the scene's floor at (4, 63, 4): casing
+        #: (4..8, 63, 4), the lever at (4, 64, 4), dust at (5, 64, 4) and
+        #: (6, 64, 4), the repeater at (7, 64, 4) and the lamp at (8, 64, 4).
+        cls.line = lamp_line().at(4, 63, 4)
+
+    def check(self, save, placed=None, *, planned=True, **arguments):
+        """The signal check of ``placed`` (the line, unless told) over
+        ``save``, with the circuit's own cells as the plan unless told it
+        stands."""
+        placed = self.line if placed is None else placed
+        overlay = placed.world_cells() if planned else None
+        return signal_check(placed, save, overlay=overlay, **arguments)
+
+    def test_a_machine_clear_of_the_world_has_no_fault(self):
+        _, save = self.scene()
+        clear = SignalCheck((), (), JUDGED)
+        self.assertEqual(self.check(save), clear)
+        lay(save, self.line)
+        self.assertEqual(self.check(save, planned=False), clear)
+
+    def test_a_source_or_reader_within_two_blocks_is_a_fault(self):
+        _, save = self.scene()
+        save.set_block(6, 64, 6, LAMP)
+        self.assertEqual(self.check(save).faults, (
+            "minecraft:redstone_lamp[lit=false] at (6, 64, 6), a signal source "
+            "or reader the machine does not own, 2 blocks from its dust at "
+            "(6, 64, 4)",))
+        save.set_block(6, 64, 6, "minecraft:air")
+        save.set_block(6, 64, 7, LAMP)
+        self.assertEqual(self.check(save).faults, (), "three blocks off")
+        save.set_block(9, 64, 4, "minecraft:lever[face=floor]")
+        self.assertEqual(self.check(save).faults, (
+            "minecraft:lever[face=floor,facing=north,powered=false] at "
+            "(9, 64, 4), a signal source or reader the machine does not own, "
+            "1 block from its redstone lamp at (8, 64, 4)",))
+
+    def test_a_chunk_within_reach_not_there_is_a_fault_once(self):
+        """Never generated, or set aside unfinished: what will stand there is
+        not known, said once a chunk -- (3, 0) two blocks from the line, and
+        (3, -1) and (3, 1) within its lever's hearing, where a sculk sensor
+        could stand."""
+        _, save = self.scene()
+        edge = lamp_line().at(42, 63, 4)
+        self.assertEqual(self.check(save, edge).faults, tuple(
+            f"chunk (3, {z}) is not generated: what stands there, within "
+            f"reach of the machine, is not known" for z in (-1, 0, 1)))
+        save.dimension().chunk(2, 0).data["Status"] = TagString(
+            "minecraft:features")
+        near = lamp_line().at(26, 63, 4)
+        self.assertEqual(self.check(save, near).faults, (
+            "chunk (2, 0) is at minecraft:features, not finished terrain: "
+            "what stands there, within reach of the machine, is not known",))
+
+    def test_a_chunk_its_lever_could_be_heard_in_is_read_too(self):
+        """The line fourteen blocks from chunk column 3, more than two from
+        anything of its own: the lever's hearing -- a calibrated sensor
+        hears sixteen blocks -- reaches (3, -1) and (3, 0), not (3, 1); the
+        same line without its lever reaches none."""
+        _, save = self.scene()
+        line = lamp_line().at(34, 63, 4)
+        self.assertEqual(self.check(save, line).faults, tuple(
+            f"chunk (3, {z}) is not generated: what stands there, within "
+            f"reach of the machine, is not known" for z in (-1, 0)))
+        unworked = Circuit([part for part in lamp_line().parts
+                            if part.kind != "lever"],
+                           name="unworked").at(34, 63, 4)
+        self.assertEqual(self.check(save, unworked).faults, ())
+
+    def test_an_id_the_game_does_not_have_beside_it_is_a_fault(self):
+        """The game loads an id it does not have as air, and a modded world
+        may load it as something else: what it does is not known."""
+        _, save = self.scene()
+        self.assertTrue(save.set_block(6, 64, 6, "mymod:gizmo"))
+        self.assertEqual(self.check(save).faults, (
+            "mymod:gizmo at (6, 64, 6) is an id the game does not have, "
+            "within two blocks of the machine: what it does beside the "
+            "machine is not known",))
+
+    def test_an_observer_watches_a_cell_of_the_machine(self):
+        _, save = self.scene()
+        watching = found_part(STONE, "minecraft:observer[facing=north]",
+                              name="watcher").at(10, 63, 10)
+        found = self.check(save, watching)
+        self.assertEqual(found.faults, (
+            "the observer at (10, 64, 10) watches (10, 64, 9), a cell the "
+            "machine does not own: whatever changes there sets it off",))
+        inward = found_part(STONE, "minecraft:observer[facing=down]",
+                            name="watcher").at(10, 63, 10)
+        self.assertEqual(self.check(save, inward).faults, ())
+
+    def test_1_power_a_world_conductor_carries_to_a_piston_is_a_fault(self):
+        """A lever on the world's own floor strongly powers it, and a piston
+        two blocks from that floor block -- three from the lever, outside
+        the skin -- answers power at the cell above it; on its own casing
+        course the lever powers only the machine's own block."""
+        bare = Circuit([Part.lever((0, 0, 0), on="down"), Part.dust((0, 0, 1)),
+                        Part.lamp((0, 0, 2))], name="bare",
+                       nets=[Net("light", ((0, 0, 0),), ((0, 0, 2),))])
+        cased = Circuit([Part.block((0, -1, o), STONE, casing=True)
+                         for o in range(3)]
+                        + [Part.lever((0, 0, 0), on="down"),
+                           Part.dust((0, 0, 1)), Part.lamp((0, 0, 2))],
+                        name="cased",
+                        nets=[Net("light", ((0, 0, 0),), ((0, 0, 2),))])
+        for block in ("minecraft:piston[facing=up]", "minecraft:dropper"):
+            with self.subTest(block=block):
+                _, save = self.scene()
+                save.set_block(1, 62, 0, block)
+                faults = self.check(save, bare.at(0, 63, 0)).faults
+                self.assertEqual(len(faults), 1, faults)
+                self.assertTrue(faults[0].startswith(block.split("[")[0]))
+                self.assertIn(
+                    "at (1, 62, 0) answers power at the cell above it, and "
+                    "(0, 63, 0) beside the machine's lever at (0, 64, 0) may "
+                    "carry that part's strong power there", faults[0])
+                self.assertEqual(self.check(save, cased.at(0, 64, 0)).faults,
+                                 ())
+                # Three from the floor block, the piston is out of reach.
+                save.set_block(1, 62, 0, STONE)
+                save.set_block(2, 62, 0, block)
+                self.assertEqual(self.check(save, bare.at(0, 63, 0)).faults,
+                                 ())
+
+    def test_1_every_source_on_every_side_may_power_a_world_conductor(self):
+        """The world conductor a part strongly powers is wherever the part
+        is a source beside it: a wall lever's support to its north, a floor
+        button's floor, the block over a torch and the block a repeater
+        faces -- each with a piston two blocks from it, three from the
+        part, and each beside a twin, the piston three from the
+        conductor."""
+        cases = (
+            ("a wall lever", Circuit(
+                [Part.block((0, -1, 0), STONE, casing=True),
+                 Part.lever((0, 0, 0), on="north")], name="wall lever"),
+             (10, 63, 10), (10, 64, 9), "lever at (10, 64, 10)"),
+            ("a floor button", Circuit(
+                [Part.button((0, 0, 0), on="down",
+                             block="minecraft:stone_button")],
+                name="bare button"), (10, 63, 10), (10, 63, 10),
+             "stone button at (10, 64, 10)"),
+            ("a torch", Circuit(
+                [Part.block((0, -1, 0), STONE, casing=True),
+                 Part.torch((0, 0, 0), on="down")], name="torch"),
+             (10, 63, 10), (10, 65, 10), "redstone torch at (10, 64, 10)"),
+            ("a repeater", Circuit(
+                [Part.block((0, -1, 0), STONE, casing=True),
+                 Part.repeater((0, 0, 0), toward="east")], name="repeater"),
+             (10, 63, 10), (11, 64, 10), "repeater at (10, 64, 10)"),
+        )
+        for name, made, at, conductor, part in cases:
+            with self.subTest(name):
+                placed = made.at(*at)
+                # Two blocks from the conductor, along the line away from
+                # the part, or down where that is the part's own cell.
+                away = [c - p for c, p in zip(conductor,
+                                              placed.world_cell((0, 0, 0)))]
+                if away == [0, -1, 0]:
+                    away = [1, 0, 0]
+                near = tuple(c + 2 * a for c, a in zip(conductor, away))
+                far = tuple(c + 3 * a for c, a in zip(conductor, away))
+                for cell, faulted in ((near, True), (far, False)):
+                    _, save = self.scene()
+                    save.set_block(*conductor, STONE)
+                    save.set_block(*cell, "minecraft:piston[facing=up]")
+                    faults = self.check(save, placed).faults
+                    if not faulted:
+                        self.assertEqual(faults, (), cell)
+                        continue
+                    self.assertEqual(faults, (
+                        f"minecraft:piston[extended=false,facing=up] at "
+                        f"{cell} answers power at the cell above it, and "
+                        f"{conductor} beside the machine's {part} may carry "
+                        f"that part's strong power there",))
+
+    def test_2_ice_and_snow_a_lit_lamp_would_melt_are_faults(self):
+        """A lamp lit to 15 melts ice within four blocks and a snow layer
+        within three."""
+        cases = (((8, 63, 6), "minecraft:ice", 3),
+                 ((8, 63, 7), "minecraft:ice", 4),
+                 ((8, 63, 8), "minecraft:ice", None),
+                 ((8, 64, 7), "minecraft:snow", 3),
+                 ((8, 64, 8), "minecraft:snow", None))
+        for cell, block, apart in cases:
+            with self.subTest(cell=cell, block=block):
+                _, save = self.scene()
+                save.set_block(*cell, block)
+                faults = self.check(save).faults
+                if apart is None:
+                    self.assertEqual(faults, ())
+                    continue
+                state = save.get_block(*cell)
+                self.assertEqual(faults, (
+                    f"{state if block.endswith('snow') else block} at {cell} "
+                    f"melts once the redstone lamp at (8, 64, 4) is lit: "
+                    f"block light {15 - apart} there, {apart} blocks off",))
+
+    def test_2_frosted_ice_melts_further_off_the_older_it_is(self):
+        """Frosted ice at its last age melts at block light 8, seven blocks
+        from the lamp, and melts the frosted ice beside it, eight off; none
+        nine off is lit enough to start it. At age 0, six off, it is held
+        to the same reach: what ages it is the frosted ice beside it."""
+        for cell, age, apart in (((8, 63, 9), 3, 6), ((8, 63, 9), 0, 6),
+                                 ((8, 63, 10), 3, 7), ((8, 63, 11), 0, 8),
+                                 ((8, 63, 12), 3, None)):
+            with self.subTest(cell=cell, age=age):
+                _, save = self.scene()
+                state = BlockState("minecraft:frosted_ice", {"age": str(age)})
+                save.set_block(*cell, state)
+                faults = self.check(save).faults
+                if apart is None:
+                    self.assertEqual(faults, ())
+                    continue
+                self.assertEqual(faults, (
+                    f"{state} at {cell} melts once the redstone lamp at "
+                    f"(8, 64, 4) is lit: block light {15 - apart} there, "
+                    f"{apart} blocks off; frosted ice melts at less light the "
+                    f"older it is, and one that melts ages the frosted ice "
+                    f"beside it",))
+
+    def test_3_water_and_unkept_blocks_play_would_set_off_are_faults(self):
+        """Water a script wrote two blocks from the dust runs at the first
+        update play sends, unless spill= names where it goes; sand beside
+        the lever over a hole falls at the first shape update, and two
+        blocks off it is not the machine's."""
+        _, save = self.scene()
+        for cell in ((4, 64, 6), (6, 64, 6), (5, 64, 5), (5, 64, 7)):
+            save.set_block(*cell, STONE)
+        save.set_block(5, 63, 6, "minecraft:air")
+        save.set_block(5, 64, 6, "minecraft:water")
+        self.assertEqual(self.check(save).faults, (
+            "an update from (5, 64, 4) in play reaches the water at "
+            "(5, 64, 6), which then falls into (5, 63, 6)",))
+        self.assertEqual(self.check(save, spill=[(5, 63, 6)]).faults, ())
+
+        _, save = self.scene()
+        save.set_block(3, 64, 4, "minecraft:sand")
+        save.set_block(3, 63, 4, "minecraft:air")
+        self.assertEqual(self.check(save).faults, (
+            "a shape update from (4, 64, 4) in play reaches (3, 64, 4): "
+            "minecraft:sand -- it falls through the minecraft:air under it at "
+            "the next block update",))
+        _, save = self.scene()
+        save.set_block(2, 64, 4, "minecraft:sand")
+        save.set_block(2, 63, 4, "minecraft:air")
+        self.assertEqual(self.check(save).faults, ())
+
+    def test_3_each_reach_holds_at_its_edge(self):
+        """Sand over a hole two blocks from the lever, diagonal to it --
+        inside the box the audit reads, past the one block a shape update
+        reaches; water three blocks from the dust and two from the casing,
+        which never changes; each left alone."""
+        _, save = self.scene()
+        save.set_block(3, 64, 5, "minecraft:sand")
+        save.set_block(3, 63, 5, "minecraft:air")
+        self.assertEqual(self.check(save).faults, ())
+
+        _, save = self.scene()
+        save.set_block(5, 62, 5, "minecraft:water")
+        save.set_block(5, 61, 5, "minecraft:air")
+        self.assertEqual(self.check(save).faults, ())
+        save.set_block(5, 63, 5, "minecraft:water")
+        save.set_block(5, 62, 5, "minecraft:air")
+        self.assertEqual(self.check(save).faults, (
+            "an update from (5, 64, 4) in play reaches the water at "
+            "(5, 63, 5), which then falls into (5, 62, 5)",), "two off")
+
+    def test_3_lava_play_would_set_off_is_a_fault(self):
+        """Lava a script left two blocks from the dust runs into every cell
+        beside it lava enters at the first update play sends -- the dust
+        itself among them -- unless spill= names it; lava beside water turns
+        to stone; lava walled in, or two blocks off the line, is left
+        alone."""
+        walls = ((4, 64, 6), (6, 64, 6), (5, 64, 5), (5, 64, 7))
+
+        def lava(save, *, walled=(), water=None, at=(5, 64, 6)):
+            for cell in walled:
+                save.set_block(*cell, STONE)
+            if water is not None:
+                save.set_block(*water, "minecraft:water")
+            save.set_block(*at, "minecraft:lava")
+
+        _, save = self.scene()
+        lava(save)
+        opened = ((5, 64, 5), (5, 64, 7), (4, 64, 6), (6, 64, 6))
+        self.assertEqual(self.check(save).faults, tuple(
+            f"an update from (5, 64, 4) in play reaches the lava at "
+            f"(5, 64, 6), which then spreads into {cell}" for cell in opened))
+        self.assertEqual(self.check(save, spill=opened).faults, ())
+
+        _, save = self.scene()
+        lava(save, walled=walls)
+        self.assertEqual(self.check(save).faults, (), "walled in")
+
+        _, save = self.scene()
+        lava(save, walled=((4, 64, 5), (6, 64, 5), (5, 64, 6)),
+             at=(5, 64, 5))
+        self.assertEqual(self.check(save).faults, (
+            "an update from (5, 64, 4) in play reaches the lava at "
+            "(5, 64, 5), which then spreads into (5, 64, 4)",), "the dust")
+
+        _, save = self.scene()
+        lava(save, walled=walls[:3], water=(5, 64, 7))
+        self.assertEqual(self.check(save).faults, (
+            "an update from (5, 64, 4) in play reaches the lava at "
+            "(5, 64, 6), which then meets the water at (5, 64, 7)",))
+
+        _, save = self.scene()
+        lava(save, at=(5, 64, 7))
+        self.assertEqual(self.check(save).faults, (), "three off")
+
+    def test_3_a_block_the_audit_never_reads_is_judged_by_its_footing(self):
+        """Beside the lever: a cactus, whose footing no rule here models; a
+        candle on the floor, which holds it, and one over a hole, which
+        does not; a firefly bush, whose footing is a tag no table here
+        reads; and a cactus two blocks off, past the update's reach."""
+        def fault(cell, block, why):
+            return (f"a shape update from (4, 64, 4) in play reaches {cell}: "
+                    f"{block} -- {why}")
+
+        cases = (
+            ({(3, 64, 4): "minecraft:cactus"}, (fault(
+                (3, 64, 4), "minecraft:cactus[age=0]",
+                "whether the game keeps it there is not modeled: its down "
+                "support matches no candidate"),)),
+            ({(3, 64, 4): "minecraft:candle"}, ()),
+            ({(3, 63, 4): "minecraft:air", (3, 64, 4): "minecraft:candle"},
+             (fault((3, 64, 4),
+                    "minecraft:candle[candles=1,lit=false,waterlogged=false]",
+                    "nothing holds it up there: it needs a face sturdy at "
+                    "its middle under it"),)),
+            ({(3, 64, 4): "minecraft:firefly_bush"}, (fault(
+                (3, 64, 4), "minecraft:firefly_bush",
+                "whether the game keeps it there is not judged: it stands on "
+                "a block tagged supports_vegetation under it, which no table "
+                "here reads"),)),
+            ({(2, 64, 4): "minecraft:cactus"}, ()),
+        )
+        for blocks, faults in cases:
+            with self.subTest(blocks=blocks):
+                _, save = self.scene()
+                for cell, block in blocks.items():
+                    save.set_block(*cell, block)
+                self.assertEqual(self.check(save).faults, faults)
+
+    def test_4_a_sculk_sensor_that_hears_the_lever_is_a_fault(self):
+        """A sculk sensor hears the lever thrown from within eight blocks, as
+        the game measures it -- the square of the distance, so diagonal
+        cells the taxicab puts further count -- and a calibrated one from
+        within sixteen; one past its hearing is left alone."""
+        sensor = ("minecraft:sculk_sensor[power=0,sculk_sensor_phase=inactive,"
+                  "waterlogged=false]")
+        calibrated = ("minecraft:calibrated_sculk_sensor[facing=north,power=0,"
+                      "sculk_sensor_phase=inactive,waterlogged=false]")
+        cases = (((4, 64, 12), sensor, 8), ((4, 64, 13), sensor, None),
+                 ((9, 64, 10), sensor, 8), ((4, 64, 20), calibrated, 16),
+                 ((4, 64, 21), calibrated, None))
+        for cell, block, hearing in cases:
+            with self.subTest(cell=cell, block=block):
+                _, save = self.scene()
+                save.set_block(*cell, block)
+                faults = self.check(save).faults
+                if hearing is None:
+                    self.assertEqual(faults, ())
+                    continue
+                self.assertEqual(faults, (
+                    f"{block} at {cell} hears the lever at (4, 64, 4) when "
+                    f"it is used, and answers what it hears within "
+                    f"{hearing} blocks with a signal of its own",))
+
+    def test_rest_and_the_declared_nets(self):
+        """A lamp declared lit that nothing powers is a rest fault; the line
+        with its repeater reversed rests as written, and its lamp is a sink
+        the lever never reaches."""
+        _, save = self.scene()
+        lit = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                       Part.lamp((0, 0, 0), lit=True)], name="lit lamp")
+        found = self.check(save, lit.at(12, 63, 20))
+        self.assertEqual(len(found.faults), 1)
+        self.assertIsInstance(found.faults[0], RestFault)
+        self.assertEqual(found.faults[0].cell, (12, 64, 20))
+        self.assertEqual(found.unjudged, (
+            "declared nets: none, so what reaches what is not judged",))
+        self.assertEqual(found.judged, ("surroundings", "rest"))
+
+        twin = self.check(save, lamp_line("west").at(4, 63, 20))
+        self.assertEqual(len(twin.faults), 1, twin.faults)
+        finding = twin.faults[0]
+        self.assertIsInstance(finding, Finding)
+        self.assertEqual((finding.kind, finding.net, finding.cell),
+                         ("unreached", "light", (8, 64, 20)))
+        self.assertEqual(twin.unjudged, ())
+        self.assertEqual(twin.judged, JUDGED)
+
+    def test_what_it_does_not_judge_it_names_and_never_as_a_fault(self):
+        """A button, which no rest rule judges and no hand here throws, and
+        a net's least strength: each named not judged; an observer alone,
+        with no net declared, says what reaches what is not judged."""
+        _, save = self.scene()
+        button = Circuit(
+            [Part.block((a, -1, 0), STONE, casing=True) for a in range(3)]
+            + [Part.button((0, 0, 0), on="down",
+                           block="minecraft:stone_button"),
+               Part.dust((1, 0, 0)), Part.lamp((2, 0, 0))],
+            name="button", nets=[Net("light", ((0, 0, 0),), ((2, 0, 0),), 3)])
+        found = self.check(save, button.at(20, 63, 30))
+        self.assertEqual(found.faults, ())
+        self.assertEqual(found.judged, JUDGED)
+        self.assertEqual(len(found.unjudged), 4, found.unjudged)
+        self.assertTrue(found.unjudged[0].startswith(
+            "(20, 64, 30) minecraft:stone_button"))
+        self.assertTrue(found.unjudged[1].startswith(
+            "net light: (20, 64, 30): "))
+        self.assertTrue(found.unjudged[2].startswith(
+            "net light: (22, 64, 30): "))
+        self.assertEqual(found.unjudged[3], "net light: the strength its "
+                                            "sinks reach (at least 3) is not "
+                                            "judged")
+        self.assertFalse(any("not judged:" in entry
+                             for entry in found.unjudged),
+                         "an entry says why, and the caller says it was not "
+                         "judged")
+
+    def test_an_experimental_world_and_bad_arguments_are_refused(self):
+        _, save = self.scene()
+        with self.assertRaises(NBTError):
+            signal_check(lamp_line(), save)
+        for spill in (True, "spill", [(1, 2)], None):
+            with self.subTest(spill=spill):
+                with self.assertRaises(NBTError):
+                    self.check(save, spill=spill)
+        save.level.root["Data"]["enabled_features"] = TagList(
+            [TagString("minecraft:vanilla"),
+             TagString("minecraft:redstone_experiments")],
+            element_type=TAG_STRING)
+        with self.assertRaises(Refused) as caught:
+            self.check(save)
+        self.assertIn("redstone_experiments", str(caught.exception))
+
+    # -- verify ----------------------------------------------------------------
+
+    def test_verify_finds_nothing_where_the_cells_stand_as_planned(self):
+        _, save = self.scene()
+        self.assertEqual(verify(self.line, save,
+                                overlay=self.line.world_cells()), [])
+        lay(save, self.line)
+        for at_rest in (False, True):
+            for signals in (False, True):
+                with self.subTest(at_rest=at_rest, signals=signals):
+                    self.assertEqual(verify(self.line, save, at_rest=at_rest,
+                                            signals=signals), [])
+        self.assertEqual(self.line.verify(save, signals=True), [],
+                         "Circuit.verify is this")
+
+    def test_verify_names_each_cell_that_is_not_as_planned(self):
+        _, save = self.scene()
+        self.assertEqual(len(verify(self.line, save)), 10, "nothing laid yet")
+        lay(save, self.line)
+        save.set_block(7, 64, 4, "minecraft:repeater[facing=east]")
+        self.assertEqual(verify(self.line, save), [
+            "(7, 64, 4): holds minecraft:repeater[delay=1,facing=east,"
+            "locked=false,powered=false], where the rule has minecraft:"
+            "repeater[delay=1,facing=west,locked=false,powered=false]"])
+
+    def test_verify_lets_a_property_stand_played_only_where_played_says(self):
+        """A lit lamp is a complaint at rest, and in play only where the
+        table says the game lights lamps."""
+        _, save = self.scene()
+        lay(save, self.line)
+        save.set_block(8, 64, 4, "minecraft:redstone_lamp[lit=true]")
+        complaint = ["(8, 64, 4): holds minecraft:redstone_lamp[lit=true], "
+                     "where the rule has minecraft:redstone_lamp[lit=false]"]
+        with mock.patch.object(proven, "PLAYED",
+                               {LAMP: frozenset({"lit"})}):
+            self.assertEqual(verify(self.line, save), [])
+            self.assertEqual(verify(self.line, save, at_rest=True), complaint)
+        with mock.patch.object(proven, "PLAYED", {}):
+            self.assertEqual(verify(self.line, save), complaint)
+
+    def test_verify_with_signals_names_the_lamp_a_gap_leaves_dark(self):
+        _, save = self.scene()
+        lay(save, self.line)
+        save.set_block(6, 64, 4, "minecraft:air")
+        complaints = verify(self.line, save, signals=True)
+        self.assertEqual(complaints[0], "(6, 64, 4): holds minecraft:air, "
+                                        "where the rule has minecraft:"
+                                        "redstone_wire[east=side,north=none,"
+                                        "power=0,south=none,west=side]")
+        self.assertEqual(len(complaints), 2, complaints)
+        self.assertTrue(complaints[1].startswith(
+            "net light: (8, 64, 4): unreached: "))
+        self.assertEqual(verify(self.line, save), complaints[:1])
+
+    def test_verify_says_where_there_is_nothing_to_read(self):
+        _, save = self.scene()
+        far = verify(lamp_line().at(60, 63, 4), save)
+        self.assertEqual(far[0], "(60, 63, 4): nothing to read -- chunk (3, 0) "
+                                 "is not generated")
+        self.assertEqual(len(far), 10)
+        top = verify(lamp_line().at(4, 319, 4), save)
+        self.assertIn("(4, 320, 4): nothing to read -- y is outside the world",
+                      top)
+
+    def test_verify_holds_the_volume_and_names_motion_it_does_not_judge(self):
+        _, save = self.scene()
+        kept = Circuit([Part.block((0, -1, 0), STONE, casing=True)],
+                       name="kept", volume={(0, 0, 0): "access",
+                                            (0, 1, 0): "clear"})
+        save.set_block(20, 64, 20, GOLD)
+        self.assertEqual(verify(kept.at(20, 63, 20), save), [
+            "(20, 64, 20): holds minecraft:gold_block, in the space the "
+            "machine keeps clear (access)"])
+        pusher = found_part(STONE, "minecraft:piston[facing=up]",
+                            name="pusher").at(30, 63, 30)
+        lay(save, pusher)
+        self.assertEqual(verify(pusher, save), [
+            "(30, 64, 30): motion is not judged yet: the piston at "
+            "(30, 64, 30)"])
+
+    def test_verify_holds_a_block_entity_where_its_block_keeps_one(self):
+        """No phase-1 circuit holds one, so the circuit's cells are patched
+        to a chest: a chest with no block entity is a complaint, and one
+        with its block entity is none."""
+        _, save = self.scene()
+        chest = BlockState.parse("minecraft:chest[facing=north,type=single,"
+                                 "waterlogged=false]")
+        cell = (14, 64, 14)
+        save.set_block(*cell, chest)
+        placed = lamp_line().at(4, 63, 4)
+        with mock.patch.object(Circuit, "world_cells",
+                               lambda self: {cell: chest}):
+            self.assertEqual(verify(placed, save), [
+                "(14, 64, 14): minecraft:chest[facing=north,type=single,"
+                "waterlogged=false] holds no minecraft:chest block entity, "
+                "which its rule keeps there"])
+            save.dimension().chunk(0, 0).data["block_entities"] = TagList(
+                [TagCompound({"id": TagString("minecraft:chest"),
+                              "x": TagInt(14), "y": TagInt(64),
+                              "z": TagInt(14),
+                              "Items": TagList(element_type=TAG_COMPOUND)})],
+                element_type=TAG_COMPOUND)
+            self.assertEqual(verify(placed, save), [])
+
+    def test_verify_refuses_an_unplaced_circuit_and_flags_not_bools(self):
+        _, save = self.scene()
+        with self.assertRaises(NBTError):
+            verify(lamp_line(), save)
+        for flag in ("at_rest", "signals"):
+            with self.subTest(flag=flag):
+                with self.assertRaises(NBTError):
+                    verify(self.line, save, **{flag: 1})
+
+
+# --------------------------------------------------------------------------
+# The writer (E7, E8): Builder.machine, over patched verdict tables
+# --------------------------------------------------------------------------
+
+#: The lamp switch on the scene's own stone: its casing stands already.
+SWITCH = LampSwitch(casing=STONE)
+
+#: The play a switch at work stands in, as the slice's traces are expected
+#: to show it (CONTRACT 1.5): what a test patches proven.PLAYED with to
+#: ask after a machine already standing and running.
+LINE_PLAY = {
+    "minecraft:lever": frozenset({"powered"}),
+    "minecraft:redstone_lamp": frozenset({"lit"}),
+    "minecraft:redstone_wire": frozenset({"power"}),
+    "minecraft:repeater": frozenset({"powered"}),
+}
+
+#: The switch's cells' box, unturned: 11 across, 2 up, 12 out.
+SWITCH_SIZE = (11, 2, 12)
+
+#: Where the writer's tests stand the switch, facing south: its lever at
+#: (4, 64, 4), its lamp at (14, 64, 15), the floor block in front of the
+#: lever (4, 63, 3) and the doorstep three in front, (4, 63, 1).
+AT = (4, 63, 4)
+DOOR = (4, 63, 1)
+
+
+def switch_verdicts(circuit=None, frames=FRAMES, **fields) -> dict:
+    """A verdict table of passes for ``circuit`` -- the lamp switch unless
+    told -- at each of ``frames``, each over every class and pinned to the
+    turned layout's own digest, as a run of the game would pin it; or as
+    ``fields`` say."""
+    made = (SWITCH.circuit() if circuit is None else circuit).unplaced()
+    found = []
+    for facing, mirrored in frames:
+        turned = made.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
+        found.append(verdict(facing, mirrored,
+                             **{"placed": turned.placed_digest(), **fields}))
+    return {made.layout_digest(): tuple(found)}
+
+
+def button_line() -> Circuit:
+    """A floor button, a dust and a lamp on a stone casing course, its net
+    the button to the lamp: no rest rule judges a button, and no hand here
+    presses one, so three of its entries are not judged."""
+    return Circuit(
+        [Part.block((a, -1, 0), STONE, casing=True) for a in range(3)]
+        + [Part.button((0, 0, 0), on="down", block="minecraft:stone_button"),
+           Part.dust((1, 0, 0)), Part.lamp((2, 0, 0))],
+        name="button", nets=[Net("light", ((0, 0, 0),), ((2, 0, 0),))])
+
+
+def running(placed) -> dict:
+    """The placed circuit's cells as they stand with its lever thrown and
+    the line settled, by the static model -- which the lamp switch's own
+    tests hold to the power the game gives its line."""
+    cells = placed.world_cells()
+    lever, = (cell for cell, state in cells.items()
+              if state.name == "minecraft:lever")
+    return redstone.settle(PlanView.of(cells), list(cells),
+                           forced={lever: redstone.worked(cells[lever])}
+                           ).states
+
+
+class WriterCase(MachineSceneCase):
+    """A test of the writer, over verdict and play tables it patches: both
+    empty unless the test fills ``self.verdicts`` or ``self.played``, so
+    the shipped ``proven.py`` is never what a test reads (CONTRACT R36)."""
+
+    def setUp(self):
+        super().setUp()
+        self.verdicts: dict = {}
+        self.played: dict = {}
+        for name, table in (("VERDICTS", self.verdicts),
+                            ("PLAYED", self.played)):
+            patcher = mock.patch.object(proven, name, table)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def session(self, version: int = 5023, *, older=(), newer=()):
+        """``(directory, save, b)``: a fresh scene and a Builder over it."""
+        directory, save = self.scene(version, older=older, newer=newer)
+        return directory, save, Builder(save)
+
+    def assertRefused(self, b, directory, save, call, *pieces, kind=Refused):
+        """``call()`` raises ``kind`` -- for a plain ``NBTError``, never a
+        refusal -- its message holding each of ``pieces``, and leaves
+        nothing written: the scene as set up is saved first, so the bytes
+        held are the bytes the call met. Returns the exception."""
+        save.save()
+        before = regions(directory)
+        drawn = b.rng.getstate()
+        reserved = dict(b._reserved)
+        with self.assertRaises(kind) as caught:
+            call()
+        if kind is NBTError:
+            self.assertNotIsInstance(caught.exception, Refused,
+                                     "an argument or a bug, not a refusal")
+        for piece in pieces:
+            self.assertIn(piece, str(caught.exception))
+        self.assertNothingWritten(directory, save, b, before=before,
+                                  drawn=drawn, reserved=reserved)
+        return caught.exception
+
+    def assertLeftAsItWas(self, b, directory, save, call, *pieces):
+        """``call()`` refused, its message holding each of ``pieces``, from
+        a session that has written already: the journal, the claims, the
+        records, the reservations, the rng and every region file, saved,
+        exactly as they were before it. Returns the refusal."""
+        save.save()
+        before = regions(directory)
+
+        def state():
+            return (b.blocks_set, b.journal.chunks(), b.entities_added,
+                    dict(b._machined), list(b._machines), dict(b._reserved),
+                    set(b._claimed))
+
+        held, drawn = state(), b.rng.getstate()
+        with self.assertRaises(Refused) as caught:
+            call()
+        for piece in pieces:
+            self.assertIn(piece, str(caught.exception))
+        self.assertEqual(state(), held)
+        self.assertTrue(b.rng.getstate() == drawn, "nothing drawn")
+        save.save()
+        after = regions(directory)
+        self.assertEqual(sorted(after), sorted(before))
+        for name in after:
+            self.assertTrue(after[name] == before[name], f"{name} differs")
+        return caught.exception
+
+
+class ArgumentTests(WriterCase):
+    """Check 0, a session that is over, then check 1: every argument
+    refused before anything is read, and nothing written."""
+
+    def test_a_restored_site_stops_the_writer_before_anything_else(self):
+        """A Builder whose worksite was restored is dead: a plain NBTError
+        naming the restore, before its arguments are even looked at."""
+        directory, _ = self.scene()
+        site = Worksite.open(directory, (0, 0), (30, 30), name="restored")
+        b = site.builder()
+        site.restore()
+        before = regions(directory)
+        drawn = b.rng.getstate()
+        for name, call in (
+                ("the switch", lambda: b.machine(SWITCH.at(*AT),
+                                                 doorstep=DOOR)),
+                ("no circuit at all", lambda: b.machine(None)),
+                ("a proof it does not know", lambda: b.machine(
+                    SWITCH.at(*AT), doorstep=DOOR, proof="ran"))):
+            with self.subTest(name):
+                with self.assertRaises(NBTError) as caught:
+                    call()
+                self.assertNotIsInstance(caught.exception, Refused,
+                                         "a dead builder, not a refusal")
+                self.assertIn("restored", str(caught.exception))
+        self.assertNothingWritten(directory, site.save, b, before=before,
+                                  drawn=drawn)
+
+    def test_every_argument_is_refused_before_anything_is_read(self):
+        directory, save, b = self.session()
+        b.reserve(40, 40, 44, 44, name="garden")
+        # A pad's name as level_pad registers one, without writing the pad.
+        b._pads["yard"] = (40, 0, 44, 4)
+        placed = SWITCH.at(*AT)
+
+        def call(*args, **kwargs):
+            return lambda: b.machine(*args, **kwargs)
+
+        wrongs = {
+            "a rule, not its circuit": (call(SWITCH, doorstep=DOOR),
+                                        "takes a placed Circuit"),
+            "nothing": (call(None), "not NoneType"),
+            "a circuit not placed": (call(SWITCH.circuit(), doorstep=DOOR),
+                                     "machine 'lamp switch' is not placed"),
+            "walk not a bool": (call(placed, doorstep=DOOR, walk=1), "walk"),
+            "dig not a bool": (call(placed, doorstep=DOOR, dig="yes"), "dig"),
+            "overwrite not a bool": (call(placed, doorstep=DOOR,
+                                          overwrite=None), "overwrite"),
+            "allow_destruction not a bool": (
+                call(placed, doorstep=DOOR, allow_destruction=0),
+                "allow_destruction"),
+            "a doorstep of two numbers": (call(placed, doorstep=(4, 63)),
+                                          "the doorstep must be three"),
+            "a doorstep of floats": (call(placed, doorstep=(4.0, 63, 1)),
+                                     "the doorstep must be three"),
+            "a doorstep of bools": (call(placed, doorstep=(True, 63, 1)),
+                                    "the doorstep must be three"),
+            "spill a bool": (call(placed, doorstep=DOOR, spill=True),
+                             "spill="),
+            "spill text": (call(placed, doorstep=DOOR, spill="here"),
+                           "spill="),
+            "spill a cell of two": (call(placed, doorstep=DOOR,
+                                         spill=[(1, 2)]), "spill="),
+            "a proof word it does not know": (
+                call(placed, doorstep=DOOR, proof="ran"),
+                "run, equivalent, tiled, model, static"),
+            "a proof capitalized": (call(placed, doorstep=DOOR, proof="Run"),
+                                    "proof="),
+            "no proof": (call(placed, doorstep=DOOR, proof=None), "proof="),
+            "an empty name": (call(placed, doorstep=DOOR, name=""),
+                              "name="),
+            "a name that is no text": (call(placed, doorstep=DOOR, name=3),
+                                       "name="),
+            "a reservation's name": (call(placed, doorstep=DOOR,
+                                          name="garden"),
+                                     "'garden' is already a reservation"),
+            "a pad's name": (call(placed, doorstep=DOOR, name="yard"),
+                             "'yard' is already a pad"),
+            "a control and no doorstep": (
+                call(placed),
+                "port 'switch', stood at (4, 63, 3)): name the doorstep="),
+        }
+        save.save()
+        before = regions(directory)
+        drawn = b.rng.getstate()
+        read = AssertionError("read the world")
+        with mock.patch.object(MinecraftSave, "get_block", side_effect=read), \
+                mock.patch.object(Dimension, "blocks", side_effect=read):
+            for name, (attempt, piece) in wrongs.items():
+                with self.subTest(name):
+                    with self.assertRaises(NBTError) as caught:
+                        attempt()
+                    self.assertNotIsInstance(caught.exception, Refused)
+                    self.assertIn(piece, str(caught.exception))
+        self.assertNothingWritten(directory, save, b, before=before,
+                                  drawn=drawn,
+                                  reserved={"garden": (40, 40, 44, 44)})
+
+    def test_a_control_with_no_stand_never_reaches_the_writer(self):
+        """Every hand port has the floor block a player stands on: the
+        circuit refuses one without it as it is made."""
+        with self.assertRaises(NBTError):
+            Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                     Part.lever((0, 0, 0), on="down")], name="no stand",
+                    ports=[Port("switch", (0, 0, 0), "north", HAND)])
+
+
+class DeferredTests(WriterCase):
+    """Check 2: what phase 1 does not write yet, refused by name off the
+    circuit and the generated facts, and nothing written."""
+
+    def test_a_block_entity_is_refused_by_the_parts_and_by_the_writer(self):
+        with self.assertRaises(NBTError):
+            Part.block((0, 0, 0), "minecraft:chest")
+        schematic = Schematic.new(1, 2, 1, 5023)
+        schematic.set_block(0, 0, 0, STONE)
+        schematic.set_block(0, 1, 0, "minecraft:chest[facing=north,"
+                                     "type=single,waterlogged=false]")
+        schematic.set_block_entity(0, 1, 0, TagCompound(
+            {"id": TagString("minecraft:chest"),
+             "Items": TagList(element_type=TAG_COMPOUND)}))
+        with self.assertRaises(Refused):
+            Circuit.from_schematic(schematic, intent=False)
+        directory, save, b = self.session()
+        chest = TagCompound({"id": TagString("minecraft:chest")})
+        with mock.patch.object(Circuit, "world_block_entities",
+                               lambda self: {(5, 64, 5): chest}):
+            self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                  proof="static"),
+                "machine 'lamp switch' cannot be written yet: it holds a "
+                "block entity -- the minecraft:chest at (5, 64, 5) -- and "
+                "nothing here writes what a block holds yet. Nothing was "
+                "written")
+        # A block that keeps one is named by its own name, each cell once.
+        comparator = BlockState.parse("minecraft:comparator[facing=north]")
+        with mock.patch.object(Circuit, "world_cells", lambda self: {
+                (5, 64, 5): comparator, (6, 64, 5): comparator}), \
+                mock.patch.object(Circuit, "world_block_entities",
+                                  lambda self: {(5, 64, 5): chest}):
+            self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), walk=False,
+                                  proof="static"),
+                "it holds a block entity -- the minecraft:comparator at "
+                "(5, 64, 5) (and 1 more) --")
+
+    def test_an_entity_is_refused(self):
+        directory, save, b = self.session()
+        stand = TagCompound({
+            "id": TagString("minecraft:armor_stand"),
+            "Pos": TagList([TagDouble(5.5), TagDouble(64.0), TagDouble(5.5)],
+                           element_type=TAG_DOUBLE)})
+        with mock.patch.object(Circuit, "world_entities",
+                               lambda self: (stand, stand)):
+            self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                  proof="static"),
+                "it holds an entity -- the minecraft:armor_stand at (5.5, 64, "
+                "5.5) (and 1 more) -- and nothing here writes an entity yet")
+
+    def test_a_piston_a_rail_lava_and_flowing_water_are_refused(self):
+        cases = (
+            ("minecraft:piston[facing=up]", Refused,
+             "it holds a piston -- the minecraft:piston at (20, 64, 20) -- "
+             "and a piston moves blocks"),
+            ("minecraft:sticky_piston[facing=north]", Refused,
+             "the minecraft:sticky_piston at (20, 64, 20)"),
+            ("minecraft:rail", Refused,
+             "it holds a rail -- the minecraft:rail at (20, 64, 20) -- and "
+             "rails and what a cart does on them are not judged yet"),
+            ("minecraft:lava", NBTError, "is lava, and the water check "
+                                         "follows water alone"),
+            ("minecraft:water[level=3]", NBTError, "is flowing water"),
+        )
+        for block, kind, piece in cases:
+            with self.subTest(block=block):
+                placed = found_part(STONE, block, name="found").at(20, 63, 20)
+                directory, save, b = self.session()
+                self.assertRefused(
+                    b, directory, save,
+                    lambda: b.machine(placed, proof="static"), piece,
+                    kind=kind)
+
+    def test_what_a_machine_needs_of_where_it_stands_is_refused(self):
+        directory, save, b = self.session()
+        with mock.patch.object(Circuit, "needs",
+                               new=property(lambda self: ("sky", "dark"))):
+            self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                  proof="static"),
+                "it needs sky, dark where it stands, which nothing here "
+                "judges yet")
+
+    def test_tnt_asks_for_allow_destruction_and_a_worksite(self):
+        placed = found_part(STONE, "minecraft:tnt", name="charge").at(20, 63,
+                                                                      20)
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save, lambda: b.machine(placed, proof="static"),
+            "would destroy what it reaches -- the minecraft:tnt at (20, 64, "
+            "20) -- so it is written only with allow_destruction=True",
+            kind=NBTError)
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(placed, proof="static", allow_destruction=True),
+            "a destructive machine is built only from a worksite's "
+            "site.builder(), so restore() can take it back")
+        # A rule that says it is destructive is held the same way.
+        with mock.patch.object(Circuit, "destructive",
+                               new=property(lambda self: True)):
+            self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                  proof="static"),
+                "its rule says it does", kind=NBTError)
+        # From a worksite's builder it passes that check, and the next one
+        # refuses it: the game has not run it.
+        directory, _ = self.scene()
+        site = Worksite.open(directory, (10, 10), (30, 30), name="blast")
+        b = site.builder()
+        refused = self.assertRefused(
+            b, directory, site.save,
+            lambda: b.machine(placed, allow_destruction=True),
+            "has not been run in the game")
+        self.assertNotIn("destructive", str(refused))
+
+
+class ProofTests(WriterCase):
+    """Checks 3 and 7: the proof looked up for the layout as it would stand,
+    and refused below ``proof=`` or failed in the game -- each refusal
+    byte for byte."""
+
+    def test_the_sites_the_tests_stand_on_are_interior(self):
+        self.assertEqual(site_class(SWITCH.at(*AT).corner(), SWITCH_SIZE), 9)
+        self.assertIsNotNone(site_class(SWITCH.at(10, 63, 4).corner(),
+                                        SWITCH_SIZE))
+
+    def test_a_layout_the_game_ran_here_is_written_at_run(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session()
+        result = b.machine(SWITCH.at(*AT), doorstep=DOOR)
+        self.assertEqual(result.proof.level, "run")
+        self.assertTrue(str(result.proof).startswith(
+            "run, 26.3: the game ran this exact layout facing south"))
+
+    def test_a_layout_nothing_has_run_is_refused_unless_static_is_asked(self):
+        smooth = LampSwitch(casing="minecraft:smooth_stone").at(*AT)
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(smooth, doorstep=DOOR, dig=True),
+            "machine 'lamp switch' has not been run in the game as it would "
+            "stand here -- static, 26.3: nothing here has run this layout",
+            "Run it with tools/probe_machines.py, or pass proof='static'")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(smooth, doorstep=DOOR, dig=True, proof="run"),
+            "static, 26.3")
+        result = b.machine(smooth, doorstep=DOOR, dig=True, proof="static")
+        self.assertEqual(result.proof.level, "static")
+        self.assertEqual(result.written, 44)
+
+    def test_a_world_at_another_version_is_static(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session(4903)
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
+            "the world was last saved by DataVersion 4903, and the game that "
+            "ran this layout is 26.3 (5023)")
+        result = b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static")
+        self.assertEqual(result.proof.level, "static")
+
+    def test_a_chunk_at_another_version_is_static_and_named(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session(older=((1, 0),))
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(10, 63, 4), doorstep=(10, 63, 1)),
+            "static, 26.3: chunk (1, 0) is at DataVersion 4903, and the game "
+            "ran this layout in 5023 chunks")
+
+    def test_a_site_the_verdicts_do_not_cover_is_static(self):
+        here = site_class(SWITCH.at(*AT).corner(), SWITCH_SIZE)
+        self.verdicts.update(switch_verdicts(
+            classes=frozenset({(here + 1) % 256})))
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
+            f"at 1 hash class, not at this site's ({here})")
+
+    def test_a_verdict_for_another_turned_layout_is_static(self):
+        table = switch_verdicts()
+        digest, = table
+        table[digest] = tuple(entry._replace(placed="e" * 64)
+                              for entry in table[digest])
+        self.verdicts.update(table)
+        placed = SWITCH.at(*AT)
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(placed, doorstep=DOOR),
+            "eeeeeeeeeeee...", f"{placed.placed_digest()[:12]}...",
+            "python tools/probe_machines.py --version 26.3 --rule "
+            "lamp_switch")
+
+    def test_a_layout_the_game_failed_is_refused_whatever_proof_says(self):
+        failed = ("on_off: lit_after at (10, 0, 11) asked lit=true, found "
+                  "minecraft:redstone_lamp[lit=false] at tick 4")
+        self.verdicts.update(switch_verdicts(outcome="fail", failed=failed))
+        directory, save, b = self.session()
+        for level in PROOF_LEVELS:
+            with self.subTest(proof=level):
+                refused = self.assertRefused(
+                    b, directory, save,
+                    lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                      proof=level),
+                    f"machine 'lamp switch' failed in the game: {failed}. "
+                    f"The layout does not do what its rule says")
+                self.assertEqual(refused.faults, [failed])
+
+
+class FeatureTests(WriterCase):
+    """Check 4: the world runs what the verdict ran."""
+
+    def test_a_world_with_the_experimental_redstone_is_refused(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session()
+        save.level.root["Data"]["DataPacks"]["Enabled"].append(
+            TagString("redstone_experiments"))
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
+            "the world enables the redstone_experiments pack, whose wire the "
+            "game's test server does not run")
+
+
+class ReachTests(WriterCase):
+    """Check 5: every chunk the machine reaches generated and finished,
+    every height inside the world."""
+
+    def test_a_machine_past_what_the_world_holds_is_refused(self):
+        cases = {
+            "a chunk never generated": (SWITCH.at(40, 63, 4),
+                                        "chunk (3, 0) is not generated"),
+            "past the top of the world": (SWITCH.at(4, 319, 4),
+                                          "y=320..320 is past the world's "
+                                          "-64..319"),
+        }
+        for name, (placed, piece) in cases.items():
+            with self.subTest(name):
+                directory, save, b = self.session()
+                self.assertRefused(
+                    b, directory, save,
+                    lambda: b.machine(placed, walk=False, proof="static"),
+                    "machine 'lamp switch' cannot be written: " + piece)
+
+    def test_a_state_the_game_does_not_have_is_refused(self):
+        """No circuit holds one -- its parts are checked as they are made --
+        so the circuit is patched to name one: the plan's own check refuses
+        it, as _commit would, before anything is read for it."""
+        wrong = BlockState.parse("minecraft:lever[face=floor,facing=north,"
+                                 "powered=false,glowing=true]")
+        directory, save, b = self.session()
+        with mock.patch.object(Circuit, "world_cells",
+                               lambda self: {(4, 64, 4): wrong}):
+            refused = self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), walk=False, proof="static"),
+                "machine 'lamp switch' cannot be written: ", "glowing")
+        self.assertIsInstance(refused, IllegalBlock)
+
+    def test_a_chunk_not_finished_is_refused(self):
+        directory, save, b = self.session()
+        save.dimension().chunk(2, 0).data["Status"] = TagString(
+            "minecraft:features")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(30, 63, 4), walk=False,
+                              proof="static"),
+            "chunk (2, 0) is at minecraft:features, not finished terrain")
+
+
+class VersionTests(WriterCase):
+    """Check 6: no chunk the machine writes in newer than level.dat, refused
+    before the first paste, which the lower tier would refuse only after
+    the pastes ahead of it had landed."""
+
+    def test_a_chunk_newer_than_the_world_is_refused_before_any_paste(self):
+        directory, save, b = self.session(4903, newer=((1, 0),))
+        with mock.patch.object(Builder, "_commit",
+                               side_effect=AssertionError("committed")):
+            refused = self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(10, 63, 4), doorstep=(10, 63, 1),
+                                  proof="static"),
+                "chunk (1, 0) is at DataVersion 5023, newer than the world's "
+                "level.dat (4903), and a paste into it would be refused after "
+                "the pastes before it had landed")
+        self.assertEqual(len(refused.faults), 1)
+
+    def test_a_paste_newer_than_the_world_is_refused_in_stamps_words(self):
+        directory, save, b = self.session(4903)
+        with self.assertRaises(NBTError) as caught:
+            b._paste_of(Schematic.new(1, 1, 1, 5023, fill=STONE), (0, 64, 0),
+                        paste_air=True, entities=False)
+        self.assertIn("this schematic was made by a newer Minecraft "
+                      "(DataVersion 5023) than the world (DataVersion 4903)",
+                      str(caught.exception))
+
+
+class ClaimTests(WriterCase):
+    """Check 8: a cell another writer of the session claims is refused,
+    named with whose; a machine's own claim is kept apart from the cells
+    the flights and approaches claim."""
+
+    def test_a_cell_a_flight_or_an_approach_claims_is_refused(self):
+        for who, approached in (("a flight", False), ("an approach", True)):
+            with self.subTest(who):
+                directory, save, b = self.session()
+                b._claimed.add((4, 64, 9))
+                if approached:
+                    b._approached.add((4, 64, 9))
+                self.assertRefused(
+                    b, directory, save,
+                    lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                      proof="static"),
+                    f"(4, 64, 9) is claimed by {who} this session built")
+                self.assertEqual(b._claimant((4, 64, 9)), who)
+
+    def test_a_machine_claims_its_cells_by_its_name_apart_from_the_rest(self):
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static", name="first")
+        self.assertEqual(b._claimed, set())
+        self.assertEqual(b._machined, dict.fromkeys(placed.claim(), "first"))
+        self.assertEqual(b._claimant((4, 64, 4)), "a machine")
+        self.assertEqual(b._claimant((4, 64, 3)), "a flight")
+        refused = self.assertLeftAsItWas(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static"),
+            "machine 'lamp switch' would stand where another writer of this "
+            "session claims: 44 cells, first: (4, 63, 4) is claimed by "
+            "machine 'first', which this session wrote")
+        self.assertEqual(len(refused.faults), 44)
+
+
+class OccupancyTests(WriterCase):
+    """Check 9: what stands in the machine's cells -- its block already,
+    air, what dig= or overwrite= takes -- and never water."""
+
+    def test_its_casing_on_its_own_stone_stands_already(self):
+        directory, save, b = self.session()
+        result = b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static")
+        self.assertEqual((result.written, result.already, result.cleared,
+                          result.removed), (22, 22, 0, {}))
+
+    def test_ground_is_taken_with_dig_and_nothing_else_without_overwrite(self):
+        smooth = LampSwitch(casing="minecraft:smooth_stone").at(*AT)
+        directory, save, b = self.session()
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(smooth, doorstep=DOOR, proof="static"),
+            "machine 'lamp switch' cannot be written: 22 cells are taken, "
+            "first: (4, 63, 4) holds minecraft:stone, where the machine needs "
+            "minecraft:smooth_stone: pass dig=True to set it into the ground")
+        self.assertEqual(len(refused.faults), 22)
+        result = b.machine(smooth, doorstep=DOOR, proof="static", dig=True)
+        self.assertEqual(result.removed, {STONE: 22})
+        self.assertEqual((result.written, result.already), (44, 0))
+
+        directory, save, b = self.session()
+        save.set_block(4, 64, 9, "minecraft:bricks")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static",
+                              dig=True),
+            "(4, 64, 9) holds minecraft:bricks, where the machine needs "
+            "minecraft:redstone_wire[east=none,north=side,power=0,south=side,"
+            "west=none]: pass overwrite=True to write over it")
+        result = b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static",
+                           overwrite=True)
+        self.assertEqual(result.removed, {"minecraft:bricks": 1})
+
+    def test_water_in_a_machine_cell_is_refused_whatever_overwrite_says(self):
+        directory, save, b = self.session()
+        save.set_block(4, 64, 9, "minecraft:water")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static",
+                              dig=True, overwrite=True),
+            "(4, 64, 9) holds minecraft:water[level=0], and a machine is not "
+            "written into water: drain it first with grade(drain=True)")
+
+    def test_lava_in_a_machine_cell_is_refused_whatever_overwrite_says(self):
+        directory, save, b = self.session()
+        save.set_block(4, 64, 9, "minecraft:lava")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static",
+                              dig=True, overwrite=True),
+            "(4, 64, 9) holds minecraft:lava[level=0], and a machine is not "
+            "written into lava")
+
+    def test_the_space_it_keeps_clear_is_cleared_or_refused(self):
+        """The cell the line keeps clear, (6, 66, 4): bricks there refused,
+        dig= or not; water whatever dig= and overwrite= say; dirt taken by
+        dig=True, written air, counted cleared and named removed."""
+        placed = lamp_line(volume=KEPT_CLEAR).at(4, 63, 4)
+
+        def call(b, **arguments):
+            return lambda: b.machine(placed, doorstep=(4, 63, 1),
+                                     proof="static", dig=True, **arguments)
+
+        directory, save, b = self.session()
+        save.set_block(6, 66, 4, "minecraft:bricks")
+        refused = self.assertRefused(
+            b, directory, save, call(b),
+            "machine 'lamp line' cannot be written: (6, 66, 4) holds "
+            "minecraft:bricks, in the space the machine keeps clear (clear). "
+            "Nothing was written")
+        self.assertEqual(len(refused.faults), 1)
+
+        directory, save, b = self.session()
+        save.set_block(6, 66, 4, "minecraft:water")
+        self.assertRefused(
+            b, directory, save, call(b, overwrite=True),
+            "(6, 66, 4) holds minecraft:water[level=0], and a machine is not "
+            "written into water")
+
+        directory, save, b = self.session()
+        save.set_block(6, 66, 4, "minecraft:dirt")
+        result = call(b)()
+        self.assertEqual((result.written, result.already, result.cleared),
+                         (10, 0, 1))
+        self.assertEqual(result.removed, {"minecraft:dirt": 1, STONE: 5})
+        self.assertEqual(save.get_block(6, 66, 4).name, "minecraft:air")
+        self.assertEqual(b._machines[0].cleared, frozenset({(6, 66, 4)}))
+
+    def test_a_switch_standing_and_lit_already_is_left_as_it_stands(self):
+        """Its lever on and its lamp lit, every cell stands as laid once
+        the play table names what play changes: nothing written, the lamp
+        still lit. Without it a lit lamp is no lamp the rule laid."""
+        placed = SWITCH.at(*AT)
+        lit = BlockState.parse("minecraft:redstone_lamp[lit=true]")
+        for play in (LINE_PLAY, {}):
+            with self.subTest(played=bool(play)):
+                self.played.clear()
+                self.played.update(play)
+                directory, save, b = self.session()
+                for cell, state in running(placed).items():
+                    save.set_block(*cell, state)
+                self.assertEqual(save.get_block(14, 64, 15), lit)
+                if not play:
+                    refused = self.assertRefused(
+                        b, directory, save,
+                        lambda: b.machine(placed, doorstep=DOOR,
+                                          proof="static"),
+                        "22 cells are taken, first: (4, 64, 4) holds "
+                        "minecraft:lever[face=floor,facing=north,"
+                        "powered=true]")
+                    self.assertIn(
+                        "(14, 64, 15) holds minecraft:redstone_lamp"
+                        "[lit=true], where the machine needs minecraft:"
+                        "redstone_lamp[lit=false]: pass overwrite=True to "
+                        "write over it", refused.faults)
+                    continue
+                result = b.machine(placed, doorstep=DOOR, proof="static")
+                self.assertEqual((result.written, result.already), (0, 44))
+                self.assertEqual(b.blocks_set, 0)
+                self.assertEqual(save.get_block(14, 64, 15), lit)
+
+
+class ClaimantTests(WriterCase):
+    """Who a refusal says claims a cell: a machine's cell a later flight or
+    approach was laid over is theirs to name."""
+
+    def test_a_flight_or_an_approach_over_a_machines_cell_is_named(self):
+        directory, save, b = self.session()
+        b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static")
+        cell = (4, 64, 9)
+        self.assertEqual(b._claimant(cell), "a machine")
+        b._claimed.add(cell)
+        self.assertEqual(b._claimant(cell), "a flight")
+        b._approached.add(cell)
+        self.assertEqual(b._claimant(cell), "an approach")
+        self.assertEqual(b._claimant((40, 64, 40)), "a flight",
+                         "a cell nobody claims reads as it always has")
+
+
+class AuditTests(WriterCase):
+    """Check 10: what the plan would leave that the game will not keep,
+    the survival audit's own refusal."""
+
+    def test_dust_over_air_is_refused(self):
+        loose = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                         Part.lever((0, 0, 0), on="down"),
+                         Part.dust((1, 0, 0))], name="loose dust")
+        directory, save, b = self.session()
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(loose.at(10, 64, 10), proof="static"),
+            "machine 'loose dust' would leave a block the game will not keep")
+        self.assertEqual([(type(fault), fault.cell)
+                          for fault in refused.faults],
+                         [(Unsupported, (11, 65, 10))])
+
+    def test_an_iron_door_nothing_opens_is_refused(self):
+        door = found_part(STONE, "minecraft:iron_door[facing=north,"
+                                 "half=lower]",
+                          "minecraft:iron_door[facing=north,half=upper]",
+                          name="door").at(20, 63, 20)
+        directory, save, b = self.session()
+        refused = self.assertRefused(
+            b, directory, save, lambda: b.machine(door, proof="static"),
+            "machine 'door' would leave")
+        self.assertEqual([fault.kind for fault in refused.faults],
+                         ["sealed door"])
+
+
+class WaterTests(WriterCase):
+    """Check 11: water the plan would let out, the water check's own
+    refusal."""
+
+    def test_water_beside_a_dust_cell_is_refused(self):
+        directory, save, b = self.session()
+        save.set_block(5, 64, 6, "minecraft:water")
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static"),
+            "machine 'lamp switch' would let water out: (4, 64, 6): the water "
+            "at (5, 64, 6) spreads into the minecraft:redstone_wire")
+        self.assertEqual([(type(leak), leak.cell) for leak in refused.faults],
+                         [(Leak, (4, 64, 6))])
+
+    def test_the_volume_kept_for_a_flow_is_excused_as_spill_is(self):
+        """A found water source in a stone trough, a lever on its wall and
+        the trough's other cell kept for its flow: the water runs there,
+        which check 11 excuses -- and so do the signal check, the read
+        back after the write and finish(), each with the same cells: the
+        machine written, nothing found, and its record keeping the flow
+        cell for finish() to excuse."""
+        made = Schematic.new(4, 2, 3, 5023, fill="minecraft:air")
+        for x in range(4):
+            for z in range(3):
+                made.set_block(x, 0, z, BlockState(STONE))
+            made.set_block(x, 1, 0, BlockState(STONE))
+            made.set_block(x, 1, 2, BlockState(STONE))
+        made.set_block(0, 1, 1, BlockState(STONE))
+        made.set_block(3, 1, 1, BlockState(STONE))
+        made.set_block(1, 1, 1, BlockState("minecraft:water"))
+        found = Circuit.from_schematic(made, intent=False, name="trough")
+        water, = [cell for cell, state in found.blocks.items()
+                  if state.name == "minecraft:water"]
+        flow = (water[0] + 1, water[1], water[2])
+        trough = Circuit(
+            list(found.parts)
+            + [Part.lever((water[0] - 1, water[1] + 1, water[2]), on="down")],
+            name="trough", volume={flow: "flow"})
+        self.verdicts.update(switch_verdicts(trough,
+                                             frames=(("south", False),)))
+        directory, save, b = self.session()
+        placed = trough.at(20, 63, 20)
+        result = b.machine(placed, dig=True)
+        self.assertEqual(result.proof.level, "run")
+        self.assertEqual(b._machines[0].spill,
+                         frozenset({placed.world_cell(flow)}))
+        report = b.finish()
+        self.assertEqual((report.machines, report.machines_checked),
+                         ([], 1))
+
+
+class SignalTests(WriterCase):
+    """Check 12: the surroundings rule and each of its clauses beside a
+    twin it lets through, rest, the declared nets and what is not judged
+    -- every refusal byte for byte."""
+
+    def write(self, setup, placed=None, **arguments):
+        """A session set up by ``setup(save)``, then the machine written --
+        the switch at AT unless told, with its doorstep and proof="static"
+        unless told. Returns ``(directory, save, b, call)``."""
+        directory, save, b = self.session()
+        setup(save)
+        placed = SWITCH.at(*AT) if placed is None else placed
+        if placed.world_ports() and "doorstep" not in arguments:
+            arguments["doorstep"] = placed.world_cell((0, -1, -3))
+        arguments.setdefault("proof", "static")
+        return directory, save, b, lambda: b.machine(placed, **arguments)
+
+    def refused(self, setup, *pieces, placed=None, **arguments):
+        directory, save, b, call = self.write(setup, placed, **arguments)
+        return self.assertRefused(b, directory, save, call, *pieces)
+
+    def written(self, setup, placed=None, **arguments):
+        directory, save, b, call = self.write(setup, placed, **arguments)
+        result = call()
+        self.assertIsInstance(result, MachineResult)
+        return result
+
+    def test_a_source_or_reader_two_blocks_off_is_refused_and_three_not(self):
+        refused = self.refused(
+            lambda save: save.set_block(6, 64, 6, LAMP),
+            "machine 'lamp switch' would stand where a thing beside it is "
+            "not its own to change, first: minecraft:redstone_lamp[lit=false] "
+            "at (6, 64, 6), a signal source or reader the machine does not "
+            "own, 2 blocks from its dust at (4, 64, 6); what goes between a "
+            "machine and the world is not judged yet")
+        self.assertEqual(len(refused.faults), 1)
+        self.written(lambda save: save.set_block(7, 64, 6, LAMP))
+        self.refused(
+            lambda save: save.set_block(3, 64, 4, "minecraft:lever[face=floor]"),
+            "minecraft:lever[face=floor,facing=north,powered=false] at "
+            "(3, 64, 4), a signal source or reader the machine does not own, "
+            "1 block from its lever at (4, 64, 4)")
+
+    def test_a_chunk_within_two_blocks_not_there_is_refused(self):
+        """Two blocks from chunks (3, 0) and (3, 1), never generated, and
+        within the lever's hearing of (3, -1): each named once."""
+        edge = SWITCH.at(36, 63, 4)
+        refused = self.refused(
+            lambda save: None,
+            "chunk (3, -1) is not generated: what stands there, within reach "
+            "of the machine, is not known", placed=edge)
+        self.assertEqual(refused.faults, [
+            f"chunk (3, {z}) is not generated: what stands there, within "
+            f"reach of the machine, is not known" for z in (-1, 0, 1)])
+
+    def test_every_fault_of_the_check_is_in_one_refusal(self):
+        """A world lever two blocks from a lit lamp nothing powers: the
+        surroundings rule's fault, the rest fault and what is not judged
+        below run, in one refusal, the surroundings first -- whoever moves
+        the lever learns of the lamp from the same refusal."""
+        lit = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                       Part.lamp((0, 0, 0), lit=True)], name="lit lamp")
+        lever = "minecraft:lever[face=floor,facing=north,powered=false]"
+        refused = self.refused(
+            lambda save: save.set_block(22, 64, 20, lever),
+            placed=lit.at(20, 63, 20))
+        beside = (f"{lever} at (22, 64, 20), a signal source or reader the "
+                  f"machine does not own, 2 blocks from its redstone lamp at "
+                  f"(20, 64, 20)")
+        unjudged = ("not judged, and the game has not run this layout: "
+                    "declared nets: none, so what reaches what is not judged")
+        self.assertEqual(len(refused.faults), 3)
+        self.assertEqual(refused.faults[0], beside)
+        self.assertIsInstance(refused.faults[1], RestFault)
+        self.assertEqual(refused.faults[2], unjudged)
+        self.assertEqual(str(refused), (
+            f"machine 'lit lamp' would stand where a thing beside it is not "
+            f"its own to change, first: {beside}; what goes between a machine "
+            f"and the world is not judged yet, so a machine is written two "
+            f"blocks clear of any signal source or reader it does not own, "
+            f"and clear of what its play would power past a conductor, set "
+            f"off, melt, wake or drop -- move it, or move them. It would not "
+            f"be wired as its rule says either -- 2 faults, first: "
+            f"{refused.faults[1]}. Nothing was written"))
+
+    def test_a_lit_lamp_nothing_powers_is_a_rest_fault(self):
+        lit = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                       Part.lamp((0, 0, 0), lit=True)], name="lit lamp")
+        refused = self.refused(
+            lambda save: None,
+            "machine 'lit lamp' would not be wired as its rule says -- 2 "
+            "faults, first: (20, 64, 20) minecraft:redstone_lamp[lit=true]: "
+            "would go dark", placed=lit.at(20, 63, 20))
+        self.assertIsInstance(refused.faults[0], RestFault)
+        self.assertEqual(refused.faults[1],
+                         "not judged, and the game has not run this layout: "
+                         "declared nets: none, so what reaches what is not "
+                         "judged")
+
+    def test_what_is_not_judged_is_refused_until_the_game_has_run_it(self):
+        placed = button_line().at(20, 63, 30)
+        refused = self.refused(lambda save: None,
+                               "machine 'button' would not be wired as its "
+                               "rule says -- 3 faults, first: not judged, and "
+                               "the game has not run this layout: (20, 64, "
+                               "30) minecraft:stone_button", placed=placed)
+        self.assertTrue(all(fault.startswith("not judged, and the game has "
+                                             "not run this layout: ")
+                            for fault in refused.faults))
+        self.verdicts.update(switch_verdicts(button_line(),
+                                             frames=(("south", False),)))
+        result = self.written(lambda save: None, placed, proof="model")
+        self.assertEqual(result.proof.level, "run")
+        self.assertEqual(len(result.unjudged), 4)
+        self.assertEqual(result.unjudged[:3], tuple(
+            fault.removeprefix("not judged, and the game has not run this "
+                               "layout: ") for fault in refused.faults))
+        self.assertEqual(result.unjudged[3], _ASPECT)
+
+    def test_an_observer_watching_a_world_cell_is_refused(self):
+        watching = found_part(STONE, "minecraft:observer[facing=north]",
+                              name="watcher").at(10, 63, 10)
+        self.refused(lambda save: None,
+                     "the observer at (10, 64, 10) watches (10, 64, 9), a "
+                     "cell the machine does not own", placed=watching)
+
+    def test_1_a_piston_a_floor_lever_powers_through_the_world(self):
+        """The lever on the world's own floor strongly powers it, and a
+        piston two blocks from that floor block -- three from the lever,
+        outside the skin -- answers power at the cell above it; on its own
+        casing course the lever powers only a block of the machine."""
+        bare = Circuit([Part.lever((0, 0, 0), on="down"), Part.dust((0, 0, 1)),
+                        Part.lamp((0, 0, 2))], name="bare",
+                       nets=[Net("light", ((0, 0, 0),), ((0, 0, 2),))])
+        cased = Circuit([Part.block((0, -1, o), STONE, casing=True)
+                         for o in range(3)]
+                        + [Part.lever((0, 0, 0), on="down"),
+                           Part.dust((0, 0, 1)), Part.lamp((0, 0, 2))],
+                        name="cased",
+                        nets=[Net("light", ((0, 0, 0),), ((0, 0, 2),))])
+
+        def piston(save):
+            save.set_block(1, 62, 0, "minecraft:piston[facing=up]")
+
+        self.refused(piston,
+                     "minecraft:piston[extended=false,facing=up] at (1, 62, 0) "
+                     "answers power at the cell above it, and (0, 63, 0) "
+                     "beside the machine's lever at (0, 64, 0) may carry that "
+                     "part's strong power there", placed=bare.at(0, 63, 0))
+        result = self.written(piston, cased.at(0, 64, 0))
+        self.assertEqual(result.written, 6)
+
+    def test_1_a_piston_a_wall_lever_powers_through_its_support(self):
+        """A wall lever's support is the conductor it strongly powers: a
+        piston two blocks north of it, three from the lever, is refused,
+        and one three from it is not."""
+        wall = Circuit([Part.block((0, -1, o), STONE, casing=True)
+                        for o in range(3)]
+                       + [Part.lever((0, 0, 0), on="north"),
+                          Part.dust((0, 0, 1)), Part.lamp((0, 0, 2))],
+                       name="wall lever",
+                       nets=[Net("light", ((0, 0, 0),), ((0, 0, 2),))])
+
+        def piston(at):
+            def setup(save):
+                save.set_block(10, 64, 9, STONE)
+                save.set_block(*at, "minecraft:piston[facing=up]")
+            return setup
+
+        refused = self.refused(
+            piston((10, 64, 7)),
+            "machine 'wall lever' would stand where a thing beside it is not "
+            "its own to change, first: minecraft:piston[extended=false,"
+            "facing=up] at (10, 64, 7) answers power at the cell above it, "
+            "and (10, 64, 9) beside the machine's lever at (10, 64, 10) may "
+            "carry that part's strong power there; what goes between",
+            placed=wall.at(10, 63, 10))
+        self.assertEqual(len(refused.faults), 1)
+        self.written(piston((10, 64, 6)), wall.at(10, 63, 10))
+
+    def test_1_a_piston_a_floor_button_powers_through_the_world(self):
+        """A button pressed on the world's own floor strongly powers that
+        floor block: a piston two blocks from it, three from the button
+        and its dust's floor, is refused, and one three from it is not --
+        under a verdict, since no rest rule judges a button."""
+        bare = Circuit(
+            [Part.button((0, 0, 0), on="down",
+                         block="minecraft:stone_button"),
+             Part.dust((1, 0, 0)), Part.lamp((2, 0, 0))],
+            name="bare button", nets=[Net("light", ((0, 0, 0),),
+                                          ((2, 0, 0),))])
+        self.verdicts.update(switch_verdicts(bare,
+                                             frames=(("south", False),)))
+
+        def piston(x):
+            return lambda save: save.set_block(x, 63, 30,
+                                               "minecraft:piston[facing=up]")
+
+        refused = self.refused(
+            piston(18),
+            "first: minecraft:piston[extended=false,facing=up] at "
+            "(18, 63, 30) answers power at the cell above it, and "
+            "(20, 63, 30) beside the machine's stone button at (20, 64, 30) "
+            "may carry that part's strong power there; what goes between",
+            placed=bare.at(20, 63, 30), proof="model")
+        self.assertEqual(len(refused.faults), 1)
+        result = self.written(piston(17), bare.at(20, 63, 30), proof="model")
+        self.assertEqual(result.proof.level, "run")
+
+    def test_2_ice_and_snow_its_lamp_would_melt(self):
+        """The lamp lit gives 15: an ice lid three blocks off over a cave
+        would melt, one five off would not, and a snow layer three off
+        would."""
+        def ice(cell):
+            def setup(save):
+                save.set_block(*cell, "minecraft:ice")
+                save.set_block(cell[0], cell[1] - 1, cell[2], "minecraft:air")
+            return setup
+
+        self.refused(ice((14, 63, 17)),
+                     "minecraft:ice at (14, 63, 17) melts once the redstone "
+                     "lamp at (14, 64, 15) is lit: block light 12 there, 3 "
+                     "blocks off")
+        self.written(ice((14, 63, 19)))
+        self.refused(lambda save: save.set_block(14, 64, 18, "minecraft:snow"),
+                     "minecraft:snow[layers=1] at (14, 64, 18) melts once the "
+                     "redstone lamp at (14, 64, 15) is lit")
+        # Frosted ice at its last age melts six blocks off.
+        self.refused(lambda save: save.set_block(
+            14, 63, 20, "minecraft:frosted_ice[age=3]"),
+            "minecraft:frosted_ice[age=3] at (14, 63, 20) melts once the "
+            "redstone lamp at (14, 64, 15) is lit: block light 9 there, 6 "
+            "blocks off")
+
+    def test_3_water_and_sand_play_would_set_off(self):
+        """A water source a script left two blocks from the dust, walled
+        over a one-deep hole, runs at the first update play sends unless
+        spill= names the hole; sand beside the lever over a hole falls at
+        its first shape update."""
+        def pool(save):
+            for cell in ((5, 64, 7), (7, 64, 7), (6, 64, 6), (6, 64, 8)):
+                save.set_block(*cell, STONE)
+            save.set_block(6, 63, 7, "minecraft:air")
+            save.set_block(6, 64, 7, "minecraft:water")
+
+        self.refused(pool, "an update from (4, 64, 7) in play reaches the "
+                           "water at (6, 64, 7), which then falls into "
+                           "(6, 63, 7)")
+        self.written(pool, spill=[(6, 63, 7)])
+
+        def sand(save):
+            save.set_block(3, 64, 4, "minecraft:sand")
+            save.set_block(3, 63, 4, "minecraft:air")
+
+        self.refused(sand, "a shape update from (4, 64, 4) in play reaches "
+                           "(3, 64, 4): minecraft:sand")
+
+        def deep(save):
+            # Three blocks from the dust, two from the casing, which never
+            # changes in play.
+            save.set_block(5, 62, 7, "minecraft:water")
+            save.set_block(5, 61, 7, "minecraft:air")
+
+        self.written(deep)
+
+    def test_3_lava_and_a_cactus_play_would_set_off(self):
+        """Lava a script left two blocks from the dust runs into the air
+        beside it, and a cactus beside the lever goes by a rule no table
+        here models: both refused, each by a sentence of its own; the same
+        lava walled in, and a candle on the floor, are left alone."""
+        def lava(*walls):
+            def setup(save):
+                for cell in walls:
+                    save.set_block(*cell, STONE)
+                save.set_block(6, 64, 7, "minecraft:lava")
+            return setup
+
+        refused = self.refused(
+            lava(), "an update from (4, 64, 7) in play reaches the lava at "
+                    "(6, 64, 7), which then spreads into (6, 64, 6)")
+        self.assertEqual(refused.faults, [
+            f"an update from (4, 64, 7) in play reaches the lava at "
+            f"(6, 64, 7), which then spreads into {cell}"
+            for cell in ((6, 64, 6), (6, 64, 8), (5, 64, 7), (7, 64, 7))])
+        self.written(lava((6, 64, 6), (6, 64, 8), (5, 64, 7), (7, 64, 7)))
+
+        self.refused(lambda save: save.set_block(3, 64, 4, "minecraft:cactus"),
+                     "a shape update from (4, 64, 4) in play reaches "
+                     "(3, 64, 4): minecraft:cactus[age=0] -- whether the game "
+                     "keeps it there is not modeled")
+        self.written(lambda save: save.set_block(3, 64, 4, "minecraft:candle"))
+
+    def test_4_a_sculk_sensor_that_hears_the_lever_is_refused(self):
+        """A sculk sensor eight blocks north of the lever hears it thrown,
+        and answers with a signal of its own; one nine off does not."""
+        sensor = ("minecraft:sculk_sensor[power=0,sculk_sensor_phase=inactive,"
+                  "waterlogged=false]")
+        self.refused(lambda save: save.set_block(4, 64, -4, sensor),
+                     f"first: {sensor} at (4, 64, -4) hears the lever at "
+                     f"(4, 64, 4) when it is used, and answers what it hears "
+                     f"within 8 blocks with a signal of its own; what goes "
+                     f"between a machine")
+        self.written(lambda save: save.set_block(4, 64, -5, sensor))
+
+
+class WalkTests(WriterCase):
+    """Check 14: the walk from the doorstep to where a player stands to
+    work each control, and back, with the plan laid."""
+
+    def test_a_wall_between_the_doorstep_and_the_lever_is_refused(self):
+        directory, save, b = self.session()
+        for x in range(2, 17):
+            for y in (64, 65, 66):
+                save.set_block(x, y, 2, STONE)
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static"),
+            "nobody can get from the doorstep (4, 63, 1) to (4, 63, 3), where "
+            "a player stands to work port 'switch'")
+        self.assertEqual(len(refused.faults), 1)
+
+    def test_a_lever_you_reach_and_cannot_leave_is_refused(self):
+        """A doorstep on a pillar two blocks over the floor: off it, the
+        stand is a drop away, and no way back up."""
+        directory, save, b = self.session()
+        save.set_block(4, 64, 1, STONE)
+        save.set_block(4, 65, 1, STONE)
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=(4, 65, 1),
+                              proof="static"),
+            "(4, 63, 3), where a player stands to work port 'switch', is "
+            "one-way: you get there and not back")
+
+    def test_a_doorstep_the_machine_covers_or_nothing_holds_is_refused(self):
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(4, 64, 4), doorstep=(4, 63, 4),
+                              proof="static"),
+            "the doorstep (4, 63, 4) would be covered by the machine")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=(4, 70, 1),
+                              proof="static"),
+            "there is nothing to stand on at (4, 70, 1)", kind=NBTError)
+
+    def test_walk_false_walks_nothing_and_says_so(self):
+        directory, save, b = self.session()
+        for x in range(2, 17):
+            save.set_block(x, 64, 2, STONE)
+            save.set_block(x, 65, 2, STONE)
+        result = b.machine(SWITCH.at(*AT), walk=False, proof="static")
+        self.assertIsNone(result.reach)
+        self.assertEqual(result.unjudged,
+                         ("the walk to its controls: walk=False", _ASPECT))
+
+
+class WriteTests(WriterCase):
+    """Check 15: one paste a chunk, at that chunk's DataVersion, tight to
+    what it writes, which journals exactly what it wrote and takes a stale
+    block entity with the block it belonged to."""
+
+    def test_one_paste_a_chunk_at_its_own_version_tight_to_its_cells(self):
+        directory, save, b = self.session(older=((1, 0),))
+        placed = SWITCH.at(10, 63, 4)
+        with mock.patch.object(b, "_commit", wraps=b._commit) as commit:
+            result = b.machine(placed, doorstep=(10, 63, 1), proof="static")
+        (ops,), _ = commit.call_args
+        self.assertEqual([op[0] for op in ops], ["paste", "paste"])
+        pastes = [op[1] for op in ops]
+        self.assertEqual([paste.schematic.data_version for paste in pastes],
+                         [5023, 4903])
+        self.assertEqual([paste.box for paste in pastes],
+                         [(10, 64, 4, 15, 64, 15), (16, 64, 15, 20, 64, 15)])
+        self.assertEqual(len(result.pasted), 2)
+        self.assertTrue(all(isinstance(pasted, SchemImportResult)
+                            for pasted in result.pasted))
+        self.assertEqual(sum(pasted.blocks_pasted for pasted in result.pasted),
+                         22)
+
+    def test_it_writes_its_cells_alone_and_journals_them(self):
+        directory, save, b = self.session()
+        save.set_block(6, 64, 8, GOLD)
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        self.assertEqual(save.get_block(6, 64, 8).name, GOLD)
+        line = sorted(cell for cell in placed.world_cells() if cell[1] == 64)
+        self.assertEqual(sorted(b.journal.written()), line)
+        self.assertEqual(b.blocks_set, 22)
+        for cell, state in placed.world_cells().items():
+            self.assertEqual(save.get_block(*cell).canonical(), state, cell)
+
+    def test_a_chest_taken_with_overwrite_loses_its_block_entity(self):
+        directory, save, b = self.session()
+        save.set_block(4, 64, 9, "minecraft:chest[facing=north,type=single,"
+                                 "waterlogged=false]")
+        save.dimension().chunk(0, 0).data["block_entities"] = TagList(
+            [TagCompound({"id": TagString("minecraft:chest"),
+                          "x": TagInt(4), "y": TagInt(64), "z": TagInt(9),
+                          "Items": TagList(element_type=TAG_COMPOUND)})],
+            element_type=TAG_COMPOUND)
+        b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static",
+                  overwrite=True)
+        self.assertEqual(save.get_block(4, 64, 9).name,
+                         "minecraft:redstone_wire")
+        tiles = save.dimension().chunk(0, 0).data.get("block_entities") or []
+        self.assertEqual([tile for tile in tiles
+                          if (int(tile["x"]), int(tile["y"]), int(tile["z"]))
+                          == (4, 64, 9)], [])
+
+    def test_pastes_that_do_not_hold_the_plan_are_a_bug_before_any_write(self):
+        """The plan is held twice, as cells and as pastes, and a paste that
+        holds what the plan does not write is the writer's own bug: an
+        NBTError, and nothing written."""
+        directory, save, b = self.session()
+        made = b._paste_of
+
+        def astray(schematic, corner, **arguments):
+            schematic.set_block(0, 0, 0, GOLD)
+            return made(schematic, corner, **arguments)
+
+        with mock.patch.object(b, "_paste_of", side_effect=astray):
+            self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
+                                  proof="static"),
+                "machine 'lamp switch': its pastes write 22 cells and its "
+                "plan 22, first at (4, 64, 4), where they hold minecraft:"
+                "gold_block and the plan minecraft:lever[face=floor,"
+                "facing=north,powered=false] -- a bug here; nothing was "
+                "written", kind=NBTError)
+
+    def test_two_sessions_write_the_same_bytes(self):
+        found = []
+        for _ in range(2):
+            directory, save, b = self.session()
+            b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static")
+            save.save()
+            found.append(regions(directory))
+        self.assertEqual(sorted(found[0]), sorted(found[1]))
+        for name in found[0]:
+            self.assertTrue(found[0][name] == found[1][name], name)
+
+    def test_a_protected_zone_on_a_machine_cell_refuses_through_the_guard(self):
+        directory, _ = self.scene()
+        site = Worksite.open(directory, (0, 0), (30, 30), name="guarded")
+        site.protect((4, 64, 9), (4, 64, 9), name="a dust cell")
+        b = site.builder()
+        self.assertRefused(
+            b, directory, site.save,
+            lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static"),
+            "machine 'lamp switch' is refused by worksite 'guarded': "
+            "(4, 64, 9) is inside protected zone 'a dust cell'")
+
+
+class VerifyTests(WriterCase):
+    """``Circuit.verify`` after the writer: nothing to say in every frame,
+    and each cell that is no longer as planned named."""
+
+    def test_nothing_to_say_after_the_write_in_every_frame(self):
+        self.verdicts.update(switch_verdicts())
+        for facing, mirrored in FRAMES:
+            with self.subTest(facing=facing, mirrored=mirrored):
+                directory, save, b = self.session()
+                placed = SWITCH.turned(Frame((20, 63, 20), facing,
+                                             mirrored=mirrored))
+                self.assertIsNotNone(site_class(placed.corner(), tuple(
+                    high - low + 1 for low, high
+                    in zip(*placed.box(volume=False)))))
+                result = b.machine(placed,
+                                   doorstep=placed.world_cell((0, -1, -3)))
+                self.assertEqual(result.proof.level, "run")
+                self.assertEqual(placed.verify(save), [])
+                self.assertEqual(placed.verify(save, at_rest=True,
+                                               signals=True), [])
+
+    def test_one_cell_moved_is_named(self):
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        save.set_block(9, 64, 15, "minecraft:repeater[facing=east]")
+        self.assertEqual(placed.verify(save), [
+            "(9, 64, 15): holds minecraft:repeater[delay=1,facing=east,"
+            "locked=false,powered=false], where the rule has minecraft:"
+            "repeater[delay=1,facing=west,locked=false,powered=false]"])
+
+    def test_a_lit_lamp_stands_in_play_and_not_at_rest(self):
+        self.played.update({LAMP: frozenset({"lit"})})
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        save.set_block(14, 64, 15, "minecraft:redstone_lamp[lit=true]")
+        self.assertEqual(placed.verify(save), [])
+        self.assertEqual(placed.verify(save, at_rest=True), [
+            "(14, 64, 15): holds minecraft:redstone_lamp[lit=true], where "
+            "the rule has minecraft:redstone_lamp[lit=false]"])
+
+    def test_with_signals_a_gap_in_the_line_leaves_the_lamp_unreached(self):
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        save.set_block(4, 64, 9, "minecraft:air")
+        complaints = placed.verify(save, signals=True)
+        self.assertEqual(complaints[0], "(4, 64, 9): holds minecraft:air, "
+                                        "where the rule has minecraft:"
+                                        "redstone_wire[east=none,north=side,"
+                                        "power=0,south=side,west=none]")
+        self.assertTrue(any(complaint.startswith(
+            "net switch: (14, 64, 15): unreached: ")
+            for complaint in complaints), complaints)
+
+    def test_a_piston_the_writer_refuses_and_verify_names_its_motion(self):
+        pusher = found_part(STONE, "minecraft:piston[facing=up]",
+                            name="pusher").at(30, 63, 30)
+        directory, save, b = self.session()
+        self.assertRefused(b, directory, save,
+                           lambda: b.machine(pusher, proof="static"),
+                           "it holds a piston")
+        lay(save, pusher)
+        self.assertEqual(pusher.verify(save), [
+            "(30, 64, 30): motion is not judged yet: the piston at "
+            "(30, 64, 30)"])
+
+
+class FinishTests(WriterCase):
+    """``finish()`` checks every machine the session wrote again, and lists
+    what it finds; it changes no machine cell."""
+
+    def test_finish_changes_no_machine_cell_and_finds_nothing(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR)
+        cells = sorted(placed.world_cells())
+        before = [save.get_block(*cell) for cell in cells]
+        report = b.finish()
+        self.assertEqual([save.get_block(*cell) for cell in cells], before)
+        self.assertEqual((report.machines, report.machines_checked,
+                          report.machines_unjudged), ([], 1, []))
+        self.assertTrue(repr(report).endswith(
+            " poi_dropped=0 1 machines checked again: 0 faults, 0 not "
+            "judged>"), repr(report))
+
+    def test_nothing_is_said_of_machines_where_none_was_written(self):
+        directory, save, b = self.session()
+        b.set(4, 64, 4, GOLD)
+        report = b.finish()
+        self.assertEqual((report.machines, report.machines_checked,
+                          report.machines_unjudged), ([], 0, []))
+        self.assertNotIn("machines", repr(report))
+
+    def test_a_later_write_over_it_or_beside_it_is_listed(self):
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        b.set(4, 64, 9, GOLD)
+        b.set(6, 64, 6, LAMP)
+        with self.assertRaises(Refused) as caught:
+            b.finish(strict=True)
+        report = b.finish()
+        self.assertEqual(caught.exception.faults, report.machines)
+        self.assertTrue(str(caught.exception).startswith(
+            f"{len(report.machines)} machine faults, first: machine 'lamp "
+            f"switch': (4, 64, 9) holds minecraft:gold_block, where the "
+            f"machine has minecraft:redstone_wire"))
+        self.assertIn("machine 'lamp switch': minecraft:redstone_lamp"
+                      "[lit=false] at (6, 64, 6), a signal source or reader "
+                      "the machine does not own, 2 blocks from its dust at "
+                      "(4, 64, 6)", report.machines)
+        self.assertIn(f" 1 machines checked again: {len(report.machines)} "
+                      f"faults, 0 not judged>", repr(report))
+
+    def test_a_run_machines_unjudged_entries_are_named_never_dropped(self):
+        self.verdicts.update(switch_verdicts(button_line(),
+                                             frames=(("south", False),)))
+        directory, save, b = self.session()
+        result = b.machine(button_line().at(20, 63, 30))
+        self.assertEqual(result.proof.level, "run")
+        report = b.finish()
+        self.assertEqual(report.machines, [])
+        self.assertEqual(report.machines_unjudged, [
+            f"machine 'button': not judged: {entry}"
+            for entry in result.unjudged[:3]])
+        self.assertIn(" 1 machines checked again: 0 faults, 3 not judged>",
+                      repr(report))
+        # Below run, the same entries are faults.
+        b._machines[0] = b._machines[0]._replace(
+            proof=result.proof._replace(level="static"))
+        report = b.finish()
+        self.assertEqual(report.machines_unjudged, [])
+        self.assertEqual(len(report.machines), 3)
+
+    def test_a_machine_that_stood_already_is_finished_with_empty_passes(self):
+        self.played.update(LINE_PLAY)
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        for cell, state in running(placed).items():
+            save.set_block(*cell, state)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        self.assertEqual(b.blocks_set, 0)
+        report = b.finish()
+        self.assertIsNone(report.connections)
+        self.assertEqual(repr(report.heightmaps), repr(HeightmapResult()))
+        self.assertEqual(repr(report.lighting), repr(LightResetResult()))
+        self.assertEqual((report.poi_records, report.unsupported), (0, []))
+        self.assertEqual((report.machines, report.machines_checked),
+                         ([], 1))
+        with self.assertRaises(NBTError) as caught:
+            Builder(save).finish()
+        self.assertIn("nothing was built", str(caught.exception))
+
+    def test_with_nothing_written_its_faults_still_refuse_under_strict(self):
+        """The running switch laid by hand, so the writer writes nothing,
+        and its lamp then taken out past the journal: finish() with
+        nothing to settle still checks it, and strict=True refuses."""
+        self.played.update(LINE_PLAY)
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        for cell, state in running(placed).items():
+            save.set_block(*cell, state)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        self.assertEqual(b.blocks_set, 0)
+        save.set_block(14, 64, 15, GOLD)
+        with self.assertRaises(Refused) as caught:
+            b.finish(strict=True)
+        self.assertIn("machine 'lamp switch': (14, 64, 15) holds "
+                      "minecraft:gold_block, where the machine has "
+                      "minecraft:redstone_lamp[lit=false]", str(caught.exception))
+        self.assertEqual(caught.exception.faults, b.finish().machines)
+
+    def test_with_nothing_written_a_run_machine_names_what_is_unjudged(self):
+        """A button line laid by hand, under a run verdict: the writer
+        writes nothing, and finish() names the three entries its signal
+        check did not judge."""
+        self.verdicts.update(switch_verdicts(button_line(),
+                                             frames=(("south", False),)))
+        directory, save, b = self.session()
+        placed = button_line().at(20, 63, 30)
+        lay(save, placed)
+        result = b.machine(placed)
+        self.assertEqual((result.written, b.blocks_set), (0, 0))
+        report = b.finish()
+        self.assertIsNone(report.connections)
+        self.assertEqual(report.machines, [])
+        self.assertEqual(report.machines_unjudged, [
+            f"machine 'button': not judged: {entry}"
+            for entry in result.unjudged[:3]])
+
+    def test_the_space_it_keeps_clear_is_checked_again(self):
+        """A block a later write sets in the cell the line keeps clear is
+        listed."""
+        directory, save, b = self.session()
+        b.machine(lamp_line(volume=KEPT_CLEAR).at(4, 63, 4),
+                  doorstep=(4, 63, 1), proof="static", dig=True)
+        self.assertEqual(b.finish().machines, [])
+        b.set(6, 66, 4, GOLD)
+        self.assertEqual(b.finish().machines, [
+            "machine 'lamp line': (6, 66, 4) holds minecraft:gold_block, in "
+            "the space the machine keeps clear"])
+
+
+class AfterWriteTests(WriterCase):
+    """Step 16 refuses nothing: what it finds after the write is a bug of
+    the writer's, raised with the claim and the record kept, so finish()
+    lists it and finish(strict=True) refuses."""
+
+    def test_a_fault_after_the_write_is_a_bug_and_finish_lists_it(self):
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        fault = "(4, 64, 9) holds what nothing planned"
+        with mock.patch.object(MachineMixin, "_machine_faults",
+                               return_value=([fault], [])):
+            with self.assertRaises(NBTError) as caught:
+                b.machine(placed, doorstep=DOOR, proof="static",
+                          name="buggy")
+            self.assertNotIsInstance(caught.exception, Refused)
+            self.assertIn("machine 'buggy' was written but does not stand as "
+                          "planned -- (4, 64, 9) holds what nothing planned. "
+                          "The plan and the world disagree, which is a bug "
+                          "here: do not save", str(caught.exception))
+            self.assertEqual(b.blocks_set, 22)
+            self.assertEqual(b._machined, dict.fromkeys(placed.claim(),
+                                                        "buggy"))
+            self.assertEqual([record.name for record in b._machines],
+                             ["buggy"])
+            self.assertEqual(b._reserved, {})
+            report = b.finish()
+            self.assertEqual(report.machines, [f"machine 'buggy': {fault}"])
+            with self.assertRaises(Refused) as strict:
+                b.finish(strict=True)
+            self.assertTrue(str(strict.exception).startswith(
+                f"a machine fault: machine 'buggy': {fault}. The build is in "
+                f"memory and unsaved"))
+
+
+class ResultTests(WriterCase):
+    """What the writer returns, and the reservation a name registers."""
+
+    def test_what_the_result_holds(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        result = b.machine(placed, doorstep=DOOR)
+        self.assertEqual(MachineResult.__slots__[:14], (
+            "name", "circuit", "frame", "box", "ports", "claim", "written",
+            "already", "cleared", "removed", "proof", "unjudged", "reach",
+            "pasted"))
+        self.assertEqual(result.name, "lamp switch")
+        self.assertIs(result.circuit, placed)
+        self.assertEqual(result.frame, Frame(AT))
+        self.assertEqual(result.box, ((4, 63, 4), (14, 64, 15)))
+        self.assertEqual(result.ports, placed.world_ports())
+        self.assertEqual(result.claim, placed.claim())
+        self.assertEqual((result.written, result.already, result.cleared,
+                          result.removed), (22, 22, 0, {}))
+        self.assertEqual(result.proof.level, "run")
+        self.assertEqual(result.unjudged, (_ASPECT,))
+        self.assertIsInstance(result.reach, ReachMap)
+        self.assertIn((4, 63, 3), result.reach.reached)
+        self.assertEqual(len(result.pasted), 1)
+        self.assertEqual(repr(result), "<MachineResult 'lamp switch': 22 "
+                                       "written, 22 already, 0 cleared; run, "
+                                       "26.3; 1 not judged>")
+
+    def test_describe_names_the_checks_and_what_was_not_judged(self):
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session()
+        result = b.machine(SWITCH.at(*AT), doorstep=DOOR)
+        lines = result.describe().splitlines()
+        self.assertEqual(lines[0], "machine 'lamp switch' at (4, 63, 4).."
+                                   "(14, 64, 15), facing south: 22 written, "
+                                   "22 already standing, 0 cleared")
+        self.assertEqual(lines[1], "taken out of its way: nothing")
+        self.assertEqual(lines[2], f"proof: {result.proof}")
+        self.assertEqual(lines[3], (
+            "checks made: arguments, what it holds, proof, world features, "
+            "states, chunks and heights, chunk versions, claims, occupancy, "
+            "footing, water, surroundings, rest, declared nets, walk, "
+            "written as planned"))
+        self.assertEqual(lines[4:], [_PLAY,
+                                     "not judged by the static checks (1):",
+                                     f"  {_ASPECT}"])
+        # Only the proof line quotes what the game was asked.
+        self.assertEqual(barred_words("\n".join(lines[:2] + lines[3:])), [])
+
+    def test_a_name_reserves_its_columns_against_the_routed_writers(self):
+        directory, save, b = self.session()
+        b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static",
+                  name="switch")
+        self.assertEqual(b._reserved, {"switch": (4, 4, 14, 15)})
+        with self.assertRaises(Refused) as caught:
+            b.road([(0, 10), (30, 10)], width=3)
+        self.assertIn("reservation 'switch'", str(caught.exception))
+
+
+# --------------------------------------------------------------------------
+# The writer over the shipped verdicts and play (E9), nothing patched
+# --------------------------------------------------------------------------
+
+#: The fields of a verdict the writer's lookup reads: what the stand-in
+#: verdicts the writer's tests patch in must agree with the game on.
+LOOKED_UP = ("facing", "mirrored", "outcome", "failed", "classes",
+             "positional", "scenarios", "placed", "rule", "family")
+
+
+class ShippedTests(MachineSceneCase):
+    """The writer over the shipped ``proven.py``, nothing patched -- the
+    writer's half of E9's shipped-table tests, whose other half is
+    ``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``:
+    the twin, which the game failed in every frame, refused as failed
+    whatever ``proof=`` says; a switch already standing and running, its
+    lever thrown and its lamp lit, left as it stands at ``run``, the play
+    the game's traces taught the table naming what running moved; and the
+    stand-in verdicts the writer's other tests patch in, what the game
+    answered on every field the lookup reads. Shown on a scratch copy: the
+    twin's verdict at one frame made a pass, the dust's ``power`` gone from
+    the shipped ``PLAYED``, or a verdict's placed digest moved, fails
+    these."""
+
+    #: Where the twin stands: room for it every way round.
+    SITE = (20, 63, 20)
+
+    def test_the_twin_is_refused_as_failed_whatever_proof_says(self):
+        """In each of the eight frames, at each of the five proof levels
+        -- ``static``, which says nothing ran, among them -- the twin is
+        refused with the game's own failure, its lamp still dark four
+        ticks after the lever's pull: the failure the shipped verdict at
+        that frame holds, said in the cells its scenario was written in,
+        and the one fault. Nothing is written."""
+        twin = SWITCH.twin()
+        directory, save = self.scene()
+        b = Builder(save)
+        before = regions(directory)
+        drawn = b.rng.getstate()
+        for facing, mirrored in FRAMES:
+            shipped = verdict_for(twin.layout_digest(), facing, mirrored)
+            self.assertIsNotNone(shipped, "the twin's verdict at this frame")
+            self.assertEqual(shipped.outcome, "fail")
+            self.assertTrue(shipped.failed.startswith(
+                f"on_off: lit_after at {LampSwitch.LAMP} asked {{lit: "
+                f"true}}, found minecraft:redstone_lamp[lit=false]"),
+                shipped.failed)
+            placed = twin.turned(Frame(self.SITE, facing, mirrored=mirrored))
+            for level in PROOF_LEVELS:
+                with self.subTest(facing=facing, mirrored=mirrored,
+                                  proof=level):
+                    with self.assertRaises(Refused) as caught:
+                        b.machine(placed,
+                                  doorstep=placed.world_cell((0, -1, -3)),
+                                  proof=level)
+                    self.assertTrue(str(caught.exception).startswith(
+                        f"machine 'lamp switch, repeater reversed' failed in "
+                        f"the game: {shipped.failed}. The layout does not do "
+                        f"what its rule says"), str(caught.exception))
+                    self.assertEqual(caught.exception.faults,
+                                     [shipped.failed])
+                    self.assertNothingWritten(directory, save, b,
+                                              before=before, drawn=drawn)
+
+    def test_a_running_switch_stands_already_under_the_shipped_play(self):
+        """A switch standing in the world with its lever thrown and its
+        line settled -- by the static model, which
+        ``tests/test_lamp_switch.py`` holds cell for cell to the game's own
+        snapshot of the line at work -- is left as it stands at its
+        default proof, ``run``: every cell already, nothing written, its
+        lamp still lit; ``finish()`` checks it again and finds nothing,
+        and ``verify`` lets it stand at work."""
+        placed = SWITCH.at(*AT)
+        lamp = placed.world_cell(LampSwitch.LAMP)
+        lit = BlockState.parse("minecraft:redstone_lamp[lit=true]")
+        directory, save = self.scene()
+        for cell, state in running(placed).items():
+            save.set_block(*cell, state)
+        self.assertEqual(save.get_block(*lamp), lit)
+        b = Builder(save)
+        result = b.machine(placed, doorstep=DOOR)
+        self.assertEqual((result.proof.level, result.proof.game),
+                         ("run", "26.3"), str(result.proof))
+        self.assertEqual((result.written, result.already), (0, 44))
+        self.assertEqual(b.blocks_set, 0)
+        self.assertEqual(save.get_block(*lamp), lit)
+        report = b.finish()
+        self.assertEqual((report.machines, report.machines_checked), ([], 1))
+        self.assertEqual(placed.verify(save), [])
+
+    def test_the_writers_stand_in_verdicts_are_what_the_game_answered(self):
+        """``switch_verdicts()``, the table the writer's other tests patch
+        ``proven.VERDICTS`` with (R36), is the shipped table's entry for
+        the switch in every frame, on every field the lookup reads. (Their
+        play, ``LINE_PLAY``, is held to the shipped ``PLAYED`` by
+        ``PlayTableTests``.)"""
+        (digest, stand_in), = switch_verdicts().items()
+        shipped = proven.VERDICTS.get(digest)
+        self.assertIsNotNone(shipped, "the switch's verdicts are shipped")
+
+        def read(found) -> list:
+            return [tuple(getattr(entry, name) for name in LOOKED_UP)
+                    for entry in found]
+
+        self.assertEqual(read(shipped), read(stand_in))
+
+
+class DefinedOnceTests(unittest.TestCase):
+    """A second class of one name replaces the first without a word, and
+    its tests stop running; several tasks write this file."""
+
+    def test_every_class_here_is_defined_once(self):
+        with open(__file__, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        names = [node.name for node in tree.body
+                 if isinstance(node, ast.ClassDef)]
+        twice = sorted({name for name in names if names.count(name) > 1})
+        self.assertEqual(twice, [], "add methods to the class that is there")
+
+
+if __name__ == "__main__":
+    unittest.main()

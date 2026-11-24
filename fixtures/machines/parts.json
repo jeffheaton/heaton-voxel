@@ -1,0 +1,10333 @@
+{
+ "bench": "7b09e1b00957e6a8232b23601521dc13525289275241cc5c1d220aaf4bd5e3b5",
+ "cases": [
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "e4cd6b1a6066b7d1082092c958aaa85683ff240465052d6bca35e3ef3c97c427",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "2f85e05ab035acc04a2e193ab82a718dd6b1e61dc1d8549be1a61415cd49708e"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "cd4e523e6beff7be52508ed4fe6b63e30a655f76e86c7abd316a720160718273",
+   "placed": "cd4e523e6beff7be52508ed4fe6b63e30a655f76e86c7abd316a720160718273",
+   "played": null,
+   "positional": false,
+   "rule": "part_block_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ac70c3255f43b8e5bba38b1fa4c2247dd41ac6768c357d51f0bd27175d1d682b",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "2f85e05ab035acc04a2e193ab82a718dd6b1e61dc1d8549be1a61415cd49708e",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "71483862f29ce29e8d8e5ea2db1d2372a3322d655608836dcf9ccec9f8f27182",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "58c9f533f0b903bf6f346a5d350fd37c9569c872e44e41d1343ecf11e6926a35",
+   "placed": "58c9f533f0b903bf6f346a5d350fd37c9569c872e44e41d1343ecf11e6926a35",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_button_on_down",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "1d7b8bf56451ab2e349a5fc0b34501ac6327a1e721515ec540f901023eed8326",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "e243ac6127725933d236a4a6ac8750797df9ee1cc1066768e98cf90ef3c9f435",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "71483862f29ce29e8d8e5ea2db1d2372a3322d655608836dcf9ccec9f8f27182",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "b06f1663cc4b8d21a7ab401c4f1c2599aa48cbb5013da06473a26614e79a997e"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "a23f5cf7ce6b1eaa83d1c2bc4199f8460fca0e00decb0dcac395b72e573d6933",
+   "placed": "a23f5cf7ce6b1eaa83d1c2bc4199f8460fca0e00decb0dcac395b72e573d6933",
+   "played": null,
+   "positional": false,
+   "rule": "part_button_on_down_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "1d7b8bf56451ab2e349a5fc0b34501ac6327a1e721515ec540f901023eed8326",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "b06f1663cc4b8d21a7ab401c4f1c2599aa48cbb5013da06473a26614e79a997e",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "7fc7439ce69de18c911f4eeb2e69f0cf66553e55ccd146e7553601f0c65c9fc7",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "1d6880e9fda9b84b8c9aee371ddd6fc6e8a6c473022befe0713afcf2a95dbd46",
+   "placed": "1d6880e9fda9b84b8c9aee371ddd6fc6e8a6c473022befe0713afcf2a95dbd46",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_button_on_east",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "be995a6a06db296ecdbb2dfe04fa498fcd81b5371bb828b09ea47d0846bd8883",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "1daecfa9e47903841000b08ded07c1628a159fcaf3b312014e8ba70f43d8a5d6",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "7fc7439ce69de18c911f4eeb2e69f0cf66553e55ccd146e7553601f0c65c9fc7",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "a9b1471166be99bff75e7350f575940e0e8c3f98173b97519c81e6b33e086938"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "85061051cad6d70134c2fa4dc64d26ec05f90ffb318470eb64832789bb0829a6",
+   "placed": "85061051cad6d70134c2fa4dc64d26ec05f90ffb318470eb64832789bb0829a6",
+   "played": null,
+   "positional": false,
+   "rule": "part_button_on_east_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "be995a6a06db296ecdbb2dfe04fa498fcd81b5371bb828b09ea47d0846bd8883",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "a9b1471166be99bff75e7350f575940e0e8c3f98173b97519c81e6b33e086938",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "0f55c430318896b0dd2a82833fcbc60cd568a7a870a85dc7878a69ca1fa57b2b",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "61d4c9e5db808596690d783cbc7a658f127cce595523dd0eda4e9ec8e046b8ce",
+   "placed": "61d4c9e5db808596690d783cbc7a658f127cce595523dd0eda4e9ec8e046b8ce",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_button_on_north",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ba76a011ba4be1cf435029942721ec29c06cfb281b5a9f2cbf3e015fd761216f",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "b5bd7e217228e1846530410c91cab15e98593c6745e16b13fcc8d302e5f776ed",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "0f55c430318896b0dd2a82833fcbc60cd568a7a870a85dc7878a69ca1fa57b2b",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "46b5235597042827649f978e1a79462f359db6480eeb09236a1ebe5ab41b6615"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "ff134bd77e0103fd5adca187b72ab3cb91c6bb3b80feb0ba7f2c733dc5bbaa4c",
+   "placed": "ff134bd77e0103fd5adca187b72ab3cb91c6bb3b80feb0ba7f2c733dc5bbaa4c",
+   "played": null,
+   "positional": false,
+   "rule": "part_button_on_north_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ba76a011ba4be1cf435029942721ec29c06cfb281b5a9f2cbf3e015fd761216f",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "46b5235597042827649f978e1a79462f359db6480eeb09236a1ebe5ab41b6615",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "99cee7e64caea4c5f051dadd2a67e3e8da7d168c254080dcb5b4bcba1e6178e8",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "0a3daf05398e59cfe85aaf73e1a5fd42b73225a048b09fb750a50ed355518a45",
+   "placed": "0a3daf05398e59cfe85aaf73e1a5fd42b73225a048b09fb750a50ed355518a45",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_button_on_south",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6f573bf10d0d3e817ca2deec5848a54f0299f8270dd46d37366a7a827f5b45dc",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "ff3abccb7f86f239c821767a8aa79cad4fb3411547a6527d46c9516648a0f5d6",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "99cee7e64caea4c5f051dadd2a67e3e8da7d168c254080dcb5b4bcba1e6178e8",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "de1bb550dc540761312a5d538788b53a29d8072d281bb3849adf9f32388c914c"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "29ff3a4901e2ff250a6a7993645f0a572126978a53eaaa746ee955ecc6cad582",
+   "placed": "29ff3a4901e2ff250a6a7993645f0a572126978a53eaaa746ee955ecc6cad582",
+   "played": null,
+   "positional": false,
+   "rule": "part_button_on_south_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6f573bf10d0d3e817ca2deec5848a54f0299f8270dd46d37366a7a827f5b45dc",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "de1bb550dc540761312a5d538788b53a29d8072d281bb3849adf9f32388c914c",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "a6b01955ce83070481c59b436879f8705cd9d606dcafc32ea3ca6d942523063a",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "389a3a7d26ef0d727c1486341050d5f8e376ad78afe9cdc08b565cda0b80cb9c",
+   "placed": "389a3a7d26ef0d727c1486341050d5f8e376ad78afe9cdc08b565cda0b80cb9c",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_button_on_up",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "3ae38171d5c341ae9df0f47717c4ceecc131dea752388ecfa50a3223d6fc4567",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "97113a382c37b6902fd2d3fb1d1f3c116b9e3d7221b5f861df5fbbdb93eb3d4a",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "a6b01955ce83070481c59b436879f8705cd9d606dcafc32ea3ca6d942523063a",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "fcc948df8154e9b4dc0d2181ea9e524d4c18e5f3877e6f7d5ede229f204e294c"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "de97092fbe776ca4c62daecba87f956872c85875acfde1d0de1c5751b034177a",
+   "placed": "de97092fbe776ca4c62daecba87f956872c85875acfde1d0de1c5751b034177a",
+   "played": null,
+   "positional": false,
+   "rule": "part_button_on_up_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "3ae38171d5c341ae9df0f47717c4ceecc131dea752388ecfa50a3223d6fc4567",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "fcc948df8154e9b4dc0d2181ea9e524d4c18e5f3877e6f7d5ede229f204e294c",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "51725eb62cf429a7a3021b08101870b1ac03e6a886b08357935b2bac2d882f34",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "bd2e225f8c86fc7b4f17edb3f004b455866b6016a44adf61235474bf0164c600",
+   "placed": "bd2e225f8c86fc7b4f17edb3f004b455866b6016a44adf61235474bf0164c600",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_button_on_west",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "020e9510464697cc205b05a40675e04884bc4f6089e81eb6b286a1f43765b25d",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "a0dd039d69623c7e3afd98a660199e3514ea33ee103e891bde604b936eadb5a3",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "51725eb62cf429a7a3021b08101870b1ac03e6a886b08357935b2bac2d882f34",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "cc9e6ded9feadc1e32cc96c591a23760663e3de2e503deeb3540b1394ca7ee21"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "617ab13a9fe07300887909ab22582d30298874df3e133c501d798ef003a56502",
+   "placed": "617ab13a9fe07300887909ab22582d30298874df3e133c501d798ef003a56502",
+   "played": null,
+   "positional": false,
+   "rule": "part_button_on_west_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "020e9510464697cc205b05a40675e04884bc4f6089e81eb6b286a1f43765b25d",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "cc9e6ded9feadc1e32cc96c591a23760663e3de2e503deeb3540b1394ca7ee21",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": "all",
+   "compiled": "b917ea3ffff89caaee3506e1916f479e425219c7b6df72bf344de6e29d1fec38",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 2720,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5eacdc8fe70281bb6a3a9eea52136a0ada3159eb307a50610ee6ab0fac031005",
+   "placed": "5eacdc8fe70281bb6a3a9eea52136a0ada3159eb307a50610ee6ab0fac031005",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": true,
+   "rule": "part_dust",
+   "runs": {
+    "copies": 2720,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6ed96577c745d7da4a5c105d966e6f58936e6bb0438a62706e1020a272d84dde",
+   "scenario_name": "rig",
+   "seams": [
+    65827,
+    65834,
+    65841,
+    65848,
+    1046172,
+    1046179,
+    1046186,
+    1046193,
+    1046200,
+    1046207,
+    1046214,
+    1046221,
+    1046228,
+    1046235,
+    1046242,
+    1046249
+   ],
+   "size": [
+    3,
+    3,
+    3
+   ],
+   "spread": null,
+   "trace": "cbb9134e3be946ccc40f6e74af547ee3a48b8711fcaf5ad5af6c83ff53ac9c45",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": "all",
+   "compiled": "b917ea3ffff89caaee3506e1916f479e425219c7b6df72bf344de6e29d1fec38",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c000",
+     "expect": "expect #2 at (0, 0, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #3 at (0, 0, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #4 at (-1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #5 at (1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #2 at (0, 0, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #3 at (0, 0, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #4 at (-1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #5 at (1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": "all",
+     "copies": 2720,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [
+      66065,
+      66072,
+      66079,
+      66086,
+      1046410,
+      1046417,
+      1046424,
+      1046431,
+      1046438,
+      1046445,
+      1046452,
+      1046459,
+      1046466,
+      1046473,
+      1046480,
+      1046487
+     ],
+     "trace": "1be068833b180b25576b5a27c9df83db69475532851524a8688aabd0bd2a4ce3"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "90b855807d928b3a566a0a5fbd1053960a5b5b846b1af4e64054c35d9e7fe720",
+   "placed": "90b855807d928b3a566a0a5fbd1053960a5b5b846b1af4e64054c35d9e7fe720",
+   "played": null,
+   "positional": true,
+   "rule": "part_dust_twin",
+   "runs": {
+    "copies": 2720,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6ed96577c745d7da4a5c105d966e6f58936e6bb0438a62706e1020a272d84dde",
+   "scenario_name": "rig",
+   "seams": [
+    66065,
+    66072,
+    66079,
+    66086,
+    1046410,
+    1046417,
+    1046424,
+    1046431,
+    1046438,
+    1046445,
+    1046452,
+    1046459,
+    1046466,
+    1046473,
+    1046480,
+    1046487
+   ],
+   "size": [
+    3,
+    3,
+    3
+   ],
+   "spread": null,
+   "trace": "1be068833b180b25576b5a27c9df83db69475532851524a8688aabd0bd2a4ce3",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "57e887f66e9e568daf51c5d709df53e7f73384316190e9d45c39e22929c24951",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "ab47b0cee553e60dd75467d7746a880e40e579025b73ecfc2e82b8179e532ee4",
+   "placed": "ab47b0cee553e60dd75467d7746a880e40e579025b73ecfc2e82b8179e532ee4",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lamp",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "57e887f66e9e568daf51c5d709df53e7f73384316190e9d45c39e22929c24951",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "15560aace1637dfc41a631bec0ea7516a1069a65dfcff960f0458d9025e39fa5",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "57e887f66e9e568daf51c5d709df53e7f73384316190e9d45c39e22929c24951",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c048",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c085",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c122",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c159",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c196",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 2,
+     "observed": null,
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c233",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 2,
+     "observed": null,
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": null
+    },
+    {
+     "copy": "c014",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 2,
+     "observed": null,
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": null
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "6362e97fe2071e99072433f81347cbaa22fa48ed722778eb480d8fa9aea1a18c"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "283f92f5215ecc79e81d03180c4a85214c14cd900d9202ead02b9fe5ba066fc5",
+   "placed": "283f92f5215ecc79e81d03180c4a85214c14cd900d9202ead02b9fe5ba066fc5",
+   "played": null,
+   "positional": false,
+   "rule": "part_lamp_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "57e887f66e9e568daf51c5d709df53e7f73384316190e9d45c39e22929c24951",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "6362e97fe2071e99072433f81347cbaa22fa48ed722778eb480d8fa9aea1a18c",
+   "verdict": "fail",
+   "wake_changes": 1
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "6b8ad58989bd5185474506e98caac14a7491278478a17655807ae9bfe43c141f",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5b04ac9dc3085be1b856843610205d88de3f89b647b129686096e0694bddb369",
+   "placed": "5b04ac9dc3085be1b856843610205d88de3f89b647b129686096e0694bddb369",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lever_on_down",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "218bf1b7494a496b25aab06232588919d67fe5cd728bd325e544cb1bad43d0af",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "ec6700df4e1c3eb76e632d42bc51227442f70cb1f4eac2e78d75e8c7838f9f37",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "6b8ad58989bd5185474506e98caac14a7491278478a17655807ae9bfe43c141f",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, -2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "938dfb1929c61ca34a17b1e2b08deac18bb149e96e40c9e4eb6a69a1f1421976"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "87063fd03bcf146ca8fad306070e9664a6400ef2f257e7cf4e3d81eac7297fe6",
+   "placed": "87063fd03bcf146ca8fad306070e9664a6400ef2f257e7cf4e3d81eac7297fe6",
+   "played": null,
+   "positional": false,
+   "rule": "part_lever_on_down_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "218bf1b7494a496b25aab06232588919d67fe5cd728bd325e544cb1bad43d0af",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "938dfb1929c61ca34a17b1e2b08deac18bb149e96e40c9e4eb6a69a1f1421976",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "e4cd6b1a6066b7d1082092c958aaa85683ff240465052d6bca35e3ef3c97c427",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7eb093919761b472664c531c57261b21557fc1fb7d29cfcd1c15c0ebb80d45b6",
+   "placed": "7eb093919761b472664c531c57261b21557fc1fb7d29cfcd1c15c0ebb80d45b6",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lever_on_east",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ac70c3255f43b8e5bba38b1fa4c2247dd41ac6768c357d51f0bd27175d1d682b",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "98d7dee84ee66cc323fbc63eae13850952ba3f8bb48e27c60f2c7bb70a5c183b",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "e4cd6b1a6066b7d1082092c958aaa85683ff240465052d6bca35e3ef3c97c427",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "38ef2c197a042585e996ca3311bb62447112b1cf4c54f098edfd5681f8f6cf3b"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "4cb725eea7e79c5ea58e46212321ce44e30efa32edae9e2abf14bd0a23ab3098",
+   "placed": "4cb725eea7e79c5ea58e46212321ce44e30efa32edae9e2abf14bd0a23ab3098",
+   "played": null,
+   "positional": false,
+   "rule": "part_lever_on_east_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ac70c3255f43b8e5bba38b1fa4c2247dd41ac6768c357d51f0bd27175d1d682b",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "38ef2c197a042585e996ca3311bb62447112b1cf4c54f098edfd5681f8f6cf3b",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "d16d5155004762e6428f1a690dfdfaf56356989fe76ccc984f73263698d7239b",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "83b1e02156eb03460a19605d6a9c9a4ebf8be5679617e18175238645a1090f82",
+   "placed": "83b1e02156eb03460a19605d6a9c9a4ebf8be5679617e18175238645a1090f82",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lever_on_north",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "0d7c2ddf52599913347e1ca9a9dffa8636513012c230518afb568d6162f6ef34",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "9a3e4d9b1bd626450ec6c33d9fb547f474f9d06c731af0e1198de6ed10bdd291",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "d16d5155004762e6428f1a690dfdfaf56356989fe76ccc984f73263698d7239b",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, -2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "eada06c26bd14fc2887f8555479abcf8417049aec630cc7ea43e278bedad3256"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "2f5f2b44558182c9e58139f4b07f409223daf86fb73c8c4fae0648784ddb5c69",
+   "placed": "2f5f2b44558182c9e58139f4b07f409223daf86fb73c8c4fae0648784ddb5c69",
+   "played": null,
+   "positional": false,
+   "rule": "part_lever_on_north_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "0d7c2ddf52599913347e1ca9a9dffa8636513012c230518afb568d6162f6ef34",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "eada06c26bd14fc2887f8555479abcf8417049aec630cc7ea43e278bedad3256",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "b7f453e9660ef5de9df135d05f5bc55698571f8436387ead40d62464d58b49eb",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5e876c2c638e98f78298f0cb8dab0132f7bc28d86f823e44f1f159578ae45dc4",
+   "placed": "5e876c2c638e98f78298f0cb8dab0132f7bc28d86f823e44f1f159578ae45dc4",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lever_on_south",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "c61638a6ea1d24d9b7177009d38a89ffd382daea7803a4360c8401999d8b29a1",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "ef0e62ec1968261d46355f402a007434e30220215b4d38e5c9a0f1fcb9d86012",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "b7f453e9660ef5de9df135d05f5bc55698571f8436387ead40d62464d58b49eb",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, 2) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "0ce3c4b5cdef933761677843c9629d3d8fa67b9ae2a6c309930f1b36dc55eae2"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "a3256afe6067c2602e669e3fe7214e7a2f67ccaeeaff51bae6f1df815b41d1b9",
+   "placed": "a3256afe6067c2602e669e3fe7214e7a2f67ccaeeaff51bae6f1df815b41d1b9",
+   "played": null,
+   "positional": false,
+   "rule": "part_lever_on_south_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "c61638a6ea1d24d9b7177009d38a89ffd382daea7803a4360c8401999d8b29a1",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    1,
+    4
+   ],
+   "spread": null,
+   "trace": "0ce3c4b5cdef933761677843c9629d3d8fa67b9ae2a6c309930f1b36dc55eae2",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "9d2cff3a68c7888caaa7b0711e0fa4eba6a86dea24de0f4f5b8ec23e85f2f046",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "86eafe019d60c6c8fb0e07dab7248a2f9cdc56c81aa123815ed3258cc0fc162b",
+   "placed": "86eafe019d60c6c8fb0e07dab7248a2f9cdc56c81aa123815ed3258cc0fc162b",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lever_on_up",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "7b63c11e88a8a1ef5415b7babc13b733541c65d3957b760e5f20d0e16952f865",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "423191430069d6ba20b3d53c4c169339e24699d37d931308bbe9b69fb180e13c",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "9d2cff3a68c7888caaa7b0711e0fa4eba6a86dea24de0f4f5b8ec23e85f2f046",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 2, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "95a2a048833c182f8f1e7b45367bed3eb5192f680bae93611c01c9d036c01d5f"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "485c6cdd17250d5e6ff22b1a24e4ae7df525e65de831dd0aa5453f084d077eb8",
+   "placed": "485c6cdd17250d5e6ff22b1a24e4ae7df525e65de831dd0aa5453f084d077eb8",
+   "played": null,
+   "positional": false,
+   "rule": "part_lever_on_up_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "7b63c11e88a8a1ef5415b7babc13b733541c65d3957b760e5f20d0e16952f865",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "95a2a048833c182f8f1e7b45367bed3eb5192f680bae93611c01c9d036c01d5f",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "1e19cad93c6f5a76837b9eeb46d44777bb07f8e6207cdae1ed8c7e40a3cc5324",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "fef567938e233337cc0838bd5e88d244141521104d4be0755e3be9d4896cb659",
+   "placed": "fef567938e233337cc0838bd5e88d244141521104d4be0755e3be9d4896cb659",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_lever_on_west",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "4a4d5db0ee5adf370b178bbdb6beb47c8eb5af5a5bcf9246d03eb06dc4b0b31e",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "5a4f6cf7382851397c40b76e1fd5aee844cd106839755936048c4672bbe52336",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "1e19cad93c6f5a76837b9eeb46d44777bb07f8e6207cdae1ed8c7e40a3cc5324",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 22
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (-2, 0, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 22
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "cc7e80cacad8adea136f81fcae51f51f43a9f5ef26567990044c23017d5bc4cc"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "bc83ac5fdfdc50e79b3b04de5e25ef38f45debdc229562a85f43ddaed5d4ba47",
+   "placed": "bc83ac5fdfdc50e79b3b04de5e25ef38f45debdc229562a85f43ddaed5d4ba47",
+   "played": null,
+   "positional": false,
+   "rule": "part_lever_on_west_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "4a4d5db0ee5adf370b178bbdb6beb47c8eb5af5a5bcf9246d03eb06dc4b0b31e",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    1,
+    1
+   ],
+   "spread": null,
+   "trace": "cc7e80cacad8adea136f81fcae51f51f43a9f5ef26567990044c23017d5bc4cc",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "0076db952ba4502d9a8bc38bfdd802ece21e237ea22d6e6c70907d8f3f79d1c9",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "6432917d6ccd239d768751da6187b179ad74484a0d189a80c0531ba5d2cee898",
+   "placed": "6432917d6ccd239d768751da6187b179ad74484a0d189a80c0531ba5d2cee898",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_plate_light_weighted_pressure_plate",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6e00572c439adfd1f77c80c08c50c75ad547c0981733dd898aebbdb772f671c4",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "bd84df60e8843e19d9008dc18f10297cdae654e36014e85f53e53d82b8e20b27",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "06f64c296adb29a032d8c241731f7055c149ebf581870db6b4629db22031661d",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 40
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "013ec338df5168a6cae148661b0f79e3d1140e2e896c0bcb7e810bdc01d040b4"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "8575f945741d80946738ac3ee20799a6f9d6ddb8a92df7852d2aba904c7cbf81",
+   "placed": "8575f945741d80946738ac3ee20799a6f9d6ddb8a92df7852d2aba904c7cbf81",
+   "played": null,
+   "positional": false,
+   "rule": "part_plate_light_weighted_pressure_plate_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "fc196380ee7ce5841c15123c32f49ff63886c401372af8f7104355af230ebf8a",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "013ec338df5168a6cae148661b0f79e3d1140e2e896c0bcb7e810bdc01d040b4",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "0076db952ba4502d9a8bc38bfdd802ece21e237ea22d6e6c70907d8f3f79d1c9",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "a7cf6b7c3de1d782e8c56a2c26298f20c774cd850031ef290491bd7bdfdbf1bb",
+   "placed": "a7cf6b7c3de1d782e8c56a2c26298f20c774cd850031ef290491bd7bdfdbf1bb",
+   "played": {
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_plate_oak_pressure_plate",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6e00572c439adfd1f77c80c08c50c75ad547c0981733dd898aebbdb772f671c4",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "bd84df60e8843e19d9008dc18f10297cdae654e36014e85f53e53d82b8e20b27",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "06f64c296adb29a032d8c241731f7055c149ebf581870db6b4629db22031661d",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 40
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, -3, 0) asked {lit: true}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 40
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "013ec338df5168a6cae148661b0f79e3d1140e2e896c0bcb7e810bdc01d040b4"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "b8f3a9b4543aafe01205577e626d686a3bff55299e3dbdbb7d9a5e616af51af5",
+   "placed": "b8f3a9b4543aafe01205577e626d686a3bff55299e3dbdbb7d9a5e616af51af5",
+   "played": null,
+   "positional": false,
+   "rule": "part_plate_oak_pressure_plate_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "fc196380ee7ce5841c15123c32f49ff63886c401372af8f7104355af230ebf8a",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    1
+   ],
+   "spread": null,
+   "trace": "013ec338df5168a6cae148661b0f79e3d1140e2e896c0bcb7e810bdc01d040b4",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "de5673dfbb4b178243e83115bb6e04f0d4ec29313c9ad06b6bb0a2d6c59ee374",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 4
+   },
+   "mirrored": false,
+   "pin": "d8e35e67354a5d24ab1a92440654a29bac5fb2cec4dea37288932e37bdc8de1c",
+   "placed": "d8e35e67354a5d24ab1a92440654a29bac5fb2cec4dea37288932e37bdc8de1c",
+   "played": {},
+   "positional": false,
+   "rule": "part_repeater_delay_2",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "a555931f1e84b0c44403abb56e13388f7bcc5848d8fd9e707af88e853e3ff59d",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "38640449c8e331403f995b0dc686e8010afbed702e635d8640374400dbec1eb4",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "9ee9e3d10d12c7f7fd4d04d8844b0eaea8dbc4bd7623456c0b3a3efd214a6f4b",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 6
+   },
+   "mirrored": false,
+   "pin": "cf1aff9bbef8ef75c9886d82dd7262c32fdd9897d7cbae617ca4ce41acd9ada7",
+   "placed": "cf1aff9bbef8ef75c9886d82dd7262c32fdd9897d7cbae617ca4ce41acd9ada7",
+   "played": {},
+   "positional": false,
+   "rule": "part_repeater_delay_3",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "f072a500951857cf212c0b271ac3ff3a5486b1d9b68e5a43a6bd8a25d03ef9f3",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "785aa83832f67147c2830ce6cbf39412311d832f914b42444612be0f1735f397",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "e42c580bcc661b526f9bfdf6d3fe72c906c142fca44bd116ca13b75b43b217bd",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 8
+   },
+   "mirrored": false,
+   "pin": "ebb6ea3bdf6ac00d936e278c6655088d904b947ba67c333d6e84135aa67eee8c",
+   "placed": "ebb6ea3bdf6ac00d936e278c6655088d904b947ba67c333d6e84135aa67eee8c",
+   "played": {},
+   "positional": false,
+   "rule": "part_repeater_delay_4",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "3f5c423625e934468a2969951ffa8fd0b49291fceb3216a1d1271b1677e5f51b",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "33ebe31e97001e3e1a372068995d92ffd01a7edb1971c7e7394ee480d89900c6",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "259d9e1c487b84ddc2bd8ef1377f1b8ed3345d4727f5778a027498114030899d",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 2
+   },
+   "mirrored": false,
+   "pin": "e3f2dd3b321eb7b024c96ee0662525a7e1b480897c46765c9a6a7065452c265c",
+   "placed": "e3f2dd3b321eb7b024c96ee0662525a7e1b480897c46765c9a6a7065452c265c",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_repeater_toward_east",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "1c442a04e0dc7898d0b515bb52bcf6c64e683a08b3da301b277973708761ece2",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "6f153c10de9c426a4372f4db5459a4217ba8d406434266d95ad0d58ba3f163e1",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "259d9e1c487b84ddc2bd8ef1377f1b8ed3345d4727f5778a027498114030899d",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "delay_1 at (-1, 1, 0) asked {powered: true}, then (1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #4 at (1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "delay_1 at (-1, 1, 0) asked {powered: true}, then (1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #4 at (1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "delay_1 at (-1, 1, 0) asked {powered: true}, then (1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #4 at (1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "delay_1 at (-1, 1, 0) asked {powered: true}, then (1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #4 at (1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "157b5f0ab2b46064e5e2a3cfe186f20b7dd0be7bcaf98054bd4d79bb07a941e3"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "delay_1": null
+   },
+   "mirrored": false,
+   "pin": "16f118aca67ffdf21e12d227571548832a1d7ba17f1303fe991e40e9d5fe6a50",
+   "placed": "16f118aca67ffdf21e12d227571548832a1d7ba17f1303fe991e40e9d5fe6a50",
+   "played": null,
+   "positional": false,
+   "rule": "part_repeater_toward_east_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "1c442a04e0dc7898d0b515bb52bcf6c64e683a08b3da301b277973708761ece2",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "157b5f0ab2b46064e5e2a3cfe186f20b7dd0be7bcaf98054bd4d79bb07a941e3",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "54e954bbadbc28278ab33b905000c53d2317349a264fa8eadf378a1f5f4c6201",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 2
+   },
+   "mirrored": false,
+   "pin": "7b67861cce24e0a568f732f58e7b444c78f1e088f6b0b0c3694ddb3ec319e2f7",
+   "placed": "7b67861cce24e0a568f732f58e7b444c78f1e088f6b0b0c3694ddb3ec319e2f7",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_repeater_toward_north",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "9c5fabe86537231bd97a6de9c2f7d224fffc212c1a603d60c8218c2d3e9454a5",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    3,
+    3
+   ],
+   "spread": null,
+   "trace": "86e81a4dc329080c561e9ff887dea4af21be018c34a86a85a83af27094a83e11",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "54e954bbadbc28278ab33b905000c53d2317349a264fa8eadf378a1f5f4c6201",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "delay_1 at (0, 1, 1) asked {powered: true}, then (0, 0, -1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #4 at (0, 0, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "delay_1 at (0, 1, 1) asked {powered: true}, then (0, 0, -1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #4 at (0, 0, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "delay_1 at (0, 1, 1) asked {powered: true}, then (0, 0, -1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #4 at (0, 0, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "delay_1 at (0, 1, 1) asked {powered: true}, then (0, 0, -1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #4 at (0, 0, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "4edbbbc3d8088c78c8c333170cf42bdff9fb0eebfaf6f1b420f1a66bbf1a5dc5"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "delay_1": null
+   },
+   "mirrored": false,
+   "pin": "dd0df0c64a785f46ef0f8b40da1af3168fa75f6c5dfc248e6795b4e059af3326",
+   "placed": "dd0df0c64a785f46ef0f8b40da1af3168fa75f6c5dfc248e6795b4e059af3326",
+   "played": null,
+   "positional": false,
+   "rule": "part_repeater_toward_north_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "9c5fabe86537231bd97a6de9c2f7d224fffc212c1a603d60c8218c2d3e9454a5",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    3,
+    3
+   ],
+   "spread": null,
+   "trace": "4edbbbc3d8088c78c8c333170cf42bdff9fb0eebfaf6f1b420f1a66bbf1a5dc5",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "33cd36efb0adb15e6eeb19de688b0dcb6c8c798865b45b9bdbcc46735beec0d8",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 2
+   },
+   "mirrored": false,
+   "pin": "e3f3841445798326f5f68c2f621f292991f66e0fc40bb06540f80bdaa86a26d8",
+   "placed": "e3f3841445798326f5f68c2f621f292991f66e0fc40bb06540f80bdaa86a26d8",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_repeater_toward_south",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "31e9892f7fb5539590f1ccf121ae3918b82e681c40a5af7e0e05073fa79ced53",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    3,
+    3
+   ],
+   "spread": null,
+   "trace": "33e233f604df4a8cbe6f8f9b907db79496a2a171fa8247c64f506bca172a4574",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "33cd36efb0adb15e6eeb19de688b0dcb6c8c798865b45b9bdbcc46735beec0d8",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "delay_1 at (0, 1, -1) asked {powered: true}, then (0, 0, 1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #4 at (0, 0, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "delay_1 at (0, 1, -1) asked {powered: true}, then (0, 0, 1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #4 at (0, 0, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "delay_1 at (0, 1, -1) asked {powered: true}, then (0, 0, 1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #4 at (0, 0, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "delay_1 at (0, 1, -1) asked {powered: true}, then (0, 0, 1) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #4 at (0, 0, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "74080b283bf93a5d55230593e04d9f6d6a716ee32f772e6d83f7ed9115c7e3e8"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "delay_1": null
+   },
+   "mirrored": false,
+   "pin": "f0486f71af4f771b61ac44cbb2df84b72382e4f3bdb9cf1291171545bb2ee805",
+   "placed": "f0486f71af4f771b61ac44cbb2df84b72382e4f3bdb9cf1291171545bb2ee805",
+   "played": null,
+   "positional": false,
+   "rule": "part_repeater_toward_south_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "31e9892f7fb5539590f1ccf121ae3918b82e681c40a5af7e0e05073fa79ced53",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    3,
+    3
+   ],
+   "spread": null,
+   "trace": "74080b283bf93a5d55230593e04d9f6d6a716ee32f772e6d83f7ed9115c7e3e8",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "556f204af76648c424b3308a383cbc3685aa1fa83181a23265c8da2b4592b62c",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "delay_1": 2
+   },
+   "mirrored": false,
+   "pin": "4b90e223e189a7048a64eaacc95ee6e0053ca149e121c57a7dbe2c0c1ce28e22",
+   "placed": "4b90e223e189a7048a64eaacc95ee6e0053ca149e121c57a7dbe2c0c1ce28e22",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_repeater_toward_west",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "dc78544221a40c1acb080f8b36663b3d513cf90c6edd1ff4b9ee41e79f7283a8",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "1e5c716c234ffc1161df0dc1628c5c5c7d9ea7f164635e3cd537142a2befc14c",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "556f204af76648c424b3308a383cbc3685aa1fa83181a23265c8da2b4592b62c",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "delay_1 at (1, 1, 0) asked {powered: true}, then (-1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #4 at (-1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "delay_1 at (1, 1, 0) asked {powered: true}, then (-1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #4 at (-1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "delay_1 at (1, 1, 0) asked {powered: true}, then (-1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #4 at (-1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "delay_1 at (1, 1, 0) asked {powered: true}, then (-1, 0, 0) {lit: true} 2 ticks later",
+     "launch": 1,
+     "observed": "the second never held",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #4 at (-1, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 62
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "d8151264d5294d401497316085deed5636409ed1f8cd7972555f725eaeb12c03"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "delay_1": null
+   },
+   "mirrored": false,
+   "pin": "0af1622c53586f1775c6b2f64f0e235462945e8221601fb981174e79ccddee1b",
+   "placed": "0af1622c53586f1775c6b2f64f0e235462945e8221601fb981174e79ccddee1b",
+   "played": null,
+   "positional": false,
+   "rule": "part_repeater_toward_west_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "dc78544221a40c1acb080f8b36663b3d513cf90c6edd1ff4b9ee41e79f7283a8",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    3,
+    3,
+    1
+   ],
+   "spread": null,
+   "trace": "d8151264d5294d401497316085deed5636409ed1f8cd7972555f725eaeb12c03",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "4565ebf8a6fae825073d2a4ae0ecc9ee7eb5a1dc6d5d904aafdef2b8df75a29a",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "b274d32aa29773ebc82f4e0793b94c797a5a62e90af01b424ff92854d3a267c5",
+   "placed": "b274d32aa29773ebc82f4e0793b94c797a5a62e90af01b424ff92854d3a267c5",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_torch_on_down",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "c11e306930be3dcfbb6a26cd57ddafab88bcb3ab89e96966395524b907d006d1",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    2
+   ],
+   "spread": null,
+   "trace": "a18a4ead9c57fdcd7dc9100b31bed4aa2c05d2fc5ad32c4538f2186704892071",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "4565ebf8a6fae825073d2a4ae0ecc9ee7eb5a1dc6d5d904aafdef2b8df75a29a",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "d0c2f2bc87646dbb399c123f0d9c4eed139269b8b967e9f9bb96cec4e6c8f1b2"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "28979176efe9b1fb2b4debeb82e124969c733cf6badca919220eec6447965141",
+   "placed": "28979176efe9b1fb2b4debeb82e124969c733cf6badca919220eec6447965141",
+   "played": null,
+   "positional": false,
+   "rule": "part_torch_on_down_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "c11e306930be3dcfbb6a26cd57ddafab88bcb3ab89e96966395524b907d006d1",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    4,
+    2
+   ],
+   "spread": null,
+   "trace": "d0c2f2bc87646dbb399c123f0d9c4eed139269b8b967e9f9bb96cec4e6c8f1b2",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "98d45947c5b4d0e4a6d87abbd023afdd670138ddacd382ec710b612a5fe94276",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "f4bb9c870febea0ecffef637449212a298b7d3227bd1ccfaed988e57acf94c81",
+   "placed": "f4bb9c870febea0ecffef637449212a298b7d3227bd1ccfaed988e57acf94c81",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_torch_on_east",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "c4975be29f5769b1c012fe1c6c811ce87ff1e8617f427e24ed370c526d7f1feb",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "ba4ddd83299c26c3d3da1d5fef3eaa6f8ace2482626dc5d304881a15b037bd5d",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "98d45947c5b4d0e4a6d87abbd023afdd670138ddacd382ec710b612a5fe94276",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "f265f7c9c93e76c7043412459341d9b3b1aeb803e8b0f2cd6987016268c77c93"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5161f9820ea840969713f0ec23c29811c5d74f53b96ff3f38f399c0f096e13fb",
+   "placed": "5161f9820ea840969713f0ec23c29811c5d74f53b96ff3f38f399c0f096e13fb",
+   "played": null,
+   "positional": false,
+   "rule": "part_torch_on_east_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "c4975be29f5769b1c012fe1c6c811ce87ff1e8617f427e24ed370c526d7f1feb",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "f265f7c9c93e76c7043412459341d9b3b1aeb803e8b0f2cd6987016268c77c93",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "79b8a5d7254f83a68dbd86072956a0b947dad339228e131b4d47d678006106b6",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7504668363949806f1df1508fb224ca605beb257d9e793c49e5f20da52eae105",
+   "placed": "7504668363949806f1df1508fb224ca605beb257d9e793c49e5f20da52eae105",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_torch_on_north",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "60e8fc3701b03ff3a4dde3b27711bb6618d8c51811dc3728e85685cd7239d381",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "1f243d0a76caad0c72578bd8ed05c2ad30c60ca7db248d1db963ce7f26738bb2",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "79b8a5d7254f83a68dbd86072956a0b947dad339228e131b4d47d678006106b6",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "5b75809c1e19086adaa4f1474fef445ee7bc5915c7a39d97f3726247476e2318"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "f1470ce5f787aaa2c115ee5ef6bdbaba8c6002550f8476b615ee0477c1661c39",
+   "placed": "f1470ce5f787aaa2c115ee5ef6bdbaba8c6002550f8476b615ee0477c1661c39",
+   "played": null,
+   "positional": false,
+   "rule": "part_torch_on_north_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "60e8fc3701b03ff3a4dde3b27711bb6618d8c51811dc3728e85685cd7239d381",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "5b75809c1e19086adaa4f1474fef445ee7bc5915c7a39d97f3726247476e2318",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "c5d096fbacbff8dfacaaaa651d06603e650d38d3a9ae1212926d1dbfe1b5231f",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "d2b99379aaae1cf42cd9f8eb6d7004ef386028d950e864de3efb20ddc6f108e6",
+   "placed": "d2b99379aaae1cf42cd9f8eb6d7004ef386028d950e864de3efb20ddc6f108e6",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_torch_on_south",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "1d5f5419b575896d351342aca17cfb8c79f31942fa9d731e6e38afbdcc3263fb",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "2add11831984f213beadda21a8e3c977b9de9829e1125f4098a057c598389b3e",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "c5d096fbacbff8dfacaaaa651d06603e650d38d3a9ae1212926d1dbfe1b5231f",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "0e3ba5ceddb8ef6345a1eadae4ae529c8b5c968370d8a8b71d64a735bb96331e"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "ea733df189e3027619ce6e26d7c50377e6cb3a63319ecf4672a7f19b7bc275b4",
+   "placed": "ea733df189e3027619ce6e26d7c50377e6cb3a63319ecf4672a7f19b7bc275b4",
+   "played": null,
+   "positional": false,
+   "rule": "part_torch_on_south_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "1d5f5419b575896d351342aca17cfb8c79f31942fa9d731e6e38afbdcc3263fb",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "0e3ba5ceddb8ef6345a1eadae4ae529c8b5c968370d8a8b71d64a735bb96331e",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "4d0fb18344493c60d47bc382fecf45f9ef1f606d474703683346a5d0011fc4cd",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "047610700ed5323803d9efcfea36cd2a78c74b84b59f37ca11bb803b192be88a",
+   "placed": "047610700ed5323803d9efcfea36cd2a78c74b84b59f37ca11bb803b192be88a",
+   "played": {
+    "minecraft:lever": [
+     "powered"
+    ],
+    "minecraft:redstone_lamp": [
+     "lit"
+    ]
+   },
+   "positional": false,
+   "rule": "part_torch_on_west",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "823c65e5e4fcdb4d1a5f8fe5a6e2152bb5283fcfdcf012cea912ca45e8de5de5",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "74a6a4701112d780bfff74a92a87997cc651a5ec26ee5752c10d4d01f1be02ab",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "4d0fb18344493c60d47bc382fecf45f9ef1f606d474703683346a5d0011fc4cd",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "rig",
+     "tick": 28
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 1, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "rig",
+     "tick": 28
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "f3bb158785aa90ff5f91fc7c0a9d9c2fc21e8e00bf1cc5b93d7862e96c38cae6"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "e405a0b0ac3d08c1c56764f68c85d0371f98e8f4fed73fc7e0866353f20b8679",
+   "placed": "e405a0b0ac3d08c1c56764f68c85d0371f98e8f4fed73fc7e0866353f20b8679",
+   "played": null,
+   "positional": false,
+   "rule": "part_torch_on_west_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "823c65e5e4fcdb4d1a5f8fe5a6e2152bb5283fcfdcf012cea912ca45e8de5de5",
+   "scenario_name": "rig",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "f3bb158785aa90ff5f91fc7c0a9d9c2fc21e8e00bf1cc5b93d7862e96c38cae6",
+   "verdict": "fail",
+   "wake_changes": 0
+  }
+ ],
+ "data_version": 5023,
+ "disabled": [
+  "minecart_improvements",
+  "redstone_experiments"
+ ],
+ "family": "parts",
+ "features": [
+  "trade_rebalance",
+  "vanilla"
+ ],
+ "format": 1,
+ "game": "26.3",
+ "protocol": 2,
+ "traces": {
+  "013ec338df5168a6cae148661b0f79e3d1140e2e896c0bcb7e810bdc01d040b4": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "drop",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "count": 1,
+      "entity": "minecraft:item",
+      "item": "minecraft:stone"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "0ce3c4b5cdef933761677843c9629d3d8fa67b9ae2a6c309930f1b36dc55eae2": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "0e3ba5ceddb8ef6345a1eadae4ae529c8b5c968370d8a8b71d64a735bb96331e": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     28,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=true]"
+     }
+    ],
+    [
+     28,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 28,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "15560aace1637dfc41a631bec0ea7516a1069a65dfcff960f0458d9025e39fa5": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_2",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "157b5f0ab2b46064e5e2a3cfe186f20b7dd0be7bcaf98054bd4d79bb07a941e3": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": null
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     62,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "satisfied": 62,
+      "since": 62,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "1be068833b180b25576b5a27c9df83db69475532851524a8688aabd0bd2a4ce3": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       0
+      ],
+      "label": "_expect_2",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       2
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       2,
+       1
+      ],
+      "label": "_expect_4",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       2,
+       2,
+       1
+      ],
+      "label": "_expect_5",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       0
+      ],
+      "label": "_expect_7",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       2
+      ],
+      "label": "_expect_8",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       2,
+       1
+      ],
+      "label": "_expect_9",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       2,
+       2,
+       1
+      ],
+      "label": "_expect_10",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "1daecfa9e47903841000b08ded07c1628a159fcaf3b312014e8ba70f43d8a5d6": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 44,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "1e5c716c234ffc1161df0dc1628c5c5c7d9ea7f164635e3cd537142a2befc14c": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       2,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 22
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       2,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "satisfied": 28,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "1f243d0a76caad0c72578bd8ed05c2ad30c60ca7db248d1db963ce7f26738bb2": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_3",
+      "satisfied": 26,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     26,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=true]"
+     }
+    ],
+    [
+     26,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 26,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "2add11831984f213beadda21a8e3c977b9de9829e1125f4098a057c598389b3e": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_3",
+      "satisfied": 26,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     26,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=true]"
+     }
+    ],
+    [
+     26,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 26,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "2f85e05ab035acc04a2e193ab82a718dd6b1e61dc1d8549be1a61415cd49708e": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "33e233f604df4a8cbe6f8f9b907db79496a2a171fa8247c64f506bca172a4574": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 22
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_6",
+      "satisfied": 28,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "33ebe31e97001e3e1a372068995d92ffd01a7edb1971c7e7394ee480d89900c6": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 28
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "38640449c8e331403f995b0dc686e8010afbed702e635d8640374400dbec1eb4": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 24
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "38ef2c197a042585e996ca3311bb62447112b1cf4c54f098edfd5681f8f6cf3b": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "423191430069d6ba20b3d53c4c169339e24699d37d931308bbe9b69fb180e13c": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "46b5235597042827649f978e1a79462f359db6480eeb09236a1ebe5ab41b6615": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "4edbbbc3d8088c78c8c333170cf42bdff9fb0eebfaf6f1b420f1a66bbf1a5dc5": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": null
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     62,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "satisfied": 62,
+      "since": 62,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "5a4f6cf7382851397c40b76e1fd5aee844cd106839755936048c4672bbe52336": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       2,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       2,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "5b75809c1e19086adaa4f1474fef445ee7bc5915c7a39d97f3726247476e2318": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     28,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=true]"
+     }
+    ],
+    [
+     28,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 28,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "6362e97fe2071e99072433f81347cbaa22fa48ed722778eb480d8fa9aea1a18c": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": [
+       {
+        "at": [
+         0,
+         0,
+         0
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 4,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       }
+      ]
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_2",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "6f153c10de9c426a4372f4db5459a4217ba8d406434266d95ad0d58ba3f163e1": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 22
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "satisfied": 28,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "74080b283bf93a5d55230593e04d9f6d6a716ee32f772e6d83f7ed9115c7e3e8": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": null
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_4",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     62,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "label": "_expect_6",
+      "satisfied": 62,
+      "since": 62,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "74a6a4701112d780bfff74a92a87997cc651a5ec26ee5752c10d4d01f1be02ab": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 26,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     26,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=true]"
+     }
+    ],
+    [
+     26,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 26,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "785aa83832f67147c2830ce6cbf39412311d832f914b42444612be0f1735f397": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 26
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "86e81a4dc329080c561e9ff887dea4af21be018c34a86a85a83af27094a83e11": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": 22
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "satisfied": 28,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "938dfb1929c61ca34a17b1e2b08deac18bb149e96e40c9e4eb6a69a1f1421976": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "95a2a048833c182f8f1e7b45367bed3eb5192f680bae93611c01c9d036c01d5f": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "97113a382c37b6902fd2d3fb1d1f3c116b9e3d7221b5f861df5fbbdb93eb3d4a": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 44,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "98d7dee84ee66cc323fbc63eae13850952ba3f8bb48e27c60f2c7bb70a5c183b": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "9a3e4d9b1bd626450ec6c33d9fb547f474f9d06c731af0e1198de6ed10bdd291": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=south,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "a0dd039d69623c7e3afd98a660199e3514ea33ee103e891bde604b936eadb5a3": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       2,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=east,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 44,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "a18a4ead9c57fdcd7dc9100b31bed4aa2c05d2fc5ad32c4538f2186704892071": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       3,
+       1
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       1
+      ],
+      "label": "_expect_3",
+      "satisfied": 26,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     26,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=true]"
+     }
+    ],
+    [
+     26,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       1
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 26,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "a9b1471166be99bff75e7350f575940e0e8c3f98173b97519c81e6b33e086938": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       1,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=east,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "b06f1663cc4b8d21a7ab401c4f1c2599aa48cbb5013da06473a26614e79a997e": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "b5bd7e217228e1846530410c91cab15e98593c6745e16b13fcc8d302e5f776ed": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=south,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 44,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "ba4ddd83299c26c3d3da1d5fef3eaa6f8ace2482626dc5d304881a15b037bd5d": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 26,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     26,
+     "use",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=true]"
+     }
+    ],
+    [
+     26,
+     "wait_until",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 26,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "bd84df60e8843e19d9008dc18f10297cdae654e36014e85f53e53d82b8e20b27": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "drop",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "count": 1,
+      "entity": "minecraft:item",
+      "item": "minecraft:stone"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "cbb9134e3be946ccc40f6e74af547ee3a48b8711fcaf5ad5af6c83ff53ac9c45": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       0
+      ],
+      "label": "_expect_2",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       2
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       2,
+       1
+      ],
+      "label": "_expect_4",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       2,
+       1
+      ],
+      "label": "_expect_5",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       0
+      ],
+      "label": "_expect_7",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     24,
+     "wait_until",
+     {
+      "at": [
+       1,
+       2,
+       2
+      ],
+      "label": "_expect_8",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     24,
+     "wait_until",
+     {
+      "at": [
+       0,
+       2,
+       1
+      ],
+      "label": "_expect_9",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     24,
+     "wait_until",
+     {
+      "at": [
+       2,
+       2,
+       1
+      ],
+      "label": "_expect_10",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "cc7e80cacad8adea136f81fcae51f51f43a9f5ef26567990044c23017d5bc4cc": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       2,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       2,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "cc9e6ded9feadc1e32cc96c591a23760663e3de2e503deeb3540b1394ca7ee21": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       2,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "d0c2f2bc87646dbb399c123f0d9c4eed139269b8b967e9f9bb96cec4e6c8f1b2": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       3,
+       1
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       1
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     28,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=ceiling,facing=north,powered=true]"
+     }
+    ],
+    [
+     28,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       1
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 28,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "d8151264d5294d401497316085deed5636409ed1f8cd7972555f725eaeb12c03": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       2,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "watch",
+     {
+      "first": 20,
+      "label": "delay_1",
+      "since": 20,
+      "then": null
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     62,
+     "use",
+     {
+      "at": [
+       2,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     62,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "satisfied": 62,
+      "since": 62,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "de1bb550dc540761312a5d538788b53a29d8072d281bb3849adf9f32388c914c": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=south,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "e243ac6127725933d236a4a6ac8750797df9ee1cc1066768e98cf90ef3c9f435": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 44,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "eada06c26bd14fc2887f8555479abcf8417049aec630cc7ea43e278bedad3256": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       2
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=true]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 22,
+      "since": 22,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "ec6700df4e1c3eb76e632d42bc51227442f70cb1f4eac2e78d75e8c7838f9f37": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       2,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "ef0e62ec1968261d46355f402a007434e30220215b4d38e5c9a0f1fcb9d86012": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=north,powered=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_5",
+      "satisfied": 24,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "f265f7c9c93e76c7043412459341d9b3b1aeb803e8b0f2cd6987016268c77c93": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     28,
+     "use",
+     {
+      "at": [
+       3,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=east,powered=true]"
+     }
+    ],
+    [
+     28,
+     "wait_until",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 28,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "f3bb158785aa90ff5f91fc7c0a9d9c2fc21e8e00bf1cc5b93d7862e96c38cae6": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     28,
+     "use",
+     {
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=wall,facing=west,powered=true]"
+     }
+    ],
+    [
+     28,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "label": "_expect_5",
+      "satisfied": 28,
+      "since": 28,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "fcc948df8154e9b4dc0d2181ea9e524d4c18e5f3877e6f7d5ede229f204e294c": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=floor,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_3",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     22,
+     "wait_until",
+     {
+      "at": [
+       0,
+       3,
+       0
+      ],
+      "label": "_expect_4",
+      "satisfied": 22,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  },
+  "ff3abccb7f86f239c821767a8aa79cad4fb3411547a6527d46c9516648a0f5d6": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "record",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_1",
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ],
+    [
+     20,
+     "press",
+     {
+      "at": [
+       0,
+       0,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:stone_button[face=wall,facing=north,powered=false]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_3",
+      "satisfied": 20,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       0,
+       3
+      ],
+      "label": "_expect_4",
+      "satisfied": 44,
+      "since": 20,
+      "state": "minecraft:redstone_lamp[lit=false]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {}
+  }
+ }
+}

@@ -94,7 +94,7 @@ from ..schem.transforms import (
     properties_mirrored,
     properties_rotated_cw,
 )
-from ._plan import as_state
+from ._plan_entry import as_state
 from .errors import Refused
 
 __all__ = [
