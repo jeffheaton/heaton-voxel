@@ -67,8 +67,8 @@ _WHERE = {"down": "the block under it", "up": "the block over it",
 #: which ``LeavesBlock.updateShape`` schedules the tick to set from the
 #: logs and leaves round it (javap 26.3). A property
 #: :func:`~.._common._derived` names for its block -- a fence's, a pane's,
-#: a wall's or iron bars' sides -- is the circuit's to settle, as the lower
-#: tier's ``connect_blocks`` settles it, and refuses nothing.
+#: a wall's or bars' sides, iron or copper -- is the circuit's to settle, as
+#: the lower tier's ``connect_blocks`` settles it, and refuses nothing.
 _SET_BY_NEIGHBORS = {"north": "sides", "south": "sides", "west": "sides",
                      "east": "sides", "up": "sides", "down": "sides",
                      "distance": "distance"}

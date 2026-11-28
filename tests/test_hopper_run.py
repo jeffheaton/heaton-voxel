@@ -604,23 +604,20 @@ class RuleTests(SequenceAssertions):
         not settle, is refused, read off the jar (javap 26.3): a huge
         mushroom block's faces, each set false toward one of its own kind
         (``HugeMushroomBlock.updateShape``), a tripwire's joins
-        (``TripWireBlock.updateShape``), the joins of bars whose sides
-        ``connect_blocks`` does not derive -- the copper bars
-        (``IronBarsBlock.updateShape``) -- and a leaf's distance, which
+        (``TripWireBlock.updateShape``) and a leaf's distance, which
         ``LeavesBlock.updateShape`` schedules the tick to set from the logs
         and leaves round it. Every cell of the course has more of it beside
         it, so no one state is what the game leaves in each; the rule is
         the block's, so a mushroom block with every face false is refused
-        with the rest. Should ``connect_blocks`` come to derive the copper
-        bars, they are taken as iron bars are, and their case here moves to
-        ``test_a_casing_whose_sides_the_circuit_settles_is_taken``."""
+        with the rest. The copper bars were refused here until
+        ``connect_blocks`` derived their sides; they are taken now, as iron
+        bars are (the test below)."""
         for block in ("minecraft:brown_mushroom_block",
                       "minecraft:red_mushroom_block",
                       "minecraft:mushroom_stem",
                       "minecraft:brown_mushroom_block[down=false,east=false,"
                       "north=false,south=false,up=false,west=false]",
-                      "minecraft:tripwire", "minecraft:waxed_copper_bars",
-                      "minecraft:oxidized_copper_bars"):
+                      "minecraft:tripwire"):
             with self.subTest(block=block):
                 self.assertRefused(
                     block, "its sides are set by its neighbors at a block "
@@ -633,12 +630,15 @@ class RuleTests(SequenceAssertions):
                            "update, which the circuit does not settle")
 
     def test_a_casing_whose_sides_the_circuit_settles_is_taken(self):
-        """A fence's, a pane's, a wall's and iron bars' sides, and a wall's
-        post, are the circuit's to settle, joined along the course as
-        ``connect_blocks`` joins them, so the casing keeps none of them and
-        is taken."""
+        """A fence's, a pane's, a wall's and bars' sides, iron or copper
+        (``WeatheringCopperBarsBlock`` is an ``IronBarsBlock``, javap
+        26.3), and a wall's post, are the circuit's to settle, joined along
+        the course as ``connect_blocks`` joins them, so the casing keeps
+        none of them and is taken."""
         for block in ("minecraft:oak_fence", "minecraft:glass_pane",
-                      "minecraft:iron_bars", "minecraft:cobblestone_wall"):
+                      "minecraft:iron_bars", "minecraft:waxed_copper_bars",
+                      "minecraft:oxidized_copper_bars",
+                      "minecraft:cobblestone_wall"):
             with self.subTest(block=block):
                 self.assertEqual(str(HopperRun(casing=block).casing),
                                  f"{block}[waterlogged=false]")
