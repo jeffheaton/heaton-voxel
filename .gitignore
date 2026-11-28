@@ -39,3 +39,6 @@ htmlcov/
 
 # The game's own log, left behind when a probe runs it from the root.
 /logs/
+
+# The game's log when a tool runs it from tools/ (the 2026-11-20 probe did).
+/tools/logs/
