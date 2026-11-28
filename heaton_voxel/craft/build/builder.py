@@ -48,6 +48,7 @@ from .furniture import FurnitureMixin
 from .journal import Journal
 from .lighting import LightingMixin
 from .machines.mixin import MachineMixin
+from .machines.proof import merged_verdicts
 from .massing import MassingMixin
 from .planting import PlantingMixin
 from .railway import RailwayMixin
@@ -129,6 +130,14 @@ def _one_placement(block) -> None:
                         f"cells depend on which, and {block!r} is a Mix, a "
                         f"block picked at each cell: place its "
                         f".pick(x, y, z), or write the mix with set or fill")
+
+
+def _verdict_source(given) -> str:
+    """How a machine result names a verdict file a Builder was handed
+    (``verdicts=``): its path as given, or what a table is."""
+    if isinstance(given, (str, os.PathLike)):
+        return os.fspath(given)
+    return "a table of verdicts given to the Builder"
 
 
 def _palette(palette) -> Palette:
@@ -434,8 +443,15 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
     items are and the room walked before and after. A redstone machine --
     a placed :class:`~heaton_voxel.craft.build.machines.circuit.Circuit`
     -- is written at rest by :meth:`machine`, every check over the whole
-    of it first and one paste a chunk after, and :meth:`finish` checks
-    every machine the session wrote again.
+    of it first and one paste a chunk after, each block entity it holds --
+    what a hopper or a chest holds, a comparator's signal -- in the form of
+    its chunk's DataVersion; and :meth:`finish` checks every machine the
+    session wrote again, the block entities it wrote among what it holds
+    them to. ``verdicts`` is a verdict file -- what
+    ``tools/probe_machines.py`` or ``tools/bench_machine.py --record``
+    writes -- or a table of verdicts by layout digest, merged into the
+    shipped table the machine writer reads its proofs from
+    (:attr:`verdicts`); None, the default, is the shipped table alone.
 
     ``palette`` is the :class:`~heaton_voxel.craft.style.Palette` the
     eight legacy writers read a material from wherever their caller leaves
@@ -449,8 +465,13 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
     """
 
     def __init__(self, save, *, dimension: str | None = None, seed: int = 0,
-                 allow=(), guard=None, palette=None):
+                 allow=(), guard=None, palette=None, verdicts=None):
         palette = _palette(palette)
+        # The verdict table Builder.machine reads its proofs from: None for
+        # the shipped table, read when each lookup is made; and the verdict
+        # files merged into it, in the order handed, which each machine
+        # result names beside its proof line.
+        table = merged_verdicts(verdicts)
         if guard is not None:
             if guard.save is not save:
                 raise NBTError(
@@ -470,6 +491,9 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         self._guard = guard
         self._allow = _allowance(allow)
         self._palette = palette
+        self._verdicts = table
+        self._verdict_files: tuple = (
+            () if verdicts is None else (_verdict_source(verdicts),))
         self.rng = random.Random(seed)
         #: Every write this session made, where, and under which stage:
         #: what :meth:`finish` settles.
@@ -552,6 +576,33 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
     @palette.setter
     def palette(self, palette) -> None:
         self._palette = _palette(palette)
+
+    @property
+    def verdicts(self):
+        """The verdict table :meth:`machine` reads its proofs from: None for
+        the shipped table, read when each lookup is made, or the shipped
+        table with every verdict file this session was handed merged into
+        it, in the order handed
+        (:func:`~heaton_voxel.craft.build.machines.proof.merged_verdicts`).
+
+        Setting a path to a verdict file -- what
+        ``tools/probe_machines.py`` or ``tools/bench_machine.py --record``
+        writes -- or a table of verdicts merges it into the table held,
+        which is how a guarded session takes one: ``b = site.builder();
+        b.verdicts = path``. Every machine result after it names the file
+        beside its proof line. Setting None goes back to the shipped table
+        alone. A value refused -- its refusals are ``merged_verdicts``' --
+        leaves the table held as it was."""
+        return self._verdicts
+
+    @verdicts.setter
+    def verdicts(self, given) -> None:
+        if given is None:
+            self._verdicts, self._verdict_files = None, ()
+            return
+        table = merged_verdicts(given, onto=self._verdicts)
+        self._verdicts = table
+        self._verdict_files = (*self._verdict_files, _verdict_source(given))
 
     @property
     def guard(self):
@@ -2433,10 +2484,12 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
           them. A chunk beside the build that cannot be read is not
           audited, and ``lighting`` reports it.
         * **the machines** this session wrote (:meth:`machine`), checked
-          again: their cells, their volume, and their signals over the
-          world as it now stands, every fault listed in ``machines`` and
-          counted in ``machines_checked``. No other writer reads a
-          machine's claim yet, so this is where a later write over one, or
+          again: their cells, the block entities they wrote -- each of its
+          type, holding what its rule's holds -- their volume, and their
+          signals over the world as it now stands, every fault listed in
+          ``machines`` and counted in ``machines_checked``. No other writer
+          reads a machine's claim yet, so this is where a later write over
+          one, or
           a signal or a block brought within its reach, is found. What its
           signal check did not judge is a fault there for a machine the
           game has not run, and is listed in ``machines_unjudged`` for one

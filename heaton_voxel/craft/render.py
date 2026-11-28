@@ -85,6 +85,7 @@ __all__ = [
     "render_area",
     "render_slice",
     "render_plan",
+    "render_elevation",
     "MACHINE_MODES",
     "MACHINE_GLYPHS",
     "machine_text",

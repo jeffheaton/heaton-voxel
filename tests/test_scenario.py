@@ -10,13 +10,22 @@ so all of it is held here, and so is what the game itself answered, from
 the fixtures the bench vendored: the JVM's own hashes and wire-set orders
 at the 272 sites of one execution (``bench.json``'s ``hash_samples``), and
 every committed family fixture read by both loaders as it was written and
-as the shipped ``proven.py`` holds it.
+as the shipped ``proven.py`` holds it. Format 2's steps name items, which
+are held here to the item registry, read from the game's own data, and the
+scenario digests the fixtures hold are held to come out where they were. A
+layout holding block entities and entities, built here as the contents
+values write them, is held to digest to what they hold as the game reads
+them, and to turn with its layout; which hoppers race in the order the game
+ticks block entities is held to the jar's own rules; and a bench file a
+session recorded is read as every family fixture is, then held to the
+shipped table and refused where a pass shows nothing the machine does.
 """
 
 from __future__ import annotations
 
 import copy
 import functools
+import hashlib
 import itertools
 import json
 import os
@@ -28,15 +37,20 @@ from types import SimpleNamespace
 from unittest import mock
 
 from heaton_voxel.blocks import BlockState
-from heaton_voxel.craft.build.machines import proven
+from heaton_voxel.craft import block_facts, block_registry, item_registry, iteminfo
+from heaton_voxel.craft.build.machines import LampSwitch, proven, rigs
 from heaton_voxel.craft.build.machines import scenario as sc
-from heaton_voxel.craft.build.machines.layout import layout_text
+from heaton_voxel.craft.build.machines.layout import layout_digest, layout_text
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, Case, Delay, Drop, Expect, Press, Pulse, Sample, Scenario,
-    SetTime, Snapshot, Step, Unchanged, Use, Wait, WaitUntil, Wake)
-from heaton_voxel.craft.geometry import Frame
-from heaton_voxel.nbt import NBTError, TagCompound, TagString
+    FACINGS, FRAMES, Case, Delay, Drop, Expect, Holds, Lying, Press, Pulse, Put,
+    Sample, Scenario, SetTime, Snapshot, Step, Unchanged, Use, Wait, WaitUntil, Wake)
+from heaton_voxel.craft.contents import Contents, Occupant, Stack
+from heaton_voxel.craft.errors import IllegalItem
+from heaton_voxel.craft.geometry import COMPASS, Frame
+from heaton_voxel.nbt import (NBTError, TagByte, TagCompound, TagFloat, TagInt,
+                              TagIntArray, TagList, TagString)
 from heaton_voxel.schem import Schematic
+from heaton_voxel.snbt import to_snbt
 
 DV = 5023
 
@@ -57,16 +71,17 @@ def shipped(name: str):
     return json.loads(_committed(os.path.join(MACHINES, name)).decode("utf-8"))
 
 
-#: The family fixtures committed, by file name: the three phase 1 vendored.
-#: A phase that vendors a family adds it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "parts.json")
+#: The family fixtures committed, by file name: the three phase 1 vendored,
+#: and ``itemways.json``, HopperRun and its twin, which phase 2 added. A
+#: phase that vendors a family adds it here.
+FAMILY_FILES = ("amenities.json", "bench.json", "itemways.json", "parts.json")
 
 
 def shipped_names() -> list:
     """The file name of every committed family fixture, sorted, each of
     :data:`FAMILY_FILES` among them: a family gone fails the test that
     asked, never shortens its loop, since nothing reads a fixture's absence
-    as a pass (D7)."""
+    as a pass: silence is never approval."""
     names = sorted(name for name in os.listdir(MACHINES) if name.endswith(".json"))
     missing = [name for name in FAMILY_FILES if name not in names]
     if missing:
@@ -91,8 +106,9 @@ DUST_NE = "minecraft:redstone_wire[east=side,north=side,power=0,south=none,west=
 REPEATER = "minecraft:repeater[delay=1,facing=west,locked=false,powered=false]"
 LAMP = "minecraft:redstone_lamp[lit=false]"
 
-#: ``bench.lamp_line`` (1b 5.13): a stone floor under a lever, four dust,
-#: a repeater and a lamp.
+#: ``bench.lamp_line``, the bench's own first self-test
+#: (``fixtures/machines/bench.json``): a stone floor under a lever, four
+#: dust, a repeater and a lamp.
 LAMP_LINE = {(0, 1, 1): LEVER, (1, 1, 1): DUST_X, (2, 1, 1): DUST_X,
              (3, 1, 1): DUST_WS, (3, 1, 2): DUST_NE, (4, 1, 2): REPEATER,
              (5, 1, 2): LAMP}
@@ -109,7 +125,8 @@ def lamp_line(repeater=REPEATER) -> Schematic:
 
 
 def toggle() -> Scenario:
-    """``bench.lamp_line``'s scenario, as 1b 4.1 writes it."""
+    """``bench.lamp_line``'s scenario, as ``tools/probe_machines.py``'s
+    ``toggle`` writes it for the bench."""
     return Scenario("toggle", [
         Wake(), Use((0, 1, 1)),
         Expect((5, 1, 2), {"lit": "true"}, within=8, name="lit"),
@@ -137,6 +154,11 @@ EVERY_STEP = (
           name="delay_1"),
     Sample([(0, 0, 0), (1, 0, 0)], every=2, ticks=40, name="clock"),
     Sample(["lamp"], every=1, ticks=1, name="one"),
+    Put((0, 0, 0), "minecraft:stone"), Put("hopper", "minecraft:stone", 3, slot=4),
+    Holds((0, 0, 1), None, 0),
+    Holds("chest", "minecraft:stone", 64, within=640, name="all_in"),
+    Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1),
+    Lying("spill", (6, 1, 2), None, 0, within=40, name="spilled"),
 )
 
 
@@ -220,9 +242,29 @@ class StepTests(unittest.TestCase):
             (lambda: Use((True, 0, 0)), "Use: at"),
             (lambda: Press("Lever"), "Press: at"),
             (lambda: Press("_lever"), "Press: at"),
-            (lambda: Drop(cell, "stone"), "Drop: item"),
+            (lambda: Drop(cell, "Stone"), "Drop: item"),
+            (lambda: Drop(cell, 5), "Drop: item"),
             (lambda: Drop(cell, "minecraft:stone", 0), "Drop: count"),
             (lambda: Drop(cell, "minecraft:stone", 65), "Drop: count"),
+            (lambda: Put((0, 0), "minecraft:stone"), "Put: at"),
+            (lambda: Put(cell, "Stone"), "Put: item"),
+            (lambda: Put(cell, None), "Put: item"),
+            (lambda: Put(cell, "minecraft:stone", 0), "Put: count"),
+            (lambda: Put(cell, "minecraft:stone", 65), "Put: count"),
+            (lambda: Put(cell, "minecraft:stone", slot=27), "Put: slot"),
+            (lambda: Put(cell, "minecraft:stone", slot=-1), "Put: slot"),
+            (lambda: Holds("Chest", None, 0), "Holds: at"),
+            (lambda: Holds(cell, "minecraft:stik", 1), "Holds: item"),
+            (lambda: Holds(cell, None, -1), "Holds: count"),
+            (lambda: Holds(cell, None, 100001), "Holds: count"),
+            (lambda: Holds(cell, None, 0, within=72001), "Holds: within"),
+            (lambda: Holds(cell, None, 0, name="Full"), "Holds: name"),
+            (lambda: Lying((0, 0), cell, None, 0), "Lying: corner1"),
+            (lambda: Lying(cell, "_spill", None, 0), "Lying: corner2"),
+            (lambda: Lying(cell, cell, "minecraft:water", 1), "Lying: item"),
+            (lambda: Lying(cell, cell, None, 100001), "Lying: count"),
+            (lambda: Lying(cell, cell, None, 0, within=-1), "Lying: within"),
+            (lambda: Lying(cell, cell, None, 0, name="2nd"), "Lying: name"),
             (lambda: Pulse(cell, 0), "Pulse: ticks"),
             (lambda: Pulse(cell, 1201), "Pulse: ticks"),
             (lambda: SetTime(-1), "SetTime: time"),
@@ -273,8 +315,8 @@ class StepTests(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
 
     def test_reserved_ops_are_refused_naming_their_phase(self):
-        for op, phase in (("put", "phase 2"), ("spawn", "phase 4"),
-                          ("player", "phase 5"), ("random_tick", "phase MC")):
+        for op, phase in (("spawn", "phase 4"), ("player", "phase 5"),
+                          ("random_tick", "phase MC")):
             with self.subTest(op=op):
                 with self.assertRaises(NBTError) as caught:
                     Step.from_json([op, {}])
@@ -326,7 +368,7 @@ class StepTests(unittest.TestCase):
 
     def test_the_stimuli_are_the_steps_that_work_a_machine(self):
         stimuli = {type(step) for step in EVERY_STEP if step.stimulus}
-        self.assertEqual(stimuli, {Use, Press, Pulse, Drop, SetTime})
+        self.assertEqual(stimuli, {Use, Press, Pulse, Drop, SetTime, Put})
         self.assertEqual(set(sc.STIMULI), stimuli)
 
     def test_a_repr_reads_as_the_constructor(self):
@@ -413,6 +455,9 @@ class ScenarioTests(unittest.TestCase):
             (lambda: Scenario("S", [Wait(1)]), NBTError, "name"),
             (lambda: Scenario("s", [Wait(1), "wait"]), TypeError, "step 1"),
             (lambda: Scenario("s", [Step()]), TypeError, "step 0"),
+            # What Holds and Lying share is no step either.
+            (lambda: Scenario("s", [Wait(1), sc._CountStep()]), TypeError,
+             "step 1 is not a step value"),
             (lambda: Scenario("s", [Snapshot("a"), Snapshot("a")]), NBTError,
              "two snapshots"),
             (lambda: Scenario("s", [Unchanged("a"), Snapshot("a")]), NBTError,
@@ -490,8 +535,8 @@ class ScenarioTests(unittest.TestCase):
                     Scenario.from_json(bad)
 
     def test_the_scenarios_the_other_parts_write(self):
-        """1e's ``on_off`` as the contract writes it (1.3), and a rig of 1c's
-        verbs, each made, digested and read back."""
+        """LampSwitch's ``on_off``, as ``LampSwitch.scenarios`` writes it,
+        and a rig in the rig verbs, each made, digested and read back."""
         lever, lamp = (0, 0, 0), (10, 0, 11)
         on_off = Scenario("on_off", (
             Snapshot("rest"), Wake(), Expect(lamp, {"lit": "false"}), Use(lever),
@@ -716,8 +761,10 @@ class CaseTests(unittest.TestCase):
         leftover.set_block(0, 1, 0, BlockState("minecraft:stone", {"pointing": "north"}))
         refusals = [
             (dict(layout="not a schematic"), "Schematic"),
-            (dict(layout=entity_layout), "entity"),
-            (dict(layout=chest_layout), "block entity"),
+            (dict(layout=entity_layout), "entity 0 does not read"),
+            (dict(layout=chest_layout), "the block entity at (0, 1, 0) is a "
+             "minecraft:chest block entity as stored at DataVersion 5023, which no "
+             "case here reads"),
             (dict(frames=[("up", False)]), "frame"),
             (dict(frames=[("south", 1)]), "frame"),
             (dict(frames=[("south", False), ("south", False)]), "twice"),
@@ -799,7 +846,9 @@ class CaseTests(unittest.TestCase):
         refusals = [
             (dict(placed="0" * 64), "digests to"),
             (dict(pin="pin"), "pin"),
-            (dict(layout=chest), "block entity"),
+            (dict(layout=chest), "the block entity at (0, 0, 0) is a "
+             "minecraft:chest block entity as stored at DataVersion 5023, which no "
+             "case here reads"),
             (dict(layout="layout"), "Schematic"),
             (dict(facing="up"), "frame"),
             (dict(mirrored=1), "frame"),
@@ -928,19 +977,27 @@ class DigestTests(unittest.TestCase):
         changed.set_block(4, 1, 2, BlockState.parse(REPEATER.replace("delay=1", "delay=2")))
         self.assertNotEqual(sc.schematic_digest(changed), sc.schematic_digest(lamp_line()))
 
-    def test_a_block_entity_an_entity_or_no_block_is_refused(self):
+    def test_a_raw_block_entity_an_unread_entity_or_no_block_is_refused(self):
+        """A chest's block entity holding its type alone is no block entity
+        the game stores -- it saves its empty ``Items`` and ``components``
+        beside it -- so it reads raw, and a pig with no ``Pos`` stands
+        nowhere: neither is pinned. The chest as the game stores it empty
+        is."""
         chest = lamp_line()
         chest.set_block(0, 1, 0, BlockState("minecraft:chest"))
         chest.set_block_entity(0, 1, 0, TagCompound({"id": TagString("minecraft:chest")}))
         with self.assertRaises(NBTError) as caught:
             sc.schematic_digest(chest)
-        self.assertIn("block entity", str(caught.exception))
-        self.assertIn("(0, 1, 0)", str(caught.exception))
+        self.assertIn("the block entity at (0, 1, 0) is a minecraft:chest block entity "
+                      "as stored at DataVersion 5023, which no case here reads",
+                      str(caught.exception))
+        chest.set_block_entity(0, 1, 0, Contents.chest().nbt(DV))
+        self.assertNotEqual(sc.schematic_digest(chest), sc.schematic_digest(lamp_line()))
         pig = lamp_line()
         pig.entities.append(TagCompound({"id": TagString("minecraft:pig")}))
         with self.assertRaises(NBTError) as caught:
             sc.schematic_digest(pig)
-        self.assertIn("entity", str(caught.exception))
+        self.assertIn("entity 0 does not read", str(caught.exception))
         with self.assertRaises(NBTError) as caught:
             sc.layout_cells(Schematic.new(2, 2, 2, DV, fill="minecraft:structure_void"))
         self.assertIn("at least one block", str(caught.exception))
@@ -980,7 +1037,7 @@ class RigStepTests(unittest.TestCase):
     def test_a_verb_it_does_not_have_is_refused_by_name(self):
         for step, words in ((("pulse", (0, 0, 0), 4), "'pulse'"),
                             (("wake",), "is 2 long"),
-                            (("expect", (0, 0, 0), {"lit": "true"}), "is 4 long"),
+                            (("expect", (0, 0, 0), {"lit": "true"}), "is 4 or 5 long"),
                             ("wake", "naming its verb"),
                             ((), "naming its verb")):
             with self.subTest(step=step):
@@ -1003,6 +1060,1347 @@ class RigStepTests(unittest.TestCase):
         self.assertEqual((cases[0].facing, cases[0].mirrored), ("south", False))
         self.assertEqual(cases[0].placed, cases[0].pin)
         self.assertEqual(cases[0].scenario.cells(), ((0, 1, 0), (2, 0, 0)))
+
+
+# --------------------------------------------------------------------------
+# Format 2: the item steps, the format, and the rig verbs
+# --------------------------------------------------------------------------
+
+#: A cell, for the item steps' tests.
+CELL = (0, 0, 0)
+
+
+@functools.lru_cache(maxsize=None)
+def stacking(size: int) -> str:
+    """The first item, by id, one stack of which holds ``size`` by default:
+    read from the item registry, which ``tools/generate_item_registry.py``
+    writes from the game's own data, and never named here."""
+    return min(item for item in item_registry.ITEM_IDS
+               if item != item_registry.EMPTY_ITEM
+               and item_registry.max_stack_size(item) == size)
+
+
+@functools.lru_cache(maxsize=None)
+def most_slots() -> int:
+    """The most slots any one block's container has: read from
+    ``block_facts``, which ``tools/probe_block_shapes.py`` writes from the
+    block entities the game itself makes."""
+    return max(found[1] for found in map(block_facts.block_entity_of,
+                                         sorted(block_registry.BLOCK_IDS))
+               if found is not None)
+
+
+class ItemStepTests(unittest.TestCase):
+    """The three steps format 2 adds -- a player's put, what a container
+    holds and what lies loose in a box -- and a drop held to a stack. Every
+    item a step names goes through the item checks, so what one stack holds
+    is the item registry's answer, the game's own data, and an item the
+    game lacks is refused in the checks' own words."""
+
+    def test_a_put_keeps_its_fields_and_works_the_machine(self):
+        put = Put((1, 2, 3), "minecraft:stone", 5, slot=4)
+        self.assertEqual((put.op, put.at, put.item, put.count, put.slot),
+                         ("put", (1, 2, 3), "minecraft:stone", 5, 4))
+        plain = Put([1, 2, 3], "minecraft:stone")
+        self.assertEqual((plain.at, plain.count, plain.slot), ((1, 2, 3), 1, 0))
+        self.assertTrue(put.stimulus)
+        self.assertIn(Put, sc.STIMULI)
+        self.assertIsNone(put.measure)
+        self.assertEqual(put.cells(), ((1, 2, 3),))
+        self.assertEqual(Scenario("p", [Wake(), put]).length(), 20)
+        ported = Scenario("p", [Put("hopper", "minecraft:stone", 2, slot=1)])
+        self.assertEqual(ported.ports(), ("hopper",))
+        self.assertEqual(ported.resolved({"hopper": (4, 0, 4)}).steps,
+                         (Put((4, 0, 4), "minecraft:stone", 2, slot=1),))
+        # A stimulus, so a machine's case wakes before it, as before any.
+        with self.assertRaises(NBTError) as caught:
+            sc._at_rest_rule("parts", "pass", Scenario("p", [put, Wake()]), "case r")
+        self.assertIn("before a Wake(changes=0)", str(caught.exception))
+        sc._at_rest_rule("parts", "pass", Scenario("p", [Wake(), put]), "case r")
+
+    def test_a_holds_keeps_its_fields_and_counts_every_item_for_none(self):
+        holds = Holds((2, 0, 3), "minecraft:stone", 64, within=640, name="all_in_chest")
+        self.assertEqual((holds.op, holds.at, holds.item, holds.count, holds.within,
+                          holds.name, holds.measure),
+                         ("holds", (2, 0, 3), "minecraft:stone", 64, 640, "all_in_chest",
+                          "all_in_chest"))
+        every = Holds((0, 0, 1), None, 0)
+        self.assertEqual((every.item, every.count, every.within, every.name,
+                          every.measure), (None, 0, 0, None, None))
+        self.assertNotEqual(every, Holds((0, 0, 1), "minecraft:stone", 0))
+        self.assertFalse(holds.stimulus)
+        self.assertEqual(holds.cells(), ((2, 0, 3),))
+        self.assertEqual(Holds(CELL, None, 100000).count, 100000)
+        self.assertEqual(Scenario("h", [Wake(), holds, every]).length(), 20 + 640)
+        # No stimulus: a machine's case may ask one before it wakes.
+        sc._at_rest_rule("parts", "pass", Scenario("h", [every, Wake()]), "case r")
+
+    def test_a_lying_keeps_any_two_corners_as_its_box_low_and_high(self):
+        low, high = (1, 0, -2), (6, 1, 2)
+        lying = Lying((6, 1, -2), (1, 0, 2), "minecraft:stone", 1, within=40,
+                      name="spilled")
+        self.assertEqual((lying.op, lying.low, lying.high, lying.item, lying.count,
+                          lying.within, lying.name, lying.measure),
+                         ("lying", low, high, "minecraft:stone", 1, 40, "spilled",
+                          "spilled"))
+        self.assertEqual(lying.cells(), (low, high))
+        self.assertFalse(lying.stimulus)
+        # Every pair of opposite corners, either way round, is one step.
+        found = set()
+        for corner in itertools.product(*zip(low, high)):
+            other = tuple(a + b - c for a, b, c in zip(low, high, corner))
+            found.add(Lying(corner, other, None, 0))
+            found.add(Lying(other, corner, None, 0))
+        self.assertEqual(found, {Lying(low, high, None, 0)})
+        self.assertEqual(Lying(CELL, CELL, None, 0).cells(), (CELL, CELL))
+        # A port's name keeps the corners as given until it is resolved.
+        ported = Lying((9, 9, 9), "spill", None, 0)
+        self.assertEqual((ported.low, ported.high), ((9, 9, 9), "spill"))
+        resolved, = Scenario("l", [ported]).resolved({"spill": (0, 2, 0)}).steps
+        self.assertEqual((resolved.low, resolved.high), ((0, 2, 0), (9, 9, 9)))
+
+    def test_each_writes_the_json_of_format_two_and_reads_it_back(self):
+        """A step of each kind as format 2 writes it: a parameter at its
+        default left out, a holds' and a lying's count always written, the
+        keys sorted. The texts are this library's own, pinned as the format
+        writes them."""
+        written = (
+            (Put((0, 0, 0), "minecraft:iron_ingot", 64),
+             ["put", {"at": [0, 0, 0], "count": 64, "item": "minecraft:iron_ingot"}]),
+            (Holds((2, 0, 3), "minecraft:iron_ingot", 64, within=640,
+                   name="all_in_chest"),
+             ["holds", {"at": [2, 0, 3], "count": 64, "item": "minecraft:iron_ingot",
+                        "name": "all_in_chest", "within": 640}]),
+            (Holds((0, 0, 1), None, 0), ["holds", {"at": [0, 0, 1], "count": 0}]),
+            (Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1, within=40,
+                   name="spilled"),
+             ["lying", {"count": 1, "from": [1, 0, -2], "item": "minecraft:stone",
+                        "name": "spilled", "to": [6, 1, 2], "within": 40}]),
+        )
+        for step, data in written:
+            with self.subTest(step=step):
+                self.assertEqual(step.to_json(), data)
+                self.assertEqual(list(step.to_json()[1]), sorted(data[1]))
+                self.assertEqual(Step.from_json(json.loads(json.dumps(data))), step)
+                self.assertEqual(type(step).from_json(data), step)
+        self.assertEqual(Step.from_json(["lying", {"count": 0, "from": [6, 1, 2],
+                                                   "to": [1, 0, -2]}]),
+                         Lying((1, 0, -2), (6, 1, 2), None, 0))
+        refusals = [
+            (["put", {"item": "minecraft:stone"}], "step 'put' needs the parameter 'at'"),
+            (["put", {"at": [0, 0, 0]}], "step 'put' needs the parameter 'item'"),
+            (["holds", {"at": [0, 0, 0]}], "step 'holds' needs the parameter 'count'"),
+            (["lying", {"count": 0, "from": [0, 0, 0]}],
+             "step 'lying' needs the parameter 'to'"),
+            (["put", {"at": [0, 0, 0], "item": "minecraft:stone", "within": 2}],
+             "step 'put' has no parameter 'within' in scenario format 2"),
+            (["holds", {"at": [0, 0, 0], "count": 0, "slot": 1}], "no parameter 'slot'"),
+            (["lying", {"at": [0, 0, 0], "count": 0, "from": [0, 0, 0],
+                        "to": [0, 0, 0]}], "no parameter 'at'"),
+        ]
+        for data, words in refusals:
+            with self.subTest(data=data):
+                with self.assertRaises(NBTError) as caught:
+                    Step.from_json(data)
+                self.assertIn(words, str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            Put.from_json(["holds", {"at": [0, 0, 0], "count": 0}])
+        self.assertIn("not a Put", str(caught.exception))
+
+    def test_a_parameter_at_its_default_is_left_out(self):
+        """The defaults left out of the JSON and the repr alike, each repr
+        reading back as its constructor: this library's own texts, pinned
+        as the format writes them."""
+        bare = ["put", {"at": [0, 0, 0], "item": "minecraft:stone"}]
+        self.assertEqual(Put(CELL, "minecraft:stone").to_json(), bare)
+        self.assertEqual(Put(CELL, "minecraft:stone", 1, slot=0).to_json(), bare)
+        self.assertEqual(Put(CELL, "minecraft:stone", 2, slot=3).to_json(),
+                         ["put", {"at": [0, 0, 0], "count": 2, "item": "minecraft:stone",
+                                  "slot": 3}])
+        self.assertEqual(Holds(CELL, "minecraft:stone", 1).to_json(),
+                         ["holds", {"at": [0, 0, 0], "count": 1,
+                                    "item": "minecraft:stone"}])
+        self.assertEqual(Holds(CELL, None, 0, within=0, name=None).to_json(),
+                         ["holds", {"at": [0, 0, 0], "count": 0}])
+        self.assertEqual(Lying(CELL, CELL, None, 0).to_json(),
+                         ["lying", {"count": 0, "from": [0, 0, 0], "to": [0, 0, 0]}])
+        for step, text in (
+                (Put(CELL, "minecraft:stone"), "Put((0, 0, 0), 'minecraft:stone')"),
+                (Put(CELL, "minecraft:stone", 2, slot=3),
+                 "Put((0, 0, 0), 'minecraft:stone', 2, slot=3)"),
+                (Holds(CELL, None, 0), "Holds((0, 0, 0), None, 0)"),
+                (Lying((1, 1, 1), CELL, None, 0, within=3),
+                 "Lying((0, 0, 0), (1, 1, 1), None, 0, within=3)")):
+            with self.subTest(step=text):
+                self.assertEqual(repr(step), text)
+                self.assertEqual(eval(text, vars(sc)), step)
+
+    def test_an_item_is_kept_as_the_whole_id_the_item_checks_give(self):
+        """A bare name is minecraft's, as the game's own reader takes one,
+        and each step keeps and writes the whole id the checks give back:
+        the one the driver keys every total by and refuses any other."""
+        whole = "minecraft:stone"
+        for name in ("stone", ":stone", whole):
+            with self.subTest(name=name):
+                self.assertEqual(iteminfo.check_item(name), whole)
+                steps = (Put(CELL, name), Drop(CELL, name), Holds(CELL, name, 1),
+                         Lying(CELL, CELL, name, 1))
+                self.assertEqual([step.item for step in steps], [whole] * 4)
+                self.assertEqual([step.to_json()[1]["item"] for step in steps],
+                                 [whole] * 4)
+                self.assertEqual(steps, (Put(CELL, whole), Drop(CELL, whole),
+                                         Holds(CELL, whole, 1), Lying(CELL, CELL, whole, 1)))
+        self.assertEqual(Scenario("d", [Drop(CELL, "stone")]).digest(),
+                         Scenario("d", [Drop(CELL, whole)]).digest())
+
+    def test_a_put_is_refused_by_its_stack_its_slot_and_the_item_checks(self):
+        """Each refusal beside the put one field away from it, which is
+        made, so a refusal of everything fails here."""
+        sixteen, single = stacking(16), stacking(1)
+        self.assertEqual(Put(CELL, "minecraft:stone", 64).count, 64)
+        with self.assertRaises(NBTError) as caught:
+            Put(CELL, "minecraft:stone", 65)
+        self.assertEqual(str(caught.exception), "Put: count is 1 to 64 for "
+                         "minecraft:stone, a stack of it holding 64, not 65")
+        self.assertEqual(Put(CELL, sixteen, 16).count, 16)
+        with self.assertRaises(NBTError) as caught:
+            Put(CELL, sixteen, 17)
+        self.assertEqual(str(caught.exception), f"Put: count is 1 to 16 for {sixteen}, "
+                         f"a stack of it holding 16, not 17")
+        self.assertEqual(Put(CELL, single).count, 1)
+        for count in (2, 0, -1, 1.0, True, "1", None):
+            with self.subTest(count=count):
+                with self.assertRaises(NBTError) as caught:
+                    Put(CELL, single, count)
+                self.assertEqual(str(caught.exception), f"Put: count is 1 to 1 for "
+                                 f"{single}, a stack of it holding 1, not {count!r}")
+        # The slot: 0 to 26, the slots of the largest container one block has.
+        self.assertEqual(most_slots(), 27)
+        self.assertEqual(Put(CELL, "minecraft:stone", slot=most_slots() - 1).slot, 26)
+        for slot in (most_slots(), -1, 1.0, False):
+            with self.subTest(slot=slot):
+                with self.assertRaises(NBTError) as caught:
+                    Put(CELL, "minecraft:stone", slot=slot)
+                self.assertEqual(str(caught.exception), f"Put: slot is a whole number "
+                                 f"from 0 to 26, not {slot!r}")
+        # An item the game lacks: the checks' own refusal, its words, kind,
+        # faults and suggestions, with the step and its field named first.
+        with self.assertRaises(IllegalItem) as checked:
+            iteminfo.check_item("minecraft:stik")
+        with self.assertRaises(IllegalItem) as caught:
+            Put(CELL, "minecraft:stik")
+        refused, said = caught.exception, checked.exception
+        self.assertEqual(str(refused), f"Put: item: {said}")
+        self.assertEqual((refused.kind, refused.suggestions, refused.faults),
+                         (said.kind, said.suggestions, said.faults))
+        self.assertEqual(refused.kind, "item")
+        self.assertIn("minecraft:stick", refused.suggestions)
+        self.assertEqual(Put(CELL, "minecraft:stick").item, "minecraft:stick")
+        # A block named as an item, told the item it makes; the empty
+        # stack's item; and a name that is no text.
+        block = "minecraft:redstone_wire"
+        with self.assertRaises(IllegalItem) as caught:
+            Put(CELL, block)
+        self.assertEqual(caught.exception.suggestions[0], item_registry.item_of(block))
+        with self.assertRaises(IllegalItem):
+            Put(CELL, item_registry.EMPTY_ITEM)
+        with self.assertRaises(NBTError) as caught:
+            Put(CELL, 7)
+        self.assertNotIsInstance(caught.exception, IllegalItem)
+        self.assertEqual(str(caught.exception), "Put: item is an item's id, not 7")
+
+    def test_a_holds_or_a_lying_is_refused_naming_its_field(self):
+        """Each refusal beside the step one field away from it, which is
+        made."""
+        pairs = (
+            (lambda: Holds(CELL, None, 100000), lambda: Holds(CELL, None, 100001),
+             "Holds: count is a whole number from 0 to 100000, not 100001"),
+            (lambda: Holds(CELL, None, 0), lambda: Holds(CELL, None, -1),
+             "Holds: count is a whole number from 0 to 100000, not -1"),
+            (lambda: Holds(CELL, None, 0, within=72000),
+             lambda: Holds(CELL, None, 0, within=72001), "Holds: within"),
+            (lambda: Holds(CELL, None, 0, name="full"),
+             lambda: Holds(CELL, None, 0, name="Full"), "Holds: name"),
+            (lambda: Holds("chest", None, 0), lambda: Holds("Chest", None, 0), "Holds: at"),
+            (lambda: Lying(CELL, CELL, None, 100000), lambda: Lying(CELL, CELL, None, 100001),
+             "Lying: count is a whole number from 0 to 100000, not 100001"),
+            (lambda: Lying(CELL, CELL, None, 0, within=72000),
+             lambda: Lying(CELL, CELL, None, 0, within=72001), "Lying: within"),
+            (lambda: Lying(CELL, CELL, None, 0, name="spilled"),
+             lambda: Lying(CELL, CELL, None, 0, name="_spilled"), "Lying: name"),
+            (lambda: Lying((0, 0, 0), CELL, None, 0), lambda: Lying((0, 0), CELL, None, 0),
+             "Lying: corner1"),
+            (lambda: Lying(CELL, "spill", None, 0), lambda: Lying(CELL, "Spill", None, 0),
+             "Lying: corner2"),
+        )
+        for accepted, refused, words in pairs:
+            with self.subTest(words=words):
+                accepted()
+                with self.assertRaises(NBTError) as caught:
+                    refused()
+                self.assertIn(words, str(caught.exception))
+        with self.assertRaises(IllegalItem) as checked:
+            iteminfo.check_item("minecraft:stik")
+        for make, field in ((lambda item: Holds(CELL, item, 1), "Holds: item"),
+                            (lambda item: Lying(CELL, CELL, item, 1), "Lying: item")):
+            with self.subTest(field=field):
+                self.assertEqual(make("minecraft:stick").item, "minecraft:stick")
+                with self.assertRaises(IllegalItem) as caught:
+                    make("minecraft:stik")
+                self.assertEqual(str(caught.exception), f"{field}: {checked.exception}")
+                self.assertEqual(caught.exception.suggestions,
+                                 checked.exception.suggestions)
+
+    def test_a_drop_is_held_to_a_stack(self):
+        sixteen, single = stacking(16), stacking(1)
+        self.assertEqual(Drop(CELL, sixteen, 16).count, 16)
+        with self.assertRaises(NBTError) as caught:
+            Drop(CELL, sixteen, 17)
+        self.assertEqual(str(caught.exception), f"Drop: count is 1 to 16 for {sixteen}, "
+                         f"a stack of it holding 16, not 17")
+        self.assertEqual(Drop(CELL, single).count, 1)
+        with self.assertRaises(NBTError):
+            Drop(CELL, single, 2)
+        self.assertEqual(Drop(CELL, "minecraft:stone", 64).count, 64)
+        with self.assertRaises(IllegalItem) as caught:
+            Drop(CELL, "minecraft:stik")
+        self.assertTrue(str(caught.exception).startswith("Drop: item: "))
+        # What a plate rig drops, one stone, is written as it always was.
+        self.assertEqual(Drop((0, 1, 0), "minecraft:stone", 1).to_json(),
+                         ["drop", {"at": [0, 1, 0], "item": "minecraft:stone"}])
+
+    def test_mapped_sends_their_cells_through_and_no_props(self):
+        """Each step held whole after the mapping, every field of it off its
+        default, so a field the mapping lost or set back to its default is
+        told apart."""
+        scenario = Scenario("s", [
+            Put((1, 0, 0), "minecraft:stone", 2, slot=1),
+            Holds((2, 0, 0), "minecraft:iron_ingot", 4, within=3, name="held"),
+            Lying((3, 0, 0), (4, 1, 1), "minecraft:stone", 5, within=6, name="lies")])
+        asked = []
+
+        def props(mapping, block):
+            asked.append((mapping, block))
+            return mapping
+
+        mapped = scenario.mapped(lambda c: (-c[0], c[1], c[2] + 5), props)
+        self.assertEqual(asked, [])
+        self.assertEqual(mapped.steps, (
+            Put((-1, 0, 5), "minecraft:stone", 2, slot=1),
+            Holds((-2, 0, 5), "minecraft:iron_ingot", 4, within=3, name="held"),
+            Lying((-4, 0, 5), (-3, 1, 6), "minecraft:stone", 5, within=6,
+                  name="lies")))
+        # The corners went to (-3, 0, 5) and (-4, 1, 6), and are the box's
+        # low and high corners again.
+        lying = mapped.steps[2]
+        self.assertEqual((lying.low, lying.high), ((-4, 0, 5), (-3, 1, 6)))
+        self.assertEqual(scenario.mapped(lambda c: c), scenario)
+
+    def test_resolved_puts_each_ports_cell_in_place_and_keeps_every_field(self):
+        """Each step held whole once its ports are cells, every field of it
+        off its default; a Lying whose corners were both ports is taken low
+        and high once they are cells."""
+        scenario = Scenario("ported", [
+            Put("hopper", "minecraft:iron_ingot", 3, slot=2),
+            Holds("chest", "minecraft:iron_ingot", 7, within=9, name="held"),
+            Lying("spill_a", "spill_b", "minecraft:stone", 5, within=6,
+                  name="spilled")])
+        self.assertEqual(scenario.ports(), ("chest", "hopper", "spill_a", "spill_b"))
+        resolved = scenario.resolved({"hopper": (4, 0, 4), "chest": (2, 0, 3),
+                                      "spill_a": (6, 1, 2), "spill_b": (1, 0, -2)})
+        self.assertEqual(resolved.ports(), ())
+        self.assertEqual(resolved.steps, (
+            Put((4, 0, 4), "minecraft:iron_ingot", 3, slot=2),
+            Holds((2, 0, 3), "minecraft:iron_ingot", 7, within=9, name="held"),
+            Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 5, within=6,
+                  name="spilled")))
+        lying = resolved.steps[2]
+        self.assertEqual((lying.low, lying.high), ((1, 0, -2), (6, 1, 2)))
+
+    def test_a_lying_box_stays_a_box_in_eight_turns(self):
+        """Commutation for a box: every cell between a Lying's corners,
+        margin cells among them, marked in the unturned layout lands under
+        the lower tier's ``Schematic.flipped`` and ``rotated`` inside the
+        box the case compiled, and fills it."""
+        layout = lamp_line()
+        low, high = (0, 0, -1), (5, 2, 2)
+        scenario = Scenario("box", [Lying((5, 0, -1), (0, 2, 2), None, 0)])
+        unturned = margined(layout)
+        for cell in itertools.product(*(range(a, b + 1) for a, b in zip(low, high))):
+            unturned.set_block(*(c + 1 for c in cell), BlockState(MARKERS[0]))
+        cases = sc.compile_cases("box", "bench", layout, [scenario])
+        self.assertEqual(len(cases), 8)
+        for case in cases:
+            frame = (case.facing, case.mirrored)
+            lying, = case.scenario.steps
+            with self.subTest(frame=frame):
+                self.assertTrue(all(a <= b for a, b in zip(lying.low, lying.high)))
+                box = set(itertools.product(*(range(a + 1, b + 2) for a, b in
+                                              zip(lying.low, lying.high))))
+                self.assertEqual(len(box), 6 * 3 * 4)
+                self.assertEqual(set(find(turned(unturned, *frame), MARKERS[0])), box)
+
+    def test_named_holds_and_lying_are_observations_a_scenario_names_once(self):
+        named = (Expect(CELL, {"lit": "true"}, name="m"), Unchanged("rest", name="m"),
+                 WaitUntil(CELL, {"lit": "true"}, timeout=1, name="m"),
+                 Delay((CELL, {"a": "b"}), (CELL, {"c": "d"}), 0, timeout=1, name="m"),
+                 Holds(CELL, None, 0, name="m"), Lying(CELL, CELL, None, 0, name="m"))
+        for first, second in itertools.permutations(named, 2):
+            if not isinstance(first, (Holds, Lying)) and not isinstance(
+                    second, (Holds, Lying)):
+                continue
+            with self.subTest(first=first, second=second):
+                with self.assertRaises(NBTError) as caught:
+                    Scenario("s", [Snapshot("rest"), first, second])
+                self.assertIn("names two observations 'm'", str(caught.exception))
+        unnamed = [Holds(CELL, None, 0), Holds(CELL, None, 0), Lying(CELL, CELL, None, 0),
+                   Lying(CELL, CELL, None, 0)]
+        self.assertEqual(len(Scenario("s", unnamed).steps), 4)
+        measured = Scenario("s", [Holds(CELL, None, 0, within=7, name="held"),
+                                  Lying(CELL, CELL, None, 0, within=5, name="lies"),
+                                  Put(CELL, "minecraft:stone")])
+        self.assertEqual([step.measure for step in measured.steps], ["held", "lies", None])
+        # Their windows are held in sequence, as an expect's is.
+        self.assertEqual(measured.length(), 12)
+
+
+class FormatTests(unittest.TestCase):
+    """Format 2 is format 1's steps and three more, and moves no digest: the
+    header a scenario's digest is taken after has said ``scenario 1`` since
+    format 1. So the scenarios the game was given before it digest as they
+    did -- to the digests the vendored fixtures hold, read here and never
+    written -- and a format-2 step moves the digest of a scenario it joins,
+    as any step does."""
+
+    def test_the_format_is_two_and_its_digest_is_taken_after_format_ones_header(self):
+        self.assertEqual(sc.SCENARIO_FORMAT, 2)
+        scenario = Scenario("carry", [
+            Snapshot("rest"), Wake(), Put((0, 0, 0), "minecraft:iron_ingot", 64),
+            Holds((2, 0, 3), "minecraft:iron_ingot", 64, within=640, name="all_in_chest"),
+            Holds((0, 0, 1), None, 0), Lying((1, 0, -2), (6, 1, 2), None, 0),
+            Unchanged("rest", block_entities=True)])
+        text = json.dumps({"steps": [step.to_json() for step in scenario.steps]},
+                          sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        self.assertEqual(scenario.digest(), hashlib.sha256(
+            b"heaton-voxel scenario 1\n" + text.encode("ascii")).hexdigest())
+        read = Scenario.from_json(json.loads(json.dumps(scenario.to_json())))
+        self.assertEqual((read, read.digest()), (scenario, scenario.digest()))
+
+    def test_lamp_switchs_scenario_digests_as_the_game_was_given_it(self):
+        """Every case ``amenities.json`` vendored -- the switch and its twin,
+        in all eight frames -- was asked the one scenario LampSwitch writes,
+        and its digest is the one the fixture holds."""
+        records = shipped("amenities.json")["cases"]
+        given = {scenario.name: scenario
+                 for scenario in LampSwitch(casing="minecraft:stone").scenarios()}
+        self.assertEqual({record["rule"] for record in records},
+                         {"lamp_switch", "lamp_switch_twin"})
+        self.assertEqual({record["scenario_name"] for record in records}, set(given))
+        for record in records:
+            with self.subTest(rule=record["rule"],
+                              frame=(record["facing"], record["mirrored"])):
+                self.assertEqual(given[record["scenario_name"]].digest(),
+                                 record["scenario"])
+        on_off = given["on_off"]
+        joined = Scenario("on_off", on_off.steps + (Holds(LampSwitch.LAMP, None, 0),))
+        self.assertNotEqual(joined.digest(), on_off.digest())
+
+    def test_the_bench_toggles_digest_is_the_fixtures(self):
+        records = [record for record in shipped("bench.json")["cases"]
+                   if record["scenario_name"] == "toggle"]
+        self.assertEqual({record["rule"] for record in records},
+                         {"bench.lamp_line", "bench.lamp_line_twin"})
+        for record in records:
+            with self.subTest(rule=record["rule"],
+                              frame=(record["facing"], record["mirrored"])):
+                self.assertEqual(toggle().digest(), record["scenario"])
+        joined = Scenario("toggle", toggle().steps + (Put((0, 1, 1), "minecraft:stone"),))
+        self.assertNotEqual(joined.digest(), toggle().digest())
+
+    def test_put_is_a_step_now_and_the_later_phases_ops_are_still_reserved(self):
+        data = ["put", {"at": [0, 0, 0], "item": "minecraft:stone"}]
+        self.assertEqual(Step.from_json(data), Put((0, 0, 0), "minecraft:stone"))
+        self.assertEqual(Put.from_json(data), Put((0, 0, 0), "minecraft:stone"))
+        self.assertNotIn("put", sc._RESERVED)
+        with self.assertRaises(NBTError) as caught:
+            Step.from_json(["put", {}])
+        self.assertIn("step 'put' needs the parameter 'at'", str(caught.exception))
+        self.assertNotIn("reserved", str(caught.exception))
+        for op, phase in (("spawn", "phase 4"), ("player", "phase 5"),
+                          ("random_tick", "phase MC")):
+            with self.subTest(op=op):
+                with self.assertRaises(NBTError) as caught:
+                    Step.from_json([op, {}])
+                self.assertIn(f"the step {op!r} is reserved", str(caught.exception))
+                self.assertIn(phase, str(caught.exception))
+                self.assertIn("scenario format 2 has no such step", str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            Step.from_json(["sweep", {}])
+        for op in ("'sweep'", "holds", "lying", "put", "use", "expect"):
+            self.assertIn(op, str(caught.exception))
+
+
+class RigVerbTests(unittest.TestCase):
+    """The thirteen verbs a rig's steps are written in: the six the phase-1
+    rigs spoke, which compile to the steps they always did, and seven more
+    for what a container holds, what lies loose, a wait, a snapshot and a
+    comparison with one. Each verb's tuple is exactly one of its lengths,
+    and the four that may name their measure take the name last."""
+
+    #: Each verb with its lengths, in the order ``rigs.STEP_VERBS`` lists
+    #: them: the format's own table of the verbs.
+    LENGTHS = (("wake", (2,)), ("use", (2,)), ("press", (2,)), ("drop", (4,)),
+               ("delay", (6,)), ("expect", (4, 5)), ("put", (5,)), ("holds", (5, 6)),
+               ("block", (4, 5)), ("lies", (6, 7)), ("wait", (2,)),
+               ("snapshot", (2,)), ("unchanged", (2,)))
+
+    #: How a refusal says each verb's lengths.
+    SAID = {(2,): "2", (4,): "4", (5,): "5", (6,): "6", (4, 5): "4 or 5",
+            (5, 6): "5 or 6", (6, 7): "6 or 7"}
+
+    #: One tuple of each verb at its shortest, each made after a snapshot
+    #: named ``before``.
+    SHORT = {
+        "wake": ("wake", 0), "use": ("use", (0, 0, 0)), "press": ("press", (1, 0, 0)),
+        "drop": ("drop", (0, 0, 0), "minecraft:stone", 1),
+        "delay": ("delay", (0, 0, 0), {"powered": "true"}, (1, 0, 0), {"lit": "true"}, 2),
+        "expect": ("expect", (1, 0, 0), {"lit": "true"}, 2),
+        "put": ("put", (0, 1, 0), "minecraft:stone", 1, 0),
+        "holds": ("holds", (0, 0, 0), "minecraft:stone", 1, 4),
+        "block": ("block", (1, 0, 0), "minecraft:shulker_box", 10),
+        "lies": ("lies", (6, 1, 2), (1, 0, -2), "minecraft:stone", 1, 40),
+        "wait": ("wait", 16), "snapshot": ("snapshot", "rest"),
+        "unchanged": ("unchanged", "before")}
+
+    def test_each_of_the_thirteen_verbs_compiles_to_its_step(self):
+        self.assertEqual(tuple(sc._RIG_VERBS.items()), self.LENGTHS)
+        named = [("expect", (1, 0, 0), {"lit": "true"}, 2, "lit"),
+                 ("holds", (0, 0, 0), "minecraft:stone", 1, 4, "pulled"),
+                 ("block", (1, 0, 0), "minecraft:shulker_box", 10, "placed"),
+                 ("lies", (6, 1, 2), (1, 0, -2), "minecraft:stone", 1, 40, "spilled")]
+        # A put and a drop with each field off its step's default, so a verb
+        # that passed one of them on as its default is told apart.
+        off_default = [("put", (0, 1, 0), "minecraft:iron_ingot", 3, 2),
+                       ("drop", (0, 0, 0), "minecraft:iron_ingot", 5)]
+        steps = ([("snapshot", "before")] + [self.SHORT[verb] for verb, _ in self.LENGTHS]
+                 + named + off_default)
+        self.assertEqual(sc.compile_rig_steps(steps, name="every"), Scenario("every", [
+            Snapshot("before"), Wake(changes=0), Use((0, 0, 0)), Press((1, 0, 0)),
+            Drop((0, 0, 0), "minecraft:stone", 1),
+            Delay(((0, 0, 0), {"powered": "true"}), ((1, 0, 0), {"lit": "true"}), 2,
+                  timeout=42, name="delay_1"),
+            Expect((1, 0, 0), {"lit": "true"}, within=2),
+            Put((0, 1, 0), "minecraft:stone", 1, slot=0),
+            Holds((0, 0, 0), "minecraft:stone", 1, within=4),
+            Expect((1, 0, 0), block="minecraft:shulker_box", within=10),
+            Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1, within=40),
+            Wait(16), Snapshot("rest"), Unchanged("before", block_entities=True),
+            Expect((1, 0, 0), {"lit": "true"}, within=2, name="lit"),
+            Holds((0, 0, 0), "minecraft:stone", 1, within=4, name="pulled"),
+            Expect((1, 0, 0), block="minecraft:shulker_box", within=10, name="placed"),
+            Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1, within=40,
+                  name="spilled"),
+            Put((0, 1, 0), "minecraft:iron_ingot", 3, slot=2),
+            Drop((0, 0, 0), "minecraft:iron_ingot", 5)]))
+
+    def test_each_verb_is_exactly_one_of_its_lengths(self):
+        for verb, lengths in self.LENGTHS:
+            short = self.SHORT[verb]
+            self.assertEqual(len(short), lengths[0], verb)
+            forms = [short] + ([short + ("named",)] if len(lengths) == 2 else [])
+            for form in forms:
+                with self.subTest(verb=verb, length=len(form)):
+                    compiled = sc.compile_rig_steps([("snapshot", "before"), form])
+                    self.assertEqual(len(compiled.steps), 2)
+            for length in (lengths[0] - 1, lengths[-1] + 1):
+                bad = (short + ("named", "again"))[:length]
+                with self.subTest(verb=verb, length=length):
+                    with self.assertRaises(NBTError) as caught:
+                        sc.compile_rig_steps([("snapshot", "before"), bad])
+                    self.assertIn(f"rig step 1, {verb!r}, is {self.SAID[lengths]} "
+                                  f"long, not {length}", str(caught.exception))
+
+    def test_a_verb_it_does_not_have_is_refused_naming_the_thirteen(self):
+        listed = ("a rig's verbs are wake, use, press, drop, delay, expect, put, holds, "
+                  "block, lies, wait, snapshot, unchanged")
+        for step in (("pulse", (0, 0, 0), 4), ("lying", (0, 0, 0), (1, 1, 1), None, 0, 0),
+                     ("sample", (0, 0, 0)), ("Wake", 0), ("time", 13000)):
+            with self.subTest(verb=step[0]):
+                with self.assertRaises(NBTError) as caught:
+                    sc.compile_rig_steps([("wake", 0), step])
+                self.assertIn(f"rig step 1 names the verb {step[0]!r}", str(caught.exception))
+                self.assertIn(listed, str(caught.exception))
+
+    def test_a_long_form_names_its_measure_and_unchanged_compares_block_entities(self):
+        lever, lamp = (-1, 1, 0), (1, 0, 0)
+        scenario = sc.compile_rig_steps([
+            ("snapshot", "rest"), ("wake", 0), ("unchanged", "rest"),
+            ("expect", lamp, {"lit": "false"}, 0), ("holds", (0, 0, 0), None, 0, 0),
+            ("use", lever), ("delay", lever, {"powered": "true"}, lamp, {"lit": "true"}, 2),
+            ("holds", (0, 0, 0), "minecraft:stone", 1, 4, "pulled"),
+            ("delay", lever, {"powered": "true"}, lamp, {"lit": "true"}, 2),
+            ("lies", (0, 0, 0), (2, 1, 2), None, 0, 0, "spilled"),
+            ("block", (1, 0, 0), "minecraft:shulker_box", 10, "placed"),
+            ("expect", lamp, {"lit": "true"}, 0, "lit")])
+        self.assertEqual([step.measure for step in scenario.steps if step.measure],
+                         ["delay_1", "pulled", "delay_2", "spilled", "placed", "lit"])
+        self.assertEqual(scenario.steps[2], Unchanged("rest", block_entities=True))
+        for name in (None, "Lit", "", 3):
+            with self.subTest(name=name):
+                with self.assertRaises(NBTError) as caught:
+                    sc.compile_rig_steps([("wake", 0),
+                                          ("expect", lamp, {"lit": "true"}, 2, name)])
+                self.assertIn("rig step 1: name", str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            sc.compile_rig_steps([
+                ("wake", 0), ("holds", (0, 0, 0), None, 0, 0, "delay_1"),
+                ("delay", lever, {"powered": "true"}, lamp, {"lit": "true"}, 2)])
+        self.assertIn("names two observations 'delay_1'", str(caught.exception))
+
+    def test_a_phase_one_rig_compiles_to_the_steps_the_game_was_given(self):
+        """Every rig ``parts.json`` vendored compiles, through the thirteen
+        verbs, to the scenario whose digest the fixture holds for it, so no
+        verdict pinned to a rig's scenario has moved; and a verb format 2
+        added, appended to one, moves its digest as any step does."""
+        built = {rig.id: rig for rig in rigs.cases()}
+        records = shipped("parts.json")["cases"]
+        self.assertGreaterEqual(len(records), 54)
+        for record in records:
+            with self.subTest(rule=record["rule"]):
+                self.assertIn(record["rule"], built, "a vendored record names a rig "
+                              "the rigs module no longer builds")
+                steps = built[record["rule"]].steps
+                self.assertEqual(sc.compile_rig_steps(steps).digest(), record["scenario"])
+                self.assertNotEqual(sc.compile_rig_steps(steps + (("wait", 1),)).digest(),
+                                    record["scenario"])
+
+
+# --------------------------------------------------------------------------
+# Format 2: layouts with contents, and ticker order
+# --------------------------------------------------------------------------
+
+FLOOR = "minecraft:smooth_stone"
+HOPPER_EAST = "minecraft:hopper[enabled=true,facing=east]"
+CHEST = "minecraft:chest[facing=north,type=single,waterlogged=false]"
+
+
+def hopper_holds() -> Contents:
+    """What :func:`stocked`'s hopper holds: three iron ingots, at the
+    cooldown the game leaves an idle hopper holding."""
+    return Contents.hopper([Stack("iron_ingot", 3)], cooldown=0)
+
+
+def frame_holds() -> Occupant:
+    """:func:`stocked`'s item frame: hung on the block to its north, holding
+    an iron ingot turned 3."""
+    return Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)
+
+
+def cart_holds() -> Occupant:
+    """:func:`stocked`'s hopper minecart, holding 64 iron ingots."""
+    return Occupant.minecart("hopper", [Stack("iron_ingot", 64)])
+
+
+def stocked(data_version: int = DV, *, entities: bool = True) -> Schematic:
+    """A 2x2x2 layout holding contents, each block entity and entity what
+    the contents values write at ``data_version`` (``Contents.nbt``,
+    ``Occupant.nbt``): smooth stone under a hopper facing east into an
+    empty chest, the hopper holding :func:`hopper_holds`; and, where
+    ``entities``, :func:`frame_holds` hung on the chest's south face at
+    ``(1, 1, 1)`` and :func:`cart_holds` on the floor at ``(0, 1, 1)``."""
+    layout = Schematic.new(2, 2, 2, data_version)
+    for x in range(2):
+        for z in range(2):
+            layout.set_block(x, 0, z, BlockState(FLOOR))
+    layout.set_block(0, 1, 0, BlockState.parse(HOPPER_EAST))
+    layout.set_block(1, 1, 0, BlockState.parse(CHEST))
+    layout.block_entities[(0, 1, 0)] = hopper_holds().nbt(data_version)
+    layout.block_entities[(1, 1, 0)] = Contents.chest().nbt(data_version)
+    if entities:
+        layout.entities.append(frame_holds().nbt(data_version, cell=(1, 1, 1)))
+        layout.entities.append(cart_holds().nbt(data_version, cell=(0, 1, 1)))
+    return layout
+
+
+def stocked_tails() -> tuple:
+    """``(block_entities, entities)``: the tails :func:`stocked`'s layout
+    text carries, each made here from the values themselves."""
+    frame, cart = frame_holds(), cart_holds()
+    return ({(0, 1, 0): f"minecraft:hopper {hopper_holds().canonical()}",
+             (1, 1, 0): f"minecraft:chest {Contents.chest().canonical()}"},
+            [((1, 1, 1), f"{frame.kind} north {frame.canonical()}"),
+             ((0, 1, 1), f"{cart.kind} - {cart.canonical()}")])
+
+
+def refusal(test, call, *words) -> str:
+    """The NBTError ``call()`` raises, each of ``words`` held to be in it."""
+    with test.assertRaises(NBTError) as caught:
+        call()
+    message = str(caught.exception)
+    for word in words:
+        test.assertIn(word, message)
+    return message
+
+
+class ContentsCaseTests(unittest.TestCase):
+    """Layouts holding block entities and entities, built here as the
+    contents values write them at 26.3 (``Contents.nbt``,
+    ``Occupant.nbt``): a layout digests to what its contents hold as the
+    game reads them (``Contents.read``, ``Occupant.read``), a raw read or
+    one at a DataVersion nothing was read from the game at is refused
+    naming it, the contents turn with the layout through the eight frames,
+    and a put or a count is made of a container of the layout, refused
+    otherwise in the words a case gives. Each refusal is held beside the
+    layout or case one field away, which is taken."""
+
+    def test_a_layout_digests_what_its_contents_hold(self):
+        """``schematic_digest`` is the layout text's digest with each block
+        entity's tail its kind and canonical text and each entity's its
+        kind, the side a frame hangs on (``-`` for a cart) and its
+        canonical text, anchored where it stands: the identity a circuit's
+        ``layout_digest`` keeps, held here on values the contents module
+        wrote. The tails and the text are this library's own."""
+        layout = stocked()
+        cells = sc.layout_cells(layout)
+        self.assertEqual(list(cells), [(0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 0, 1),
+                                       (0, 1, 0), (1, 1, 0)])
+        tails, anchors = stocked_tails()
+        expected = layout_digest(cells, block_entities=tails, entities=anchors)
+        self.assertEqual(sc.schematic_digest(layout), expected)
+        lines = layout_text(cells, block_entities=tails, entities=anchors).splitlines()
+        self.assertEqual(lines[0], "heaton-voxel circuit layout 2")
+        self.assertEqual([line.split(" ", 5)[:5] for line in lines[-4:]],
+                         [["block_entity", "0", "1", "0", "minecraft:hopper"],
+                          ["block_entity", "1", "1", "0", "minecraft:chest"],
+                          ["entity", "0", "1", "1", cart_holds().kind],
+                          ["entity", "1", "1", "1", frame_holds().kind]])
+        # Each part of what it holds moves the pin.
+        for change in (lambda s: s.block_entities.__setitem__(
+                           (0, 1, 0), Contents.hopper(cooldown=0).nbt(DV)),
+                       lambda s: s.entities.pop(),
+                       lambda s: s.entities.__setitem__(0, frame_holds().with_on(
+                           "south").nbt(DV, cell=(1, 1, 1)))):
+            moved = stocked()
+            change(moved)
+            self.assertNotEqual(sc.schematic_digest(moved), expected)
+        # Its floor alone, which keeps no block entity, is the layout of
+        # format 1 it always was; its hopper and chest with nothing stored
+        # for them are refused (test_a_block_that_keeps_a_block_entity_holds_one).
+        bare = stocked(entities=False)
+        bare.block_entities.clear()
+        for cell in ((0, 1, 0), (1, 1, 0)):
+            bare.set_block(*cell, BlockState("minecraft:air"))
+        floor = sc.layout_cells(bare)
+        self.assertEqual(list(floor), list(cells)[:4])
+        self.assertEqual(sc.schematic_digest(bare), layout_digest(floor))
+        self.assertEqual(layout_text(floor).splitlines()[0], "heaton-voxel circuit layout 1")
+
+    def test_the_pin_is_of_what_is_meant_not_of_a_games_bytes(self):
+        """The block entities 26.2 stores, read at 26.2, pin the layout 26.3's
+        pin: a layout's digest says what it holds, which both games read
+        alike, never the bytes either writes. The renderings differ, which
+        ``rendering_digest`` says (below)."""
+        older, newer = stocked(4903, entities=False), stocked(DV, entities=False)
+        self.assertEqual(sc.schematic_digest(older), sc.schematic_digest(newer))
+        furnace = {version: Schematic.new(1, 1, 1, version) for version in (4903, DV)}
+        for version, layout in furnace.items():
+            layout.set_block(0, 0, 0, BlockState("minecraft:furnace"))
+            layout.block_entities[(0, 0, 0)] = Contents.furnace(
+                input=Stack("raw_iron", 8)).nbt(version)
+        self.assertNotEqual(to_snbt(furnace[4903].block_entities[(0, 0, 0)]),
+                            to_snbt(furnace[DV].block_entities[(0, 0, 0)]))
+        self.assertEqual(sc.schematic_digest(furnace[4903]),
+                         sc.schematic_digest(furnace[DV]))
+        self.assertNotEqual(sc.rendering_digest(furnace[4903]),
+                            sc.rendering_digest(furnace[DV]))
+
+    def test_the_contents_are_read_as_copies_in_order(self):
+        layout = stocked()
+        expected = sc.schematic_digest(layout)
+        held = sc.layout_block_entities(layout)
+        self.assertEqual(list(held), [(0, 1, 0), (1, 1, 0)])
+        self.assertEqual({cell: to_snbt(tag) for cell, tag in held.items()},
+                         {cell: to_snbt(tag) for cell, tag in layout.block_entities.items()})
+        held[(0, 1, 0)]["TransferCooldown"] = TagInt(5)
+        standing = sc.layout_entities(layout)
+        self.assertEqual([to_snbt(tag) for tag in standing],
+                         [to_snbt(tag) for tag in layout.entities])
+        standing[0]["Facing"] = TagByte(2)
+        standing.pop()
+        self.assertEqual(sc.schematic_digest(layout), expected)
+        backward = stocked()
+        backward.block_entities = dict(reversed(list(backward.block_entities.items())))
+        self.assertEqual(list(sc.layout_block_entities(backward)), [(0, 1, 0), (1, 1, 0)])
+        self.assertEqual(sc.schematic_digest(backward), expected)
+        for call in (sc.layout_block_entities, sc.layout_entities, sc.rendering_digest):
+            with self.assertRaises(TypeError):
+                call({(0, 0, 0): BlockState(FLOOR)})
+
+    def test_a_raw_read_is_refused_naming_each(self):
+        """A block entity or an entity holding what its value would not
+        write reads raw, and no layout pins a raw read: the refusal names
+        every one, where it stands and that no case here reads it."""
+        layout = stocked()
+        layout.block_entities[(0, 1, 0)]["unread"] = TagByte(1)
+        layout.entities[0]["unread"] = TagByte(1)
+        message = refusal(self, lambda: sc.schematic_digest(layout),
+                          "the block entity at (0, 1, 0) is a minecraft:hopper block "
+                          "entity as stored at DataVersion 5023, which no case here reads",
+                          "the entity at (1, 1, 1) is a minecraft:item_frame as stored "
+                          "at DataVersion 5023, which no case here reads")
+        self.assertNotIn("(1, 1, 0)", message)
+        pig = stocked(entities=False)
+        pig.entities.append(TagCompound({"id": TagString("minecraft:pig")}))
+        refusal(self, lambda: sc.schematic_digest(pig), "entity 0 does not read",
+                "'Pos'")
+        nameless = stocked(entities=False)
+        nameless.block_entities[(1, 1, 0)] = TagCompound({"Items": TagList([], 10)})
+        refusal(self, lambda: sc.schematic_digest(nameless),
+                "the block entity at (1, 1, 0) does not read", "'id'")
+        # Refused at both of a case's compile paths, naming the rule.
+        refusal(self, lambda: sc.compile_cases("stocked", "bench", layout,
+                                               [Scenario("s", [Wake()])]),
+                "rule stocked: ", "which no case here reads")
+        self.assertEqual(len(sc.compile_cases("stocked", "bench", stocked(),
+                                              [Scenario("s", [Wake()])],
+                                              frames=FRAMES[:1])), 1)
+
+    def test_a_dataversion_nothing_was_read_at_is_refused(self):
+        """What a block entity holds was read from the game at 26.2 and 26.3,
+        and an entity only inside 26.3's test server: anything stored at
+        another DataVersion is refused, naming where it was read."""
+        older = stocked(DV, entities=False)
+        older.data_version = 4671
+        refusal(self, lambda: sc.schematic_digest(older),
+                "the block entity at (0, 1, 0) is a hopper stored at DataVersion "
+                "4671, and what a hopper holds was read from the game only at "
+                "DataVersion 4903 (26.2) and 5023 (26.3)",
+                "the block entity at (1, 1, 0) is a chest stored at DataVersion 4671")
+        framed = stocked(4903, entities=False)
+        framed.entities.append(frame_holds().nbt(DV, cell=(1, 1, 1)))
+        refusal(self, lambda: sc.schematic_digest(framed),
+                "the entity at (1, 1, 1) is an item frame stored at DataVersion "
+                "4903, and what an item frame holds was read from the game only at "
+                "DataVersion 5023 (26.3), inside its test server")
+        framed.entities.clear()
+        self.assertEqual(sc.schematic_digest(framed),
+                         sc.schematic_digest(stocked(DV, entities=False)))
+
+    def test_a_block_entity_is_the_one_its_block_holds(self):
+        cases = (
+            ((0, 0, 0), "the block entity at (0, 0, 0) is a chest, and the "
+                        "minecraft:smooth_stone there holds no block entity"),
+            ((0, 1, 0), "the block entity at (0, 1, 0) is a chest, and the "
+                        "minecraft:hopper there holds a hopper"),
+            ((1, 1, 1), "the block entity at (1, 1, 1) stands in a cell the layout "
+                        "holds no block in"),
+        )
+        for cell, words in cases:
+            with self.subTest(cell=cell):
+                layout = stocked(entities=False)
+                layout.block_entities[cell] = Contents.chest().nbt(DV)
+                refusal(self, lambda: sc.schematic_digest(layout), words)
+        copper = stocked(entities=False)
+        copper.set_block(1, 1, 0, BlockState("minecraft:copper_chest"))
+        self.assertNotEqual(sc.schematic_digest(copper),
+                            sc.schematic_digest(stocked(entities=False)))
+
+    def test_a_block_that_keeps_a_block_entity_holds_one(self):
+        """A block that keeps a block entity, stored with none, is refused,
+        naming its cell and state: the game places a layout's block with no
+        block entity data and makes it a fresh one (``StructureTemplate``
+        and ``LevelChunk.setBlockState``, javap 26.3), so a hopper stored
+        bare and one stored with the template's fresh hopper would place
+        alike and digest apart. Every such cell is named, the comparator's,
+        which holds no items, too, and at both of a case's compile paths,
+        naming the rule. A moving piston keeps one the game never makes
+        (``MovingPistonBlock.newBlockEntity``, javap 26.3), so placed bare
+        it stands as its layout says, and its blocks alone pin it. The
+        words and the layout text are this library's own."""
+        def standing(block, held=None) -> Schematic:
+            """Stone under ``block``, stored with ``held``'s block entity."""
+            layout = Schematic.new(1, 2, 1, DV)
+            layout.set_block(0, 0, 0, BlockState("minecraft:stone"))
+            layout.set_block(0, 1, 0, BlockState.parse(block))
+            if held is not None:
+                layout.set_block_entity(0, 1, 0, held.nbt(DV))
+            return layout
+
+        lone = standing("minecraft:hopper[enabled=true,facing=down]")
+        words = ("(0, 1, 0) holds minecraft:hopper[enabled=true,facing=down], whose block "
+                 "keeps a block entity, and none is stored: placing the layout makes it "
+                 "a fresh one, and no pin would say what that holds")
+        refusal(self, lambda: sc.schematic_digest(lone), words)
+        fresh = standing("minecraft:hopper[enabled=true,facing=down]", Contents.hopper())
+        self.assertEqual(sc.schematic_digest(fresh), layout_digest(
+            sc.layout_cells(fresh),
+            block_entities={(0, 1, 0): f"minecraft:hopper {Contents.hopper().canonical()}"}))
+        # Each bare one named, in (y, z, x) order, beside what else is refused.
+        bare = stocked(entities=False)
+        bare.block_entities.clear()
+        bare.set_block(1, 0, 1, BlockState.parse(
+            "minecraft:comparator[facing=north,mode=compare,powered=false]"))
+        bare.entities.append(TagCompound({"id": TagString("minecraft:pig")}))
+        message = refusal(self, lambda: sc.schematic_digest(bare),
+                          "(1, 0, 1) holds minecraft:comparator[facing=north,mode=compare,"
+                          "powered=false], whose block keeps a block entity, and none is "
+                          "stored", f"(0, 1, 0) holds {HOPPER_EAST}, whose block keeps",
+                          f"(1, 1, 0) holds {CHEST}, whose block keeps",
+                          "entity 0 does not read")
+        self.assertLess(message.index("(1, 0, 1) holds"), message.index("(0, 1, 0) holds"))
+        self.assertLess(message.index("(0, 1, 0) holds"), message.index("(1, 1, 0) holds"))
+        refusal(self, lambda: sc.compile_cases("lone", "bench", lone,
+                                               [Scenario("s", [Wake()])]),
+                "rule lone: ", words)
+        case = sc.compile_cases("fresh", "bench", fresh, [Scenario("s", [Wake()])],
+                                frames=FRAMES[:1])[0]
+        refusal(self, lambda: Case("lone", "bench", "south", False, case.pin, lone,
+                                   case.placed, case.local, case.scenario, "pass"),
+                "case lone: ", words)
+        # The moving piston, the one the game makes none for.
+        moving = standing("minecraft:moving_piston")
+        self.assertEqual(sc.schematic_digest(moving), layout_digest(sc.layout_cells(moving)))
+
+    def test_the_contents_turn_with_the_layout_in_every_frame(self):
+        """``_canonical`` keeps the block entities and the entities, so each
+        frame's layout holds the hopper's and the chest's block entities,
+        as written, in the cells the two turned to; the frame hung on the
+        chest's face it turned to; and the hopper minecart, read as
+        written -- its yaw, which a turn turns with the layout, is play the
+        game sets as the cart moves -- in the cell over the floor block it
+        turned to, beside the hopper as the frame is beside the chest,
+        since a turn keeps the layout's own offsets. Each frame's layout
+        digests to its ``placed``, and every frame pins the unturned
+        layout, contents and all."""
+        layout = stocked()
+        written = {name: to_snbt(layout.block_entities[cell]) for name, cell in
+                   (("minecraft:hopper", (0, 1, 0)), ("minecraft:chest", (1, 1, 0)))}
+        scenario = Scenario("s", [Wake(), Put((0, 1, 0), "iron_ingot", 2, slot=1),
+                                  Holds((1, 1, 0), None, 0)])
+        cases = sc.compile_cases("stocked", "parts", layout, [scenario])
+        self.assertEqual({case.pin for case in cases}, {sc.schematic_digest(layout)})
+        self.assertEqual(len({case.placed for case in cases}), 8)
+        for case in cases:
+            frame = Frame((0, 0, 0), case.facing, mirrored=case.mirrored)
+            turned = case.layout
+            with self.subTest(frame=(case.facing, case.mirrored)):
+                stands = {name: find(turned, name)[0] for name in written}
+                self.assertEqual(sorted(turned.block_entities), sorted(stands.values()))
+                for name, cell in stands.items():
+                    self.assertEqual(to_snbt(turned.block_entities[cell]), written[name])
+                read = {placed.occupant.kind: placed for placed
+                        in (Occupant.read(tag, DV) for tag in turned.entities)}
+                self.assertEqual(len(turned.entities), 2)
+                hung, cart = read[frame_holds().kind], read[cart_holds().kind]
+                self.assertEqual(hung.occupant, frame_holds().with_on(
+                    frame.heading("north")))
+                dx, dz = COMPASS[hung.occupant.on]
+                self.assertEqual((hung.cell[0] + dx, hung.cell[1],
+                                  hung.cell[2] + dz), stands["minecraft:chest"])
+                self.assertEqual(cart.occupant, cart_holds())
+                self.assertEqual(cart.cell, tuple(
+                    hopper + frame_cell - chest for hopper, frame_cell, chest
+                    in zip(stands["minecraft:hopper"], hung.cell,
+                           stands["minecraft:chest"])))
+                self.assertEqual(turned.get_block(cart.cell[0], cart.cell[1] - 1,
+                                                  cart.cell[2]), BlockState(FLOOR))
+                self.assertEqual(sc.schematic_digest(turned), case.placed)
+                self.assertEqual((case.scenario.steps[1].at, case.scenario.steps[2].at),
+                                 (stands["minecraft:hopper"], stands["minecraft:chest"]))
+                self.assertEqual(case, sc.compile_cases(
+                    "stocked", "parts", layout, [scenario],
+                    frames=[(case.facing, case.mirrored)])[0])
+
+    def test_a_case_holds_its_contents_as_given(self):
+        """A case keeps a copy of the layout's block entities and entities
+        exactly as given -- a frame's stored yaw too, which a turn of no
+        quarters through the lower tier would rewrite into [-180, 180) --
+        and hands out copies of that. Two layouts the game reads alike but
+        whose bytes differ pin one layout and are two cases: what each was
+        handed differs."""
+        layout = stocked()
+        case = sc.compile_cases("stocked", "bench", layout, [Scenario("s", [Wake()])],
+                                frames=FRAMES[:1])[0]
+        given = case.layout
+        self.assertEqual([to_snbt(tag) for tag in given.entities],
+                         [to_snbt(tag) for tag in layout.entities])
+        given.block_entities[(0, 1, 0)]["TransferCooldown"] = TagInt(4)
+        given.entities.clear()
+        self.assertEqual(sc.schematic_digest(case.layout), case.placed)
+        self.assertEqual(sc.rendering_digest(case.layout), sc.rendering_digest(layout))
+        self.assertEqual(pickle.loads(pickle.dumps(case)), case)
+        east = stocked(entities=False)
+        east.entities.append(frame_holds().with_on("west").nbt(DV, cell=(1, 1, 1)))
+        self.assertEqual(list(east.entities[0]["Rotation"]), [270.0, 0.0])
+        wrapped = stocked(entities=False)
+        wrapped.entities.append(frame_holds().with_on("west").nbt(DV, cell=(1, 1, 1)))
+        wrapped.entities[0]["Rotation"][0] = TagFloat(-90.0)
+        rest = [Scenario("s", [Wake()])]
+        kept, other = (sc.compile_cases("stocked", "bench", value, rest,
+                                        frames=FRAMES[:1])[0]
+                       for value in (east, wrapped))
+        self.assertEqual(to_snbt(kept.layout.entities[0]), to_snbt(east.entities[0]))
+        self.assertEqual((kept.pin, kept.placed), (other.pin, other.placed))
+        self.assertNotEqual(kept, other)
+        self.assertNotEqual(sc.rendering_digest(kept.layout),
+                            sc.rendering_digest(other.layout))
+        # A block entity likewise: a chest's stored x, a position Contents.read
+        # sets aside, pins one layout, and the two are two cases.
+        stored_at = stocked(entities=False)
+        stored_at.block_entities[(1, 1, 0)]["x"] = TagInt(1)
+        bare, stored = (sc.compile_cases("stocked", "bench", value, rest,
+                                         frames=FRAMES[:1])[0]
+                        for value in (stocked(entities=False), stored_at))
+        self.assertEqual((bare.pin, bare.placed), (stored.pin, stored.placed))
+        self.assertNotEqual(bare, stored)
+
+    def test_a_put_or_a_count_is_made_of_a_container_of_the_layout(self):
+        """A put goes into a container of the layout's, and a count is of
+        one: each refused at another cell or slot in the words a case
+        gives, naming the step and its cell as written, in every frame.
+        The game's one-slot containers, the decorated pot and the jukebox,
+        keep block entities no contents case reads, so no layout holds one
+        (a block that keeps one is stored with it, or refused); the words
+        for one slot are held on the check itself."""
+        layout = stocked(entities=False)
+        layout.set_block(1, 1, 1, BlockState("minecraft:furnace"))
+        layout.set_block_entity(1, 1, 1, Contents.furnace().nbt(DV))
+        refusals = [
+            (Put((0, -1, 0), "iron_ingot"),
+             "case stocked: step 1 puts into (0, -1, 0), where the layout holds "
+             "minecraft:smooth_stone, which holds no items"),
+            (Put((0, 0, 0), "iron_ingot", slot=5),
+             "case stocked: step 1 puts into slot 5 of the minecraft:hopper at "
+             "(0, 0, 0), which has 5 slots, 0 to 4"),
+            (Put((1, 0, 1), "iron_ingot", slot=3),
+             "case stocked: step 1 puts into slot 3 of the minecraft:furnace "
+             "at (1, 0, 1), which has 3 slots, 0 to 2"),
+            (Holds((0, 1, 0), None, 0),
+             "case stocked: step 1 counts what (0, 1, 0) holds, outside the "
+             "layout's 2x2x2 box"),
+            (Holds((0, 0, 1), None, 0),
+             "case stocked: step 1 counts what (0, 0, 1) holds, where the layout "
+             "holds no block"),
+            (Put((-1, 0, 0), "iron_ingot"),
+             "case stocked: step 1 puts into (-1, 0, 0), outside the layout's "
+             "2x2x2 box"),
+        ]
+        accepted = [Put((0, 0, 0), "iron_ingot", slot=4),
+                    Put((1, 0, 0), "iron_ingot", 64, slot=26),
+                    Put((1, 0, 1), "iron_ingot"),
+                    Holds((1, 0, 0), "iron_ingot", 0, within=4, name="none"),
+                    Holds((0, 0, 0), None, 3),
+                    Lying((-1, 1, -1), (2, 1, 2), None, 0)]
+        for frame in FRAMES:
+            for step, words in refusals:
+                with self.subTest(frame=frame, step=step):
+                    refusal(self, lambda: sc.compile_cases(
+                        "stocked", "parts", layout, [Scenario("s", [Wake(), step])],
+                        origin=(0, 1, 0), frames=[frame]), words)
+            for step in accepted:
+                with self.subTest(frame=frame, step=step):
+                    case, = sc.compile_cases(
+                        "stocked", "parts", layout, [Scenario("s", [Wake(), step])],
+                        origin=(0, 1, 0), frames=[frame])
+                    self.assertEqual(case.local.steps[1], step)
+        case = sc.compile_cases("stocked", "parts", layout,
+                                [Scenario("s", [Wake(), accepted[0]])],
+                                origin=(0, 1, 0), frames=[("north", True)])[0]
+        fields = dict(rule=case.rule, family=case.family, facing=case.facing,
+                      mirrored=case.mirrored, pin=case.pin, layout=case.layout,
+                      placed=case.placed, local=case.local, scenario=case.scenario,
+                      expect=case.expect)
+        self.assertEqual(Case(**fields), case)
+        moved = case.scenario.steps[1]
+        wide = Scenario("s", [Wake(), Put(moved.at, "iron_ingot", slot=7)])
+        refusal(self, lambda: Case(**{**fields, "local": Scenario(
+            "s", [Wake(), Put((0, 0, 0), "iron_ingot", slot=7)]), "scenario": wide}),
+                "case stocked: step 1 puts into slot 7 of the minecraft:hopper at "
+                "(0, 0, 0), which has 5 slots, 0 to 4")
+        # One slot, a decorated pot's (block_entity_of): slot 0 alone.
+        pot = stood({(0, 0, 0): "minecraft:decorated_pot[cracked=false,facing=north,"
+                                "waterlogged=false]"})
+        sc._contained(Scenario("s", [Put((0, 0, 0), "iron_ingot")]),
+                      Scenario("s", [Put((0, 0, 0), "iron_ingot")]), pot, "case pot")
+        put = Scenario("s", [Put((0, 0, 0), "iron_ingot", slot=1)])
+        refusal(self, lambda: sc._contained(put, put, pot, "case pot"),
+                "case pot: step 0 puts into slot 1 of the minecraft:decorated_pot at "
+                "(0, 0, 0), which has 1 slot, 0")
+
+
+#: The hopper states the ticker layouts are built of, by the way each faces.
+HOPPER = {facing: f"minecraft:hopper[enabled=true,facing={facing}]"
+          for facing in ("down", "north", "south", "west", "east")}
+
+#: The ticker order's sentence, after what it names.
+TICKER_WHY = ("in the order the game ticks block entities, which a world sets as "
+              "it loads a chunk and no hash class covers; only the bench runs such "
+              "a layout until a run can vary that order")
+
+
+def stood(states: dict) -> Schematic:
+    """A layout of exactly the cells ``states`` maps to state text, its low
+    corner at ``(0, 0, 0)``, every other cell of its box a structure
+    void."""
+    width, height, length = (max(cell[axis] for cell in states) + 1 for axis in range(3))
+    layout = Schematic.new(width, height, length, DV, fill="minecraft:structure_void")
+    for cell, text in states.items():
+        layout.set_block(*cell, BlockState.parse(text))
+    return layout
+
+
+#: Layouts the game's ticker order cannot change, by what each is: a line of
+#: hoppers handing on into a chest; HopperRun's shape, five hoppers round a
+#: corner on their casing into a chest; a hopper pushed into by one hopper
+#: and draining itself into a chest; two single chests side by side, one fed
+#: and one drained; fed and drained the same way, two halves that are no
+#: double chest -- facing apart, both left, a chest's half beside a trapped
+#: chest's, or a single chest beside the left half that would pair with it
+#: were it a right half; and a hopper drained by the hopper under it whose
+#: own push meets no container.
+UNORDERED = {
+    "chain": {(0, 0, 0): HOPPER["east"], (1, 0, 0): HOPPER["east"],
+              (2, 0, 0): HOPPER["east"], (3, 0, 0): CHEST},
+    "hopper run": {**{cell: FLOOR for cell in ((0, 0, 0), (0, 0, 1), (0, 0, 2),
+                                               (0, 0, 3), (1, 0, 3), (2, 0, 3))},
+                   (0, 1, 0): HOPPER["south"], (0, 1, 1): HOPPER["south"],
+                   (0, 1, 2): HOPPER["south"], (0, 1, 3): HOPPER["east"],
+                   (1, 1, 3): HOPPER["east"], (2, 1, 3): CHEST},
+    "self-draining": {(0, 0, 0): HOPPER["east"], (1, 0, 0): HOPPER["east"],
+                      (2, 0, 0): CHEST},
+    "two single chests": {(0, 1, 0): HOPPER["east"], (1, 1, 0): CHEST,
+                          (2, 1, 0): CHEST, (2, 0, 0): HOPPER["down"]},
+    "halves facing apart": {
+        (0, 1, 0): HOPPER["east"], (2, 0, 0): HOPPER["down"],
+        (1, 1, 0): "minecraft:chest[facing=north,type=left,waterlogged=false]",
+        (2, 1, 0): "minecraft:chest[facing=south,type=right,waterlogged=false]"},
+    "two left halves": {
+        (0, 1, 0): HOPPER["east"], (2, 0, 0): HOPPER["down"],
+        (1, 1, 0): "minecraft:chest[facing=north,type=left,waterlogged=false]",
+        (2, 1, 0): "minecraft:chest[facing=north,type=left,waterlogged=false]"},
+    "a chest beside a trapped chest": {
+        (0, 1, 0): HOPPER["east"], (2, 0, 0): HOPPER["down"],
+        (1, 1, 0): "minecraft:chest[facing=north,type=left,waterlogged=false]",
+        (2, 1, 0): "minecraft:trapped_chest[facing=north,type=right,waterlogged=false]"},
+    "a single chest beside a left half": {
+        (0, 1, 0): HOPPER["east"], (2, 0, 0): HOPPER["down"],
+        (1, 1, 0): "minecraft:chest[facing=south,type=single,waterlogged=false]",
+        (2, 1, 0): "minecraft:chest[facing=south,type=left,waterlogged=false]"},
+    "a drained hopper pushing into stone": {
+        (0, 1, 0): HOPPER["east"], (1, 1, 0): FLOOR, (0, 0, 0): HOPPER["south"]},
+}
+
+#: Layouts where it can, each with the sentence that names it: a chest
+#: pushed into by one hopper and pulled from by another; two hoppers into
+#: one chest; two into a decorated pot, a container of one slot; a hopper
+#: whose own push races a hopper pulling from it; a double chest fed
+#: through one half and drained through the other; the bench's own race,
+#: two locked hoppers pushing into a third; and a hopper stored facing up,
+#: which no hopper takes, read as the game loads it, facing down into a
+#: chest another hopper feeds.
+ORDERED = {
+    "fed and drained": (
+        {(0, 1, 0): HOPPER["east"], (1, 1, 0): CHEST, (1, 0, 0): HOPPER["down"]},
+        "two hoppers act on the minecraft:chest at (1, 1, 0) -- (1, 0, 0) pulls "
+        "from it, (0, 1, 0) pushes into it -- " + TICKER_WHY),
+    "two into one": (
+        {(0, 0, 0): HOPPER["east"], (1, 0, 0): CHEST, (2, 0, 0): HOPPER["west"]},
+        "two hoppers act on the minecraft:chest at (1, 0, 0) -- (0, 0, 0) pushes "
+        "into it, (2, 0, 0) pushes into it -- " + TICKER_WHY),
+    "two into a pot": (
+        {(0, 0, 0): HOPPER["east"], (2, 0, 0): HOPPER["west"],
+         (1, 0, 0): "minecraft:decorated_pot[cracked=false,facing=north,waterlogged=false]"},
+        "two hoppers act on the minecraft:decorated_pot at (1, 0, 0) -- (0, 0, 0) "
+        "pushes into it, (2, 0, 0) pushes into it -- " + TICKER_WHY),
+    "push against a pull": (
+        {(0, 1, 0): HOPPER["east"], (1, 1, 0): CHEST, (0, 0, 0): HOPPER["south"]},
+        "two hoppers act on the minecraft:hopper at (0, 1, 0) -- its own push into "
+        "the minecraft:chest at (1, 1, 0), and (0, 0, 0) pulling from it -- "
+        + TICKER_WHY),
+    "double chest": (
+        {(0, 1, 0): HOPPER["east"], (2, 0, 0): HOPPER["down"],
+         (1, 1, 0): "minecraft:chest[facing=north,type=left,waterlogged=false]",
+         (2, 1, 0): "minecraft:chest[facing=north,type=right,waterlogged=false]"},
+        "two hoppers act on the double minecraft:chest at (1, 1, 0) and (2, 1, 0) "
+        "-- (2, 0, 0) pulls from it, (0, 1, 0) pushes into it -- " + TICKER_WHY),
+    "bench race": (
+        {**{(x, 0, z): "minecraft:stone" for x in range(5) for z in range(3)},
+         (0, 1, 1): "minecraft:lever[face=floor,facing=north,powered=true]",
+         (4, 1, 1): "minecraft:lever[face=floor,facing=north,powered=true]",
+         (1, 1, 1): "minecraft:hopper[enabled=false,facing=east]",
+         (3, 1, 1): "minecraft:hopper[enabled=false,facing=west]",
+         (2, 1, 1): HOPPER["down"]},
+        "two hoppers act on the minecraft:hopper at (2, 1, 1) -- (1, 1, 1) pushes "
+        "into it, (3, 1, 1) pushes into it -- " + TICKER_WHY),
+    "a facing no hopper takes": (
+        {(0, 1, 0): "minecraft:hopper[enabled=true,facing=up]", (0, 0, 0): CHEST,
+         (1, 0, 0): HOPPER["west"]},
+        "two hoppers act on the minecraft:chest at (0, 0, 0) -- (1, 0, 0) pushes "
+        "into it, (0, 1, 0) pushes into it -- " + TICKER_WHY),
+}
+
+
+class TickerTests(unittest.TestCase):
+    """``ticker_ordered`` over layouts built here: a hopper acts when the
+    game ticks its block entity, in an order a world sets as it loads a
+    chunk, so a layout where two hoppers race over one container is named
+    and every other is None, in every turn and hand. Which hoppers race is
+    read off the jar (``HopperBlockEntity``, ``ChestBlock``,
+    ``DoubleBlockCombiner``, javap 26.3); the sentences are this library's
+    own words."""
+
+    def test_a_line_that_only_hands_on_is_not_ordered(self):
+        for name, states in UNORDERED.items():
+            with self.subTest(name=name):
+                self.assertIsNone(sc.ticker_ordered(stood(states)))
+
+    def test_hoppers_racing_over_one_container_are_named(self):
+        for name, (states, sentence) in ORDERED.items():
+            with self.subTest(name=name):
+                self.assertEqual(sc.ticker_ordered(stood(states)), sentence)
+        # Three into one: every hopper acting on it named, in (y, z, x) order.
+        three = {(0, 1, 0): HOPPER["east"], (1, 1, 0): CHEST, (2, 1, 0): HOPPER["west"],
+                 (1, 2, 0): HOPPER["down"]}
+        self.assertEqual(sc.ticker_ordered(stood(three)),
+                         "three hoppers act on the minecraft:chest at (1, 1, 0) -- "
+                         "(0, 1, 0) pushes into it, (2, 1, 0) pushes into it, "
+                         "(1, 2, 0) pushes into it -- " + TICKER_WHY)
+
+    def test_the_first_container_in_yzx_order_is_named(self):
+        """Where hoppers race over more than one container, the sentence
+        names the first in ``(y, z, x)`` order, the order a layout keeps.
+        Each layout here holds two races, a chest with a hopper pushing into
+        it from each side, and each race alone is named as itself; together,
+        the sentence names the lower of two races one above the other; of
+        two on one row, the one further north though further east, which
+        ``(y, x, z)``, ``(x, y, z)`` and ``(x, z, y)`` would not; and of two
+        at one x, the lower though further south, which ``(z, y, x)`` and
+        ``(z, x, y)`` would not. A double chest stands in that order at its
+        first half, so a race over a chest that comes between its halves is
+        named after it."""
+
+        def race(chest, along: str) -> tuple:
+            """``(cells, sentence)``: a chest at ``chest`` with a hopper
+            pushing into it from each side along the ``along`` axis, x or
+            z, and the sentence that names it, its hoppers in ``(y, z, x)``
+            order."""
+            x, y, z = chest
+            if along == "x":
+                low, high = ((x - 1, y, z), "east"), ((x + 1, y, z), "west")
+            else:
+                low, high = ((x, y, z - 1), "south"), ((x, y, z + 1), "north")
+            cells = {low[0]: HOPPER[low[1]], chest: CHEST, high[0]: HOPPER[high[1]]}
+            return cells, (f"two hoppers act on the minecraft:chest at {chest} -- "
+                           f"{low[0]} pushes into it, {high[0]} pushes into it -- "
+                           + TICKER_WHY)
+
+        for first, second in ((((1, 0, 0), "x"), ((1, 2, 0), "x")),
+                              (((2, 0, 0), "x"), ((0, 0, 1), "z")),
+                              (((1, 0, 2), "x"), ((1, 1, 0), "x"))):
+            named, sentence = race(*first)
+            other, other_sentence = race(*second)
+            with self.subTest(named=first[0], other=second[0]):
+                self.assertEqual(sc.ticker_ordered(stood(named)), sentence)
+                self.assertEqual(sc.ticker_ordered(stood(other)), other_sentence)
+                self.assertEqual(sc.ticker_ordered(stood({**other, **named})), sentence)
+        # A chest facing west pairs its right half with the left half south of
+        # it, and the race at (4, 0, 0) comes between the two in (y, z, x).
+        double = {(1, 0, 0): "minecraft:chest[facing=west,type=right,waterlogged=false]",
+                  (1, 0, 1): "minecraft:chest[facing=west,type=left,waterlogged=false]",
+                  (2, 0, 0): HOPPER["west"], (2, 0, 1): HOPPER["west"]}
+        between, between_sentence = race((4, 0, 0), "x")
+        self.assertEqual(sc.ticker_ordered(stood(between)), between_sentence)
+        self.assertEqual(sc.ticker_ordered(stood({**between, **double})),
+                         "two hoppers act on the double minecraft:chest at (1, 0, 0) "
+                         "and (1, 0, 1) -- (2, 0, 0) pushes into it, (2, 0, 1) pushes "
+                         "into it -- " + TICKER_WHY)
+
+    def test_a_turn_or_a_hand_changes_no_answer(self):
+        """The game's own turn of a layout moves its hoppers with their
+        facings, so whether two race is the same in all eight frames, and
+        the sentence names as many hoppers."""
+        layouts = {**{name: (states, None) for name, states in UNORDERED.items()},
+                   **ORDERED}
+        for name, (states, sentence) in layouts.items():
+            base = sc._canonical(stood(states))
+            for facing, mirrored in FRAMES:
+                with self.subTest(name=name, frame=(facing, mirrored)):
+                    found = sc.ticker_ordered(turned(base, facing, mirrored))
+                    self.assertEqual(found is None, sentence is None)
+                    if sentence is not None:
+                        self.assertEqual(found.split(" -- ")[0].split(" hoppers ")[0],
+                                         sentence.split(" hoppers ")[0])
+                        self.assertTrue(found.endswith(TICKER_WHY))
+
+    def test_a_mapping_of_cells_answers_as_its_schematic(self):
+        for name, (states, sentence) in ORDERED.items():
+            with self.subTest(name=name):
+                cells = {cell: BlockState.parse(text) for cell, text in states.items()}
+                self.assertEqual(sc.ticker_ordered(cells), sentence)
+        bare = {(0, 0, 0): BlockState("minecraft:hopper", {"facing": "east"}),
+                (1, 0, 0): BlockState("minecraft:chest"),
+                (1, 1, 0): BlockState("minecraft:hopper")}
+        self.assertTrue(sc.ticker_ordered(bare).startswith(
+            "two hoppers act on the minecraft:chest at (1, 0, 0) -- (0, 0, 0) pushes "
+            "into it, (1, 1, 0) pushes into it"), "a bare hopper faces down")
+        for wrong in ([(0, 0, 0)], {(0, 0, 0): "minecraft:hopper"}, "layout"):
+            with self.subTest(wrong=wrong):
+                with self.assertRaises(TypeError):
+                    sc.ticker_ordered(wrong)
+        with self.assertRaises(NBTError):
+            sc.ticker_ordered({(0, 0): BlockState("minecraft:hopper")})
+
+
+class RenderingTests(unittest.TestCase):
+    """``rendering_digest``: what the game is handed of a layout's block
+    entities and entities, which a layout's pin, taken over what they are
+    meant to hold, does not say. Its text is this library's own, pinned
+    here as the function documents it."""
+
+    def test_a_layout_holding_neither_has_none(self):
+        self.assertIsNone(sc.rendering_digest(lamp_line()))
+        self.assertIsNone(sc.rendering_digest(stood({(0, 0, 0): HOPPER["east"]})))
+
+    def test_the_text_is_each_block_entity_then_each_entity(self):
+        layout = stocked()
+        text = "".join(
+            [f"0 1 0 {to_snbt(layout.block_entities[(0, 1, 0)])}\n",
+             f"1 1 0 {to_snbt(layout.block_entities[(1, 1, 0)])}\n"]
+            + [f"{to_snbt(tag)}\n" for tag in layout.entities])
+        self.assertEqual(sc.rendering_digest(layout),
+                         hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+    def test_the_block_entities_come_in_y_z_x_order_of_their_cells(self):
+        """Each block entity's line comes in ``(y, z, x)`` order of its cell,
+        whatever order the schematic keeps them in: a chest at ``(1, 0,
+        0)``, a hopper at ``(0, 0, 1)`` and a barrel at ``(0, 1, 0)``, three
+        cells every other order of the axes puts in another order."""
+        layout = stood({(1, 0, 0): CHEST, (0, 0, 1): HOPPER["north"],
+                        (0, 1, 0): "minecraft:barrel[facing=up,open=false]"})
+        chest, hopper, barrel = (Contents.chest().nbt(DV), hopper_holds().nbt(DV),
+                                 Contents.barrel().nbt(DV))
+        layout.block_entities = {(0, 0, 1): hopper, (0, 1, 0): barrel, (1, 0, 0): chest}
+        text = (f"1 0 0 {to_snbt(chest)}\n0 0 1 {to_snbt(hopper)}\n"
+                f"0 1 0 {to_snbt(barrel)}\n")
+        self.assertEqual(sc.rendering_digest(layout),
+                         hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+    def test_a_fresh_uuid_and_the_order_of_a_mapping_move_nothing(self):
+        expected = sc.rendering_digest(stocked())
+        named = stocked()
+        named.entities[1]["UUID"] = TagIntArray([1, 2, 3, 4])
+        backward = stocked()
+        backward.block_entities = dict(reversed(list(backward.block_entities.items())))
+        for layout in (named, backward):
+            self.assertEqual(sc.rendering_digest(layout), expected)
+        for change in (lambda s: s.entities.reverse(),
+                       lambda s: s.block_entities[(0, 1, 0)].__setitem__(
+                           "TransferCooldown", TagInt(-1)),
+                       lambda s: s.entities[0]["Rotation"].__setitem__(
+                           0, TagFloat(180.0))):
+            moved = stocked()
+            change(moved)
+            self.assertNotEqual(sc.rendering_digest(moved), expected)
 
 
 # --------------------------------------------------------------------------
@@ -1049,9 +2447,10 @@ class HashTests(unittest.TestCase):
         ``BlockPos.hashCode``, and a real ``Sets.newHashSet`` filled as the
         evaluator fills it. The model agrees at all 272: the 256 interior
         classes once each, and the 16 seamed residues the case's verdict
-        lists. The interior samples meet exactly the six orders 1b 5.1
-        derives -- the three buckets of a cell, ranked -- and the seamed
-        ones meet orders no interior site makes."""
+        lists. The interior samples meet exactly six orders -- the wire's
+        own cell, its up, north and west neighbors, and its down, south and
+        east ones, as three groups ranked every way -- and the seamed ones
+        meet orders no interior site makes."""
         data = shipped("bench.json")
         case = next(case for case in data["cases"]
                     if (case["rule"], case["facing"], case["mirrored"])
@@ -1135,9 +2534,9 @@ class HashTests(unittest.TestCase):
                     self.assertLess(DIRECTIONS.index(a), DIRECTIONS.index(b))
 
     def test_the_lamp_lines_dust_meets_twenty_two_joint_orders(self):
-        """1b 5.1's count, read on the game's classpath for the
-        reconciliation review: over the 256 classes, the four dust cells of
-        ``bench.lamp_line`` meet 22 distinct orders between them."""
+        """Over the 256 classes, the four dust cells of ``bench.lamp_line``
+        meet 22 distinct orders between them: the count read on the game's
+        own classpath, held here to the model."""
         dust = [(1, 1, 1), (2, 1, 1), (3, 1, 1), (3, 1, 2)]
         joint, classes = set(), set()
         for low in range(16):
@@ -1421,11 +2820,11 @@ class VerdictTests(unittest.TestCase):
 
     def test_the_shipped_table_is_read_as_it_stands(self):
         """``proven.py`` answers for the family fixtures it was composed
-        from, verdict for verdict, and every family phase 1 vendored is
-        there to hold it to -- the bench's self-tests, the part rigs and
-        LampSwitch -- so a fixture lost, or the whole directory, fails here
-        rather than reading as nothing to hold (D7). A phase that vendors a
-        family adds it to the list."""
+        from, verdict for verdict, and every family vendored is there to
+        hold it to -- the bench's self-tests, the part rigs, LampSwitch and
+        HopperRun -- so a fixture lost, or the whole directory, fails here
+        rather than reading as nothing to hold: silence is never approval. A
+        phase that vendors a family adds it to the list."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))
         for pin, found in proven.VERDICTS.items():
             for verdict in found:
@@ -1482,7 +2881,10 @@ class VerdictTests(unittest.TestCase):
                     verdict=case["verdict"], deterministic=case["deterministic"],
                     held=case["held"], copies=case["runs"]["copies"],
                     wake_changes=case["wake_changes"], measures=case["measures"],
-                    game=data["game"]) for case in data["cases"]))
+                    game=data["game"], rendered=case.get("rendered"),
+                    seam_refs=None if case.get("seam_refs") is None
+                    else tuple(map(tuple, case["seam_refs"])))
+                    for case in data["cases"]))
                 for pin, found in table.items():
                     self.assertEqual({verdict.family for verdict in found}, {data["family"]})
                     merged.setdefault(pin, []).extend(found)
@@ -1512,21 +2914,37 @@ class VerdictTests(unittest.TestCase):
                               f"{', mirrored' if one.mirrored else ''}: {field} "
                               f"differs: {said}")
 
+    #: The bench's self-tests phase 1 vendored, each held below as the game
+    #: judged it.
+    PHASE_ONE_BENCH = ("bench.lamp_line", "bench.lamp_line_twin", "bench.locational",
+                       "bench.observer_fires", "bench.observer_rest")
+
+    #: The bench's self-tests phase 2 added -- the race of two hoppers for
+    #: one slot, and an idle hopper written at the template's
+    #: ``TransferCooldown`` of -1 and one written at 0 -- which the run that
+    #: vendors every family again writes beside the five; what the game
+    #: judged of each is held, case by case to the verdict its case
+    #: expects, by ``tests/test_probe_machines.py``'s ``PinTests``.
+    PHASE_TWO_BENCH = ("bench.hopper_cooldown", "bench.hopper_cooldown_rest",
+                       "bench.ticker_race")
+
     def test_the_bench_fixture_holds_each_self_test_as_the_game_judged_it(self):
-        """``bench.json`` through both loaders (contract 5.2, 1b's first
-        item): ``bench.lamp_line`` passed in all eight frames, every copy
+        """``bench.json``, the bench's own self-tests, through both loaders:
+        ``bench.lamp_line`` passed in all eight frames, every copy
         of 2 launches x 5 repeats x 272 holding, one trace a frame, its
         wake changing nothing, the lamp lit 2 ticks and dark 6 after each
         use; its twin failed in every copy; the observer pair passed, the
         one at rest at a copy an execution, the one firing by its wake's
-        own change; and the race varied, every copy holding."""
+        own change; and the race varied, every copy holding. It holds the
+        five phase 1 vendored, and no rule but those and the three phase 2
+        added (:data:`PHASE_TWO_BENCH`), before the run that vendors every
+        family again and after it."""
         table, read = loaded("bench.json")
         records: dict = {}
         for record in read:
             records.setdefault(record.rule, []).append(record)
-        self.assertEqual(sorted(records), ["bench.lamp_line", "bench.lamp_line_twin",
-                                           "bench.locational", "bench.observer_fires",
-                                           "bench.observer_rest"])
+        self.assertLessEqual(set(self.PHASE_ONE_BENCH), set(records))
+        self.assertLessEqual(set(records), set(self.PHASE_ONE_BENCH + self.PHASE_TWO_BENCH))
         lamp = records["bench.lamp_line"]
         self.assertEqual([(r.facing, r.mirrored) for r in lamp], list(FRAMES))
         for record in lamp:
@@ -1839,6 +3257,294 @@ class VerdictTests(unittest.TestCase):
         for played in ("powered", "lit", "power", "locked", "extended", "triggered",
                        "open", "enabled"):
             self.assertNotIn(played, sc.NEVER_PLAY)
+
+
+def written(test, data) -> str:
+    """``data`` written as a fixture file the loaders read, removed when
+    ``test`` ends: its path."""
+    handle, path = tempfile.mkstemp(suffix=".json")
+    with os.fdopen(handle, "wb") as out:
+        out.write((json.dumps(data, indent=1, sort_keys=True) + "\n").encode("utf-8"))
+    test.addCleanup(os.remove, path)
+    return path
+
+
+def local_fixture() -> dict:
+    """A bench file as ``tools/bench_machine.py --record`` composes one: a
+    family fixture of family ``local`` whose header names the shipped
+    table's game, DataVersion, flags and ``Bench.java`` digest, read now,
+    and the source it was recorded from; one rule at two frames, each case
+    vendoring a trace in which what it observed follows a use."""
+    worked = [[0, "wake", {"immediate": [], "pending": 0, "settle": []}],
+              [20, "record", {"at": [10, 1, 11], "label": "_expect_2"}],
+              [20, "use", {"at": [0, 1, 0], "done": True}],
+              [20, "wait_until", {"at": [10, 1, 11], "label": "lit_after",
+                                  "satisfied": 22, "since": 20}]]
+    west = [[0, "wake", {}], [20, "put", {"at": [0, 1, 0], "done": True}],
+            [22, "loose", {"label": "_lying_2"}]]
+    return {
+        "format": 1, "family": sc.LOCAL_FAMILY, "game": proven.GAME_VERSION,
+        "data_version": proven.DATA_VERSION, "features": sorted(proven.FEATURES),
+        "disabled": sorted(proven.DISABLED), "bench": proven.BENCH, "protocol": 2,
+        "source": {"read": "world", "name": "FlatWorld",
+                   "box": [[0, 60, 0], [10, 62, 11]],
+                   "frame": {"origin": [0, 59, 0], "facing": "south",
+                             "mirrored": False},
+                   "chunks": {"0,0": 5023}, "level_dat": 5023, "site": [0, 59, 0],
+                   "command": "bench_machine.py FlatWorld --box 0 60 0 10 62 11 "
+                              "--record lamp.json"},
+        "cases": [fixture_case(rule="lamp", scenario_name="on_off",
+                               trace=digest_of("worked")),
+                  fixture_case(rule="lamp", facing="west", mirrored=True,
+                               placed=digest_of("placed west"),
+                               scenario_name="on_off", trace=digest_of("west"))],
+        "traces": {digest_of("worked"): {"events": worked, "samples": {},
+                                         "snapshots": {}},
+                   digest_of("west"): {"events": west, "samples": {},
+                                       "snapshots": {}}},
+    }
+
+
+class LocalVerdictTests(unittest.TestCase):
+    """``read_local_verdicts``: a bench file a session recorded for its own
+    layout, read as every family fixture is read and then held to the
+    shipped table it is read beside -- its family, game, DataVersion, flags
+    and driver -- and refused, naming the file, where a case expects other
+    than a pass, did not pass, or shows no stimulus followed by an
+    observation: a bench file holds passes alone, and a pass of rest alone
+    says nothing a machine does. Each refusal is held beside the file one
+    field away, which is read."""
+
+    def write(self, data) -> str:
+        return written(self, data)
+
+    def refused(self, data, *words) -> str:
+        path = self.write(data)
+        message = refusal(self, lambda: sc.read_local_verdicts(path), *words)
+        self.assertTrue(message.startswith(f"{path}: "), message)
+        return message
+
+    def test_a_bench_file_reads_as_a_family_fixture(self):
+        data = local_fixture()
+        path = self.write(data)
+        table = sc.read_local_verdicts(path)
+        self.assertEqual(table, sc.read_verdicts(path))
+        self.assertEqual(table, sc.fixture_verdicts(local_fixture()))
+        self.assertEqual(sc.LOCAL_FAMILY, "local")
+        verdicts = table[PIN]
+        self.assertEqual([(v.facing, v.mirrored, v.family, v.rule, v.outcome)
+                          for v in verdicts],
+                         [("south", False, "local", "lamp", "pass"),
+                          ("west", True, "local", "lamp", "pass")])
+        # What the loaders refuse, it refuses: it reads through them.
+        data["cases"][0]["held"] = 1
+        self.refused(data, "the case passed, and held in 1 of its 2720 copies")
+
+    def test_another_family_game_or_driver_is_refused(self):
+        other = digest_of("another Bench.java")
+        command = local_fixture()["source"]["command"]
+        game, version = proven.GAME_VERSION, proven.DATA_VERSION
+        refusals = [
+            (dict(family="parts"), "a bench file's family is 'local', not 'parts'"),
+            (dict(game="26.2", data_version=4903),
+             f"its verdicts are of 26.2 (4903), and this library reads verdicts of "
+             f"{game} ({version})"),
+            (dict(data_version=version + 1),
+             f"its verdicts are of {game} ({version + 1}), and this library reads "
+             f"verdicts of {game} ({version})"),
+            (dict(features=["vanilla"]),
+             f"its verdicts are of a test server with vanilla on and "
+             f"{', '.join(sorted(proven.DISABLED))} off, and the shipped table's with "
+             f"{', '.join(sorted(proven.FEATURES))} on"),
+            (dict(disabled=[]), "off, and the shipped table's with"),
+            (dict(bench=other),
+             f"its verdicts are of Bench.java {other[:12]}..., and the shipped "
+             f"table's of {proven.BENCH[:12]}...: run the bench again: {command}"),
+            (dict(source={"read": "world"}), "names no command"),
+            (dict(source=None), "names no command"),
+        ]
+        for change, words in refusals:
+            with self.subTest(change=sorted(change)):
+                data = local_fixture()
+                data.update(change)
+                self.refused(data, words)
+        # One field away: the flags in another order, and a file the patched
+        # table's driver is read.
+        data = local_fixture()
+        data["features"].reverse()
+        self.assertTrue(sc.read_local_verdicts(self.write(data)))
+        data["bench"] = other
+        with mock.patch.object(proven, "BENCH", other):
+            self.assertTrue(sc.read_local_verdicts(self.write(data)))
+
+    def test_a_case_that_expects_a_failure_is_refused(self):
+        """Refused for what it expects, before its verdict is read. One field
+        away, expecting a pass, the same case is refused for its verdict
+        alone; passing, it is read."""
+        data = local_fixture()
+        data["cases"][1].update(expect="fail", verdict="fail", held=0,
+                                failures=[failure(scenario="on_off")])
+        message = self.refused(data, "case lamp (west, mirrored): a bench file's "
+                                     "case expects 'pass', not 'fail'")
+        self.assertNotIn("its verdict is", message)
+        data["cases"][1].update(expect="pass")
+        self.refused(data, "case lamp (west, mirrored): its verdict is 'fail'")
+        data["cases"][1].update(verdict="pass", held=2720, failures=None)
+        self.assertEqual([v.outcome for v in sc.read_local_verdicts(
+            self.write(data))[PIN]], ["pass", "pass"])
+
+    def test_a_case_that_did_not_pass_is_refused_naming_what_it_found(self):
+        """A bench file holds passes alone, the verdicts a session writes
+        its own layouts by. A case that did not hold in every copy is
+        refused naming its first failure -- the ``failed`` line a family
+        fixture gives its verdict -- and how many of its copies held; one
+        whose traces split by site, naming how many groups they split into.
+        The loaders read the same file, that frame a failure, as they read
+        one in any family: the refusal is the bench file's own. The file
+        with every case passing is read."""
+        tail = ("and a bench file holds passes alone, the verdicts a session "
+                "writes its own layouts by")
+        first = ("on_off: lit at (5, 1, 2) asked {lit: true}, found "
+                 "minecraft:redstone_lamp[lit=false] at tick 28")
+        split = [{"trace": digest_of("worked"), "copies": 1360,
+                  "classes": list(range(128)), "seams": [17], "executions": [[1, 1]]},
+                 {"trace": digest_of("west"), "copies": 1360,
+                  "classes": list(range(128, 256)), "seams": [40000],
+                  "executions": [[1, 2]]}]
+        unpassed = [
+            (1, dict(verdict="fail", held=0, failures=[failure(scenario="on_off")]),
+             f"case lamp (west, mirrored): its verdict is 'fail' ({first}; held in 0 "
+             f"of its 2720 copies), {tail}"),
+            (1, dict(verdict="fail", held=2719, failures=[failure(scenario="on_off")]),
+             f"case lamp (west, mirrored): its verdict is 'fail' ({first}; held in "
+             f"2719 of its 2720 copies), {tail}"),
+            (0, dict(verdict="varies", trace=None, deterministic=False, groups=split),
+             f"case lamp (south): its verdict is 'varies' (on_off: every one of its "
+             f"2720 copies held, and their traces split by site into 2 groups), "
+             f"{tail}"),
+        ]
+        for index, change, words in unpassed:
+            with self.subTest(verdict=change["verdict"], held=change.get("held")):
+                data = local_fixture()
+                data["cases"][index].update(change)
+                path = self.write(data)
+                message = refusal(self, lambda: sc.read_local_verdicts(path))
+                self.assertEqual(message, f"{path}: {words}")
+                frame = sc.read_verdicts(path)[PIN][index]
+                self.assertEqual((frame.outcome, frame.family), ("fail", "local"))
+        self.assertEqual([v.outcome for v in sc.read_local_verdicts(
+            self.write(local_fixture()))[PIN]], ["pass", "pass"])
+
+    def test_a_rest_only_case_is_refused_naming_it(self):
+        """The bench's default scenario, ``idle``, holds a machine at rest
+        and asks nothing of it: its trace is a wake, and its pass would
+        stand for any layout that keeps still. Refused, naming the case and
+        its scenario, as is any trace whose observations all come before
+        its stimuli; a stimulus followed by any observation is read."""
+        rest = "its scenario on_off puts the machine to no work"
+        idle = [[0, "wake", {}]]
+        traces = [
+            (idle, rest),
+            ([[0, "wake", {}], [20, "record", {}], [20, "use", {}]], rest),
+            ([[0, "wake", {}], [20, "use", {}], [21, "time", {}]], rest),
+            ([[0, "pulse", {}], [4, "pulse_end", {}]], rest),
+            ([], rest),
+            ([[0, "wake"], "use"], "an event is [tick, op, ...]"),
+            ({"0": "use"}, "a trace's events are a list"),
+        ]
+        for events, words in traces:
+            with self.subTest(events=events):
+                data = local_fixture()
+                data["traces"][digest_of("worked")]["events"] = events
+                self.refused(data, "case lamp (south): ", words)
+        accepted = [[[0, "use", {}], [1, "record", {}]],
+                    [[0, "press", {}], [9, "watch", {}]],
+                    [[0, "drop", {}], [40, "loose", {}]],
+                    [[0, "time", {}], [1, "wait_until", {}]],
+                    [[0, "pulse", {}], [4, "pulse_end", {}], [5, "record", {}]],
+                    [[0, "put", {}], [8, "wait_until", {}]]]
+        for events in accepted:
+            with self.subTest(events=events):
+                data = local_fixture()
+                data["traces"][digest_of("worked")]["events"] = events
+                self.assertTrue(sc.read_local_verdicts(self.write(data)))
+
+    def test_every_trace_a_case_names_is_held_to_it(self):
+        data = local_fixture()
+        data["cases"][0].update(trace=None, deterministic=False)
+        self.refused(data, "case lamp (south): its scenario on_off vendors no trace")
+        data = local_fixture()
+        data["cases"][0]["trace"] = digest_of("elsewhere")
+        self.refused(data, f"it names the trace {digest_of('elsewhere')[:12]}..., "
+                           f"which the file does not hold")
+        # A case that did not pass is refused for its verdict before any trace
+        # it names is read; the traces a passing case names in its groups are
+        # each held, as its own trace is.
+        data = local_fixture()
+        data["traces"][digest_of("idle")] = {"events": [[0, "wake", {}]]}
+        data["cases"][1].update(verdict="fail", held=0, trace=None,
+                                failures=[failure(scenario="on_off")],
+                                groups=[{"trace": digest_of("west"), "copies": 1360,
+                                         "classes": "all", "seams": [17, 40000],
+                                         "executions": [[1, 1]]},
+                                        {"trace": digest_of("idle"), "copies": 1360,
+                                         "classes": "all", "seams": [17, 40000],
+                                         "executions": [[1, 2]]}])
+        self.refused(data, "case lamp (west, mirrored): its verdict is 'fail'")
+        data["cases"][1].update(verdict="pass", held=2720, failures=None,
+                                deterministic=False)
+        self.refused(data, "case lamp (west, mirrored): its scenario on_off puts the "
+                           "machine to no work")
+        data["cases"][1]["groups"].pop()
+        self.assertEqual(sc.read_local_verdicts(self.write(data))[PIN][1].outcome, "pass")
+
+
+class RecordedSiteTests(unittest.TestCase):
+    """What a case record keeps beside its verdict for a layout holding
+    contents, and for a positional one: ``rendered``, the digest of what
+    the game was handed of its block entities and entities, and
+    ``seam_refs``, the reference cell each seamed residue's copy stood at.
+    Both loaders read them where a record holds them and refuse a malformed
+    one; a record holding neither, as every record of phase 1 does, reads
+    as it always did."""
+
+    def write(self, data) -> str:
+        return written(self, data)
+
+    def test_a_record_reads_both_where_it_holds_them(self):
+        data = synthetic_fixture()
+        # (r - 31 * 64, 64, 0) hashes to the residue r.
+        refs = [[residue - 31 * 64, 64, 0] for residue in data["cases"][0]["seams"]]
+        for residue, ref in zip(data["cases"][0]["seams"], refs):
+            self.assertEqual(sc.hash_class(ref, (1, 1, 1)).residue, residue)
+        data["cases"][0].update(rendered=digest_of("rendered"), seam_refs=refs)
+        data["cases"][1].update(rendered=None, seam_refs=None)
+        path = self.write(data)
+        records = sc.read_cases(path)
+        self.assertEqual((records[0].rendered, records[0].seam_refs),
+                         (digest_of("rendered"), tuple(map(tuple, refs))))
+        for record in records[1:]:
+            self.assertEqual((record.rendered, record.seam_refs), (None, None))
+        self.assertEqual(sc.read_verdicts(path), sc.fixture_verdicts(synthetic_fixture()))
+        self.assertEqual(records[2:], sc.read_cases(self.write(synthetic_fixture()))[2:])
+
+    def test_a_malformed_one_is_refused_by_both_loaders(self):
+        mutations = [
+            (dict(rendered="abc"), "rendered is a digest, 64 hex digits, or absent"),
+            (dict(rendered=7), "rendered is a digest"),
+            (dict(seam_refs=[[1, 2], [3, 4]]), "seam_refs is a list of cells"),
+            (dict(seam_refs=[[1, 2, True], [3, 4, 5]]), "seam_refs is a list of cells"),
+            (dict(seam_refs={"0": [1, 2, 3]}), "seam_refs is a list of cells"),
+            (dict(seam_refs=[[1, 2, 3]]), "seam_refs names 1 cells and seams 2 residues"),
+            (dict(seam_refs=[]), "seam_refs names 0 cells and seams 2 residues"),
+        ]
+        for change, words in mutations:
+            data = synthetic_fixture()
+            data["cases"][0].update(change)
+            path = self.write(data)
+            for loader in (sc.read_verdicts, sc.read_cases):
+                with self.subTest(change=change, loader=loader.__name__):
+                    refusal(self, lambda: loader(path), path, "case 0 ", words)
 
 
 if __name__ == "__main__":

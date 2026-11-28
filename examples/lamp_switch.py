@@ -20,8 +20,9 @@ written by ``Builder.machine`` -- every check it makes before the first
 block moves -- the aftercare, the checks, and only then the save. The
 site's hash class is printed first, before anything is opened: the game's
 own update order of the switch's dust depends on it, and a site whose
-footprint crosses a hash seam is one no verdict covers, so the default
-proof refuses it, saying how far to move.
+footprint crosses a hash seam is almost always one no verdict covers -- a
+verdict covers one only at a residue it ran at -- so the default proof
+refuses it, and the line says how far to move.
 
 Each check is printed: what ``finish()`` found checking the machine again,
 what the game will not keep, the box's audit (water, moving water, stale
@@ -46,6 +47,12 @@ a check found something, and nothing was saved -- unless what reached
 the disk is not what was built, a save left unaccepted beside its
 snapshot; 2 when the writer refused or something failed -- a casing the
 game has no such block for among them -- with the reason on stderr.
+
+The session is :func:`lay`, which lays any machine rule this way --
+``examples/hopper_run.py`` lays a hopper run through it -- so the worksite,
+the protected ring, the name guards, the take-out and the exit status
+(:func:`exit_status`) are one implementation for every example that lays a
+machine; :func:`run` is a lamp switch laid by it.
 """
 
 from __future__ import annotations
@@ -64,7 +71,7 @@ from heaton_voxel.craft.build import Builder  # noqa: E402
 from heaton_voxel.craft.build.machines.amenities import (  # noqa: E402
     LampSwitch)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
-    hash_class, nearest_interior)
+    POSITIONAL_BLOCKS, hash_class, nearest_interior)
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
 from heaton_voxel.nbt import NBTError, world_is_open  # noqa: E402
 from heaton_voxel.world import MinecraftSave  # noqa: E402
@@ -216,24 +223,62 @@ def checks(b, placed, site, report, dimension) -> list:
     return problems
 
 
-def run(world, x: int, z: int, *, y: int | None = None,
-        facing: str = "south", mirrored: bool = False,
-        casing: str = "minecraft:stone", write: bool = False,
-        name: str = "lamp-switch", dimension: str | None = None,
-        out=print) -> dict:
-    """One session: worksite, machine, finish, checks, and a save only with
-    ``write`` and nothing found. Returns ``{"result", "report",
-    "problems", "saved", "diff"}``; a refusal is the writer's own
-    ``Refused``, raised with nothing written -- and with ``write``, the
-    worksite this call took its snapshot for taken out again whenever
-    nothing was saved, so nothing of the session is left in the world.
-    Only what the call made is taken out, and what of it cannot be is said
-    through ``out``. A write under a name whose directory is there and
-    holds no worksite is refused before anything is opened, and so is one
-    whose directory somebody makes there while the world is read: the
-    call makes the snapshot's directory itself, in one step nothing can
-    come between. A save that stops short keeps the snapshot, the way
-    back, and says so through ``out``."""
+def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
+        y: int | None = None, facing: str = "south", mirrored: bool = False,
+        write: bool = False, name: str, dimension: str | None = None,
+        out=print, then=None) -> dict:
+    """One session laying a machine rule: worksite, machine, finish,
+    checks, and a save only with ``write`` and nothing found.
+
+    ``rule`` is the rule -- a value with ``turned(frame)`` and ``casing``,
+    as ``LampSwitch`` and ``HopperRun`` are -- or a function of no
+    arguments that makes it, called once the world and the name are
+    checked, so that a refusal of either comes before any of the rule's
+    own, as :func:`run` has it. ``(x, z)`` is the column of the rule's
+    local ``(0, 0, 0)`` -- a lamp switch's lever, a hopper run's intake --
+    and ``y`` the floor block under it, the ground there by default; the
+    rule is turned by ``Frame((x, y, z), facing, mirrored=mirrored)``.
+    ``label`` names it in the first line said, as ``"lamp switch"`` does,
+    and its last word the strips of the protected ring round it
+    (``"beside the switch, north"``). ``doorstep`` is the local cell --
+    ``(across, up, out)``, designed facing south -- of the floor block a
+    player comes to its hand controls from, which the writer walks from,
+    or None for a rule worked by no hand. ``then``, where given, is a
+    function of the placed circuit giving one more line, said right after
+    the result is described: what a person does with the machine.
+    ``name`` is the worksite's and the machine's, held to
+    :func:`worksite_directory`.
+
+    The first line, said before anything is opened, is where it stands
+    and the hash class of its site: for a rule holding dust or a piston,
+    whose updates the game takes in an order the site's position fixes,
+    a site whose footprint crosses a hash seam is almost always one no
+    verdict covers -- a verdict covers one only at a residue it ran at --
+    and the line says how far to move; for any other, a verdict of it
+    covers every site, interior or seamed, and the line says so.
+
+    Returns ``{"result", "report", "problems", "saved", "diff"}``; a
+    refusal is the writer's own ``Refused``, raised with nothing written
+    -- and with ``write``, the worksite this call took its snapshot for
+    taken out again whenever nothing was saved, so nothing of the session
+    is left in the world. Only what the call made is taken out, and what
+    of it cannot be is said through ``out``. A write under a name whose
+    directory is there and holds no worksite is refused before anything
+    is opened, and so is one whose directory somebody makes there while
+    the world is read: the call makes the snapshot's directory itself, in
+    one step nothing can come between. A save that stops short keeps the
+    snapshot, the way back, and says so through ``out``.
+
+    A save is read back from the disk before it is accepted: the box
+    block by block against what the session changed, and what the rule
+    holds -- its block entities and what they hold, its occupants, and
+    whatever else stands in its claim -- as the placed circuit's
+    ``verify`` reads it at rest, against the same reading of the session's
+    world taken before the save, so that a machine the session left
+    standing as it was played is held to how it was left. Where either
+    differs, what reached the disk is not what was built: a problem, said
+    with the first complaint the disk adds where the rule's reading finds
+    one, and the save left unaccepted beside its snapshot."""
     world = os.path.abspath(os.path.expanduser(os.fspath(world)))
     if world_is_open(world):
         raise NBTError(f"{world} is open in Minecraft: quit to the title "
@@ -241,27 +286,35 @@ def run(world, x: int, z: int, *, y: int | None = None,
     target = worksite_directory(world, name)
     if write and os.path.lexists(target):
         refuse_unless_a_worksite(target)
-    switch = LampSwitch(casing=casing)
+    if callable(rule):
+        rule = rule()
     # Where it stands, and the hash class of its site, before anything is
-    # opened: its floor the ground under the lever, read from the world as
-    # it stands -- which a path that is no save refuses here, before a
-    # write makes anything in it.
+    # opened: its floor the ground under the rule's (0, 0, 0), read from
+    # the world as it stands -- which a path that is no save refuses here,
+    # before a write makes anything in it.
     save = MinecraftSave.load(world)
     if y is None:
         y = Builder(save, dimension=dimension).ground(x, z)
-    placed = switch.turned(Frame((x, y, z), facing, mirrored=mirrored))
+    placed = rule.turned(Frame((x, y, z), facing, mirrored=mirrored))
     low, high = placed.box(volume=False)
     size = tuple(top - bottom + 1 for bottom, top in zip(low, high))
     site_of = hash_class(placed.corner(), size)
-    shifts = nearest_interior(placed.corner(), size)
-    moves = ("" if site_of.interior else
-             f"; moved by any of {list(shifts)} it stands on an interior "
-             f"site, which a verdict can cover")
-    out(f"lamp switch at {placed.box()}, facing {facing}"
-        f"{' mirrored' if mirrored else ''}, on {switch.casing}: hash "
+    if not any(state.name in POSITIONAL_BLOCKS
+               for state in placed.world_cells().values()):
+        moves = ("; it holds no dust and no piston, so a verdict of it "
+                 "covers every site")
+    elif site_of.interior:
+        moves = ""
+    else:
+        shifts = nearest_interior(placed.corner(), size)
+        moves = (f"; moved by any of {list(shifts)} it stands on an interior "
+                 f"site, which a verdict can cover")
+    out(f"{label} at {placed.box()}, facing {facing}"
+        f"{' mirrored' if mirrored else ''}, on {rule.casing}: hash "
         f"{site_of}{moves}")
     (x0, _, z0), (x1, _, z1) = placed.box()
-    scratch = None if write else tempfile.mkdtemp(prefix="lamp-switch-")
+    scratch = (None if write else
+               tempfile.mkdtemp(prefix=f"{label.replace(' ', '-')}-"))
     # A write's snapshot lives in the world, at target. What this call
     # makes there -- that directory, and the worksites directory if the
     # world had none -- is taken out again unless the build is saved: it
@@ -290,11 +343,15 @@ def run(world, x: int, z: int, *, y: int | None = None,
                              (x1 + MARGIN, z1 + MARGIN), name=name,
                              dimension=dimension, directory=directory)
         b = site.builder()
+        beside = label.rsplit(" ", 1)[-1]
         for side, corners in ring(*placed.box(), y - 4, y + 4).items():
-            site.protect(*corners, name=f"beside the switch, {side}")
-        doorstep = placed.world_cell(DOORSTEP)
+            site.protect(*corners, name=f"beside the {beside}, {side}")
+        if doorstep is not None:
+            doorstep = placed.world_cell(doorstep)
         result = b.machine(placed, doorstep=doorstep, dig=True, name=name)
         out(result.describe())
+        if then is not None:
+            out(then(placed))
         report = b.finish()
         out(f"  {report!r}")
         problems = checks(b, placed, site, report, dimension)
@@ -305,18 +362,38 @@ def run(world, x: int, z: int, *, y: int | None = None,
                 out(f"FOUND: {problem}")
             out(f"nothing was saved ({len(problems)} found)")
         elif write:
+            # What reached the disk is read back before it is accepted: the
+            # blocks by the diff, which compares block states only, and what
+            # the rule holds -- its block entities and what they hold, its
+            # occupants, whatever else stands in its claim -- by its own
+            # reading at rest, held to the same reading of the session's
+            # world taken before the save rather than to no complaint at
+            # all, since a machine the session left standing as it was
+            # played -- a hopper keeping what it held -- reads so on the
+            # disk too.
+            built = placed.verify(b.save, at_rest=True, dimension=dimension)
             saving = True
             site.save.save()
             saved = True
             reread = MinecraftSave.load(world)
-            if site.diff(*placed.box(), save=reread) == diff:
+            if site.diff(*placed.box(), save=reread) != diff:
+                problems.append("what reached the disk is not what was built")
+            else:
+                landed = placed.verify(reread, at_rest=True,
+                                       dimension=dimension)
+                if landed != built:
+                    added = [complaint for complaint in landed
+                             if complaint not in built]
+                    problems.append(
+                        "what reached the disk is not what was built"
+                        + (f": {added[0]}" if added else ""))
+            if problems:
+                out(f"FOUND: {problems[-1]}")
+            else:
                 site.accept()
                 accepted = True
                 out(f"saved and accepted; Worksite.rollback(world, {name!r}) "
                     f"undoes it")
-            else:
-                problems.append("what reached the disk is not what was built")
-                out(f"FOUND: {problems[-1]}")
         else:
             out("dry run: nothing was saved")
         return {"result": result, "report": report, "problems": problems,
@@ -345,6 +422,46 @@ def run(world, x: int, z: int, *, y: int | None = None,
                 out(left)
 
 
+def run(world, x: int, z: int, *, y: int | None = None,
+        facing: str = "south", mirrored: bool = False,
+        casing: str = "minecraft:stone", write: bool = False,
+        name: str = "lamp-switch", dimension: str | None = None,
+        out=print) -> dict:
+    """One session laying a lamp switch on ``casing``, its lever in the
+    column ``(x, z)``: :func:`lay` with ``LampSwitch(casing=casing)``,
+    made once the world and the name are checked, the label ``"lamp
+    switch"`` and the player's :data:`DOORSTEP`, every other argument
+    handed on. What it says, returns and raises is :func:`lay`'s."""
+    return lay(world, lambda: LampSwitch(casing=casing), x, z,
+               label="lamp switch", doorstep=DOORSTEP, y=y, facing=facing,
+               mirrored=mirrored, write=write, name=name,
+               dimension=dimension, out=out)
+
+
+def exit_status(session) -> int:
+    """The exit status of ``session()``, one call of :func:`lay` -- or of a
+    function laying through it, as :func:`run` is: 0 when it saved, or
+    when a dry run found nothing; 1 when a check found something, and
+    nothing was saved -- unless what reached the disk is not what was
+    built, a save left unaccepted beside its snapshot; 2 when the writer
+    refused or something failed -- a refusal, a casing that does not
+    parse, or a world that cannot be read or written -- with the reason on
+    stderr, never a traceback."""
+    try:
+        found = session()
+    except (NBTError, ValueError, OSError) as exc:
+        # A refusal, a casing that does not parse, or a world that cannot
+        # be read or written: each said, never a traceback, and never the
+        # exit status of a check that found something. What was printed
+        # goes out first -- stdout is held in a buffer when it is a pipe or
+        # a file, and stderr is not -- so a log that takes both reads in
+        # the order it was said, the site's class before the reason.
+        sys.stdout.flush()
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 1 if found["problems"] else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("world", help="path to the save directory")
@@ -365,21 +482,10 @@ def main(argv=None) -> int:
     parser.add_argument("--write", action="store_true",
                         help="save it; a dry run saves nothing")
     args = parser.parse_args(argv)
-    try:
-        found = run(args.world, *args.at, y=args.y, facing=args.facing,
-                    mirrored=args.mirrored, casing=args.casing,
-                    write=args.write, name=args.name)
-    except (NBTError, ValueError, OSError) as exc:
-        # A refusal, a casing that does not parse, or a world that cannot
-        # be read or written: each said, never a traceback, and never the
-        # exit status of a check that found something. What was printed
-        # goes out first -- stdout is held in a buffer when it is a pipe or
-        # a file, and stderr is not -- so a log that takes both reads in
-        # the order it was said, the site's class before the reason.
-        sys.stdout.flush()
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    return 1 if found["problems"] else 0
+    return exit_status(lambda: run(
+        args.world, *args.at, y=args.y, facing=args.facing,
+        mirrored=args.mirrored, casing=args.casing, write=args.write,
+        name=args.name))
 
 
 if __name__ == "__main__":

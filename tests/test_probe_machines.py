@@ -4,26 +4,34 @@ The probe runs the game's own test server, so it runs on the steward's
 machine and nowhere else. Everything around the launches is plain Python
 over values -- the cases a circuit or a layout compiles to, where every
 copy stands and who stands near it, the steps the driver is handed, the
-trace a copy's result normalizes to, the verdict over every copy, the seven
-gates, the fixture and ``proven.py`` it composes, and the write that puts
-them on disk -- and a refusal there could quietly become a verdict nobody
-earned. Each of those is driven here over inputs built in the test: stub
-cases, a stub circuit with the six methods the probe calls, result dicts
-written by hand in the driver's format, synthetic judgments. Nothing here
-starts Java: a test that reaches ``main()`` patches the version read and
-makes the launcher fail the test if it is called.
+answers a sweep comes back with, the trace a copy's result normalizes to,
+the verdict over every copy, the seven gates, the fixture and
+``proven.py`` it composes, and the write that puts them on disk -- and a
+refusal there could quietly become a verdict nobody earned. Each of those
+is driven here over inputs built in the test: stub cases, a stub circuit
+with the six methods the probe calls, result dicts written by hand in the
+driver's format, synthetic judgments. Nothing here starts Java: a test
+that reaches ``main()`` patches the version read and makes the launcher
+fail the test if it is called.
 
 The other halves read what the game answered, still without starting it.
-The canned run G3 captured (``fixtures/machines/canned/``: one launch of
+The canned run (``fixtures/machines/canned/``: one launch of
 ``bench.lamp_line`` facing south, two copies in each of two repeats) is
 read by the harness's own readers and held to gate 1, its pack to what
 ``write_pack`` writes now, its steps to ``protocol_steps``, its copies'
 trace to a golden digest, its copies judged as passing and, edited, as the
 hand-built copies they mirror, and held to gate 2 as they came and as
-edited. The shipped fixtures and ``proven.py`` compose again byte for
-byte, every self-test rebuilt here finds the verdict ``bench.json`` holds
-for it, one block changed finds none, and the play table is the union of
-what the passing cases played.
+edited. Gate 2's entity half is held over the game's own saves of the
+entities it compares, as the entity sweep vendored them in
+``fixtures/contents.json``. The shipped fixtures and ``proven.py``
+compose again byte for byte, every self-test rebuilt here finds the
+verdict ``bench.json`` holds for it, one block changed finds none, every
+record of every family fixture is what its traces, judged again, say --
+each record judged once a process (``vendored_judgment``), the judgment
+``tests/test_item_runs.py`` reads too -- and the play table is the union
+of what the passing cases played. A launch whose
+server ran out of memory is read from the lines the game and HotSpot
+logged when one did, with the server replaced by a script that logs them.
 """
 
 from __future__ import annotations
@@ -36,23 +44,29 @@ import io
 import json
 import os
 import random
+import shutil
 import stat
 import sys
 import tempfile
 import unittest
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
+from typing import NamedTuple
 from unittest import mock
 
 from heaton_voxel.blocks import BlockState
+from heaton_voxel.craft import contents_facts
 from heaton_voxel.craft.build.machines import proven
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.layout import layout_digest
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, Delay, Drop, Expect, Press, Pulse, Sample, Scenario, SetTime,
-    Snapshot, Unchanged, Use, Wait, WaitUntil, Wake)
+    FACINGS, FRAMES, Delay, Drop, Expect, Holds, Lying, Press, Pulse, Put, Sample,
+    Scenario, SetTime, Snapshot, Unchanged, Use, Wait, WaitUntil, Wake)
+from heaton_voxel.craft.contents import Contents, Occupant, Stack
+from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
-from heaton_voxel.nbt import NBTError, TagCompound, TagInt, TagList, TagString
+from heaton_voxel.nbt import NBTError, TagCompound, TagInt, TagIntArray, TagList, TagString
 from heaton_voxel.schem import Schematic
+from heaton_voxel.schem.support import _shift_entity
 from heaton_voxel.snbt import parse_snbt, to_snbt
 from tests.test_machine_words import scan_source, unexcused
 
@@ -139,14 +153,23 @@ def box(case, changes=None) -> list:
     return texts
 
 
+def stored(case) -> dict:
+    """``case``'s block entities as the driver records them in a snapshot,
+    ``"x,y,z"`` to ``saveWithoutMetadata``'s text, which holds no ``id``
+    (javap 26.3): the layout's own, as placed."""
+    return {f"{x},{y},{z}": to_snbt(TagCompound((key, value) for key, value in data.items()
+                                                  if key != "id"))
+            for (x, y, z), data in sorted(case.layout.block_entities.items())}
+
+
 def driver_copy(case, reference, label=None, events=(), snapshots=None, samples=None):
     """One copy of ``case`` as the driver writes it, standing at
-    ``reference``, placed as the layout says."""
+    ``reference``, placed as the layout says, its block entities among it."""
     site = sc.hash_class(reference, case.size)
     if label is None:
         label = f"c{site.index:03d}" if site.interior else "s00"
     at = [r - c - 1 for r, c in zip(reference, case.reference)]
-    shots = {"_placed": snapshot(box(case), 0)}
+    shots = {"_placed": snapshot(box(case), 0, stored(case))}
     shots.update(snapshots or {})
     return {"label": label, "at": at, "reference": list(reference),
             "hash": sc.position_hash(*reference),
@@ -194,22 +217,27 @@ def outcome(trace="a", *, held=True, failures=(), measures=None, wake=0, played=
 
 
 class StubCircuit:
-    """A circuit, as 1c 8.1 states the six methods the probe calls: local
+    """A circuit as the probe reads one, by the six methods it calls: local
     cells and their states, placed by a frame whose origin is the floor
     block under local ``(0, 0, 0)`` (so a cell lands one row up), with a
     volume of air; ``to_schematic`` writes the box of cells and volume,
-    structure voids in every other cell of it."""
+    structure voids in every other cell of it, and each block entity of
+    ``held``, ``{local cell: Contents}``, as ``Contents.nbt`` stores it at
+    the schematic's DataVersion -- refused as that refuses it, in the
+    contents values' words alone -- which the digests read as the layout
+    text's ``block_entity`` lines."""
 
-    def __init__(self, cells, volume=(), frame=None):
+    def __init__(self, cells, volume=(), frame=None, held=None):
         self.cells = {cell: BlockState.parse(text).canonical()
                       for cell, text in cells.items()}
         self.volume = tuple(volume)
         self.frame = frame
+        self.held = dict(held or {})
         self.calls = []
 
     def turned(self, frame):
         return StubCircuit({cell: str(state) for cell, state in self.cells.items()},
-                           self.volume, frame)
+                           self.volume, frame, self.held)
 
     def world_cell(self, cell):
         x, y, z = self.frame.cell(*cell)
@@ -233,13 +261,21 @@ class StubCircuit:
             layout.set_block(x - low[0], y - low[1], z - low[2], "minecraft:air")
         for (x, y, z), state in self.world_cells().items():
             layout.set_block(x - low[0], y - low[1], z - low[2], state)
+        for cell, held in sorted(self.held.items()):
+            x, y, z = self.world_cell(cell)
+            layout.set_block_entity(x - low[0], y - low[1], z - low[2],
+                                    held.nbt(data_version))
         return layout
 
+    def _tails(self, place) -> dict | None:
+        return {place(cell): f"{held.kind} {held.canonical()}"
+                for cell, held in self.held.items()} or None
+
     def layout_digest(self):
-        return layout_digest(self.cells)
+        return layout_digest(self.cells, block_entities=self._tails(lambda cell: cell))
 
     def placed_digest(self):
-        return layout_digest(self.world_cells())
+        return layout_digest(self.world_cells(), block_entities=self._tails(self.world_cell))
 
 
 def stub_circuit():
@@ -261,13 +297,116 @@ def quiet():
         yield out
 
 
+# -- items: the ticker race, and layouts holding contents -------------------
+
+STONE = "minecraft:stone"
+DIRT = "minecraft:dirt"
+HOPPER = "minecraft:hopper[enabled=true,facing=down]"
+CHEST = "minecraft:chest[facing=north,type=single,waterlogged=false]"
+COMPARATOR = "minecraft:comparator[facing=north,mode=compare,powered=false]"
+
+
+def cell_text(case, cell) -> str:
+    """The state ``case``'s structure box holds at a layout cell, placed."""
+    width, _, length = pm._structure_size(case)
+    x, y, z = cell
+    return box(case)[(y + 1) * width * length + (z + 1) * width + (x + 1)]
+
+
+def with_slot(text: str, slot: int, item: str) -> str:
+    """A container's saved text with one more stack of ``item`` in
+    ``slot``."""
+    tag = parse_snbt(text)
+    tag["Items"].append(parse_snbt(f'{{Slot:{slot}b,count:1,id:"{item}"}}'))
+    return to_snbt(tag)
+
+
+def race_copy(case, reference, winner, label=None):
+    """One copy of ``bench.ticker_race`` as the driver writes it: at rest
+    through its wake, both levers pulled at tick 20, the side hoppers
+    unlocked, and four ticks later the middle hopper holding ``winner`` in
+    its last slot (nothing there where None)."""
+    middle, sides = pm._race_hoppers(case)
+    levers = [step.at for step in case.scenario.steps if isinstance(step, Use)]
+    held = stored(case)
+    after = dict(held)
+    if winner is not None:
+        key = ",".join(str(c) for c in middle)
+        after[key] = with_slot(held[key], 4, winner)
+    changes = {at: cell_text(case, at).replace("powered=true", "powered=false")
+               for at in levers}
+    changes.update({cell: cell_text(case, cell).replace("enabled=false", "enabled=true")
+                    for cell in sides})
+    events = [{"tick": 0, "op": "wake", "immediate": [], "settle": [], "pending": 0}]
+    events += [{"tick": 20, "op": "use", "at": list(at), "done": True,
+                "found": cell_text(case, at)} for at in levers]
+    return driver_copy(case, reference, label=label, events=events, snapshots={
+        "rest": snapshot(box(case), 0, held), "_unchanged_2": snapshot(box(case), 20, held),
+        "after": snapshot(box(case, changes), 24, after)})
+
+
+def item_case(steps, *, cells=None, block_entities=None, family="stubs", size=(3, 2, 3),
+              entities=()):
+    """A case on ``pm._layout``'s stone row, south only: a hopper facing down
+    at ``(1, 1, 1)``, written at its rest, unless ``cells`` and
+    ``block_entities`` say otherwise, and ``entities`` laid in the
+    layout."""
+    layout = pm._layout(size, {(1, 1, 1): HOPPER} if cells is None else cells, DV,
+                        {(1, 1, 1): Contents.hopper(cooldown=0)}
+                        if block_entities is None else block_entities)
+    layout.entities.extend(entities)
+    return pm.compile_layout_cases("items.test", family, layout,
+                                   (Scenario("items", steps),),
+                                   frames=(("south", False),))[0]
+
+
+def items_copy(case, events):
+    """One copy of ``case`` at its first interior class with ``events``."""
+    return driver_copy(case, interior_reference(case), events=events)
+
+
+WOKEN = {"tick": 0, "op": "wake", "immediate": [], "settle": [], "pending": 0}
+
+
+@functools.lru_cache(maxsize=None)
+def _entity_corpus() -> dict:
+    """``fixtures/contents.json``'s entity cases, read once per module:
+    each an entity as the 26.3 game itself saved it, having loaded it
+    (``tools/probe_contents.py``'s entity sweep), standing at the cell the
+    case names."""
+    with open(os.path.join(_ROOT, "fixtures", "contents.json"), encoding="utf-8") as handle:
+        return json.load(handle)["entities"]["cases"]
+
+
+def corpus_entity(name: str):
+    """Corpus entity case ``name``'s game save, parsed afresh."""
+    return parse_snbt(_entity_corpus()[name]["game"])
+
+
+def game_saved(name: str, origin, cell, uuid) -> dict:
+    """An entry of a ``_placed`` snapshot's ``entities`` in the driver's
+    form: the game's own save of corpus entity case ``name`` (the entity
+    sweep loaded it and saved it), moved to layout cell ``cell`` of a copy
+    whose layout's ``(0, 0, 0)`` stands at the world cell ``origin``, as
+    the lower tier's paste moves an entity (``_shift_entity``), and holding
+    the identity ``uuid``, as a level gives each entity a structure places
+    one of its own; its ``pos`` from ``origin``."""
+    case = _entity_corpus()[name]
+    tag = corpus_entity(name)
+    _shift_entity(tag, *(o + c - k for o, c, k in zip(origin, cell, case["cell"])))
+    tag["UUID"] = TagIntArray(list(uuid))
+    return {"id": case["kind"], "nbt": to_snbt(tag),
+            "pos": [float(axis) - o for axis, o in zip(tag["Pos"], origin)]}
+
+
 # -- what the game answered: the committed fixtures and the canned run -------
 
-#: The committed family fixtures, and the canned run G3 captured.
+#: The committed family fixtures, and the canned run.
 MACHINES = os.path.join(_ROOT, "fixtures", "machines")
 CANNED = os.path.join(MACHINES, "canned")
-#: The trace every copy of ``bench.lamp_line`` facing south left, G2's
-#: 2,720 and the canned run's four alike, and the hand-built copy too.
+#: The trace every copy of ``bench.lamp_line`` facing south left, the
+#: 2,720 ``bench.json`` counts and the canned run's four alike, and the
+#: hand-built copy too.
 GOLDEN = "c630df4ecfebaa42c9ac809e8d79f595b44487d6319b34c693e9906af94f360d"
 
 
@@ -284,9 +423,10 @@ def shipped(*parts: str):
     return json.loads(committed(os.path.join(MACHINES, *parts)).decode("utf-8"))
 
 
-#: The family fixtures committed: the three phase 1 vendored. A phase that
+#: The family fixtures committed: the three phase 1 vendored, and
+#: ``itemways``, HopperRun and its twin, which phase 2 added. A phase that
 #: vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "parts")
+FAMILIES = ("amenities", "bench", "itemways", "parts")
 
 
 def shipped_families() -> dict:
@@ -307,6 +447,214 @@ def shipped_case(data, rule, facing="south", mirrored=False) -> dict:
     """A family fixture's record of one case."""
     return next(case for case in data["cases"]
                 if (case["rule"], case["facing"], case["mirrored"]) == (rule, facing, mirrored))
+
+
+# -- the vendored records, judged again once a process ----------------------
+
+
+@functools.lru_cache(maxsize=None)
+def compiled_cases():
+    """Every case the code compiles now -- the bench's self-tests, the part
+    rigs, and each catalog rule's cases in all eight frames -- by ``(rule,
+    facing, mirrored, scenario name)``: compiled once a process, since a
+    case is immutable -- every read of its layout is a fresh copy, so no
+    reader can change the layout another reads -- and read as one by
+    :class:`PinTests` and by ``tests/test_item_runs.py``."""
+    return MappingProxyType({(case.rule, case.facing, case.mirrored, case.local.name): case
+                             for case in SELF_TESTS + pm.rig_cases()
+                             + pm.catalog_cases(pm.catalog_entries())})
+
+
+@functools.lru_cache(maxsize=None)
+def _judged_family(family: str) -> dict:
+    """``fixtures/machines/<family>.json`` parsed once a process, for
+    :func:`vendored_judgment` alone, which hands none of it out but the
+    traces it judged, to be read."""
+    return json.loads(committed(os.path.join(MACHINES, f"{family}.json")).decode("utf-8"))
+
+
+def _measured(outcomes, deterministic: bool) -> tuple:
+    """``(measures, spread)`` as a record keeps them of ``outcomes``, one a
+    kept trace: the one trace's measures and no spread; or of several, each
+    measure every trace gave alike, and every measure's least and most,
+    None for a least no trace measured and for a most some trace did not
+    (``probe_machines.verdict_of``)."""
+    if deterministic:
+        return dict(outcomes[0].measures), None
+    measures, spread = {}, {}
+    for name in sorted({name for outcome in outcomes for name in outcome.measures}):
+        values = [outcome.measures.get(name) for outcome in outcomes]
+        if all(value == values[0] for value in values):
+            measures[name] = values[0]
+        whole = [value for value in values if value is not None]
+        spread[name] = [min(whole) if whole else None,
+                        None if None in values or not whole else max(whole)]
+    return measures, spread
+
+
+class VendoredJudgment(NamedTuple):
+    """One record of a family fixture, judged again from the traces it
+    keeps (:func:`vendored_judgment`): in the shape
+    ``tools/bench_machine.py``'s ``compare`` reads the game's judgment in
+    (``groups``, ``traces``), with what each trace, judged, says. A record
+    that keeps no trace -- a pass whose copies may differ by chance, which
+    left several and kept none -- is judged of nothing: its groups,
+    outcomes, digests and traces are empty, and every property below
+    refuses it by name (:meth:`traced`), since what such a pass did is in
+    its record alone. Its traces and its outcomes' measures are the
+    memo's, shared by every reader: read them, never change them."""
+
+    #: The family the record is of, and its key: ``(rule, facing,
+    #: mirrored, scenario name)``.
+    family: str
+    key: tuple
+    #: The case the code compiles now for the record.
+    case: object
+    #: A ``probe_machines.Group`` for each trace the record keeps, in the
+    #: record's order -- its groups, or its one trace standing for every
+    #: copy at the sites the record names: the trace's digest as the record
+    #: names it, the copies it stands for and the classes and seams they
+    #: stood at, as the record says, and whether they held, as the trace
+    #: judged again says. Empty where it keeps no trace: a pass that may
+    #: differ by chance.
+    groups: tuple
+    #: Each kept trace judged against the case, a
+    #: ``probe_machines.Outcome``, one a group.
+    outcomes: tuple
+    #: Each kept trace's digest taken again of the trace itself, one a
+    #: group, so what was judged is known to be the trace the record names.
+    digests: tuple
+    #: The kept traces, by the digest the record names each by.
+    traces: MappingProxyType
+
+    def traced(self) -> VendoredJudgment:
+        """Itself, where its record keeps a trace. Where it keeps none, an
+        ``AssertionError`` naming the record, which every property below
+        raises too: a pass whose copies may differ by chance left several
+        and kept none, so nothing of it can be judged again of a trace, and
+        a count of none or a table of nothing would read as a pass that
+        showed nothing."""
+        if not self.groups:
+            raise AssertionError(
+                f"fixtures/machines/{self.family}.json keeps no trace of {self.key}, "
+                f"a pass whose copies may differ by chance: what it did is in its "
+                f"record alone, and nothing of it can be judged again of a trace")
+        return self
+
+    @property
+    def deterministic(self) -> bool:
+        """Whether its copies left one trace."""
+        return len(self.traced().groups) == 1
+
+    @property
+    def copies(self) -> int:
+        """The copies its kept traces stand for."""
+        return sum(group.copies for group in self.traced().groups)
+
+    @property
+    def held(self) -> int:
+        """How many of its copies held, as their traces judged say."""
+        return sum(group.copies for group in self.traced().groups if group.held)
+
+    @property
+    def verdict(self) -> str:
+        """The verdict its traces give, as ``probe_machines.verdict_of``
+        gives one: a fail where some copy did not hold; a pass where every
+        copy held and left one trace, or the case may differ by chance;
+        ``varies`` otherwise."""
+        if not all(outcome.held for outcome in self.traced().outcomes):
+            return "fail"
+        if self.deterministic or not pm.deterministic_required(self.case):
+            return "pass"
+        return "varies"
+
+    @property
+    def measures(self) -> dict:
+        """Its measures as its record keeps them (:func:`_measured`)."""
+        return _measured(self.traced().outcomes, self.deterministic)[0]
+
+    @property
+    def spread(self) -> dict | None:
+        """Its measures' spread as its record keeps it, None for one
+        trace (:func:`_measured`)."""
+        return _measured(self.traced().outcomes, self.deterministic)[1]
+
+    @property
+    def wake_changes(self) -> int:
+        """The most cells any of its wakes changed."""
+        return max(outcome.wake_changes for outcome in self.traced().outcomes)
+
+    @property
+    def played(self) -> dict:
+        """``{block: [property, ...]}``: what its traces show changing after
+        the wake, the build's own properties left out."""
+        return pm._by_block(pair for outcome in self.traced().outcomes
+                            for pair in outcome.played)
+
+    @property
+    def build_changes(self) -> dict:
+        """``{block: [property, ...]}``: the build's own properties its
+        traces show changing after the wake."""
+        return pm._by_block(pair for outcome in self.traced().outcomes
+                            for pair in outcome.build_changes)
+
+
+@functools.lru_cache(maxsize=None)
+def vendored_judgment(family: str, rule: str, facing: str, mirrored: bool,
+                      scenario_name: str) -> VendoredJudgment:
+    """The record of ``(rule, facing, mirrored, scenario_name)`` in
+    ``fixtures/machines/<family>.json``, judged again from the traces it
+    keeps against the case the code compiles now for it
+    (:func:`compiled_cases`): once a process, so :class:`PinTests` and
+    ``tests/test_item_runs.py`` read one judgment of each record. No record
+    is taken on the strength of a digest: each trace it names is judged,
+    and its digest taken again of what was judged (``digests``), for the
+    caller to hold equal. A record that keeps no trace, a pass that may
+    differ by chance, comes back judged of nothing, which every property
+    that would read a trace refuses by name (:meth:`VendoredJudgment.traced`).
+    A key the family holds no record of, or two, a record no case the code
+    compiles now answers, and a trace the fixture does not hold are each an
+    ``AssertionError`` naming it."""
+    data = _judged_family(family)
+    key = (rule, facing, mirrored, scenario_name)
+    found = [record for record in data["cases"]
+             if (record["rule"], record["facing"], record["mirrored"],
+                 record["scenario_name"]) == key]
+    if len(found) != 1:
+        raise AssertionError(f"fixtures/machines/{family}.json holds {len(found)} "
+                             f"records of {key}, and a case is recorded once")
+    record, = found
+    case = compiled_cases().get(key)
+    if case is None:
+        raise AssertionError(f"fixtures/machines/{family}.json records {key}, and no "
+                             f"case the code compiles now is it")
+    every = frozenset(range(256))
+
+    def sites(classes) -> frozenset:
+        return every if classes == "all" else frozenset(classes)
+
+    if record["groups"]:
+        kept = [(group["trace"], group["copies"], sites(group["classes"]),
+                 frozenset(group["seams"]),
+                 tuple(tuple(execution) for execution in group["executions"]))
+                for group in record["groups"]]
+    elif record["trace"] is not None:
+        kept = [(record["trace"], record["runs"]["copies"], sites(record["classes"]),
+                 frozenset(record["seams"]), ())]
+    else:
+        kept = []
+    missing = [digest for digest, *_ in kept if digest not in data["traces"]]
+    if missing:
+        raise AssertionError(f"fixtures/machines/{family}.json records {key} with the "
+                             f"trace {missing[0][:12]}..., which the fixture does not hold")
+    traces = {digest: data["traces"][digest] for digest, *_ in kept}
+    outcomes = tuple(pm._outcome(case, traces[digest], digest, None) for digest, *_ in kept)
+    groups = tuple(pm.Group(digest, copies, classes, seams, executions, outcome.held)
+                   for (digest, copies, classes, seams, executions), outcome
+                   in zip(kept, outcomes))
+    digests = tuple(pm.trace_digest(traces[digest]) for digest, *_ in kept)
+    return VendoredJudgment(family, key, case, groups, outcomes, digests,
+                            MappingProxyType(traces))
 
 
 @functools.lru_cache(maxsize=None)
@@ -352,6 +700,22 @@ def schematic_content(schematic) -> tuple:
              for z in range(length) for x in range(width)],
             {cell: to_snbt(data) for cell, data in sorted(schematic.block_entities.items())},
             [to_snbt(entity) for entity in schematic.entities])
+
+
+class _Sequences(unittest.TestCase):
+    """Long sequences held equal, a failure naming where they first differ:
+    ``assertEqual`` on two differing lists of a plan's 272 copies spends
+    seconds building a diff nobody reads."""
+
+    def assertSequencesEqual(self, actual, expected, msg=""):
+        actual, expected = list(actual), list(expected)
+        if actual == expected:
+            return
+        prefix = f"{msg}: " if msg else ""
+        for index, (one, other) in enumerate(zip(actual, expected)):
+            if one != other:
+                self.fail(f"{prefix}first difference at index {index}: {one!r} != {other!r}")
+        self.fail(f"{prefix}length {len(actual)} != {len(expected)}")
 
 
 # --------------------------------------------------------------------------
@@ -461,7 +825,7 @@ class CircuitCaseTests(unittest.TestCase):
         self.assertEqual(case.local.steps[2].name, "delay_1")
 
 
-class PlanTests(unittest.TestCase):
+class PlanTests(_Sequences):
     #: The self-tests' sizes and LampSwitch's, in its two turns.
     SIZES = ((6, 2, 3), (3, 2, 6), (3, 2, 3), (3, 4, 3), (11, 2, 12), (12, 2, 11))
 
@@ -667,7 +1031,11 @@ class PlanTests(unittest.TestCase):
                                 if c.hash_class.interior), [0] * 16)
 
     def test_batches_within_their_chunk_and_case_limits(self):
-        cases = list(SELF_TESTS) + [box_case((11, 2, 12)), box_case((12, 2, 11))]
+        # The self-tests of the bench's first kinds, each holding no block
+        # entity, whose sizes and loads span what a batch is cut by.
+        cases = [case for case in SELF_TESTS if case.rule not in (
+            "bench.ticker_race", "bench.hopper_cooldown", "bench.hopper_cooldown_rest")]
+        cases += [box_case((11, 2, 12)), box_case((12, 2, 11))]
         clock = box_case((3, 2, 3), steps=(Wake(), SetTime(13000)), name="clock")
         cases.insert(3, clock)
         for repeats in (5, 1):
@@ -701,6 +1069,69 @@ class PlanTests(unittest.TestCase):
         case = self.cases[0]
         with self.assertRaises(NBTError):
             pm.plan_launch([case, case], 1, repeats=1, reach="none")
+
+    def test_a_named_residue_stands_a_copy_there_in_every_execution(self):
+        """A residue a run names stands one more copy each execution,
+        ``r00`` for the first: seamed, at that residue in all ten
+        executions, beside the copies the case stands without it -- a
+        positional case's every class and seam, any other's one copy --
+        given for every case or by case id; a residue no seamed site of the
+        size has, or none at all, is refused."""
+        def unplanned(case, count):
+            """``count`` residues a seamed site of the case's size has and
+            its plan stands no copy at: ``(r - 31 * 64, 64, 0)`` hashes to
+            ``r``."""
+            planned = {copy.hash_class.residue for copy in pm.plan_sweep(
+                case, (0, 5 + case.reference[1], 0)).copies}
+            return [r for r in range(0, 1 << 20, 4099)
+                    if not sc.hash_class((r - 31 * 64, 64, 0), case.size).interior
+                    and r not in planned][:count]
+
+        positional = bench("bench.lamp_line")
+        quiet_case = bench("bench.observer_rest")
+        two, one = unplanned(positional, 2), unplanned(quiet_case, 1)
+        for case, residues, given in ((positional, tuple(two), tuple(two)),
+                                      (quiet_case, {quiet_case.id: tuple(one)}, tuple(one))):
+            with self.subTest(rule=case.rule):
+                plain = pm.plan_launch([case], 1, repeats=5, reach="none")[1]
+                named = [pm.plan_launch([case], launch, repeats=5, reach="none",
+                                        residues=residues)[1] for launch in (1, 2)]
+                executions = [copies for plan in named for copies in plan["cases"][case.id].runs]
+                self.assertEqual(len(executions), 10)
+                for p, right in enumerate(executions):
+                    extra = [copy for copy in right if copy.label.startswith("r")]
+                    self.assertEqual([copy.label for copy in extra],
+                                     [f"r{n:02d}" for n in range(len(given))])
+                    for copy, residue in zip(extra, given):
+                        site = sc.hash_class(copy.reference, case.size)
+                        self.assertEqual((site.interior, site.residue), (False, residue))
+                    if p < 5:
+                        self.assertSequencesEqual(
+                            [(c.label, c.hash_class) for c in right if c not in extra],
+                            [(c.label, c.hash_class)
+                             for c in plain["cases"][case.id].runs[p]],
+                            f"execution {p + 1} but its residue copies")
+        interior = sc.hash_class(interior_reference(positional), positional.size).residue
+        for residue in (interior, 1 << 20, -1, "0x1"):
+            with self.subTest(residue=residue), self.assertRaises(NBTError):
+                pm.plan_launch([positional], 1, repeats=1, reach="none", residues=(residue,))
+
+    def test_no_residue_is_the_plan_the_vendored_copies_stood_at(self):
+        """With no residue named, the plan is the one ``bench.json``'s hash
+        samples record the lamp line's first execution standing at, every
+        reference of its 272 copies in order, as the game hashed them; and
+        an empty list of residues is the same plan."""
+        case = bench("bench.lamp_line")
+        samples = shipped("bench.json")["hash_samples"]
+        for residues in (None, (), {}):
+            with self.subTest(residues=residues):
+                copies = pm.plan_launch([case], 1, repeats=5, reach="none",
+                                        residues=residues)[1]["cases"][case.id].runs[0]
+                self.assertSequencesEqual([list(copy.reference) for copy in copies],
+                                          [sample[:3] for sample in samples], "references")
+                self.assertSequencesEqual([sc.position_hash(*copy.reference)
+                                           for copy in copies],
+                                          [sample[3] for sample in samples], "hashes")
 
     def stands(self, reach):
         case = self.cases[4]
@@ -841,8 +1272,18 @@ class PackTests(unittest.TestCase):
             '{id:"minecraft:chest",Items:[{Slot:0b,id:"minecraft:stick",count:3}]}'))
         return layout
 
-    def test_with_margin_moves_block_entities_and_refuses_entities(self):
+    def test_with_margin_moves_block_entities_and_entities(self):
+        """The margin moves every block entity with its cell, and every
+        entity with the cell it stands in: an item frame's ``Pos`` and its
+        ``block_pos``, an int array still, so the frame reads at its cell
+        one along every axis as the same frame; anything else's ``Pos``.
+        Each is a copy, the layout untouched; an entity standing nowhere is
+        refused, naming it."""
         layout = self.layout()
+        frame = Occupant.item_frame(Stack("iron_ingot"), on="south", rotation=3)
+        layout.entities.append(frame.nbt(DV, cell=(2, 1, 0), uuid=(1, 2, 3, 4)))
+        layout.entities.append(parse_snbt('{id:"minecraft:pig",Pos:[0.5d,0.0d,0.5d]}'))
+        before = [to_snbt(tag) for tag in layout.entities]
         structure = pm.with_margin(layout)
         self.assertEqual(structure.size, (5, 4, 4))
         for x in range(5):
@@ -857,9 +1298,18 @@ class PackTests(unittest.TestCase):
                          to_snbt(layout.block_entities[(2, 1, 1)]))
         self.assertIsNot(structure.block_entities[(3, 2, 2)],
                          layout.block_entities[(2, 1, 1)])
-        layout.entities.append(parse_snbt('{id:"minecraft:pig",Pos:[0.5d,0.0d,0.5d]}'))
-        with self.assertRaises(NBTError):
+        moved, pig = structure.entities
+        self.assertIsInstance(moved["block_pos"], TagIntArray)
+        self.assertEqual(list(moved["block_pos"]), [3, 2, 1])
+        self.assertEqual([float(v) for v in moved["Pos"]], [3.5, 2.5, 1.96875])
+        read = Occupant.read(moved, DV)
+        self.assertEqual((read.occupant, read.cell), (frame, (3, 2, 1)))
+        self.assertEqual([float(v) for v in pig["Pos"]], [1.5, 1.0, 1.5])
+        self.assertEqual([to_snbt(tag) for tag in layout.entities], before)
+        layout.entities.append(parse_snbt('{id:"minecraft:pig"}'))
+        with self.assertRaises(NBTError) as caught:
             pm.with_margin(layout)
+        self.assertIn("entity 2 of the layout stands in no cell", str(caught.exception))
 
     def test_a_pack_reads_back_as_it_was_written(self):
         structure = pm.with_margin(self.layout())
@@ -927,7 +1377,7 @@ class PackTests(unittest.TestCase):
                          [{"op": "wake", "settle": 10}])
 
     def test_the_canned_pack_is_what_write_pack_writes(self):
-        """The pack G3 handed the game, by content and never by its bytes,
+        """The canned run's pack, by content and never by its bytes,
         which zlib writes differently from one implementation to the next
         (``PORTING.md``): ``write_pack`` for the canned case writes the
         same files, every JSON and ``.mcmeta`` equal as parsed, the
@@ -963,7 +1413,42 @@ class PackTests(unittest.TestCase):
                                          shipped("canned", "pack", *name.split("/")))
 
 
+def docstring_tables(text: str) -> list:
+    """The first column of every row of each simple table in ``text``: a
+    table is three rule lines of ``=`` runs, its rows between the second
+    and the third, a row's continuation lines blank in the first column."""
+    tables: list = []
+    rows: list = []
+    rules = 0
+    for line in text.splitlines():
+        if line[:1] == "=" and set(line) <= {"=", " "}:
+            rules += 1
+            if rules % 3 == 0:
+                tables.append(rows)
+            rows = []
+        elif rules % 3 == 2 and line[:1] not in ("", " "):
+            rows.append(line.split()[0])
+    return tables
+
+
 class ProtocolTests(unittest.TestCase):
+    def test_put_and_loose_are_steps_and_put_is_no_longer_reserved(self):
+        """Phase 2's two ops are protocol 2's steps after phase 1's: ``put``,
+        a player's put into a container, and ``loose``, the item entities in
+        a box. ``put`` is off the reserved list, which keeps the three ops
+        later phases bring, and no op is both. The module docstring's first
+        table lists the steps in ``STEP_OPS`` order, and its second names
+        protocol 1's two new ops. This pins the harness's own lists and
+        text, which ``Bench.java`` keeps alike by hand."""
+        self.assertEqual(gh.STEP_OPS, (
+            "snapshot", "wake", "record", "wait_until", "watch", "use", "press", "pulse",
+            "drop", "time", "wait", "sample", "put", "loose"))
+        self.assertEqual(gh.RESERVED_OPS, {"spawn": "4", "player": "5", "random_tick": "MC"})
+        self.assertFalse(set(gh.STEP_OPS) & set(gh.RESERVED_OPS))
+        steps, protocol_one = docstring_tables(gh.__doc__)
+        self.assertEqual(tuple(steps), gh.STEP_OPS)
+        self.assertEqual(protocol_one, ["put_abs", "entities_abs"])
+
     def test_each_step(self):
         steps = (Snapshot("rest"), Wake(), Wake(settle=0, changes=None),
                  Expect((1, 2, 3), {"lit": "false"}),
@@ -1023,7 +1508,7 @@ class ProtocolTests(unittest.TestCase):
             {"op": "snapshot", "name": "end"}])
 
     def test_toggle_as_the_canned_run_was_handed_it(self):
-        """``canned/in/canned.json``, the input G3's driver read: its steps
+        """``canned/in/canned.json``, the input the driver read: its steps
         are ``protocol_steps(toggle)``, and the rest of it what the canned
         case writes -- the protocol, the mode, the structure and its size
         in its margin -- but for where the copies stood, which the plan
@@ -1047,13 +1532,200 @@ class ProtocolTests(unittest.TestCase):
     def test_every_op_is_one_the_driver_takes(self):
         steps = pm.protocol_steps(Scenario("every", (
             Snapshot("a"), Wake(), Expect((0, 0, 0), {"lit": "true"}), Use((0, 0, 0)),
-            Unchanged("a"), Sample([(0, 0, 0)], every=1, ticks=1, name="s"))))
+            Unchanged("a"), Sample([(0, 0, 0)], every=1, ticks=1, name="s"),
+            Put((0, 0, 0), STONE), Holds((0, 0, 0), STONE, 1),
+            Holds((0, 0, 0), None, 0, within=4, name="h"),
+            Lying((0, 0, 0), (1, 1, 1), STONE, 0),
+            Lying((0, 0, 0), (1, 1, 1), STONE, 1, within=4, name="l"))))
         self.assertLessEqual({step["op"] for step in steps}, set(gh.STEP_OPS))
         self.assertFalse({step["op"] for step in steps} & set(gh.RESERVED_OPS))
+        self.assertLessEqual({"put", "loose"}, {step["op"] for step in steps})
+
+    def test_a_put_and_a_count_each_go_to_their_op(self):
+        """A ``Put`` is a ``put``, its count and slot always written; a
+        ``Holds`` at once a ``record`` at its cell, whose container's items
+        are judged here, and with a window a ``wait_until`` asking
+        ``holds``; a ``Lying`` at once a ``loose`` over its box, and with a
+        window a ``wait_until`` over the box asking ``loose`` -- the item
+        null for every item together, and an unnamed count labeled
+        ``_holds_<i>`` or ``_lying_<i>`` by its index."""
+        steps = (Put((1, 2, 3), STONE), Put((1, 2, 3), "minecraft:iron_ingot", 64, slot=4),
+                 Holds((1, 2, 3), STONE, 1), Holds((1, 2, 3), None, 0, name="empty"),
+                 Holds((1, 2, 3), "minecraft:iron_ingot", 64, within=640, name="all_in_chest"),
+                 Holds((1, 2, 3), None, 5, within=8),
+                 Lying((6, 1, 2), (1, 0, -2), STONE, 0),
+                 Lying((1, 0, -2), (6, 1, 2), STONE, 1, within=40, name="spilled"),
+                 Lying((1, 0, -2), (6, 1, 2), None, 2, within=40))
+        self.assertEqual(pm.protocol_steps(Scenario("items", steps)), [
+            {"op": "put", "at": [1, 2, 3], "item": STONE, "count": 1, "slot": 0},
+            {"op": "put", "at": [1, 2, 3], "item": "minecraft:iron_ingot", "count": 64,
+             "slot": 4},
+            {"op": "record", "label": "_holds_2", "at": [1, 2, 3]},
+            {"op": "record", "label": "empty", "at": [1, 2, 3]},
+            {"op": "wait_until", "label": "all_in_chest", "at": [1, 2, 3],
+             "holds": {"item": "minecraft:iron_ingot", "count": 64}, "timeout": 640},
+            {"op": "wait_until", "label": "_holds_5", "at": [1, 2, 3],
+             "holds": {"item": None, "count": 5}, "timeout": 8},
+            {"op": "loose", "label": "_lying_6", "from": [1, 0, -2], "to": [6, 1, 2]},
+            {"op": "wait_until", "label": "spilled", "from": [1, 0, -2], "to": [6, 1, 2],
+             "loose": {"item": STONE, "count": 1}, "timeout": 40},
+            {"op": "wait_until", "label": "_lying_8", "from": [1, 0, -2], "to": [6, 1, 2],
+             "loose": {"item": None, "count": 2}, "timeout": 40}])
+        self.assertEqual(json.loads(json.dumps(pm.protocol_steps(Scenario("items", steps))))[5]
+                         ["holds"], {"item": None, "count": 5})
+
+    def test_the_bench_races_and_cooldown_pair_as_handed_to_the_driver(self):
+        """The ticker race's steps: a snapshot, the wake, the snapshot its
+        ``Unchanged`` compares, both levers used, a wait of four and the
+        ``after`` snapshot; the cooldown pair's: a snapshot, the wake and
+        the snapshot compared. No label: none of them counts or expects."""
+        race = bench("bench.ticker_race")
+        self.assertEqual(pm.protocol_steps(race.scenario), [
+            {"op": "snapshot", "name": "rest"}, {"op": "wake", "settle": 20},
+            {"op": "snapshot", "name": "_unchanged_2"}, {"op": "use", "at": [0, 1, 1]},
+            {"op": "use", "at": [4, 1, 1]}, {"op": "wait", "ticks": 4},
+            {"op": "snapshot", "name": "after"}])
+        for rule in ("bench.hopper_cooldown", "bench.hopper_cooldown_rest"):
+            self.assertEqual(pm.protocol_steps(bench(rule).scenario), [
+                {"op": "snapshot", "name": "rest"}, {"op": "wake", "settle": 20},
+                {"op": "snapshot", "name": "_unchanged_2"}])
 
     def test_a_port_left_unresolved_is_refused(self):
         with self.assertRaises(NBTError):
             pm.protocol_steps(Scenario("ports", (Wake(), Use("lever"))))
+
+
+#: An entity sweep's cases as ``tools/probe_contents.py`` hands them to the
+#: harness: a name, and an entity's compound as a chunk saves one.
+ENTITY_CASES = (
+    {"name": "frame.empty", "given": '{Facing:3b,id:"minecraft:item_frame"}'},
+    {"name": "frame.item",
+     "given": '{Facing:3b,Item:{count:1,id:"minecraft:iron_ingot"},ItemRotation:3b,'
+              'id:"minecraft:item_frame"}'},
+    {"name": "cart.hopper_items",
+     "given": '{Items:[{Slot:0b,count:64,id:"minecraft:iron_ingot"}],'
+              'id:"minecraft:hopper_minecart"}'})
+#: The keys of every answer the driver gives an entity sweep, as its
+#: protocol fixes them.
+ENTITY_ANSWER_KEYS = ("name", "once", "twice", "saved", "problems", "signal", "error")
+
+
+class SweepReportTests(unittest.TestCase):
+    """Gate 1 over an ``entities`` sweep, the question
+    ``tools/probe_contents.py`` asks the driver, its result built here in
+    the driver's format: one answer a case, named as the case is, in the
+    order asked, each holding the seven keys of an answer, holds, a null
+    value a key held; and each way one can be otherwise -- an answer
+    missing, one more, two in another order, a key left out -- is found by
+    itself alone."""
+
+    LABEL = "contents_entities#1"
+
+    @staticmethod
+    def sweep(kind="entities"):
+        return gh.SweepCase(id="contents_entities", kind=kind,
+                            cases=[dict(case) for case in ENTITY_CASES],
+                            environment="heaton_voxel:contents")
+
+    @staticmethod
+    def answers() -> list:
+        """An answer for each case, in order: every key held."""
+        return [{"name": case["name"], "once": case["given"], "twice": case["given"],
+                 "saved": True, "problems": [], "signal": None, "error": None}
+                for case in ENTITY_CASES]
+
+    def faults(self, answers, *, faults=(), kind="entities") -> list:
+        """Gate 1 over one execution of the sweep that answered ``answers``
+        (none written where None) and recorded ``faults``."""
+        body = {} if answers is None else {"answers": answers}
+        result = FakeHarness().result("contents_entities", 1, "sweep", **body)
+        result["faults"] = list(faults)
+        run = gh.HarnessRun(returncode=0, seconds=0.1, workdir="",
+                            report=[gh.TestReport("heaton_voxel:contents_entities", 0.0)],
+                            results={"contents_entities": [result]})
+        return gh.check_run(run, [self.sweep(kind)], 1, VERSION)
+
+    def test_one_answer_a_case_in_the_order_asked_holds(self):
+        """The input is the sweep the driver reads, and an answer with null
+        values, a save that gave nothing and a problem collected, holds
+        every key all the same."""
+        self.assertEqual(json.loads(json.dumps(self.sweep().scenario())), {
+            "protocol": 2, "id": "contents_entities", "mode": "sweep", "kind": "entities",
+            "cases": [dict(case) for case in ENTITY_CASES]})
+        self.assertEqual(gh.SWEEP_ANSWERS, {"entities": ENTITY_ANSWER_KEYS})
+        self.assertEqual(self.faults(self.answers()), [])
+        answers = self.answers()
+        answers[1].update(once=None, twice=None, saved=False, problems=["no such item"],
+                          signal=None, error="thrown")
+        self.assertEqual(self.faults(answers), [])
+
+    def test_an_answer_missing_one_more_or_out_of_order_is_found(self):
+        empty, item, cart = self.answers()
+        glow = dict(empty, name="frame.glow")
+        misnamed = dict(item, name="frame.items")
+        names = ["frame.empty", "frame.item", "cart.hopper_items"]
+        variants = (
+            ("the middle answer missing", [empty, cart], ["no answer for 'frame.item'"]),
+            ("the last answer missing", [empty, item],
+             ["no answer for 'cart.hopper_items'"]),
+            ("no answer at all", [], ["no answers, 3 cases asked"]),
+            ("no answers written", None, ["no answers, 3 cases asked"]),
+            ("one more", [empty, item, cart, glow],
+             ["an answer for 'frame.glow', which no case asked"]),
+            ("an answer twice", [empty, item, item, cart],
+             [f"4 answers for 3 cases: answers for {names[:2] + names[1:]}, cases {names}"]),
+            ("two answers swapped", [item, empty, cart],
+             ["answer 0 is for 'frame.item' and case 0 is 'frame.empty': answered in "
+              "another order than asked"]),
+            ("the last two swapped", [empty, cart, item],
+             ["answer 1 is for 'cart.hopper_items' and case 1 is 'frame.item': answered in "
+              "another order than asked"]),
+            ("an answer misnamed", [empty, misnamed, cart],
+             ["no answer for 'frame.item'",
+              "an answer for 'frame.items', which no case asked"]),
+            ("answers in no list", {"frame.empty": 1},
+             ["answers {'frame.empty': 1}, not a list of them"]),
+            ("an answer that is no object", [empty, "frame.item", cart],
+             ["no answer for 'frame.item'", "an answer for None, which no case asked",
+              "answer 1 is 'frame.item', not an object"]))
+        for name, answers, faults in variants:
+            with self.subTest(name):
+                self.assertEqual(self.faults(answers),
+                                 [f"{self.LABEL}: {fault}" for fault in faults])
+
+    def test_an_answer_lacking_a_key_is_found(self):
+        for key in ENTITY_ANSWER_KEYS:
+            with self.subTest(key=key):
+                answers = self.answers()
+                del answers[1][key]
+                lacking = [f"answer 1 ({answers[1].get('name')!r}) lacks {key}"]
+                if key == "name":
+                    lacking = ["no answer for 'frame.item'",
+                               "an answer for None, which no case asked"] + lacking
+                self.assertEqual(self.faults(answers),
+                                 [f"{self.LABEL}: {fault}" for fault in lacking])
+        answers = self.answers()
+        for answer in answers:
+            del answer["signal"], answer["error"]
+        self.assertEqual(self.faults(answers), [
+            f"{self.LABEL}: answer {index} ({case['name']!r}) lacks signal, error"
+            for index, case in enumerate(ENTITY_CASES)])
+
+    def test_a_result_that_faulted_and_answered_nothing_is_its_fault_alone(self):
+        """As a copies result that placed nothing is: the driver's fault
+        says what happened, and the answers it never gave are not counted
+        again. One that answered part of the sweep is held to the rest too.
+        A kind the driver answers no case of -- the level stage's, until
+        phase 3 brings it -- comes back with the fault naming it alone."""
+        stopped = "an execution stopped before its first case"
+        self.assertEqual(self.faults(None, faults=[stopped]), [f"{self.LABEL}: {stopped}"])
+        self.assertEqual(self.faults([], faults=[stopped]), [f"{self.LABEL}: {stopped}"])
+        refused = "sweep kind level: no such kind"
+        self.assertEqual(self.faults(None, faults=[refused], kind="level"),
+                         [f"{self.LABEL}: {refused}"])
+        self.assertEqual(self.faults(self.answers()[:1], faults=[stopped]), [
+            f"{self.LABEL}: {stopped}", f"{self.LABEL}: no answer for 'frame.item'",
+            f"{self.LABEL}: no answer for 'cart.hopper_items'"])
 
 
 class TraceTests(unittest.TestCase):
@@ -1162,8 +1834,9 @@ class TraceTests(unittest.TestCase):
         """Every copy of the canned run -- classes 0 and 255, in two
         repeats, each with its own reference, hash and wire-set order --
         leaves one trace, whose digest is pinned: the trace every copy of
-        ``bench.lamp_line`` facing south left in G2, which ``bench.json``
-        keeps key for key, and the trace of the hand-built copy above."""
+        ``bench.lamp_line`` facing south left in the run that vendored
+        ``bench.json``, which keeps it key for key, and the trace of the
+        hand-built copy above."""
         traces = [pm.normalize(copy) for result in canned_results()
                   for copy in result["copies"]]
         self.assertEqual(len(traces), 4)
@@ -1627,9 +2300,11 @@ class JudgeTests(unittest.TestCase):
         self.assertIsNone(pm.case_record(judgment)["played"])
 
     def test_deterministic_required(self):
+        # A dropper facing a chest, so its stacks alone decide.
         def dropper(*counts):
-            layout = Schematic.new(1, 1, 1, DV)
+            layout = Schematic.new(1, 2, 1, DV)
             layout.set_block(0, 0, 0, "minecraft:dropper[facing=up,triggered=false]")
+            layout.set_block(0, 1, 0, CHEST)
             items = TagList([TagCompound({"Slot": TagInt(i), "id": TagString(
                 "minecraft:stone"), "count": TagInt(c)}) for i, c in enumerate(counts)], 10)
             layout.set_block_entity(0, 0, 0, TagCompound({
@@ -1646,6 +2321,325 @@ class JudgeTests(unittest.TestCase):
             layout=dropper(), scenario=Scenario("d", (Wake(), Drop((0, 0, 0),
                                                                    "minecraft:stone"))))))
         self.assertTrue(pm.deterministic_required(self.case))
+
+    def test_a_put_the_game_would_not_take_is_the_cases_failure(self):
+        """A put not done is a stimulus failure naming what it found and
+        why, and the last stimulus all the same, as a use that met no lever
+        is: whatever the slot held before -- nothing to read (null), an
+        empty slot (its item null), or another item. A put done holds.
+        What the driver records of a put, left out, is the harness's: its
+        ``found``, ``done``, ``before``, and ``why`` where it is not
+        done."""
+        case = item_case((Wake(), Put((1, 1, 1), STONE),
+                          Holds((1, 1, 1), STONE, 1, within=2, name="kept")))
+
+        def events(done=True, before=None, why=None, satisfied=21):
+            put = {"tick": 20, "op": "put", "at": [1, 1, 1], "slot": 0, "item": STONE,
+                   "count": 1, "done": done, "found": HOPPER, "before": before}
+            if why is not None:
+                put["why"] = why
+            return [dict(WOKEN), put,
+                    {"tick": 20, "op": "wait_until", "label": "kept", "at": [1, 1, 1],
+                     "since": 20, "satisfied": satisfied, "state": HOPPER,
+                     "items": {STONE: 1} if satisfied is not None else {}}]
+
+        done = pm.evaluate(case, items_copy(case, events(before={"item": None, "count": 0})))
+        self.assertEqual((done.held, done.measures), (True, {"kept": 1}))
+        for before, why in ((None, "no container"),
+                            ({"item": None, "count": 0}, "the container takes no "
+                             "minecraft:stone in that slot"),
+                            ({"item": DIRT, "count": 1}, "the slot holds minecraft:dirt")):
+            with self.subTest(why=why):
+                found = pm.evaluate(case, items_copy(case, events(
+                    done=False, before=before, why=why, satisfied=None)))
+                self.assertFalse(found.held)
+                self.assertEqual([f.kind for f in found.failures], ["stimulus", "assertion"])
+                record = pm.failure_record(found.failures[0], 1, 1, "c000")
+                self.assertEqual(record["expect"], f"the put at (1, 1, 1) found {HOPPER}: {why}")
+                self.assertEqual((record["observed"], record["tick"]), (None, None))
+                self.assertEqual(found.measures, {"kept": None})
+        for key, written in (("found", {}), ("done", {}), ("before", {}),
+                             ("why", {"done": False, "why": "no container"})):
+            with self.subTest(left_out=key):
+                broken = events(**written)
+                del broken[1][key]
+                with self.assertRaises(ValueError) as caught:
+                    pm.evaluate(case, items_copy(case, broken))
+                self.assertIn(f"recorded no {key!r}", str(caught.exception))
+        with self.assertRaises(ValueError):
+            pm.evaluate(case, items_copy(case, events(before={"item": 1, "count": 0})))
+
+    def test_a_count_at_once_holds_where_its_container_holds_it(self):
+        """A ``Holds`` read at once holds where the container's items,
+        totaled by id, give exactly its count of its item, or of every item
+        together where it names none -- fewer or more, it fails saying what
+        it found -- and where no container stood, which the driver says by
+        writing no ``items``, it fails saying so. Named, it is a count of
+        ticks from the last stimulus."""
+        case = item_case((Wake(), Holds((1, 1, 1), STONE, 2, name="two"),
+                          Holds((1, 1, 1), None, 7)))
+
+        def judged(items, every=None):
+            events = [dict(WOKEN)]
+            for label, held in (("two", items), ("_holds_2", items if every is None
+                                                 else every)):
+                record = {"tick": 0, "op": "record", "label": label, "at": [1, 1, 1],
+                          "state": HOPPER}
+                if held is not None:
+                    record["items"] = held
+                events.append(record)
+            return pm.evaluate(case, items_copy(case, events))
+
+        found = judged({STONE: 2, DIRT: 5})
+        self.assertEqual((found.held, found.measures, found.failures), (True, {"two": 0}, ()))
+        found = judged({STONE: 1, DIRT: 5})
+        self.assertEqual([pm.failure_record(f, 1, 1, "c")["expect"] for f in found.failures],
+                         ["two at (1, 1, 1) asked holds 2 minecraft:stone",
+                          "holds #2 at (1, 1, 1) asked holds 7 of any item"])
+        self.assertEqual([f.found for f in found.failures],
+                         ["holds 1 minecraft:stone", "holds 6 of any item"])
+        found = judged({STONE: 3, DIRT: 5})
+        self.assertFalse(found.held)
+        self.assertEqual([f.found for f in found.failures],
+                         ["holds 3 minecraft:stone", "holds 8 of any item"])
+        found = judged(None)
+        self.assertEqual([f.found for f in found.failures], [f"no container ({HOPPER})"] * 2)
+        self.assertEqual(judged({}, every={STONE: 2, DIRT: 5}).failures[0].found,
+                         "holds 0 minecraft:stone")
+        with self.assertRaises(ValueError):
+            judged({STONE: "2"})
+
+    def test_a_count_in_a_window_is_judged_as_an_expect(self):
+        """A ``Holds`` with a window holds where the driver met its count by
+        then, its measure the ticks from the stimulus; never met, it fails
+        with what stood at the window's end, or, where no container stood
+        -- the driver writing no ``items`` -- saying so; read first after
+        its window closed, it fails and measures nothing; and a reading that
+        says it was met by items that do not hold it, or where no container
+        stood, or that counted from another tick than the last stimulus's,
+        is the harness's."""
+        case = item_case((Wake(), Put((1, 1, 1), STONE), Wait(1),
+                          Holds((1, 1, 1), STONE, 1, within=4, name="in")))
+
+        def judged(tick, satisfied, items, since=20):
+            reading = {"tick": tick, "op": "wait_until", "label": "in", "at": [1, 1, 1],
+                       "since": since, "satisfied": satisfied, "state": HOPPER}
+            if items is not None:
+                reading["items"] = items
+            return pm.evaluate(case, items_copy(case, [
+                dict(WOKEN),
+                {"tick": 20, "op": "put", "at": [1, 1, 1], "slot": 0, "item": STONE,
+                 "count": 1, "done": True, "found": HOPPER,
+                 "before": {"item": None, "count": 0}},
+                reading]))
+
+        found = judged(21, 23, {STONE: 1})
+        self.assertEqual((found.held, found.measures), (True, {"in": 3}))
+        found = judged(21, None, {})
+        self.assertFalse(found.held)
+        self.assertEqual(pm.failure_record(found.failures[0], 1, 1, "c")["expect"],
+                         "in at (1, 1, 1) asked holds 1 minecraft:stone")
+        self.assertEqual((found.failures[0].found, found.failures[0].tick, found.measures),
+                         ("holds 0 minecraft:stone", 24, {"in": None}))
+        late = judged(25, 25, {STONE: 1})
+        self.assertFalse(late.held)
+        self.assertEqual(late.measures, {"in": None})
+        self.assertEqual(late.failures[0].found,
+                         "holds 1 minecraft:stone on the step's first reading")
+        self.assertIn("within 4 ticks of the stimulus at tick 20", late.failures[0].asked)
+        found = judged(21, None, None)
+        self.assertEqual((found.held, found.measures), (False, {"in": None}))
+        self.assertEqual((found.failures[0].found, found.failures[0].tick),
+                         (f"no container ({HOPPER})", 24))
+        for tick, satisfied, items, since, words in (
+                (21, 22, {STONE: 2}, 20, "does not hold"),
+                (21, 22, None, 20, "does not hold"),
+                (21, 23, {STONE: 1}, 19, "counted from tick 19")):
+            with self.subTest(items=items, since=since):
+                with self.assertRaises(ValueError) as caught:
+                    judged(tick, satisfied, items, since)
+                self.assertIn(words, str(caught.exception))
+
+    def test_a_count_in_a_window_is_judged_at_its_bounds(self):
+        """A count met on the tick its window closes holds, its measure the
+        whole window; met a tick later it fails, past its window. A reading
+        begun on the stimulus's own tick that finds the count met there saw
+        it arise, so it measures 0; one begun a tick later that finds it met
+        at once shows only that it was met by then, and measures nothing
+        though it holds."""
+        case = item_case((Wake(), Put((1, 1, 1), STONE),
+                          Holds((1, 1, 1), STONE, 1, within=4, name="in")))
+
+        def judged(tick, satisfied):
+            return pm.evaluate(case, items_copy(case, [
+                dict(WOKEN),
+                {"tick": 20, "op": "put", "at": [1, 1, 1], "slot": 0, "item": STONE,
+                 "count": 1, "done": True, "found": HOPPER,
+                 "before": {"item": None, "count": 0}},
+                {"tick": tick, "op": "wait_until", "label": "in", "at": [1, 1, 1],
+                 "since": 20, "satisfied": satisfied, "state": HOPPER,
+                 "items": {STONE: 1}}]))
+
+        found = judged(20, 24)
+        self.assertEqual((found.held, found.measures, found.failures),
+                         (True, {"in": 4}, ()))
+        found = judged(20, 25)
+        self.assertFalse(found.held)
+        self.assertIn("within 4 ticks of the stimulus at tick 20", found.failures[0].asked)
+        self.assertEqual(found.failures[0].tick, 25)
+        found = judged(20, 20)
+        self.assertEqual((found.held, found.measures), (True, {"in": 0}))
+        found = judged(21, 21)
+        self.assertEqual((found.held, found.measures), (True, {"in": None}))
+
+    def test_what_an_item_step_found_its_cell_standing_in_is_play(self):
+        """A put, a count read at once and a count read in a window each
+        record the state its cell stood in, and a property changed there
+        after the wake is play, as at a lever a use met: a hopper found
+        locked where the copy placed it unlocked plays ``enabled``, and
+        found as it was placed plays nothing. The locked hopper is the
+        copy's, written here."""
+        locked = HOPPER.replace("enabled=true", "enabled=false")
+        put = {"tick": 20, "op": "put", "at": [1, 1, 1], "slot": 0, "item": STONE,
+               "count": 1, "done": True, "before": {"item": None, "count": 0}}
+        steps = {
+            "put": ((Wake(), Put((1, 1, 1), STONE)),
+                    lambda state: [dict(put, found=state)]),
+            "count at once": ((Wake(), Holds((1, 1, 1), None, 0)),
+                              lambda state: [{"tick": 20, "op": "record",
+                                              "label": "_holds_1", "at": [1, 1, 1],
+                                              "state": state, "items": {}}]),
+            "count in a window": (
+                (Wake(), Put((1, 1, 1), STONE),
+                 Holds((1, 1, 1), STONE, 1, within=4, name="in")),
+                lambda state: [dict(put, found=HOPPER),
+                               {"tick": 20, "op": "wait_until", "label": "in",
+                                "at": [1, 1, 1], "since": 20, "satisfied": 22,
+                                "state": state, "items": {STONE: 1}}]),
+        }
+        for name, (scenario, events) in steps.items():
+            case = item_case(scenario)
+            for state, played in ((locked, {("minecraft:hopper", "enabled")}),
+                                  (HOPPER, set())):
+                with self.subTest(name, state=state):
+                    found = pm.evaluate(case, items_copy(case, [dict(WOKEN),
+                                                                *events(state)]))
+                    self.assertTrue(found.held, found.failures)
+                    self.assertEqual(found.played, frozenset(played))
+
+    def test_what_lies_loose_is_counted_as_a_container_is(self):
+        """A ``Lying`` reads the items lying loose in its box as a
+        ``Holds`` reads a container, at once from a ``loose`` and in a
+        window from a ``wait_until`` over the box; a failure names its low
+        corner and its far one, as the scenario wrote them; and a window
+        that counted from another tick than the last stimulus's is the
+        harness's."""
+        case = item_case((Wake(), Lying((0, 1, 0), (2, 1, 2), STONE, 0),
+                          Use((1, 1, 1)),
+                          Lying((2, 1, 2), (0, 1, 0), None, 1, within=40, name="spilled")))
+
+        def judged(now, later, satisfied, since=20):
+            return pm.evaluate(case, items_copy(case, [
+                dict(WOKEN),
+                {"tick": 0, "op": "loose", "label": "_lying_1", "from": [0, 1, 0],
+                 "to": [2, 1, 2], "loose": now},
+                {"tick": 20, "op": "use", "at": [1, 1, 1], "done": True, "found": HOPPER},
+                {"tick": 20, "op": "wait_until", "label": "spilled", "from": [0, 1, 0],
+                 "to": [2, 1, 2], "since": since, "satisfied": satisfied, "loose": later}]))
+
+        found = judged({}, {DIRT: 1}, 24)
+        self.assertEqual((found.held, found.measures), (True, {"spilled": 4}))
+        found = judged({STONE: 1}, {}, None)
+        self.assertEqual([pm.failure_record(f, 1, 1, "c")["expect"] for f in found.failures],
+                         ["lying #1 at (0, 1, 0) asked 0 minecraft:stone lying loose in the "
+                          "box to (2, 1, 2)",
+                          "spilled at (0, 1, 0) asked 1 of any item lying loose in the box "
+                          "to (2, 1, 2)"])
+        self.assertEqual([f.found for f in found.failures],
+                         ["1 minecraft:stone lying loose", "0 of any item lying loose"])
+        for since in (0, 21):
+            with self.subTest(since=since):
+                with self.assertRaises(ValueError) as caught:
+                    judged({}, {DIRT: 1}, 24, since)
+                self.assertIn(f"counted from tick {since}, and the last stimulus was at "
+                              f"tick 20", str(caught.exception))
+        with self.assertRaises(ValueError) as caught:
+            pm.evaluate(case, items_copy(case, [dict(WOKEN), {
+                "tick": 0, "op": "loose", "label": "_lying_1", "from": [0, 1, 0],
+                "to": [2, 1, 2]}]))
+        self.assertIn("recorded no 'loose'", str(caught.exception))
+
+    def test_the_wake_counts_a_block_entity_the_game_counts(self):
+        """The wake counts a cell whose block entity's saved data changed
+        where the driver says the game counts it -- neither a container
+        nor ticked by its block -- and names the first such change where
+        no state changed; a container's change, recorded uncounted, moves
+        nothing; and a trace from before the driver recorded block
+        entities, with no ``contents``, judges as it always did."""
+        case = item_case((Wake(),), cells={(1, 1, 1): COMPARATOR},
+                         block_entities={(1, 1, 1): Contents.comparator()})
+        wake = dict(WOKEN, contents=[{"at": [1, 1, 1], "was": "{ OutputSignal : 0 }",
+                                      "now": "{OutputSignal:3}", "counted": True}])
+        found = pm.evaluate(case, items_copy(case, [wake]))
+        self.assertEqual((found.held, found.wake_changes), (False, 1))
+        self.assertEqual(pm.failure_record(found.failures[0], 1, 1, "c")["expect"],
+                         "the wake changed 1 cells, first the block entity at (1, 1, 1) "
+                         "from {OutputSignal:0} to {OutputSignal:3}")
+        uncounted = dict(wake, contents=[dict(wake["contents"][0], counted=False)])
+        found = pm.evaluate(case, items_copy(case, [uncounted]))
+        self.assertEqual((found.held, found.failures, found.wake_changes), (True, (), 0))
+        self.assertTrue(pm.evaluate(case, items_copy(case, [dict(WOKEN)])).held)
+        trace = pm.normalize(items_copy(case, [wake]))
+        self.assertEqual(trace["events"][0][2]["contents"][0]["was"], "{OutputSignal:0}")
+        # A state change is named first, and counted once with its block
+        # entity's.
+        both = dict(wake, immediate=[{"at": [1, 1, 1], "was": COMPARATOR,
+                                      "now": COMPARATOR.replace("powered=false",
+                                                                "powered=true")}])
+        found = pm.evaluate(case, items_copy(case, [both]))
+        self.assertEqual(found.wake_changes, 1)
+        self.assertIn("first (1, 1, 1) from", found.failures[0].asked)
+        for contents, words in (({"at": [1, 1, 1]}, "recorded no 'was'"),
+                                ("none", "a list"),
+                                ([dict(wake["contents"][0], counted=1)], "true or false")):
+            with self.subTest(contents=contents):
+                with self.assertRaises(ValueError) as caught:
+                    pm.evaluate(case, items_copy(case, [dict(WOKEN, contents=contents
+                                                             if isinstance(contents, (list, str))
+                                                             else [contents])]))
+                self.assertIn(words, str(caught.exception))
+
+    def test_the_cooldown_pair_judges_as_the_game_is_expected_to_tick_it(self):
+        """``bench.hopper_cooldown``'s hopper is placed at the game's fresh
+        -1, and its first tick sets 0: a copy whose block entity so moved
+        through the wake fails at the ``Unchanged`` after it, naming the
+        hopper, while the wake, which counts no container, holds; the
+        hopper written at 0 stays 0 and holds."""
+        fresh, rest = bench("bench.hopper_cooldown"), bench("bench.hopper_cooldown_rest")
+        self.assertEqual((fresh.expect, rest.expect), ("fail", "pass"))
+        self.assertEqual(stored(fresh), {"0,1,0": "{Items:[],TransferCooldown:-1,components:{}}"})
+        self.assertEqual(stored(rest), {"0,1,0": "{Items:[],TransferCooldown:0,components:{}}"})
+
+        def copy(case, after):
+            held = stored(case)
+            ticked = {"0,1,0": held["0,1,0"].replace("TransferCooldown:-1",
+                                                     "TransferCooldown:0")} if after else held
+            wake = dict(WOKEN, contents=[] if ticked == held else [
+                {"at": [0, 1, 0], "was": held["0,1,0"], "now": ticked["0,1,0"],
+                 "counted": False}])
+            return driver_copy(case, interior_reference(case), events=[wake], snapshots={
+                "rest": snapshot(box(case), 0, held),
+                "_unchanged_2": snapshot(box(case), 20, ticked)})
+
+        found = pm.evaluate(fresh, copy(fresh, True))
+        self.assertEqual((found.held, found.wake_changes), (False, 0))
+        record = pm.failure_record(found.failures[0], 1, 1, "c000")
+        self.assertEqual(record["expect"], "expect #2 asked every cell as snapshot rest held it")
+        self.assertEqual(record["observed"],
+                         "a block entity {Items:[],TransferCooldown:0,components:{}} at "
+                         "(0, 1, 0), where it held a block entity "
+                         "{Items:[],TransferCooldown:-1,components:{}}")
+        self.assertTrue(pm.evaluate(rest, copy(rest, True)).held)
 
     def test_a_case_that_is_not_positional_covers_every_site(self):
         case = bench("bench.observer_rest")
@@ -1746,8 +2740,8 @@ class JudgeTests(unittest.TestCase):
         """Edits across the whole canned run: the lamp dark a tick late at
         class 255 alone splits the traces by class, and a case that must
         be identical varies; the lamp never lit fails every copy, its line
-        the one the game gave ``bench.lamp_line_twin`` in G2, and what a
-        failing case played reaches no table."""
+        the one the game gave ``bench.lamp_line_twin``, as ``proven.py``
+        keeps it, and what a failing case played reaches no table."""
         late = canned_results()
         for result in late:
             for copy in result["copies"]:
@@ -1773,6 +2767,97 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(len(record["failures"]), 4)
         twin = sc.verdict_for(bench("bench.lamp_line_twin").pin, "south", False)
         self.assertEqual(sc.failed_text(record), twin.failed)
+
+
+class DeterministicTests(unittest.TestCase):
+    """Which cases must leave one trace in every copy: each way a layout's
+    item blocks draw on the level's random or spawn an entity makes a case
+    judged on its assertions alone -- a dispenser holding anything, a
+    dropper facing no container, a hopper feeding a dropper or dispenser, a
+    dropper or dispenser whose stacks and puts fill more than one slot --
+    while a dropper into a chest, one slot of it filled, must still be
+    identical in every copy."""
+
+    DROPPER = "minecraft:dropper[facing=east,triggered=false]"
+    DISPENSER = "minecraft:dispenser[facing=east,triggered=false]"
+
+    def required(self, cells, block_entities, steps=(Wake(),), entities=()):
+        layout = pm._layout((4, 3, 3), cells, DV, block_entities)
+        layout.entities.extend(entities)
+        case = pm.compile_layout_cases("items.deterministic", "bench", layout,
+                                       (Scenario("s", steps),), frames=(("south", False),))[0]
+        return pm.deterministic_required(case)
+
+    def dropper(self, items=(), *, state=None, steps=(Wake(),), block=None):
+        """A dropper at (1, 1, 1) holding ``items``, facing east into a chest
+        unless ``state`` faces it elsewhere, and ``block`` above it."""
+        cells = {(1, 1, 1): state or self.DROPPER, (2, 1, 1): CHEST}
+        held = {(1, 1, 1): Contents.dropper(list(items)), (2, 1, 1): Contents.chest()}
+        if block is not None:
+            cells[(1, 2, 1)], held[(1, 2, 1)] = block
+        return self.required(cells, held, steps)
+
+    def test_a_dropper_into_a_chest_is_still_held_to_one_trace(self):
+        self.assertTrue(self.dropper([Stack(STONE)]))
+        self.assertTrue(self.dropper([Stack(STONE)], steps=(Wake(), Put((1, 1, 1), STONE))))
+        self.assertTrue(self.dropper())
+        # Its stacks and the puts into it filling two slots: getRandomSlot
+        # draws between them.
+        self.assertFalse(self.dropper([Stack(STONE), Stack(DIRT)]))
+        self.assertFalse(self.dropper([Stack(STONE)],
+                                     steps=(Wake(), Put((1, 1, 1), DIRT, slot=1))))
+        self.assertFalse(self.dropper(steps=(Wake(), Put((1, 1, 1), STONE),
+                                             Put((1, 1, 1), DIRT, slot=2))))
+
+    def test_a_dropper_facing_a_container_of_one_slot_is_held_to_one_trace(self):
+        """A container is a block with slots, one or more
+        (``block_entity_of``): a dropper holding one stack and facing a
+        decorated pot, a container of one slot, hands its stack on and draws
+        nothing, so it is held to one trace, as one facing stone, no
+        container, is not. No compiled case holds a pot -- no contents case
+        reads its block entity, so a layout stores none, and one stored with
+        none is refused -- so the case is made here as the check reads one:
+        a layout and a scenario."""
+        pot = "minecraft:decorated_pot[cracked=false,facing=north,waterlogged=false]"
+        layout = pm._layout((4, 3, 3), {(1, 1, 1): self.DROPPER, (2, 1, 1): pot}, DV,
+                            {(1, 1, 1): Contents.dropper([Stack(STONE)])})
+        case = SimpleNamespace(layout=layout, scenario=Scenario("s", (Wake(),)))
+        self.assertTrue(pm.deterministic_required(case))
+        layout.set_block(2, 1, 1, STONE)
+        self.assertFalse(pm.deterministic_required(case))
+
+    def test_a_dropper_facing_no_container_may_differ(self):
+        for facing in ("west", "down", "north"):
+            with self.subTest(facing=facing):
+                self.assertFalse(self.dropper([Stack(STONE)], state=self.DROPPER.replace(
+                    "facing=east", f"facing={facing}")))
+        # Its facing left unsaid is the block's default, north: no container.
+        self.assertFalse(self.dropper(state="minecraft:dropper"))
+
+    def test_a_dispenser_holding_anything_may_differ(self):
+        cells = {(1, 1, 1): self.DISPENSER, (2, 1, 1): CHEST}
+        empty = {(1, 1, 1): Contents.dispenser(), (2, 1, 1): Contents.chest()}
+        self.assertTrue(self.required(cells, empty))
+        self.assertFalse(self.required(cells, {**empty,
+                                               (1, 1, 1): Contents.dispenser([Stack(STONE)])}))
+        self.assertFalse(self.required(cells, empty, steps=(Wake(), Put((1, 1, 1), STONE))))
+
+    def test_a_hopper_feeding_a_dropper_or_a_dispenser_may_differ(self):
+        feeding = (HOPPER, Contents.hopper(cooldown=0))
+        self.assertFalse(self.dropper(block=feeding))
+        aside = ("minecraft:hopper[enabled=true,facing=east]", Contents.hopper(cooldown=0))
+        self.assertTrue(self.dropper(block=aside))
+        cells = {(1, 1, 1): self.DISPENSER, (2, 1, 1): CHEST, (1, 2, 1): HOPPER}
+        self.assertFalse(self.required(cells, {
+            (1, 1, 1): Contents.dispenser(), (2, 1, 1): Contents.chest(),
+            (1, 2, 1): Contents.hopper(cooldown=0)}))
+
+    def test_an_entity_or_a_drop_may_differ_as_before(self):
+        frame = Occupant.item_frame(Stack(STONE), on="down").nbt(DV, cell=(3, 1, 1))
+        cells, held = {(2, 1, 1): CHEST}, {(2, 1, 1): Contents.chest()}
+        self.assertTrue(self.required(cells, held))
+        self.assertFalse(self.required(cells, held, entities=(frame,)))
+        self.assertFalse(self.required(cells, held, steps=(Wake(), Drop((1, 1, 1), STONE))))
 
 
 class GateTests(unittest.TestCase):
@@ -1863,6 +2948,254 @@ class GateTests(unittest.TestCase):
                 found = pm.placement_faults(case, placed(entities))
                 self.assertEqual(len(found), 1)
                 self.assertIn(words, found[0])
+
+    def test_a_placed_block_entity_holds_every_key_the_layout_gives(self):
+        """Where a layout holds a block entity, the copy must have placed
+        every key and value it gives but its ``id``, compared as parsed NBT,
+        type and all: a key the game dropped is one it did not read. A key
+        the copy holds besides is the game's own, and no fault. Each fault
+        names the copy, the block entity and the key."""
+        case = bench("bench.ticker_race")
+        copy = race_copy(case, interior_reference(case), STONE)
+        self.assertEqual(pm.placement_faults(case, copy), [])
+        held = stored(case)
+        middle = "2,1,1"
+
+        def placed(text):
+            edited = json.loads(json.dumps(copy))
+            edited["snapshots"]["_placed"]["block_entities"][middle] = text
+            return pm.placement_faults(case, edited)
+
+        tag = parse_snbt(held[middle])
+        what = f"bench.ticker_race (south), copy {copy['label']}: the layout's minecraft:hopper " \
+               f"at (2, 1, 1) gives"
+        for name, edit, words in (
+                ("dropped", lambda t: t.pop("TransferCooldown"),
+                 f"{what} TransferCooldown 0, and the copy placed none"),
+                ("moved", lambda t: t.update(TransferCooldown=TagInt(-1)),
+                 f"{what} TransferCooldown 0, and the copy placed -1"),
+                ("retyped", lambda t: t.update(TransferCooldown=parse_snbt("{a:0b}")["a"]),
+                 f"{what} TransferCooldown 0, and the copy placed 0b"),
+                ("emptied", lambda t: t["Items"].pop(),
+                 f"{what} Items [{{Slot:0b,count:64,id:\"minecraft:cobblestone\"}},")):
+            with self.subTest(name):
+                edited = parse_snbt(held[middle])
+                edit(edited)
+                found = placed(to_snbt(edited))
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(words), found[0])
+        tag["Lock"] = TagString("")
+        self.assertEqual(placed(to_snbt(tag)), [])
+        self.assertIn("is no compound", placed("1")[0])
+
+    def frame_case(self):
+        """A bench case whose layout hangs an item frame holding an iron
+        ingot, turned 3, on the south side of (1, 1, 1)."""
+        frame = Occupant.item_frame(Stack("iron_ingot"), on="south", rotation=3)
+        layout = pm._layout((3, 2, 3), {(1, 1, 2): "minecraft:stone"}, DV)
+        layout.entities.append(frame.nbt(DV, cell=(1, 1, 1), uuid=(5, 6, 7, 8)))
+        case = pm.compile_layout_cases("bench.frame", "bench", layout,
+                                       (Scenario("rest", (Wake(),)),),
+                                       frames=(("south", False),))[0]
+        return case, frame
+
+    def placed_entities(self, case, copy, entries):
+        """``copy`` with its ``_placed`` snapshot holding ``entries``, each
+        ``(corpus entity case, layout cell)``: the game's own save of that
+        entity (``fixtures/contents.json``), moved to that cell of the
+        copy's structure and given an identity of its own
+        (:func:`game_saved`)."""
+        origin = [a + pm.MARGIN for a in copy["at"]]
+        edited = json.loads(json.dumps(copy))
+        edited["snapshots"]["_placed"]["entities"] = [
+            game_saved(name, origin, cell, (1, 2, 3, number))
+            for number, (name, cell) in enumerate(entries)]
+        return edited
+
+    def test_every_layout_entity_stands_placed_in_its_cell_and_no_other(self):
+        """Where a layout holds an entity, the copy placed one of its kind
+        that ``Occupant.read`` reads equal, in its cell less the copy's
+        origin -- the game gives it world positions and an identity of its
+        own -- and no other entity stands in the box: an entity missing,
+        moved a cell, holding another item, or one more, is each a fault
+        naming it. What the copy placed is the game's own save of each
+        entity, vendored by the entity sweep (``fixtures/contents.json``):
+        ``frame.item`` the frame the layout hangs, ``frame.named`` a frame
+        holding another item, ``cart.plain`` a cart."""
+        case, frame = self.frame_case()
+        self.assertEqual(Occupant.read(corpus_entity("frame.item"), DV).occupant, frame)
+        other = Occupant.read(corpus_entity("frame.named"), DV).occupant
+        cart = Occupant.read(corpus_entity("cart.plain"), DV).occupant
+        self.assertEqual((other.kind, cart), ("minecraft:item_frame", Occupant.minecart()))
+        self.assertNotEqual(other.item, frame.item)
+        copy = driver_copy(case, interior_reference(case))
+        self.assertEqual(pm.placement_faults(case, self.placed_entities(
+            case, copy, [("frame.item", (1, 1, 1))])), [])
+        what = f"bench.frame (south), copy {copy['label']}"
+        stood = ("item frame hung on the block to its south, holding 1 iron_ingot, "
+                 "turned 3")
+        for name, entries, words in (
+                ("missing", [], f"{what}: the layout's minecraft:item_frame at (1, 1, 1) "
+                                f"stood as {stood}, and the copy placed none"),
+                ("moved", [("frame.item", (2, 1, 1))],
+                 f"{what}: the layout's minecraft:item_frame at (1, 1, 1) stood as "
+                 f"{stood}, placed as {stood} at (2, 1, 1)"),
+                ("another item", [("frame.named", (1, 1, 1))],
+                 f"{what}: the layout's minecraft:item_frame at (1, 1, 1) stood as "
+                 f"{stood}, placed as {other.describe()} at (1, 1, 1)"),
+                ("one more", [("frame.item", (1, 1, 1)), ("cart.plain", (0, 1, 0))],
+                 f"{what}: the copy placed minecart at (0, 1, 0), which the layout does "
+                 f"not hold")):
+            with self.subTest(name):
+                self.assertEqual(pm.placement_faults(case, self.placed_entities(
+                    case, copy, entries)), [words])
+        unsaved = self.placed_entities(case, copy, [("frame.item", (1, 1, 1))])
+        unsaved["snapshots"]["_placed"]["entities"][0]["nbt"] = None
+        found = pm.placement_faults(case, unsaved)
+        self.assertEqual(found[0], f"{what}: the copy placed a minecraft:item_frame the "
+                                   f"game would not save as it stands")
+        # A layout holding no entity, and a copy that placed none: phase 1's.
+        plain = driver_copy(self.case, interior_reference(self.case))
+        self.assertNotIn("entities", plain["snapshots"]["_placed"])
+        self.assertEqual(pm.placement_faults(self.case, plain), [])
+        self.assertEqual(len(pm.placement_faults(self.case, self.placed_entities(
+            self.case, plain, [("frame.item", (1, 1, 1))]))), 1)
+
+    def test_an_entity_is_compared_by_its_side_and_every_entry_is_read(self):
+        """A frame is compared by the side it hangs on besides its kind,
+        what it holds and its cell: an empty frame the layout hangs on the
+        south side of its cell, which the game placed hung on the north side
+        of that cell (``frame.empty.north``), is a fault naming both sides.
+        An entry whose save does not read, a copy that records no ``at`` or
+        an ``at`` of two numbers, and a snapshot whose entities are no list
+        are each a fault; and a layout holding a frame and a cart, placed in
+        either order, holds. What the copy placed is the game's own save of
+        each entity (``fixtures/contents.json``)."""
+        hung = Occupant.item_frame(on="south")
+        layout = pm._layout((3, 2, 3), {(1, 1, 2): "minecraft:stone"}, DV)
+        layout.entities.append(hung.nbt(DV, cell=(1, 1, 1), uuid=(5, 6, 7, 8)))
+        case = pm.compile_layout_cases("bench.frame", "bench", layout,
+                                       (Scenario("rest", (Wake(),)),),
+                                       frames=(("south", False),))[0]
+        copy = driver_copy(case, interior_reference(case))
+        what = f"bench.frame (south), copy {copy['label']}"
+        north = Occupant.read(corpus_entity("frame.empty.north"), DV).occupant
+        self.assertEqual((north.on, Occupant.read(corpus_entity("frame.empty.south"),
+                                                  DV).occupant), ("north", hung))
+        self.assertEqual(pm.placement_faults(case, self.placed_entities(
+            case, copy, [("frame.empty.south", (1, 1, 1))])), [])
+        self.assertEqual(pm.placement_faults(case, self.placed_entities(
+            case, copy, [("frame.empty.north", (1, 1, 1))])), [
+            f"{what}: the layout's minecraft:item_frame at (1, 1, 1) stood as "
+            f"{hung.describe()}, placed as {north.describe()} at (1, 1, 1)"])
+        # Its save read standing in no cell.
+        unread = self.placed_entities(case, copy, [("frame.empty.south", (1, 1, 1))])
+        entry = unread["snapshots"]["_placed"]["entities"][0]
+        tag = parse_snbt(entry["nbt"])
+        for key in ("Pos", "block_pos"):
+            del tag[key]
+        entry["nbt"] = to_snbt(tag)
+        found = pm.placement_faults(case, unread)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(found[0].startswith(f"{what}: the copy placed a "
+                                            f"minecraft:item_frame that does not read: "),
+                        found[0])
+        self.assertEqual(found[1], f"{what}: the layout's minecraft:item_frame at "
+                                   f"(1, 1, 1) stood as {hung.describe()}, and the copy "
+                                   f"placed none")
+        # No corner to stand its entities from, and entities that are no list.
+        for at in (None, [1, 2]):
+            with self.subTest(at=at):
+                cornerless = self.placed_entities(case, copy,
+                                                  [("frame.empty.south", (1, 1, 1))])
+                if at is None:
+                    del cornerless["at"]
+                else:
+                    cornerless["at"] = at
+                self.assertEqual(pm.placement_faults(case, cornerless), [
+                    f"{what}: no at, the structure's corner its entities stand from"])
+        listless = json.loads(json.dumps(copy))
+        listless["snapshots"]["_placed"]["entities"] = {"id": "minecraft:item_frame"}
+        self.assertEqual(pm.placement_faults(case, listless), [
+            f"{what}: the _placed snapshot records {{'id': 'minecraft:item_frame'}} as "
+            f"its entities, and they are a list"])
+        # Two entities, the layout's and the copy's in either order.
+        framed, _ = self.frame_case()
+        pair = framed.layout
+        pair.entities.append(Occupant.minecart().nbt(DV, cell=(0, 1, 0), uuid=(1, 1, 1, 1)))
+        both = pm.compile_layout_cases("bench.pair", "bench", pair,
+                                       (Scenario("rest", (Wake(),)),),
+                                       frames=(("south", False),))[0]
+        held = driver_copy(both, interior_reference(both))
+        for entries in ([("frame.item", (1, 1, 1)), ("cart.plain", (0, 1, 0))],
+                        [("cart.plain", (0, 1, 0)), ("frame.item", (1, 1, 1))]):
+            with self.subTest(order=[name for name, _ in entries]):
+                self.assertEqual(pm.placement_faults(both, self.placed_entities(
+                    both, held, entries)), [])
+
+    def test_a_ticker_ordered_layout_runs_only_in_the_bench(self):
+        """Two hoppers pushing into one chest act in the order the game
+        ticks block entities, which no hash class covers: such a case is
+        refused before any launch outside the bench, naming the chest and
+        the hoppers, and the bench runs it, the ticker race among them; one
+        hopper into the chest is no race."""
+        cells = {(0, 1, 1): "minecraft:hopper[enabled=true,facing=east]", (1, 1, 1): CHEST,
+                 (2, 1, 1): "minecraft:hopper[enabled=true,facing=west]"}
+        held = {(0, 1, 1): Contents.hopper(cooldown=0), (1, 1, 1): Contents.chest(),
+                (2, 1, 1): Contents.hopper(cooldown=0)}
+        for family, faulted in (("parts", True), ("bench", False)):
+            with self.subTest(family=family):
+                case = item_case((Wake(),), cells=cells, block_entities=held, family=family)
+                found = pm.runnable_faults(case, DV)
+                self.assertEqual(bool(found), faulted, found)
+                if faulted:
+                    self.assertEqual(found, [
+                        f"items.test (south): {sc.ticker_ordered(case.layout)}"])
+                    self.assertIn("two hoppers act on the minecraft:chest at (1, 1, 1) -- "
+                                  "(0, 1, 1) pushes into it, (2, 1, 1) pushes into it --",
+                                  found[0])
+        lone = item_case((Wake(),), cells={k: v for k, v in cells.items() if k[0] < 2},
+                         block_entities={k: v for k, v in held.items() if k[0] < 2},
+                         family="parts")
+        self.assertEqual(pm.runnable_faults(lone, DV), [])
+        for case in SELF_TESTS:
+            if case.rule == "bench.ticker_race":
+                self.assertIsNotNone(sc.ticker_ordered(case.layout))
+                self.assertEqual(pm.runnable_faults(case, DV), [])
+
+    def test_an_entity_no_case_here_writes_is_refused_naming_its_phase(self):
+        """An entity of a kind no contents value writes is refused before any
+        launch, naming the phase that brings it into the bench; one that
+        stands in no cell is refused as ``Occupant.read`` refuses it; and
+        one of a kind phase 2 writes that reads raw -- a cart carrying a
+        key no value writes -- is refused as what no case here reads. The
+        layouts are built here, as no case holds any of them."""
+        frame = Occupant.item_frame(Stack(STONE), on="down").nbt(DV, cell=(1, 1, 1))
+        cart = Occupant.minecart().nbt(DV, cell=(1, 1, 1))
+        raw = TagCompound(cart)
+        raw["Unread"] = TagInt(1)
+        for entity, words in (
+                (parse_snbt('{id:"minecraft:villager",Pos:[0.5d,1.0d,0.5d]}'),
+                 "plan.test (south): its layout holds minecraft:villager, which the bench "
+                 "places from phase M4"),
+                (parse_snbt('{id:"minecraft:villager"}'),
+                 "plan.test (south): its layout holds an entity that stands in no cell"),
+                (raw, "plan.test (south): its layout holds a minecraft:minecart as stored "
+                      "at DataVersion 5023, which no case here reads"),
+                (frame, None), (cart, None)):
+            with self.subTest(entity=entity.get("id"), raw=entity is raw):
+                layout = Schematic.new(2, 2, 2, DV)
+                layout.set_block(0, 0, 0, "minecraft:stone")
+                layout.entities.append(entity)
+                case = SimpleNamespace(rule="plan.test", facing="south", mirrored=False,
+                                       family="bench", layout=layout,
+                                       scenario=Scenario("rest", (Wake(),)))
+                found = pm.runnable_faults(case, DV)
+                if words is None:
+                    self.assertEqual(found, [])
+                else:
+                    self.assertEqual(len(found), 1, found)
+                    self.assertTrue(found[0].startswith(words), found[0])
 
     def judgment(self, case, outcomes):
         observed = []
@@ -2144,6 +3477,43 @@ class GateTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(scratch, "proven.py")))
         self.assertIn("rerun every family, --all", out.getvalue())
 
+    def test_gate_six_is_a_note_in_a_run_that_vendors_nothing(self):
+        """A committed case kept beside a rerun's, written by another
+        driver: a run that would vendor refuses, gate 6 naming the two
+        digests, and writes nothing; a development run, which writes nothing
+        anyway, prints the same as a note and comes out 0, as it does what
+        it finds before the launches."""
+        data = shipped("bench.json")
+        data["bench"] = "c" * 64
+        data["cases"] = [shipped_case(data, "bench.observer_fires")]
+        record = data["cases"][0]
+        data["traces"] = {record["trace"]: data["traces"][record["trace"]]}
+        for argv, code, said in ((("--quick",), 0, "note:"), ((), 1, "fault:")):
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as scratch:
+                fixtures = os.path.join(scratch, "machines")
+                os.makedirs(fixtures)
+                path = os.path.join(fixtures, "bench.json")
+                with open(path, "w", encoding="utf-8") as handle:
+                    json.dump(data, handle)
+                with open(path, "rb") as handle:
+                    before = handle.read()
+                with mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                        mock.patch.object(pm.game_harness, "run", FakeHarness()), \
+                        mock.patch.object(pm, "FIXTURES", fixtures), \
+                        mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                        mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+                    self.assertEqual(pm.main(["--version", "26.3", "--rule",
+                                              "bench.observer_rest", *argv]), code)
+                printed = out.getvalue()
+                self.assertIn(f"{said} the fixtures disagree on bench: bench (committed) "
+                              f"'{'c' * 64}'; bench (this run) '{pm.bench_digest()}'",
+                              printed)
+                with open(path, "rb") as handle:
+                    self.assertEqual(handle.read(), before)
+                self.assertFalse(os.path.exists(os.path.join(scratch, "proven.py")))
+                if code == 0:
+                    self.assertIn("a development run: nothing written", printed)
+
     def refused_through_main(self, case):
         with tempfile.TemporaryDirectory() as scratch, \
                 mock.patch.object(pm, "read_version", lambda version: VERSION), \
@@ -2193,26 +3563,142 @@ class GateTests(unittest.TestCase):
                 self.assertEqual("--calibrate" in printed, reach is None)
 
     def test_a_new_games_first_run_builds_its_cases_at_its_data_version(self):
+        """At a DataVersion no game's block entities were read at -- a new
+        game's, before ``tools/probe_contents.py`` has read it -- every
+        bench case holding no block entity builds at it, its pin, placed
+        layout and test the ones it has at 26.3's, and a dry run of one
+        plans, as a circuit holding none builds there. Every case holding a
+        hopper is refused: the ticker race's eight and the cooldown pair's,
+        each named, and a circuit's that builds at 26.3's, its refusal the
+        circuit's own kept whole, faults and all. Since what the contents
+        values say of a hopper they cannot store names only where one was
+        read, each refusal names the probe to run first in this tool's own
+        words, and so does each family's, before any launch, with the
+        probe's command. A run that picks only a case holding none still
+        composes its family's fixture, which the bench's hoppers keep from
+        being built: a run that would vendor refuses that before any
+        launch, naming the probe's command, and one that vendors nothing --
+        a dry run, or a ``--quick`` run over the fake harness -- notes it
+        with the command, runs what it picked and comes out 0."""
         newer = dict(VERSION, id="26.4", world_version=5100)
-        cases = pm.self_tests(5100)
+        self.assertNotIn(5100, contents_facts.PROBED_VERSIONS)
+        plain = {c.rule for c in SELF_TESTS if not c.layout.block_entities}
+        holding = sorted({c.rule for c in SELF_TESTS if c.layout.block_entities})
+        self.assertEqual(holding, ["bench.hopper_cooldown", "bench.hopper_cooldown_rest",
+                                   "bench.ticker_race"])
+        self.assertEqual(sum(c.rule == "bench.ticker_race" for c in SELF_TESTS), 8)
+        cases = pm.self_tests(5100, rules=plain)
         self.assertEqual({case.layout.data_version for case in cases}, {5100})
         self.assertEqual([(c.pin, c.placed, c.id) for c in cases],
-                         [(c.pin, c.placed, c.id) for c in SELF_TESTS])
+                         [(c.pin, c.placed, c.id) for c in SELF_TESTS if c.rule in plain])
         self.assertEqual(pm.runnable_faults(cases[0], 5100), [])
+        with self.assertRaises(Refused) as caught:
+            pm.self_tests(5100)
+        refused = str(caught.exception)
+        for words in ("bench.ticker_race in all eight frames",
+                      "bench.hopper_cooldown facing south",
+                      "bench.hopper_cooldown_rest facing south",
+                      "a hopper cannot be stored at DataVersion 5100",
+                      "run tools/probe_contents.py with that game first"):
+            self.assertIn(words, refused)
         circuit = pm.compile_circuit_cases("stub.rule", "stubs", stub_circuit(),
                                            Scenario("s", (Wake(),)), expect="pass",
                                            data_version=5100)
         self.assertEqual({case.layout.data_version for case in circuit}, {5100})
-        with tempfile.TemporaryDirectory() as scratch, \
-                mock.patch.object(pm, "read_version", lambda version: newer), \
-                mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
-                mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
-                mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
-                mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
-            code = pm.main(["--version", "26.4", "--rule", "bench.observer_rest",
-                            "--dry-run"])
-        self.assertEqual(code, 0, out.getvalue())
-        self.assertNotIn("refused", out.getvalue())
+        hopper = StubCircuit({(0, -1, 0): STONE, (0, 0, 0): HOPPER},
+                             held={(0, 0, 0): Contents.hopper(cooldown=0)})
+
+        def rigs(data_version=None):
+            return pm.compile_circuit_cases("stub.hopper", "parts", hopper,
+                                            Scenario("s", (Wake(),)), expect="pass",
+                                            frames=(("south", False),),
+                                            data_version=data_version)
+
+        self.assertEqual([(case.layout.data_version, sorted(case.layout.block_entities))
+                          for case in rigs()], [(DV, [(0, 1, 0)])])
+        with self.assertRaises(Refused) as unstored:
+            hopper.turned(Frame((0, 0, 0), "south")).to_schematic(5100)
+        with self.assertRaises(Refused) as caught:
+            rigs(5100)
+        refused = str(caught.exception)
+        self.assertTrue(refused.startswith(
+            f"rule stub.hopper facing south: {unstored.exception}: "), refused)
+        self.assertIn("a hopper cannot be stored at DataVersion 5100", refused)
+        self.assertIn("run tools/probe_contents.py with that game first", refused)
+        self.assertEqual(caught.exception.faults, unstored.exception.faults)
+        uncomposed = "fixtures/machines/bench.json cannot be composed at DataVersion 5100"
+        for argv, harness, wanted, said in (
+                (("--rule", "bench.observer_rest", "--dry-run"), None, 0,
+                 (f"note: {uncomposed}", "a dry run: nothing run, nothing written")),
+                (("--rule", "bench.observer_rest", "--quick"), FakeHarness(), 0,
+                 (f"note: {uncomposed}", "bench.observer_rest south rest: pass",
+                  "a development run: nothing written")),
+                (("--rule", "bench.observer_rest"), None, 1,
+                 (f"refused: {uncomposed}",
+                  "refused before any launch: nothing run, nothing written")),
+                (("--family", "bench", "--dry-run"), None, 1,
+                 ("refused: the bench's cases bench.ticker_race",)),
+                (("--family", "parts", "--dry-run"), None, 1,
+                 ("refused: rule stub.hopper facing south: ",))):
+            launcher = harness or mock.Mock(side_effect=AssertionError)
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as scratch, \
+                    mock.patch.object(pm, "read_version", lambda version: newer), \
+                    mock.patch.object(pm.game_harness, "run", launcher), \
+                    mock.patch.object(pm, "rig_cases", rigs), \
+                    mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
+                    mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                    mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+                code = pm.main(["--version", "26.4", *argv])
+                printed = out.getvalue()
+                self.assertEqual(code, wanted, printed)
+                self.assertEqual(os.listdir(scratch), [])
+                for words in said:
+                    self.assertIn(words, printed)
+                self.assertIn("run tools/probe_contents.py with that game first", printed)
+                self.assertIn("run python tools/probe_contents.py --version 26.4 --version "
+                              "26.3 --version 26.2 first", printed)
+                if wanted == 0:
+                    self.assertNotIn("refused", printed)
+                    self.assertNotIn("fault:", printed)
+                self.assertEqual(bool(harness and harness.calls), harness is not None)
+
+    def test_a_family_a_new_game_cannot_build_stands_as_committed(self):
+        """A run that vendors nothing, at a DataVersion no game's block
+        entities were read at, composes the table it would write from the
+        bench's fixture as committed, the one family it cannot build, and
+        writes nothing: the fixture is left byte for byte."""
+        newer = dict(VERSION, id="26.4", world_version=5100)
+        given = []
+        real = pm.compose_proven
+
+        def recording(families, header):
+            given.append({family: data.get("game") for family, data in families.items()})
+            return real(families, header)
+
+        shipped_bench = committed(os.path.join(MACHINES, "bench.json"))
+        with tempfile.TemporaryDirectory() as scratch:
+            fixtures = os.path.join(scratch, "machines")
+            os.makedirs(fixtures)
+            path = os.path.join(fixtures, "bench.json")
+            with open(path, "wb") as handle:
+                handle.write(shipped_bench)
+            with mock.patch.object(pm, "read_version", lambda version: newer), \
+                    mock.patch.object(pm.game_harness, "run", FakeHarness()), \
+                    mock.patch.object(pm, "compose_proven", recording), \
+                    mock.patch.object(pm, "FIXTURES", fixtures), \
+                    mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                    mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+                code = pm.main(["--version", "26.4", "--rule", "bench.observer_rest",
+                                "--quick"])
+            printed = out.getvalue()
+            self.assertEqual(code, 0, printed)
+            self.assertIn("note: fixtures/machines/bench.json cannot be composed at "
+                          "DataVersion 5100", printed)
+            self.assertEqual(given, [{"bench": "26.3"}])
+            self.assertEqual((os.listdir(scratch), os.listdir(fixtures)),
+                             (["machines"], ["bench.json"]))
+            with open(path, "rb") as handle:
+                self.assertTrue(handle.read() == shipped_bench, "bench.json was rewritten")
 
     def test_the_canned_copies_stand_as_planned(self):
         """Gates 1 and 2 over the canned run as it came: each test ran in
@@ -2256,6 +3742,192 @@ class GateTests(unittest.TestCase):
                         self.assertIn(words, found[0])
                         self.assertIn(f"copy {edited['label']}", found[0])
 
+    def test_gate_two_reads_each_cases_layout_once_however_many_copies(self):
+        """A case hands out a copy of its layout at each read, so a run reads
+        each case's once for gate 2 and hands that one to every copy:
+        ``run_launches`` reads as many layouts over a lamp line's sixteen
+        classes three times over, and the ticker race three times, as over
+        one copy of each, and the layout gate 2 was handed holds, after it
+        judged every copy, what its case's does -- the race's hoppers, items
+        and all."""
+        cases = [bench("bench.lamp_line"), bench("bench.ticker_race")]
+        real_layout, real_gate = sc.Case.layout, pm.placement_faults
+
+        def run(classes, repeats):
+            plans = [pm.plan_launch(cases, 1, repeats=repeats, reach="none",
+                                    classes=classes, seams=0)]
+            # The fake driver reads the layouts it answers from: it answers
+            # first, so only the run's own reads are counted.
+            answer = FakeHarness()(plans[0][0], "26.3", repeat=repeats)
+            reads, handed = [], {}
+
+            def counted(case):
+                reads.append(case.rule)
+                return real_layout.fget(case)
+
+            def gate(case, copy, expected=None, **given):
+                handed.setdefault(case.rule, []).append(given.get("layout"))
+                return real_gate(case, copy, expected, **given)
+
+            with mock.patch.object(pm.game_harness, "run", lambda *a, **k: answer), \
+                    mock.patch.object(sc.Case, "layout", property(counted)), \
+                    mock.patch.object(pm, "placement_faults", gate), quiet():
+                ran = pm.run_launches(cases, SimpleNamespace(version="26.3"), VERSION,
+                                      "none", launches=1, repeats=repeats,
+                                      classes=classes, seams=0, keep=False, plans=plans)
+            self.assertEqual(ran["faults"], [])
+            return ([ran["planned"][case.id] for case in cases],
+                    {case.rule: reads.count(case.rule) for case in cases}, handed)
+
+        one, one_read, _ = run(frozenset({0}), 1)
+        copies, read, handed = run(frozenset(range(0, 256, 16)), 3)
+        self.assertEqual((one, copies), ([1, 1], [48, 3]))
+        self.assertEqual(read, one_read)
+        for case, count in zip(cases, copies):
+            with self.subTest(case.rule):
+                layouts = handed[case.rule]
+                self.assertEqual(len(layouts), count)
+                self.assertEqual(len({id(layout) for layout in layouts}), 1)
+                self.assertIsNotNone(layouts[0])
+                self.assertEqual(sc._content(layouts[0]), sc._content(case.layout))
+
+
+class RaceTests(unittest.TestCase):
+    """``bench.ticker_race``: two locked hoppers that unlock in one tick,
+    racing to push into the one free slot of a third. A structure makes the
+    block entities it carries in ``(y, x, z)`` order of the turned layout
+    (``StructureTemplate.buildInfoList``, javap 26.3), so which pushes first
+    follows from the frame: the stone hopper facing south, west, north
+    mirrored and east mirrored, the dirt hopper in the other four.
+
+    In every frame the two side hoppers stand apart along one axis alone, x
+    facing south or north and z facing west or east, so the race tells the
+    order along that axis from its reverse and no more: every order that
+    takes each axis ascending -- ``(y, z, x)`` as much as ``(y, x, z)`` --
+    names the same winner in all eight frames, and that x comes before z
+    is the bytecode's alone. The table below is held to the prediction,
+    never to a run."""
+
+    RACES = [case for case in SELF_TESTS if case.rule == "bench.ticker_race"]
+
+    def test_the_prediction_is_the_turned_layouts_order(self):
+        """In every frame the race is the layout its gate reads: a middle
+        hopper facing down whose first four slots hold cobblestone, and two
+        hoppers pushing into it, each holding one stack and standing locked,
+        ``enabled=false``, beside a lever that is on -- what keeps the race
+        at rest through its wake until the levers are pulled -- each hopper
+        written at the ``TransferCooldown`` 0 an idle hopper keeps; and the
+        side first in ``(y, x, z)`` order holds the item the prediction
+        names."""
+        self.assertEqual([(c.facing, c.mirrored) for c in self.RACES], list(FRAMES))
+        self.assertEqual({(c.facing, c.mirrored): pm.predict_ticker(c) for c in self.RACES}, {
+            ("south", False): STONE, ("west", False): STONE, ("north", False): DIRT,
+            ("east", False): DIRT, ("south", True): DIRT, ("west", True): DIRT,
+            ("north", True): STONE, ("east", True): STONE})
+        for case in self.RACES:
+            with self.subTest(frame=(case.facing, case.mirrored)):
+                middle, sides = pm._race_hoppers(case)
+                held = {cell: Contents.read(data, DV)
+                        for cell, data in case.layout.block_entities.items()}
+                # Every hopper written at TransferCooldown 0, what an idle
+                # hopper keeps once the game has ticked it.
+                self.assertEqual({cell: value.cooldown for cell, value in held.items()},
+                                 dict.fromkeys(held, 0))
+                self.assertEqual(sorted(held), sorted([middle, *sides]))
+                self.assertEqual([(slot, stack.item, stack.count)
+                                  for slot, stack in held[middle].items],
+                                 [(slot, "minecraft:cobblestone", 64) for slot in range(4)])
+                for side in sides:
+                    beyond = tuple(2 * s - m for s, m in zip(side, middle))
+                    locked = case.layout.get_block(*side).canonical()
+                    lever = case.layout.get_block(*beyond).canonical()
+                    self.assertEqual(len(held[side].items), 1, side)
+                    self.assertEqual(locked.properties.get("enabled"), "false", side)
+                    self.assertEqual((lever.name, lever.properties.get("powered")),
+                                     ("minecraft:lever", "true"), beyond)
+                first = min(sides, key=lambda cell: (cell[1], cell[0], cell[2]))
+                self.assertEqual(sides[0], first)
+                self.assertEqual(held[first].items[0][1].item, pm.predict_ticker(case))
+
+    def test_the_winner_is_what_the_middle_hopper_holds_in_its_last_slot(self):
+        case = bench("bench.ticker_race", "north", True)
+        for winner in (STONE, DIRT, None):
+            with self.subTest(winner=winner):
+                trace = pm.normalize(race_copy(case, interior_reference(case), winner))
+                self.assertEqual(pm.ticker_winner(trace, case), winner)
+        trace = pm.normalize(race_copy(case, interior_reference(case), STONE))
+        del trace["snapshots"]["after"]
+        self.assertIsNone(pm.ticker_winner(trace, case))
+        with self.assertRaises(NBTError):
+            pm.predict_ticker(bench("bench.lamp_line"))
+
+    def test_the_race_stands_at_rest_through_its_wake_block_entities_and_all(self):
+        """Before its levers are pulled the race is at rest, block entities
+        and all, which its ``Unchanged`` after the wake holds: a copy whose
+        side hopper's block entity moved in the wake -- set on a cooldown of
+        8, or its stone pushed on -- fails there, naming the hopper, though
+        every state stood still. The words are this code's own."""
+        case = bench("bench.ticker_race")
+        _, sides = pm._race_hoppers(case)
+        self.assertTrue(pm.evaluate(case, race_copy(case, interior_reference(case),
+                                                    STONE)).held)
+        key = ",".join(str(c) for c in sides[0])
+        for name, change in (("cooled", lambda tag: tag.update(TransferCooldown=TagInt(8))),
+                             ("emptied", lambda tag: tag["Items"].clear())):
+            with self.subTest(name):
+                copy = race_copy(case, interior_reference(case), STONE)
+                shot = copy["snapshots"]["_unchanged_2"]
+                was = shot["block_entities"][key]
+                tag = parse_snbt(was)
+                change(tag)
+                shot["block_entities"][key] = to_snbt(tag)
+                found = pm.evaluate(case, copy)
+                self.assertFalse(found.held)
+                self.assertEqual(len(found.failures), 1, found.failures)
+                record = pm.failure_record(found.failures[0], 1, 1, "c000")
+                self.assertEqual(record["expect"],
+                                 "expect #2 asked every cell as snapshot rest held it")
+                self.assertEqual(record["observed"],
+                                 f"a block entity {to_snbt(tag)} at {sides[0]}, where it "
+                                 f"held a block entity {was}")
+
+    def judged(self, case, winners):
+        judging = pm._Judge(case)
+        for number, winner in enumerate(winners):
+            judging.add(1 + number // 5, 1 + number % 5,
+                        race_copy(case, interior_reference(case, number), winner))
+        return judging.judgment(), judging.observed
+
+    def test_ticker_faults_hold_every_copy_to_its_frames_winner(self):
+        """A frame whose copies all took the predicted item passes the gate;
+        a copy that took another, or nothing, is named, the frame's split
+        verdict besides -- said here alone, as gate 3's verdict check leaves
+        the race to this gate -- and past four wrong copies the rest are
+        counted."""
+        case = bench("bench.ticker_race", "west")
+        judgment, observed = self.judged(case, [STONE] * 3)
+        self.assertEqual(judgment.verdict, "pass")
+        self.assertEqual(pm.ticker_faults(judgment, observed), [])
+        judgment, observed = self.judged(case, [STONE, DIRT, None])
+        self.assertEqual(judgment.verdict, "varies")
+        self.assertEqual(pm.expectation_faults(judgment), ([], []))
+        found = pm.ticker_faults(judgment, observed)
+        labels = [o.label for o in observed]
+        self.assertEqual(found, [
+            "bench.ticker_race (west): the game's verdict is varies, and the race passes "
+            "in every frame, its copies one trace",
+            f"bench.ticker_race (west), copy {labels[1]} of 1.2: the middle hopper took "
+            f"minecraft:dirt, and template order puts the stone hopper first",
+            f"bench.ticker_race (west), copy {labels[2]} of 1.3: the middle hopper took "
+            f"nothing, and template order puts the stone hopper first"])
+        judgment, observed = self.judged(case, [DIRT] * 6)
+        found = pm.ticker_faults(judgment, observed)
+        self.assertEqual(len(found), 5)
+        self.assertEqual(found[-1], "bench.ticker_race (west): 6 copies in all took another "
+                                    "item than template order puts first, the first four "
+                                    "named above")
+        self.assertEqual(pm.expectation_faults(judgment), ([], []))
+
 
 class ComposeTests(unittest.TestCase):
     """What the composer makes of synthetic judgments, and of the shipped
@@ -2296,6 +3968,54 @@ class ComposeTests(unittest.TestCase):
                                  judgments)
         data = json.loads(text)
         return text, data, pm.compose_proven({"bench": data}, HEADER)
+
+    def test_a_record_says_what_the_game_was_handed_and_where_its_seams_stood(self):
+        """A record whose layout holds a block entity says what the game was
+        handed of it, ``rendered``; a positional record names the reference
+        cell of each seamed residue's copy, ``seam_refs``, in residue order,
+        from the first execution that stood one there, so each recomputes to
+        its residue. A record of neither kind holds neither key, as phase 1
+        wrote them, and the readers read both back."""
+        race = bench("bench.ticker_race")
+        judgment = pm.judge(race, [(1, 1, {"copies": [race_copy(
+            race, interior_reference(race), STONE)]})])
+        record = pm.case_record(judgment)
+        self.assertEqual(record["rendered"], sc.rendering_digest(race.layout))
+        self.assertIsNotNone(record["rendered"])
+        self.assertNotIn("seam_refs", record)
+        case = bench("bench.lamp_line")
+        seamed = [copy.reference for copy in pm.plan_sweep(case, (0, 5, 0)).copies
+                  if not copy.hash_class.interior][:3]
+
+        def copy_at(reference):
+            return driver_copy(case, reference, events=toggle_events(),
+                               snapshots={"end": snapshot(box(case), 28)})
+
+        later = tuple(a + b for a, b in zip(seamed[0], pm.STRIDE))
+        judgment = pm.judge(case, [(2, 1, {"copies": [copy_at(later)]}),
+                                   (1, 1, {"copies": [copy_at(r) for r in seamed]
+                                           + [lamp_line_copy(case)]})])
+        record = pm.case_record(judgment)
+        self.assertNotIn("rendered", record)
+        residues = [sc.hash_class(reference, case.size).residue for reference in seamed]
+        self.assertEqual(record["seams"], sorted(residues))
+        self.assertEqual(record["seam_refs"], [list(reference) for _, reference in
+                                               sorted(zip(residues, seamed))])
+        for reference, residue in zip(record["seam_refs"], record["seams"]):
+            site = sc.hash_class(reference, case.size)
+            self.assertEqual((site.interior, site.residue), (False, residue))
+        quiet_case = bench("bench.observer_rest")
+        plain = pm.case_record(pm.judge(quiet_case, [(1, 1, {"copies": [driver_copy(
+            quiet_case, interior_reference(quiet_case), events=[dict(WOKEN)])]})]))
+        self.assertFalse({"rendered", "seam_refs"} & set(plain))
+        data = {"format": 1, "family": "bench", **HEADER, "cases": [record, plain],
+                "traces": {}}
+        records = sc.fixture_cases(data)
+        self.assertEqual(records[0].seam_refs, tuple(tuple(r) for r in record["seam_refs"]))
+        self.assertEqual((records[1].rendered, records[1].seam_refs), (None, None))
+        raced = sc.fixture_cases(dict(data, cases=[pm.case_record(pm.judge(race, [(
+            1, 1, {"copies": [race_copy(race, interior_reference(race), STONE)]})]))]))
+        self.assertEqual(raced[0].rendered, sc.rendering_digest(race.layout))
 
     def test_every_failed_form_passes_the_word_scan(self):
         _, data, text = self.compose(self.judgments())
@@ -2495,8 +4215,9 @@ class ComposeTests(unittest.TestCase):
 
     def test_the_shipped_fixtures_name_one_game_and_the_frozen_driver(self):
         """Every committed fixture names the game, flags and protocol the
-        shipped table names, and the driver as it stands: ``Bench.java`` is
-        frozen from G2, and a change to it is a rerun of every family."""
+        shipped table names, and the driver as it stands: every family is
+        vendored from one ``Bench.java``, and a change to it is a rerun of
+        every family."""
         for family, data in shipped_families().items():
             with self.subTest(family=family):
                 self.assertEqual(
@@ -2510,8 +4231,8 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(proven.BENCH, pm.bench_digest())
 
     def test_the_shipped_files_are_written_in_their_format(self):
-        """The format the contract fixes, read off the committed files
-        rather than the composer: each fixture is its own JSON at indent 1,
+        """The fixtures' format, read off the committed files rather
+        than the composer: each fixture is its own JSON at indent 1,
         keys sorted, and a newline; its cases in rule, hand, ``FACINGS``
         and scenario order; ``"all"`` wherever a case ran every class;
         every trace keyed by its own digest and named by a case. The bench
@@ -2563,9 +4284,12 @@ class FakeHarness:
     """``game_harness.run``, answered from scripts: each copy of each case
     as the driver would write it, the calibration all ready."""
 
-    def __init__(self, fired=2, extra=None):
+    def __init__(self, fired=2, extra=None, race_winner=None):
         self.fired = fired
         self.extra = extra
+        # The item the ticker race's middle hopper takes in every copy:
+        # where None, the one template order puts first.
+        self.race_winner = race_winner
         self.calls = []
         self.cases = {case.id: case for case in SELF_TESTS}
 
@@ -2584,6 +4308,9 @@ class FakeHarness:
 
     def copy(self, case, plan):
         reference = tuple(plan["reference"])
+        if case.rule == "bench.ticker_race":
+            return race_copy(case, reference, self.race_winner or pm.predict_ticker(case),
+                             label=plan["label"])
         if case.rule == "bench.observer_rest":
             events = [{"tick": 0, "op": "wake", "immediate": [], "settle": [],
                        "pending": 0}]
@@ -2671,6 +4398,27 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 0, printed)
         self.assertIn("every file already as composed", printed)
 
+    def test_every_launch_gives_the_server_the_benchs_heap(self):
+        """Both calibrations and both launches ask the harness for
+        ``SERVER_HEAP``, never the harness's own default, which the first
+        launch of a ``--all`` run outgrew on 2026-11-28; and it is more than
+        that default."""
+        heaps = []
+        fake = FakeHarness()
+
+        def harness(cases, version="26.3", **options):
+            heaps.append(options.get("memory"))
+            return fake(cases, version, **options)
+
+        code, printed = self.main(harness, "--rule", "bench.observer_rest")
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(heaps, [pm.SERVER_HEAP] * 4)
+
+        def size(heap):
+            return int(heap[:-1]) << {"K": 10, "M": 20, "G": 30}[heap[-1].upper()]
+
+        self.assertGreater(size(pm.SERVER_HEAP), size(gh.run.__kwdefaults__["memory"]))
+
     def test_a_later_run_keeps_the_cases_it_did_not_rerun(self):
         self.assertEqual(self.main(FakeHarness(), "--rule", "bench.observer_rest")[0], 0)
         code, printed = self.main(FakeHarness(), "--rule", "bench.observer_fires")
@@ -2685,7 +4433,8 @@ class MainTests(unittest.TestCase):
         with open(self.proven, encoding="utf-8") as handle:
             module = pm._composed(handle.read())
         # The observer fires two ticks after a wake that records without
-        # judging: the wake's doing, so no play (contract 1.5, R16).
+        # judging: the wake's doing, so no play. A case whose wake only
+        # records teaches the play table nothing.
         self.assertEqual(module.PLAYED, {})
         with open(self.bench_fixture(), encoding="utf-8") as handle:
             data = json.load(handle)
@@ -2807,6 +4556,28 @@ class MainTests(unittest.TestCase):
         self.assertIn("m0: 4 result files, expected 5", printed)
         self.assertFalse(os.path.exists(self.fixtures))
 
+    def test_the_ticker_race_is_held_to_template_order(self):
+        """``main`` holds every copy of ``bench.ticker_race`` to the winner
+        :func:`predict_ticker` names for its frame: copies each frame's
+        winner took pass the gate, and copies that all took dirt fault in
+        exactly the four frames template order gives the stone, each copy
+        named."""
+        code, printed = self.main(FakeHarness(), "--rule", "bench.ticker_race", "--quick")
+        self.assertEqual(code, 0, printed)
+        self.assertIn("a development run: nothing written", printed)
+        self.assertNotIn("the middle hopper took", printed)
+        code, printed = self.main(FakeHarness(race_winner=DIRT), "--rule",
+                                  "bench.ticker_race", "--quick")
+        self.assertEqual(code, 1, printed)
+        faulted = sorted(line.split(", copy ")[0].split("fault: ")[1]
+                         for line in printed.splitlines() if "the middle hopper took" in line)
+        self.assertEqual(faulted, sorted(["bench.ticker_race (south)", "bench.ticker_race (west)",
+                                          "bench.ticker_race (north, mirrored)",
+                                          "bench.ticker_race (east, mirrored)"]))
+        self.assertIn("the middle hopper took minecraft:dirt, and template order puts the "
+                      "stone hopper first", printed)
+        self.assertFalse(os.path.exists(self.fixtures))
+
     def test_calibrate_alone_writes_only_a_temporary_table(self):
         with mock.patch.object(pm, "read_version", lambda version: VERSION), \
                 mock.patch.object(pm.game_harness, "run", FakeHarness()), \
@@ -2835,9 +4606,10 @@ class CannedCaptureTests(unittest.TestCase):
         canned = os.path.join(tempfile.mkdtemp(), "canned")
         self.addCleanup(lambda: __import__("shutil").rmtree(os.path.dirname(canned), True))
 
-        def run(tests, version="26.3", *, repeat=1, keep=False, **_):
+        def run(tests, version="26.3", *, repeat=1, keep=False, memory=None, **_):
             test = tests[0]
-            self.assertEqual((test.id, repeat, keep), ("canned", 2, True))
+            self.assertEqual((test.id, repeat, keep, memory),
+                             ("canned", 2, True, pm.SERVER_HEAP))
             gh.write_pack(work, tests, VERSION)
             os.makedirs(os.path.join(work, "in"))
             with open(os.path.join(work, "in", "canned.json"), "w", encoding="utf-8",
@@ -2942,6 +4714,80 @@ class CannedCaptureTests(unittest.TestCase):
         self.assertIn("--calibrate", out.getvalue())
 
 
+class CannedTests(unittest.TestCase):
+    """``--canned --check`` over a harness that hands back the committed
+    canned run itself, its work directory laid out as the harness leaves
+    one: the capture is held to the committed files byte for byte, and
+    nothing is written, whatever it finds."""
+
+    @staticmethod
+    def harness(tests, version="26.3", *, repeat=1, keep=False, **_):
+        work = tempfile.mkdtemp()
+        shutil.copytree(os.path.join(CANNED, "pack"), os.path.join(work, "packs"))
+        for part in ("in", "out"):
+            shutil.copytree(os.path.join(CANNED, part), os.path.join(work, part))
+        shutil.copy(os.path.join(CANNED, "report.xml"), os.path.join(work, "report.xml"))
+        return gh.HarnessRun(returncode=0, seconds=1.0, workdir=work,
+                             results={"canned": canned_results()})
+
+    @staticmethod
+    def contents(root) -> dict:
+        found = {}
+        for folder, _, names in os.walk(root):
+            for name in names:
+                path = os.path.join(folder, name)
+                with open(path, "rb") as handle:
+                    found[os.path.relpath(path, root)] = handle.read()
+        return found
+
+    def check(self, canned):
+        with mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", self.harness), \
+                mock.patch.object(pm, "CANNED", canned), \
+                mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+            code = pm.main(["--version", "26.3", "--canned", "--check"])
+        return code, out.getvalue()
+
+    def test_the_committed_capture_checks_as_it_stands(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            canned = os.path.join(scratch, "canned")
+            shutil.copytree(CANNED, canned)
+            before = self.contents(canned)
+            code, printed = self.check(canned)
+            self.assertEqual(code, 0, printed)
+            self.assertIn(f"every canned file as it stands, {len(before)} files: nothing "
+                          f"written", printed)
+            self.assertEqual(self.contents(canned), before)
+
+    def test_each_canned_file_the_capture_would_change_is_named(self):
+        """A committed file edited and one removed are each named as one the
+        capture would change, and the check comes out 1 with the canned
+        directory as it found it."""
+        with tempfile.TemporaryDirectory() as scratch:
+            canned = os.path.join(scratch, "canned")
+            shutil.copytree(CANNED, canned)
+            with open(os.path.join(canned, "report.xml"), "a", encoding="utf-8") as handle:
+                handle.write(" ")
+            os.remove(os.path.join(canned, "out", "canned#2.json"))
+            before = self.contents(canned)
+            code, printed = self.check(canned)
+            self.assertEqual(code, 1, printed)
+            named = sorted(line.rsplit(os.sep, 1)[-1] for line in printed.splitlines()
+                           if "would change:" in line)
+            self.assertEqual(named, ["canned#2.json", "report.xml"])
+            self.assertIn("the capture would change 2 of the 8 canned files: nothing "
+                          "written", printed)
+            self.assertEqual(self.contents(canned), before)
+
+    def test_check_checks_the_canned_capture_alone(self):
+        with mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
+                contextlib.redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit):
+            pm.main(["--version", "26.3", "--family", "bench", "--check"])
+        self.assertIn("--check checks the canned capture", err.getvalue())
+
+
 # --------------------------------------------------------------------------
 # The canned run and the shipped fixtures, read with no game
 # --------------------------------------------------------------------------
@@ -2950,9 +4796,9 @@ REPEATER = "minecraft:repeater[delay=1,facing=west,locked=false,powered=false]"
 
 
 class CannedReportTests(unittest.TestCase):
-    """The harness's readers and gate 1 over the canned run G3 captured,
-    one launch of two repeats, and over variants of it built in memory,
-    each of which gate 1 must find by itself alone."""
+    """The harness's readers and gate 1 over the canned run, one launch
+    of two repeats, and over variants of it built in memory, each of
+    which gate 1 must find by itself alone."""
 
     def test_the_files_are_read_once_and_handed_out_afresh(self):
         """The memos the shipped halves read through stand in for the
@@ -3104,20 +4950,140 @@ class CannedReportTests(unittest.TestCase):
             self.assertIn("holds canned#1", str(caught.exception))
 
 
+class ServerMemoryTests(unittest.TestCase):
+    """A server that runs out of memory, as the harness names it: the first
+    ``OutOfMemoryError`` its log holds, with the heap it was started with,
+    before the report it never wrote and what gate 1 then finds missing,
+    whatever its exit code says. The faults held are the harness's own
+    words; the log lines they are read from are the game's own, as the
+    first launch of a ``--all`` run at 4G wrote them on 2026-11-28 -- that
+    server lost its chunk savers, finished no further test and exited 0 --
+    and the line HotSpot wrote, exit 3, when ``EXIT_ON_OUT_OF_MEMORY`` ended
+    a server started at -Xmx64M on the same day."""
+
+    #: The game's log where its heap ran out, cut to the lines that say so.
+    GAME = ("[01:04:13] [Server thread/INFO]: Running test environment "
+            "'heaton_voxel:bench_9' batch 0 (50 tests)...",
+            "[01:04:27] [IO-Worker-13/ERROR]: Caught exception in thread "
+            "Thread[#86,IO-Worker-13,8,main]",
+            "java.lang.OutOfMemoryError: Java heap space",
+            "\tat java.base/java.util.ArrayList.grow(ArrayList.java:240)",
+            "[01:04:42] [Server thread/ERROR]: Failed to save chunk [2238, 142]",
+            "java.util.concurrent.CompletionException: java.lang.OutOfMemoryError: "
+            "Java heap space")
+    #: The flag's end: HotSpot's own line, the last the server writes.
+    ENDED = ("[00:57:06] [Server thread/INFO]: Running test environment "
+             "'heaton_voxel:bench_12' batch 0 (50 tests)...",
+             "Terminating due to java.lang.OutOfMemoryError: Java heap space")
+    #: A launch whose every test ended.
+    PASSED = ("[01:18:39] [Server thread/INFO]: ========= 1000 GAME TESTS COMPLETE IN "
+              "10.58 min ======================",
+              "[01:18:39] [Server thread/INFO]: All 1000 required tests passed :)")
+    OUT_OF_HEAP = ("the server ran out of memory with -Xmx4G: java.lang.OutOfMemoryError: "
+                   "Java heap space, logged after [01:04:27] [IO-Worker-13/ERROR]")
+    NO_REPORT = "the server wrote no report (report.xml): it stopped before its tests ended"
+
+    def test_the_log_names_the_first_out_of_memory_error_and_the_heap(self):
+        """``log_faults`` names the first ``OutOfMemoryError`` and the heap:
+        the game's trace under the last line stamped before it, HotSpot's
+        line where the flag ended the server, an error on a stamped line as
+        it stands; in either line ending; a log holding none gives nothing,
+        and no log at all is named."""
+        stamped = ("[01:30:00] [Server thread/ERROR]: driver error: "
+                   "java.lang.OutOfMemoryError: Java heap space")
+        logs = (
+            ("the game's trace", self.GAME, [self.OUT_OF_HEAP]),
+            ("HotSpot's line", self.ENDED,
+             ["the server ran out of memory with -Xmx4G: Terminating due to "
+              "java.lang.OutOfMemoryError: Java heap space, logged after [00:57:06] "
+              "[Server thread/INFO]"]),
+            ("a stamped line", self.PASSED[:1] + (stamped,),
+             [f"the server ran out of memory with -Xmx4G: {stamped}"]),
+            ("first, unstamped", self.GAME[2:3] + self.GAME,
+             ["the server ran out of memory with -Xmx4G: java.lang.OutOfMemoryError: "
+              "Java heap space"]),
+            ("none", self.PASSED, []))
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, "server.log")
+            for name, lines, faults in logs:
+                for ending in ("\n", "\r\n"):
+                    with self.subTest(name, ending=ending):
+                        with open(path, "w", encoding="utf-8", newline="") as handle:
+                            handle.write("".join(line + ending for line in lines))
+                        self.assertEqual(gh.log_faults(path, "4G"), faults)
+            gone = os.path.join(scratch, "gone.log")
+            self.assertEqual(gh.log_faults(gone, "4G"), [f"{gone}: the server left no log"])
+
+    def launch(self, cases, lines, code, report=None, **options):
+        """``game_harness.run`` over ``cases`` with the server replaced: it
+        logs ``lines``, writes ``report`` where one is given and exits
+        ``code``. The harness's run, and the command it was handed."""
+        commands = []
+
+        def server(command, *, cwd, stdout, **_):
+            commands.append(list(command))
+            stdout.write("".join(line + "\n" for line in lines))
+            if report is not None:
+                with open(os.path.join(cwd, "report.xml"), "w", encoding="utf-8") as handle:
+                    handle.write(report)
+            return SimpleNamespace(returncode=code)
+
+        with mock.patch.object(gh, "game_classpath", lambda version: (["game.jar"], VERSION)), \
+                mock.patch.object(gh.subprocess, "run", server):
+            harness = gh.run(cases, "26.3", **options)
+        self.assertEqual(len(commands), 1)
+        return harness, commands[0]
+
+    def test_a_server_out_of_memory_is_named_before_what_it_left_undone(self):
+        """The server is started with the heap asked for and
+        ``EXIT_ON_OUT_OF_MEMORY``, both ahead of the class path. A server
+        that ran out of memory and stopped of itself is named first, then
+        the report it did not write, then gate 1's own faults -- as the
+        first launch of that ``--all`` run did, at exit 0, and as the flag
+        ends one, at 3; one that stopped with no report and no such error
+        is named for the report alone; one whose tests ended, for nothing."""
+        harness, command = self.launch([canned_test()], self.GAME, 0, repeat=2)
+        self.assertEqual(harness.faults, [
+            self.OUT_OF_HEAP, self.NO_REPORT, "canned: 0 result files, expected 2",
+            "canned: 0 entries named heaton_voxel:canned in the server's report, "
+            "expected 2"])
+        self.assertLess(command.index("-Xmx4G"), command.index("-cp"))
+        self.assertLess(command.index(gh.EXIT_ON_OUT_OF_MEMORY), command.index("-cp"))
+        harness, command = self.launch([], self.ENDED, 3, tests="minecraft:always_pass",
+                                       memory="16G")
+        self.assertEqual(harness.faults, [
+            "the server ran out of memory with -Xmx16G: Terminating due to "
+            "java.lang.OutOfMemoryError: Java heap space, logged after [00:57:06] "
+            "[Server thread/INFO]", self.NO_REPORT, "the server exited 3"])
+        self.assertLess(command.index("-Xmx16G"), command.index("-cp"))
+        self.assertNotIn("-Xmx4G", command)
+        harness, _ = self.launch([], self.PASSED[:1], 0, tests="minecraft:always_pass")
+        self.assertEqual(harness.faults, [self.NO_REPORT])
+        report = ('<testsuite><testcase name="minecraft:always_pass" time="0.5"/>'
+                  '</testsuite>\n')
+        harness, _ = self.launch([], self.PASSED, 0, report, tests="minecraft:always_pass")
+        self.assertEqual((harness.faults, harness.report),
+                         ([], [gh.TestReport("minecraft:always_pass", 0.5)]))
+
+
 class PinTests(unittest.TestCase):
     """The verdicts, pinned to their layouts: each self-test rebuilt here,
     in pure Python, finds the verdict the shipped ``proven.py`` holds for
     it; every case of every family fixture -- the bench's, the part rigs',
-    LampSwitch's -- is the case the code compiles now, and its record is
-    what its traces, judged again, say, at sites the planner stands copies
-    at; one block changed finds no verdict, and says so by name."""
+    LampSwitch's and HopperRun's -- is the case the code compiles now, and
+    its record is what its traces, judged again, say, at sites the planner
+    stands copies at; one block changed finds no verdict, and says so by
+    name; and a record that keeps no trace is refused by name wherever a
+    trace would be read."""
 
     def test_every_self_test_finds_the_verdict_the_fixture_holds(self):
         """Each case ``self_tests()`` builds finds, by its pin and frame,
         the verdict for the rule, turned layout and scenario it is: the
         lamp line a pass in all eight frames over every class, its twin a
         fail, the observer pair passes, the race a fail in the table and
-        ``varies`` in the fixture; each two launches of five repeats."""
+        ``varies`` in the fixture, the ticker race a pass in all eight
+        frames, the hopper written at -1 a fail and the one at 0 a pass;
+        each two launches of five repeats."""
         records = {(r.rule, r.facing, r.mirrored, r.scenario_name): r
                    for r in sc.fixture_cases(shipped("bench.json"))}
         self.assertEqual(sorted(records), sorted((case.rule, case.facing, case.mirrored,
@@ -3179,37 +5145,75 @@ class PinTests(unittest.TestCase):
 
     def test_the_vendored_traces_judge_as_their_records_say(self):
         """Every case of every family fixture -- the bench's self-tests,
-        the part rigs and LampSwitch, whose records are where
+        the part rigs, LampSwitch and HopperRun, whose records are where
         ``Builder.machine``'s run proofs come from -- is the case the code
         compiles now (its pin, the layout placed, its scenario local and
         compiled, its size, what it was expected to come out as, and
         whether it is positional), and every trace it keeps, its groups'
-        included, judged again, says what its record says: how many of its
-        copies held, its measures and their spread, its wake's count, what
-        it played and changed of the build, the sites each group stood at,
-        and its failures, the first among them. A record no case answers,
-        a case no record answers, or a record its traces contradict, fails
-        naming the command that runs its rule again."""
-        compiled = {(c.rule, c.facing, c.mirrored, c.local.name): c
-                    for c in SELF_TESTS + pm.rig_cases()
-                    + pm.catalog_cases(pm.catalog_entries())}
+        included, judged again, says what its record says: its verdict,
+        how many of its copies held, its measures and their spread, its
+        wake's count, what it played and changed of the build, the sites
+        each group stood at, and its failures, the first among them. Each
+        trace judged is the one its digest names, that digest taken again
+        of the trace: no record is held by a digest in place of being
+        judged. The judgment of each record is :func:`vendored_judgment`'s,
+        made once a process and read by ``tests/test_item_runs.py`` too. A
+        record no case answers, a case no record answers, or a record its
+        traces contradict, fails naming the command that runs its rule
+        again."""
+        compiled = compiled_cases()
         families = shipped_families()
         self.assertEqual(sorted(families), sorted(FAMILIES))
         recorded = {(r["rule"], r["facing"], r["mirrored"], r["scenario_name"])
                     for data in families.values() for r in data["cases"]}
-        unrecorded = sorted(set(compiled) - recorded)
-        self.assertEqual(unrecorded, [], sc.pin_message(compiled[unrecorded[0]])
-                         if unrecorded else "")
         for family, data in sorted(families.items()):
             for record in data["cases"]:
                 with self.subTest(family=family, rule=record["rule"],
                                   frame=(record["facing"], record["mirrored"]),
                                   scenario=record["scenario_name"]):
-                    self.assertJudgedAsRecorded(record, data["traces"], compiled)
+                    self.assertJudgedAsRecorded(family, record, compiled)
+        # Every record judged first, so that a case the code compiles and no
+        # fixture records yet leaves every record it has still held.
+        unrecorded = sorted(set(compiled) - recorded)
+        self.assertEqual(unrecorded, [], sc.pin_message(compiled[unrecorded[0]])
+                         if unrecorded else "")
 
-    def assertJudgedAsRecorded(self, record, traces, compiled):
-        """``record``, a family fixture's case, held to the case
-        ``compiled`` holds for it and to its traces judged again."""
+    def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
+        """A pass that may differ by chance and left several traces keeps
+        none. No shipped record is one, so the spill rig's, a dropper
+        firing at no container, is made one here, its trace and groups
+        dropped: judged again (:func:`vendored_judgment`, its memo left
+        alone), it is judged of nothing -- no groups, outcomes, digests or
+        traces -- and every property that would read a trace refuses it,
+        naming the family and the record, where a count of none or a table
+        of nothing would read as a pass that showed nothing. A record that
+        keeps its trace is its own judgment."""
+        key = ("part_dropper_spills", "south", False, "rig")
+        record = dict(shipped_case(shipped("parts.json"), *key[:3]),
+                      trace=None, groups=None, deterministic=False)
+        with mock.patch.object(sys.modules[__name__], "_judged_family",
+                               return_value={"cases": [record], "traces": {}}):
+            judged = vendored_judgment.__wrapped__("parts", *key)
+        self.assertIs(judged.case, compiled_cases()[key])
+        self.assertEqual((judged.groups, judged.outcomes, judged.digests,
+                          dict(judged.traces)), ((), (), (), {}))
+        named = f"fixtures/machines/parts.json keeps no trace of {key}"
+        with self.assertRaises(AssertionError) as raised:
+            judged.traced()
+        self.assertIn(named, str(raised.exception))
+        for name in ("deterministic", "copies", "held", "verdict", "measures", "spread",
+                     "wake_changes", "played", "build_changes"):
+            with self.subTest(read=name):
+                with self.assertRaises(AssertionError) as raised:
+                    getattr(judged, name)
+                self.assertIn(named, str(raised.exception))
+        twin = vendored_judgment("parts", "part_dropper_spills_twin", "south", False, "rig")
+        self.assertIs(twin.traced(), twin)
+
+    def assertJudgedAsRecorded(self, family, record, compiled):
+        """``record``, a case of ``family``'s fixture, held to the case
+        ``compiled`` holds for it and to its traces judged again
+        (:func:`vendored_judgment`)."""
         key = (record["rule"], record["facing"], record["mirrored"],
                record["scenario_name"])
         case = compiled.get(key)
@@ -3223,12 +5227,22 @@ class PinTests(unittest.TestCase):
             {"pin": case.pin, "placed": case.placed, "scenario": case.local.digest(),
              "compiled": case.scenario.digest(), "size": list(case.size),
              "expect": case.expect, "positional": case.positional}, said)
+        # What the game was handed of the layout's block entities and
+        # entities, as the code renders it now: a pin is taken over what
+        # they hold, so a change to how a value renders moves only this.
+        self.assertEqual(record.get("rendered"), sc.rendering_digest(case.layout),
+                         f"{said}: what the game was handed of its block entities and "
+                         f"entities is not what the code hands it now")
+        judged = vendored_judgment(family, *key)
+        self.assertIs(judged.case, case, said)
         # The traces it keeps, and how many copies each stands for: a
         # failure or a split keeps its groups, a deterministic case its one
         # trace, and a pass that may differ by chance no trace at all.
+        kept = [(group.trace, group.copies) for group in judged.groups]
         groups = record["groups"]
         if groups:
-            kept = [(group["trace"], group["copies"]) for group in groups]
+            self.assertEqual(kept, [(group["trace"], group["copies"]) for group in groups],
+                             said)
             if record["trace"] is not None:
                 self.assertEqual([digest for digest, _ in kept], [record["trace"]], said)
             every = set(range(256))
@@ -3239,39 +5253,24 @@ class PinTests(unittest.TestCase):
             self.assertEqual(sorted({s for group in groups for s in group["seams"]}),
                              record["seams"], said)
         elif record["trace"] is not None:
-            kept = [(record["trace"], record["runs"]["copies"])]
+            self.assertEqual(kept, [(record["trace"], record["runs"]["copies"])], said)
         else:
             self.assertEqual((record["verdict"], record["deterministic"]),
                              ("pass", False), said)
+            self.assertEqual(kept, [], said)
             return
-        self.assertEqual(record["deterministic"], len(kept) == 1, said)
-        self.assertEqual(sum(copies for _, copies in kept), record["runs"]["copies"],
-                         said)
-        outcomes = [(pm._outcome(case, traces[digest], digest, None), copies)
-                    for digest, copies in kept]
-        judged = [outcome for outcome, _ in outcomes]
-        self.assertEqual(sum(copies for outcome, copies in outcomes if outcome.held),
-                         record["held"], said)
-        if record["deterministic"]:
-            measures, spread = dict(judged[0].measures), None
-        else:
-            measures, spread = {}, {}
-            for name in sorted({name for outcome in judged for name in outcome.measures}):
-                values = [outcome.measures.get(name) for outcome in judged]
-                if all(value == values[0] for value in values):
-                    measures[name] = values[0]
-                whole = [value for value in values if value is not None]
-                spread[name] = [min(whole) if whole else None,
-                                None if None in values or not whole else max(whole)]
-        self.assertEqual((record["measures"], record["spread"]), (measures, spread), said)
-        self.assertEqual(record["wake_changes"],
-                         max(outcome.wake_changes for outcome in judged), said)
+        self.assertEqual(list(judged.digests), [digest for digest, _ in kept],
+                         f"{said}: a trace it keeps is not the trace its digest names")
+        self.assertEqual(record["deterministic"], judged.deterministic, said)
+        self.assertEqual(judged.copies, record["runs"]["copies"], said)
+        self.assertEqual(judged.held, record["held"], said)
+        self.assertEqual(record["verdict"], judged.verdict, said)
+        self.assertEqual((record["measures"], record["spread"]),
+                         (judged.measures, judged.spread), said)
+        self.assertEqual(record["wake_changes"], judged.wake_changes, said)
         if record["verdict"] == "pass":
-            self.assertEqual(
-                (record["played"], record["build_changes"]),
-                (pm._by_block(p for outcome in judged for p in outcome.played),
-                 pm._by_block(p for outcome in judged for p in outcome.build_changes)),
-                said)
+            self.assertEqual((record["played"], record["build_changes"]),
+                             (judged.played, judged.build_changes), said)
         else:
             self.assertEqual((record["played"], record["build_changes"]), (None, None),
                              said)
@@ -3287,7 +5286,9 @@ class PinTests(unittest.TestCase):
             made = pm.failure_record(failure, 1, 1, "")
             return tuple(made[name] for name in fields)
 
-        failing = [(outcome, copies) for outcome, copies in outcomes if not outcome.held]
+        failing = [(outcome, group.copies)
+                   for outcome, group in zip(judged.outcomes, judged.groups)
+                   if not outcome.held]
         listed = record["failures"]
         self.assertEqual(len(listed), min(8, sum(copies * len(outcome.failures)
                                                 for outcome, copies in failing)), said)
@@ -3308,17 +5309,19 @@ class PinTests(unittest.TestCase):
         each side in rows stepping by the sweep's pitch, in the lengths the
         sweep lays them. A positional record's residues themselves follow
         where its launch laid its cases out, which a rerun of one rule
-        moves, so their shape is what is held here: gate 2 held each
-        copy's own hash when it ran. A record whose sites the planner
-        would not stand fails naming the command that runs its rule
-        again."""
-        compiled = {(c.rule, c.facing, c.mirrored, c.local.name): c
-                    for c in SELF_TESTS + pm.rig_cases()
-                    + pm.catalog_cases(pm.catalog_entries())}
+        moves, so their shape is held here, and each residue exactly by
+        the reference cell its copy was taken at, which the record names
+        among its ``seam_refs``: that cell's hash must give it, as gate 2
+        held each copy's own hash when it ran. A record whose sites the
+        planner would not stand, or whose residues their cells do not
+        give, fails naming the command that runs its rule again; and every
+        positional record must name its ``seam_refs``."""
+        compiled = compiled_cases()
         # A sweep's sites follow the layout's size and reference alone (a
         # layout's box is its cells' box), so records of one size share one.
         sweeps: dict = {}
         held = {True: 0, False: 0}
+        unnamed = []
         for family, data in sorted(shipped_families().items()):
             for record in data["cases"]:
                 key = (record["rule"], record["facing"], record["mirrored"],
@@ -3333,7 +5336,28 @@ class PinTests(unittest.TestCase):
                             case, (0, pm.FLOOR + pm.MARGIN + case.reference[1], 0))
                     self.assertSitesAsPlanned(record, case, sweeps[shape])
                     held[record["positional"]] += 1
+                    if record["positional"] and record.get("seam_refs") is None:
+                        unnamed.append(sc.pin_message(case))
+                    elif record.get("seam_refs") is not None:
+                        self.assertResiduesTheirCellsGive(record, case)
         self.assertTrue(held[True] and held[False], held)
+        if unnamed:
+            self.fail(f"{len(unnamed)} positional records name no seam_refs, the cell "
+                      f"each seamed residue was taken at, so nothing holds those "
+                      f"residues but their shape; the first: {unnamed[0]}")
+
+    def assertResiduesTheirCellsGive(self, record, case):
+        """Each of ``record``'s seamed residues, recomputed from the cell its
+        ``seam_refs`` names for it, in residue order: a seamed site of the
+        layout's size at that residue."""
+        said = sc.pin_message(case)
+        refs, seams = record["seam_refs"], record["seams"]
+        self.assertEqual(len(refs), len(seams), said)
+        for reference, residue in zip(refs, seams):
+            site = sc.hash_class(tuple(reference), case.size)
+            self.assertEqual((site.interior, site.residue), (False, residue),
+                             f"{said}: its seam_refs name {reference} for residue "
+                             f"0x{residue:05x}, whose hash gives {site}")
 
     def assertSitesAsPlanned(self, record, case, sweep):
         """``record``'s classes and residues, held to where ``sweep``, the
@@ -3430,9 +5454,10 @@ class PinTests(unittest.TestCase):
         self.assertEqual(sum(group["copies"] for group in groups), record["runs"]["copies"])
 
     def test_the_calibration_supports_the_planners_reach(self):
-        """G2's own calibration launches, as ``bench.json`` keeps them, at
-        the distances the tool measures, support ``PLAYER_REACH``, which B9
-        set from G1's table: gate 4 finds nothing."""
+        """The bench's own calibration launches, as ``bench.json`` keeps
+        them, at the distances the tool measures, support ``PLAYER_REACH``,
+        set from the table ``--calibrate`` printed, as its comment records:
+        gate 4 finds nothing."""
         table = shipped("bench.json")["calibration"]
         alone, near = pm.calibration_cases()
         self.assertEqual({key: sorted(found, key=int) for key, found in table.items()},
@@ -3459,25 +5484,30 @@ class PlayTests(unittest.TestCase):
         self.assertEqual(proven.PLAYED, expected)
         self.assertEqual(pm.played_union(families), expected)
         # The levers' found states and the lamps' records of the bench's
-        # lamp line, whatever later families add (contract R16).
+        # lamp line, whatever later families add: a use's found state is an
+        # observation, and a trace shows play at a cell it observes twice
+        # after the wake.
         self.assertLessEqual({"powered"}, proven.PLAYED["minecraft:lever"])
         self.assertLessEqual({"lit"}, proven.PLAYED["minecraft:redstone_lamp"])
 
     def test_what_a_failing_or_varying_case_showed_plays_nothing(self):
         """The twin's copies met the lever off and then on, and the race's
-        pistons extended: play their traces show, judged again, and none
-        of it counts, since a broken machine's changes must not make
-        another machine's ``verify`` laxer."""
+        pistons extended: play their traces show, judged again
+        (:func:`vendored_judgment`), and none of it counts, since a broken
+        machine's changes must not make another machine's ``verify``
+        laxer."""
         data = shipped("bench.json")
         failing = []
         for rule, shown in (("bench.lamp_line_twin", ("minecraft:lever", "powered")),
                             ("bench.locational", ("minecraft:piston", "extended"))):
             record = shipped_case(data, rule)
             self.assertIsNone(record["played"])
-            for group in record["groups"]:
-                digest = group["trace"]
-                self.assertIn(shown, pm._outcome(bench(rule), data["traces"][digest], digest,
-                                                 None).played)
+            judged = vendored_judgment("bench", rule, "south", False, record["scenario_name"])
+            self.assertIs(judged.case, bench(rule))
+            self.assertEqual([group.trace for group in judged.groups],
+                             [group["trace"] for group in record["groups"]])
+            for outcome in judged.outcomes:
+                self.assertIn(shown, outcome.played)
             failing.append(record)
         self.assertEqual(pm.played_union({"bench": dict(data, cases=failing)}), {})
         self.assertNotIn("minecraft:piston", pm.played_union({"bench": data}))

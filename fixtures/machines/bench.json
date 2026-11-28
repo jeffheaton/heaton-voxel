@@ -1,5 +1,5 @@
 {
- "bench": "7b09e1b00957e6a8232b23601521dc13525289275241cc5c1d220aaf4bd5e3b5",
+ "bench": "efa7d58909e03e4a5e4f099153177ebb7b3d88469ddc1aebf7120588676f2309",
  "calibration": {
   "with_player": {
    "0": true,
@@ -18,6 +18,233 @@
   }
  },
  "cases": [
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "9be2f7bc61ccef4a664f282a5f3f4324946b827fbee9b230ec9fb2c49c0b37fc",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 1,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 1,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 1,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 2,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 1,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 3,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 1,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 4,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 1,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 5,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 2,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 1,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 2,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 2,
+     "scenario": "rest",
+     "tick": 20
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #2 asked every cell as snapshot rest held it",
+     "launch": 2,
+     "observed": "a block entity {Items:[],TransferCooldown:0,components:{}} at (0, 1, 0), where it held a block entity {Items:[],TransferCooldown:-1,components:{}}",
+     "repeat": 3,
+     "scenario": "rest",
+     "tick": 20
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "ec92121d876cd64c1398d2623d52296eb8b5fd05968582ed81747a6a9f428db0"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "948bcee869cc673f6eb61ff710735d35fe663d410943fc81060a80f1d955e34d",
+   "placed": "948bcee869cc673f6eb61ff710735d35fe663d410943fc81060a80f1d955e34d",
+   "played": null,
+   "positional": false,
+   "rendered": "645ca68fcbd487af37e66cf6aa28fc4e06865bf2c57eb3e332ce11117db1e2e2",
+   "rule": "bench.hopper_cooldown",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "9be2f7bc61ccef4a664f282a5f3f4324946b827fbee9b230ec9fb2c49c0b37fc",
+   "scenario_name": "rest",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "ec92121d876cd64c1398d2623d52296eb8b5fd05968582ed81747a6a9f428db0",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "9be2f7bc61ccef4a664f282a5f3f4324946b827fbee9b230ec9fb2c49c0b37fc",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "e443b517da75eed90bd6ee23dcee4c800fdc9830200bdb07088496854f8356b1",
+   "placed": "e443b517da75eed90bd6ee23dcee4c800fdc9830200bdb07088496854f8356b1",
+   "played": {},
+   "positional": false,
+   "rendered": "7f768f66086f28a25668ebd75072d3fc2f7c983113878332a70d57ad3345b12c",
+   "rule": "bench.hopper_cooldown_rest",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "9be2f7bc61ccef4a664f282a5f3f4324946b827fbee9b230ec9fb2c49c0b37fc",
+   "scenario_name": "rest",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "96bfaee834dac5713c488711a64acc89b7161e3c44f2d5809942b0492463357d",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
   {
    "build_changes": {},
    "classes": "all",
@@ -52,6 +279,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     0,
+     5,
+     1160
+    ],
+    [
+     9,
+     5,
+     1160
+    ],
+    [
+     18,
+     5,
+     1160
+    ],
+    [
+     27,
+     5,
+     1160
+    ],
+    [
+     0,
+     5,
+     1088
+    ],
+    [
+     9,
+     5,
+     1088
+    ],
+    [
+     18,
+     5,
+     1088
+    ],
+    [
+     27,
+     5,
+     1088
+    ],
+    [
+     36,
+     5,
+     1088
+    ],
+    [
+     45,
+     5,
+     1088
+    ],
+    [
+     54,
+     5,
+     1088
+    ],
+    [
+     63,
+     5,
+     1088
+    ],
+    [
+     72,
+     5,
+     1088
+    ],
+    [
+     81,
+     5,
+     1088
+    ],
+    [
+     90,
+     5,
+     1088
+    ],
+    [
+     99,
+     5,
+     1088
+    ]
+   ],
    "seams": [
     66339,
     66348,
@@ -114,6 +423,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     315,
+     5,
+     1159
+    ],
+    [
+     322,
+     5,
+     1159
+    ],
+    [
+     329,
+     5,
+     1159
+    ],
+    [
+     336,
+     5,
+     1159
+    ],
+    [
+     315,
+     5,
+     1085
+    ],
+    [
+     322,
+     5,
+     1085
+    ],
+    [
+     329,
+     5,
+     1085
+    ],
+    [
+     336,
+     5,
+     1085
+    ],
+    [
+     343,
+     5,
+     1085
+    ],
+    [
+     350,
+     5,
+     1085
+    ],
+    [
+     357,
+     5,
+     1085
+    ],
+    [
+     364,
+     5,
+     1085
+    ],
+    [
+     371,
+     5,
+     1085
+    ],
+    [
+     378,
+     5,
+     1085
+    ],
+    [
+     385,
+     5,
+     1085
+    ],
+    [
+     392,
+     5,
+     1085
+    ]
+   ],
    "seams": [
     65693,
     65700,
@@ -176,6 +567,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     553,
+     5,
+     1159
+    ],
+    [
+     562,
+     5,
+     1159
+    ],
+    [
+     571,
+     5,
+     1159
+    ],
+    [
+     580,
+     5,
+     1159
+    ],
+    [
+     553,
+     5,
+     1088
+    ],
+    [
+     562,
+     5,
+     1088
+    ],
+    [
+     571,
+     5,
+     1088
+    ],
+    [
+     580,
+     5,
+     1088
+    ],
+    [
+     589,
+     5,
+     1088
+    ],
+    [
+     598,
+     5,
+     1088
+    ],
+    [
+     607,
+     5,
+     1088
+    ],
+    [
+     616,
+     5,
+     1088
+    ],
+    [
+     625,
+     5,
+     1088
+    ],
+    [
+     634,
+     5,
+     1088
+    ],
+    [
+     643,
+     5,
+     1088
+    ],
+    [
+     652,
+     5,
+     1088
+    ]
+   ],
    "seams": [
     65931,
     65940,
@@ -238,6 +711,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     879,
+     5,
+     1159
+    ],
+    [
+     886,
+     5,
+     1159
+    ],
+    [
+     893,
+     5,
+     1159
+    ],
+    [
+     900,
+     5,
+     1159
+    ],
+    [
+     879,
+     5,
+     1084
+    ],
+    [
+     886,
+     5,
+     1084
+    ],
+    [
+     893,
+     5,
+     1084
+    ],
+    [
+     900,
+     5,
+     1084
+    ],
+    [
+     907,
+     5,
+     1084
+    ],
+    [
+     914,
+     5,
+     1084
+    ],
+    [
+     921,
+     5,
+     1084
+    ],
+    [
+     928,
+     5,
+     1084
+    ],
+    [
+     935,
+     5,
+     1084
+    ],
+    [
+     942,
+     5,
+     1084
+    ],
+    [
+     949,
+     5,
+     1084
+    ],
+    [
+     956,
+     5,
+     1084
+    ]
+   ],
    "seams": [
     66257,
     66264,
@@ -300,6 +855,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     1119,
+     5,
+     1158
+    ],
+    [
+     1128,
+     5,
+     1158
+    ],
+    [
+     1137,
+     5,
+     1158
+    ],
+    [
+     1146,
+     5,
+     1158
+    ],
+    [
+     1117,
+     5,
+     1087
+    ],
+    [
+     1126,
+     5,
+     1087
+    ],
+    [
+     1135,
+     5,
+     1087
+    ],
+    [
+     1144,
+     5,
+     1087
+    ],
+    [
+     1153,
+     5,
+     1087
+    ],
+    [
+     1162,
+     5,
+     1087
+    ],
+    [
+     1171,
+     5,
+     1087
+    ],
+    [
+     1180,
+     5,
+     1087
+    ],
+    [
+     1189,
+     5,
+     1087
+    ],
+    [
+     1198,
+     5,
+     1087
+    ],
+    [
+     1207,
+     5,
+     1087
+    ],
+    [
+     1216,
+     5,
+     1087
+    ]
+   ],
    "seams": [
     65536,
     65545,
@@ -362,6 +999,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     1443,
+     5,
+     1158
+    ],
+    [
+     1450,
+     5,
+     1158
+    ],
+    [
+     1457,
+     5,
+     1158
+    ],
+    [
+     1464,
+     5,
+     1158
+    ],
+    [
+     1443,
+     5,
+     1084
+    ],
+    [
+     1450,
+     5,
+     1084
+    ],
+    [
+     1457,
+     5,
+     1084
+    ],
+    [
+     1464,
+     5,
+     1084
+    ],
+    [
+     1471,
+     5,
+     1084
+    ],
+    [
+     1478,
+     5,
+     1084
+    ],
+    [
+     1485,
+     5,
+     1084
+    ],
+    [
+     1492,
+     5,
+     1084
+    ],
+    [
+     1499,
+     5,
+     1084
+    ],
+    [
+     1506,
+     5,
+     1084
+    ],
+    [
+     1513,
+     5,
+     1084
+    ],
+    [
+     1520,
+     5,
+     1084
+    ]
+   ],
    "seams": [
     65860,
     65867,
@@ -424,6 +1143,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     1681,
+     5,
+     1158
+    ],
+    [
+     1690,
+     5,
+     1158
+    ],
+    [
+     1699,
+     5,
+     1158
+    ],
+    [
+     1708,
+     5,
+     1158
+    ],
+    [
+     1681,
+     5,
+     1087
+    ],
+    [
+     1690,
+     5,
+     1087
+    ],
+    [
+     1699,
+     5,
+     1087
+    ],
+    [
+     1708,
+     5,
+     1087
+    ],
+    [
+     1717,
+     5,
+     1087
+    ],
+    [
+     1726,
+     5,
+     1087
+    ],
+    [
+     1735,
+     5,
+     1087
+    ],
+    [
+     1744,
+     5,
+     1087
+    ],
+    [
+     1753,
+     5,
+     1087
+    ],
+    [
+     1762,
+     5,
+     1087
+    ],
+    [
+     1771,
+     5,
+     1087
+    ],
+    [
+     1780,
+     5,
+     1087
+    ]
+   ],
    "seams": [
     66098,
     66107,
@@ -486,6 +1287,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     2007,
+     5,
+     1158
+    ],
+    [
+     2014,
+     5,
+     1158
+    ],
+    [
+     2021,
+     5,
+     1158
+    ],
+    [
+     2028,
+     5,
+     1158
+    ],
+    [
+     2007,
+     5,
+     1083
+    ],
+    [
+     2014,
+     5,
+     1083
+    ],
+    [
+     2021,
+     5,
+     1083
+    ],
+    [
+     2028,
+     5,
+     1083
+    ],
+    [
+     2035,
+     5,
+     1083
+    ],
+    [
+     2042,
+     5,
+     1083
+    ],
+    [
+     2049,
+     5,
+     1083
+    ],
+    [
+     2056,
+     5,
+     1083
+    ],
+    [
+     2063,
+     5,
+     1083
+    ],
+    [
+     2070,
+     5,
+     1083
+    ],
+    [
+     2077,
+     5,
+     1083
+    ],
+    [
+     2084,
+     5,
+     1083
+    ]
+   ],
    "seams": [
     66424,
     66431,
@@ -680,6 +1563,88 @@
    },
    "scenario": "65e1cf5560c225116e37b7b22591101fc1152ad50d27269aae0018528d20538d",
    "scenario_name": "toggle",
+   "seam_refs": [
+    [
+     2245,
+     5,
+     1157
+    ],
+    [
+     2254,
+     5,
+     1157
+    ],
+    [
+     2263,
+     5,
+     1157
+    ],
+    [
+     2272,
+     5,
+     1157
+    ],
+    [
+     2245,
+     5,
+     1086
+    ],
+    [
+     2254,
+     5,
+     1086
+    ],
+    [
+     2263,
+     5,
+     1086
+    ],
+    [
+     2272,
+     5,
+     1086
+    ],
+    [
+     2281,
+     5,
+     1086
+    ],
+    [
+     2290,
+     5,
+     1086
+    ],
+    [
+     2299,
+     5,
+     1086
+    ],
+    [
+     2308,
+     5,
+     1086
+    ],
+    [
+     2317,
+     5,
+     1086
+    ],
+    [
+     2326,
+     5,
+     1086
+    ],
+    [
+     2335,
+     5,
+     1086
+    ],
+    [
+     2344,
+     5,
+     1086
+    ]
+   ],
    "seams": [
     65701,
     65710,
@@ -1105,6 +2070,88 @@
    },
    "scenario": "653fa3953728a272d54a1b9e083d7ded2de17f7f7a3ba474cb06ed1ecb04fc2e",
    "scenario_name": "race",
+   "seam_refs": [
+    [
+     3041,
+     5,
+     1156
+    ],
+    [
+     3048,
+     5,
+     1156
+    ],
+    [
+     3055,
+     5,
+     1156
+    ],
+    [
+     3062,
+     5,
+     1156
+    ],
+    [
+     3027,
+     5,
+     1085
+    ],
+    [
+     3034,
+     5,
+     1085
+    ],
+    [
+     3041,
+     5,
+     1085
+    ],
+    [
+     3048,
+     5,
+     1085
+    ],
+    [
+     3055,
+     5,
+     1085
+    ],
+    [
+     3062,
+     5,
+     1085
+    ],
+    [
+     3069,
+     5,
+     1085
+    ],
+    [
+     3076,
+     5,
+     1085
+    ],
+    [
+     3083,
+     5,
+     1085
+    ],
+    [
+     3090,
+     5,
+     1085
+    ],
+    [
+     3097,
+     5,
+     1085
+    ],
+    [
+     3104,
+     5,
+     1085
+    ]
+   ],
    "seams": [
     65536,
     65543,
@@ -1159,6 +2206,88 @@
    },
    "scenario": "d83ac6b35995b0c6ff85d9a249dd00be658b6e0bc1c6a99c2129ae114142b0e7",
    "scenario_name": "fires",
+   "seam_refs": [
+    [
+     2789,
+     5,
+     1157
+    ],
+    [
+     2796,
+     5,
+     1157
+    ],
+    [
+     2803,
+     5,
+     1157
+    ],
+    [
+     2810,
+     5,
+     1157
+    ],
+    [
+     2789,
+     5,
+     1085
+    ],
+    [
+     2796,
+     5,
+     1085
+    ],
+    [
+     2803,
+     5,
+     1085
+    ],
+    [
+     2810,
+     5,
+     1085
+    ],
+    [
+     2817,
+     5,
+     1085
+    ],
+    [
+     2824,
+     5,
+     1085
+    ],
+    [
+     2831,
+     5,
+     1085
+    ],
+    [
+     2838,
+     5,
+     1085
+    ],
+    [
+     2845,
+     5,
+     1085
+    ],
+    [
+     2852,
+     5,
+     1085
+    ],
+    [
+     2859,
+     5,
+     1085
+    ],
+    [
+     2866,
+     5,
+     1085
+    ]
+   ],
    "seams": [
     66245,
     66252,
@@ -1230,6 +2359,438 @@
    ],
    "spread": null,
    "trace": "019b2707585f9fa5f6cca3057092f7028bbc59b92d0578ac71ce9cc6c45c2b8b",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "60e79c536251dc343bb90a30377563ed486d73ce945c9fd60bae34cfd877bbbd",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    5,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "0eedcfaee1b1a6479c79eb8e485bff2da42f7e611187afbb43d210cfe329eb83",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "349c1d6efdef36f8519d838927e7d06523e930c171d8f0e83f8daabcd476f2ed",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "west",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "ad2efe85532c428c967310cce3834ee102a44b8fc5df4d42a61db8ea43dd9eac",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "92c5033157a2b875c2667073575e0a09c55e44c8d34a14166733708839e91c23",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    5
+   ],
+   "spread": null,
+   "trace": "2844f696656bcdde9e5738f56805242ce60ff3bb848ef0ed6e085ebebb6237d5",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "1b07cc5c14d754976f3dd68da36ff79ef85deade3d46e9a291987439885dbb42",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "north",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "a221633909059cc492d967ee388e99df40a961b0638a881d3df39b7798f61fbd",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "ff5a7d0a054b1f810d65acb380ea40934ba67c9f2750a76aa6419f153b5780b5",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    5,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "8ddd7f2a3b100701a65f22c16eeb65b98d070d767a49f0b8ca139fd947d97797",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "ddf68f9076dc500806a4c13d2600ac3598404bca719d5235f212556d6f3417af",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "east",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": false,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "6d6323517fc55b1ad90645d0957770e5dc1ac1ff4862bab5965acd53b3fe6359",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "8bd5a2919369097a55356d9776e695f4e9fdf2d1177926eda1c4eee1db285172",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    5
+   ],
+   "spread": null,
+   "trace": "48362f59ff841e9e52c0af1c0069a9aeb05de675552879b5481c5ba645de595c",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "1b07cc5c14d754976f3dd68da36ff79ef85deade3d46e9a291987439885dbb42",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": true,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "a221633909059cc492d967ee388e99df40a961b0638a881d3df39b7798f61fbd",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "ff5a7d0a054b1f810d65acb380ea40934ba67c9f2750a76aa6419f153b5780b5",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    5,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "8ddd7f2a3b100701a65f22c16eeb65b98d070d767a49f0b8ca139fd947d97797",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "ddf68f9076dc500806a4c13d2600ac3598404bca719d5235f212556d6f3417af",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "west",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": true,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "6d6323517fc55b1ad90645d0957770e5dc1ac1ff4862bab5965acd53b3fe6359",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "8bd5a2919369097a55356d9776e695f4e9fdf2d1177926eda1c4eee1db285172",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    5
+   ],
+   "spread": null,
+   "trace": "48362f59ff841e9e52c0af1c0069a9aeb05de675552879b5481c5ba645de595c",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "north",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": true,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "60e79c536251dc343bb90a30377563ed486d73ce945c9fd60bae34cfd877bbbd",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    5,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "0eedcfaee1b1a6479c79eb8e485bff2da42f7e611187afbb43d210cfe329eb83",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "349c1d6efdef36f8519d838927e7d06523e930c171d8f0e83f8daabcd476f2ed",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "east",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {},
+   "mirrored": true,
+   "pin": "5df81e95b4ad92dec4e9c39dd47a14720a004d4a922ce3aeb633dbbd9647a07f",
+   "placed": "ad2efe85532c428c967310cce3834ee102a44b8fc5df4d42a61db8ea43dd9eac",
+   "played": {
+    "minecraft:hopper": [
+     "enabled"
+    ],
+    "minecraft:lever": [
+     "powered"
+    ]
+   },
+   "positional": false,
+   "rendered": "92c5033157a2b875c2667073575e0a09c55e44c8d34a14166733708839e91c23",
+   "rule": "bench.ticker_race",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "ff1dcdfed2876c5bb4cc2024e234e2abd48bbd4586a994e6ac7fb4128b48b6b1",
+   "scenario_name": "race",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    5
+   ],
+   "spread": null,
+   "trace": "2844f696656bcdde9e5738f56805242ce60ff3bb848ef0ed6e085ebebb6237d5",
    "verdict": "pass",
    "wake_changes": 0
   }
@@ -3169,6 +4730,1554 @@
    "samples": {},
    "snapshots": {}
   },
+  "0eedcfaee1b1a6479c79eb8e485bff2da42f7e611187afbb43d210cfe329eb83": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=east,powered=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       4,
+       1,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=east,powered=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_2": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      1,
+      3,
+      2,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=east]",
+      "minecraft:hopper[enabled=false,facing=west]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=east,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 20
+    },
+    "after": {
+     "block_entities": {
+      "1,1,1": "{Items:[],TransferCooldown:5,components:{}}",
+      "2,1,1": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"},{Slot:4b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      2,
+      1,
+      3,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:lever[face=floor,facing=east,powered=false]",
+      "minecraft:stone"
+     ],
+     "tick": 24
+    },
+    "rest": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      1,
+      3,
+      2,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=east]",
+      "minecraft:hopper[enabled=false,facing=west]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=east,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "2844f696656bcdde9e5738f56805242ce60ff3bb848ef0ed6e085ebebb6237d5": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=south,powered=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       1,
+       4
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=south,powered=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_2": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=north]",
+      "minecraft:hopper[enabled=false,facing=south]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=south,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 20
+    },
+    "after": {
+     "block_entities": {
+      "1,1,1": "{Items:[],TransferCooldown:5,components:{}}",
+      "1,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"},{Slot:4b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:lever[face=floor,facing=south,powered=false]",
+      "minecraft:stone"
+     ],
+     "tick": 24
+    },
+    "rest": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=north]",
+      "minecraft:hopper[enabled=false,facing=south]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=south,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "48362f59ff841e9e52c0af1c0069a9aeb05de675552879b5481c5ba645de595c": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       1,
+       4
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=north,powered=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_2": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=north]",
+      "minecraft:hopper[enabled=false,facing=south]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=north,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 20
+    },
+    "after": {
+     "block_entities": {
+      "1,1,1": "{Items:[],TransferCooldown:5,components:{}}",
+      "1,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"},{Slot:4b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:lever[face=floor,facing=north,powered=false]",
+      "minecraft:stone"
+     ],
+     "tick": 24
+    },
+    "rest": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=north]",
+      "minecraft:hopper[enabled=false,facing=south]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=north,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
   "6ba5111d628f13f8f72daee8dfc3cd0e5c4bf0012d2896e21dffaab771083880": {
    "events": [
     [
@@ -3863,6 +6972,522 @@
     }
    }
   },
+  "8ddd7f2a3b100701a65f22c16eeb65b98d070d767a49f0b8ca139fd947d97797": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       4,
+       1,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=west,powered=true]"
+     }
+    ],
+    [
+     20,
+     "use",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "done": true,
+      "found": "minecraft:lever[face=floor,facing=west,powered=true]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_2": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      1,
+      3,
+      2,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=east]",
+      "minecraft:hopper[enabled=false,facing=west]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=west,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 20
+    },
+    "after": {
+     "block_entities": {
+      "1,1,1": "{Items:[],TransferCooldown:5,components:{}}",
+      "2,1,1": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"},{Slot:4b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      2,
+      1,
+      3,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:lever[face=floor,facing=west,powered=false]",
+      "minecraft:stone"
+     ],
+     "tick": 24
+    },
+    "rest": {
+     "block_entities": {
+      "1,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:dirt\"}],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[{Slot:0b,count:64,id:\"minecraft:cobblestone\"},{Slot:1b,count:64,id:\"minecraft:cobblestone\"},{Slot:2b,count:64,id:\"minecraft:cobblestone\"},{Slot:3b,count:64,id:\"minecraft:cobblestone\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[{Slot:0b,count:1,id:\"minecraft:stone\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      1,
+      3,
+      2,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=false,facing=east]",
+      "minecraft:hopper[enabled=false,facing=west]",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:lever[face=floor,facing=west,powered=true]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
   "8e72ad44f330f3b35e4cb7a16d48d5d59d2b64a646412b9ef9a5f94e59fd6c2f": {
    "events": [
     [
@@ -4108,6 +7733,120 @@
       "minecraft:stone"
      ],
      "tick": 28
+    }
+   }
+  },
+  "96bfaee834dac5713c488711a64acc89b7161e3c44f2d5809942b0492463357d": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_2": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:stone"
+     ],
+     "tick": 20
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:stone"
+     ],
+     "tick": 0
     }
    }
   },
@@ -5546,6 +9285,132 @@
       "minecraft:stone"
      ],
      "tick": 8
+    }
+   }
+  },
+  "ec92121d876cd64c1398d2623d52296eb8b5fd05968582ed81747a6a9f428db0": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "contents": [
+       {
+        "at": [
+         0,
+         1,
+         0
+        ],
+        "counted": false,
+        "now": "{Items:[],TransferCooldown:0,components:{}}",
+        "was": "{Items:[],TransferCooldown:-1,components:{}}"
+       }
+      ],
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_2": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:stone"
+     ],
+     "tick": 20
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:-1,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:hopper[enabled=true,facing=down]",
+      "minecraft:stone"
+     ],
+     "tick": 0
     }
    }
   },

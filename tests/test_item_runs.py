@@ -1,0 +1,857 @@
+"""What the game did with items, as the probe vendored it: HopperRun and its
+twin, the item rigs, the hopper race, what they played, and the static
+model's reading of every part rig set beside the game's own wakes.
+
+``tools/probe_machines.py --all`` ran every family in the game's own test
+server and vendored what each copy did under ``fixtures/machines/``:
+``itemways.json``, HopperRun -- five hoppers round a corner into a chest --
+and its twin, the corner turned away, in all eight frames; ``parts.json``,
+the 146 part rigs and their twins; and ``bench.json``, the bench's own
+self-tests, the race of two hoppers for one slot among them. Every record
+read here is judged again from the trace it keeps, against the case the
+code compiles now, by ``tests/test_probe_machines.py``'s
+``vendored_judgment``: once a process, the judgment ``PinTests`` holds each
+record to, so a number held here is what the game's trace says, never a
+record taken on the strength of its digest; a record that keeps no trace, a
+pass whose copies may differ by chance, is refused by name. Nothing here
+starts the game.
+
+* ``ItemRunTests``: ``itemways.json`` as its loaders read it, sixteen cases;
+  the run passing in every frame, every copy holding, one trace, its wake
+  changing nothing; its two measures, the first item in the chest and the
+  sixty-fourth, one number each across the frames, eight ticks an item
+  apart (``HopperBlockEntity.MOVE_ITEM_SPEED``, javap 26.3), and 29 and 533
+  ticks after the put, where the bytecode's arithmetic puts them; the twin
+  failing in every frame, no copy holding, the chest never reached while
+  the corner piles up; the twin refused by the static check of its items
+  net, nothing written, where the run, its corner turned toward the chest,
+  is written; and neither a layout whose behavior the order the game ticks
+  block entities in decides.
+* ``ItemRigTests``: the nine rigs that put a hopper's pull and its lock, a
+  comparator reading a chest a stone short of a level, and a dropper's
+  spill to the game -- each rig held in every copy and each twin in none,
+  failing where it was built to; their measures; and no part rig a layout
+  ticker order decides.
+* ``RaceTests``: the race passing in all eight frames, every copy's middle
+  hopper taking the item of the side hopper the structure places first.
+* ``PlayTests``: the shipped play table's entries for a hopper's lock, a
+  dropper's trigger and a stone button's press, each exactly the one
+  property of its block that is not the build and each taught by the
+  passing cases whose traces show it -- the button's by the spill rig
+  alone, whose last snapshot comes while its press holds the button down
+  -- and the writer taking a pressed stone button for play by that entry
+  alone.
+* ``RigReadingTests``: for every part rig, ``tools/bench_machine.py``'s
+  ``compare`` of the static model's reading over the box alone and the
+  game's judgment finds no disagreement; a cell the game moved is left
+  unjudged only at a comparator reading an item frame, which the model
+  answers as unknown, or at a furnace holding both fuel and raw iron, which
+  the game lights in the wake; and each hopper rig's items net is reached
+  exactly where the game carried its item into the chest.
+"""
+
+from __future__ import annotations
+
+import functools
+import importlib
+import os
+import sys
+import unittest
+from unittest import mock
+
+from heaton_voxel.craft import redstone
+from heaton_voxel.craft.block_registry import properties_of
+from heaton_voxel.craft.build import Builder
+from heaton_voxel.craft.build.machines import proven, rigs, stock
+from heaton_voxel.craft.build.machines import scenario as sc
+from heaton_voxel.craft.build.machines.itemways import HopperRun
+from heaton_voxel.craft.build.machines.scenario import FRAMES, Expect
+from heaton_voxel.craft.build.machines.standing import played
+from heaton_voxel.craft.errors import Refused
+from heaton_voxel.craft.geometry import Frame
+from heaton_voxel.craft.redstone import Finding
+from tests.machine_scene import FLOOR, MachineSceneCase, regions
+
+# One judgment of each record a process: the probe's tests are imported
+# under the name the runner gave this module -- ``tests.test_probe_machines``
+# beside ``tests.test_item_runs``, as ``python -m unittest tests.<module>``
+# and pytest name them, and ``test_probe_machines`` where unittest's
+# discovery from ``tests/`` names each module alone -- so this module and
+# ``PinTests`` read the one module the runner loads, and its one memo.
+if __package__:
+    from tests import test_probe_machines as probe_tests
+else:
+    import test_probe_machines as probe_tests
+
+MACHINES = probe_tests.MACHINES
+FAMILIES = probe_tests.FAMILIES
+compiled_cases = probe_tests.compiled_cases
+pm = probe_tests.pm
+vendored_judgment = probe_tests.vendored_judgment
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_TOOLS = os.path.join(_ROOT, "tools")
+
+
+def _load(name: str):
+    # The tools import their siblings by bare name, as they do when run as
+    # scripts; tools/ is on the path only for that.
+    sys.path.insert(0, _TOOLS)
+    try:
+        return importlib.import_module(name)
+    finally:
+        sys.path.remove(_TOOLS)
+
+
+bm = _load("bench_machine")
+
+#: The family fixtures read here.
+ITEMWAYS = os.path.join(MACHINES, "itemways.json")
+PARTS = os.path.join(MACHINES, "parts.json")
+BENCH = os.path.join(MACHINES, "bench.json")
+
+#: HopperRun as the catalog's sample builds it, on a stone casing: the rule
+#: whose cases ``itemways.json`` records.
+RUN = HopperRun(casing="minecraft:stone")
+
+#: What the run carries, and the item every item rig holds.
+CARGO = stock.CARGO
+HELD = stock.HELD
+
+#: A copy a launch stands for a case that meets no collection a site's
+#: position orders: one an execution, two launches of five repeats.
+ONE_A_RUN = pm.LAUNCHES * pm.REPEATS
+
+#: The nine rigs that put a hopper's pull and lock, a comparator's reading
+#: of a filling chest and a dropper's spill to the game, each with what it
+#: measured in the game. A twin measured nothing; the three fills are one
+#: another's twins, each holding its own levels.
+NINE = {
+    "part_hopper_pulls": {"pulled": 1},
+    "part_hopper_pulls_twin": {"pulled": None},
+    "part_hopper_locked": {"unlocked": 0, "drained": 1},
+    "part_hopper_locked_twin": {"unlocked": None, "drained": None},
+    "part_comparator_fill_124": {"raised": 2},
+    "part_comparator_fill_864": {"raised": 2},
+    "part_comparator_fill_1728": {"raised": 2},
+    "part_dropper_spills": {"spilled": 4},
+    "part_dropper_spills_twin": {"spilled": None},
+}
+
+#: The power the dust in front of each fill rig's comparator stands at, the
+#: chest one stone short of a level and then with that stone put in: what
+#: a comparator reads of a chest of 27 slots of 64, in float32 at every
+#: step (``AbstractContainerMenu.getRedstoneSignalFromContainer``, javap
+#: 26.3) -- 123 and 124 stones, 863 and 864, 1727 and 1728.
+FILL_LEVELS = {"part_comparator_fill_124": ("1", "2"),
+               "part_comparator_fill_864": ("7", "8"),
+               "part_comparator_fill_1728": ("14", "15")}
+
+#: Which item the race's middle hopper takes in each frame: the side
+#: hopper's that the structure places first, by y, then x, then z of the
+#: turned layout (``StructureTemplate.buildInfoList``, javap 26.3) -- the
+#: stone hopper facing south, west, north mirrored and east mirrored, the
+#: dirt one in the other four.
+RACE_WINNERS = {("south", False): "minecraft:stone", ("west", False): "minecraft:stone",
+                ("north", False): "minecraft:dirt", ("east", False): "minecraft:dirt",
+                ("south", True): "minecraft:dirt", ("west", True): "minecraft:dirt",
+                ("north", True): "minecraft:stone", ("east", True): "minecraft:stone"}
+
+#: The button the rigs press -- each button rig's, and the spill rig's on
+#: its dropper -- and the spill rig's as its traces find it: up, as its
+#: press finds it, and down.
+BUTTON = "minecraft:stone_button"
+BUTTON_UP = f"{BUTTON}[face=floor,facing=north,powered=false]"
+BUTTON_DOWN = f"{BUTTON}[face=floor,facing=north,powered=true]"
+
+#: The ticks a stone button stays down once pressed: ``ButtonBlock.press``
+#: sets it powered and schedules its tick ``ticksToStayPressed`` later,
+#: which ``Blocks.STONE_BUTTON`` is built with as 20 (javap 26.3).
+STAYS_PRESSED = 20
+
+#: Each play the item cases added to the shipped play table, with every
+#: passing case whose traces, judged again, show it changing after the
+#: wake: a hopper's ``enabled``, by the lock rig and by the race in every
+#: frame, and a dropper's ``triggered`` and a stone button's ``powered``,
+#: by the spill rig alone, whose button fires its dropper.
+TAUGHT = {
+    ("minecraft:hopper", "enabled"): frozenset(
+        {("part_hopper_locked", "south", False)}
+        | {("bench.ticker_race", facing, mirrored) for facing, mirrored in FRAMES}),
+    ("minecraft:dropper", "triggered"): frozenset({("part_dropper_spills", "south", False)}),
+    (BUTTON, "powered"): frozenset({("part_dropper_spills", "south", False)}),
+}
+
+#: A cell's six neighbors.
+SIDES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+
+
+@functools.lru_cache(maxsize=None)
+def records(path: str) -> tuple:
+    """Every case of a family fixture as ``scenario.read_cases`` reads it,
+    the file read once a module: a test changes no record's ``measures``."""
+    return sc.read_cases(path)
+
+
+def judged(family: str, record):
+    """``record``'s judgment from its own trace, made once a process
+    (``vendored_judgment``). A record that keeps no trace, a pass whose
+    copies may differ by chance, is refused by name
+    (``VendoredJudgment.traced``), never read as one whose traces showed
+    nothing."""
+    return vendored_judgment(family, record.rule, record.facing, record.mirrored,
+                             record.scenario_name).traced()
+
+
+def run_records(rule: str) -> list:
+    """``itemways.json``'s records of ``rule``, the run or its twin."""
+    return [record for record in records(ITEMWAYS) if record.rule == rule]
+
+
+@functools.lru_cache(maxsize=None)
+def taught() -> dict:
+    """``{(block, property): frozenset({(rule, facing, mirrored), ...})}``:
+    for each play :data:`TAUGHT` names, every passing case of every family
+    whose traces, judged again (:func:`judged`), show it changing after the
+    wake -- once a process, for each test that reads it."""
+    found: dict = {pair: set() for pair in TAUGHT}
+    for family in FAMILIES:
+        for record in records(os.path.join(MACHINES, f"{family}.json")):
+            if record.verdict != "pass":
+                continue
+            for outcome in judged(family, record).outcomes:
+                for pair, cases in found.items():
+                    if pair in outcome.played:
+                        cases.add((record.rule, record.facing, record.mirrored))
+    return {pair: frozenset(cases) for pair, cases in found.items()}
+
+
+def _beside(cell) -> list:
+    return [tuple(c + d for c, d in zip(cell, side)) for side in SIDES]
+
+
+class ItemRunTests(MachineSceneCase):
+    """HopperRun and its twin, as the game ran them in all eight frames and
+    as ``itemways.json`` keeps what it did: the run passing, every copy
+    holding, its measures; the twin failing, refused by the static check
+    too; and neither ticker-ordered."""
+
+    #: Where the twin and the run are laid in a scene: the floor block
+    #: under the intake, on the scene's stone, room every way.
+    AT = (20, FLOOR, 20)
+
+    def test_the_fixture_reads_as_the_run_and_its_twin_in_eight_frames_each(self):
+        """``itemways.json`` through both loaders: sixteen cases, the run and
+        its twin in each of the eight frames, each the case the catalog's
+        sample compiles now -- the unturned layout its pin, its frame's
+        placed, scenario ``carry``, run in 26.3 -- and its verdicts one a
+        frame of each pin, none positional, so each covers every site: two
+        launches of five repeats, the run's a pass in every frame and the
+        twin's a fail."""
+        found = records(ITEMWAYS)
+        self.assertEqual(len(found), 16)
+        compiled = compiled_cases()
+        pins = {"hopper_run": RUN.circuit().layout_digest(),
+                "hopper_run_twin": RUN.twin().layout_digest()}
+        for rule, pin in pins.items():
+            frames = [(record.facing, record.mirrored) for record in found
+                      if record.rule == rule]
+            self.assertEqual(sorted(frames), sorted(FRAMES), rule)
+        for record in found:
+            with self.subTest(rule=record.rule, frame=(record.facing, record.mirrored)):
+                case = compiled[(record.rule, record.facing, record.mirrored,
+                                 record.scenario_name)]
+                self.assertEqual(
+                    (record.pin, record.placed, record.scenario_name, record.scenario,
+                     record.game, record.copies),
+                    (pins[record.rule], case.placed, "carry", case.local.digest(),
+                     "26.3", ONE_A_RUN))
+                self.assertFalse(case.positional)
+        table = sc.read_verdicts(ITEMWAYS)
+        self.assertEqual(sorted(table), sorted(pins.values()))
+        for rule, outcome in (("hopper_run", "pass"), ("hopper_run_twin", "fail")):
+            verdicts = table[pins[rule]]
+            self.assertEqual([(v.facing, v.mirrored) for v in verdicts], list(FRAMES))
+            for verdict in verdicts:
+                with self.subTest(rule=rule, frame=(verdict.facing, verdict.mirrored)):
+                    self.assertEqual(
+                        (verdict.rule, verdict.family, verdict.outcome,
+                         verdict.positional, verdict.classes, verdict.seams,
+                         verdict.deterministic, verdict.scenarios, verdict.launches,
+                         verdict.repeats, verdict.game, verdict.data_version),
+                        (rule, "itemways", outcome, False, proven.ALL_CLASSES,
+                         frozenset(), True, ("carry",), pm.LAUNCHES, pm.REPEATS,
+                         "26.3", 5023))
+
+    def test_the_run_passes_in_every_frame_every_copy_holding(self):
+        """64 items in, 64 out: in each of the eight frames every copy of
+        the run held -- the 64 put in the intake all in the chest, no hopper
+        holding one, every state of the box as it stood at rest -- and
+        every copy left one trace, whose wake changed no cell. Its record
+        and its trace, judged again, say so alike."""
+        found = run_records("hopper_run")
+        self.assertEqual(len(found), 8)
+        for record in found:
+            with self.subTest(frame=(record.facing, record.mirrored)):
+                judgment = judged("itemways", record)
+                self.assertEqual(
+                    (record.verdict, record.deterministic, record.held,
+                     record.wake_changes),
+                    ("pass", True, record.copies, 0))
+                self.assertEqual(
+                    (judgment.verdict, judgment.deterministic, judgment.copies,
+                     judgment.held, judgment.wake_changes),
+                    ("pass", True, record.copies, record.copies, 0))
+                self.assertEqual([outcome.failures for outcome in judgment.outcomes],
+                                 [()])
+
+    def test_its_two_measures_are_one_number_each_eight_ticks_an_item_apart(self):
+        """The first item in the chest and the sixty-fourth, as each frame's
+        trace measured them from the put: one number each across the eight
+        frames, since every item passes from hopper to hopper into one that
+        holds nothing, which no order of the game's block-entity ticks can
+        hasten or delay; the last 504 ticks after the first, 8 for each of
+        the 63 after it -- the line's throughput, a hopper waiting
+        ``HopperBlockEntity.MOVE_ITEM_SPEED``, 8 ticks, after each item it
+        moves; and the first 29 ticks after the put -- the line's latency:
+        the intake passes the item on at the first tick after the put, and
+        each of the four hoppers after it, empty when it comes, passes it on
+        7 ticks later (``tryMoveInItem`` sets an empty receiver's cooldown
+        to ``8 - k``, which ``pushItemsTick`` counts down before it acts) --
+        so the 64th at 533 (javap 26.3). That arithmetic set HopperRun's
+        windows (``tests/test_hopper_run.py``) before the game was asked,
+        and HopperRun's docstring states that the game measured the same two
+        numbers: here the numbers are the game's, from its traces, and the
+        arithmetic is computed from the run's hoppers, so a game that moves
+        either number fails here, naming it."""
+        firsts, lasts = set(), set()
+        for record in run_records("hopper_run"):
+            with self.subTest(frame=(record.facing, record.mirrored)):
+                judgment = judged("itemways", record)
+                (outcome,) = judgment.outcomes
+                first = outcome.measures["first_in_chest"]
+                last = outcome.measures["all_in_chest"]
+                self.assertEqual(record.measures,
+                                 {"first_in_chest": first, "all_in_chest": last})
+                self.assertEqual(judgment.measures, record.measures)
+                firsts.add(first)
+                lasts.add(last)
+        self.assertEqual(len(firsts), 1, sorted(firsts))
+        self.assertEqual(len(lasts), 1, sorted(lasts))
+        (first,), (last,) = firsts, lasts
+        self.assertEqual(last - first, 8 * 63)
+        hops = len(HopperRun.HOPPERS) - 1
+        self.assertEqual(hops, 4)
+        self.assertEqual({"first_in_chest": first, "all_in_chest": last},
+                         {"first_in_chest": 1 + (8 - 1) * hops,
+                          "all_in_chest": 1 + (8 - 1) * hops + 8 * (64 - 1)})
+
+    def test_the_twin_fails_in_every_frame_holding_in_no_copy(self):
+        """The twin, its corner hopper sending west where no container
+        stands, failed in each of the eight frames with no copy holding,
+        every copy one trace: the chest held none of the 64 when the first
+        was due, and the corner hopper held all 64 at the end, piled up
+        where the run turns -- the twin failing by its turned corner, as it
+        was built to. Its record and its trace, judged again, say so
+        alike."""
+        found = run_records("hopper_run_twin")
+        self.assertEqual(len(found), 8)
+        for record in found:
+            with self.subTest(frame=(record.facing, record.mirrored)):
+                judgment = judged("itemways", record)
+                self.assertEqual((record.verdict, record.held, record.copies),
+                                 ("fail", 0, ONE_A_RUN))
+                self.assertEqual((judgment.verdict, judgment.held, judgment.copies),
+                                 ("fail", 0, ONE_A_RUN))
+                for outcome in judgment.outcomes:
+                    first = outcome.failures[0]
+                    self.assertEqual((first.step, first.cell, first.found),
+                                     ("first_in_chest", HopperRun.CHEST,
+                                      f"holds 0 {CARGO}"))
+                    self.assertIn((HopperRun.CORNER, f"holds 64 {CARGO}"),
+                                  [(failure.cell, failure.found)
+                                   for failure in outcome.failures])
+
+    def test_the_twin_is_refused_statically(self):
+        """Over an empty verdict table, written at ``proof="static"``, the
+        twin is refused in every frame by the static check of its items
+        net -- the chest it should feed unreached, the four hoppers from
+        the intake to the corner stranded, and nothing else -- and nothing
+        is written: what the game failed in every copy, the static checks
+        refuse alone. The run, its corner turned toward the chest, is
+        written at the same site on the same checks."""
+        table = mock.patch.object(proven, "VERDICTS", {})
+        table.start()
+        self.addCleanup(table.stop)
+        directory, save = self.scene()
+        b = Builder(save)
+        before = regions(directory)
+        drawn = b.rng.getstate()
+        for facing, mirrored in FRAMES:
+            with self.subTest(frame=(facing, mirrored)):
+                placed = RUN.twin().turned(Frame(self.AT, facing, mirrored=mirrored))
+                chest = placed.world_cell(HopperRun.CHEST)
+                with self.assertRaises(Refused) as caught:
+                    b.machine(placed, proof="static")
+                message = str(caught.exception)
+                self.assertTrue(message.startswith(
+                    f"machine '{placed.name}' would not be wired as its rule says -- "),
+                    message)
+                self.assertTrue(message.endswith("Nothing was written"), message)
+                faults = caught.exception.faults
+                self.assertTrue(all(isinstance(fault, Finding) and fault.net == "items"
+                                    for fault in faults), faults)
+                self.assertEqual(
+                    sorted((fault.kind, fault.cell) for fault in faults),
+                    sorted([("unreached", chest)]
+                           + [("stranded", placed.world_cell(hopper))
+                              for hopper in HopperRun.HOPPERS[:4]]))
+                (unreached,) = [fault for fault in faults if fault.kind == "unreached"]
+                self.assertIn(f"never the chest at {chest}", unreached.reason)
+                self.assertNothingWritten(directory, save, b, before=before,
+                                          drawn=drawn)
+        result = b.machine(RUN.at(*self.AT), proof="static")
+        self.assertEqual((result.proof.level, result.written), ("static", 6))
+
+    def test_neither_is_a_layout_ticker_order_decides(self):
+        """No container of the run or its twin, in any of the eight frames,
+        is acted on by two hoppers, nor is a hopper's own push raced by a
+        hopper pulling from it: each hopper is pushed into by the one before
+        it alone and drains itself, so every item lands on one tick
+        whichever hopper the game ticks first, and the probe ran both
+        outside the bench."""
+        compiled = compiled_cases()
+        cases = [compiled[(record.rule, record.facing, record.mirrored,
+                           record.scenario_name)] for record in records(ITEMWAYS)]
+        self.assertEqual(len(cases), 16)
+        for case in cases:
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored)):
+                self.assertIsNone(sc.ticker_ordered(case.layout))
+
+
+class ItemRigTests(unittest.TestCase):
+    """The nine rigs of a hopper's pull and its lock, a comparator reading a
+    chest one stone short of each of three levels, and a dropper's spill,
+    as ``parts.json`` keeps what the game did with each; and every part
+    rig's layout, none ticker-ordered."""
+
+    def nine(self) -> dict:
+        found = {record.rule: record for record in records(PARTS)
+                 if record.rule in NINE}
+        self.assertEqual(sorted(found), sorted(NINE))
+        return found
+
+    def test_each_rig_held_in_every_copy_and_each_twin_in_none(self):
+        """Each of the nine: a rig held in every copy and a twin in none,
+        every copy of each one trace, its wake changing nothing -- its
+        record and its trace, judged again, alike. The fills hold dust, so
+        each ran at every hash class and sixteen seamed residues; the rest
+        a copy an execution."""
+        for rule, record in sorted(self.nine().items()):
+            with self.subTest(rule=rule):
+                judgment = judged("parts", record)
+                rig = not rule.endswith("_twin")
+                held = record.copies if rig else 0
+                self.assertEqual(
+                    (record.verdict, record.held, record.deterministic,
+                     record.wake_changes),
+                    ("pass" if rig else "fail", held, True, 0))
+                self.assertEqual(
+                    (judgment.verdict, judgment.copies, judgment.held,
+                     judgment.wake_changes),
+                    (record.verdict, record.copies, held, 0))
+                fill = rule.startswith("part_comparator_fill_")
+                self.assertEqual(judgment.case.positional, fill)
+                self.assertEqual(record.copies, ONE_A_RUN * (256 + pm.SEAMS)
+                                 if fill else ONE_A_RUN)
+
+    def test_their_measures_are_the_ticks_the_game_took(self):
+        """In every copy: the hopper took the item put in the chest above it
+        at its next tick, 1 (``HopperBlockEntity.suckInItems``, javap 26.3);
+        the locked hopper was unlocked as the lever was thrown back, 0, and
+        drained into the chest below at its next tick, 1
+        (``HopperBlock.checkPoweredState``); each fill's dust rose 2 ticks
+        after the stone went in (``ComparatorBlock.getDelay``); and the
+        dropped stone lay in the box 4 ticks after the press, the dispense
+        4 ticks after its rising edge (``DispenserBlock.neighborChanged``),
+        spawned 0.7 from the dropper's center, inside the box already
+        (``DispenserBlock.getDispensePosition``). A twin measured nothing.
+        The record and every trace it keeps say so alike."""
+        for rule, record in sorted(self.nine().items()):
+            with self.subTest(rule=rule):
+                judgment = judged("parts", record)
+                self.assertEqual(record.measures, NINE[rule])
+                self.assertEqual([dict(outcome.measures) for outcome in judgment.outcomes],
+                                 [NINE[rule]] * len(judgment.outcomes))
+
+    def test_each_fill_held_the_levels_the_games_arithmetic_gives(self):
+        """Each fill rig expects its dust at the level a chest one stone
+        short reads before the put and at the next level after it --
+        (1, 2), (7, 8) and (14, 15) -- and the game held both in every copy
+        (above): the levels its declared output and its measure were
+        written to are the game's."""
+        compiled = compiled_cases()
+        for rule, levels in sorted(FILL_LEVELS.items()):
+            with self.subTest(rule=rule):
+                case = compiled[(rule, "south", False, "rig")]
+                expects = [step for step in case.local.steps if isinstance(step, Expect)]
+                self.assertEqual(tuple(step.props["power"] for step in expects), levels)
+                self.assertEqual([step.name for step in expects], [None, "raised"])
+                record = self.nine()[rule]
+                self.assertEqual((record.verdict, record.held), ("pass", record.copies))
+
+    def test_the_spill_may_differ_by_chance_and_left_one_trace(self):
+        """A dropper facing no container spawns what it fires with a motion
+        the level's random draws, so the spill rig is judged on its
+        assertions alone, where a dropper firing into a chest is held to one
+        trace; it came out one trace all the same, its stone lying in the
+        box within the 40 ticks it was given in every copy."""
+        compiled = compiled_cases()
+        for rule in ("part_dropper_spills", "part_dropper_spills_twin"):
+            self.assertFalse(pm.deterministic_required(compiled[(rule, "south", False, "rig")]))
+        self.assertTrue(pm.deterministic_required(
+            compiled[("part_dropper_firing_east", "south", False, "rig")]))
+        record = self.nine()["part_dropper_spills"]
+        judgment = judged("parts", record)
+        self.assertTrue(record.deterministic)
+        for outcome in judgment.outcomes:
+            self.assertLessEqual(outcome.measures["spilled"], 40)
+
+    def test_each_twin_fails_where_it_was_built_to(self):
+        """The puller's twin, its chest beside the hopper, failed at
+        ``pulled``, the hopper holding none; the locked hopper's twin,
+        written unlocked, at its wake, the chest below holding the item that
+        left the hopper while the rig was woken; the spill's twin, firing
+        west, at ``spilled``, none of it lying in the box -- each in every
+        copy, as its first failure."""
+        expected = {
+            "part_hopper_pulls_twin": ("pulled", "assertion", (0, 0, 0),
+                                       f"holds 0 {HELD}"),
+            "part_hopper_locked_twin": ("expect #2", "unchanged", (0, -1, 0), None),
+            "part_dropper_spills_twin": ("spilled", "assertion", (1, 0, -2),
+                                         f"0 {HELD} lying loose"),
+        }
+        for rule, (step, kind, cell, found) in sorted(expected.items()):
+            with self.subTest(rule=rule):
+                judgment = judged("parts", self.nine()[rule])
+                for outcome in judgment.outcomes:
+                    first = outcome.failures[0]
+                    self.assertEqual((first.step, first.kind, first.cell),
+                                     (step, kind, cell))
+                    if found is not None:
+                        self.assertEqual(first.found, found)
+                    else:
+                        self.assertIn(HELD, first.found)
+
+    def test_no_part_rig_is_a_layout_ticker_order_decides(self):
+        """Every part rig's layout, the 92 that hold or carry items among
+        them: no container two hoppers act on, and no hopper whose own push
+        a puller races, so the probe ran each outside the bench. Rigs among
+        them do hold a hopper and a container."""
+        compiled = compiled_cases()
+        cases = [compiled[(rig.id, "south", False, "rig")] for rig in rigs.cases()]
+        self.assertEqual(len(cases), 146)
+        with_hoppers = 0
+        for case in cases:
+            with self.subTest(rule=case.rule):
+                self.assertIsNone(sc.ticker_ordered(case.layout))
+            names = {state.name for state in sc.layout_cells(case.layout).values()}
+            with_hoppers += {"minecraft:hopper", "minecraft:chest"} <= names
+        self.assertGreater(with_hoppers, 0)
+
+
+class RaceTests(unittest.TestCase):
+    """``bench.ticker_race``: two locked hoppers pushing, once both are
+    unlocked in one tick, into the one slot a hopper between them has free,
+    as ``bench.json`` keeps what the game did in each of the eight frames."""
+
+    def races(self) -> list:
+        found = [record for record in records(BENCH) if record.rule == "bench.ticker_race"]
+        self.assertEqual(sorted((r.facing, r.mirrored) for r in found), sorted(FRAMES))
+        return found
+
+    def test_the_race_passes_in_every_frame_every_copy_holding(self):
+        """In each of the eight frames every copy held, one trace, its wake
+        changing nothing, so the race stood at rest, block entities and all,
+        until the levers were thrown -- its record and its trace alike, and
+        the shipped table's verdict a pass at every frame."""
+        for record in self.races():
+            with self.subTest(frame=(record.facing, record.mirrored)):
+                judgment = judged("bench", record)
+                self.assertEqual(
+                    (record.verdict, record.deterministic, record.held,
+                     record.wake_changes),
+                    ("pass", True, record.copies, 0))
+                self.assertEqual(
+                    (judgment.verdict, judgment.held, judgment.wake_changes),
+                    ("pass", record.copies, 0))
+                verdict = sc.verdict_for(record.pin, record.facing, record.mirrored)
+                self.assertEqual(verdict.outcome, "pass")
+
+    def test_every_copy_took_the_item_the_structure_places_first(self):
+        """In each frame, every copy's middle hopper took into its last slot
+        the item of the side hopper first in y, then x, then z of the turned
+        layout -- the stone hopper's facing south, west, north mirrored and
+        east mirrored, the dirt one's in the other four -- read off the
+        trace's ``after`` snapshot, which is what ``predict_ticker`` names
+        too. The two stand apart along one axis alone in every frame, so the
+        race bears out that the one lower along it ticks first; that the
+        structure sorts x before z is the bytecode's alone."""
+        compiled = compiled_cases()
+        for record in self.races():
+            frame = (record.facing, record.mirrored)
+            with self.subTest(frame=frame):
+                case = compiled[(record.rule, record.facing, record.mirrored,
+                                 record.scenario_name)]
+                judgment = judged("bench", record)
+                winners = [pm.ticker_winner(judgment.traces[group.trace], case)
+                           for group in judgment.groups]
+                self.assertEqual(winners, [RACE_WINNERS[frame]] * len(judgment.groups))
+                self.assertEqual(pm.predict_ticker(case), RACE_WINNERS[frame])
+
+
+class PlayTests(unittest.TestCase):
+    """What phase 2's item cases taught the play table -- an entry each for
+    a hopper, a dropper and a stone button, each exactly the one property
+    of its block that is not the build (``scenario.NEVER_PLAY``) and each
+    taught by the passing cases whose traces show it -- and what the writer
+    takes for play by them."""
+
+    def assertTaught(self, block: str, prop: str) -> None:
+        """The shipped table's entry for ``block`` is exactly ``prop``, the
+        one property the game's registry gives the block that is not the
+        build, and the passing cases whose traces, judged again, show it
+        changing after the wake are the ones :data:`TAUGHT` names."""
+        self.assertEqual(proven.PLAYED.get(block), frozenset({prop}))
+        self.assertEqual(set(properties_of(block)) - sc.NEVER_PLAY, {prop})
+        self.assertEqual(taught()[(block, prop)], TAUGHT[(block, prop)])
+
+    def test_the_lock_the_race_and_the_spill_teach_the_hopper_and_the_dropper(self):
+        """The shipped play table's entry for a hopper is exactly its
+        ``enabled`` and its entry for a dropper exactly its ``triggered``:
+        play, never a fault, where a machine's hopper is locked and
+        unlocked, or its dropper fired. Of every passing case of every
+        family, judged again from its trace, the lock rig and the race, in
+        every frame, show a hopper's ``enabled`` changing after the wake,
+        and the spill rig a dropper's ``triggered``; no other case shows
+        either."""
+        for block, prop in (("minecraft:hopper", "enabled"),
+                            ("minecraft:dropper", "triggered")):
+            with self.subTest(block=block):
+                self.assertTaught(block, prop)
+
+    def test_the_spill_rigs_press_teaches_a_stone_buttons_powered(self):
+        """The shipped play table's entry for a stone button is exactly its
+        ``powered``, and the spill rig is the one passing case whose traces
+        show it: its trace finds the button on its dropper up at the press,
+        and down in the rig's last snapshot of its whole box, taken as its
+        stone lies loose 4 ticks later, inside the 20 ticks a stone button
+        stays down (``ButtonBlock.press``, javap 26.3) -- the twin's last
+        snapshot, taken as the 40 ticks its stone was given run out, finds
+        the button up again. The button rigs press the same button and
+        watch only their lamps. That entry alone makes the writer's
+        ``played`` -- what ``Builder.machine``, ``finish()`` and ``verify``
+        take for play in a machine at work -- name a stone button's
+        ``powered``, so a stone button standing pressed there is play,
+        never a fault; without it, ``played`` names nothing of the
+        button."""
+        self.assertTaught(BUTTON, "powered")
+        rig = next(each for each in rigs.cases() if each.id == "part_dropper_spills")
+        (button,) = [part.at for part in rig.circuit.parts if part.kind == "button"]
+        spills = {record.rule: record for record in records(PARTS)
+                  if record.rule in ("part_dropper_spills", "part_dropper_spills_twin")}
+        self.assertEqual(sorted(spills), ["part_dropper_spills", "part_dropper_spills_twin"])
+        for rule, gap in (("part_dropper_spills", NINE["part_dropper_spills"]["spilled"]),
+                          ("part_dropper_spills_twin", 40)):
+            with self.subTest(rule=rule):
+                judgment = judged("parts", spills[rule])
+                case = judgment.case
+                size = pm._structure_size(case)
+                for group in judgment.groups:
+                    trace = judgment.traces[group.trace]
+                    (event,) = [step for step in trace["events"] if step[1] == "press"]
+                    pressed, _, press = event
+                    at = tuple(press["at"])
+                    self.assertEqual((pm.local_cell(case, at), press["found"]),
+                                     (button, BUTTON_UP))
+                    after = trace["snapshots"]["after"]
+                    states = {cell: state for _, _, cell, state
+                              in pm._snapshot_observations(after, size, 0)}
+                    waited = after["tick"] - pressed
+                    self.assertEqual(waited, gap)
+                    self.assertEqual(states[at], BUTTON_DOWN if waited < STAYS_PRESSED
+                                     else BUTTON_UP)
+        self.assertEqual(played(BUTTON), frozenset({"powered"}))
+        with mock.patch.object(proven, "PLAYED", {}):
+            self.assertEqual(played(BUTTON), frozenset())
+
+
+# -- the static model against the game's wakes --------------------------------
+
+
+def _allowed_unjudged(rig) -> set:
+    """The local cells of ``rig`` the model may leave unjudged where the
+    game moved them: each comparator of a frame rig, which reads an item
+    frame -- an entity standing where the game looks for one, which the
+    model answers as unknown -- and each furnace holding both something in
+    its input slot and fuel, whose block entity's ticker lights it, which
+    the model does not follow."""
+    allowed = set()
+    for part in rig.circuit.parts:
+        if part.kind == "comparator" and rig.part == "frame":
+            allowed.add(part.at)
+        if part.kind == "furnace" and part.contents is not None:
+            if {0, 1} <= {slot for slot, _ in part.contents.items}:
+                allowed.add(part.at)
+    return allowed
+
+
+@functools.lru_cache(maxsize=None)
+def reading(rule: str) -> tuple:
+    """``(rig, case, report, judgment, comparison)`` for the part rig
+    ``rule``, once a process: the case the code compiles now, the static
+    model's reading of its layout over the box alone
+    (``bench_machine.model_reading``), the game's judgment of it from its
+    vendored traces, a record that keeps none refused by name, and
+    ``bench_machine.compare`` of the two."""
+    rig = next(each for each in rigs.cases() if each.id == rule)
+    case = compiled_cases()[(rule, "south", False, "rig")]
+    report = bm.model_reading(bm.at_layout(rig.circuit, "south", False))
+    judgment = vendored_judgment("parts", rule, "south", False, "rig").traced()
+    return rig, case, report, judgment, bm.compare(report, judgment, case)
+
+
+def wake_moved(case, judgment) -> set:
+    """The local cells any first wake of ``judgment``'s traces moved."""
+    moved = set()
+    for group in judgment.groups:
+        moves = bm.wake_moves(judgment.traces[group.trace]) or {}
+        moved |= {tuple(pm.local_cell(case, cell)) for cell in moves}
+    return moved
+
+
+class RigReadingTests(unittest.TestCase):
+    """The static model's reading of every part rig over the box alone,
+    against what the game's first wake did with it in every trace
+    ``parts.json`` keeps, through ``tools/bench_machine.py``'s ``compare``:
+    no disagreement, a cell left unjudged only where the model says it
+    cannot judge one, a cell set aside only beside a move the model saw
+    coming or left unjudged, and the hopper rigs' items nets reached
+    exactly where the game carried the item."""
+
+    def every(self) -> list:
+        """:func:`reading` of every part rig: the 146 of ``rigs.cases()``,
+        each a case ``parts.json`` records and no record left over -- the
+        rules either side holds that the other does not, named."""
+        found = [reading(rig.id) for rig in rigs.cases()]
+        self.assertEqual(len(found), 146)
+        self.assertEqual({rig.id for rig, *_ in found}
+                         ^ {record.rule for record in records(PARTS)}, set())
+        return found
+
+    def test_no_cell_where_the_model_and_the_game_disagree(self):
+        """In every part rig, no cell the model says its next update changes
+        stood through the game's wake with nothing beside it moving, and no
+        cell it judges at rest did the game move with nothing beside it
+        moving; and in every rig the game passed, each cell the model
+        judges stood, as the model said, and nothing was set aside."""
+        for rig, case, report, judgment, comparison in self.every():
+            with self.subTest(rule=rig.id):
+                self.assertEqual(comparison.disagreements, (), comparison.text())
+                if judgment.verdict == "pass":
+                    self.assertGreater(comparison.compared, 0)
+                    self.assertEqual(
+                        (comparison.agree, comparison.not_judged,
+                         comparison.not_compared),
+                        (comparison.compared, (), ()), comparison.text())
+
+    def test_a_moved_cell_is_left_unjudged_only_at_a_framed_comparator_or_a_loaded_furnace(self):
+        """A cell the game moved that the model does not judge is a
+        comparator of a frame rig, which reads an item frame, or a furnace
+        holding fuel and raw iron both, and nowhere else; and the twin
+        holding both is just that: its furnace, which the model leaves
+        unjudged for what its block entity's ticker burns, the game lit in
+        the wake."""
+        for rig, case, report, judgment, comparison in self.every():
+            with self.subTest(rule=rig.id):
+                left = {cell for cell, _ in comparison.not_judged}
+                self.assertLessEqual(left, _allowed_unjudged(rig), comparison.text())
+        rig, case, report, judgment, comparison = reading("part_furnace_rests_twin")
+        self.assertEqual([cell for cell, _ in comparison.not_judged], [(0, 0, 0)])
+        (unjudged,) = report.unjudged
+        self.assertEqual(comparison.not_judged, (((0, 0, 0), unjudged.reason),))
+        self.assertEqual(wake_moved(case, judgment), {(0, 0, 0)})
+        (group,) = judgment.groups
+        (was, now, _), = bm.wake_moves(judgment.traces[group.trace]).values()
+        self.assertEqual((was, now), ("minecraft:furnace[facing=north,lit=false]",
+                                      "minecraft:furnace[facing=north,lit=true]"))
+        for held in ("fuel", "input"):
+            rig, case, report, judgment, comparison = reading(f"part_furnace_rests_{held}")
+            self.assertEqual((comparison.compared, comparison.agree), (1, 1))
+
+    def test_a_cell_is_set_aside_only_beside_a_move_the_model_saw_or_left_unjudged(self):
+        """A cell the comparison sets aside, a disagreement whose neighbor
+        moved in the wake, stands beside a moved cell the model said would
+        change or does not judge: never beside one alone that it judged at
+        rest, which would hide a disagreement in a pair. And the model saw
+        moves coming: the lamp twin's lamp, written lit with nothing
+        powering it, and the chest's and the barrel's twins' comparators,
+        reading an empty container at the output one item gives, are the
+        cells the model said change, and the cells the game moved."""
+        for rig, case, report, judgment, comparison in self.every():
+            with self.subTest(rule=rig.id):
+                moved = wake_moved(case, judgment)
+                faulted = {tuple(pm.local_cell(case, fault.cell))
+                           for fault in report.faults}
+                left = {cell for cell, _ in comparison.not_judged}
+                for cell, why in comparison.not_compared:
+                    explained = [near for near in _beside(cell)
+                                 if near in moved and (near in faulted or near in left)]
+                    self.assertTrue(explained, f"{cell}: {why}")
+        for rule, cell in (("part_lamp_twin", (0, 0, 0)), ("part_chest_twin", (1, 0, 0)),
+                           ("part_barrel_twin", (1, 0, 0))):
+            with self.subTest(rule=rule):
+                rig, case, report, judgment, comparison = reading(rule)
+                faulted = {tuple(pm.local_cell(case, fault.cell))
+                           for fault in report.faults}
+                self.assertEqual(faulted, {cell})
+                self.assertIn(cell, wake_moved(case, judgment))
+
+    def test_each_hopper_rigs_items_net_is_reached_where_the_game_carried_its_item(self):
+        """The ten hopper rigs, a hopper sending into the chest on each of
+        five sides and each twin facing away, declare the items net from
+        the hopper to that chest, and no other rig declares one. Over the
+        box alone, the model's item routes reach the chest, and find
+        nothing else, exactly where the game carried the item put in the
+        hopper into it in every copy; where the game failed the twin, the
+        chest is unreached."""
+        verdicts = {record.rule: record.verdict for record in records(PARTS)}
+        netted = 0
+        for rig, case, report, judgment, comparison in self.every():
+            nets = [net for net in rig.circuit.nets if net.kind == "items"]
+            if not nets:
+                continue
+            netted += 1
+            with self.subTest(rule=rig.id):
+                self.assertTrue(rig.id.startswith("part_hopper_into_"), rig.id)
+                self.assertEqual(judgment.verdict, verdicts[rig.id])
+                placed = bm.at_layout(rig.circuit, "south", False)
+                view, cells = bm._view_of(placed)
+                found = redstone.unreached_items(
+                    view, [(net.name, net.sources, net.sinks)
+                           for net in placed.world_nets() if net.kind == "items"],
+                    cells=list(cells))
+                (net,) = nets
+                sink = placed.world_cell(net.sinks[0])
+                unreached = [each.cell for each in found if each.kind == "unreached"]
+                if verdicts[rig.id] == "pass":
+                    self.assertEqual(judgment.held, judgment.copies)
+                    self.assertEqual(found, [])
+                else:
+                    self.assertEqual(judgment.held, 0)
+                    self.assertEqual(unreached, [sink])
+        self.assertEqual(netted, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

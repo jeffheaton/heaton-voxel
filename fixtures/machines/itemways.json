@@ -1,0 +1,8716 @@
+{
+ "bench": "efa7d58909e03e4a5e4f099153177ebb7b3d88469ddc1aebf7120588676f2309",
+ "cases": [
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "934217cad1abb9cbe0fbfb6a22915130cd3ff89348e096c20cfc7ae0bafdd4da",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": false,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "played": {},
+   "positional": false,
+   "rendered": "83d03a5de4ad16f0dd668e560156623517f2b514d8eabaa5c290a76ef0988ccd",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "231983decd5b0cd07ab15f0ee42fb25e01dc0be93d6af0fea2e36345ab4ba52a",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "05bb15137c762bd48ee9070664c0942d1fb272133d57175a27a5f531f77a8035",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "west",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": false,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "3f2bb7a0b66220002b0cdcab6ef80e0e098e9391c949bf688955b679eaae0472",
+   "played": {},
+   "positional": false,
+   "rendered": "635fb89f4449ec305023e0b5c3a51939ce0969cc509a602961043eb779d01dbe",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "9f1ff4d4bc5b72d1ea7c9b5eaf2a3e19ac9cfafe4329e5f950a3a400ab3a5865",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "43f6fd0c233ec35d01a32272095ae8d9a491a58ee78fcda52a3fb48e83223eb5",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "north",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": false,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "35a441614f9dac5101ff4162f091adb2101e3b54674a73ac56e732115006c9c9",
+   "played": {},
+   "positional": false,
+   "rendered": "da6f8ea955273b5e06a1c677e980bc2465fa7714d8ab3df23cc2f8181c4e45fb",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "d6bfaa9f0c9435cd555715c6f5428817639823b1d4980f1cc4ff065966be1507",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "11958ee73a3bb3b1ab1dbea51973c8814b2bf8e0b53a96e61f1ea132a7bfa892",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "east",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": false,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "435a684acc7c9b340ff472b25513a7d824a7b999b1645140800ecd184cdbb783",
+   "played": {},
+   "positional": false,
+   "rendered": "3dd51f48de23c4a8e11235fd014df63e6843c501212dce0226aa61025e1b7adc",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "2cd619a1093dc66633d27890257a86f6104f176ebe193138b7dc08103bb05b37",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "fff59ecbc9cc6cfe7c41cbecebc434c88b230b4447afaa73eced5d599bca139b",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "south",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": true,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "cca59ab145bf40102abf28d2e573db7bcecbfba42eb229751e3f3274bb0c0e53",
+   "played": {},
+   "positional": false,
+   "rendered": "f2ad3bf8609bf9e2276ae531b5eaacb389de62a766d768b3f3ecd47520b59a56",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "e1ace02a0dcc85c275367c5c210c5c1c5fe38d7b72cc6fd04969a59c4cc586e6",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "23804f73fc1ad72d36e0c29ce81a09afdf6b4f1afc6755ef8c014a2b707a0956",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "west",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": true,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "2a94743796d62c43447ff6a741575e94a9dd5e4342d1f60a9f83b0536c4cd320",
+   "played": {},
+   "positional": false,
+   "rendered": "d32747149131a5756b00a3d7e80b22597216896adb71d6019d1de1502e90fe6d",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "3eda4ba50917900d58168b06a63ee896e47d71f93ae9467764890ce0f70831d3",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "868758a8890ef277f781a1ed6fcb52893defe0010bda0ebc819ba8700c363cd4",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "north",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": true,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "bb3679ff36e9634c96e36d10d19713a90b8a3053d34490a7f0e4c87c75b9c04e",
+   "played": {},
+   "positional": false,
+   "rendered": "ffa9e7c9cb91b7cc3cdc4f8663c70ce211ee051694c6a9bd7118c4ed47c10f13",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "5fdfff38340fe987910bef6d949e03af6043bc41fc6cdddecb1e1a244cb7e1c1",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": {},
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "26ebb5e51234004ab46fbd9360bb2764fbf59c0c169a04ba174adf410f764c92",
+   "deterministic": true,
+   "expect": "pass",
+   "facing": "east",
+   "failures": null,
+   "groups": null,
+   "held": 10,
+   "measures": {
+    "all_in_chest": 533,
+    "first_in_chest": 29
+   },
+   "mirrored": true,
+   "pin": "fff90de786ec5d681f3116e2bc663bd4678488c353869e68d2c479f24334c076",
+   "placed": "2df50323570a53d3fc301fac5d81ec281e7d3b181ed521f2889085f925e687e2",
+   "played": {},
+   "positional": false,
+   "rendered": "028e63154450ec13b6d837f588d1ec2ef07263c288ca7a4833a37fd0d8ef6473",
+   "rule": "hopper_run",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "c6c1aea386e7fe48ec19057f0dcd503a22c947e5a3c5805243b4906517f8dbd1",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "934217cad1abb9cbe0fbfb6a22915130cd3ff89348e096c20cfc7ae0bafdd4da",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "690e318dc66d4280dc8bdbc810a048dfead370bad21da0bf2d91129268f03d7b"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": false,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "played": null,
+   "positional": false,
+   "rendered": "83d03a5de4ad16f0dd668e560156623517f2b514d8eabaa5c290a76ef0988ccd",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "690e318dc66d4280dc8bdbc810a048dfead370bad21da0bf2d91129268f03d7b",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "05bb15137c762bd48ee9070664c0942d1fb272133d57175a27a5f531f77a8035",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "west",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "090f413406c4793233f696895e44e4d0af552e505b22236bdb82205ce4cfdb1e"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": false,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "165364faa3af9415506d260fb8bb2bf056886365177cf0f8fe0501c7874aff6e",
+   "played": null,
+   "positional": false,
+   "rendered": "635fb89f4449ec305023e0b5c3a51939ce0969cc509a602961043eb779d01dbe",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "090f413406c4793233f696895e44e4d0af552e505b22236bdb82205ce4cfdb1e",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "43f6fd0c233ec35d01a32272095ae8d9a491a58ee78fcda52a3fb48e83223eb5",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "north",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "ae29f7fc8ece1ffd98d916e56e222b3af2c63fbfe73258ea8b77080b9369bbd2"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": false,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "5cd499144cb4a96a33106ee7e8770c73b54cf13ec431df700222136abda2a141",
+   "played": null,
+   "positional": false,
+   "rendered": "da6f8ea955273b5e06a1c677e980bc2465fa7714d8ab3df23cc2f8181c4e45fb",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "ae29f7fc8ece1ffd98d916e56e222b3af2c63fbfe73258ea8b77080b9369bbd2",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "11958ee73a3bb3b1ab1dbea51973c8814b2bf8e0b53a96e61f1ea132a7bfa892",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "east",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "4f73cf8b08c88a1d27d12667e4538af5d1abf08dea194bbb98c60f785de6e27d"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": false,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "60fbf0e3013ea28f51763e2b2c1ac13dffa1c8f0abdd63152c1892801edb752d",
+   "played": null,
+   "positional": false,
+   "rendered": "3dd51f48de23c4a8e11235fd014df63e6843c501212dce0226aa61025e1b7adc",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "4f73cf8b08c88a1d27d12667e4538af5d1abf08dea194bbb98c60f785de6e27d",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "fff59ecbc9cc6cfe7c41cbecebc434c88b230b4447afaa73eced5d599bca139b",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "fb37462731846777c5de10881374339a42500ee3499baa88f0a11553d5fe5142"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": true,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "5738654d3281a35a02f6a122aa5d62c6c25c400df35bb620ce74abf6b253c3f5",
+   "played": null,
+   "positional": false,
+   "rendered": "f2ad3bf8609bf9e2276ae531b5eaacb389de62a766d768b3f3ecd47520b59a56",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "fb37462731846777c5de10881374339a42500ee3499baa88f0a11553d5fe5142",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "23804f73fc1ad72d36e0c29ce81a09afdf6b4f1afc6755ef8c014a2b707a0956",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "west",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "caa855773f740f72c4c13b2e2e1f9ea1ca610b837cf732e27719170e116c7beb"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": true,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "dbda7413e5e0e88a96ceac9acf1b4ccff8d516199d6365d00916554ddd879486",
+   "played": null,
+   "positional": false,
+   "rendered": "d32747149131a5756b00a3d7e80b22597216896adb71d6019d1de1502e90fe6d",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "caa855773f740f72c4c13b2e2e1f9ea1ca610b837cf732e27719170e116c7beb",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "868758a8890ef277f781a1ed6fcb52893defe0010bda0ebc819ba8700c363cd4",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "north",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "6c4a05e4d2b44e8adc99aa03ee0c73cbab3c1404069fb9edc8f90d348720566a"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": true,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "a44a23662eb107e32c124f1d51d6e319ce90ef8723e07020f73f200a6b0ae8db",
+   "played": null,
+   "positional": false,
+   "rendered": "ffa9e7c9cb91b7cc3cdc4f8663c70ce211ee051694c6a9bd7118c4ed47c10f13",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    3,
+    2,
+    4
+   ],
+   "spread": null,
+   "trace": "6c4a05e4d2b44e8adc99aa03ee0c73cbab3c1404069fb9edc8f90d348720566a",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "26ebb5e51234004ab46fbd9360bb2764fbf59c0c169a04ba174adf410f764c92",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "east",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c011",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c011",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 1,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c048",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c048",
+     "expect": "holds #8 at (0, 0, 3) asked holds 0 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 64 minecraft:iron_ingot",
+     "repeat": 2,
+     "scenario": "carry",
+     "tick": 660
+    },
+    {
+     "copy": "c085",
+     "expect": "first_in_chest at (2, 0, 3) asked holds 1 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 80
+    },
+    {
+     "copy": "c085",
+     "expect": "all_in_chest at (2, 0, 3) asked holds 64 minecraft:iron_ingot",
+     "launch": 1,
+     "observed": "holds 0 minecraft:iron_ingot",
+     "repeat": 3,
+     "scenario": "carry",
+     "tick": 660
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "9d13334bf76c851239edef21612b288752422fe3a09d7397675a8730cb4f0709"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "all_in_chest": null,
+    "first_in_chest": null
+   },
+   "mirrored": true,
+   "pin": "de31f6c1bcfaea30d46d482d4624235390604efaeabf06effe7b0ba6c98bcdfe",
+   "placed": "e06bdd6dbe686a026a32f3edc324b044ca08552ed4c8fcc8b57340602551457d",
+   "played": null,
+   "positional": false,
+   "rendered": "028e63154450ec13b6d837f588d1ec2ef07263c288ca7a4833a37fd0d8ef6473",
+   "rule": "hopper_run_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704",
+   "scenario_name": "carry",
+   "seams": [],
+   "size": [
+    4,
+    2,
+    3
+   ],
+   "spread": null,
+   "trace": "9d13334bf76c851239edef21612b288752422fe3a09d7397675a8730cb4f0709",
+   "verdict": "fail",
+   "wake_changes": 0
+  }
+ ],
+ "data_version": 5023,
+ "disabled": [
+  "minecart_improvements",
+  "redstone_experiments"
+ ],
+ "family": "itemways",
+ "features": [
+  "trade_rebalance",
+  "vanilla"
+ ],
+ "format": 1,
+ "game": "26.3",
+ "protocol": 2,
+ "traces": {
+  "090f413406c4793233f696895e44e4d0af552e505b22236bdb82205ce4cfdb1e": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=west]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      4,
+      4,
+      4,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      4,
+      4,
+      4,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "231983decd5b0cd07ab15f0ee42fb25e01dc0be93d6af0fea2e36345ab4ba52a": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=south]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:1,components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:8,components:{}}",
+      "2,1,3": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "2cd619a1093dc66633d27890257a86f6104f176ebe193138b7dc08103bb05b37": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=east]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:8,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:1,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "3eda4ba50917900d58168b06a63ee896e47d71f93ae9467764890ce0f70831d3": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=west]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:8,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:1,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      3,
+      3,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      3,
+      3,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "4f73cf8b08c88a1d27d12667e4538af5d1abf08dea194bbb98c60f785de6e27d": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=east]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      2,
+      2,
+      2,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      2,
+      2,
+      2,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "5fdfff38340fe987910bef6d949e03af6043bc41fc6cdddecb1e1a244cb7e1c1": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=north]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:1,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:8,components:{}}",
+      "2,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      1,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      1,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "690e318dc66d4280dc8bdbc810a048dfead370bad21da0bf2d91129268f03d7b": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=south]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      4,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      4,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "6c4a05e4d2b44e8adc99aa03ee0c73cbab3c1404069fb9edc8f90d348720566a": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=north]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      2,
+      1,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      2,
+      1,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "9d13334bf76c851239edef21612b288752422fe3a09d7397675a8730cb4f0709": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=east]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "9f1ff4d4bc5b72d1ea7c9b5eaf2a3e19ac9cfafe4329e5f950a3a400ab3a5865": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=west]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:1,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:8,components:{}}",
+      "0,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      3,
+      3,
+      3,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      3,
+      3,
+      3,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "ae29f7fc8ece1ffd98d916e56e222b3af2c63fbfe73258ea8b77080b9369bbd2": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=north]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      4,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      4,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "c6c1aea386e7fe48ec19057f0dcd503a22c947e5a3c5805243b4906517f8dbd1": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=east]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=west,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:1,components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:8,components:{}}",
+      "3,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=west,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "caa855773f740f72c4c13b2e2e1f9ea1ca610b837cf732e27719170e116c7beb": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=west]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=east,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       3,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       2
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[],components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],components:{}}",
+      "0,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "0,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "1,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "3,1,2": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=east,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "d6bfaa9f0c9435cd555715c6f5428817639823b1d4980f1cc4ff065966be1507": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=north]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       0
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=south,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=north]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,0": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:8,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:1,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      3,
+      3,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,0": "{Items:[],components:{}}",
+      "1,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      3,
+      3,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=south,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=north]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "e1ace02a0dcc85c275367c5c210c5c1c5fe38d7b72cc6fd04969a59c4cc586e6": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=south]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "items": {
+       "minecraft:iron_ingot": 1
+      },
+      "label": "first_in_chest",
+      "satisfied": 49,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     49,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "all_in_chest",
+      "satisfied": 553,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:1,components:{}}",
+      "items": {},
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ],
+    [
+     553,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:8,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,3": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:8,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:1,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      3,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 553
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,3": "{Items:[],components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      3,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  },
+  "fb37462731846777c5de10881374339a42500ee3499baa88f0a11553d5fe5142": {
+   "events": [
+    [
+     0,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": []
+     }
+    ],
+    [
+     20,
+     "put",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "before": {
+       "count": 0,
+       "item": null
+      },
+      "count": 64,
+      "done": true,
+      "found": "minecraft:hopper[enabled=true,facing=south]",
+      "item": "minecraft:iron_ingot",
+      "slot": 0
+     }
+    ],
+    [
+     20,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "items": {},
+      "label": "first_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     80,
+     "wait_until",
+     {
+      "at": [
+       0,
+       1,
+       3
+      ],
+      "items": {},
+      "label": "all_in_chest",
+      "satisfied": null,
+      "since": 20,
+      "state": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       0
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_5",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_6",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       2
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_7",
+      "state": "minecraft:hopper[enabled=true,facing=south]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       3
+      ],
+      "be": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}",
+      "items": {
+       "minecraft:iron_ingot": 64
+      },
+      "label": "_holds_8",
+      "state": "minecraft:hopper[enabled=true,facing=east]"
+     }
+    ],
+    [
+     660,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       3
+      ],
+      "be": "{Items:[],TransferCooldown:0,components:{}}",
+      "items": {},
+      "label": "_holds_9",
+      "state": "minecraft:hopper[enabled=true,facing=west]"
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_10": {
+     "block_entities": {
+      "0,1,3": "{Items:[],components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      1,
+      4,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 660
+    },
+    "rest": {
+     "block_entities": {
+      "0,1,3": "{Items:[],components:{}}",
+      "1,1,3": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,0": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,1": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,2": "{Items:[],TransferCooldown:0,components:{}}",
+      "2,1,3": "{Items:[],TransferCooldown:0,components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      5,
+      5,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      1,
+      4,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:chest[facing=north,type=single,waterlogged=false]",
+      "minecraft:hopper[enabled=true,facing=east]",
+      "minecraft:hopper[enabled=true,facing=south]",
+      "minecraft:hopper[enabled=true,facing=west]",
+      "minecraft:stone"
+     ],
+     "tick": 0
+    }
+   }
+  }
+ }
+}

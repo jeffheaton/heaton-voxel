@@ -1,4 +1,4 @@
-"""Every block id the library and its examples name is a block in the game.
+"""Every id the library and its examples name is one the game has.
 
 The game does not refuse a name it does not know. A chunk saved after the
 rename that retired a name loads it as air, logs a line nobody reads, and
@@ -12,15 +12,32 @@ So every ``minecraft:`` id in ``heaton_voxel/`` and ``examples/`` is held
 to ``fixtures/block_shapes.json``, which is the game's own block list. The
 renames themselves are ``craft.blockinfo.RENAMED``, the one table of them,
 which ``blockinfo.check_state`` refuses an old name by.
+
+The game's other registries are held the same way. An id that is no block
+-- an item, an entity type, a block entity type or a data component, the
+four kinds of ``craft.item_registry.KINDS`` -- passes only in a file
+:data:`NAMES_ITEMS` lists, as a kind listed for it, held to that kind's
+registry or to an older game's the registry was read at
+(``item_registry.last_held``); anywhere else it is a fault, as a misspelled
+block is. A kind listed for a hand-written file that names no id of it is
+stale, and so is a listed file that does not exist, since an entry
+misspelled or left behind by a renamed module would otherwise excuse
+nothing without a word. A file a tool writes from what the game answered
+(:data:`GENERATED`) names what the game's answers name, so a kind listed
+for one is never stale while the file stands. An id is read whole: a data component's
+holds a ``/`` (``minecraft:painting/variant``), and the period that ends a
+sentence is no part of one.
 """
 
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import unittest
 
 from fixtures import block_shapes
+from heaton_voxel.craft import item_registry
 from heaton_voxel.craft.biomes import (
     BIOME_COLORS,
     FREEZING_BIOMES,
@@ -30,7 +47,10 @@ from heaton_voxel.craft.blockinfo import RENAMED
 from heaton_voxel.world import END, NETHER, OVERWORLD
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_ID = re.compile(r"minecraft:([a-z0-9_]+)")
+#: An id read whole: ``/`` and ``.`` only between the segments of its path,
+#: so a component's ``minecraft:painting/variant`` is one id and a
+#: sentence's last period is not read into the id before it.
+_ID = re.compile(r"minecraft:([a-z0-9_]+(?:[/.][a-z0-9_]+)*)")
 
 #: Ids in the code that name something other than a block: biomes,
 #: villager types (``minecraft:snow`` is one as well as a block) and
@@ -43,7 +63,6 @@ OTHER_IDS = {
     "minecraft:biomes": "a chunk status",
     "minecraft:carvers": "a chunk status",
     "minecraft:freeze_top_layer": "a placed feature",
-    "minecraft:villager": "an entity",
     "minecraft:vanilla": "a feature flag",
 }
 
@@ -61,6 +80,62 @@ READS_OLD_NAMES = {
                         "heaton_voxel/heightmap_blocks.py",
                         "examples/castle.py"},
 }
+
+#: Where an id of the game's other registries may be named: each file with
+#: the kinds of id it names (item_registry.KINDS). Such an id -- an item, an
+#: entity type, a block entity type or a data component that is no block --
+#: passes only in a file listed here, as a kind listed for it, held to that
+#: kind's registry or to an older game's the registry was read at. Anywhere
+#: else it is a fault, as a misspelled block is. A kind listed for a file
+#: that names no id of it is stale, but for a generated file, and a listed
+#: file that does not exist is stale whatever wrote it.
+NAMES_ITEMS = {
+    # The generated registry: every id of the four kinds.
+    "heaton_voxel/craft/item_registry.py": frozenset(item_registry.KINDS),
+    # The checks' own examples, in their docstring.
+    "heaton_voxel/craft/iteminfo.py": frozenset({"item", "entity", "component"}),
+    # The villager a Builder spawns.
+    "heaton_voxel/craft/build/builder.py": frozenset({"entity"}),
+    # The contents values: the block entities and entities that hold
+    # things, and the components a stack is read with.
+    "heaton_voxel/craft/contents.py": frozenset({"block_entity", "entity",
+                                                 "component"}),
+    # The generated contents table: what the game answered for each.
+    "heaton_voxel/craft/contents_facts.py": frozenset({"block_entity",
+                                                       "entity",
+                                                       "component"}),
+    # The item ids the machine rules, rigs and examples carry.
+    "heaton_voxel/craft/build/machines/stock.py": frozenset({"item"}),
+    # The generated verdict table, which prints what the game's verdicts
+    # say, a stack a container held among it.
+    "heaton_voxel/craft/build/machines/proven.py": frozenset(item_registry.KINDS),
+}
+
+#: The listed files a tool writes from what the game answered, never by
+#: hand: a kind listed for one is never stale, since which ids it names is
+#: the game's to say, and the next run may name none of a kind; the file
+#: itself must stand, as every listed file must.
+GENERATED = frozenset({
+    "heaton_voxel/craft/item_registry.py",
+    "heaton_voxel/craft/contents_facts.py",
+    "heaton_voxel/craft/build/machines/proven.py",
+})
+
+
+def _kinds(name: str) -> frozenset[str]:
+    """The kinds of id ``name`` is, by the registry: those whose ids hold
+    it, and those an older game read held it among."""
+    return frozenset(kind for kind in item_registry.KINDS
+                     if name in item_registry.ids(kind)
+                     or item_registry.last_held(kind, name) is not None)
+
+
+def _listed(parts) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    parts = list(parts)
+    if len(parts) < 2:
+        return "".join(parts)
+    return f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
 def _sources():
@@ -90,17 +165,83 @@ class BlockIdTests(unittest.TestCase):
         cls.blocks = {name for name, _, _ in block_shapes()}
         cls.named = _named_ids()
 
-    def test_every_id_the_code_names_is_a_block_the_game_has(self):
+    def _needs_allowance(self, name: str) -> bool:
+        """Whether ``name`` passes only where a table lets it: no block, and
+        no id the tables above name as something else."""
+        return not (name in self.blocks or name in NOT_BLOCKS
+                    or name in OTHER_IDS)
+
+    def test_every_id_the_code_names_is_one_the_game_has(self):
         unknown = []
         for name, where in sorted(self.named.items()):
-            if name in self.blocks or name in NOT_BLOCKS or name in OTHER_IDS:
+            if not self._needs_allowance(name):
                 continue
-            allowed = READS_OLD_NAMES.get(name, set())
+            old = READS_OLD_NAMES.get(name, set())
+            kinds = _kinds(name)
             for path, line in sorted(where.items()):
-                if path not in allowed:
-                    unknown.append(f"{path}:{line} {name}")
-        self.assertEqual(unknown, [], "names the game does not have; "
-                                      "a retired one loads as air")
+                if path in old or kinds & NAMES_ITEMS.get(path, frozenset()):
+                    continue
+                hint = ""
+                if kinds:
+                    which = _listed(kind for kind in item_registry.KINDS
+                                    if kind in kinds)
+                    hint = (f" ({which}: list the kind for the file in "
+                            f"NAMES_ITEMS)" if path in NAMES_ITEMS else
+                            f" ({which}: list the file in NAMES_ITEMS)")
+                unknown.append(f"{path}:{line} {name}{hint}")
+        self.assertEqual(unknown, [], "names the game does not have, or "
+                                      "names of a kind their file is not "
+                                      "listed for; a retired block name "
+                                      "loads as air")
+
+    def test_every_allowance_to_name_other_ids_still_excuses_one(self):
+        used = set()
+        for name, where in self.named.items():
+            if self._needs_allowance(name):
+                used.update((path, kind) for path in where
+                            for kind in _kinds(name))
+        stale = []
+        for path, kinds in sorted(NAMES_ITEMS.items()):
+            if not os.path.exists(os.path.join(ROOT, *path.split("/"))):
+                stale.append(f"{path}: no such file")
+                continue
+            if path in GENERATED:
+                continue
+            stale.extend(f"{path} {kind}" for kind in sorted(kinds)
+                         if (path, kind) not in used)
+        self.assertEqual(stale, [], "a listed file that does not exist, or a "
+                                    "kind listed for a hand-written file that "
+                                    "names no id of it, is stale")
+
+    def test_an_allowance_names_a_file_and_kinds_the_registry_has(self):
+        for path, kinds in sorted(NAMES_ITEMS.items()):
+            with self.subTest(path=path):
+                self.assertIsInstance(kinds, frozenset)
+                self.assertTrue(kinds, "an entry names at least one kind")
+                self.assertLessEqual(kinds, frozenset(item_registry.KINDS))
+                self.assertTrue(path.endswith(".py"), "the scan reads .py")
+                self.assertIn(path.split("/")[0], ("heaton_voxel", "examples"),
+                              "the scan reads heaton_voxel/ and examples/")
+                self.assertEqual(posixpath.normpath(path), path,
+                                 "a path as the scan spells it, / between "
+                                 "its parts")
+                self.assertNotIn("\\", path, "a path as the scan spells it")
+                self.assertNotIn("..", path.split("/"))
+        self.assertLessEqual(GENERATED, set(NAMES_ITEMS),
+                             "a generated file is one an entry lists")
+
+    def test_no_other_id_listed_is_an_id_the_item_registry_holds(self):
+        """The registries' ids are held kind by kind, in the files that name
+        them: excusing one wholesale would let any file name it."""
+        for name in sorted(OTHER_IDS):
+            self.assertEqual(_kinds(name), frozenset(), name)
+
+    def test_an_id_is_read_whole(self):
+        self.assertEqual(
+            _ID.findall("minecraft:painting/variant and minecraft:stone."),
+            ["painting/variant", "stone"])
+        self.assertEqual(_ID.findall("(minecraft:a.b/c_d, minecraft:e/)"),
+                         ["a.b/c_d", "e"])
 
     def test_every_rename_has_its_allowances_and_no_more(self):
         self.assertEqual(sorted(READS_OLD_NAMES), sorted(RENAMED),

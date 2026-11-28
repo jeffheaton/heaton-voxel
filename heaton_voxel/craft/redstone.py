@@ -1,10 +1,16 @@
 """The static signal model: what the game's own redstone code says of a plan
 laid over a world, worked out without running the game.
 
-Five families are modeled, each by its block's own class (:data:`FAMILIES`):
+Nine families are modeled, each by its block's own class (:data:`FAMILIES`):
 dust (``RedstoneWireBlock``), the repeater, the standing and the wall
-redstone torch, the redstone lamp and the lever. Every other block takes
-part only as the generated facts record it
+redstone torch, the redstone lamp, the lever, the comparator, the hopper,
+the dispenser and the dropper (whose own class is a family's, shadowing the
+dispenser's it extends). Five containers are judged at rest beside them,
+each by its own class too, in a table of their own
+(:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the smoker and
+the blast furnace), so no block whose classes hold ``ChestBlock`` without
+being a chest -- the trapped chest, the copper chests -- is ever taken for
+one. Every other block takes part only as the generated facts record it
 (:func:`~heaton_voxel.craft.block_facts.mechanics` and
 :func:`~heaton_voxel.craft.block_facts.facts`): the signal it gives each
 way, weak and strong, whether it conducts, whether dust joins it, and what
@@ -31,37 +37,95 @@ dust of a region comes to, whatever order the game updates it in.
 
 **The other families' inputs** are their blocks' own methods:
 :func:`diode_input`, :func:`alternate`, :func:`locked` and
-:func:`prioritized` (a repeater's input, side input, lock and tick
-priority, ``DiodeBlock`` and ``RepeaterBlock``), :func:`torch_fed` (what
-the block a torch stands or hangs on gives it) and :func:`survives`
+:func:`prioritized` (a diode's input, side input, lock and tick priority,
+``DiodeBlock``, ``RepeaterBlock`` and ``ComparatorBlock``), :func:`torch_fed`
+(what the block a torch stands or hangs on gives it) and :func:`survives`
 (``canSurvive``, by the generated footing). A lamp is lit by
-:func:`powered`; a lever reads nothing.
+:func:`powered`, a hopper locked by it, and a dispenser or a dropper fired
+by it at its own cell or the cell above it; a lever reads nothing.
 
-**One update, and rest** (D6: a machine is at rest when no block changes
-without a stimulus). :func:`next_update` is what one round of updates
-does to a cell of the five -- a shape update from each side
-(``updateShape``) and a neighbor update (``handleNeighborChanged``) -- as
-an :class:`Update`, the state it comes to included; :func:`rest_state`
-judges every cell of a plan by it into a :class:`RestReport`: a
-:class:`RestFault` for each cell that would change, and an
-:class:`Unjudged` for each cell no rule here judges (:func:`considered`:
-every other source, reader or analog block), never a yes or no.
+**The container arithmetic** is the game's own, with no world in it:
+:func:`container_strength` is what a comparator reads of a container
+(``AbstractContainerMenu.getRedstoneSignalFromContainer``: each filled
+slot's count over its stack's size, summed in slot order, over the
+container's slots, stepped by ``Mth.lerpDiscrete``), every operation
+rounded to float32 as the game's ``float`` is -- exact arithmetic is not
+the game's, and reads a level higher wherever float32 lands just under a
+step -- and :func:`least_count` is the fewest items of one kind, filled
+slot by slot, that read a level.
+
+**Analog signals** are what a comparator reads of the block behind it
+(:func:`analog_signal`, ``getAnalogOutputSignal``): the generated number
+where the state alone says, and otherwise the block's rule
+(:data:`ANALOG_RULES`): the container formula over what its block entity
+holds as the game loads it (the view's ``stored_items``), a chest's
+pairing and its blocked test, a copper bulb's light. A block entity the
+plan does not carry is the fresh one the game makes the first time
+anything asks for it, empty; one the model cannot read is an
+:class:`Unknown`, never a guess.
+
+**The comparator** is its block's own methods: :func:`comparator_output`
+(``calculateOutputSignal``), :func:`turns_on` (``shouldTurnOn``),
+:func:`stored_output` (``getOutputSignal``, its block entity's
+``OutputSignal``, which is also what a powered comparator gives),
+:func:`comparator_tick` (``refreshOutputState``) and
+:func:`comparator_reads` (the cells its input reads past its rear
+signal). **Entities are never guessed**: wherever the game asks the level
+for entities -- an item frame past a comparator's conductor, a cat
+sitting on a chest, a cart a hopper would use or an item it would pick
+up -- an entity standing within a block there makes the answer an
+:class:`Unknown`.
+
+**One update, and rest**: a machine is at rest when no block changes
+without a stimulus. :func:`next_update` is what one round of updates
+does to a cell of the nine families or the five containers -- a shape
+update from each side (``updateShape``) and a neighbor update
+(``handleNeighborChanged``) -- as an :class:`Update`, the state it comes
+to included, and the block entity where the update changes it;
+:func:`rest_state` judges every cell of a plan by it into a
+:class:`RestReport`: a :class:`RestFault` for each cell that would
+change, and an :class:`Unjudged` for each cell no rule here judges
+(:func:`considered`: every other source, reader or analog block), never a
+yes or no. :func:`ticker` says which of their block entities tick by
+themselves (the one exception to rest: a hopper moves items, and nothing
+here follows what it moves).
 
 **The power view** (:func:`power_level`) prints the one number a cell
 shows: dust its power, a source the most it gives, a reader what reaches
 it, a conductor the strong power it hands on. :func:`output_sides` is
 where a block could give a signal at all.
 
-**Steady state and nets.** :func:`settle` brings the five families among
-some cells to rest, some cells held at a state (a lever thrown), round by
-round, and names an :class:`Unknown` wherever no rest can be named: a loop
-through a torch or a repeater it disturbs, a lock that moves while it
-settles, a cell that would break, a circuit still changing after its
-rounds. :func:`rest_states` is the states a machine is written in, or a
-refusal. :func:`reach` settles a circuit again with each :class:`Driver`
-of each :class:`Trial` thrown, and compares every load's reading:
-:func:`unreached`, in the writer's form, gives a :class:`Finding` for each
-declared load no lever reaches and for whatever it could not try.
+**Steady state and nets.** :func:`settle` brings the families among some
+cells to rest, some cells held at a state (a lever thrown), round by
+round -- a comparator's output carried from round to round as its block
+entity would hold it (:attr:`Settled.outputs`) -- and names an
+:class:`Unknown` wherever no rest can be named: a loop through a torch, a
+repeater or a comparator it disturbs, a lock that moves while it settles,
+a comparator reading a container whose contents a hopper moves or a
+dispenser's firing stirs -- a hopper beside a cell not read or an entity
+counted as moving its own -- a cell that would break, a circuit still
+changing after its rounds. :func:`rest_states` is the states a machine is
+written in, :func:`rest_outputs` the outputs from 0 to 15 its comparators
+are written with, or a refusal. :func:`reach` settles a circuit again with
+each :class:`Driver` of each :class:`Trial` thrown, and compares every load's
+reading -- a lamp lit, a hopper locked, a dispenser triggered, a
+comparator powered: :func:`unreached`, in the writer's form, gives a
+:class:`Finding` for each declared load no lever reaches and for whatever
+it could not try.
+
+**Item routes.** :func:`item_container` is the container a hopper finds
+at a cell (``HopperBlockEntity.getContainerAt``): a block's, a double
+chest's two halves as one, a composter's, or none, an entity where the
+game looks for a container entity unknown. :func:`item_routes` reads a
+circuit's hoppers at rest -- an enabled one pushes into the container it
+faces and pulls from the one above it -- and follows a declared item
+net's items from its sources: a sink none of them reach is
+``"unreached"``, items pushed out of the machine ``"escape"``, items
+pulled into the net from outside it ``"join"``, a container the items
+reach and cannot leave toward a sink ``"strands"`` them, and a route
+through a container whose slots take items by side (a furnace, a shulker
+box, a composter) or past an entity is named, not judged;
+:func:`unreached_items` is its writer's form.
 
 Conventions:
 
@@ -74,8 +138,10 @@ Conventions:
   view instead -- ``SignalGetter.getSignal(pos, direction)`` is the block
   at ``pos`` as the cell at ``pos.relative(direction.getOpposite())`` sees
   it -- so the game's direction is ``OPPOSITE[toward]``, everywhere.
-* A value is an ``int`` 0..15, a ``bool``, a ``BlockState`` or an
-  :class:`Unknown`. Nothing returns ``None`` for a cell it could not read:
+* A value is an ``int`` 0..15 -- or more, for what a comparator reads of
+  a container whose stacks hold more than their size, and what it computes
+  from that -- a ``bool``, a ``BlockState`` or an :class:`Unknown`.
+  Nothing returns ``None`` for a cell it could not read:
   where the game would read something the model cannot -- a chunk not
   generated, a signal that reads a block entity -- the answer is an
   :class:`Unknown` saying why, which refuses to be a number. Each function
@@ -89,12 +155,16 @@ Conventions:
   tests (``is(Blocks.REDSTONE_WIRE)``, ``is(Blocks.REDSTONE_BLOCK)``) are
   made by exact id, as the game makes them.
 * A view is a :class:`~heaton_voxel.craft._plan.PlanView`: the signal
-  functions read its ``state``, ``why`` and ``experimental``,
+  functions read its ``state``, ``why`` and ``experimental``, the
+  comparator, the containers and the item routes its ``block_entity``,
+  ``block_entity_why``, ``stored_items`` and ``entities``,
   :func:`rest_state` its ``cells`` where none are given, and
-  :func:`settle` lays cells over it with ``with_cells``. Every public
-  function refuses a view whose world runs the experimental redstone
-  (:class:`~heaton_voxel.craft.errors.Refused`): its dust follows another
-  evaluator, which nothing here ports.
+  :func:`settle` lays cells over it with ``with_cells``. A view that keeps
+  a ``seen`` list is told every place the model asks it for entities, as
+  ``(kind, cell)``: the game's class asked for and the low corner of the
+  box asked about. Every public function refuses a view whose world runs
+  the experimental redstone (:class:`~heaton_voxel.craft.errors.Refused`):
+  its dust follows another evaluator, which nothing here ports.
 * Nothing writes, schedules or ticks; every sweep over cells runs in
   sorted cell order, so an answer never depends on the order of a set.
 * A report says what it read and what it did not judge, and ends saying
@@ -103,20 +173,30 @@ Conventions:
 
 Not promised: tick timing and pulse widths; the order updates spread in
 (the default evaluator walks a ``HashSet``); torch burnout; inputs an
-entity drives; random ticks; block events; the experimental evaluator;
-anything in a chunk not read; any family but the five, which a later
-phase names rather than judges quietly.
+entity drives, and any entity a block's rule asks the level for -- an
+item frame, a cat on a chest, a minecart a hopper would use, an item it
+would pick up; random
+ticks; block events; the experimental evaluator; what a hopper moves, a
+dispenser or a dropper fires and a furnace burns, which their block
+entities do over time -- how many items, in what order, how fast, and
+whether a container is full; a route into or out of a container whose
+slots take items by side; a double or a waterlogged chest's rest; a block
+entity of another type than its block holds; anything in a chunk not
+read; any block but the nine families and the five containers, which a
+later phase names rather than judges quietly.
 """
 
 from __future__ import annotations
 
 import itertools
+import math
+import struct
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..blocks import AIR_BLOCKS, BlockState
-from ..nbt import NBTError
-from ._plan import _cell, loads_as
+from ..nbt import NBTError, TagByte, TagInt, TagLong, TagShort
+from ._plan import _cell, _game_id, loads_as
 from .block_facts import (
     FACES,
     SIGNAL_MAX,
@@ -124,6 +204,8 @@ from .block_facts import (
     WORLD,
     Facts,
     Mechanics,
+    analog_of,
+    block_entity_of,
     classes_of,
     facts,
     family_of,
@@ -145,7 +227,13 @@ __all__ = [
     "HORIZONTAL",
     "CLOCKWISE",
     "FAMILIES",
+    "CONTAINER_RESTS",
+    "ANALOG_RULES",
+    "ROUTED_CONTAINERS",
     "WIRE",
+    "container_strength",
+    "least_count",
+    "analog_signal",
     "emission",
     "strong",
     "signal",
@@ -164,6 +252,12 @@ __all__ = [
     "prioritized",
     "torch_fed",
     "survives",
+    "comparator_output",
+    "turns_on",
+    "stored_output",
+    "comparator_tick",
+    "comparator_reads",
+    "ticker",
     "Update",
     "Unjudged",
     "next_update",
@@ -176,6 +270,7 @@ __all__ = [
     "Settled",
     "settle",
     "rest_states",
+    "rest_outputs",
     "Driver",
     "Trial",
     "Reach",
@@ -184,6 +279,12 @@ __all__ = [
     "worked",
     "reach",
     "unreached",
+    "ItemContainer",
+    "item_container",
+    "ItemRoute",
+    "RouteReport",
+    "item_routes",
+    "unreached_items",
 ]
 
 
@@ -218,11 +319,14 @@ CLOCKWISE = MappingProxyType({
     "north": "east", "south": "west", "west": "north", "east": "south",
 })
 
-#: The five families, by their block's own class (``classes_of(name)[0]``):
+#: The nine families, by their block's own class (``classes_of(name)[0]``):
 #: in 26.3 each class makes exactly one block -- ``redstone_wire``,
 #: ``repeater``, ``redstone_torch``, ``redstone_wall_torch``,
-#: ``redstone_lamp`` and ``lever`` -- and no block but these six has one
-#: among its classes (the wall torch's own class extends the torch's).
+#: ``redstone_lamp``, ``lever``, ``comparator``, ``hopper``, ``dispenser``
+#: and ``dropper`` -- and no block but these ten has one among its classes:
+#: the wall torch's own class extends the torch's, and the dropper's the
+#: dispenser's, overriding none of its rest methods (javap, 26.3), so each
+#: is judged by its own class and the dropper by the dispenser's rule.
 FAMILIES = MappingProxyType({
     "RedstoneWireBlock": "dust",
     "RepeaterBlock": "repeater",
@@ -230,7 +334,84 @@ FAMILIES = MappingProxyType({
     "RedstoneWallTorchBlock": "wall torch",
     "RedstoneLampBlock": "lamp",
     "LeverBlock": "lever",
+    "ComparatorBlock": "comparator",
+    "HopperBlock": "hopper",
+    "DispenserBlock": "dispenser",
+    "DropperBlock": "dropper",
 })
+
+#: The containers judged at rest beside the families, by their block's own
+#: class, in a table of their own and never in :data:`FAMILIES`: the trapped
+#: chest and the eight copper chests hold ``ChestBlock`` among their classes
+#: without it being their own, and each of them stays unjudged, naming its
+#: phase, rather than being judged as a chest. Their rules read off what
+#: each declares (javap, 26.3): ``ChestBlock.updateShape`` pairs a single
+#: chest with a half beside it that points back at it, and ``ChestBlock``
+#: declares no ``neighborChanged``; ``BarrelBlock`` and
+#: ``AbstractFurnaceBlock`` declare neither, so only a scheduled tick or a
+#: block entity's ticker changes one -- the barrel's tick only rechecks its
+#: lid once a player opened it, and a furnace's ticker burns only what it
+#: is lit by, or holds fuel and input for.
+CONTAINER_RESTS = MappingProxyType({
+    "ChestBlock": "chest",
+    "BarrelBlock": "barrel",
+    "FurnaceBlock": "furnace",
+    "SmokerBlock": "smoker",
+    "BlastFurnaceBlock": "blast furnace",
+})
+
+#: What a comparator reads of a block whose analog signal reads the world,
+#: by a class found anywhere in its block's chain (javap, 26.3, each
+#: ``getAnalogOutputSignal``): ``"container"`` where it is
+#: ``getRedstoneSignalFromBlockEntity`` of the block entity at the cell, the
+#: container formula (``HopperBlock``, ``DispenserBlock``, ``BarrelBlock``,
+#: ``ShulkerBoxBlock``, ``AbstractFurnaceBlock``, ``BrewingStandBlock``, each
+#: 0-8); ``"chest"``, the formula over what ``ChestBlock.getContainer``
+#: combines (0-11), which the trapped chest and the copper chests inherit,
+#: overriding neither it nor ``combine``; and ``"bulb"``, 15 where the copper
+#: bulb at its own cell is lit (``CopperBulbBlock`` 0-26). The decorated pot
+#: reads the plain formula too, but keeps its stack under ``item``, not
+#: ``Items``, so it is among the blocks with no rule here
+#: (:data:`_ANALOG_UNRULED`).
+ANALOG_RULES = MappingProxyType({
+    "HopperBlock": "container",
+    "DispenserBlock": "container",
+    "BarrelBlock": "container",
+    "ShulkerBoxBlock": "container",
+    "AbstractFurnaceBlock": "container",
+    "BrewingStandBlock": "container",
+    "ChestBlock": "chest",
+    "CopperBulbBlock": "bulb",
+})
+
+#: The classes whose analog signal reads the world and no rule here
+#: follows, each with the phase that brings one (the phase
+#: :func:`_phase_of` names for its blocks, which ``tests/test_redstone.py``
+#: holds equal): a lectern's book, a chiseled bookshelf's slots, a
+#: crafter's, a jukebox's disc, a decorated pot's stack, a shelf's, a
+#: sculk sensor's last vibration, a command block's success count, a
+#: detector rail's cart and a creaking heart's state. A game update that
+#: gives another block an analog signal that reads the world fails
+#: ``tests/test_redstone.py`` by name until it is ruled or named here.
+_ANALOG_UNRULED = MappingProxyType({
+    "ChiseledBookShelfBlock": 4,
+    "CommandBlock": 4,
+    "CrafterBlock": 4,
+    "CreakingHeartBlock": 4,
+    "DecoratedPotBlock": 4,
+    "DetectorRailBlock": 4,
+    "JukeboxBlock": 4,
+    "LecternBlock": 4,
+    "SculkSensorBlock": 4,
+    "ShelfBlock": 4,
+})
+
+#: The containers a hopper's route runs through with no slot rule, by a
+#: class found anywhere in the block's chain: every slot of each takes any
+#: item from any side and gives any to any side, none of them being a
+#: ``WorldlyContainer``. A furnace's slots are sided, and a route into or
+#: out of one is not judged.
+ROUTED_CONTAINERS = ("HopperBlock", "ChestBlock", "BarrelBlock", "DispenserBlock")
 
 #: Dust, by the id the game's identity test names (``Blocks.REDSTONE_WIRE``).
 WIRE = "minecraft:redstone_wire"
@@ -259,11 +440,18 @@ class Unknown:
     """A value the model cannot give: never a number, never read as 0.
 
     Where the game would read something the model cannot -- a cell in a
-    chunk nobody generated, a comparator's block entity -- the answer is
-    one of these, saying why. It knows only the bounds the value lies
-    within, ``low`` and ``high`` (``0 <= low < high <= 15``; a yes or no
-    is ``0..1``, and a point would be a known value, so the two are never
-    equal), the reasons in plain words, and the cells it came from.
+    chunk nobody generated, a trapped chest's signal, which reads its
+    block entity, an entity where the game looks for an item frame -- the
+    answer is one of these, saying why (a comparator's block entity is
+    read, and is one of these only for an output outside 0 to 15, a block
+    entity of another type or one not read). It knows only the bounds the
+    value lies within, ``low`` and ``high`` (``0 <= low < high <= 15``; a
+    yes or no is ``0..1``, and a point would be a known value, so the two
+    are never equal), the reasons in plain words, and the cells it came
+    from. A signal is read as 15 wherever it reaches 15 or more, but what
+    a comparator reads of a container can pass 15 (stacks held past their
+    size), so where a comparator's rule reads an unknown reading, a
+    ``high`` of 15 stands for 15 or more (:func:`_span`).
 
     It refuses to be read as a number: ``bool()``, ``int()``, ``float()``,
     an index, ``<``, ``<=``, ``>``, ``>=``, ``+`` and ``-`` raise
@@ -454,6 +642,60 @@ def _maybe(condition: Unknown, value):
     return _merged((condition, value), 0, value.high)
 
 
+def _span(value) -> tuple:
+    """``(low, high)`` of a reading a comparator's rule compares: a known
+    number twice, an :class:`Unknown`'s bounds -- its ``high`` of 15
+    standing for any reading of 15 or more, since what a comparator reads
+    of a container can pass 15 and an :class:`Unknown` cannot say how
+    far."""
+    if isinstance(value, Unknown):
+        return value.low, (math.inf if value.high >= SIGNAL_MAX else value.high)
+    return value, value
+
+
+def _greater(a, b):
+    """``a > b``: ``True`` or ``False`` where the bounds of the two
+    (:func:`_span`) decide it, else an :class:`Unknown` yes or no."""
+    a_low, a_high = _span(a)
+    b_low, b_high = _span(b)
+    if a_low > b_high:
+        return True
+    if a_high <= b_low:
+        return False
+    return _merged([v for v in (a, b) if isinstance(v, Unknown)], 0, 1)
+
+
+def _same(a, b):
+    """``a == b``: ``True`` or ``False`` where it is decided, else an
+    :class:`Unknown` yes or no. An :class:`Unknown` is no one value, so it
+    is never surely equal to anything."""
+    if not isinstance(a, Unknown) and not isinstance(b, Unknown):
+        return a == b
+    a_low, a_high = _span(a)
+    b_low, b_high = _span(b)
+    if a_high < b_low or b_high < a_low:
+        return False
+    return _merged([v for v in (a, b) if isinstance(v, Unknown)], 0, 1)
+
+
+def _one_of(values, conditions=()):
+    """What a rule gives where one of ``values`` is its answer and the
+    undecided ``conditions`` choose which: the one value where they are
+    all one known value, else an :class:`Unknown` spanning them all
+    (:func:`_span`, a reading past 15 kept as 15 or more), holding every
+    reason among them and the conditions."""
+    values = list(values)
+    if (not any(isinstance(v, Unknown) for v in values)
+            and len(set(values)) == 1):
+        return values[0]
+    low = min(_span(v)[0] for v in values)
+    high = max(_span(v)[1] for v in values)
+    high = SIGNAL_MAX if high >= SIGNAL_MAX else int(high)
+    low = int(min(low, high - 1))
+    return _merged([v for v in values + list(conditions) if isinstance(v, Unknown)],
+                   low, high)
+
+
 # --------------------------------------------------------------------------
 # The generated facts, read once a state
 # --------------------------------------------------------------------------
@@ -549,6 +791,18 @@ def _noun(name: str) -> str:
     return ("an " if words[:1] in ("a", "e", "i", "o", "u") else "a ") + words
 
 
+def _an(text: str) -> str:
+    """``text`` with its article, as it is spelled: ``a minecraft:hopper``,
+    the words :func:`~heaton_voxel.craft._plan.stored_items` names a block
+    entity of another type in."""
+    return f"{'an' if text[:1].lower() in 'aeiou' else 'a'} {text}"
+
+
+def _tag_kind(value) -> str:
+    """What a stored tag is, for words that name it: ``a TAG_Byte``."""
+    return _an(getattr(value, "tag_name", None) or type(value).__name__)
+
+
 # --------------------------------------------------------------------------
 # What a call is given
 # --------------------------------------------------------------------------
@@ -601,15 +855,208 @@ def _dust_at(view, cell):
 
 
 # --------------------------------------------------------------------------
+# The container arithmetic: what a comparator reads of a container
+# --------------------------------------------------------------------------
+
+#: The most items a stack holds: the stack codec's ``count`` and the
+#: ``max_stack_size`` component are each ``intRange(1, 99)`` (javap, 26.3).
+#: The game divides a slot's count by ``Container.getMaxStackSize(stack)``,
+#: the lesser of the stack's size and the container's own cap, which is 99
+#: unless the container overrides it. The jukebox, the lectern, the
+#: chiseled bookshelf and the composter cap theirs at 1, and a comparator
+#: reads each of them some other way; no container whose reading is this
+#: formula overrides it (javap, 26.3) -- the chests, a double chest's
+#: ``CompoundContainer`` asking its first half, the barrel, the shulker
+#: boxes, the hopper, the dispenser and the dropper, the furnaces, the
+#: brewing stand, the decorated pot and the container minecarts -- so each
+#: of their slots is read against its stack's own size alone.
+_STACK_MOST = 99
+
+#: The most slots a container has: its size is the game's ``int``.
+_SLOTS_MOST = 2 ** 31 - 1
+
+#: Where float32 stops counting whole numbers: one more full stack's 1.0
+#: added to ``2 ** 24`` rounds back to ``2 ** 24`` (ties to even), so the
+#: game's sum of full stacks stands there however many follow.
+_SUM_STANDS = 2 ** 24
+
+#: A float32, as the game's ``float`` holds one.
+_FLOAT32 = struct.Struct("<f")
+
+
+def _f32(value: float) -> float:
+    """``value`` rounded to the nearest float32, ties to even. One of the
+    game's ``float`` operations on two float32 values, worked in double and
+    rounded once by this, is exactly the game's: a double's 53 bits are at
+    least ``2 * 24 + 2``, so the second rounding never moves the first."""
+    return _FLOAT32.unpack(_FLOAT32.pack(value))[0]
+
+
+def _comparator_level(level) -> int:
+    """``level`` if a comparator reads it, else a refusal naming it."""
+    if type(level) is not int or not 0 <= level <= SIGNAL_MAX:
+        raise NBTError(f"a comparator reads 0..{SIGNAL_MAX}, not {level!r}")
+    return level
+
+
+def _slots(slots) -> int:
+    """``slots`` if it is a container's size, else a refusal naming it."""
+    if type(slots) is not int or slots < 1:
+        raise NBTError(f"a container has at least one slot, not {slots!r}")
+    if slots > _SLOTS_MOST:
+        raise NBTError(f"a container's size is the game's int, at most "
+                       f"{_SLOTS_MOST} slots, not {slots!r}")
+    return slots
+
+
+def _stack_size(size) -> int:
+    """``size`` if it is a stack's size, else a refusal naming it."""
+    if type(size) is not int or not 1 <= size <= _STACK_MOST:
+        raise NBTError(f"a stack holds 1 to {_STACK_MOST} items, not {size!r}")
+    return size
+
+
+def _share(count: int, size: int) -> float:
+    """One filled slot's part of the sum, ``(float) count / (float)
+    getMaxStackSize(stack)``, in float32: both are whole numbers float32
+    holds exactly, so the one rounding is the game's ``fdiv``."""
+    return _f32(count / size)
+
+
+def _strength(total: float, slots: int) -> int:
+    """The rest of ``getRedstoneSignalFromContainer`` once its slots are
+    summed: ``total / (float) slots``, then ``Mth.lerpDiscrete(total, 0,
+    15)``, which is ``Mth.floor(total * 14.0f)`` and one more for anything
+    held (javap, 26.3), each operation float32."""
+    total = _f32(total / _f32(float(slots)))
+    return math.floor(_f32(total * 14.0)) + (1 if total > 0.0 else 0)
+
+
+def container_strength(stacks, slots) -> int:
+    """What a comparator reads of a container of ``slots`` slots holding
+    ``stacks``: ``AbstractContainerMenu.getRedstoneSignalFromContainer``
+    (javap, 26.3), the game's own arithmetic -- 0 for an empty container,
+    15 for a full one, and every level between by how full its slots are.
+
+    ``stacks`` is the container's filled slots in slot order, each a
+    ``(count, size)`` pair: ``size`` the stack's own size, its item's or
+    its ``max_stack_size`` component's, 1 to 99. The game sums ``(float)
+    count / (float) size`` over the slots in order, divides by ``(float)
+    slots`` and steps the result with ``Mth.lerpDiscrete``, every
+    operation in float32, and so does this. The order is the game's
+    because float32 rounds at every step: a double chest's halves summed
+    the other way can read another level, and exact arithmetic, which is
+    not the game's, reads a level higher wherever float32 lands just under
+    a step. A double chest is one container of both halves' slots, summed
+    first half first (``CompoundContainer.getItem``), its first the
+    ``RIGHT`` half (``ChestBlock.getBlockType``), so its stacks are given
+    that half's and then the other's. A count over its stack's size
+    counts for what it holds (64 in a stack of 16 adds 4.0, and a
+    container of such stacks reads past 15); a count of 0 or less is an
+    empty slot and adds nothing (``ItemStack.isEmpty``).
+
+    Refused (``NBTError``): ``slots`` no whole number from 1 to the game's
+    int; ``stacks`` no iterable of ``(count, size)`` pairs; more stacks
+    than slots; a count that is no whole number, or one over 99, which no
+    stack the game loads or holds carries; a size that is no whole number
+    from 1 to 99."""
+    slots = _slots(slots)
+    try:
+        given = iter(stacks)
+    except TypeError:
+        raise NBTError(f"the stacks are (count, size) pairs in slot order, "
+                       f"not {stacks!r}") from None
+    total = 0.0
+    for held, stack in enumerate(given, 1):
+        if held > slots:
+            raise NBTError(f"more than {slots} stacks for {slots} slots: a "
+                           f"slot holds one stack")
+        if not isinstance(stack, (tuple, list)) or len(stack) != 2:
+            raise NBTError(f"a stack is a (count, size) pair, not {stack!r}")
+        count, size = stack
+        if type(count) is not int:
+            raise NBTError(f"a stack's count is a whole number of items, not "
+                           f"{count!r}")
+        if count > _STACK_MOST:
+            raise NBTError(f"a stack holds 1 to {_STACK_MOST} items, not "
+                           f"{count!r}")
+        size = _stack_size(size)
+        if count > 0:
+            total = _f32(total + _share(count, size))
+    return _strength(total, slots)
+
+
+def _filled(count: int, slots: int, stack: int) -> int:
+    """:func:`container_strength` of ``count`` items of one kind filled slot
+    by slot, ``stack`` to a slot -- ``[(stack, stack)] * full + [(left,
+    stack)]`` -- worked without listing the full slots: each adds exactly
+    1.0, and float32's sum of ``full`` of them is ``full`` until
+    :data:`_SUM_STANDS`, where it stands. ``tests/test_redstone.py`` holds
+    it to :func:`container_strength` over the fill itself."""
+    full, left = divmod(count, stack)
+    total = float(min(full, _SUM_STANDS))
+    if left:
+        total = _f32(total + _share(left, stack))
+    return _strength(total, slots)
+
+
+def _fewest(level: int, slots: int, stack: int):
+    """The least count whose slot-by-slot fill reads ``level`` or more, or
+    None where a full container reads less. A binary search: a reading
+    never falls as items are added, since an item only raises one slot's
+    share, and float32's rounding, like the floor after it, never reverses
+    an order."""
+    low, high = 0, slots * stack
+    if _filled(high, slots, stack) < level:
+        return None
+    while low < high:
+        middle = (low + high) // 2
+        if _filled(middle, slots, stack) >= level:
+            high = middle
+        else:
+            low = middle + 1
+    return low
+
+
+def least_count(level, *, slots, stack=64) -> int:
+    """The fewest items of one kind a container of ``slots`` slots holds,
+    filled slot by slot with ``stack`` to a slot (the item's stack size),
+    for a comparator to read ``level`` of it: the least count whose
+    :func:`container_strength` is ``level``, and 0 for level 0. A hopper of
+    64-stacks reads 2 at 23 items, 3 at 46, 4 at 69 and 15 at 320.
+
+    Refused (``NBTError``), in this order: a level outside 0..15; ``slots``
+    no container's size; ``stack`` outside 1..99; and a level no count
+    reads, naming the levels every count does. Where a container holds 14
+    items or fewer in all, its first item alone reads 2 or more and each
+    item moves the reading a level or more, so a hopper of unstackable
+    items reads only 0, 3, 6, 9, 12 and 15."""
+    level = _comparator_level(level)
+    slots = _slots(slots)
+    stack = _stack_size(stack)
+    if level == 0:
+        return 0
+    found = _fewest(level, slots, stack)
+    if found is not None and _filled(found, slots, stack) == level:
+        return found
+    readings = sorted({_filled(count, slots, stack) for count in (
+        _fewest(each, slots, stack) for each in range(SIGNAL_MAX + 1))
+        if count is not None})
+    raise NBTError(f"{slots} slots of {stack}-stacks never read {level}: "
+                   f"they read {_listed(str(each) for each in readings)}")
+
+
+# --------------------------------------------------------------------------
 # Local power: SignalGetter's defaults
 # --------------------------------------------------------------------------
 
 
 def _world_signal(state: BlockState, cell) -> Unknown:
     """What a block whose signal reads the world gives: unknown, naming it
-    (a comparator, a trapped chest, a jukebox, a test block in 26.3) and
-    the phase that brings a rule for it (:func:`_phase_of`), the one a
-    rest report names it with."""
+    (a trapped chest, a jukebox, a test block in 26.3; a comparator's is
+    read from its block entity, :func:`_stored_output`) and the phase that
+    brings a rule for it (:func:`_phase_of`), the one a rest report names
+    it with."""
     what = ("its block entity" if _mechanics(state).block_entity
             else "the world")
     return Unknown(f"{_noun(state.name)} reads {what} for its signal; no "
@@ -620,9 +1067,10 @@ def _emitted(view, cell, state: BlockState, toward: str, direct: bool,
              for_wire: bool):
     """What the block ``state`` at ``cell`` gives the cell on its
     ``toward`` side, weak or, ``direct``, strong (``getDirectSignal``): the
-    generated record, but dust by the wire's own rule, and a record that
-    read the world unknown. A cell whose play properties a settle could
-    not say gives anything toward a side it could give toward."""
+    generated record, but dust by the wire's own rule, a comparator's one
+    entry that reads the world by its block entity, and any other record
+    that read the world unknown. A cell whose play properties a settle
+    could not say gives anything toward a side it could give toward."""
     if view.__class__ is _Unsure:
         unsure = view.unsure.get(cell)
         if unsure is not None:
@@ -632,6 +1080,13 @@ def _emitted(view, cell, state: BlockState, toward: str, direct: bool,
     record = _mechanics(state)
     value = (record.strong if direct else record.weak)[_ASKED[toward]]
     if value == WORLD:
+        if _family(state) == "comparator":
+            # DiodeBlock.getSignal (0-23) and ownSignal (0-27): a powered
+            # comparator gives what its block entity stores toward the side
+            # it faces away from, weak and strong alike (getDirectSignal is
+            # its getSignal, 0-8), and its record holds that one entry as
+            # read from the world.
+            return _stored_output(view, cell, state)
         return _world_signal(state, cell)
     return value
 
@@ -678,7 +1133,10 @@ def _strong_into(view, cell, for_wire: bool):
 
 def _power_into(view, cell, for_wire: bool):
     """``SignalGetter.getBestNeighborSignal`` (0-68): the strongest signal
-    any of the six neighbors gives ``cell``, stopping at a known 15."""
+    any of the six neighbors gives ``cell``, stopping at a known 15 -- and
+    answering 15 there whatever it read (``bipush 15``, 49-51), so a signal
+    of more than 15, a comparator's from an over-full container, reaches
+    what reads this as 15."""
     x, y, z = cell
     best = 0
     unsure = None
@@ -687,7 +1145,7 @@ def _power_into(view, cell, for_wire: bool):
         if isinstance(value, Unknown):
             unsure = [value] if unsure is None else unsure + [value]
         elif value >= SIGNAL_MAX:
-            return value
+            return SIGNAL_MAX
         elif value > best:
             best = value
     return best if unsure is None else _top(best, *unsure)
@@ -725,14 +1183,19 @@ def emission(view: PlanView, cell, toward: str, *, for_wire: bool = False):
     ``BlockState.getSignal(level, cell, OPPOSITE[toward])``.
 
     Every block but dust gives its generated record
-    (:func:`~heaton_voxel.craft.block_facts.mechanics`); one whose record
-    read the world -- a comparator, a trapped chest, a jukebox, a test
-    block -- is an :class:`Unknown` naming it. Dust gives its power to the
-    block under it, nothing to the cell above, and sideways only where the
-    wire's rule (:func:`wire_sides`) points it. ``for_wire=True`` asks as
-    ``RedstoneWireBlock.getBlockSignal`` does, with the wire's
-    ``shouldSignal`` down: every dust gives 0. An :class:`Unknown` where
-    the cell, or what the answer reads, was not read.
+    (:func:`~heaton_voxel.craft.block_facts.mechanics`). A powered
+    comparator, whose record reads the world toward the side it faces
+    away from, gives there what its block entity stores
+    (:func:`stored_output`), an :class:`Unknown` only for a value outside
+    0 to 15, a block entity of another type or one not read; any other
+    block whose record read the world -- a trapped chest, a jukebox, a
+    test block -- is an :class:`Unknown` naming it. Dust gives its power
+    to the block under it, nothing to the cell above, and sideways only
+    where the wire's rule (:func:`wire_sides`) points it.
+    ``for_wire=True`` asks as ``RedstoneWireBlock.getBlockSignal`` does,
+    with the wire's ``shouldSignal`` down: every dust gives 0. An
+    :class:`Unknown` where the cell, or what the answer reads, was not
+    read.
     """
     _refuse_experimental(view)
     return _emit(view, _cell(cell), _side(toward), False, bool(for_wire))
@@ -1206,6 +1669,27 @@ def _family(state: BlockState) -> str | None:
     return _FAMILY[name]
 
 
+_REST_KIND: dict[str, str | None] = {}
+
+
+def _rest_kind(state: BlockState) -> str | None:
+    """The container ``state``'s block is judged as at rest, by its own
+    class: one of :data:`CONTAINER_RESTS`' words, or None -- a trapped
+    chest's own class is not the chest's, though its chain holds it."""
+    name = state.name
+    if name not in _REST_KIND:
+        chain = classes_of(name)
+        _REST_KIND[name] = CONTAINER_RESTS.get(chain[0]) if chain else None
+    return _REST_KIND[name]
+
+
+def _kind_of(state: BlockState) -> str | None:
+    """The rule ``state``'s block is judged by: its family's word, the
+    word of the container it is judged as at rest, or None. No word is
+    both."""
+    return _family(state) or _rest_kind(state)
+
+
 def _footing_of(state: BlockState):
     """The generated footing of ``state`` (``block_facts.footing``)."""
     found = _FOOTING.get(state)
@@ -1233,7 +1717,7 @@ def _at(cell, side: str):
 def _holds(neighbor: BlockState, side: str, kind: str) -> bool:
     """Whether ``neighbor``, on a block's ``side``, holds it up by
     ``kind``, asked of the face it shows the block: the four kinds the
-    five families' footings name. ``dust`` is what dust stands on, a
+    families' footings name. ``dust`` is what dust stands on, a
     sturdy top or a hopper (``Mechanics.dust`` bit 1); ``rigid`` a rigid
     top; ``center`` a face sturdy at its middle (``SupportType.CENTER``);
     ``full`` a face sturdy all over (``SupportType.FULL``). Any other kind,
@@ -1250,7 +1734,7 @@ def _holds(neighbor: BlockState, side: str, kind: str) -> bool:
         return _facts(neighbor).holds(face, center=True)
     if kind == "full":
         return _facts(neighbor).holds(face)
-    raise NBTError(f"no footing rule read here for {kind!r}: the five families "
+    raise NBTError(f"no footing rule read here for {kind!r}: the families "
                    f"stand by dust, rigid, center and full alone")
 
 
@@ -1292,19 +1776,24 @@ def _support(cell, state: BlockState):
 
 
 def _alternate(view, cell, state: BlockState):
-    """``DiodeBlock.getAlternateSignal`` (0-67), a repeater's: the stronger
-    of what the two diodes beside it give it, clockwise from its facing
-    first (``sideInputDiodesOnly`` is true)."""
+    """``DiodeBlock.getAlternateSignal`` (0-67): the stronger of what the
+    blocks on the diode's two sides give it, clockwise from its facing
+    first -- a repeater's from a diode alone (``RepeaterBlock
+    .sideInputDiodesOnly`` is true), a comparator's from a block of
+    redstone, dust and any signal source as well (``DiodeBlock``'s is
+    false)."""
     facing = _properties(state)["facing"]
     clockwise = CLOCKWISE[facing]
-    return _top(*(_control_input(view, _at(cell, side), OPPOSITE[side], True)
+    diodes_only = _family(state) == "repeater"
+    return _top(*(_control_input(view, _at(cell, side), OPPOSITE[side], diodes_only)
                   for side in (clockwise, OPPOSITE[clockwise])))
 
 
 def _diode_input(view, cell, state: BlockState):
     """``DiodeBlock.getInputSignal`` (0-82): the signal the block at the
-    repeater's facing gives it, and below 15 the larger of that and the
-    power of dust standing there."""
+    diode's facing gives it, and below 15 the larger of that and the power
+    of dust standing there. A repeater's whole input; where a comparator's
+    starts (:func:`_comparator_input`)."""
     facing = _properties(state)["facing"]
     at = _at(cell, facing)
     given = _signal(view, at, OPPOSITE[facing], False)
@@ -1318,7 +1807,7 @@ def _diode_input(view, cell, state: BlockState):
 
 def _prioritized(view, cell, state: BlockState):
     """``DiodeBlock.shouldPrioritize`` (0-55): whether the block in front of
-    the repeater, on the side it gives out of, is a diode facing any other
+    the diode, on the side it gives out of, is a diode facing any other
     way than that side."""
     ahead = OPPOSITE[_properties(state)["facing"]]
     at = _at(cell, ahead)
@@ -1339,71 +1828,85 @@ def _torch_fed(view, cell, state: BlockState):
 
 
 def _of_family(view, cell, families: tuple, what: str):
-    """The state at ``cell`` if its family is among ``families``, an
+    """The state at ``cell`` if its family -- or the container rule it is
+    judged by (:data:`CONTAINER_RESTS`) -- is among ``families``, an
     :class:`Unknown` where it was not read, or a refusal naming what
     stands there."""
     state = view.state(cell)
     if state is None:
         return _unread(view, cell)
-    if _family(state) not in families:
+    if _kind_of(state) not in families:
         raise NBTError(f"{cell} holds {state}, not {what}: this rule is asked "
                        f"of {what} alone")
     return state
 
 
 _REPEATER = ("repeater",)
+_DIODES = ("repeater", "comparator")
+_COMPARATOR = ("comparator",)
 _TORCHES = ("torch", "wall torch")
 _FAMILY_WORDS = tuple(FAMILIES.values())
 
+#: The diodes, in a refusal's words.
+_DIODE_WORDS = "a repeater or a comparator"
+
 
 def alternate(view: PlanView, cell):
-    """The side input of the repeater at ``cell``: the stronger of the
-    strong signals the diodes on its two sides give it, as
-    ``DiodeBlock.getAlternateSignal`` reads it (a repeater takes a side
-    input from a repeater or a comparator alone). ``NBTError`` for a cell
-    that holds no repeater."""
+    """The side input of the repeater or the comparator at ``cell``, as
+    ``DiodeBlock.getAlternateSignal`` reads it: the stronger of what the
+    blocks on its two sides give it -- a repeater takes one from a
+    repeater or a comparator alone, a comparator from dust, a block of
+    redstone and any signal source as well. ``NBTError`` for a cell that
+    holds neither."""
     _refuse_experimental(view)
     cell = _cell(cell)
-    state = _of_family(view, cell, _REPEATER, "a repeater")
+    state = _of_family(view, cell, _DIODES, _DIODE_WORDS)
     if isinstance(state, Unknown):
         return state
     return _alternate(view, cell, state)
 
 
 def locked(view: PlanView, cell):
-    """Whether the repeater at ``cell`` is locked, as the game works it out
-    from the world (``RepeaterBlock.isLocked``: a side input above 0),
-    whatever its stored ``locked`` says. ``NBTError`` for a cell that holds
-    no repeater."""
+    """Whether the repeater or the comparator at ``cell`` is locked, as the
+    game works it out from the world, whatever a stored ``locked`` says: a
+    repeater's side input above 0 (``RepeaterBlock.isLocked``), and never a
+    comparator (``DiodeBlock.isLocked`` 0-1, which it does not override).
+    ``NBTError`` for a cell that holds neither."""
     _refuse_experimental(view)
     cell = _cell(cell)
-    state = _of_family(view, cell, _REPEATER, "a repeater")
+    state = _of_family(view, cell, _DIODES, _DIODE_WORDS)
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
+    if _family(state) == "comparator":
+        return False
     return _positive(_alternate(view, cell, state))
 
 
 def diode_input(view: PlanView, cell):
-    """The input of the repeater at ``cell``, from the block at its
-    ``facing`` (a repeater's facing is its input side):
-    ``DiodeBlock.getInputSignal``. ``NBTError`` for a cell that holds no
-    repeater."""
+    """The input of the repeater or the comparator at ``cell``, from the
+    block at its ``facing`` (a diode's facing is its input side): the
+    repeater's ``DiodeBlock.getInputSignal``, and the comparator's own
+    override, which reads what a comparator reads of the block behind it
+    or of the block past a conductor there (:func:`analog_signal`).
+    ``NBTError`` for a cell that holds neither."""
     _refuse_experimental(view)
     cell = _cell(cell)
-    state = _of_family(view, cell, _REPEATER, "a repeater")
+    state = _of_family(view, cell, _DIODES, _DIODE_WORDS)
     if isinstance(state, Unknown):
         return state
+    if _family(state) == "comparator":
+        return _comparator_input(view, cell, state)
     return _diode_input(view, cell, state)
 
 
 def prioritized(view: PlanView, cell):
-    """Whether the repeater at ``cell`` schedules its tick ahead of the
-    others (``DiodeBlock.shouldPrioritize``): the block it gives into is a
-    diode that does not face back at it. ``NBTError`` for a cell that holds
-    no repeater."""
+    """Whether the repeater or the comparator at ``cell`` schedules its
+    tick ahead of the others (``DiodeBlock.shouldPrioritize``): the block
+    it gives into is a diode that does not face back at it. ``NBTError``
+    for a cell that holds neither."""
     _refuse_experimental(view)
     cell = _cell(cell)
-    state = _of_family(view, cell, _REPEATER, "a repeater")
+    state = _of_family(view, cell, _DIODES, _DIODE_WORDS)
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
     return _prioritized(view, cell, state)
@@ -1426,17 +1929,619 @@ def survives(view: PlanView, cell):
     """Whether the block at ``cell`` stays where it stands
     (``BlockState.canSurvive``), by its generated footing
     (:func:`~heaton_voxel.craft.block_facts.footing`): dust on a sturdy top
-    or a hopper, a repeater on a rigid top, a torch on a top sturdy at its
-    middle, a wall torch or a lever on a whole sturdy face, a lamp
-    anywhere. ``NBTError`` for a block that is none of the five
-    families."""
+    or a hopper, a repeater or a comparator on a rigid top, a torch on a
+    top sturdy at its middle, a wall torch or a lever on a whole sturdy
+    face, a lamp, a hopper, a dispenser and a dropper anywhere. ``NBTError``
+    for a block that is none of the nine families."""
     _refuse_experimental(view)
     cell = _cell(cell)
     state = _of_family(view, cell, _FAMILY_WORDS,
-                       "dust, a repeater, a redstone torch, a lamp or a lever")
+                       "dust, a repeater, a redstone torch, a lamp, a lever, a "
+                       "comparator, a hopper, a dispenser or a dropper")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
     return _survives(view, cell, state)
+
+
+# --------------------------------------------------------------------------
+# What a comparator reads, and the entities the game looks for
+# --------------------------------------------------------------------------
+
+#: What the game looks for where a block's rule asks the level for
+#: entities, by the class it asks for (its simple name; ``Entity`` where it
+#: asks for any): an item frame past a comparator's conductor
+#: (``ComparatorBlock.getItemFrame``), a sitting cat on a chest
+#: (``ChestBlock.isCatSittingOnChest``) and a container entity a hopper
+#: would use (``HopperBlockEntity.getEntityContainer``).
+_LOOKED_FOR = MappingProxyType({
+    "ItemFrame": "an item frame",
+    "Cat": "a sitting cat",
+    "Entity": "a container entity",
+})
+
+
+def _entities_near(view, kind: str, cell):
+    """Where the game asks the level for entities of ``kind`` in the box of
+    ``cell`` (``getEntitiesOfClass``, or ``getEntities`` for any): None
+    where no entity stands within a block of ``cell``, else an
+    :class:`Unknown` saying so, since what it is -- and whether the game's
+    own test would take it -- is not judged. An entity's box reaches a
+    cell only from within a block of it, so no frame, cat or cart is
+    missed; any other entity there is an unknown that need not have been.
+    Entity storage that cannot be read is an :class:`Unknown` saying why.
+    ``(kind, cell)`` is told to the view first, where it keeps a ``seen``
+    list: the class the game asks for, and the low corner of the box."""
+    seen = getattr(view, "seen", None)
+    if seen is not None:
+        seen.append((kind, cell))
+    x, y, z = cell
+    try:
+        found = view.entities((x - 1, y - 1, z - 1), (x + 1, y + 1, z + 1))
+    except NBTError as caught:
+        return Unknown(str(caught), cells=(cell,))
+    if not found:
+        return None
+    return Unknown(f"an entity stands within a block of {cell}, where the game "
+                   f"looks for {_LOOKED_FOR[kind]}: what it is is not judged "
+                   f"before phase 4", cells=(cell,))
+
+
+def _foreign(cell, state: BlockState, tile):
+    """An :class:`Unknown` where the block entity stored at ``cell`` is not
+    of the type ``state``'s block holds (``block_entity_of``) -- in the
+    words :func:`~heaton_voxel.craft._plan.stored_items` names one by --
+    and None where it is."""
+    holds = block_entity_of(state.name)
+    kind = holds[0] if holds is not None else "no block entity"
+    stored = tile.get("id")
+    if isinstance(stored, str) and _game_id(str(stored)) == kind:
+        return None
+    what = (f"is {_an(_game_id(str(stored)))}" if isinstance(stored, str)
+            else "has no id")
+    return Unknown(f"the block entity at {cell} {what}, and {_an(state.name)} "
+                   f"holds {_an(kind)}: what the game makes of that is not "
+                   f"judged before phase 4", cells=(cell,))
+
+
+def _stored_output(view, cell, state: BlockState):
+    """``ComparatorBlock.getOutputSignal`` (javap, 26.3, 0-31) of the
+    comparator ``state`` at ``cell``: its block entity's ``OutputSignal``,
+    which ``ComparatorBlockEntity.loadAdditional`` (0-18) reads with
+    ``getIntOr`` -- 0 where it is left out -- and never clamps; 0 where no
+    block entity is stored, since the game makes a fresh one the first
+    time anything asks the level for it, at 0. An :class:`Unknown` for a
+    value that is no int from 0 to 15, for a block entity of another type,
+    and where the view says what it answers is not read (its
+    ``block_entity_why``: what stands under a plan where the world's chunk
+    is not read), which is not taken for none -- in its words. Through a
+    settle's view (:class:`_Unsure`), the output the settle has brought
+    the comparator to so far, before anything stored."""
+    if view.__class__ is _Unsure:
+        carried = view.outputs.get(cell)
+        if carried is not None:
+            return carried
+    tile = view.block_entity(cell)
+    if tile is None:
+        why = view.block_entity_why(cell)
+        if why is not None:
+            return Unknown(why, cells=(cell,))
+        return 0
+    foreign = _foreign(cell, state, tile)
+    if foreign is not None:
+        return foreign
+    stored = tile.get("OutputSignal")
+    if stored is None:
+        return 0
+    if isinstance(stored, TagInt):
+        if 0 <= stored <= SIGNAL_MAX:
+            return int(stored)
+        return Unknown(f"the comparator at {cell} stores OutputSignal "
+                       f"{int(stored)}, outside 0 to 15: what reads it is not "
+                       f"judged", cells=(cell,))
+    return Unknown(f"the comparator at {cell} stores OutputSignal as "
+                   f"{_tag_kind(stored)}, not a TAG_Int: what reads it is not "
+                   f"judged", cells=(cell,))
+
+
+_ANALOG_NUMBER: dict[BlockState, object] = {}
+_ANALOG_RULE: dict[str, str | None] = {}
+
+
+def _analog_number(state: BlockState):
+    """``block_facts.analog_of`` for ``state``: a number, ``WORLD``, or
+    None."""
+    if state not in _ANALOG_NUMBER:
+        _ANALOG_NUMBER[state] = analog_of(state.name, _properties(state))
+    return _ANALOG_NUMBER[state]
+
+
+def _analog_rule(state: BlockState) -> str | None:
+    """The rule of :data:`ANALOG_RULES` for ``state``'s block, by the first
+    of its classes the table holds, or None."""
+    name = state.name
+    if name not in _ANALOG_RULE:
+        _ANALOG_RULE[name] = next((ANALOG_RULES[simple] for simple in classes_of(name)
+                                   if simple in ANALOG_RULES), None)
+    return _ANALOG_RULE[name]
+
+
+def _container_reading(view, cell):
+    """``AbstractContainerMenu.getRedstoneSignalFromBlockEntity`` (javap,
+    26.3, 0-18) of the container at ``cell``: the container formula
+    (:func:`container_strength`) over what it holds as the game loads it
+    (the view's ``stored_items``), and an :class:`Unknown` saying why
+    where that cannot be said."""
+    held = view.stored_items(cell)
+    if held is None:
+        return Unknown(f"{cell} holds no container a comparator reads",
+                       cells=(cell,))
+    if held.unread:
+        return Unknown(held.unread, cells=(cell,))
+    return container_strength([(stack.count, stack.size) for stack in held.stacks],
+                              held.slots)
+
+
+def _chest_connected(props) -> str:
+    """``ChestBlock.getConnectedDirection`` (javap, 26.3, 0-35): the side
+    a chest's other half stands on, clockwise from its facing for a left
+    half and counterclockwise otherwise."""
+    clockwise = CLOCKWISE[props["facing"]]
+    return clockwise if props["type"] == "left" else OPPOSITE[clockwise]
+
+
+#: Each half of a double chest's other half (``ChestType.getOpposite``).
+_OTHER_HALF = MappingProxyType({"left": "right", "right": "left"})
+
+
+def _chest_blocked(view, cell):
+    """``ChestBlock.isChestBlockedAt`` (javap, 26.3, 0-21) of the chest at
+    ``cell``: the block above it conducts (``isBlockedChestByBlock``
+    0-17), or a cat sits in the cell above it (``isCatSittingOnChest``
+    0-105), which is asked only where the block above does not conduct,
+    as the game's ``||`` asks it. ``True``, ``False``, or an
+    :class:`Unknown` yes or no."""
+    above_cell = _at(cell, "up")
+    above = view.state(above_cell)
+    if above is None:
+        return _unread(view, above_cell, high=1)
+    if _facts(above).conductor:
+        return True
+    cat = _entities_near(view, "Cat", above_cell)
+    if cat is None:
+        return False
+    return Unknown(cat.reasons, cells=cat.cells, high=1)
+
+
+def _unless_blocked(blocked, reading):
+    """What a chest reads, ``reading`` where it is not blocked and 0 where
+    it is."""
+    if blocked is True:
+        return 0
+    if blocked is False:
+        return reading
+    return _one_of((0, reading), (blocked,))
+
+
+def _double_reading(view, first, second):
+    """The container formula over a double chest, the half at ``first``
+    first: ``CompoundContainer.getItem`` (javap, 26.3, 0-44) reads the
+    first half's slots, then the second's, and the formula sums in slot
+    order, which float32 can tell apart."""
+    one, two = view.stored_items(first), view.stored_items(second)
+    unread = one.unread + two.unread
+    if unread:
+        return Unknown(unread, cells=(first, second))
+    stacks = [(stack.count, stack.size) for stack in one.stacks + two.stacks]
+    return container_strength(stacks, one.slots + two.slots)
+
+
+def _chest_reading(view, cell, state: BlockState):
+    """What a comparator reads of a chest of any kind (javap, 26.3:
+    ``ChestBlock.getAnalogOutputSignal`` 0-11, over ``getContainer(...,
+    false)`` and ``combine`` 0-55 with ``isChestBlockedAt`` as its blocked
+    test, then ``DoubleBlockCombiner.combineWithNeigbour`` 0-268, the
+    game's spelling). A blocked chest reads 0 whatever block entity is
+    stored there: the combiner first asks for the chest's own (0-8, by
+    ``BlockEntityType.getBlockEntity``, which gives none for one of
+    another type), and none reads 0 as a blocked chest does (10-40), so
+    the blocked test is made first -- the block above read, and a cat
+    asked for only where it does not conduct. Then a block entity of
+    another type at the chest is an :class:`Unknown`, and none stored is
+    the fresh one the game makes, so the combining goes on; a single one
+    reads itself; a half reads both halves, its ``RIGHT`` half first
+    (``getBlockType`` 0-36: ``RIGHT`` is ``FIRST``), where the cell its
+    connected side points at holds the same block, a half of the other
+    kind facing the same way and not itself blocked (which reads 0, its
+    block entity unread, 184-203), and otherwise itself alone. The
+    partner's block entity is read as the chest's own is."""
+    blocked = _chest_blocked(view, cell)
+    if blocked is True:
+        return 0
+    tile = view.block_entity(cell)
+    if tile is not None:
+        foreign = _foreign(cell, state, tile)
+        if foreign is not None:
+            return _unless_blocked(blocked, foreign)
+    props = _properties(state)
+    if props["type"] == "single":
+        return _unless_blocked(blocked, _container_reading(view, cell))
+    partner_cell = _at(cell, _chest_connected(props))
+    partner = view.state(partner_cell)
+    if partner is None:
+        return _unless_blocked(blocked, _unread(view, partner_cell))
+    other = _properties(partner)
+    if (partner.name != state.name or other.get("type") in ("single", props["type"])
+            or other.get("facing") != props["facing"]):
+        return _unless_blocked(blocked, _container_reading(view, cell))
+    partner_blocked = _chest_blocked(view, partner_cell)
+    if partner_blocked is True:
+        return _unless_blocked(blocked, 0)
+    found = view.block_entity(partner_cell)
+    if found is not None:
+        foreign = _foreign(partner_cell, partner, found)
+        if foreign is not None:
+            return _unless_blocked(blocked, foreign)
+    first, second = ((cell, partner_cell) if props["type"] == "right"
+                     else (partner_cell, cell))
+    return _unless_blocked(blocked, _unless_blocked(
+        partner_blocked, _double_reading(view, first, second)))
+
+
+def _analog(view, cell, state: BlockState, toward: str):
+    """:func:`analog_signal` for the analog block ``state`` at ``cell``,
+    asked from its ``toward`` side (which none of the rules here reads)."""
+    number = _analog_number(state)
+    if number is not None and number != WORLD:
+        return number
+    rule = _analog_rule(state)
+    if rule == "container":
+        return _container_reading(view, cell)
+    if rule == "chest":
+        return _chest_reading(view, cell, state)
+    if rule == "bulb":
+        return SIGNAL_MAX if _properties(state).get("lit") == "true" else 0
+    what = ("its block entity" if _mechanics(state).block_entity
+            else "the world")
+    return Unknown(f"{_noun(state.name)} reads {what} for what a comparator "
+                   f"reads of it; no rule for it before phase {_phase_of(state)}",
+                   cells=(cell,))
+
+
+#: What an item frame gives a comparator at most: ``rotation % 8 + 1``
+#: where it holds an item, 0 where it holds none (``ItemFrame
+#: .getAnalogOutput``, javap, 26.3, 0-21).
+_FRAME_MOST = 8
+
+
+def _comparator_input(view, cell, state: BlockState):
+    """``ComparatorBlock.getInputSignal`` (javap, 26.3, 0-168): where the
+    block behind the comparator has an analog signal, what the comparator
+    reads of it (:func:`analog_signal`); otherwise the repeater's input
+    (``DiodeBlock.getInputSignal``), and where that is under 15 and the
+    block behind conducts, the larger of what a lone item frame facing the
+    comparator's way in the cell past it gives (``getItemFrame`` 0-81) and
+    what a comparator reads of the block there, wherever either is.
+
+    The repeater's input is worked out only where it is kept, so an
+    unknown in it -- a trapped chest's signal -- never reaches an analog
+    reading. Any entity standing within a block of the cell past the
+    conductor is an unknown frame; where the repeater's input may be 15
+    or more and may not, the answer spans both branches."""
+    facing = _properties(state)["facing"]
+    rear = _at(cell, facing)
+    there = view.state(rear)
+    if there is None:
+        return _unread(view, rear)
+    if _mechanics(there).analog:
+        return _analog(view, rear, there, OPPOSITE[facing])
+    given = _diode_input(view, cell, state)
+    if not _facts(there).conductor:
+        return given
+    below = _greater(SIGNAL_MAX, given)
+    if below is False:
+        return given
+    beyond_cell = _at(rear, facing)
+    frame = _entities_near(view, "ItemFrame", beyond_cell)
+    beyond = view.state(beyond_cell)
+    if beyond is None:
+        through = _one_of((given, _unread(view, beyond_cell)),
+                          (frame,) if frame is not None else ())
+    else:
+        analog = (_analog(view, beyond_cell, beyond, OPPOSITE[facing])
+                  if _mechanics(beyond).analog else None)
+        if frame is None:
+            through = given if analog is None else analog
+        else:
+            framed = Unknown(frame.reasons, cells=frame.cells, low=0,
+                             high=_FRAME_MOST)
+            options = ((given, framed) if analog is None
+                       else (analog, _top(framed, analog)))
+            through = _one_of(options, (frame,))
+    if below is True:
+        return through
+    return _one_of((given, through), (below,))
+
+
+def _less(given, side):
+    """``given - side``, a comparator's subtraction, where ``side`` is no
+    more than ``given``: known where both are, else an :class:`Unknown`
+    spanning what it can be."""
+    if not isinstance(given, Unknown) and not isinstance(side, Unknown):
+        return given - side
+    given_low, given_high = _span(given)
+    side_low, side_high = _span(side)
+    high = given_high - side_low
+    if high <= 0:
+        return 0
+    high = SIGNAL_MAX if high >= SIGNAL_MAX else int(high)
+    low = 0 if side_high == math.inf else max(0, given_low - side_high)
+    return _merged([v for v in (given, side) if isinstance(v, Unknown)],
+                   min(int(low), high - 1), high)
+
+
+def _comparator_output(view, cell, state: BlockState):
+    """``ComparatorBlock.calculateOutputSignal`` (javap, 26.3, 0-55): 0
+    where the input is 0; 0 where the side input passes the input; else
+    the input less the side input in subtract mode, the input in compare
+    mode. The side input is read only where the input may be other than
+    0, as the game reads it."""
+    given = _comparator_input(view, cell, state)
+    zero = _same(given, 0)
+    if zero is True:
+        return 0
+    side = _alternate(view, cell, state)
+    over = _greater(side, given)
+    if zero is False and over is True:
+        return 0
+    kept = (_less(given, side) if _properties(state)["mode"] == "subtract"
+            else given)
+    if zero is False and over is False:
+        return kept
+    return _one_of((0, kept), (zero, over))
+
+
+def _turns_on(view, cell, state: BlockState):
+    """``shouldTurnOn``: a repeater's, an input above 0
+    (``DiodeBlock.shouldTurnOn`` 0-15); a comparator's own (0-59), false
+    for no input, true for an input above its side input, and for an
+    input equal to it in compare mode alone. ``True``, ``False``, or an
+    :class:`Unknown` yes or no."""
+    if _family(state) == "repeater":
+        return _positive(_diode_input(view, cell, state))
+    given = _comparator_input(view, cell, state)
+    zero = _same(given, 0)
+    if zero is True:
+        return False
+    side = _alternate(view, cell, state)
+    above = _greater(given, side)
+    level = _same(given, side)
+    compare = _properties(state)["mode"] == "compare"
+    outcomes = []
+    if zero is not False:
+        outcomes.append(False)
+    if zero is not True:
+        if above is not False:
+            outcomes.append(True)
+        if above is not True:
+            if level is not False:
+                outcomes.append(compare)
+            if level is not True:
+                outcomes.append(False)
+    return _one_of(outcomes, (zero, above, level))
+
+
+def _comparator_tick(view, cell, state: BlockState):
+    """``ComparatorBlock.refreshOutputState`` (javap, 26.3, 0-164), as its
+    scheduled tick runs it: ``(state, output)``, the output the block
+    entity is left at -- what :func:`comparator_output` gives -- and the
+    state, its ``powered`` set to :func:`turns_on` where the output moved
+    or the comparator is in compare mode, and left as it is otherwise
+    (48-65: so a comparator in subtract mode with equal inputs keeps a
+    ``powered`` nothing reads). An :class:`Unknown` where either cannot
+    be said."""
+    output = _comparator_output(view, cell, state)
+    if isinstance(output, Unknown):
+        return output
+    props = _properties(state)
+    if props["mode"] == "compare":
+        again = True
+    else:
+        again = _not(_same(_stored_output(view, cell, state), output))
+    if again is False:
+        return state, output
+    on = _turns_on(view, cell, state)
+    if isinstance(on, Unknown):
+        return on
+    turned = (state if on == (props["powered"] == "true")
+              else state.with_properties(powered=_text(on)))
+    if again is True or turned == state:
+        return turned, output
+    return Unknown(again.reasons, cells=again.cells, high=1)
+
+
+def _analog_cells(view, cell, state: BlockState):
+    """The cells past ``cell`` that what a comparator reads of the analog
+    block ``state`` there reads: for a chest, the cell above it, and for a
+    half, its partner and the cell above that; nothing for any other."""
+    if _analog_number(state) not in (None, WORLD) or _analog_rule(state) != "chest":
+        return ()
+    found = [_at(cell, "up")]
+    props = _properties(state)
+    if props["type"] != "single":
+        partner = _at(cell, _chest_connected(props))
+        found += [partner, _at(partner, "up")]
+    return tuple(found)
+
+
+def _comparator_reads(view, cell, state: BlockState):
+    """:func:`comparator_reads` for the comparator ``state`` at ``cell``."""
+    facing = _properties(state)["facing"]
+    rear = _at(cell, facing)
+    found = {rear}
+    there = view.state(rear)
+    if there is None:
+        return _unread(view, rear)
+    if _mechanics(there).analog:
+        found.update(_analog_cells(view, rear, there))
+        return tuple(sorted(found))
+    if not _facts(there).conductor:
+        return tuple(sorted(found))
+    if _greater(SIGNAL_MAX, _diode_input(view, cell, state)) is False:
+        return tuple(sorted(found))
+    beyond_cell = _at(rear, facing)
+    found.add(beyond_cell)
+    beyond = view.state(beyond_cell)
+    if beyond is None:
+        return _unread(view, beyond_cell)
+    if _mechanics(beyond).analog:
+        found.update(_analog_cells(view, beyond_cell, beyond))
+    return tuple(sorted(found))
+
+
+def analog_signal(view: PlanView, cell, toward: str):
+    """What a comparator on the ``toward`` side of the block at ``cell``
+    reads of it: ``BlockState.getAnalogOutputSignal(level, cell,
+    toward)``. The game passes the comparator's facing reversed, which is
+    that side, so ``toward`` is the game's own argument here, never its
+    opposite (unlike every signal function).
+
+    The generated number where the state alone says
+    (:func:`~heaton_voxel.craft.block_facts.analog_of`: a cake's bites, a
+    composter's level); otherwise the block's rule (:data:`ANALOG_RULES`):
+    a container's formula over what it holds as the game loads it, which
+    can pass 15 where its stacks hold more than their size; a chest's, its
+    blocked test and its other half included; a copper bulb's light. An
+    :class:`Unknown` where what is read cannot be said -- a container's
+    contents the view cannot read, an entity where the game looks for a
+    sitting cat, a block entity of another type -- and for any other block
+    whose reading reads the world, naming the phase that brings a rule
+    for it. ``NBTError`` for a block no comparator reads (its
+    ``Mechanics.analog`` false), and for a malformed cell or side."""
+    _refuse_experimental(view)
+    cell, toward = _cell(cell), _side(toward)
+    state = view.state(cell)
+    if state is None:
+        return _unread(view, cell)
+    if not _mechanics(state).analog:
+        raise NBTError(f"{cell} holds {state}, of which a comparator reads "
+                       f"nothing: it has no analog signal")
+    return _analog(view, cell, state, toward)
+
+
+def comparator_output(view: PlanView, cell):
+    """The output the comparator at ``cell`` works out from its inputs
+    (``ComparatorBlock.calculateOutputSignal``): 0 where its input is 0
+    or its side input is greater, and otherwise its input less its side
+    input in subtract mode, its input in compare mode. More than 15 where
+    its input is (a container whose stacks hold more than their size).
+    ``NBTError`` for a cell that holds no comparator."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = _of_family(view, cell, _COMPARATOR, "a comparator")
+    if isinstance(state, Unknown):
+        return state
+    return _comparator_output(view, cell, state)
+
+
+def turns_on(view: PlanView, cell):
+    """Whether the repeater or the comparator at ``cell`` would be powered
+    by its inputs (``shouldTurnOn``): a repeater by any input; a comparator
+    by an input above its side input, or equal to it in compare mode.
+    ``NBTError`` for a cell that holds neither."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = _of_family(view, cell, _DIODES, _DIODE_WORDS)
+    if isinstance(state, Unknown):
+        return Unknown(state.reasons, cells=state.cells, high=1)
+    return _turns_on(view, cell, state)
+
+
+def stored_output(view: PlanView, cell):
+    """What the comparator at ``cell`` gives while it is powered: its block
+    entity's ``OutputSignal`` (``ComparatorBlock.getOutputSignal``), 0
+    where none is stored -- the fresh one the game makes, as where a paste
+    clears the world's -- and an :class:`Unknown` for a value that is no
+    int from 0 to 15, a block entity of another type, and one the view
+    cannot read (``block_entity_why``: the world's, kept under a plan
+    written by a set where its chunk is not read), which is not taken for
+    none. ``NBTError`` for a cell that holds no comparator."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = _of_family(view, cell, _COMPARATOR, "a comparator")
+    if isinstance(state, Unknown):
+        return state
+    return _stored_output(view, cell, state)
+
+
+def comparator_tick(view: PlanView, cell):
+    """What the comparator at ``cell`` comes to when its scheduled tick
+    runs (``ComparatorBlock.refreshOutputState``): ``(state, output)``,
+    its block entity's ``OutputSignal`` set to :func:`comparator_output`,
+    and its ``powered`` to :func:`turns_on` where that output moved or it
+    is in compare mode -- in subtract mode with its output unmoved, its
+    state stays as it is. ``NBTError`` for a cell that holds no
+    comparator."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = _of_family(view, cell, _COMPARATOR, "a comparator")
+    if isinstance(state, Unknown):
+        return state
+    return _comparator_tick(view, cell, state)
+
+
+def comparator_reads(view: PlanView, cell):
+    """The cells, sorted, whose blocks the input of the comparator at
+    ``cell`` reads past its rear signal: the cell behind it; the cell past
+    that, where the block behind conducts and the conductor's branch can
+    be taken; and for a chest read there, the cell above it, and for a
+    half, its other half and the cell above that. What the surroundings
+    of a machine are held to. An :class:`Unknown` where one of those
+    cells cannot be read; ``NBTError`` for a cell that holds no
+    comparator."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = _of_family(view, cell, _COMPARATOR, "a comparator")
+    if isinstance(state, Unknown):
+        return state
+    return _comparator_reads(view, cell, state)
+
+
+#: Whether the block entity of each block the rest rules judge ticks on a
+#: server by itself (javap, 26.3): the hopper's always does
+#: (``HopperBlock.getTicker`` 0-23, whatever its ``enabled`` says), and a
+#: furnace's, a smoker's and a blast furnace's do on a server
+#: (``getTicker`` 2-5, ``AbstractFurnaceBlock.createFurnaceTicker`` 1, an
+#: ``instanceof ServerLevel``); a chest's ticks only on a client
+#: (``ChestBlock.getTicker`` 0-24), and the comparator, the dispenser, the
+#: dropper and the barrel declare no ticker. The exception to rest: what a
+#: ticking block entity does is not followed here.
+_TICKS = MappingProxyType({
+    "comparator": False,
+    "hopper": True,
+    "dispenser": False,
+    "dropper": False,
+    "chest": False,
+    "barrel": False,
+    "furnace": True,
+    "smoker": True,
+    "blast furnace": True,
+})
+
+
+def ticker(view: PlanView, cell):
+    """Whether the block entity of the block at ``cell`` ticks on its own
+    on a server, which no stimulus decides: a hopper's and a furnace's,
+    a smoker's or a blast furnace's do; a comparator's, a dispenser's, a
+    dropper's, a chest's and a barrel's do not. ``NBTError`` for any other
+    block; an :class:`Unknown` yes or no where the cell was not read."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = _of_family(view, cell, tuple(_TICKS),
+                       "a comparator, a hopper, a dispenser, a dropper, a "
+                       "chest, a barrel, a furnace, a smoker or a blast furnace")
+    if isinstance(state, Unknown):
+        return Unknown(state.reasons, cells=state.cells, high=1)
+    return _TICKS[_kind_of(state)]
 
 
 # --------------------------------------------------------------------------
@@ -1445,33 +2550,49 @@ def survives(view: PlanView, cell):
 
 
 class Update(NamedTuple):
-    """What one round of updates does to a cell of the five families: the
-    game's answer to a shape update from each of its six sides
-    (``BlockState.updateShape``, the neighbor on that side as it stands)
-    and to one neighbor update (``BlockState.handleNeighborChanged``, from
-    a block that is not dust).
+    """What one round of updates does to a cell of the nine families or the
+    five containers: the game's answer to a shape update from each of its
+    six sides (``BlockState.updateShape``, the neighbor on that side as it
+    stands) and to one neighbor update (``BlockState.handleNeighborChanged``,
+    from a block that is not dust).
 
     ``shape`` holds ``(side, result)`` for each side, in :data:`SIDES`
     order, whose shape update changes the cell, ``result`` None where it
     leaves air (the block breaks); a side that changes nothing is left
     out. ``neighbor`` is ``()`` where the neighbor update does nothing,
     ``("set", state)``, ``("tick", delay, priority)`` -- the game's
-    ``TickPriority`` name -- or ``("remove",)``. ``after`` is the cell once
-    every change is made and a tick scheduled has run as the family's
-    ``tick`` would run it, the world round it standing as it is; None
-    where it breaks."""
+    ``TickPriority`` name -- or ``("remove",)``; ``more`` the further
+    actions the same update takes, in the game's order: a dispenser's
+    ``("set", state)`` after the ``("tick", 4, "NORMAL")`` it schedules
+    first. ``after`` is the cell once every change is made and a tick
+    scheduled has run as the block's ``tick`` would run it, the world
+    round it standing as it is; None where it breaks. ``block_entity``
+    holds ``(key, value)`` for each key of the cell's block entity the
+    update leaves changed, sorted: a comparator's ``OutputSignal``."""
 
     cell: tuple
     stored: BlockState
     shape: tuple
     neighbor: tuple
     after: BlockState | None
+    more: tuple = ()
+    block_entity: tuple = ()
 
     @property
     def at_rest(self) -> bool:
-        """Whether nothing changes: no shape update changes the cell and
-        the neighbor update does nothing."""
-        return not self.shape and not self.neighbor
+        """Whether nothing changes: no shape update changes the cell, and
+        the neighbor update does nothing or schedules one lone tick whose
+        run leaves the state and the block entity as they are. A
+        comparator in subtract mode with equal inputs, stored powered and
+        at its output, schedules such a tick at every neighbor update and
+        keeps its ``powered`` (``ComparatorBlock.refreshOutputState``
+        48-65, javap, 26.3): a machine standing so changes nothing."""
+        if self.shape:
+            return False
+        if not self.neighbor:
+            return True
+        return (self.neighbor[0] == "tick" and not self.more
+                and self.after == self.stored and not self.block_entity)
 
 
 class Unjudged(NamedTuple):
@@ -1496,8 +2617,9 @@ class RestFault(NamedTuple):
     that changes it first (``by``: ``"shape:<side>"`` for the first side
     in :data:`SIDES` order whose shape update changes it, else
     ``"neighbor"``), the delay of the tick that neighbor update schedules
-    (0 where it changes the cell at once), and in words what would
-    happen."""
+    (0 where it changes the cell at once), in words what would happen,
+    and the keys of its block entity the update would change
+    (``block_entity``, sorted: a comparator's ``OutputSignal``)."""
 
     cell: tuple
     block: BlockState
@@ -1507,6 +2629,7 @@ class RestFault(NamedTuple):
     by: str
     delay: int
     reason: str
+    block_entity: tuple = ()
 
     def __str__(self) -> str:
         return f"{self.cell} {self.block}: {self.reason}"
@@ -1641,27 +2764,239 @@ def _next_lever(view, cell, state: BlockState):
                   (), None)
 
 
+def _next_comparator(view, cell, state: BlockState):
+    """:func:`next_update` for a comparator, or an :class:`Unknown` (javap,
+    26.3): ``ComparatorBlock.updateShape`` (0-44) breaks it from below where
+    the block under it has no rigid top (``DiodeBlock.canSurviveOn`` 0-12)
+    and leaves it as it is from every other side, ``DiodeBlock`` declaring
+    no ``updateShape``; ``DiodeBlock.neighborChanged`` (0-107) removes it
+    where it does not stand, and otherwise ``ComparatorBlock
+    .checkTickOnNeighbor`` (0-117) schedules a tick of 2 (``getDelay``
+    0-1) -- ``HIGH`` where it is prioritized, else ``NORMAL`` -- wherever
+    the output it works out is not the output its block entity stores, or
+    its ``powered`` is not what its inputs say; and the tick runs
+    ``refreshOutputState`` (0-164), which leaves the block entity at the
+    output worked out (:func:`comparator_tick`). Through a settle's view,
+    one whose input reads a container whose contents move as the circuit
+    settles is an :class:`Unknown` naming what moves them
+    (:func:`_stirred`)."""
+    held = _survives(view, cell, state)
+    if isinstance(held, Unknown):
+        return held
+    if not held:
+        return Update(cell, state, (("down", None),), ("remove",), None)
+    if view.__class__ is _Unsure and view.moving:
+        stirred = _stirred(view, cell, state)
+        if stirred is not None:
+            return stirred
+    output = _comparator_output(view, cell, state)
+    if isinstance(output, Unknown):
+        return output
+    stored = _stored_output(view, cell, state)
+    moved = _not(_same(output, stored))
+    if moved is True:
+        due = True
+    else:
+        on = _turns_on(view, cell, state)
+        turned = _not(_same(on, _properties(state)["powered"] == "true"))
+        if turned is True:
+            due = True
+        elif moved is False and turned is False:
+            due = False
+        else:
+            due = _merged([v for v in (moved, turned) if isinstance(v, Unknown)],
+                          0, 1)
+    if isinstance(due, Unknown):
+        return due
+    if not due:
+        return Update(cell, state, (), (), state)
+    first = _prioritized(view, cell, state)
+    if isinstance(first, Unknown):
+        return first
+    ticked = _comparator_tick(view, cell, state)
+    if isinstance(ticked, Unknown):
+        return ticked
+    after, output = ticked
+    kept = _same(output, stored)
+    if isinstance(kept, Unknown):
+        return kept
+    return Update(cell, state, (), ("tick", 2, "HIGH" if first else "NORMAL"),
+                  after, (), () if kept else (("OutputSignal", output),))
+
+
+def _next_hopper(view, cell, state: BlockState):
+    """:func:`next_update` for a hopper, or an :class:`Unknown` (javap,
+    26.3): no ``updateShape`` of its own and no footing, and
+    ``HopperBlock.neighborChanged`` (0-7) runs ``checkPoweredState``
+    (0-55), which sets ``enabled`` to whether nothing powers it
+    (``hasNeighborSignal``) where it is not that already. What its block
+    entity's ticker moves is not judged: the exception to rest."""
+    power = _powered(view, cell)
+    if isinstance(power, Unknown):
+        return power
+    if (_properties(state)["enabled"] == "true") != power:
+        return Update(cell, state, (), (), state)
+    flipped = state.with_properties(enabled=_text(not power))
+    return Update(cell, state, (), ("set", flipped), flipped)
+
+
+def _next_dispenser(view, cell, state: BlockState):
+    """:func:`next_update` for a dispenser or a dropper, or an
+    :class:`Unknown` (javap, 26.3): no ``updateShape`` and no footing, and
+    ``DispenserBlock.neighborChanged`` (0-113), which ``DropperBlock`` does
+    not override: powered at its own cell or the cell above it
+    (``hasNeighborSignal``, the cell above read only where its own is not
+    powered) and not triggered, it schedules a tick of 4 and is set
+    triggered; not powered and triggered, it is set untriggered. Its tick
+    fires what it holds, which is not followed."""
+    power = _powered(view, cell)
+    if power is not True:
+        above = _powered(view, _at(cell, "up"))
+        if above is True:
+            power = True
+        elif power is False and above is False:
+            power = False
+        else:
+            power = _merged([v for v in (power, above) if isinstance(v, Unknown)],
+                            0, 1)
+    if isinstance(power, Unknown):
+        return power
+    triggered = _properties(state)["triggered"] == "true"
+    if power and not triggered:
+        fired = state.with_properties(triggered="true")
+        return Update(cell, state, (), ("tick", 4, "NORMAL"), fired,
+                      (("set", fired),))
+    if not power and triggered:
+        reset = state.with_properties(triggered="false")
+        return Update(cell, state, (), ("set", reset), reset)
+    return Update(cell, state, (), (), state)
+
+
+def _next_chest(view, cell, state: BlockState):
+    """:func:`next_update` for a chest, or an :class:`Unknown` (javap, 26.3,
+    ``ChestBlock.updateShape`` 0-178; ``ChestBlock`` declares no
+    ``neighborChanged``). A dry single chest is judged: a shape update
+    from a horizontal side pairs it with the chest there only where that
+    is a chest of its own block, not single, facing its way, whose
+    connected side points back across that side (``getConnectedDirection``
+    0-35), the chest becoming the other half; from any other side, or
+    beside anything else, it stays as it is. A double chest and a
+    waterlogged one are not judged before phase 4."""
+    props = _properties(state)
+    if props["waterlogged"] == "true":
+        return Unknown(f"no rest rule for a waterlogged chest before phase "
+                       f"{_phase_of(state)}", cells=(cell,))
+    if props["type"] != "single":
+        return Unknown(f"no rest rule for a double chest before phase "
+                       f"{_phase_of(state)}", cells=(cell,))
+    shape = []
+    for side in HORIZONTAL:
+        at = _at(cell, side)
+        neighbor = view.state(at)
+        if neighbor is None:
+            return _unread(view, at)
+        if neighbor.name != state.name:
+            continue
+        other = _properties(neighbor)
+        if (other["type"] == "single" or other["facing"] != props["facing"]
+                or _chest_connected(other) != OPPOSITE[side]):
+            continue
+        shape.append((side, state.with_properties(type=_OTHER_HALF[other["type"]])))
+    return Update(cell, state, tuple(shape), (), shape[0][1] if shape else state)
+
+
+def _next_barrel(view, cell, state: BlockState):
+    """:func:`next_update` for a barrel (javap, 26.3): ``BarrelBlock``
+    declares neither ``updateShape`` nor ``neighborChanged``, and its
+    ``tick`` (0-27), which rechecks its lid, runs only once a player's
+    opening it scheduled one, so nothing changes it, open or shut."""
+    return Update(cell, state, (), (), state)
+
+
+#: The keys of a furnace's block entity whose ticker counts them down by
+#: itself while they are above 0 (``AbstractFurnaceBlockEntity.serverTick``,
+#: javap, 26.3: the lit time 0-37, and the cooking time 411-433 where it
+#: neither burns nor cooks). 26.3 stores each as an int and reads it with
+#: ``getIntOr`` at 0 (``loadAdditional`` 27-63); 26.2 stores each as a
+#: short and reads it with ``getShortOr`` (javap, 26.2, ``saveAdditional``
+#: 5-52, ``loadAdditional`` 27-63). Both take whatever number the tag holds
+#: (``TagValueInput.getNumericTag``) and narrow it, to 32 bits or to 16.
+_FURNACE_TIMES = ("lit_time_remaining", "cooking_time_spent")
+
+#: The whole-number tags a furnace time is taken from: each game reads one
+#: as the number it holds, narrowed to its own width (:data:`_FURNACE_TIMES`).
+_WHOLE_TAGS = (TagByte, TagShort, TagInt, TagLong)
+
+#: The least furnace time either game reads as itself: from here to 0 a
+#: short, an int and a long narrow to the number they hold, where a value
+#: past a short's range can narrow to a time above 0.
+_LEAST_SHORT = -32768
+
+
+def _spent(value) -> bool:
+    """Whether a furnace time stored as ``value`` leaves its block entity's
+    ticker nothing to count down in either game: left out (read as 0), or
+    a whole-number tag from -32768 to 0, which 26.2 and 26.3 both read as
+    that number (:data:`_FURNACE_TIMES`). Any other value -- above 0, past
+    a short's range, a float, text -- is not taken for spent."""
+    return value is None or (isinstance(value, _WHOLE_TAGS)
+                             and _LEAST_SHORT <= value <= 0)
+
+
+def _next_furnace(view, cell, state: BlockState):
+    """:func:`next_update` for a furnace, a smoker or a blast furnace, or an
+    :class:`Unknown`. ``AbstractFurnaceBlock`` declares neither
+    ``updateShape`` nor ``neighborChanged``, so only its block entity's
+    ticker changes one (javap, 26.3, ``AbstractFurnaceBlockEntity
+    .serverTick``): it burns where it is lit or holds both fuel (slot 1)
+    and input (slot 0), 102-114, and counts down a lit time or a cooking
+    time above 0 by itself. So one stored unlit, its input slot or its fuel
+    slot empty as the game loads them (the view's ``stored_items``) and
+    each time spent (:func:`_spent`: left out, or a whole number from
+    -32768 to 0, whether stored as 26.2's short or 26.3's int), is at
+    rest; any other is not judged before phase 4, since what its ticker
+    burns is not followed."""
+    burns = Unknown(f"what its block entity's ticker burns is not followed "
+                    f"before phase {_phase_of(state)}", cells=(cell,))
+    if _properties(state)["lit"] == "true":
+        return burns
+    held = view.stored_items(cell)
+    if held is None or held.unread:
+        return Unknown(held.unread if held is not None
+                       else f"{cell} holds no container", cells=(cell,))
+    filled = {stack.slot for stack in held.stacks}
+    if 0 in filled and 1 in filled:
+        return burns
+    tile = view.block_entity(cell)
+    for key in _FURNACE_TIMES:
+        if not _spent(None if tile is None else tile.get(key)):
+            return burns
+    return Update(cell, state, (), (), state)
+
+
 _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
-         "wall torch": _next_torch, "lamp": _next_lamp, "lever": _next_lever}
+         "wall torch": _next_torch, "lamp": _next_lamp, "lever": _next_lever,
+         "comparator": _next_comparator, "hopper": _next_hopper,
+         "dispenser": _next_dispenser, "dropper": _next_dispenser,
+         "chest": _next_chest, "barrel": _next_barrel, "furnace": _next_furnace,
+         "smoker": _next_furnace, "blast furnace": _next_furnace}
 
 
 def _next(view, cell, state: BlockState):
-    """:func:`next_update` for a cell of the five families: an
-    :class:`Update`, or the :class:`Unknown` an answer it needed is."""
-    return _NEXT[_family(state)](view, cell, state)
+    """:func:`next_update` for a cell of the nine families or the five
+    containers: an :class:`Update`, or the :class:`Unknown` an answer it
+    needed is."""
+    return _NEXT[_kind_of(state)](view, cell, state)
 
 
-#: The phase that brings each block's rules, by a class of its block, as
-#: the plan's phase rows bring them: the comparator, the hopper, the
-#: dispenser and the dropper (a ``DispenserBlock``) in phase 2's contents
-#: (the comparator's rest rule comes with ``analog.py``, and with it what
-#: its block entity gives), the piston and the sticky piston
-#: (``PistonBaseBlock``) in phase 3's motion, and every other block in
-#: phase 4, which completes the model. Every message that names a phase
-#: takes it from here (:func:`_phase_of`), so no report names two phases
-#: for one block.
-_RULE_PHASES = (("ComparatorBlock", 2), ("HopperBlock", 2),
-                ("DispenserBlock", 2), ("PistonBaseBlock", 3))
+#: The phase that brings each block's rules, by a class of its block: the
+#: piston and the sticky piston (``PistonBaseBlock``) in phase 3's motion,
+#: and every other block this model does not judge in phase 4, which
+#: completes the model -- a trapped chest, a copper chest, a double or a
+#: waterlogged chest, a lit furnace among them. Every message that names a
+#: phase takes it from here (:func:`_phase_of`), so no report names two
+#: phases for one block.
+_RULE_PHASES = (("PistonBaseBlock", 3),)
 
 
 def _phase_of(state: BlockState) -> int:
@@ -1673,8 +3008,15 @@ def _phase_of(state: BlockState) -> int:
 
 
 def _no_rest_rule(state: BlockState) -> str:
-    """Why a block outside the five families is not judged."""
+    """Why a block outside the nine families and the five containers is
+    not judged."""
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
+
+
+#: The blocks a rest rule here judges, in a refusal's words.
+_JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
+                 "comparator, a hopper, a dispenser, a dropper, a chest, a "
+                 "barrel, a furnace, a smoker or a blast furnace")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -1682,7 +3024,7 @@ def _no_rule(state: BlockState) -> str:
     if _considered(state):
         return _no_rest_rule(state)
     return (f"no rule here says what an update does to {_named_block(state)}: "
-            f"only to dust, a repeater, a redstone torch, a lamp or a lever")
+            f"only to {_JUDGED_WORDS}")
 
 
 def next_update(view: PlanView, cell):
@@ -1690,16 +3032,18 @@ def next_update(view: PlanView, cell):
     stimulus: one shape update from each of its six sides and one neighbor
     update, as an :class:`Update`.
 
-    Asked of the five families alone. Any other block, and a cell of the
-    five whose answer reads something that could not be read -- a chunk
-    nobody generated, a comparator's block entity -- is an
+    Asked of the nine families and the five containers alone. Any other
+    block, a cell of them whose rule does not judge it as it stands -- a
+    double chest, a lit furnace -- and a cell whose answer reads something
+    that could not be read -- a chunk nobody generated, a block entity of
+    another type, an entity where the game looks for one -- is an
     :class:`Unjudged` saying why, as is a cell that could not be read."""
     _refuse_experimental(view)
     cell = _cell(cell)
     state = view.state(cell)
     if state is None:
         return Unjudged(cell, None, view.why(cell) or f"{cell} was not read")
-    if _family(state) is None:
+    if _kind_of(state) is None:
         return Unjudged(cell, state, _no_rule(state))
     found = _next(view, cell, state)
     if isinstance(found, Unknown):
@@ -1747,7 +3091,7 @@ def _level_words(value) -> str:
 
 
 def _because(view, update: Update, changed: tuple) -> str:
-    """What ``update`` would do, in the words of the family's rule."""
+    """What ``update`` would do, in the words of the block's rule."""
     stored, after = update.stored, update.after
     if after is None:
         side = next(side for side, result in update.shape if result is None)
@@ -1762,7 +3106,7 @@ def _because(view, update: Update, changed: tuple) -> str:
                     None)
 
     now = _properties(after)
-    family = _family(stored)
+    family = _kind_of(stored)
     parts = []
     if family == "dust":
         reshaped = [side for side in HORIZONTAL if side in changed]
@@ -1797,6 +3141,43 @@ def _because(view, update: Update, changed: tuple) -> str:
         else:
             parts.append("would go dark 4 ticks after its next neighbor update: "
                          "nothing powers it")
+    elif family == "comparator":
+        delay = update.neighbor[1]
+        output = dict(update.block_entity).get("OutputSignal")
+        if output is not None:
+            had = _stored_output(view, update.cell, stored)
+            parts.append(f"would set its output to {output} (it stores "
+                         f"{_level_words(had)}) {delay} ticks after its next "
+                         f"neighbor update")
+        if "powered" in changed:
+            on = now["powered"] == "true"
+            given = _comparator_input(view, update.cell, stored)
+            side = _alternate(view, update.cell, stored)
+            parts.append(f"would {'turn on' if on else 'turn off'} {delay} ticks "
+                         f"after its next neighbor update: its input is "
+                         f"{_level_words(given)}, its side {_level_words(side)}, "
+                         f"in {now['mode']} mode")
+    elif family == "hopper":
+        if now["enabled"] == "true":
+            parts.append("would unlock at its next neighbor update: nothing "
+                         "powers it")
+        else:
+            parts.append("would lock at its next neighbor update: something "
+                         "powers it")
+    elif family in ("dispenser", "dropper"):
+        if now["triggered"] == "true":
+            where = ("" if _powered(view, update.cell) is True
+                     else ", at the cell above it")
+            parts.append(f"would fire {update.neighbor[1]} ticks after its next "
+                         f"neighbor update: it is powered{where}; what it fires "
+                         f"is not followed")
+        else:
+            parts.append("would reset at its next neighbor update: nothing "
+                         "powers it or the cell above it")
+    elif family == "chest":
+        side = update.shape[0][0]
+        parts.append(f"would pair with the chest at {_at(update.cell, side)} at "
+                     f"its next shape update")
     return "; ".join(parts)
 
 
@@ -1813,7 +3194,8 @@ def _fault(view, update: Update) -> RestFault:
     changed = tuple(sorted(key for key in set(was) | set(now)
                            if was.get(key) != now.get(key)))
     return RestFault(update.cell, stored, "stale", changed, after, by, delay,
-                     _because(view, update, changed))
+                     _because(view, update, changed),
+                     tuple(sorted(key for key, _value in update.block_entity)))
 
 
 #: Every block that takes part in a machine by its state, by its state.
@@ -1851,10 +3233,33 @@ def _cells_of(cells) -> tuple:
     return tuple(sorted({_cell(cell) for cell in each}))
 
 
-#: The order a rest report counts the families in, and its words for each.
+#: The order a rest report counts the families and the containers in, and
+#: its words for each.
 _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("torch", "torch", "torches"), ("lamp", "lamp", "lamps"),
-            ("lever", "lever", "levers"))
+            ("lever", "lever", "levers"),
+            ("comparator", "comparator", "comparators"),
+            ("hopper", "hopper", "hoppers"),
+            ("dispenser", "dispenser", "dispensers"),
+            ("dropper", "dropper", "droppers"), ("chest", "chest", "chests"),
+            ("barrel", "barrel", "barrels"), ("furnace", "furnace", "furnaces"),
+            ("smoker", "smoker", "smokers"),
+            ("blast furnace", "blast furnace", "blast furnaces"))
+
+#: What a report reading none of them says it read.
+_NONE_COUNTED = ("no dust, repeater, redstone torch, lamp, lever, comparator, "
+                 "hopper, dispenser, dropper, chest, barrel, furnace, smoker or "
+                 "blast furnace")
+
+
+def _hoppers_line(hoppers: int) -> str:
+    """The exception to rest, where a report read hoppers: their block
+    entities tick by themselves (:func:`ticker`), and what they move is not
+    judged."""
+    if hoppers == 1:
+        return "1 hopper moves items on its own; what it moves is not judged."
+    return (f"{hoppers} hoppers move items on their own; what they move is "
+            f"not judged.")
 
 #: What every static report ends with (D7): it says what it read, never
 #: that anything ran.
@@ -1875,15 +3280,16 @@ def _section(title: str, lines) -> list:
 
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
-    ``judged`` (the cells of the five families whose rule ran),
-    ``faults`` (a :class:`RestFault` for each judged cell the game would
-    change with no stimulus), ``intended`` (the same, on cells the caller
-    declared not at rest) and ``unjudged`` (an :class:`Unjudged` for each
-    cell no rule here judged: a signal source, a reader or an analog block
-    outside the five families, a cell of the five whose answer reads
-    something that could not be read, and a cell that could not be read).
-    Every list is sorted by cell. There is no yes or no on it: a caller
-    reads ``faults`` and ``unjudged``, and :meth:`text` says both."""
+    ``judged`` (the cells of the nine families and the five containers
+    whose rule ran), ``faults`` (a :class:`RestFault` for each judged cell
+    the game would change with no stimulus), ``intended`` (the same, on
+    cells the caller declared not at rest) and ``unjudged`` (an
+    :class:`Unjudged` for each cell no rule here judged: a signal source, a
+    reader or an analog block outside them, a cell of them its rule does
+    not judge as it stands or whose answer reads something that could not
+    be read, and a cell that could not be read). Every list is sorted by
+    cell. There is no yes or no on it: a caller reads ``faults`` and
+    ``unjudged``, and :meth:`text` says both."""
 
     __slots__ = ("read", "judged", "faults", "intended", "unjudged", "_counts")
 
@@ -1907,20 +3313,22 @@ class RestReport:
                      self.unjudged))
 
     def text(self) -> str:
-        """The report as lines: what was read, what would change, what was
-        declared not at rest, what was not judged, and the sentence every
-        static report ends with."""
+        """The report as lines: what was read, and where it read hoppers
+        that what they move is not judged, the exception to rest; what
+        would change, what was declared not at rest, what was not judged,
+        and the sentence every static report ends with."""
         counts = self._counts
         found = [_count(counts[family], one, many)
                  for family, one, many in _COUNTED if counts[family]]
         others = counts["others"]
-        named = ", ".join(found) if found else (
-            "no dust, repeater, redstone torch, lamp or lever")
+        named = ", ".join(found) if found else _NONE_COUNTED
         first = (f"read {_count(self.read, 'cell', 'cells')}: {named}; "
                  f"{_count(others, 'other', 'others')}")
         if counts["unread"]:
             first += f"; {counts['unread']} more could not be read"
         lines = [first]
+        if counts["hopper"]:
+            lines.append(_hoppers_line(counts["hopper"]))
         lines += _section("would change", self.faults)
         lines += _section("declared not at rest", self.intended)
         lines += _section("not judged", self.unjudged)
@@ -1934,23 +3342,26 @@ class RestReport:
 
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
-    plan where none are given) holding one of the five families is judged
-    by :func:`next_update`, and is at rest where the next round of updates
-    would change nothing (D6: no block changes without a stimulus). A
-    fault on a cell of ``intended`` -- a cell the caller declares not at
-    rest -- is listed under :attr:`RestReport.intended`, never dropped.
+    plan where none are given) holding one of the nine families or the
+    five containers is judged by :func:`next_update`, and is at rest where
+    the next round of updates would change nothing (no block changes
+    without a stimulus; a hopper's and a furnace's block entities tick by
+    themselves, and what they do is not judged). A fault on a cell of
+    ``intended`` -- a cell the caller declares not at rest -- is listed
+    under :attr:`RestReport.intended`, never dropped.
 
-    A signal source, a reader or an analog block outside the five
-    (:func:`considered`: a button, an observer, a comparator) is listed
-    as not judged, with why, as is a cell of the five whose answer reads
+    A signal source, a reader or an analog block outside them
+    (:func:`considered`: a button, an observer, a trapped chest) is listed
+    as not judged, with why, as is a cell of them its rule does not judge
+    as it stands (a double chest, a lit furnace) or whose answer reads
     something that could not be read, and a cell that could not be read.
     Any other block -- stone, glass, air -- is counted as read and nothing
     else."""
     _refuse_experimental(view)
     asked = _cells_of(view.cells if cells is None else cells)
     declared = set(_cells_of(intended))
-    counts = dict.fromkeys(("dust", "repeater", "torch", "lamp", "lever",
-                            "others", "unread"), 0)
+    counts = dict.fromkeys([family for family, _one, _many in _COUNTED]
+                           + ["others", "unread"], 0)
     judged = 0
     faults, held, unjudged = [], [], []
     for cell in asked:
@@ -1959,7 +3370,7 @@ def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
             counts["unread"] += 1
             unjudged.append(Unjudged(cell, None, view.why(cell) or f"{cell} was not read"))
             continue
-        family = _family(state)
+        family = _kind_of(state)
         if family is None:
             counts["others"] += 1
             if _considered(state):
@@ -2087,26 +3498,43 @@ def output_sides(view: PlanView, cell, *, strong: bool = False):
 
 
 # --------------------------------------------------------------------------
-# Steady state: where the five families settle
+# Steady state: where the families settle
 # --------------------------------------------------------------------------
 
 
 class _Unsure:
-    """A view in which some cells' play properties are unknown: what
-    :func:`settle` reads through while it works, since a view holds states
-    and never an :class:`Unknown`.
+    """A view in which some cells' play properties are unknown, and some
+    comparators' outputs and some containers' contents are as a settle has
+    brought them: what :func:`settle` reads through while it works, since
+    a view holds states and block entities as written and never an
+    :class:`Unknown`.
 
     ``unsure`` maps a cell to the :class:`Unknown` it is. Such a cell gives
     an unknown signal toward every side its block could give one toward
     (:func:`output_sides`) and nothing elsewhere, and a dust among them has
     an unknown power; its block -- what conducts, what joins dust, what it
-    stands on -- is read from its state, which a settle never changes."""
+    stands on -- is read from its state, which a settle never changes.
+    ``outputs`` maps a comparator's cell to the output the settle has
+    brought it to (an ``int`` or an :class:`Unknown`), which
+    :func:`_stored_output` reads before its block entity, so what it gives
+    is carried from round to round. ``moving`` maps a cell whose
+    container's contents move as the circuit settles -- a hopper's push or
+    pull, a dispenser's or a dropper's firing -- to an :class:`Unknown`
+    naming what moves them, which a comparator reading the cell reads as
+    unknown (:func:`_stirred`). ``seen`` is the ``seen`` list of the view
+    the settle was asked over, where it keeps one, which the views a settle
+    lays its cells with (``with_cells``) do not carry: every place the
+    model asks for entities while it settles is told to it. Every other
+    member is the view's own."""
 
-    __slots__ = ("view", "unsure")
+    __slots__ = ("view", "unsure", "outputs", "moving", "told")
 
-    def __init__(self, view, unsure: dict):
+    def __init__(self, view, unsure: dict, outputs=None, moving=None, seen=None):
         self.view = view
         self.unsure = unsure
+        self.outputs = {} if outputs is None else outputs
+        self.moving = {} if moving is None else moving
+        self.told = seen
 
     @property
     def experimental(self) -> bool:
@@ -2120,6 +3548,26 @@ class _Unsure:
 
     def block_entity(self, cell):
         return self.view.block_entity(cell)
+
+    def block_entity_why(self, cell):
+        return self.view.block_entity_why(cell)
+
+    def stored_items(self, cell):
+        return self.view.stored_items(cell)
+
+    def chunk_version(self, cell):
+        return self.view.chunk_version(cell)
+
+    def entities(self, corner1, corner2):
+        return self.view.entities(corner1, corner2)
+
+    @property
+    def seen(self):
+        """The ``seen`` list the settle was given, else the view's, where
+        either keeps one."""
+        if self.told is not None:
+            return self.told
+        return getattr(self.view, "seen", None)
 
 
 def _unsure_gives(view, cell, state: BlockState, toward: str, direct: bool,
@@ -2143,19 +3591,27 @@ def _unsure_gives(view, cell, state: BlockState, toward: str, direct: bool,
 class Settled(NamedTuple):
     """Where :func:`settle` left a circuit.
 
-    ``states`` is every cell of the five families among the cells
-    settled, in cell order, at the state it comes to, or an
+    ``states`` is every cell of the families among the cells settled, in
+    cell order, at the state it comes to, or an
     :class:`Unknown` saying why no state can be named; ``changed`` the
     cells whose state differs from the view's (an unknown one among them),
     sorted; ``rounds`` how many rounds changed anything; ``loops`` every
-    loop through a torch or a repeater among the cells, each a sorted
-    tuple of its cells; ``outside`` a :class:`RestFault` for each cell of
-    the five outside the cells settled, within two of one that changed,
-    that the settled cells leave not at rest; ``unjudged`` an
+    loop through a torch, a repeater or a comparator among the cells, each
+    a sorted tuple of its cells; ``outside`` a :class:`RestFault` for each
+    cell of the families outside the cells settled, within two of one that
+    changed, that the settled cells leave not at rest; ``unjudged`` an
     :class:`Unjudged` for each cell no rule here could settle or judge --
-    a source, a reader or an analog block outside the five, held as it
-    stands; a cell whose state is unknown; a cell outside, near a change,
-    that could not be judged or read."""
+    a source, a reader or an analog block outside the families, held as it
+    stands; a container (:data:`CONTAINER_RESTS`) its rest rule does not
+    judge, or finds would change, held as it stands too; a cell whose
+    state is unknown; a dispenser or a dropper that fires as the circuit
+    settles, whose firing is not followed; a cell outside, near a change,
+    that could not be judged or read. ``outputs`` is ``(cell, output)``
+    for every comparator among the cells settled, sorted: the
+    ``OutputSignal`` its block entity comes to with its state -- more than
+    15 where it reads a container whose stacks hold past their size, which
+    :func:`rest_outputs` refuses to write -- or the :class:`Unknown` its
+    state is."""
 
     states: dict
     changed: tuple
@@ -2163,6 +3619,7 @@ class Settled(NamedTuple):
     loops: tuple
     outside: tuple
     unjudged: tuple
+    outputs: tuple = ()
 
 
 #: Every offset within two steps of a cell, itself left out.
@@ -2170,8 +3627,9 @@ _NEAR = tuple(sorted((dx, dy, dz) for dx in range(-2, 3) for dy in range(-2, 3)
                      for dz in range(-2, 3) if 0 < abs(dx) + abs(dy) + abs(dz) <= 2))
 
 #: The families a loop must hold one of to be a clock or a latch: dust
-#: alone settles to one answer, and a lamp gives nothing.
-_TIMED = ("repeater", "torch", "wall torch")
+#: alone settles to one answer, and a lamp, a hopper, a dispenser and a
+#: dropper give nothing, so no loop runs through one.
+_TIMED = ("repeater", "torch", "wall torch", "comparator")
 
 
 def _cells_words(cells) -> str:
@@ -2187,7 +3645,13 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     a side it could give toward (``gives``), and each strong emitter
     beside a conductor it reads; and the dust whose power it reads by
     identity. A dust's own reads silence every dust, as
-    ``getBlockSignal`` does."""
+    ``getBlockSignal`` does. A comparator reads the block behind it as a
+    repeater does, and its two sides as ``getControlInputSignal`` reads
+    them -- dust by identity, any source by its strong signal -- while
+    what it reads of a container or past a conductor is contents, which
+    no play property moves; a hopper reads its six neighbors, as a lamp
+    does, and a dispenser or a dropper those and the six of the cell
+    above it (``DispenserBlock.neighborChanged``)."""
     found: set = set()
 
     def through(at, toward: str, silenced: bool) -> None:
@@ -2230,14 +3694,33 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
             if (beside in nodes and other is not None and _is_diode(other)
                     and OPPOSITE[side] in gives(beside, True)):
                 found.add(beside)
+    elif family == "comparator":
+        facing = _properties(view.state(cell))["facing"]
+        at = _at(cell, facing)
+        through(at, OPPOSITE[facing], False)
+        state = view.state(at)
+        if at in nodes and state is not None and state.name == WIRE:
+            found.add(at)
+        clockwise = CLOCKWISE[facing]
+        for side in (clockwise, OPPOSITE[clockwise]):
+            beside = _at(cell, side)
+            other = view.state(beside)
+            if beside in nodes and other is not None and (
+                    other.name == WIRE or OPPOSITE[side] in gives(beside, True)):
+                found.add(beside)
     elif family == "torch":
         through(_at(cell, "down"), "up", False)
     elif family == "wall torch":
         facing = _properties(view.state(cell))["facing"]
         through(_at(cell, OPPOSITE[facing]), facing, False)
-    elif family == "lamp":
+    elif family in ("lamp", "hopper"):
         for side, _step, back in _AROUND:
             through(_at(cell, side), back, False)
+    elif family in ("dispenser", "dropper"):
+        above = _at(cell, "up")
+        for at in (cell, above):
+            for side, _step, back in _AROUND:
+                through(_at(at, side), back, False)
     return found
 
 
@@ -2359,27 +3842,166 @@ def _forced_of(forced, inside) -> dict:
     return held
 
 
+#: The classes of the blocks a hopper finds a container in by the block
+#: itself rather than its block entity (``WorldlyContainerHolder``,
+#: ``HopperBlockEntity.getBlockContainer`` 0-94): the composter, the one
+#: block class of 26.3 that is one (javap, 26.3, a scan of its block
+#: classes). A composter's own state is what it holds.
+_WORLDLY = ("ComposterBlock",)
+
+
+def _stir(moving: dict, cell, mover: Unknown) -> None:
+    """Add ``mover`` to what ``moving`` says moves the contents at
+    ``cell``."""
+    had = moving.get(cell)
+    moving[cell] = mover if had is None else _merged((had, mover), 0, SIGNAL_MAX)
+
+
+def _movers(now, view, hoppers, firers, moving: dict, fired: dict,
+            found: dict) -> None:
+    """Add to ``moving`` every cell whose contents move as the circuit
+    stands in ``now``, a settle's view of one round, each with an
+    :class:`Unknown` naming what moves them; and to ``fired`` each
+    dispenser or dropper that fires, with the words that name it.
+
+    A hopper of ``hoppers`` enabled (``tryMoveItems`` runs only so, javap,
+    26.3, 0-89) moves items into the container at its facing
+    (``ejectItems``, through ``getAttachedContainer`` 0-12) and out of the
+    one above it (``suckInItems`` 0-102, through ``getSourceContainer``
+    0-26) -- each the container :func:`item_container` finds there, a
+    block's, a composter's or a container entity's -- and with none above
+    it and no full block there, picks up the items lying in its reach
+    (``suckInItems`` 103-191, ``getItemsAtAndAbove``); its own contents
+    move with either (it does so on its own, by its block entity's
+    ticker), and one whose state is unknown may move them. Where what it
+    finds cannot be said -- a cell not read, a block entity not read or
+    of another type, an entity standing within a block, which may be a
+    cart or an item it picks up -- it may move items, and its own contents
+    are named as moving. ``found`` keeps each cell's
+    :func:`item_container` for the settle, since no round changes a block
+    or what stands in it. A dispenser or a dropper of ``firers`` fires
+    where its ``triggered`` rises against ``view`` -- written untriggered,
+    triggered as it settles -- and moves its own contents and whatever
+    stands in the cell it faces; one whose state is unknown, written
+    untriggered, may. The counts are not read: a hopper with nothing to
+    move moves contents all the same, an unknown that need not have been,
+    never a reading that is wrong."""
+    for cell in hoppers:
+        state = now.state(cell)
+        unsure = now.unsure.get(cell)
+        props = _properties(state)
+        if unsure is None and props["enabled"] != "true":
+            continue
+        verb = "moves" if unsure is None else "may move"
+        for side, word in ((props["facing"], "into"), ("up", "out of")):
+            other = _at(cell, side)
+            there = found.get(other)
+            if there is None:
+                there = found[other] = _item_container(now, other)
+            if isinstance(there, Unknown):
+                _stir(moving, cell, Unknown(
+                    f"the hopper at {cell} may move items {word} {other} on its "
+                    f"own: what it finds there cannot be said "
+                    f"({there.reason}), and what a comparator reads of the "
+                    f"hopper changes with time, which this model does not "
+                    f"follow", cells=(cell, other)))
+                continue
+            if there.kind == "none":
+                continue
+            mover = Unknown(f"the hopper at {cell} {verb} items {word} {other} "
+                            f"on its own: what a comparator reads there "
+                            f"changes with time, which this model does not "
+                            f"follow", cells=(cell, other))
+            for each in there.cells:
+                _stir(moving, each, mover)
+            _stir(moving, cell, mover)
+    for cell in firers:
+        written = view.state(cell)
+        if _properties(written)["triggered"] == "true":
+            continue
+        unsure = now.unsure.get(cell)
+        if unsure is None and _properties(now.state(cell))["triggered"] != "true":
+            continue
+        word = _kind_of(written)
+        if unsure is None:
+            reason = (f"the {word} at {cell} fires as the circuit settles: what "
+                      f"it fires is not followed before M3")
+            fired.setdefault(cell, reason)
+        else:
+            reason = (f"whether the {word} at {cell} fires as the circuit "
+                      f"settles cannot be said ({unsure.reason}): what it fires "
+                      f"is not followed before M3")
+        ahead = _at(cell, _properties(written)["facing"])
+        mover = Unknown(reason, cells=(cell, ahead))
+        _stir(moving, cell, mover)
+        _stir(moving, ahead, mover)
+
+
+def _any_output(unknown: Unknown) -> Unknown:
+    """A comparator's output that cannot be said, for the reasons
+    ``unknown`` gives: any reading at all, whatever bounds ``unknown`` was
+    given as a yes or no -- a round that compares it with the output it
+    works out must never take it for one that differs."""
+    return Unknown(unknown.reasons, cells=unknown.cells)
+
+
+def _stirred(view, cell, state: BlockState):
+    """Where the comparator ``state`` at ``cell`` reads, past its rear
+    signal (:func:`comparator_reads`), a cell whose contents move as the
+    circuit settles -- the settle's view's ``moving`` -- an
+    :class:`Unknown` naming what moves them: what it reads there changes
+    with time. None where it reads none of them, and where a cell it reads
+    cannot be read, which its own update names."""
+    reads = _comparator_reads(view, cell, state)
+    if isinstance(reads, Unknown):
+        return None
+    hits = [view.moving[each] for each in reads if each in view.moving]
+    if not hits:
+        return None
+    return _merged(hits + [Unknown(hits[0].reasons, cells=(cell,))], 0, SIGNAL_MAX)
+
+
 def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
-    """Where the five families among ``cells`` come to rest, with every
+    """Where the families among ``cells`` come to rest, with every
     cell of ``forced`` (``{cell: state}``, each among ``cells``) laid first
     and held there: a lever thrown, say.
 
     Round after round, all at once: the dust's power by
     :func:`settle_wires`, its shape by :func:`wire_sides` (which no play
     property changes); then every other cell to its :class:`Update`'s
-    ``after``, read over the dust just settled; until a round changes
-    nothing. Cells outside ``cells`` are read and never changed.
+    ``after``, read over the dust just settled, and every comparator's
+    output to the one its update leaves in its block entity, which the
+    next round reads (what a powered comparator gives is that output);
+    until a round changes nothing. Cells outside ``cells`` are read and
+    never changed, and so is what a block entity holds.
 
     Where no state can be named, the cell's state is an :class:`Unknown`
     saying why, and what reads it reads an unknown signal: a loop through
-    a torch or a repeater that the settling disturbs (a cell of it
-    changes, or a forced cell's change reaches it), whose state depends on
-    timing this model does not follow -- a loop nothing disturbs keeps its
-    states; a repeater whose lock moves while it settles, since whether its
-    lock or its input moves first depends on their delays; a cell that
-    would break; and, past ``rounds`` rounds still changing, every cell
-    that would still change and every cell reading one. ``NBTError`` for a
-    forced cell outside ``cells``."""
+    a torch, a repeater or a comparator that the settling disturbs (a cell
+    of it changes, or a forced cell's change reaches it), whose state
+    depends on timing this model does not follow -- a loop nothing
+    disturbs keeps its states; a repeater whose lock moves while it
+    settles, since whether its lock or its input moves first depends on
+    their delays; a comparator whose input reads a container whose
+    contents move as the circuit settles, for the rest of the settle; a
+    cell that would break; and, past ``rounds`` rounds still changing,
+    every cell that would still change and every cell reading one. A
+    comparator's output is unknown wherever its state is.
+
+    Contents move where an enabled hopper among the cells pushes into
+    the container it faces or pulls from the container above it -- its
+    own contents moving too -- each the container :func:`item_container`
+    finds, and where a dispenser or a dropper among them fires, its
+    ``triggered`` rising against the view: its own contents and the cell
+    it faces. Where what such a hopper finds there cannot be said -- a
+    cell not read, an entity standing within a block of it, which may be
+    a container cart or an item it picks up -- its own contents may move,
+    and a comparator reading the hopper is unknown. Their counts are not
+    read, so a hopper with nothing to move counts as moving them: an
+    unknown that need not have been, never a reading that is wrong. A
+    firing is named in ``unjudged``, since what it fires is not followed.
+    A view that keeps a ``seen`` list is told every place a settle asks
+    for entities. ``NBTError`` for a forced cell outside ``cells``."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -2388,6 +4010,8 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
         raise NBTError(f"rounds={rounds!r}: say how many rounds, a whole number "
                        f"from 0")
     base = view.with_cells(held) if held else view
+    # The caller's seen list, which the views laid over it do not carry.
+    told = getattr(view, "seen", None)
     unjudged: dict = {}
     region: list = []
     kinds: dict = {}
@@ -2400,11 +4024,25 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
         if family is not None:
             region.append(cell)
             kinds[cell] = family
+        elif cell not in held and _rest_kind(state) is not None:
+            # A container no play property moves: held as it stands, and
+            # named where its rest rule cannot judge it or finds it would
+            # change -- neither of which settling follows.
+            found = _next(base, cell, state)
+            if isinstance(found, Unknown):
+                unjudged[cell] = Unjudged(cell, state, found.reason)
+            elif not found.at_rest:
+                unjudged[cell] = Unjudged(cell, state, (
+                    f"{_fault(base, found).reason}, which settling does not "
+                    f"follow"))
         elif cell not in held and _considered(state):
             unjudged[cell] = Unjudged(cell, state, _no_rest_rule(state))
     free = [cell for cell in region if cell not in held]
     dust = [cell for cell in free if kinds[cell] == "dust"]
     others = [cell for cell in free if kinds[cell] != "dust"]
+    comparators = [cell for cell in free if kinds[cell] == "comparator"]
+    hoppers = [cell for cell in region if kinds[cell] == "hopper"]
+    firers = [cell for cell in free if kinds[cell] in ("dispenser", "dropper")]
     feeds = _feeds(base, region, kinds, held)
     loops = _loops(region, kinds, feeds)
     # A dust's shape: what joins it, which no play property moves.
@@ -2444,15 +4082,26 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
             stick(loop)
     states = {cell: base.state(cell) for cell in free}
     unsure = dict(sticky)
+    # Each comparator's output as its block entity holds it, carried from
+    # round to round; and the contents that move, and the firings, as the
+    # rounds find them -- neither of which a round takes back.
+    outputs = {cell: (_any_output(sticky[cell]) if cell in sticky
+                      else _stored_output(base, cell, base.state(cell)))
+               for cell in comparators}
+    moving: dict = {}
+    fired: dict = {}
+    containers: dict = {}
 
     def evaluate():
-        """One round over ``states`` and ``unsure``, all at once: the
-        states and unknowns it gives, and what it finds sticks."""
-        now = _Unsure(base.with_cells(states), unsure)
+        """One round over ``states``, ``unsure`` and ``outputs``, all at
+        once: the states, unknowns and outputs it gives, and what it finds
+        sticks."""
+        now = _Unsure(base.with_cells(states), unsure, outputs, moving, told)
         live = [cell for cell in dust if cell not in sticky]
         powers = settle_wires(now, live) if live else {}
         next_states = dict(states)
         next_unsure = dict(sticky)
+        next_outputs = dict(outputs)
         for cell in live:
             power = powers[cell]
             if isinstance(power, Unknown):
@@ -2464,18 +4113,31 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                                      else shape.with_properties(power=level))
         now = _Unsure(base.with_cells(next_states),
                       {**{cell: value for cell, value in unsure.items()
-                          if kinds[cell] != "dust"}, **next_unsure})
+                          if kinds[cell] != "dust"}, **next_unsure},
+                      outputs, moving, told)
         fresh: dict = {}
         for cell in others:
+            comparator = kinds[cell] == "comparator"
             if cell in sticky:
+                if comparator:
+                    next_outputs[cell] = _any_output(sticky[cell])
                 continue
+            if comparator and moving:
+                stirred = _stirred(now, cell, states[cell])
+                if stirred is not None:
+                    fresh[cell] = next_unsure[cell] = next_outputs[cell] = stirred
+                    continue
             found = _next(now, cell, states[cell])
             if isinstance(found, Unknown):
                 next_unsure[cell] = found
+                if comparator:
+                    next_outputs[cell] = _any_output(found)
                 continue
             if found.after is None:
                 fresh[cell] = next_unsure[cell] = Unknown(
                     _because(now, found, ()), cells=(cell,))
+                if comparator:
+                    next_outputs[cell] = _any_output(fresh[cell])
                 continue
             after = _properties(found.after)
             if kinds[cell] == "repeater" and after["locked"] == "true" and cell in unsure:
@@ -2491,32 +4153,40 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                     cells=(cell,))
                 continue
             next_states[cell] = found.after
-        return next_states, next_unsure, fresh
+            if comparator:
+                next_outputs[cell] = dict(found.block_entity).get("OutputSignal",
+                                                                  outputs[cell])
+        return next_states, next_unsure, next_outputs, fresh
 
     applied = 0
     while True:
-        next_states, next_unsure, fresh = evaluate()
+        _movers(_Unsure(base.with_cells(states), unsure, outputs, moving, told),
+                view, hoppers, firers, moving, fired, containers)
+        next_states, next_unsure, next_outputs, fresh = evaluate()
         sticky.update(fresh)
-        moving = {cell for cell in free
-                  if next_states[cell] != states[cell]
-                  or next_unsure.get(cell) != unsure.get(cell)}
+        shifted = {cell for cell in free
+                   if next_states[cell] != states[cell]
+                   or next_unsure.get(cell) != unsure.get(cell)
+                   or next_outputs.get(cell) != outputs.get(cell)}
         for loop in loops:
-            if loop not in marked and moving.intersection(loop):
+            if loop not in marked and shifted.intersection(loop):
                 stick(loop)
                 for member in loop:
                     next_unsure[member] = sticky[member]
-                moving.update(loop)
-        if not moving or applied == rounds:
+                    if member in next_outputs:
+                        next_outputs[member] = _any_output(sticky[member])
+                shifted.update(loop)
+        if not shifted or applied == rounds:
             break
-        states, unsure = next_states, next_unsure
+        states, unsure, outputs = next_states, next_unsure, next_outputs
         applied += 1
     final: dict = {}
-    if moving:
+    if shifted:
         # Still changing after the last round: every cell that would
         # change again, and every cell reading one.
-        stuck = (moving | _downstream(feeds, moving)).intersection(free)
+        stuck = (shifted | _downstream(feeds, shifted)).intersection(free)
         why = Unknown(f"does not settle in {rounds} rounds: a clock, or a chain "
-                      f"longer than that", cells=sorted(moving))
+                      f"longer than that", cells=sorted(shifted))
         for cell in stuck:
             unsure[cell] = (why if cell not in unsure
                             else _merged((unsure[cell], why), 0, SIGNAL_MAX))
@@ -2531,6 +4201,18 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
             final[cell] = shapeless[cell]
         else:
             final[cell] = states[cell]
+    # The output each comparator's block entity comes to: unknown wherever
+    # its state is, and a forced one's as it stands.
+    settled_outputs: dict = {}
+    for cell in region:
+        if kinds[cell] != "comparator":
+            continue
+        if cell in held:
+            settled_outputs[cell] = _stored_output(base, cell, base.state(cell))
+        elif isinstance(final[cell], Unknown):
+            settled_outputs[cell] = _any_output(final[cell])
+        else:
+            settled_outputs[cell] = outputs[cell]
     changed = tuple(sorted(
         cell for cell in set(region) | set(held)
         if isinstance(final.get(cell), Unknown)
@@ -2539,10 +4221,13 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
         value = final[cell]
         if isinstance(value, Unknown):
             unjudged.setdefault(cell, Unjudged(cell, base.state(cell), value.reason))
+    for cell in sorted(fired):
+        unjudged.setdefault(cell, Unjudged(cell, base.state(cell), fired[cell]))
     # What the settled cells leave beside them: a play property nobody can
     # say reads as unknown; a shape nobody can say reads as itself.
     settled_view = _Unsure(base.with_cells(states), {
-        cell: value for cell, value in unsure.items() if cell in final})
+        cell: value for cell, value in unsure.items() if cell in final},
+        settled_outputs, moving, told)
     outside = []
     near = sorted({(x + dx, y + dy, z + dz) for (x, y, z) in changed
                    for dx, dy, dz in _NEAR} - inside)
@@ -2560,16 +4245,18 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
         elif not found.at_rest:
             outside.append(_fault(settled_view, found))
     return Settled(final, changed, applied, loops, tuple(outside),
-                   tuple(unjudged[cell] for cell in sorted(unjudged)))
+                   tuple(unjudged[cell] for cell in sorted(unjudged)),
+                   tuple(sorted(settled_outputs.items())))
 
 
 def rest_states(view: PlanView, cells) -> dict:
-    """The states a machine is written in (D4, D6): where the five
-    families among ``cells`` settle with nothing forced, each dust's
-    sides as :func:`wire_sides` gives them, ``{cell: BlockState}`` in cell
-    order. Refused (:class:`~heaton_voxel.craft.errors.Refused`, every
-    cell an :class:`Unjudged` in its ``faults``) where any of them has no
-    state this model can name: a machine is written at rest."""
+    """The states a machine is written in, at rest, where no block changes
+    without a stimulus: where the families among ``cells`` settle with
+    nothing forced, each dust's sides as :func:`wire_sides` gives them,
+    ``{cell: BlockState}`` in cell order. Refused
+    (:class:`~heaton_voxel.craft.errors.Refused`, every cell an
+    :class:`Unjudged` in its ``faults``) where any of them has no state
+    this model can name: a machine is written at rest."""
     _refuse_experimental(view)
     found = settle(view, cells)
     faults = [Unjudged(cell, view.state(cell), value.reason)
@@ -2579,6 +4266,36 @@ def rest_states(view: PlanView, cells) -> dict:
                       f"cells have no rest this model can name, first: {faults[0]}",
                       faults=faults)
     return dict(found.states)
+
+
+def rest_outputs(view: PlanView, cells) -> dict:
+    """The output each comparator among ``cells`` is written with, at
+    rest, where no block changes without a stimulus: the ``OutputSignal``
+    its block entity comes to where the circuit settles with nothing
+    forced (:attr:`Settled.outputs`), ``{cell: int}`` in cell order --
+    :func:`rest_states`' partner for the block entities a rule declares.
+    Refused (:class:`~heaton_voxel.craft.errors.Refused`, every such
+    comparator an :class:`Unjudged` in its ``faults``) where any of them
+    has no output this model can name -- a comparator reading a
+    container whose contents move as the circuit settles among them -- or
+    settles past 15, reading a container whose stacks hold more than their
+    size: written so, its ``OutputSignal`` is one :func:`stored_output`
+    does not judge, so it is not written."""
+    _refuse_experimental(view)
+    found = settle(view, cells)
+    faults = []
+    for cell, value in found.outputs:
+        if isinstance(value, Unknown):
+            faults.append(Unjudged(cell, view.state(cell), value.reason))
+        elif value > SIGNAL_MAX:
+            faults.append(Unjudged(cell, view.state(cell), (
+                f"the comparator at {cell} would store OutputSignal {value} at "
+                f"rest, outside 0 to 15: what reads it is not judged")))
+    if faults:
+        raise Refused(f"a machine is written at rest, and {len(faults)} of these "
+                      f"comparators have no output this model can name from 0 "
+                      f"to 15, first: {faults[0]}", faults=faults)
+    return dict(found.outputs)
 
 
 # --------------------------------------------------------------------------
@@ -2607,7 +4324,9 @@ class Reach(NamedTuple):
     """One driver against one load: whether throwing the driver changes
     the load's reading (``reached``), and its reading at rest and with the
     driver thrown -- ``"lit"`` or ``"dark"`` for a lamp or a torch,
-    ``"powered"`` or ``"unpowered"`` for dust or a repeater -- each an
+    ``"powered"`` or ``"unpowered"`` for dust, a repeater or a comparator,
+    ``"locked"`` or ``"unlocked"`` for a hopper, ``"triggered"`` or
+    ``"untriggered"`` for a dispenser or a dropper -- each an
     :class:`Unknown` where the settle could not say."""
 
     net: str
@@ -2619,9 +4338,17 @@ class Reach(NamedTuple):
 
 
 class Finding(NamedTuple):
-    """A load no driver of its net changes (``kind`` ``"unreached"``), or
-    one, a source or a sink this model could not try (``"unjudged"``),
-    with why."""
+    """What a check of declared nets found at one cell, with why, by
+    ``kind``. Of a signal net (:func:`unreached`): a load no driver of its
+    net changes (``"unreached"``), or one, a source or a sink this model
+    could not try (``"unjudged"``). Of an item net
+    (:func:`unreached_items`): a sink no source's items reach
+    (``"unreached"``); a hopper that pushes the net's items into a
+    container the machine does not hold (``"escapes"``), or pulls items
+    into the net out of one (``"joins"``); a container of the machine the
+    net's items reach and can leave neither toward a sink nor out of the
+    machine (``"stranded"``); and what could not be judged
+    (``"unjudged"``). Every kind but ``"unjudged"`` is a fault."""
 
     kind: str
     net: str
@@ -2632,8 +4359,13 @@ class Finding(NamedTuple):
         return f"net {self.net}: {self.cell}: {self.kind}: {self.reason}"
 
 
-#: The families a load is read from, and their readings.
-_READABLE = ("dust", "repeater", "torch", "wall torch", "lamp")
+#: The families a load is read from (:func:`_reading` reads each).
+_READABLE = ("dust", "repeater", "torch", "wall torch", "lamp", "comparator",
+             "hopper", "dispenser", "dropper")
+
+#: The loads, in a refusal's words.
+_LOAD_WORDS = ("dust, a lamp, a redstone torch, a repeater, a comparator, a "
+               "hopper, a dispenser or a dropper")
 
 
 def _the(state: BlockState) -> str:
@@ -2652,8 +4384,12 @@ def _reading(value):
     family = _family(value)
     if family == "dust":
         return "powered" if props["power"] != "0" else "unpowered"
-    if family == "repeater":
+    if family in ("repeater", "comparator"):
         return "powered" if props["powered"] == "true" else "unpowered"
+    if family == "hopper":
+        return "unlocked" if props["enabled"] == "true" else "locked"
+    if family in ("dispenser", "dropper"):
+        return "triggered" if props["triggered"] == "true" else "untriggered"
     return "lit" if props["lit"] == "true" else "dark"
 
 
@@ -2791,11 +4527,13 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
     reading it kept; a load none is known to change and some cannot be
     said to is ``"unjudged"``, never unreached.
 
-    A load is read as dust or a repeater powered or not, a lamp or a torch
-    lit or dark; ``NBTError`` for a driver or a load outside ``cells``,
-    and for a load of any other block. Exact under the game's rules where
-    the circuit holds no loop a driver disturbs; a loop, a lock that moves
-    and whatever reads them are unjudged."""
+    A load is read as dust, a repeater or a comparator powered or not, a
+    lamp or a torch lit or dark, a hopper locked or not, a dispenser or a
+    dropper triggered or not; ``NBTError`` for a driver or a load outside
+    ``cells``, and for a load of any other block. Exact under the game's
+    rules where the circuit holds no loop a driver disturbs; a loop, a
+    lock that moves, a comparator reading contents that move, and
+    whatever reads them are unjudged."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -2813,8 +4551,7 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
             if state is not None and _family(state) not in _READABLE:
                 raise NBTError(f"net {trial.name}: no reading for "
                                f"{_named_block(state)} at {load} in this phase: "
-                               f"a load is dust, a lamp, a redstone torch or a "
-                               f"repeater")
+                               f"a load is {_LOAD_WORDS}")
     rest = settle(view, asked)
     unjudged = {each.cell: each for each in rest.unjudged}
     outside: dict = {}
@@ -2899,7 +4636,7 @@ def _nets_of(nets) -> list:
 
 
 def unreached(view: PlanView, nets, *, cells) -> list:
-    """The declared nets' loads no source reaches: 1e's form of
+    """The declared nets' loads no source reaches: the writer's form of
     :func:`reach`. ``nets`` is ``(name, sources, sinks)`` triples of world
     cells, each among ``cells``. Each source is thrown as :func:`worked`
     says and the circuit among ``cells`` settled; the result, sorted by
@@ -2943,7 +4680,7 @@ def unreached(view: PlanView, nets, *, cells) -> list:
             if state is not None and _family(state) not in _READABLE:
                 findings.append(Finding("unjudged", name, sink, (
                     f"no reading for {_named_block(state)} in this phase: a sink "
-                    f"is read as dust, a lamp, a redstone torch or a repeater")))
+                    f"is read as {_LOAD_WORDS}")))
             else:
                 loads.append(sink)
         if drivers:
@@ -2963,3 +4700,611 @@ def unreached(view: PlanView, nets, *, cells) -> list:
             findings.append(finding)
     return sorted(findings, key=lambda each: (each.net, each.cell, each.kind,
                                               each.reason))
+
+
+# --------------------------------------------------------------------------
+# Where items go: the hoppers' routes
+# --------------------------------------------------------------------------
+
+
+class ItemContainer(NamedTuple):
+    """The container a hopper finds at a cell (:func:`item_container`):
+    ``kind`` ``"block"`` (a block whose block entity is a container),
+    ``"double"`` (a chest and its other half, one container),
+    ``"worldly"`` (a block that is a container by itself: a composter) or
+    ``"none"``; ``cells`` its block cells, a double chest's first half
+    first, and none for none; ``block`` the block's id, None for none."""
+
+    kind: str
+    cells: tuple
+    block: str | None
+
+
+class ItemRoute(NamedTuple):
+    """One source of an item net against one of its sinks, by the hoppers'
+    routes at rest (:func:`item_routes`): whether items put into the
+    source reach the sink (``reached``: ``True``, ``False`` -- as it is
+    where the source or the sink holds no container a route runs through
+    -- or an :class:`Unknown` yes or no where a route they could take is
+    not judged, or the source or the sink cannot be read), and the
+    containers they pass through on the way (``path``, each by its first
+    cell, the source and the sink as given), ``()`` where they do not
+    reach it."""
+
+    net: str
+    source: tuple
+    sink: tuple
+    reached: bool | Unknown
+    path: tuple
+
+
+#: The containers a route runs through, in a message's words: the blocks
+#: whose chains hold a :data:`ROUTED_CONTAINERS` class.
+_ROUTED_WORDS = "a hopper, a chest, a barrel, a dispenser or a dropper"
+
+#: Whether a block is one a route runs through, by its id.
+_ROUTED: dict[str, bool] = {}
+
+
+def _routed(found) -> bool:
+    """Whether ``found``, an :func:`item_container` answer, is a container
+    a route runs through: a block or a double chest whose block's chain
+    holds a :data:`ROUTED_CONTAINERS` class, every slot of which takes and
+    gives any item from any side."""
+    if not isinstance(found, ItemContainer) or found.kind not in ("block", "double"):
+        return False
+    name = found.block
+    routed = _ROUTED.get(name)
+    if routed is None:
+        routed = _ROUTED[name] = bool(set(classes_of(name)) & set(ROUTED_CONTAINERS))
+    return routed
+
+
+def _tile_kept(view, cell, state: BlockState):
+    """An :class:`Unknown` where the block entity at ``cell``, under the
+    container block ``state``, is of another type than its block holds or
+    is not read (the view's ``block_entity_why``); None where it is its
+    own, or where none is stored and the game makes a fresh one."""
+    tile = view.block_entity(cell)
+    if tile is None:
+        why = view.block_entity_why(cell)
+        return None if why is None else Unknown(why, cells=(cell,))
+    return _foreign(cell, state, tile)
+
+
+def _chest_container(view, cell, state: BlockState):
+    """:func:`item_container` for a chest of any kind (javap, 26.3,
+    ``ChestBlock.getContainer(..., true)`` 0-27: ``combine`` with no
+    blocked test, over ``DoubleBlockCombiner.combineWithNeigbour``
+    0-268): the chest alone where it is single, or where the cell its
+    connected side points at holds no half of its own block facing its
+    way and of the other kind; with that half, the ``RIGHT`` half first
+    (``getBlockType`` 0-36), where it does -- the half's block entity read
+    as the chest's own is."""
+    props = _properties(state)
+    if props["type"] == "single":
+        return ItemContainer("block", (cell,), state.name)
+    partner_cell = _at(cell, _chest_connected(props))
+    partner = view.state(partner_cell)
+    if partner is None:
+        return _unread(view, partner_cell)
+    other = _properties(partner)
+    if (partner.name != state.name or other.get("type") in ("single", props["type"])
+            or other.get("facing") != props["facing"]):
+        return ItemContainer("block", (cell,), state.name)
+    kept = _tile_kept(view, partner_cell, partner)
+    if kept is not None:
+        return kept
+    first, second = ((cell, partner_cell) if props["type"] == "right"
+                     else (partner_cell, cell))
+    return ItemContainer("double", (first, second), state.name)
+
+
+def _item_container(view, cell):
+    """:func:`item_container` with its arguments checked."""
+    state = view.state(cell)
+    if state is None:
+        return _unread(view, cell)
+    name = state.name
+    if any(simple in _WORLDLY for simple in classes_of(name)):
+        return ItemContainer("worldly", (cell,), name)
+    holds = block_entity_of(name)
+    if holds is not None and holds[1] >= 0:
+        kept = _tile_kept(view, cell, state)
+        if kept is not None:
+            return kept
+        if "ChestBlock" in classes_of(name):
+            return _chest_container(view, cell, state)
+        return ItemContainer("block", (cell,), name)
+    near = _entities_near(view, "Entity", cell)
+    if near is not None:
+        return near
+    return ItemContainer("none", (), None)
+
+
+def item_container(view: PlanView, cell):
+    """The container a hopper finds at ``cell``, pushing into it or
+    pulling out of it: ``HopperBlockEntity.getContainerAt`` (javap, 26.3,
+    0-37, over ``getBlockContainer`` 0-94 and ``getEntityContainer``
+    0-90), as an :class:`ItemContainer`.
+
+    A composter, the one block that is a ``WorldlyContainerHolder``, is
+    ``"worldly"``; a block whose block entity is a container is
+    ``"block"`` -- with none stored too, since the level makes a fresh one
+    the first time anything asks for it -- and a chest paired with its
+    other half by ``ChestBlock.getContainer`` with no blocked test is
+    ``"double"``, the two halves one container, the ``RIGHT`` half first.
+    Anywhere else the game looks for a container entity in the cell's box
+    -- a minecart with a chest or a hopper -- and an entity standing within
+    a block of it makes the answer an :class:`Unknown`, since what it is is
+    not judged; where none stands it is ``"none"``. A block entity of
+    another type than its block holds, one the view cannot read and a cell
+    not read are an :class:`Unknown` too. ``NBTError`` for a malformed
+    cell."""
+    _refuse_experimental(view)
+    return _item_container(view, _cell(cell))
+
+
+class _Loose(NamedTuple):
+    """An edge of the hoppers' routes that is not judged: the hopper that
+    makes it, the containers items would leave by it (``starts``, each by
+    its first cell), and why it is not judged."""
+
+    hopper: tuple
+    starts: tuple
+    words: str
+
+
+class _Routes:
+    """The hoppers' routes among some cells at rest, read once for every
+    net: the judged edges between containers, each by its first cell, and
+    what is not judged, locked, faces nothing, or leaves or enters the
+    machine."""
+
+    __slots__ = ("view", "inside", "found", "forward", "backward", "loose",
+                 "locked", "blind", "escapes", "joins")
+
+    def __init__(self, view, asked, inside, rest: Settled):
+        self.view = view
+        self.inside = inside
+        self.found: dict = {}       # cell -> ItemContainer | Unknown
+        self.forward: dict = {}     # node -> {node}, the judged edges
+        self.backward: dict = {}
+        self.loose: list = []       # _Loose
+        self.locked: dict = {}      # hopper -> the node it would pull from, or None
+        self.blind: dict = {}       # hopper -> the cell it faces, holding no container
+        self.escapes: list = []     # (hopper, node not the machine's)
+        self.joins: list = []       # (hopper, node not the machine's)
+        for cell in asked:
+            state = view.state(cell)
+            if state is not None and _family(state) == "hopper":
+                self._hopper(cell, state, rest.states.get(cell))
+
+    def container(self, cell):
+        """:func:`item_container` at ``cell``, read once."""
+        if cell not in self.found:
+            self.found[cell] = _item_container(self.view, cell)
+        return self.found[cell]
+
+    def ours(self, node) -> bool:
+        """Whether a container, by its first cell, has a cell among the
+        machine's: a cell of the machine is its own whatever it holds."""
+        found = self.container(node)
+        if not isinstance(found, ItemContainer):
+            return node in self.inside
+        return any(each in self.inside for each in found.cells)
+
+    def _link(self, start, end) -> None:
+        self.forward.setdefault(start, set()).add(end)
+        self.backward.setdefault(end, set()).add(start)
+
+    def _hopper(self, cell, state: BlockState, settled) -> None:
+        """The edges the hopper at ``cell`` carries at rest
+        (``HopperBlockEntity.tryMoveItems`` 0-89, which runs only while it
+        is enabled): into the container at its facing
+        (``getAttachedContainer`` 0-12) and out of the one above it
+        (``getSourceContainer`` 0-26)."""
+        ahead_cell = _at(cell, _properties(state)["facing"])
+        above_cell = _at(cell, "up")
+        own, ahead, above = (self.container(cell), self.container(ahead_cell),
+                             self.container(above_cell))
+        pull = above.cells[0] if isinstance(above, ItemContainer) and above.cells else None
+        carries = [each for each in (ahead, above)
+                   if not isinstance(each, ItemContainer) or each.kind != "none"]
+        if isinstance(own, Unknown) or isinstance(settled, Unknown) or settled is None:
+            if not carries:
+                return
+            why = (own.reason if isinstance(own, Unknown)
+                   else f"whether the hopper at {cell} is locked at rest cannot be "
+                        f"said: {settled.reason}" if isinstance(settled, Unknown)
+                   else f"the hopper at {cell} was not settled")
+            starts = (cell,) + ((pull,) if pull is not None else ())
+            self.loose.append(_Loose(cell, starts, why))
+            return
+        if _properties(settled)["enabled"] != "true":
+            self.locked[cell] = pull
+            return
+        if isinstance(ahead, Unknown):
+            self.loose.append(_Loose(cell, (cell,), (
+                f"where the hopper at {cell} pushes items cannot be said: "
+                f"{ahead.reason}")))
+        elif ahead.kind == "none":
+            self.blind[cell] = ahead_cell
+        elif not _routed(ahead):
+            self.loose.append(_Loose(cell, (cell,), (
+                f"the hopper at {cell} pushes items into {_noun(ahead.block)} at "
+                f"{ahead.cells[0]}, whose slots a route here does not follow "
+                f"before M3")))
+        else:
+            self._link(cell, ahead.cells[0])
+            if not self.ours(ahead.cells[0]):
+                self.escapes.append((cell, ahead.cells[0]))
+        if isinstance(above, Unknown):
+            self.loose.append(_Loose(cell, (), (
+                f"what the hopper at {cell} pulls from above it cannot be said: "
+                f"{above.reason}")))
+        elif above.kind == "none":
+            pass
+        elif not _routed(above):
+            self.loose.append(_Loose(cell, (above.cells[0],), (
+                f"the hopper at {cell} pulls items out of {_noun(above.block)} at "
+                f"{above.cells[0]} above it, whose slots a route here does not "
+                f"follow before M3")))
+        else:
+            self._link(above.cells[0], cell)
+            if not self.ours(above.cells[0]):
+                self.joins.append((cell, above.cells[0]))
+
+
+def _closure(edges: dict, starts) -> set:
+    """Every node ``edges`` lead to, step by step, from any of ``starts``,
+    the starts among them."""
+    seen = set(starts)
+    queue = sorted(seen)
+    while queue:
+        for each in sorted(edges.get(queue.pop(), ())):
+            if each not in seen:
+                seen.add(each)
+                queue.append(each)
+    return seen
+
+
+def _parents(edges: dict, start) -> dict:
+    """``{node: the node before it}`` for every node ``edges`` lead to from
+    ``start``, breadth first in cell order, so a path read back through it
+    is one of the shortest, and always the same one."""
+    parents = {start: None}
+    queue = [start]
+    for current in queue:
+        for each in sorted(edges.get(current, ())):
+            if each not in parents:
+                parents[each] = current
+                queue.append(each)
+    return parents
+
+
+def _path(parents: dict, start, end, source, sink) -> tuple:
+    """The containers from ``start`` to ``end`` by ``parents``, each by its
+    first cell, the source and the sink as given at its two ends."""
+    steps = [end]
+    while steps[-1] != start:
+        steps.append(parents[steps[-1]])
+    steps.reverse()
+    if len(steps) == 1:
+        return (source,) if source == sink else (source, sink)
+    return (source,) + tuple(steps[1:-1]) + (sink,)
+
+
+def _held_words(view, cell, found) -> str:
+    """What a source or a sink holds, with its article, in a message."""
+    if isinstance(found, ItemContainer) and found.block is not None:
+        return _noun(found.block)
+    state = view.state(cell)
+    return "nothing" if state is None else _noun(state.name)
+
+
+def _box_words(view, node) -> str:
+    """A container in a message, as ``the`` one, by its first cell."""
+    state = view.state(node)
+    return "the container" if state is None else _the(state)
+
+
+class RouteReport:
+    """What :func:`item_routes` found: ``routes`` (an :class:`ItemRoute`
+    for every source against every sink of every net, by net, then source,
+    then sink), ``findings`` (a :class:`Finding` for each fault and each
+    thing not judged, sorted by net, cell, kind and reason) and
+    ``unjudged`` (an :class:`Unjudged` for every cell the settle the
+    hoppers are read by could not say, sorted by cell). It says no more
+    than that: :meth:`text` ends saying so."""
+
+    __slots__ = ("routes", "findings", "unjudged", "_nets", "_sources", "_sinks")
+
+    def __init__(self, routes: tuple, findings: tuple, unjudged: tuple,
+                 nets: int, sources: int, sinks: int):
+        self.routes = routes
+        self.findings = findings
+        self.unjudged = unjudged
+        self._nets = nets
+        self._sources = sources
+        self._sinks = sinks
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, RouteReport):
+            return NotImplemented
+        return all(getattr(self, name) == getattr(other, name)
+                   for name in self.__slots__)
+
+    def __hash__(self) -> int:
+        return hash((self.routes, self.findings, self.unjudged))
+
+    def _kinds(self) -> dict:
+        found = dict.fromkeys(("unreached", "escapes", "joins", "stranded",
+                               "unjudged"), 0)
+        for each in self.findings:
+            found[each.kind] += 1
+        return found
+
+    def text(self) -> str:
+        """The report as lines: every route, what was not reached, what
+        escapes and joins the machine, what is stranded, what was not
+        judged, and the sentence every static report ends with."""
+        lines = [f"{_count(self._nets, 'net', 'nets')}, "
+                 f"{_count(self._sources, 'source', 'sources')}, "
+                 f"{_count(self._sinks, 'sink', 'sinks')}"]
+        for each in self.routes:
+            if each.reached is True:
+                what = "reached through " + ", ".join(str(cell) for cell in each.path)
+            elif each.reached is False:
+                what = "not reached"
+            else:
+                what = f"cannot be said ({each.reached.reason})"
+            lines.append(f"  net {each.net}: from {each.source} to {each.sink}: {what}")
+        for kind in ("unreached", "escapes", "joins", "stranded"):
+            lines += _section(kind, [each for each in self.findings if each.kind == kind])
+        lines += _section("not judged", [each for each in self.findings
+                                         if each.kind == "unjudged"]
+                          + list(self.unjudged))
+        lines.append(_D7)
+        return "\n".join(lines)
+
+    def __repr__(self) -> str:
+        kinds = self._kinds()
+        return (f"<RouteReport {_count(self._nets, 'net', 'nets')}, "
+                f"{_count(len(self.routes), 'route', 'routes')}, "
+                f"{kinds['unreached']} unreached, {kinds['escapes']} escapes, "
+                f"{kinds['joins']} joins, {kinds['stranded']} stranded, "
+                f"{kinds['unjudged'] + len(self.unjudged)} not judged>")
+
+
+def _net_findings(routes: _Routes, view, name: str, sources, sinks) -> tuple:
+    """The routes and findings of one item net over ``routes``: a route for
+    every source against every sink -- not reached where either holds no
+    container a route runs through, unknown where either cannot be read --
+    and the findings, worked out over the routes between containers a
+    route runs through."""
+    findings: list = []
+    starts: dict = {}
+    unread: list = []
+    # Each end that cannot be read, by the words naming it, and each that
+    # holds no container a route runs through: (role, cell).
+    unsaid: dict = {}
+    closed: set = set()
+    for source in sources:
+        found = routes.container(source)
+        if isinstance(found, Unknown):
+            unread.append(source)
+            words = f"what the source at {source} holds cannot be said: {found.reason}"
+            unsaid[("source", source)] = Unknown(words, cells=(source,), high=1)
+            findings.append(Finding("unjudged", name, source, words))
+        elif not _routed(found):
+            closed.add(("source", source))
+            findings.append(Finding("unreached", name, source, (
+                f"the source at {source} holds {_held_words(view, source, found)}, "
+                f"and a route here runs through {_ROUTED_WORDS} alone")))
+        else:
+            starts[source] = found.cells[0]
+    ends: dict = {}
+    for sink in sinks:
+        found = routes.container(sink)
+        if isinstance(found, Unknown):
+            words = f"what the sink at {sink} holds cannot be said: {found.reason}"
+            unsaid[("sink", sink)] = Unknown(words, cells=(sink,), high=1)
+            findings.append(Finding("unjudged", name, sink, words))
+        elif not _routed(found):
+            closed.add(("sink", sink))
+            findings.append(Finding("unreached", name, sink, (
+                f"the sink at {sink} holds {_held_words(view, sink, found)}, and a "
+                f"route here runs through {_ROUTED_WORDS} alone")))
+        else:
+            ends[sink] = found.cells[0]
+    goals = set(ends.values())
+    leads = _closure(routes.backward, goals)
+    spread = {source: _parents(routes.forward, start) for source, start in starts.items()}
+    reached: set = set()
+    for parents in spread.values():
+        reached.update(parents)
+    made = []
+    for source in sorted(starts):
+        parents = spread[source]
+        leaving = [entry for entry in routes.loose if set(entry.starts) & set(parents)]
+        for sink in sorted(ends):
+            if ends[sink] in parents:
+                made.append(ItemRoute(name, source, sink, True, _path(
+                    parents, starts[source], ends[sink], source, sink)))
+            elif leaving:
+                made.append(ItemRoute(name, source, sink, _merged(
+                    [Unknown(entry.words, cells=(entry.hopper,)) for entry in leaving],
+                    0, 1), ()))
+            else:
+                made.append(ItemRoute(name, source, sink, False, ()))
+    # Every other pair is listed too: not reached where an end holds no
+    # container a route runs through, unknown where an end cannot be read.
+    listed = list(made)
+    for source in sources:
+        for sink in sinks:
+            if source in starts and sink in ends:
+                continue
+            if ("source", source) in closed or ("sink", sink) in closed:
+                listed.append(ItemRoute(name, source, sink, False, ()))
+            else:
+                listed.append(ItemRoute(name, source, sink, _merged(
+                    [unsaid[end] for end in (("source", source), ("sink", sink))
+                     if end in unsaid], 0, 1), ()))
+    from_words = _cells_words(sorted(starts))
+    for sink in sorted(ends):
+        mine = [each for each in made if each.sink == sink]
+        if any(each.reached is True for each in mine):
+            continue
+        noun = _box_words(view, sink)
+        unsure = [each.reached for each in mine if isinstance(each.reached, Unknown)]
+        if not sources:
+            findings.append(Finding("unjudged", name, sink, (
+                f"the net has no source, so whether items reach {noun} at {sink} "
+                f"is not judged")))
+        elif unsure:
+            findings.append(Finding("unjudged", name, sink, (
+                f"whether items from {from_words} reach {noun} at {sink} cannot "
+                f"be said: {_merged(unsure, 0, 1).reason}")))
+        elif not starts:
+            what = ("unjudged" if unread else "unreached")
+            findings.append(Finding(what, name, sink, (
+                f"no source of the net holds a container a route here runs "
+                f"from, so no items reach {noun} at {sink}")))
+        else:
+            why = _stopped(routes, reached)
+            if unread:
+                findings.append(Finding("unjudged", name, sink, (
+                    f"items from {from_words} reach {_cells_words(sorted(reached))} "
+                    f"and never {noun} at {sink}: {why}; but what the sources at "
+                    f"{_cells_words(unread)} hold cannot be said, and might reach "
+                    f"it")))
+            else:
+                findings.append(Finding("unreached", name, sink, (
+                    f"items from {from_words} reach {_cells_words(sorted(reached))} "
+                    f"and never {noun} at {sink}: {why}")))
+    for hopper, node in routes.escapes:
+        if hopper in reached:
+            findings.append(Finding("escapes", name, hopper, (
+                f"the hopper at {hopper} pushes the net's items into "
+                f"{_box_words(view, node)} at {node}, which is not among the "
+                f"machine's cells: they leave the machine there")))
+    on_net = reached | leads
+    for hopper, node in routes.joins:
+        if hopper in on_net:
+            findings.append(Finding("joins", name, hopper, (
+                f"the hopper at {hopper} pulls items out of {_box_words(view, node)} "
+                f"at {node} above it, which is not among the machine's cells: what "
+                f"it holds joins the net there")))
+    named: set = set()
+    for entry in routes.loose:
+        if (entry.hopper in on_net or set(entry.starts) & reached) \
+                and (entry.hopper, entry.words) not in named:
+            named.add((entry.hopper, entry.words))
+            findings.append(Finding("unjudged", name, entry.hopper, entry.words))
+    if not sinks:
+        for source in sorted(starts):
+            findings.append(Finding("unjudged", name, source, (
+                "the net has no sink, so where its items go is not judged")))
+        return listed, findings
+    for node in sorted(reached - leads):
+        if not routes.ours(node):
+            continue
+        onward = _closure(routes.forward, (node,))
+        if any(not routes.ours(each) for each in onward):
+            continue
+        if any(set(entry.starts) & onward for entry in routes.loose):
+            continue
+        findings.append(Finding("stranded", name, node, (
+            f"the net's items reach {_box_words(view, node)} at {node} and can go "
+            f"on from there neither to a sink nor out of the machine")))
+    return listed, findings
+
+
+def _stopped(routes: _Routes, reached: set) -> str:
+    """Why items that reach ``reached`` go no further toward a sink: the
+    locked hoppers that would carry them on, else the hoppers among them
+    that face no container, else that none takes them on."""
+    locked = [hopper for hopper in sorted(routes.locked)
+              if hopper in reached or routes.locked[hopper] in reached]
+    if locked:
+        return "; ".join(f"the hopper at {hopper} would carry items on, but "
+                         f"something powers it at rest" for hopper in locked)
+    blind = [hopper for hopper in sorted(routes.blind) if hopper in reached]
+    if blind:
+        return "; ".join(f"the hopper at {hopper} faces {routes.blind[hopper]}, "
+                         f"where it finds no container" for hopper in blind)
+    return "no hopper takes them on from there"
+
+
+def item_routes(view: PlanView, cells, nets) -> RouteReport:
+    """Where the items of each declared item net go: the static check of a
+    net of hoppers at rest. ``nets`` is ``(name, sources, sinks)`` triples
+    of world cells, each among ``cells``, each a container a route runs
+    through (a hopper, a chest, a barrel, a dispenser or a dropper).
+
+    The circuit among ``cells`` is settled as it stands (:func:`settle`),
+    which says each hopper's ``enabled`` at rest. An enabled hopper among
+    the cells pushes items into the container it faces and pulls them out
+    of the container above it (``HopperBlockEntity.tryMoveItems``, javap,
+    26.3, 0-89; :func:`item_container` finds each); a locked one moves
+    nothing, though items are still pushed into it. Those are the edges of
+    the routes, between containers -- a double chest one of them -- and
+    items put into a source reach every container an edge leads to, step
+    by step. An edge into or out of a container whose slots take items by
+    rules a route does not follow (a furnace, a shulker box, a composter),
+    or an :class:`Unknown` one -- an entity standing where the game looks
+    for a container entity, a hopper whose lock cannot be said -- is not
+    judged.
+
+    Each source against each sink is an :class:`ItemRoute`. The findings,
+    each a :class:`Finding`: a sink no source's items reach is
+    ``"unreached"``, naming the locked hoppers that would carry them on,
+    or else the hoppers that face no container, as is a source or a sink
+    holding no container a route runs through; a hopper the net's items
+    reach that pushes them into a container none of whose cells is among
+    ``cells`` ``"escapes"``; a hopper on the net -- one its items reach, or
+    one that leads to a sink -- that pulls items out of such a container
+    above it ``"joins"``; a container of the machine the items reach and
+    can leave neither toward a sink nor out of the machine
+    ``"stranded"``; and every edge not judged that touches the net, a sink
+    that only such an edge might reach, and a source or a sink that cannot
+    be read ``"unjudged"``, never a fault and never dropped.
+
+    What a hopper moves, and when, is not followed: counts, order and
+    timing are not read, so a full container still takes items here.
+    ``NBTError`` for a source or a sink outside ``cells``, and for nets
+    that are not ``(name, sources, sinks)`` triples."""
+    _refuse_experimental(view)
+    asked = _cells_of(cells)
+    inside = set(asked)
+    declared = _nets_of(nets)
+    for name, sources, sinks in declared:
+        for cell in sources + sinks:
+            if cell not in inside:
+                raise NBTError(f"net {name}: {cell} is not among the cells")
+    rest = settle(view, asked)
+    routes = _Routes(view, asked, inside, rest)
+    made: list = []
+    findings: list = []
+    for name, sources, sinks in declared:
+        found_routes, found = _net_findings(routes, view, name, sources, sinks)
+        made += found_routes
+        findings += found
+    findings.sort(key=lambda each: (each.net, each.cell, each.kind, each.reason))
+    made.sort(key=lambda each: (each.net, each.source, each.sink))
+    return RouteReport(tuple(made), tuple(findings), rest.unjudged, len(declared),
+                       sum(len(sources) for _name, sources, _sinks in declared),
+                       sum(len(sinks) for _name, _sources, sinks in declared))
+
+
+def unreached_items(view: PlanView, nets, *, cells) -> list:
+    """The declared item nets' faults, and what could not be judged: the
+    writer's form of :func:`item_routes`, its findings, sorted by net,
+    cell, kind and reason. ``"unreached"``, ``"escapes"``, ``"joins"`` and
+    ``"stranded"`` are faults; ``"unjudged"`` is not, and names what was
+    not judged rather than dropping it. ``NBTError`` for a source or a
+    sink outside ``cells``, and for malformed nets."""
+    _refuse_experimental(view)
+    return sorted(item_routes(view, cells, nets).findings,
+                  key=lambda each: (each.net, each.cell, each.kind, each.reason))

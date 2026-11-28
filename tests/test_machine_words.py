@@ -29,10 +29,12 @@ part of a word, so ``re-verified`` is barred with ``verified``.
 ``tools/probe_machines.py`` holds to :func:`scan_source` before it writes
 one, so a barred word in a vendored ``failed`` line stops the run that
 would have written it; ``craft/redstone.py``, ``craft/_plan.py`` and the
-plan-entry reader split out of it, ``craft/_plan_entry.py``, and
-``craft/render.py``, and later ``motion.py``, ``contents.py``,
-``item_registry.py`` and ``contents_facts.py``; the three examples that
-print the static reports, whole; and of the two Builder files only the
+plan-entry reader split out of it, ``craft/_plan_entry.py``,
+``craft/render.py``, ``contents.py``, ``item_registry.py``,
+``iteminfo.py`` and ``contents_facts.py``, and later ``motion.py``; the
+examples that print the static reports and the machines' results, and
+``tools/bench_machine.py``, which prints what the bench read beside what
+the game did, whole; and of the two Builder files only the
 definitions the machine program adds or changes there, each of which must
 still be found where it is named, so D7 reaches the program's text without
 becoming the Builder's rule and a definition moved out of its scope fails
@@ -92,16 +94,22 @@ WHOLE = ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
          "heaton_voxel/craft/_plan_entry.py",
          "heaton_voxel/craft/render.py", "heaton_voxel/craft/motion.py",
          "heaton_voxel/craft/contents.py", "heaton_voxel/craft/item_registry.py",
+         "heaton_voxel/craft/iteminfo.py",
          "heaton_voxel/craft/contents_facts.py", "examples/lamp_switch.py",
-         "examples/circuits.py", "examples/redstone_rest.py")
+         "examples/circuits.py", "examples/redstone_rest.py",
+         "examples/hopper_run.py", "tools/bench_machine.py")
 
 #: The program's text inside files it does not own: only these definitions
-#: are read, a method as ``Class.method``. Every one must be found where it
-#: is named, since a definition renamed or moved would otherwise go unread
-#: (``MachineWordTests``).
+#: are read, a method as ``Class.method`` and a module-level helper by its
+#: bare name -- ``_verdict_source`` spells what a machine result calls a
+#: verdict table handed to ``Builder(verdicts=)``, and ``Builder.verdicts``
+#: is that table's property, its setter read beside its getter. Every one
+#: must be found where it is named, since a definition renamed or moved
+#: would otherwise go unread (``MachineWordTests``).
 SCOPED = {
     "heaton_voxel/craft/build/builder.py": (
-        "BuildFinish", "Builder.finish", "Builder._claimant", "Builder._paste_of"),
+        "BuildFinish", "_verdict_source", "Builder.__init__", "Builder.verdicts",
+        "Builder.finish", "Builder._claimant", "Builder._paste_of"),
     "heaton_voxel/craft/build/_common.py": ("_same_standing",),
 }
 
@@ -179,20 +187,19 @@ def _visit(node, reporting: bool, docs: set, path: str, out: list) -> None:
 
 def _definitions(tree, scope) -> list:
     """``[(name, node)]`` for each name of ``scope`` the module defines: a
-    top-level class or function, or ``Class.method``."""
+    top-level class or function, or ``Class.method``. Every definition of
+    the name is read, so a property's setter is read beside its getter."""
     found = []
     for name in scope:
+        *outer, last = name.split(".")
         nodes = tree.body
-        node = None
-        for part in name.split("."):
-            node = next((n for n in nodes if isinstance(
-                n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-                and n.name == part), None)
-            if node is None:
-                break
-            nodes = node.body
-        if node is not None:
-            found.append((name, node))
+        for part in outer:
+            node = next((n for n in nodes if isinstance(n, ast.ClassDef)
+                         and n.name == part), None)
+            nodes = node.body if node is not None else []
+        found.extend((name, n) for n in nodes if isinstance(
+            n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.name == last)
     return found
 
 
@@ -224,7 +231,7 @@ def scan_file(path: str, *, scope=None) -> list:
 def scoped_definitions(path: str, scope) -> tuple:
     """The names of ``scope`` the file at ``path`` defines."""
     tree = ast.parse(_read(path), filename=path)
-    return tuple(name for name, _ in _definitions(tree, scope))
+    return tuple(dict.fromkeys(name for name, _ in _definitions(tree, scope)))
 
 
 def scanned_files() -> list:
@@ -345,6 +352,20 @@ class ScannerTests(unittest.TestCase):
                          ["ok", "all good"])
         self.assertEqual(self.found(source, scope=("Builder.missing", "Gone")), [])
 
+    def test_a_scope_reads_every_definition_of_a_name(self):
+        # A property's setter is defined under its getter's name, and the
+        # words it refuses with are the program's text as much as the
+        # getter's: both are read, in the order they stand.
+        source = ('class Builder:\n'
+                  '    @property\n'
+                  '    def verdicts(self):\n        return "it ran"\n'
+                  '    @verdicts.setter\n'
+                  '    def verdicts(self, value):\n'
+                  '        raise ValueError("all good")\n'
+                  '    def other(self):\n        return "it works"\n')
+        self.assertEqual(self.found(source, scope=("Builder.verdicts",)),
+                         ["ran", "all good"])
+
     def test_a_finding_says_where(self):
         found = scan_source('x = 1\ny = "a safe bet"\n', path="a.py")
         self.assertEqual(found, [Finding("a.py", 2, "safe", "a safe bet")])
@@ -357,7 +378,7 @@ class MachineWordTests(unittest.TestCase):
     """The scan over the machine program's own files."""
 
     def test_the_words_are_the_contracts(self):
-        # Contract 1.10.1's list, literally: a word dropped from either
+        # The barred list, literally: a word dropped from either
         # tuple would leave every test above green and the rule narrower.
         self.assertEqual(set(SILENCE), {
             "clean", "ok", "okay", "safe", "fine", "healthy", "correct",
@@ -374,11 +395,14 @@ class MachineWordTests(unittest.TestCase):
             "heaton_voxel/craft/_plan_entry.py", "heaton_voxel/craft/render.py",
             "heaton_voxel/craft/motion.py", "heaton_voxel/craft/contents.py",
             "heaton_voxel/craft/item_registry.py",
+            "heaton_voxel/craft/iteminfo.py",
             "heaton_voxel/craft/contents_facts.py", "examples/lamp_switch.py",
-            "examples/circuits.py", "examples/redstone_rest.py"})
+            "examples/circuits.py", "examples/redstone_rest.py",
+            "examples/hopper_run.py", "tools/bench_machine.py"})
         self.assertEqual(SCOPED, {
             "heaton_voxel/craft/build/builder.py": (
-                "BuildFinish", "Builder.finish", "Builder._claimant",
+                "BuildFinish", "_verdict_source", "Builder.__init__",
+                "Builder.verdicts", "Builder.finish", "Builder._claimant",
                 "Builder._paste_of"),
             "heaton_voxel/craft/build/_common.py": ("_same_standing",)})
 
@@ -410,12 +434,17 @@ class MachineWordTests(unittest.TestCase):
             if os.path.exists(os.path.join(ROOT, path)):
                 self.assertIn((path, None), files)
         # The files read whole at this checkout, whichever later ones exist:
-        # every one phase 1 landed, so a file moved, renamed or split out of
-        # the list fails here by name rather than going unread.
+        # every one phases 1 and 2 landed, so a file moved, renamed or split
+        # out of the list fails here by name rather than going unread.
         for path in ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
                      "heaton_voxel/craft/_plan_entry.py", "heaton_voxel/craft/render.py",
                      "examples/lamp_switch.py", "examples/circuits.py",
-                     "examples/redstone_rest.py"):
+                     "examples/redstone_rest.py",
+                     "heaton_voxel/craft/contents.py",
+                     "heaton_voxel/craft/item_registry.py",
+                     "heaton_voxel/craft/contents_facts.py",
+                     "heaton_voxel/craft/iteminfo.py",
+                     "examples/hopper_run.py", "tools/bench_machine.py"):
             self.assertIn((path, None), files)
         for path, scope in SCOPED.items():
             self.assertIn((path, scope), files)

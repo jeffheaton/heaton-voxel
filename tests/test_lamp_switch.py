@@ -27,9 +27,14 @@ which reruns its family in the game, fails here by name.
   every frame, at ``run`` where the verdict table has it, every cell as
   planned and nothing for ``finish()`` to find; it refuses the twin by its
   unreached lamp, and a 26.2 world by default.
-* ``ExampleTests`` run ``examples/lamp_switch.py`` on a scene: a dry run
-  saves nothing, a write saves and accepts, two writes are one in bytes,
-  a lamp beside the spot refuses it and leaves no snapshot behind -- the
+* ``ExampleTests`` run ``examples/lamp_switch.py`` on a scene. Its
+  session is ``lay``, which ``run`` calls with the switch, its label and
+  its doorstep, handing on everything else, and which says, called so,
+  what ``run`` said before there was a ``lay``, line for line: where the
+  switch stands and its hash class, the result, the aftercare, the blocks
+  changed, and what was saved. A dry run saves nothing, a write saves
+  and accepts, two writes are one in bytes, a lamp beside the spot
+  refuses it and leaves no snapshot behind -- the
   same name then writing it elsewhere -- while a worksite an earlier write
   left is never taken out, and is resumed at its own site, nor a
   directory or a file made by hand under the name, which refuses a
@@ -40,22 +45,24 @@ which reruns its family in the game, fails here by name.
   that does not parse, a path that is no save, a name that is no plain
   name on any system the world is copied to -- Windows' devices and its
   own reading of a name included -- or that the worksite tools read as no
-  worksite, and an open world are errors; and a seamed site says how far
-  to move and claims no run.
+  worksite, and an open world are errors, the world's, the name's and a
+  directory's made by hand each said before a casing's given with it;
+  and a seamed site says how far to move and claims no run.
 
-The writer's and the example's tests run on a verdict table they patch
-(CONTRACT R36). What the game answered is held by two classes that read
+The writer's and the example's tests run on a verdict table they patch,
+so the shipped table, which a new run of the game moves, is never what
+they read. What the game answered is held by two classes that read
 the shipped ``proven.py`` and ``fixtures/machines/amenities.json``, its
 family's fixture, and patch nothing:
 
 * ``ProofTests`` hold the verdicts: the switch ``run`` at hash classes 0,
   137 and 255 in every frame, each verdict over all 256 classes and
-  pinned to the turned layout the game placed (R34); the twin failed in
-  every frame and in every copy; the measures and the wake no verdict
-  keeps, read per case through ``scenario.read_cases`` (R41) --
-  ``lit_after`` 2 and ``dark_after`` 6 in every turn, inside the
-  scenario's windows; a repeater at delay 2 no verdict pins, and a seamed
-  site, each static; and the table the writer's tests patch in, the
+  pinned to the turned layout the game placed; the twin failed in every
+  frame and in every copy; the measures and the wake no verdict keeps,
+  read per case through ``scenario.read_cases`` -- ``lit_after`` 2 and
+  ``dark_after`` 6 in every turn, inside the scenario's windows; a
+  repeater at delay 2 no verdict pins, and a seamed site, each static;
+  and the table the writer's tests patch in, the
   shipped one but for the seams. The fixture is read once a module run
   (:func:`vendored`), and that memo is held to the loaders it stands in
   for.
@@ -167,10 +174,10 @@ FRAMES = tuple((facing, mirrored) for mirrored in (False, True)
 #: Where the frames are laid: no origin is special.
 ORIGIN = (37, 63, -20)
 
-#: The states of a lamp switch, designed facing south (1e 5.14): a floor
-#: lever, dust along out, the corner, dust along across, the repeater
-#: whose signal leaves east (so its facing, its input side, is west), the
-#: lamp.
+#: The states of a lamp switch, designed facing south as the table of
+#: ``LampSwitch``'s docstring has them: a floor lever, dust along out, the
+#: corner, dust along across, the repeater whose signal leaves east (so its
+#: facing, its input side, is west), the lamp.
 STONE = "minecraft:stone"
 LEVER = "minecraft:lever[face=floor,facing=north,powered=false]"
 ALONG_OUT = ("minecraft:redstone_wire[east=none,north=side,power=0,"
@@ -190,7 +197,7 @@ CASING = tuple([(0, -1, o) for o in range(12)]
 
 
 def local_cells(casing: str = STONE, repeater: str = REPEATER) -> dict:
-    """The 44 local cells of 1e 5.14's table, as state text."""
+    """The 44 local cells of ``LampSwitch``'s table, as state text."""
     cells = {cell: casing for cell in CASING}
     cells[(0, 0, 0)] = LEVER
     cells.update({(0, 0, o): ALONG_OUT for o in range(1, 11)})
@@ -228,16 +235,16 @@ TWIN_DIGEST = ("440f3fe81ec58b1316a751201949021d"
 ON_OFF_DIGEST = ("e7f30f8e7346833b02e1be398890b9e8"
                  "b2730d7ac8e17655dfb240b33b1bd408")
 
-#: The power each dust carries with the lever thrown (1e 5.14): 15 beside
-#: the lever, one less a cell to 1 before the repeater, 15 again after it,
-#: 12 at the lamp.
+#: The power each dust carries with the lever thrown, as ``LampSwitch``'s
+#: docstring gives it: 15 beside the lever, one less a cell to 1 before the
+#: repeater, 15 again after it, 12 at the lamp.
 POWER = {**{(0, 0, o): 16 - o for o in range(1, 12)},
          **{(a, 0, 11): 5 - a for a in (1, 2, 3, 4)},
          **{(a, 0, 11): 21 - a for a in (6, 7, 8, 9)}}
 
 
 def on_off() -> Scenario:
-    """The contract's on_off (CONTRACT 1.3), written out again."""
+    """The switch's one scenario, on_off, written out again."""
     lever, lamp = (0, 0, 0), (10, 0, 11)
     return Scenario("on_off", (
         Snapshot("rest"),
@@ -269,8 +276,8 @@ def frames(origin=ORIGIN) -> list:
 
 def turn_props(mirrored: bool, quarters: int):
     """A frame's turn of a props mapping, as the probe's circuit path turns
-    a scenario's (CONTRACT 1.3): mirrored along x, then a clockwise quarter
-    per quarter."""
+    a scenario's: mirrored along x, then a clockwise quarter per
+    quarter."""
     def turn(props, block):
         if mirrored:
             props = properties_mirrored(props, "x", block=block)
@@ -352,7 +359,7 @@ class RuleTests(SequenceAssertions):
 
     def test_the_casing_class_is_kept_across_a_casing_of_its_class(self):
         """Stone and smooth stone share every generated record, so their
-        switches share a class digest and not a layout one (R30)."""
+        switches share a class digest and not a layout one."""
         stone = self.SWITCH.circuit()
         smooth = LampSwitch(casing="minecraft:smooth_stone").circuit()
         self.assertNotEqual(stone.layout_digest(), smooth.layout_digest())
@@ -626,9 +633,9 @@ class RuleTests(SequenceAssertions):
                                forced={lever: redstone.worked(cells[lever])})
 
     def test_the_line_carries_the_lever_to_the_lamp_as_designed(self):
-        """1e 5.14's power, read by the static model: 15 beside the lever,
-        one less a cell to 1 at the repeater's input, 15 again after it, 12
-        into the lamp, which lights."""
+        """The power the rule is designed to carry, read by the static
+        model: 15 beside the lever, one less a cell to 1 at the repeater's
+        input, 15 again after it, 12 into the lamp, which lights."""
         settled = self.settled(self.SWITCH.circuit())
         powers = {cell: int(state.properties["power"])
                   for cell, state in settled.states.items()
@@ -752,7 +759,7 @@ class FrameTests(SequenceAssertions):
 
     def test_the_identity_of_the_layout_text_in_eight_frames(self):
         """``schematic_digest(c.to_schematic(dv))`` is ``c.layout_digest()``
-        unplaced and ``placed_digest()`` placed (CONTRACT 1.1)."""
+        unplaced and ``placed_digest()`` placed."""
         for rule in (self.SWITCH.circuit(), self.SWITCH.twin(),
                      LampSwitch(casing="minecraft:glass").circuit()):
             with self.subTest(circuit=rule.name, frame=None):
@@ -769,7 +776,7 @@ class FrameTests(SequenceAssertions):
     def test_each_frames_structure_is_its_cells_and_220_voids(self):
         """The structure the game is given: the cells' box, 44 blocks and a
         structure void in each of its 220 other cells, which the game
-        leaves as its fresh box's air (CONTRACT 1.1)."""
+        leaves as its fresh box's air."""
         for frame in frames((0, 0, 0)):
             with self.subTest(frame=frame):
                 placed = self.SWITCH.turned(frame)
@@ -791,10 +798,10 @@ class FrameTests(SequenceAssertions):
         tier's flip and turn, and the scenario's cells and props with it;
         the probe turns the circuit itself and maps each local cell to its
         world cell less the box's corner. In every frame the two give one
-        layout, one placed digest and one compiled scenario, which 1b's
-        Case takes -- woken at rest before the lever is used, every cell
-        inside the box -- with the lever and the lamp where the scenario
-        asks for them."""
+        layout, one placed digest and one compiled scenario, which
+        ``scenario.Case`` takes -- woken at rest before the lever is used,
+        every cell inside the box -- with the lever and the lamp where the
+        scenario asks for them."""
         for rule, made, expect in (
                 ("lamp_switch", self.SWITCH.circuit(), "pass"),
                 ("lamp_switch_twin", self.SWITCH.twin(), "fail")):
@@ -838,8 +845,8 @@ def switch_verdicts(made: Circuit) -> dict:
     """A verdict table as a run of the game would ship one for ``made``:
     a pass at each of the eight frames, over every hash class, each pinned
     to the turned layout's own placed digest. What the writer's tests
-    patch ``proven.VERDICTS`` with (CONTRACT R36), the shipped table never
-    read."""
+    patch ``proven.VERDICTS`` with, so the shipped table, which a new run
+    of the game moves, is never what they read."""
     found = []
     for facing, mirrored in FRAMES:
         turned = made.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
@@ -960,6 +967,11 @@ class ExampleTests(_PatchedTables):
         self.verdicts.update(switch_verdicts(LampSwitch(
             casing=STONE).circuit()))
 
+    #: What the session says first at :data:`AT`, before anything is
+    #: opened: where the switch stands, and the hash class of its site.
+    FIRST = ("lamp switch at ((8, 63, 8), (18, 64, 19)), facing south, on "
+             "minecraft:stone: hash class 1")
+
     def run_example(self, directory, **arguments) -> tuple:
         """``lamp_switch.run`` over the world at ``directory``: what it
         returned and what it printed."""
@@ -968,6 +980,83 @@ class ExampleTests(_PatchedTables):
                                 **arguments)
         return found, printed
 
+    def said(self, found, last: str) -> list:
+        """What a session at :data:`AT` that wrote the switch says, line for
+        line, as ``run`` said it before there was a ``lay``: where it
+        stands and its hash class (:data:`FIRST`), the result described,
+        the aftercare's report, the blocks the session changed, and
+        ``last``, what was saved. The example's own words, pinned as it
+        writes them; the result's and the report's are the library's, read
+        off the session ``found``."""
+        return [self.FIRST, found["result"].describe(),
+                f"  {found['report']!r}", "the session changed 22 blocks",
+                last]
+
+    def test_run_is_lay_with_the_switch_and_says_what_lay_says(self):
+        """``run`` is one call of ``lay``: a function making the switch of
+        its casing -- which ``lay`` calls once the world and the name are
+        checked, so a refusal of either comes before the casing's, as it
+        always did: a name that is no plain name, or a write under a name
+        whose directory somebody made by hand, which is left as it was,
+        is said and a casing that does not parse, given with it, is not
+        -- its label, its doorstep and nothing to say after its result,
+        everything else handed on as given. And ``lay`` called so, over a
+        scene of its own, says what ``run`` says, line for line."""
+        calls = []
+
+        def recorded(world, rule, x, z, **keywords):
+            calls.append((world, rule, x, z, keywords))
+            return {"problems": []}
+
+        with mock.patch.object(lamp_switch, "lay", recorded):
+            found = lamp_switch.run(
+                "a world", 3, 4, y=70, facing="west", mirrored=True,
+                casing="minecraft:glass", write=True, name="switch-two",
+                dimension="minecraft:the_nether", out=print)
+        self.assertEqual(found, {"problems": []})
+        (world, rule, x, z, keywords), = calls
+        self.assertEqual((world, x, z), ("a world", 3, 4))
+        self.assertNotIsInstance(rule, LampSwitch)
+        self.assertEqual(rule(), LampSwitch(casing="minecraft:glass"))
+        self.assertEqual(lamp_switch.DOORSTEP, (0, -1, -3))
+        self.assertEqual(keywords, {
+            "label": "lamp switch", "doorstep": (0, -1, -3), "y": 70,
+            "facing": "west", "mirrored": True, "write": True,
+            "name": "switch-two", "dimension": "minecraft:the_nether",
+            "out": print})
+        directory, _ = self.scene()
+        unparsed = ("--casing", "minecraft:stone[")
+        code, stdout, err = self.main(directory, "--at", "8", "8", *unparsed,
+                                      "--name", "a/b")
+        self.assertEqual((code, stdout), (2, ""))
+        self.assertIn("error: the name is the worksite's directory under the "
+                      "world's worksites, so a plain name such as "
+                      "lamp-switch, not 'a/b', which holds '/'", err)
+        self.assertNotIn("cannot parse", err)
+        hand = os.path.join(os.path.abspath(directory), "worksites",
+                            "lamp-switch")
+        os.makedirs(hand)
+        code, stdout, err = self.main(directory, "--at", "8", "8", *unparsed,
+                                      "--write")
+        self.assertEqual((code, stdout), (2, ""))
+        self.assertIn(f"error: {hand} holds no manifest.json, so it is no "
+                      f"worksite", err)
+        self.assertNotIn("cannot parse", err)
+        self.assertEqual(os.listdir(hand), [])
+        said = []
+        for session in (lamp_switch.run, functools.partial(
+                lamp_switch.lay, rule=LampSwitch(casing=STONE),
+                label="lamp switch", doorstep=lamp_switch.DOORSTEP,
+                name="lamp-switch")):
+            directory, _ = self.scene()
+            printed: list = []
+            found = session(directory, x=self.AT[0], z=self.AT[1],
+                            out=printed.append)
+            self.assertEqual(printed,
+                             self.said(found, "dry run: nothing was saved"))
+            said.append(printed)
+        self.assertEqual(said[0], said[1])
+
     def test_a_dry_run_saves_nothing(self):
         directory, _ = self.scene()
         before = regions(directory)
@@ -975,10 +1064,8 @@ class ExampleTests(_PatchedTables):
         self.assertEqual(found["problems"], [])
         self.assertFalse(found["saved"])
         self.assertEqual(found["result"].proof.level, "run")
-        self.assertEqual(printed[0], "lamp switch at ((8, 63, 8), (18, 64, "
-                                     "19)), facing south, on minecraft:stone: "
-                                     "hash class 1")
-        self.assertEqual(printed[-1], "dry run: nothing was saved")
+        self.assertEqual(printed,
+                         self.said(found, "dry run: nothing was saved"))
         after = regions(directory)
         self.assertEqual(sorted(after), sorted(before))
         for name in after:
@@ -986,6 +1073,11 @@ class ExampleTests(_PatchedTables):
         self.assertFalse(os.path.exists(os.path.join(directory, "worksites")))
 
     def test_a_write_builds_it_at_run_saves_and_accepts(self):
+        """Saved and accepted, saying so last, line for line as ``run``
+        said it before there was a ``lay``; its worksite over the switch
+        and four blocks round it, and its protected ring three to four
+        blocks out, each strip named beside the switch -- the example's
+        own boxes and words, pinned as it records them."""
         directory, _ = self.scene()
         found, printed = self.run_example(directory, write=True)
         self.assertEqual(found["problems"], [])
@@ -996,8 +1088,18 @@ class ExampleTests(_PatchedTables):
         self.assertEqual(placed.verify(MinecraftSave.load(directory)), [])
         with open(os.path.join(directory, "worksites", "lamp-switch",
                                "manifest.json"), encoding="utf-8") as handle:
-            self.assertIsNotNone(json.load(handle).get("accepted"))
-        self.assertTrue(printed[-1].startswith("saved and accepted"))
+            manifest = json.load(handle)
+        self.assertIsNotNone(manifest.get("accepted"))
+        self.assertEqual(manifest["box"], [4, 4, 22, 23])
+        self.assertEqual(
+            {name: zone["box"] for name, zone in manifest["zones"].items()},
+            {"beside the switch, north": [4, 59, 4, 22, 67, 5],
+             "beside the switch, south": [4, 59, 22, 22, 67, 23],
+             "beside the switch, west": [4, 59, 4, 5, 67, 23],
+             "beside the switch, east": [21, 59, 4, 22, 67, 23]})
+        self.assertEqual(printed, self.said(
+            found, "saved and accepted; Worksite.rollback(world, "
+                   "'lamp-switch') undoes it"))
         with mock.patch("sys.stdout", new_callable=io.StringIO) as said:
             code = lamp_switch.main([directory, "--at", "8", "8"])
         self.assertEqual(code, 0, "a dry run over the switch standing finds "
@@ -1681,6 +1783,8 @@ class ExampleTests(_PatchedTables):
                         text.index("error: "), text)
 
     def test_an_open_world_is_refused(self):
+        """Refused before anything else is asked of the call: a casing that
+        does not parse, given with it, is not what is said."""
         directory, _ = self.scene()
         with mock.patch.object(lamp_switch, "world_is_open",
                                return_value=True):
@@ -1690,10 +1794,16 @@ class ExampleTests(_PatchedTables):
             with mock.patch("sys.stderr", new_callable=io.StringIO):
                 self.assertEqual(lamp_switch.main([directory, "--at", "8",
                                                    "8"]), 2)
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(lamp_switch.main(
+                    [directory, "--at", "8", "8", "--casing",
+                     "minecraft:stone["]), 2)
+            self.assertIn("is open in Minecraft", err.getvalue())
+            self.assertNotIn("cannot parse", err.getvalue())
 
 
 # --------------------------------------------------------------------------
-# What the game answered (E9): the shipped proven.py and the family's
+# What the game answered: the shipped proven.py and the family's
 # fixture, nothing patched
 # --------------------------------------------------------------------------
 
@@ -1791,10 +1901,10 @@ class ProofTests(MachineSceneCase):
     """What the game answered for the switch and its twin, as the shipped
     ``proven.py`` and ``fixtures/machines/amenities.json`` hold it, nothing
     patched: the switch run in every frame at every hash class, each
-    verdict pinned to the turned layout the game placed (R34); the twin
-    failed in every frame and in every copy; the measures and the wake,
-    which no verdict keeps, read per case through ``scenario.read_cases``
-    (R41); a cell moved, and a seamed site, static.
+    verdict pinned to the turned layout the game placed; the twin failed
+    in every frame and in every copy; the measures and the wake, which no
+    verdict keeps, read per case through ``scenario.read_cases``; a cell
+    moved, and a seamed site, static.
 
     Every lookup is ``proof_of`` over the shipped table, called as the
     writer calls it, for the switch placed so the low corner of its cells
@@ -1961,7 +2071,7 @@ class ProofTests(MachineSceneCase):
         """Each verdict, the switch's and the twin's, in each frame, is
         pinned to ``LampSwitch(casing="minecraft:stone").turned(F)
         .placed_digest()`` -- the turned layout the game placed -- in the
-        shipped table and in the fixture's case alike (R34): a turn that
+        shipped table and in the fixture's case alike: a turn that
         has moved since its run is no layout the game placed."""
         records = self.records()
         for rule, made in (("lamp_switch", self.SWITCH.circuit()),
@@ -2122,7 +2232,7 @@ class ProofTests(MachineSceneCase):
 
     def test_the_table_the_writers_tests_patch_in_is_the_shipped_one(self):
         """``switch_verdicts``, which the writer's and the example's tests
-        here patch ``proven.VERDICTS`` with (R36), is the shipped table's
+        here patch ``proven.VERDICTS`` with, is the shipped table's
         entry for the switch field for field, but for the seamed residues,
         which no interior site those tests stand on reads."""
         made = self.SWITCH.circuit()

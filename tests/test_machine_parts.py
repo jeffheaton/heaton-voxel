@@ -1,31 +1,54 @@
 """Tests for craft.build.machines.parts: a machine's cells, named by intent.
 
 A part writes one cell with one complete canonical state, and takes its
-direction by intent -- ``toward=``, ``on=``, ``handle=`` -- never by the
-game's ``facing``, which for a repeater is its input side and for a wall
-torch, lever or button the side away from what it hangs on. What each
-constructor writes is written out here literally, from the spec's table and
-not from the code; what each part's state gives off, which way, what it
-stands on and what dust joins it are read from the generated facts, and the
-same check made with the intent reversed must fail, so the check is one
-that can fail; every part placed by each of the eight frames is the part
-the frame's own words name, placed unturned, while the same words left
-unturned write another state; and ``Part.block`` takes a block exactly
-when none of the spec's reasons applies, decided here for every block the
-game has without asking the code.
+direction by intent -- ``toward=``, ``on=``, ``handle=``, ``into=``,
+``firing=``, ``front=``, ``lid=`` -- never by the game's ``facing``, which
+for a repeater or a comparator is its input side and for a wall torch,
+lever or button the side away from what it hangs on. What each constructor
+writes is written out here literally, from the words of the parts module's
+docstring and not from the code; what each part's state gives off, which
+way, what it stands on and what dust joins it are read from the generated
+facts, and the same check made with the intent reversed must fail, so the
+check is one that can fail; every part placed by each of the eight frames
+is the part the frame's own words name, placed unturned, while the same
+words left unturned write another state; and ``Part.block`` takes a block
+exactly when none of ``_plain``'s reasons applies, decided here for every
+block the game has without asking the code.
 
-The rigs that put each part to the game (:mod:`.rigs`) are held here as
-far as they can be without it: 54 cases on 54 layouts, every constructor
-and every value that decides what the game does among them, each rig at
-rest by construction and its steps the spec's table, step for step, in the
-vocabulary the harness compiles. What the game answered for them is read
-beside these from ``fixtures/machines/parts.json``, through the harness's
-two loaders: each case's verdict found by its layout's digest and the
-digest its steps compile to, every rig passing in every copy and every
-twin failing in every copy, every wake at rest, and every repeater's delay
-measured at 2k ticks -- so a rig whose cells or steps change fails here by
-name, with the command that would run it again, until its family is run
-again.
+A part whose block keeps a block entity holds its contents -- a contents
+value of the item checks' and the contents table's own module, compared
+here as that value, never as this code's text -- and an item frame or a
+minecart is an entity part, writing no block and holding its occupant.
+What each holds at its defaults is, by name, a case of the contents corpus
+the probe gives the game (``fixtures/contents_cases.py``), whose saves it
+vendors beside them. Each is written out here literally for every value of
+every intent argument, each refusal in its words, and each read back from
+its state and its contents as the part it is: a hopper only at
+``TransferCooldown`` 0, the value a part writes and every idle hopper holds
+once the game has ticked it (``HopperBlockEntity.pushItemsTick``, javap,
+26.3), and a double chest, an open barrel or a lit furnace refused by name
+rather than kept as found. ``machines/stock.py``, the one hand-written
+machine file that names item ids, is held to the game's item registry.
+
+The rigs that put each part to the game (:mod:`.rigs`) are held here as far
+as they can be without it: 146 cases on 146 layouts, every constructor and
+every value that decides what the game does among them; each case compiling
+as the harness compiles it, its steps written out here by hand, step for
+step, in the vocabulary the harness compiles; each of the 92 rigs of the
+parts that hold or carry items laid out here by hand as well, part for
+part, what every container and every entity holds among them; each rig at
+rest by construction, what the static signal model finds of every case and
+where the hopper rigs' items go written out here case by case; and each
+twin its rig but where it is meant to differ. What the game answered for
+all 146 is read beside these from ``fixtures/machines/parts.json``,
+through the harness's two loaders: each case's verdict found by its
+layout's digest and the digest its steps compile to, every rig passing in
+every copy and every twin, and the plain minecart's case, failing in every
+copy; every wake at rest, every item frame rig's among them, but the twins
+built on a rest value the game does not keep, each of which fails by it;
+every repeater's delay measured at 2k ticks and every comparator's at 2
+-- so a rig whose cells or steps change fails here by name, with the
+command that would run it again, until its family is run again.
 """
 
 from __future__ import annotations
@@ -33,6 +56,7 @@ from __future__ import annotations
 import ast
 import copy
 import functools
+import importlib
 import itertools
 import os
 import pickle
@@ -60,21 +84,38 @@ from heaton_voxel.craft.block_registry import (  # noqa: E402
     BLOCK_IDS,
     properties_of,
 )
+from heaton_voxel.craft import item_registry, redstone  # noqa: E402
+from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.build import _common  # noqa: E402
 from heaton_voxel.craft.build.machines import parts, proven, rigs  # noqa: E402
 from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
-from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
+from heaton_voxel.craft.build.machines import stock  # noqa: E402
+from heaton_voxel.craft.build.machines.circuit import Circuit, Net  # noqa: E402
 from heaton_voxel.craft.build.machines.parts import (  # noqa: E402
+    _entity_part,
     _found,
     _inferred,
     _plain,
     Part,
     PART_KINDS,
 )
-from heaton_voxel.craft.errors import IllegalBlock  # noqa: E402
+from heaton_voxel.craft.contents import (  # noqa: E402
+    Contents,
+    MINECART_KINDS,
+    Occupant,
+    Stack,
+)
+from heaton_voxel.craft.errors import IllegalBlock, IllegalItem  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
+from heaton_voxel.craft.iteminfo import check_item  # noqa: E402
 from heaton_voxel.craft.style import FROM_PALETTE, Material, Mix  # noqa: E402
-from heaton_voxel.nbt import NBTError  # noqa: E402
+from heaton_voxel.nbt import (  # noqa: E402
+    NBTError,
+    TagCompound,
+    TagInt,
+    TagIntArray,
+    TagString,
+)
 
 AT = (2, -1, 5)
 SIDES = ("north", "south", "east", "west")
@@ -83,11 +124,55 @@ OPPOSITE6 = {"down": "up", "up": "down", "north": "south",
              "south": "north", "east": "west", "west": "east"}
 FLAGS = (False, True)
 
-#: 3.1's table, written out: a repeater's facing is its input side, the
-#: side opposite the one its signal leaves by; a wall torch, a wall lever
-#: and a wall button each face away from the block they hang on.
+#: The kinds phase 1 brought, the first nine of PART_KINDS: every_part
+#: makes one of each, and the emission table holds them.
+PHASE1_KINDS = PART_KINDS[:9]
+
+#: The step to each face, across +x, up +y, out +z.
+STEP = {"down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1),
+        "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0)}
+
+
+def _beside(cell, face: str) -> tuple:
+    """The cell one step from ``cell`` toward ``face``."""
+    return tuple(a + b for a, b in zip(cell, STEP[face]))
+
+#: The constructors' words in the parts module's docstring, written out: a
+#: repeater's and a comparator's facing is its input side, the side
+#: opposite the one its signal leaves by; a wall torch, a wall lever and a
+#: wall button each face away from the block they hang on.
 FACING_AWAY = {"north": "south", "south": "north", "east": "west",
                "west": "east"}
+
+#: Where a hopper sends items: down or one of the four sides, never up.
+HOPPER_INTO = ("down", "north", "south", "east", "west")
+
+#: The three blocks Part.furnace's kind= names, by their ids' paths.
+FURNACE_KINDS = ("furnace", "smoker", "blast_furnace")
+
+#: The blocks that keep a block entity and that a part writes, by their own
+#: class, each to the part that writes it, written out here: every other
+#: block that keeps one -- a copper chest, whose chain holds ChestBlock,
+#: among them -- is no part's.
+CONTENTS_CLASSES = {"HopperBlock": "hopper", "DropperBlock": "dropper",
+                    "DispenserBlock": "dispenser", "ChestBlock": "chest",
+                    "BarrelBlock": "barrel", "FurnaceBlock": "furnace",
+                    "SmokerBlock": "furnace", "BlastFurnaceBlock": "furnace",
+                    "ComparatorBlock": "comparator"}
+
+#: _plain's third reason, in its words, for the blocks that keep a block
+#: entity and that no part writes.
+MOVING_PISTON_WORDS = ("a moving piston is a piston's stroke in progress, "
+                       "never a block a circuit holds: phase 3's motion")
+TRAPPED_CHEST_WORDS = ("a trapped chest is a signal source while it is "
+                       "open: a part for it comes with M4")
+NO_PART_WORDS = "it holds a block entity, and no part writes one for it yet"
+
+#: The words a hopper never ticked since it was written is refused in
+#: when read back, written out: a part writes TransferCooldown 0.
+UNTICKED = ("the hopper at (2, -1, 5) holds TransferCooldown -1: the game "
+            "has not ticked it since it was written, and its first tick sets "
+            "0 (HopperBlockEntity.pushItemsTick); a part writes 0")
 
 BUTTONS = sorted(name for name in BLOCK_IDS
                  if "ButtonBlock" in classes_of(name))
@@ -102,10 +187,10 @@ def _b(flag: bool) -> str:
 
 
 def every_part(at=AT):
-    """One part for every value of every intent argument of every
+    """One part for every value of every intent argument of every phase-1
     constructor -- every button and every plate the game has included --
-    with the state 3.1's table says it writes, built here from the table's
-    words."""
+    with the state the parts module's docstring says it writes, built here
+    from its words."""
     yield (Part.dust(at),
            "minecraft:redstone_wire[east=side,north=side,power=0,south=side,"
            "west=side]")
@@ -171,9 +256,102 @@ def every_part(at=AT):
     yield Part.block(at, "minecraft:target"), "minecraft:target[power=0]"
 
 
+def every_block_contents_part(at=AT):
+    """One part for every value of every intent argument of every
+    constructor whose block keeps a block entity, with the state the parts
+    module's docstring says it writes and the contents it holds, each built
+    here from its words: an empty container is the contents value's empty
+    case of its kind, and a part's hopper rests at TransferCooldown 0."""
+    for into in HOPPER_INTO:
+        for enabled in FLAGS:
+            yield (Part.hopper(at, into=into, enabled=enabled),
+                   f"minecraft:hopper[enabled={_b(enabled)},facing={into}]",
+                   Contents.hopper(cooldown=0))
+    for kind in ("dropper", "dispenser"):
+        for firing in SIX:
+            for triggered in FLAGS:
+                yield (getattr(Part, kind)(at, firing=firing,
+                                           triggered=triggered),
+                       f"minecraft:{kind}[facing={firing},"
+                       f"triggered={_b(triggered)}]",
+                       Contents.empty(f"minecraft:{kind}"))
+    for front in SIDES:
+        yield (Part.chest(at, front=front),
+               f"minecraft:chest[facing={front},type=single,"
+               f"waterlogged=false]", Contents.empty("minecraft:chest"))
+    for lid in SIX:
+        yield (Part.barrel(at, lid=lid),
+               f"minecraft:barrel[facing={lid},open=false]",
+               Contents.empty("minecraft:barrel"))
+    for kind in FURNACE_KINDS:
+        for front in SIDES:
+            yield (Part.furnace(at, front=front, kind=kind),
+                   f"minecraft:{kind}[facing={front},lit=false]",
+                   Contents.empty(f"minecraft:{kind}"))
+    for toward in SIDES:
+        for mode in ("compare", "subtract"):
+            for powered in FLAGS:
+                for output in range(16):
+                    yield (Part.comparator(at, toward=toward, mode=mode,
+                                           powered=powered, output=output),
+                           f"minecraft:comparator[facing="
+                           f"{FACING_AWAY[toward]},mode={mode},"
+                           f"powered={_b(powered)}]",
+                           Contents.comparator(output))
+    # And each container holding what a rig would put in it.
+    yield (Part.hopper(at, into="east", items=[Stack(stock.HELD)]),
+           "minecraft:hopper[enabled=true,facing=east]",
+           Contents.hopper([Stack(stock.HELD)], cooldown=0))
+    yield (Part.dropper(at, firing="up", items={8: Stack(stock.HELD, 2)}),
+           "minecraft:dropper[facing=up,triggered=false]",
+           Contents.dropper({8: Stack(stock.HELD, 2)}))
+    yield (Part.dispenser(at, firing="down",
+                          items=[Stack(stock.DISPENSED)]),
+           "minecraft:dispenser[facing=down,triggered=false]",
+           Contents.dispenser([Stack(stock.DISPENSED)]))
+    yield (Part.chest(at, front="west", items=[None, Stack(stock.CARGO, 64)]),
+           "minecraft:chest[facing=west,type=single,waterlogged=false]",
+           Contents.chest({1: Stack(stock.CARGO, 64)}))
+    yield (Part.barrel(at, lid="north", items=[Stack(stock.HELD, 64)] * 3),
+           "minecraft:barrel[facing=north,open=false]",
+           Contents.barrel([Stack(stock.HELD, 64)] * 3))
+    yield (Part.furnace(at, front="south", items=[Stack(stock.SMELTABLE),
+                                                  Stack(stock.FUEL)]),
+           "minecraft:furnace[facing=south,lit=false]",
+           Contents.furnace(input=Stack(stock.SMELTABLE),
+                            fuel=Stack(stock.FUEL)))
+    yield (Part.furnace(at, front="north", kind="smoker",
+                        items={2: Stack(stock.SMELTED)}),
+           "minecraft:smoker[facing=north,lit=false]",
+           Contents.furnace(output=Stack(stock.SMELTED),
+                            kind="minecraft:smoker"))
+
+
+def every_entity_part(at=AT):
+    """One part for every value of every intent argument of the two
+    entity parts, with the occupant it puts in its cell, built here from
+    the parts module's docstring's words."""
+    for on in SIX:
+        for turns in range(8):
+            for glow in FLAGS:
+                for item in (None, Stack(stock.FRAMED)):
+                    yield (Part.frame(at, on=on, item=item, turns=turns,
+                                      glow=glow),
+                           Occupant.item_frame(item, on=on, rotation=turns,
+                                               glow=glow))
+    for kind in MINECART_KINDS:
+        yield Part.cart(at, kind=kind), Occupant.minecart(kind)
+    yield (Part.cart(at, kind="hopper", items=[Stack(stock.CARGO, 5)]),
+           Occupant.minecart("hopper", [Stack(stock.CARGO, 5)]))
+    yield (Part.cart(at, kind="chest", items={26: Stack(stock.HELD)}),
+           Occupant.minecart("chest", {26: Stack(stock.HELD)}))
+
+
 class ConstructorTests(unittest.TestCase):
-    """Each constructor writes the one cell 3.1's table says, complete and
-    canonical, and keeps its intent as given and defaulted."""
+    """Each constructor writes the one cell the parts module's docstring
+    says, complete and canonical, holds the contents it says or puts the
+    one entity it says in its cell, and keeps its intent as given and
+    defaulted."""
 
     def assertWrites(self, part, kind, state, intent):
         self.assertEqual(part.kind, kind)
@@ -193,7 +371,288 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(list(part.cells), [AT])
                 self.assertEqual(str(part.cells[AT]), state)
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+        for part, state, contents in every_block_contents_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertEqual(part.contents, contents)
+                self.assertIsNone(part.occupant)
+        for part, occupant in every_entity_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(dict(part.cells), {}, "it writes no block")
+                self.assertEqual(part.at, AT)
+                self.assertEqual(part.occupant, occupant)
+                self.assertIsNone(part.contents)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
+
+    def test_the_kinds_are_in_their_order_appended_never_reordered(self):
+        """Every kind of part, written out here in the order a circuit
+        counts, describes and sorts its parts by: phase 1's nine as they
+        stood, then the parts that hold what a block holds and the entity
+        parts, appended after them. A kind is added at the end, never put
+        between two, so no circuit's words or order move under it."""
+        self.assertEqual(PART_KINDS, (
+            "block", "dust", "repeater", "torch", "lever", "button", "plate",
+            "lamp", "found",
+            "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
+            "comparator", "frame", "cart"))
+        self.assertEqual(PHASE1_KINDS,
+                         PART_KINDS[:PART_KINDS.index("found") + 1])
+
+    def test_every_state_written_is_one_the_registry_has(self):
+        """Each state a new constructor writes names every property its
+        block has, each at a value the game's registry gives it."""
+        for part, state, _ in every_block_contents_part():
+            written = part.cells[AT]
+            values = properties_of(written.name)
+            self.assertEqual(set(written.properties), set(values), state)
+            for key, value in written.properties.items():
+                self.assertIn(value, values[key], (state, key))
+
+    def test_each_block_entity_is_the_one_its_block_keeps(self):
+        """A part's contents are of the block entity type the game's
+        registry says its block keeps, so no circuit holds a keeping block
+        without its contents, nor contents without their block."""
+        for part, _, _ in every_block_contents_part():
+            (cell, state), = part.cells.items()
+            self.assertEqual(part.contents.kind,
+                             block_entity_of(state.name)[0], part)
+        for part, _ in every_part():
+            (cell, state), = part.cells.items()
+            self.assertIsNone(block_entity_of(state.name), part)
+
+    def test_a_hopper_sends_items_by_into_and_rests_at_cooldown_0(self):
+        for into in HOPPER_INTO:
+            self.assertWrites(
+                Part.hopper(AT, into=into), "hopper",
+                f"minecraft:hopper[enabled=true,facing={into}]",
+                {"into": into, "items": (), "enabled": True})
+        self.assertWrites(
+            Part.hopper(AT, into="south", items=[Stack(stock.CARGO, 64)],
+                        enabled=False), "hopper",
+            "minecraft:hopper[enabled=false,facing=south]",
+            {"into": "south", "items": ((0, Stack(stock.CARGO, 64)),),
+             "enabled": False})
+        hopper = Part.hopper(AT, into="down")
+        self.assertEqual(hopper.contents, Contents.hopper(cooldown=0))
+        self.assertEqual(hopper.contents.cooldown, 0,
+                         "what every idle hopper holds once ticked")
+        self.assertNotEqual(hopper.contents, Contents.hopper(),
+                            "never the game's fresh -1")
+
+    def test_a_dropper_and_a_dispenser_fire_by_firing(self):
+        for kind in ("dropper", "dispenser"):
+            for firing in SIX:
+                self.assertWrites(
+                    getattr(Part, kind)(AT, firing=firing), kind,
+                    f"minecraft:{kind}[facing={firing},triggered=false]",
+                    {"firing": firing, "items": (), "triggered": False})
+            part = getattr(Part, kind)(AT, firing="up", triggered=True,
+                                       items={3: Stack(stock.HELD)})
+            self.assertWrites(
+                part, kind, f"minecraft:{kind}[facing=up,triggered=true]",
+                {"firing": "up", "items": ((3, Stack(stock.HELD)),),
+                 "triggered": True})
+            self.assertEqual(part.contents,
+                             Contents.container(f"minecraft:{kind}",
+                                                {3: Stack(stock.HELD)}))
+
+    def test_a_chest_is_single_and_dry_and_faces_by_front(self):
+        for front in SIDES:
+            self.assertWrites(
+                Part.chest(AT, front=front), "chest",
+                f"minecraft:chest[facing={front},type=single,"
+                f"waterlogged=false]", {"front": front, "items": ()})
+        self.assertEqual(Part.chest(AT, front="north").contents,
+                         Contents.empty("minecraft:chest"))
+
+    def test_a_barrel_is_closed_and_its_lid_on_any_side(self):
+        for lid in SIX:
+            self.assertWrites(
+                Part.barrel(AT, lid=lid), "barrel",
+                f"minecraft:barrel[facing={lid},open=false]",
+                {"lid": lid, "items": ()})
+        self.assertEqual(Part.barrel(AT, lid="up").contents,
+                         Contents.empty("minecraft:barrel"))
+
+    def test_a_furnace_is_its_kind_unlit_and_faces_by_front(self):
+        for kind in FURNACE_KINDS:
+            for front in SIDES:
+                self.assertWrites(
+                    Part.furnace(AT, front=front, kind=kind), "furnace",
+                    f"minecraft:{kind}[facing={front},lit=false]",
+                    {"front": front, "kind": kind, "items": ()})
+        self.assertEqual(Part.furnace(AT, front="east").intent["kind"],
+                         "furnace", "a furnace unless said")
+        smoker = Part.furnace(AT, front="east", kind="smoker",
+                              items=[Stack(stock.SMELTABLE)])
+        self.assertEqual(smoker.contents,
+                         Contents.furnace(input=Stack(stock.SMELTABLE),
+                                          kind="minecraft:smoker"))
+
+    def test_a_comparator_faces_its_input_side_and_holds_its_output(self):
+        for toward in SIDES:
+            self.assertWrites(
+                Part.comparator(AT, toward=toward), "comparator",
+                f"minecraft:comparator[facing={FACING_AWAY[toward]},"
+                f"mode=compare,powered=false]",
+                {"toward": toward, "mode": "compare", "powered": False,
+                 "output": 0})
+        part = Part.comparator(AT, toward="east", mode="subtract",
+                               powered=True, output=15)
+        self.assertWrites(
+            part, "comparator",
+            "minecraft:comparator[facing=west,mode=subtract,powered=true]",
+            {"toward": "east", "mode": "subtract", "powered": True,
+             "output": 15})
+        self.assertEqual(part.contents, Contents.comparator(15))
+        self.assertEqual(Part.comparator(AT, toward="east").contents,
+                         Contents.empty("minecraft:comparator"))
+
+    def test_a_frame_writes_no_block_and_hangs_its_occupant(self):
+        for on in SIX:
+            frame = Part.frame(AT, on=on)
+            self.assertEqual(frame.kind, "frame")
+            self.assertEqual(dict(frame.cells), {})
+            self.assertEqual(frame.at, AT)
+            self.assertEqual(dict(frame.intent), {"on": on, "item": None,
+                                                  "turns": 0, "glow": False})
+            self.assertEqual(frame.occupant, Occupant.item_frame(on=on))
+            self.assertEqual(frame.occupant.on, on)
+            self.assertEqual(frame.occupant.facing, OPPOSITE6[on],
+                             "a frame faces away from what it hangs on")
+        held = Part.frame(AT, on="south", item=Stack(stock.FRAMED), turns=7,
+                          glow=True)
+        self.assertEqual(dict(held.intent),
+                         {"on": "south", "item": Stack(stock.FRAMED),
+                          "turns": 7, "glow": True})
+        self.assertEqual(held.occupant,
+                         Occupant.item_frame(Stack(stock.FRAMED), on="south",
+                                             rotation=7, glow=True))
+        self.assertNotEqual(held.occupant.kind,
+                            Part.frame(AT, on="south").occupant.kind,
+                            "a glow frame is another entity")
+
+    def test_a_cart_writes_no_block_and_stands_its_minecart(self):
+        for kind in MINECART_KINDS:
+            cart = Part.cart(AT, kind=kind)
+            self.assertEqual(cart.kind, "cart")
+            self.assertEqual(dict(cart.cells), {})
+            self.assertEqual(dict(cart.intent), {"kind": kind, "items": ()})
+            self.assertEqual(cart.occupant, Occupant.minecart(kind))
+            self.assertIsNone(cart.occupant.facing, "a cart faces nothing")
+        full = Part.cart(AT, kind="hopper", items=[Stack(stock.CARGO, 5)])
+        self.assertEqual(dict(full.intent),
+                         {"kind": "hopper",
+                          "items": ((0, Stack(stock.CARGO, 5)),)})
+        self.assertEqual(full.occupant,
+                         Occupant.minecart("hopper", [Stack(stock.CARGO, 5)]))
+        self.assertIs(full.occupant.enabled, True)
+
+    def test_items_are_what_a_container_takes_kept_as_slot_pairs(self):
+        """A list (slot k the k-th, None an empty slot) and a mapping
+        ``{slot: Stack}`` are two spellings of one contents, and one part;
+        the intent keeps the ``(slot, Stack)`` pairs in slot order."""
+        listed = Part.chest(AT, front="north",
+                            items=[None, Stack(stock.HELD), None,
+                                   Stack(stock.CARGO, 3)])
+        mapped = Part.chest(AT, front="north",
+                            items={3: Stack(stock.CARGO, 3),
+                                   1: Stack(stock.HELD)})
+        self.assertEqual(listed, mapped)
+        self.assertEqual(hash(listed), hash(mapped))
+        self.assertEqual(listed.intent["items"],
+                         ((1, Stack(stock.HELD)), (3, Stack(stock.CARGO, 3))))
+        self.assertEqual(listed.contents, mapped.contents)
+        self.assertEqual(Part.hopper(AT, into="down", items=[]),
+                         Part.hopper(AT, into="down"))
+        self.assertNotEqual(Part.hopper(AT, into="down",
+                                        items=[Stack(stock.HELD)]),
+                            Part.hopper(AT, into="down",
+                                        items={1: Stack(stock.HELD)}),
+                            "the slot is what it holds")
+
+    def test_what_a_part_holds_is_a_case_the_game_is_asked_about(self):
+        """What each part that holds what a block holds writes at its
+        defaults, for every value of its other intent arguments, and what
+        each entity part puts in its cell, is by name a case of the
+        contents corpus (``fixtures/contents_cases.py``): the values the
+        probe gives the game, whose saves it vendors in
+        ``fixtures/contents.json``, where each value's rendering is held to
+        the game's own save case by case. A hopper is ``hopper.rest``, at
+        TransferCooldown 0, never the fresh ``empty.hopper`` at -1; every
+        other block is its kind's empty case, and a comparator at outputs 5
+        and 15 the corpus's two; a frame on each side is that side's empty
+        frame, a glow frame the empty glow frame, and each minecart its
+        kind's empty case; and the frame and the hopper cart the corpus
+        fills -- one ingot turned 3 on south, 64 ingots -- are what
+        Part.frame and Part.cart write of them. Compared as values, by
+        kind, side and canonical text: no text of this code stands here for
+        the game's."""
+        from fixtures import contents_cases
+        corpus = {case.name: case.make()
+                  for case in itertools.chain(
+                      contents_cases.BLOCK_ENTITY_CASES,
+                      contents_cases.ENTITY_CASES)}
+        written = []
+        for into in HOPPER_INTO:
+            for enabled in FLAGS:
+                written.append((Part.hopper(AT, into=into,
+                                            enabled=enabled).contents,
+                                "hopper.rest"))
+        for kind in ("dropper", "dispenser"):
+            for firing in SIX:
+                for triggered in FLAGS:
+                    written.append((getattr(Part, kind)(
+                        AT, firing=firing, triggered=triggered).contents,
+                        f"empty.{kind}"))
+        for front in SIDES:
+            written.append((Part.chest(AT, front=front).contents,
+                            "empty.chest"))
+            for kind in FURNACE_KINDS:
+                written.append((Part.furnace(AT, front=front,
+                                             kind=kind).contents,
+                                f"empty.{kind}"))
+            for output, name in ((0, "empty.comparator"),
+                                 (5, "comparator.output_5"),
+                                 (15, "comparator.output_15")):
+                for mode in ("compare", "subtract"):
+                    for powered in FLAGS:
+                        written.append((Part.comparator(
+                            AT, toward=front, mode=mode, powered=powered,
+                            output=output).contents, name))
+        for lid in SIX:
+            written.append((Part.barrel(AT, lid=lid).contents,
+                            "empty.barrel"))
+        for on in SIX:
+            written.append((Part.frame(AT, on=on).occupant,
+                            f"frame.empty.{on}"))
+        written += [
+            (Part.frame(AT, on="north", glow=True).occupant,
+             "glow_frame.empty"),
+            (Part.cart(AT, kind="plain").occupant, "cart.plain"),
+            (Part.cart(AT, kind="chest").occupant, "cart.chest_empty"),
+            (Part.cart(AT, kind="hopper").occupant, "cart.hopper_empty"),
+            (Part.frame(AT, on="south", item=Stack(stock.CARGO),
+                        turns=3).occupant, "frame.item"),
+            (Part.cart(AT, kind="hopper",
+                       items=[Stack(stock.CARGO, 64)]).occupant,
+             "cart.hopper_items"),
+        ]
+        named = {name for _, name in written} | {"empty.hopper"}
+        self.assertEqual(sorted(named - set(corpus)), [],
+                         "cases the parts write that the corpus lacks")
+        for value, name in written:
+            with self.subTest(case=name, value=value):
+                self.assertEqual(value, corpus[name])
+        self.assertNotEqual(Part.hopper(AT, into="down").contents,
+                            corpus["empty.hopper"],
+                            "the game's fresh hopper is at -1, a part's at 0")
 
     def test_a_repeater_faces_its_input_side(self):
         for toward, facing in (("north", "south"), ("south", "north"),
@@ -331,6 +790,9 @@ class ConstructorTests(unittest.TestCase):
         for part, _ in every_part():
             if part.kind != "block":
                 self.assertFalse(part.casing, part)
+        for part, *_ in itertools.chain(every_block_contents_part(),
+                                        every_entity_part()):
+            self.assertFalse(part.casing, part)
 
     def test_the_cell_is_three_whole_numbers_as_given(self):
         self.assertEqual(Part.lamp([1, -2, 3]).at, (1, -2, 3))
@@ -347,14 +809,22 @@ class ConstructorTests(unittest.TestCase):
 
 
 class RefusalTests(unittest.TestCase):
-    """Every row of 3.1's refusal table, and every reason of 5.2 that
-    ``Part.block`` refuses a block for, with the words each must name."""
+    """Every refusal of every constructor, and every reason ``_plain``
+    gives for what ``Part.block`` refuses, with the words each must
+    name."""
 
     def assertRefused(self, kind, call, *fragments):
         with self.assertRaises(kind) as caught:
             call()
         for fragment in fragments:
             self.assertIn(fragment, str(caught.exception))
+        return caught.exception
+
+    def assertRefusedIn(self, kind, call, words):
+        """Refused with exactly ``words``."""
+        with self.assertRaises(kind) as caught:
+            call()
+        self.assertEqual(str(caught.exception), words)
         return caught.exception
 
     def test_a_cell_is_three_whole_numbers(self):
@@ -369,7 +839,16 @@ class RefusalTests(unittest.TestCase):
                          lambda c: Part.button(c, on="down",
                                                block="minecraft:oak_button"),
                          lambda c: Part.plate(
-                             c, block="minecraft:oak_pressure_plate")):
+                             c, block="minecraft:oak_pressure_plate"),
+                         lambda c: Part.hopper(c, into="down"),
+                         lambda c: Part.dropper(c, firing="up"),
+                         lambda c: Part.dispenser(c, firing="up"),
+                         lambda c: Part.chest(c, front="north"),
+                         lambda c: Part.barrel(c, lid="up"),
+                         lambda c: Part.furnace(c, front="north"),
+                         lambda c: Part.comparator(c, toward="east"),
+                         lambda c: Part.frame(c, on="north"),
+                         lambda c: Part.cart(c, kind="plain")):
                 self.assertRefused(NBTError, lambda: make(at),
                                    "a part's cell must be three whole "
                                    "numbers, got")
@@ -386,10 +865,24 @@ class RefusalTests(unittest.TestCase):
             "plate": lambda **k: Part.plate(
                 AT, block="minecraft:oak_pressure_plate", **k),
             "lamp": lambda **k: Part.lamp(AT, **k),
+            "hopper": lambda **k: Part.hopper(AT, into="down", **k),
+            "dropper": lambda **k: Part.dropper(AT, firing="up", **k),
+            "dispenser": lambda **k: Part.dispenser(AT, firing="up", **k),
+            "chest": lambda **k: Part.chest(AT, front="north", **k),
+            "barrel": lambda **k: Part.barrel(AT, lid="up", **k),
+            "furnace": lambda **k: Part.furnace(AT, front="north", **k),
+            "comparator": lambda **k: Part.comparator(AT, toward="east", **k),
+            "frame": lambda **k: Part.frame(AT, on="north", **k),
+            "cart": lambda **k: Part.cart(AT, kind="plain", **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
-                  "plate": "block=", "lamp": "lit="}
+                  "plate": "block=", "lamp": "lit=", "hopper": "into=",
+                  "dropper": "firing=", "dispenser": "firing=",
+                  "chest": "front=", "barrel": "lid=", "furnace": "front=",
+                  "comparator": "toward=", "frame": "turns=",
+                  "cart": "kind="}
+        self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
                         "shape", "half", "hinge", "type", "attachment",
@@ -413,6 +906,48 @@ class RefusalTests(unittest.TestCase):
                            "is its input side in the game, which a facing "
                            "given by hand gets backwards")
 
+    def test_the_new_parts_raw_keywords_are_named_for_what_they_are(self):
+        """A frame's ``facing=`` and ``rotation=`` -- the game's words for
+        which way it faces and a sign's or a banner's turn -- name both
+        ``on=`` and ``turns=``; a chest's ``type=`` says a part writes a
+        single chest; a comparator's ``facing=`` is its input side, as a
+        repeater's is; and a barrel's ``open=``, a furnace's ``lit=`` and a
+        chest's ``waterlogged=``, no arguments of theirs, name the ones
+        that are."""
+        for raw in ("facing", "rotation"):
+            self.assertRefused(TypeError,
+                               lambda: Part.frame(AT, on="north",
+                                                  **{raw: 3}),
+                               "Part.frame takes on=, the block it hangs on, "
+                               "and turns=, the eighth turns of what it "
+                               f"holds, and no {raw}=: an item frame faces "
+                               "away from the block it hangs on")
+        self.assertRefused(TypeError,
+                           lambda: Part.frame(AT, on="north", count=1),
+                           "Part.frame's arguments are on=, item=, turns= "
+                           "and glow=")
+        self.assertRefused(TypeError,
+                           lambda: Part.chest(AT, front="north", type="left"),
+                           "no type=", "a part writes a single chest, dry")
+        self.assertRefused(TypeError,
+                           lambda: Part.comparator(AT, toward="east",
+                                                   facing="west"),
+                           "Part.comparator takes toward=, the side its "
+                           "signal leaves by, and no facing=: a comparator's "
+                           "facing is its input side in the game")
+        for call, words in (
+                (lambda: Part.barrel(AT, lid="up", open=True),
+                 "Part.barrel's arguments are lid= and items="),
+                (lambda: Part.furnace(AT, front="north", lit=True),
+                 "Part.furnace's arguments are front=, kind= and items="),
+                (lambda: Part.chest(AT, front="north", waterlogged=True),
+                 "Part.chest's arguments are front= and items="),
+                (lambda: Part.hopper(AT, into="down", cooldown=0),
+                 "Part.hopper's arguments are into=, items= and enabled="),
+                (lambda: Part.cart(AT, kind="hopper", enabled=False),
+                 "Part.cart's arguments are kind= and items=")):
+            self.assertRefused(TypeError, call, words)
+
     def test_an_intent_argument_left_out(self):
         for call, words in (
                 (lambda: Part.repeater(AT),
@@ -424,8 +959,174 @@ class RefusalTests(unittest.TestCase):
                 (lambda: Part.button(AT, on="down"),
                  "Part.button needs block="),
                 (lambda: Part.plate(AT), "Part.plate needs block="),
-                (lambda: Part.block(AT), "Part.block needs the block")):
+                (lambda: Part.block(AT), "Part.block needs the block"),
+                (lambda: Part.hopper(AT),
+                 "Part.hopper needs into=, the side it sends items to"),
+                (lambda: Part.dropper(AT),
+                 "Part.dropper needs firing=, the side it fires out of"),
+                (lambda: Part.dispenser(AT),
+                 "Part.dispenser needs firing=, the side it fires out of"),
+                (lambda: Part.chest(AT),
+                 "Part.chest needs front=, the side its front faces"),
+                (lambda: Part.barrel(AT),
+                 "Part.barrel needs lid=, the side its lid is on"),
+                (lambda: Part.furnace(AT),
+                 "Part.furnace needs front=, the side its front faces"),
+                (lambda: Part.comparator(AT),
+                 "Part.comparator needs toward=, the side its signal leaves "
+                 "by"),
+                (lambda: Part.frame(AT),
+                 "Part.frame needs on=, the block it hangs on"),
+                (lambda: Part.cart(AT),
+                 "Part.cart needs kind=, which minecart it is: plain, chest "
+                 "or hopper")):
             self.assertRefused(TypeError, call, words)
+
+    def test_each_new_parts_word_outside_its_list(self):
+        """The refusals of the new constructors' words, each in its
+        words, written out."""
+        self.assertRefusedIn(
+            NBTError, lambda: Part.hopper(AT, into="up"),
+            "a hopper sends items down or to one side -- into= is down, "
+            "north, south, east or west -- and never up: the game's hopper "
+            "has no facing up, and a dropper firing up lifts items, not "
+            "'up'")
+        for into in ("aside", "Down", 4, None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.hopper(AT, into=into),
+                f"Part.hopper's into is one of down, north, south, east, "
+                f"west -- the side it sends items to -- not {into!r}")
+        for kind in ("dropper", "dispenser"):
+            for firing in ("aside", "Up", 0, None):
+                self.assertRefusedIn(
+                    NBTError,
+                    lambda: getattr(Part, kind)(AT, firing=firing),
+                    f"Part.{kind}'s firing is one of down, up, north, south, "
+                    f"east, west -- the side it fires out of -- not "
+                    f"{firing!r}")
+        for front in ("up", "down", "aside", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.chest(AT, front=front),
+                f"Part.chest's front is one of north, south, east, west -- "
+                f"the side its front faces -- not {front!r}")
+            self.assertRefusedIn(
+                NBTError, lambda: Part.furnace(AT, front=front),
+                f"Part.furnace's front is one of north, south, east, west "
+                f"-- the side its front faces -- not {front!r}")
+        for lid in ("aside", "North", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.barrel(AT, lid=lid),
+                f"Part.barrel's lid is one of down, up, north, south, east, "
+                f"west -- the side its lid is on -- not {lid!r}")
+        for toward in ("up", "down", "aside", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.comparator(AT, toward=toward),
+                f"Part.comparator's toward is one of north, south, east, "
+                f"west -- the side its signal leaves by -- not {toward!r}")
+        for kind in ("kiln", "minecraft:smoker", "Furnace", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.furnace(AT, front="north", kind=kind),
+                f"Part.furnace's kind is furnace, smoker or blast_furnace, "
+                f"not {kind!r}")
+        for mode in ("add", "Compare", None):
+            self.assertRefusedIn(
+                NBTError,
+                lambda: Part.comparator(AT, toward="east", mode=mode),
+                f"a comparator's mode is compare or subtract, not {mode!r}")
+        for output in (16, -1, True, 1.0, "3", None):
+            self.assertRefusedIn(
+                NBTError,
+                lambda: Part.comparator(AT, toward="east", output=output),
+                f"a comparator's output is its rest signal, 0 to 15, not "
+                f"{output!r}")
+        for on in ("aside", "North", 2, None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.frame(AT, on=on),
+                f"an item frame hangs on the block below it, above it or "
+                f"beside it, so on= is down, up, north, south, east or west, "
+                f"not {on!r}")
+        for turns in (8, -1, True, 1.0, "3"):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.frame(AT, on="north", turns=turns),
+                f"an item frame's turns are 0 to 7, eighth turns of what it "
+                f"holds, not {turns!r}")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.frame(AT, on="north", item=stock.FRAMED),
+            f"Part.frame's item is a Stack or None, not {stock.FRAMED!r}: "
+            f"pass Stack({stock.FRAMED!r})")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.frame(AT, on="north", item=5),
+            "Part.frame's item is a Stack or None, not 5")
+        for kind in ("tnt", "minecart", "furnace", "Plain", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.cart(AT, kind=kind),
+                f"Part.cart's kind is plain, chest or hopper, not {kind!r}: "
+                f"a TNT cart is a bomber's (phase M6), a furnace cart moves "
+                f"itself (M4)")
+        for items in ([Stack(stock.CARGO)], {0: Stack(stock.CARGO)}):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.cart(AT, kind="plain", items=items),
+                "a plain minecart holds nothing: items= is for a chest or a "
+                "hopper cart")
+        # Nothing in it is no item in it.
+        self.assertEqual(Part.cart(AT, kind="plain", items=[None]),
+                         Part.cart(AT, kind="plain"))
+
+    def test_what_a_contents_value_refuses_it_refuses_in_its_words(self):
+        """Items are what a container takes: what the contents value
+        refuses -- items that are no Stack values or no list, tuple or
+        mapping, a slot past the container, more stacks than slots, a
+        frame's stack of more than one -- the part refuses in that value's
+        own words, which name the container."""
+        for call in (lambda: Part.hopper(AT, into="down", items="stone"),
+                     lambda: Part.chest(AT, front="north",
+                                        items=Stack(stock.HELD)),
+                     lambda: Part.barrel(AT, lid="up", items=[stock.HELD]),
+                     lambda: Part.cart(AT, kind="chest", items=5)):
+            self.assertRefused(TypeError, call, "items are Stack values")
+        self.assertRefused(NBTError,
+                           lambda: Part.hopper(AT, into="down",
+                                               items=[Stack(stock.HELD)] * 6),
+                           "a hopper has 5 slots, and 6 stacks were given")
+        self.assertRefused(NBTError,
+                           lambda: Part.dropper(AT, firing="up",
+                                                items={9: Stack(stock.HELD)}),
+                           "a dropper has 9 slots, 0..8, not 9")
+        self.assertRefused(NBTError,
+                           lambda: Part.furnace(
+                               AT, front="north",
+                               items={3: Stack(stock.FUEL)}),
+                           "a furnace has 3 slots")
+        self.assertRefused(NBTError,
+                           lambda: Part.cart(AT, kind="hopper",
+                                             items={5: Stack(stock.HELD)}),
+                           "a hopper minecart has 5 slots")
+        self.assertRefused(NBTError,
+                           lambda: Part.frame(AT, on="north",
+                                              item=Stack(stock.FRAMED, 2)),
+                           "an item frame holds one item, not 2")
+        # An item the game lacks is refused where its stack is made, in the
+        # item checks' words.
+        self.assertRefused(IllegalItem,
+                           lambda: Part.chest(AT, front="north",
+                                              items=[Stack("iron_ingots")]),
+                           "minecraft:iron_ingots")
+
+    def test_a_new_parts_flag_is_true_or_false(self):
+        for value in ("true", 1, 0, None):
+            for flag, call in (
+                    ("enabled", lambda v: Part.hopper(AT, into="down",
+                                                      enabled=v)),
+                    ("triggered", lambda v: Part.dropper(AT, firing="up",
+                                                         triggered=v)),
+                    ("triggered", lambda v: Part.dispenser(AT, firing="up",
+                                                           triggered=v)),
+                    ("powered", lambda v: Part.comparator(AT, toward="east",
+                                                          powered=v)),
+                    ("glow", lambda v: Part.frame(AT, on="north", glow=v))):
+                self.assertRefusedIn(NBTError, lambda: call(value),
+                                     f"{flag} must be True or False, got "
+                                     f"{value!r}")
 
     def test_toward_is_a_compass_word(self):
         for toward in ("up", "down", "North", "", 1, None):
@@ -594,20 +1295,63 @@ class RefusalTests(unittest.TestCase):
                            lambda: Part.plate(AT,
                                               block="stone_pressure_plate"))
 
-    def test_part_block_refuses_every_reason_of_5_2(self):
+    def test_part_block_sends_a_block_a_part_writes_to_that_part(self):
+        """A block that keeps a block entity and that a part writes is
+        refused naming the part, in the words written out here; a moving
+        piston, a trapped chest and every other keeper in their own."""
+        self.assertRefusedIn(
+            NBTError, lambda: Part.block(AT, "minecraft:hopper"),
+            "Part.block takes a plain block -- casing, a carrier, a floor, "
+            "glass -- and minecraft:hopper is not one: use Part.hopper")
+        for block, part in (
+                ("minecraft:hopper[facing=east]", "hopper"),
+                ("minecraft:dropper", "dropper"),
+                ("minecraft:dispenser[facing=up]", "dispenser"),
+                ("minecraft:chest", "chest"),
+                ("minecraft:chest[type=left]", "chest"),
+                ("minecraft:chest[waterlogged=true]", "chest"),
+                ("minecraft:barrel[open=true]", "barrel"),
+                ("minecraft:furnace", "furnace"),
+                ("minecraft:smoker[lit=true]", "furnace"),
+                ("minecraft:blast_furnace", "furnace"),
+                ("minecraft:comparator", "comparator")):
+            with self.subTest(block=block):
+                self.assertRefusedIn(
+                    NBTError, lambda: Part.block(AT, block),
+                    f"Part.block takes a plain block -- casing, a carrier, a "
+                    f"floor, glass -- and {block} is not one: use "
+                    f"Part.{part}")
+        for block, words in (
+                ("minecraft:moving_piston", MOVING_PISTON_WORDS),
+                ("minecraft:moving_piston[type=sticky]", MOVING_PISTON_WORDS),
+                ("minecraft:trapped_chest", TRAPPED_CHEST_WORDS),
+                ("minecraft:copper_chest", NO_PART_WORDS),
+                ("minecraft:waxed_oxidized_copper_chest", NO_PART_WORDS),
+                ("minecraft:jukebox", NO_PART_WORDS),
+                ("minecraft:lectern", NO_PART_WORDS),
+                ("minecraft:crafter", NO_PART_WORDS),
+                ("minecraft:spawner", NO_PART_WORDS),
+                ("minecraft:daylight_detector", NO_PART_WORDS)):
+            with self.subTest(block=block):
+                self.assertRefusedIn(
+                    NBTError, lambda: Part.block(AT, block),
+                    f"Part.block takes a plain block -- casing, a carrier, a "
+                    f"floor, glass -- and {block} is not one: {words}")
+
+    def test_part_block_refuses_every_reason_of_plain(self):
         rows = (
             ("minecraft:air", ("a cell kept empty is volume",)),
             ("minecraft:structure_void",
              ("a circuit leaves no cell to the world",)),
-            ("minecraft:chest", ("block entity", "phase 2")),
+            ("minecraft:chest", ("use Part.chest",)),
             ("minecraft:water", ("water a circuit holds is captured from "
                                  "the game (phase 5, M3); lava, never",)),
             ("minecraft:lava", ("lava, never",)),
             ("minecraft:oak_stairs[waterlogged=true]",
              ("captured from the game",)),
             ("minecraft:repeater", ("use Part.repeater",)),
-            ("minecraft:comparator", ("Part.comparator, phase 2",
-                                      "block entity")),
+            ("minecraft:comparator", ("use Part.comparator",)),
+            ("minecraft:moving_piston", (MOVING_PISTON_WORDS,)),
             ("minecraft:oak_door", ("a block that reads a signal is a part "
                                     "with a rest rule; none for it yet",
                                     "phase M1")),
@@ -632,7 +1376,7 @@ class RefusalTests(unittest.TestCase):
         for air in sorted(AIR_BLOCKS):
             self.assertRefused(NBTError, lambda: Part.block(AT, air),
                                "a cell kept empty is volume")
-        # Each part the spec sends a block to, by name.
+        # Each phase-1 part _plain sends a block to, by name.
         for block, part in (("minecraft:redstone_wire", "dust"),
                             ("minecraft:redstone_torch", "torch"),
                             ("minecraft:redstone_wall_torch", "torch"),
@@ -682,8 +1426,9 @@ class RefusalTests(unittest.TestCase):
 
 
 def _independently_refused(name: str) -> bool:
-    """Whether 5.2 refuses the bare state of ``name``, decided here from
-    the generated facts and the derived properties alone."""
+    """Whether ``_plain``'s reasons refuse the bare state of ``name``,
+    decided here from the generated facts and the derived properties
+    alone."""
     classes = set(classes_of(name))
     facts = mechanics(name)
     aimed = {"facing", "face", "axis", "rotation", "orientation"}
@@ -698,19 +1443,23 @@ def _independently_refused(name: str) -> bool:
         or facts.sticky)
 
 
-#: 5.2's row 5: the classes a part here writes.
+#: ``_plain``'s fifth reason: the classes a phase-1 part writes, anywhere in
+#: a block's chain.
 PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock"}
-#: With its rows 6 and 10: the comparator's class, and a piston arm's.
+#: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
 
 class PlainTests(unittest.TestCase):
-    """``Part.block`` takes exactly the blocks none of 5.2's reasons
-    applies to, over every block the game has."""
+    """``Part.block`` takes exactly the blocks none of ``_plain``'s reasons
+    applies to, over every block the game has, and says the first that
+    does: a block that keeps a block entity is sent to the part that writes
+    it, by its own class, or refused as a moving piston, a trapped chest or
+    a block no part writes yet."""
 
-    def test_every_blocks_default_state_is_plain_exactly_when_5_2_says(self):
+    def test_a_default_state_is_plain_exactly_when_no_reason_applies(self):
         wrong = []
         plain = 0
         for name in sorted(BLOCK_IDS):
@@ -740,7 +1489,7 @@ class PlainTests(unittest.TestCase):
                         wrong.append(f"{name}: {key} not named in {said!r}")
         self.assertEqual(wrong, [])
 
-    def test_each_reason_is_the_first_of_5_2_that_applies(self):
+    def test_each_reason_is_the_first_that_applies(self):
         wrong = []
         for name in sorted(BLOCK_IDS):
             said = _plain(BlockState(name))
@@ -751,10 +1500,18 @@ class PlainTests(unittest.TestCase):
                 want = "a cell kept empty is volume"
             elif name == "minecraft:structure_void":
                 want = "leaves no cell to the world"
-            elif "ComparatorBlock" in classes:
-                want = "Part.comparator, phase 2"
+            elif "MovingPistonBlock" in classes:
+                want = MOVING_PISTON_WORDS
             elif block_entity_of(name) is not None:
-                want = "it holds a block entity, which a circuit carries"
+                if classes[0] == "TrappedChestBlock":
+                    want = TRAPPED_CHEST_WORDS
+                elif classes[0] in CONTENTS_CLASSES:
+                    want = f"use Part.{CONTENTS_CLASSES[classes[0]]}"
+                else:
+                    want = NO_PART_WORDS
+                if said != want:
+                    wrong.append(f"{name}: {said!r} wants {want!r}")
+                continue
             elif holds_fluid(name):
                 want = "captured from the game"
             elif set(classes) & PART_CLASSES:
@@ -771,18 +1528,68 @@ class PlainTests(unittest.TestCase):
                 wrong.append(f"{name}: {said!r} wants {want!r}")
         self.assertEqual(wrong, [])
 
-    def test_the_classes_5_2_names_are_the_games(self):
+    def test_the_classes_the_reasons_name_are_the_games(self):
         """A class no block of the game has any more is a reason that
         refuses nothing: stale, after a game update."""
         known = {simple for name in BLOCK_IDS for simple in classes_of(name)}
         named = (PLAIN_REFUSED_CLASSES | set(parts._PART_CLASSES)
+                 | set(parts._CONTENTS_CLASSES)
                  | set(parts._READERS_PLANNED) | set(parts._SOURCES_PLANNED)
-                 | {parts._COMPARATOR, parts._PISTON_HEAD, parts._TARGET})
+                 | {parts._MOVING_PISTON, parts._TRAPPED_CHEST,
+                    parts._PISTON_HEAD, parts._TARGET})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
-                         "the part classes are 5.2's row 5")
-        self.assertEqual(sorted(set(parts._PART_CLASSES.values())),
-                         sorted(set(PART_KINDS) - {"block", "found"}))
+                         "the phase-1 part classes are _plain's fifth reason")
+        self.assertEqual(dict(parts._CONTENTS_CLASSES), CONTENTS_CLASSES,
+                         "the contents parts' own classes, written out")
+        self.assertEqual(sorted(set(parts._PART_CLASSES.values())
+                                | set(parts._CONTENTS_CLASSES.values())),
+                         sorted(set(PART_KINDS)
+                                - {"block", "found", "frame", "cart"}),
+                         "every part that writes a block is sent a block")
+
+    def test_a_contents_part_writes_exactly_the_blocks_sent_to_it(self):
+        """Every block whose own class sends it to a contents part is a
+        block that part writes, and keeps a block entity of the kind the
+        part's contents are: so "use Part.chest" is never said of a block
+        Part.chest cannot write. A copper chest's chain holds ChestBlock,
+        and it is sent to no part."""
+        written = {"hopper": {"minecraft:hopper"},
+                   "dropper": {"minecraft:dropper"},
+                   "dispenser": {"minecraft:dispenser"},
+                   "chest": {"minecraft:chest"},
+                   "barrel": {"minecraft:barrel"},
+                   "furnace": {f"minecraft:{kind}" for kind in FURNACE_KINDS},
+                   "comparator": {"minecraft:comparator"}}
+        sent: dict = {part: set() for part in written}
+        for name in sorted(BLOCK_IDS):
+            # A block of the game's plain Block class names no class.
+            own = classes_of(name)[:1]
+            part = CONTENTS_CLASSES.get(own[0]) if own else None
+            if part is not None:
+                sent[part].add(name)
+                self.assertIsNotNone(block_entity_of(name), name)
+        self.assertEqual(sent, written)
+        for part, blocks in sorted(written.items()):
+            for name in sorted(blocks):
+                one = {"hopper": lambda: Part.hopper(AT, into="down"),
+                       "dropper": lambda: Part.dropper(AT, firing="up"),
+                       "dispenser": lambda: Part.dispenser(AT, firing="up"),
+                       "chest": lambda: Part.chest(AT, front="north"),
+                       "barrel": lambda: Part.barrel(AT, lid="up"),
+                       "furnace": lambda: Part.furnace(
+                           AT, front="north", kind=name.partition(":")[2]),
+                       "comparator": lambda: Part.comparator(
+                           AT, toward="east")}[part]()
+                self.assertEqual(one.cells[AT].name, name)
+                self.assertEqual(one.contents.kind, block_entity_of(name)[0])
+        # The copper chests by their class, never by a run of their names.
+        coppers = sorted(name for name in BLOCK_IDS
+                         if "CopperChestBlock" in classes_of(name))
+        self.assertTrue(coppers)
+        for name in coppers:
+            self.assertIn("ChestBlock", classes_of(name))
+            self.assertEqual(_plain(BlockState(name)), NO_PART_WORDS, name)
 
     def test_a_plain_signal_source_and_a_falling_block_are_plain(self):
         for name in ("minecraft:redstone_block", "minecraft:target",
@@ -837,8 +1644,9 @@ def _joins(connects) -> frozenset:
 
 
 def _expected(kind: str, intent: dict) -> tuple:
-    """5.1's table: ``(source, weak toward, strong toward, footing,
-    joins)`` of a part's powered or lit state, from its intent."""
+    """What a phase-1 part gives off, written out from its intent:
+    ``(source, weak toward, strong toward, footing, joins)`` of its powered
+    or lit state."""
     four = frozenset(SIDES)
     every = frozenset(SIX)
     if kind == "repeater":
@@ -883,9 +1691,9 @@ def _found_facts(state: BlockState) -> tuple:
 
 
 class EmissionTests(unittest.TestCase):
-    """5.1's table, per constructor and intent, against the generated
-    facts; and the same check with the intent reversed fails, so the check
-    is one that can fail."""
+    """What each phase-1 part gives off, per constructor and intent,
+    against the generated facts; and the same check with the intent
+    reversed fails, so the check is one that can fail."""
 
     def test_each_part_gives_off_what_its_intent_says(self):
         checked = 0
@@ -964,8 +1772,8 @@ class EmissionTests(unittest.TestCase):
                 self.assertEqual(len(seen), 1, (kind, on))
 
 
-#: The eight frames the commutation test places a part by, each at 1c
-#: 7.1's origin: the four facings, each mirrored or not.
+#: The eight frames the commutation test places a part by, each at one
+#: origin off the axes: the four facings, each mirrored or not.
 ORIGIN = (5, 60, -7)
 FRAMES = tuple(Frame(ORIGIN, facing, mirrored=mirrored) for mirrored in FLAGS
                for facing in ("south", "west", "north", "east"))
@@ -995,28 +1803,59 @@ TURNING = ("minecraft:oak_stairs[facing=north]",
 
 
 def _commuting_parts():
-    """Every part :func:`every_part` makes -- every constructor and every
-    intent value, every button and every plate the game has among them --
-    and a plain block of each way a state can point, casing and not."""
+    """Every part :func:`every_part`, :func:`every_block_contents_part` and
+    :func:`every_entity_part` make -- every constructor and every intent
+    value, every button and every plate the game has among them -- and a
+    plain block of each way a state can point, casing and not."""
     for part, _ in every_part():
+        yield part
+    for part, _, _ in every_block_contents_part():
+        yield part
+    for part, _ in every_entity_part():
         yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
 
 
+def _standing(part: Part) -> list:
+    """``part`` and what a circuit needs to hold it: a block part alone,
+    an item frame with a block of smooth stone on the side it hangs on, and
+    a minecart with one under it, since a circuit refuses an entity with
+    nothing of its own to hang or stand on."""
+    if part.kind == "frame":
+        return [part, Part.block(_beside(part.at, part.intent["on"]),
+                                 "minecraft:smooth_stone")]
+    if part.kind == "cart":
+        return [part, Part.block(_beside(part.at, "down"),
+                                 "minecraft:smooth_stone")]
+    return [part]
+
+
+#: The intent arguments that name a direction, which a frame turns:
+#: where a signal leaves, what a part hangs on, how a floor lever lies,
+#: where a hopper sends, where a dropper or a dispenser fires, where a
+#: chest's or a furnace's front faces and where a barrel's lid is.
+DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid")
+
+
 def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
     """The part the identity frame at ``frame``'s origin places where
     ``frame`` places ``part``: at ``frame.cell(*part.at)`` less the origin,
-    and, with ``turn``, every direction of its intent, as given and
-    defaulted -- ``toward``, ``on`` and a floor's or ceiling's ``handle`` --
-    through ``frame.heading``, and a plain block's state through
-    ``frame.state``; every other intent as it is."""
+    and, with ``turn``, every direction of its intent (:data:`DIRECTIONS`),
+    as given and defaulted, through ``frame.heading``, and a plain block's
+    state through ``frame.state``; every other intent as it is -- what a
+    container holds, a comparator's mode and output, a furnace's kind, what
+    an item frame holds and how far it is turned, a minecart's kind. What a
+    container holds is kept as ``(slot, Stack)`` pairs, and given back as
+    the mapping ``{slot: Stack}`` a constructor takes."""
     x, y, z = frame.cell(*part.at)
     ox, oy, oz = frame.origin
     intent = dict(part.intent)
+    if "items" in intent:
+        intent["items"] = dict(intent["items"])
     if turn:
-        for key in ("toward", "on", "handle"):
+        for key in DIRECTIONS:
             if key in intent:
                 intent[key] = frame.heading(intent[key])
         if part.kind == "block":
@@ -1028,18 +1867,49 @@ class CommutationTests(unittest.TestCase):
     """A part placed by any of the eight frames is the part named by the
     frame's own words, placed unturned: every constructor, every intent
     value, so an intent turns with the frame exactly as the state it
-    writes does. And leaving the intent's directions where they were puts
-    another state in the world, so the check is one that can fail."""
+    writes does -- and an item frame's side with it, while what a block
+    holds, how far a frame's item is turned and a minecart stay as they
+    were. Each entity part is placed with the block it hangs or stands on,
+    which a circuit needs of it. And leaving the intent's directions where
+    they were puts another state, or another facing, in the world, so the
+    check is one that can fail."""
 
     def test_a_part_turned_is_the_part_its_turned_intent_names(self):
         made = list(_commuting_parts())
         for part in made:
+            # Built once, placed by each frame in turn.
+            base = Circuit(_standing(part), name="one")
             for frame in FRAMES:
-                turned = Circuit([part], name="one").turned(frame)
-                alike = Circuit([_placed_alike(part, frame)], name="one")
-                self.assertEqual(turned.world_cells(),
-                                 alike.at(*frame.origin).world_cells(),
+                turned = base.turned(frame)
+                alike = Circuit(_standing(_placed_alike(part, frame)),
+                                name="one").at(*frame.origin)
+                self.assertEqual(turned.world_cells(), alike.world_cells(),
                                  (part, frame))
+                held = turned.world_block_entities()
+                self.assertEqual(held, alike.world_block_entities(),
+                                 (part, frame))
+                standing = turned.world_entities()
+                self.assertEqual(standing, alike.world_entities(),
+                                 (part, frame))
+                # What a block holds turns with no frame, and an entity is
+                # the occupant the turned words name: a frame's side turned,
+                # its item's turns its own, a minecart as it was.
+                self.assertEqual([(type(value), value) for value in
+                                  held.values()],
+                                 [] if part.contents is None
+                                 else [(Contents, part.contents)])
+                for occupant in standing.values():
+                    self.assertIs(type(occupant), Occupant)
+                    if part.kind == "frame":
+                        self.assertEqual(
+                            (occupant.on, occupant.rotation),
+                            (frame.heading(part.intent["on"]),
+                             part.intent["turns"]), (part, frame))
+                    else:
+                        self.assertEqual(occupant, part.occupant,
+                                         (part, frame))
+                self.assertEqual(len(standing),
+                                 0 if part.occupant is None else 1)
         self.assertEqual({part.kind for part in made},
                          set(PART_KINDS) - {"found"})
         for kind, blocks in (("button", BUTTONS), ("plate", PLATES)):
@@ -1047,24 +1917,38 @@ class CommutationTests(unittest.TestCase):
                                      if part.kind == kind}), blocks, kind)
 
     def test_an_intent_left_unturned_puts_another_state_there(self):
-        """Wherever a frame moves a part's intent -- a repeater's toward,
-        a torch's, lever's or button's on, a floor lever's handle left out
-        and so north, a plain block's facing or axis -- the same words
-        placed unturned write another state; and every kind with a
-        direction meets such a frame."""
+        """Wherever a frame moves a part's intent -- a repeater's or a
+        comparator's toward, a hopper's into, a dropper's or a dispenser's
+        firing, a chest's or a furnace's front, a barrel's lid, a torch's,
+        a lever's, a button's or an item frame's on, a floor lever's handle
+        left out and so north, a plain block's facing or axis -- the same
+        words placed unturned write another state, or hang the item frame
+        another way; and every kind with a direction meets such a frame,
+        while a minecart, which faces nothing, never does."""
         moved = set()
         for part in _commuting_parts():
+            base = None
             for frame in FRAMES:
                 stay = _placed_alike(part, frame, turn=False)
                 if stay.intent == _placed_alike(part, frame).intent:
                     continue
                 moved.add(part.kind)
-                turned = Circuit([part], name="one").turned(frame)
-                stayed = Circuit([stay], name="one").at(*frame.origin)
-                self.assertNotEqual(turned.world_cells(),
-                                    stayed.world_cells(), (part, frame))
+                if base is None:
+                    base = Circuit(_standing(part), name="one")
+                turned = base.turned(frame)
+                stayed = Circuit(_standing(stay),
+                                 name="one").at(*frame.origin)
+                if part.occupant is None:
+                    self.assertNotEqual(turned.world_cells(),
+                                        stayed.world_cells(), (part, frame))
+                else:
+                    self.assertNotEqual(turned.world_entities(),
+                                        stayed.world_entities(),
+                                        (part, frame))
         self.assertEqual(moved, {"block", "repeater", "torch", "lever",
-                                 "button"})
+                                 "button", "hopper", "dropper", "dispenser",
+                                 "chest", "barrel", "furnace", "comparator",
+                                 "frame"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -1124,6 +2008,73 @@ ONE_OF_EACH = (
      "<Part as found at (5, 0, 0): "
      "minecraft:observer[facing=up,powered=false]>",
      "observer[facing=up,powered=false] at (5, 0, 0), as found"),
+    # The parts that hold what a block holds: a hopper's items said alone,
+    # since every part's hopper rests at TransferCooldown 0, and every other
+    # container's as the contents value says them.
+    (lambda: Part.hopper((0, 0, 0), into="south"),
+     "Part.hopper((0, 0, 0), into='south')",
+     "hopper at (0, 0, 0) into south, empty"),
+    (lambda: Part.hopper((0, 0, 1), into="down",
+                         items=[Stack(stock.HELD, 3)], enabled=False),
+     "Part.hopper((0, 0, 1), into='down', items={0: "
+     "Stack('minecraft:stone', 3)}, enabled=False)",
+     "hopper at (0, 0, 1) into down, disabled, 3 stone in slot 0"),
+    (lambda: Part.dropper((1, 0, 0), firing="up"),
+     "Part.dropper((1, 0, 0), firing='up')",
+     "dropper at (1, 0, 0) firing up, empty"),
+    (lambda: Part.dispenser((1, 0, 1), firing="east",
+                            items={4: Stack(stock.DISPENSED)},
+                            triggered=True),
+     "Part.dispenser((1, 0, 1), firing='east', items={4: "
+     "Stack('minecraft:shulker_box')}, triggered=True)",
+     "dispenser at (1, 0, 1) firing east, triggered, 1 shulker_box in "
+     "slot 4"),
+    (lambda: Part.chest((2, 0, 3), front="north",
+                        items=[Stack(stock.CARGO, 64)]),
+     "Part.chest((2, 0, 3), front='north', items={0: "
+     "Stack('minecraft:iron_ingot', 64)})",
+     "chest at (2, 0, 3) front north, 64 iron_ingot in slot 0"),
+    (lambda: Part.barrel((3, 0, 0), lid="up"),
+     "Part.barrel((3, 0, 0), lid='up')",
+     "barrel at (3, 0, 0) lid up, empty"),
+    (lambda: Part.furnace((4, 0, 0), front="west"),
+     "Part.furnace((4, 0, 0), front='west')",
+     "furnace at (4, 0, 0) front west, empty"),
+    (lambda: Part.furnace((4, 0, 1), front="east", kind="blast_furnace",
+                          items=[Stack(stock.SMELTABLE), Stack(stock.FUEL)]),
+     "Part.furnace((4, 0, 1), front='east', kind='blast_furnace', items={0: "
+     "Stack('minecraft:raw_iron'), 1: Stack('minecraft:coal')})",
+     "blast_furnace at (4, 0, 1) front east, 1 raw_iron in slot 0, 1 coal "
+     "in slot 1"),
+    (lambda: Part.comparator((1, 0, 0), toward="east"),
+     "Part.comparator((1, 0, 0), toward='east')",
+     "comparator at (1, 0, 0) toward east, compare, output 0"),
+    (lambda: Part.comparator((1, 0, 1), toward="west", mode="subtract",
+                             powered=True, output=7),
+     "Part.comparator((1, 0, 1), toward='west', mode='subtract', "
+     "powered=True, output=7)",
+     "comparator at (1, 0, 1) toward west, subtract, powered, output 7"),
+    # The entity parts.
+    (lambda: Part.frame((0, 0, 0), on="south", item=Stack(stock.FRAMED),
+                        turns=3),
+     "Part.frame((0, 0, 0), on='south', item=Stack('minecraft:stick'), "
+     "turns=3)",
+     "item frame at (0, 0, 0) on the block to its south, holding 1 stick, "
+     "turned 3"),
+    (lambda: Part.frame((0, 1, 0), on="down", glow=True),
+     "Part.frame((0, 1, 0), on='down', glow=True)",
+     "glow item frame at (0, 1, 0) on the block below it, empty"),
+    (lambda: Part.cart((1, 0, 0), kind="hopper",
+                       items=[Stack(stock.CARGO, 5)]),
+     "Part.cart((1, 0, 0), kind='hopper', items={0: "
+     "Stack('minecraft:iron_ingot', 5)})",
+     "hopper minecart at (1, 0, 0), holding 5 iron_ingot in slot 0"),
+    (lambda: Part.cart((2, 0, 0), kind="plain"),
+     "Part.cart((2, 0, 0), kind='plain')",
+     "minecart at (2, 0, 0)"),
+    (lambda: Part.cart((3, 0, 0), kind="chest"),
+     "Part.cart((3, 0, 0), kind='chest')",
+     "chest minecart at (3, 0, 0), empty"),
 )
 
 
@@ -1163,6 +2114,34 @@ class ValueTests(unittest.TestCase):
         self.assertEqual(len({part for part, _ in made}),
                          len({(state, part.casing) for part, state in made}))
 
+    def test_a_contents_part_is_equal_by_what_it_writes_and_holds(self):
+        """A block part that keeps a block entity is one part exactly when
+        it writes one state holding one contents; an entity part exactly
+        when it puts one occupant in one cell -- a frame at another cell
+        is another part, though it writes no block to tell it by."""
+        made = list(every_block_contents_part())
+        self.assertEqual(len({part for part, _, _ in made}),
+                         len({(state, contents)
+                              for _, state, contents in made}))
+        entities = list(every_entity_part())
+        self.assertEqual(len({part for part, _ in entities}),
+                         len({occupant for _, occupant in entities}))
+        here = Part.frame(AT, on="south", item=Stack(stock.FRAMED))
+        self.assertEqual(here, Part.frame(list(AT), on="south",
+                                          item=Stack(stock.FRAMED)))
+        self.assertEqual(hash(here), hash(Part.frame(
+            AT, on="south", item=Stack(stock.FRAMED))))
+        self.assertNotEqual(here, Part.frame((0, 0, 0), on="south",
+                                             item=Stack(stock.FRAMED)))
+        self.assertNotEqual(Part.cart(AT, kind="plain"),
+                            Part.cart((0, 0, 0), kind="plain"))
+        self.assertNotEqual(here, Part.frame(AT, on="south"))
+        self.assertNotEqual(Part.chest(AT, front="north"),
+                            Part.chest(AT, front="north",
+                                       items=[Stack(stock.HELD)]))
+        self.assertNotEqual(Part.comparator(AT, toward="east"),
+                            Part.comparator(AT, toward="east", output=1))
+
     def test_copies_and_pickles(self):
         for make, _, _ in ONE_OF_EACH:
             part = make()
@@ -1174,7 +2153,12 @@ class ValueTests(unittest.TestCase):
                 self.assertEqual(hash(back), hash(part))
                 self.assertEqual(back.casing, part.casing)
                 self.assertEqual(dict(back.intent), dict(part.intent))
+                self.assertEqual(back.contents, part.contents)
+                self.assertEqual(back.occupant, part.occupant)
         for part, _ in every_part():
+            self.assertEqual(pickle.loads(pickle.dumps(part)), part)
+        for part, *_ in itertools.chain(every_block_contents_part(),
+                                        every_entity_part()):
             self.assertEqual(pickle.loads(pickle.dumps(part)), part)
 
     def test_immutable(self):
@@ -1192,12 +2176,25 @@ class ValueTests(unittest.TestCase):
         self.assertEqual(str(part.cells[AT]),
                          "minecraft:repeater[delay=1,facing=west,"
                          "locked=false,powered=false]")
+        for part in (Part.chest(AT, front="north"),
+                     Part.frame(AT, on="north")):
+            for name in ("contents", "occupant", "_contents", "_occupant"):
+                with self.assertRaises(AttributeError):
+                    setattr(part, name, None)
+            with self.assertRaises(TypeError):
+                part.intent["items" if part.kind == "chest" else "on"] = 1
+        with self.assertRaises(TypeError):
+            Part.frame(AT, on="north").cells[AT] = BlockState(
+                "minecraft:stone")
 
 
 class InferredTests(unittest.TestCase):
     """A state read off a world or a schematic is the part that writes it,
     or kept as found -- never forced into a part that would write another
-    state."""
+    state. What its block holds, and an entity standing or hanging in a
+    cell, are read back the same way, and refused wherever no part would
+    write them exactly: never kept as found, and never made into what a
+    part writes instead."""
 
     def test_every_part_is_inferred_back_from_its_state(self):
         for part, _ in every_part():
@@ -1273,6 +2270,9 @@ class InferredTests(unittest.TestCase):
         self.assertEqual(_inferred(AT, climb), Part.dust(AT))
 
     def test_what_is_no_part_at_all(self):
+        """An air and a structure void are no part; a block that keeps a
+        block entity is no part with nothing read with it, and never one
+        as found, which holds no block entity."""
         for state in ("minecraft:air", "minecraft:structure_void",
                       "minecraft:chest", "minecraft:hopper",
                       "minecraft:comparator"):
@@ -1300,16 +2300,283 @@ class InferredTests(unittest.TestCase):
                                    "powered=false]"})
         self.assertEqual(part, _found(AT, "minecraft:observer[facing=south]"))
 
+    # -- what a block holds, read back ---------------------------------------
 
-#: The step to each face, across +x, up +y, out +z.
-STEP = {"down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1),
-        "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0)}
+    def assertRefusedIn(self, kind, call, words):
+        """Refused with exactly ``words``, never kept as found."""
+        with self.assertRaises(kind) as caught:
+            call()
+        self.assertEqual(str(caught.exception), words)
 
-#: A rig verb and the length of its step tuple.
-VERB_LENGTHS = {"wake": 2, "use": 2, "press": 2, "drop": 4, "expect": 4,
-                "delay": 6}
+    def test_every_contents_part_is_read_back_with_its_contents(self):
+        for part, state, contents in every_block_contents_part():
+            with self.subTest(part=part):
+                back = _inferred(AT, BlockState.parse(state), contents)
+                self.assertEqual(back, part)
+                self.assertEqual(back.contents, contents)
+                self.assertEqual(back.cells[AT], part.cells[AT])
+                self.assertEqual(_inferred(AT, state, part.contents), part)
 
-#: The block each stimulus and observation must find where it acts.
+    def test_a_hopper_is_read_back_only_at_cooldown_0(self):
+        """At 0, the value a part writes and every idle hopper holds once
+        the game has ticked it, a hopper reads back as its part; at the
+        game's fresh -1, never ticked, or on a cooldown, never."""
+        state = "minecraft:hopper[enabled=true,facing=south]"
+        self.assertEqual(_inferred(AT, state, Contents.hopper(cooldown=0)),
+                         Part.hopper(AT, into="south"))
+        self.assertEqual(
+            _inferred(AT, state, Contents.hopper([Stack(stock.CARGO, 64)],
+                                                 cooldown=0)),
+            Part.hopper(AT, into="south", items=[Stack(stock.CARGO, 64)]))
+        for fresh in (Contents.hopper(), Contents.hopper(cooldown=-1),
+                      Contents.empty("minecraft:hopper")):
+            self.assertRefusedIn(NBTError,
+                                 lambda: _inferred(AT, state, fresh),
+                                 UNTICKED)
+        self.assertRefusedIn(
+            NBTError,
+            lambda: _inferred(AT, state, Contents.hopper(cooldown=-3)),
+            "the hopper at (2, -1, 5) holds TransferCooldown -3: the game "
+            "has not ticked it since it was written, and its first tick sets "
+            "0 (HopperBlockEntity.pushItemsTick); a part writes 0")
+        for cooldown in (8, 1, 7, 9):
+            self.assertRefusedIn(
+                NBTError,
+                lambda: _inferred(AT, state, Contents.hopper(
+                    [Stack(stock.HELD)], cooldown=cooldown)),
+                f"the hopper at (2, -1, 5) holds TransferCooldown "
+                f"{cooldown}: it is counting down after an item moved "
+                f"through it (HopperBlockEntity.tryMoveItems and "
+                f"tryMoveInItem), which is play, and an idle hopper holds 0; "
+                f"a part writes 0")
+
+    def test_a_double_chest_an_open_barrel_and_a_lit_furnace_by_name(self):
+        """A state of a contents part's block that the part does not write
+        is refused, saying why, and never kept as found."""
+        rows = [("minecraft:chest[facing=north,type=left,waterlogged=false]",
+                 "minecraft:chest",
+                 "a double chest: a part for one comes with M4"),
+                ("minecraft:chest[facing=east,type=right,waterlogged=false]",
+                 "minecraft:chest",
+                 "a double chest: a part for one comes with M4"),
+                ("minecraft:chest[facing=north,type=single,waterlogged=true]",
+                 "minecraft:chest",
+                 "a waterlogged chest: water a circuit holds is captured "
+                 "from the game (phase 5, M3)"),
+                ("minecraft:barrel[facing=up,open=true]", "minecraft:barrel",
+                 "an open barrel: a barrel stands open while a player has it "
+                 "open, and a part writes one closed")]
+        rows += [(f"minecraft:{kind}[facing=north,lit=true]",
+                  f"minecraft:{kind}",
+                  "a lit furnace: what it burns is play, and a part writes "
+                  "one unlit") for kind in FURNACE_KINDS]
+        for state, kind, why in rows:
+            with self.subTest(state=state):
+                self.assertRefusedIn(
+                    NBTError,
+                    lambda: _inferred(AT, state, Contents.empty(kind)),
+                    f"(2, -1, 5) holds {state}, which is no part: {why}")
+
+    def test_a_keeper_no_part_writes_is_refused_in_plains_words(self):
+        for state, words in (
+                ("minecraft:moving_piston[facing=up,type=sticky]",
+                 MOVING_PISTON_WORDS),
+                ("minecraft:trapped_chest[facing=north,type=single,"
+                 "waterlogged=false]", TRAPPED_CHEST_WORDS),
+                ("minecraft:copper_chest[facing=north,type=single,"
+                 "waterlogged=false]", NO_PART_WORDS),
+                ("minecraft:jukebox[has_record=false]", NO_PART_WORDS)):
+            with self.subTest(state=state):
+                self.assertRefusedIn(
+                    NBTError, lambda: _inferred(AT, state),
+                    f"(2, -1, 5) holds {state}, which is no part: {words}")
+                self.assertRefusedIn(
+                    NBTError, lambda: _found(AT, state),
+                    f"(2, -1, 5) holds {state}, and a part as found holds no "
+                    f"block entity: {words}")
+        # What was read with a copper chest -- a chest's block entity --
+        # makes it no chest part.
+        copper = ("minecraft:copper_chest[facing=north,type=single,"
+                  "waterlogged=false]")
+        self.assertRefusedIn(
+            NBTError,
+            lambda: _inferred(AT, copper, Contents.empty("minecraft:chest")),
+            f"(2, -1, 5) holds {copper}, which is no part: {NO_PART_WORDS}")
+
+    def test_a_keeper_is_read_with_its_own_typed_contents(self):
+        """A keeper with nothing read with it, with another kind's block
+        entity, or with a block entity no case reads, is refused; contents
+        read with a block that keeps none are refused; and what is read
+        with a part is a Contents value."""
+        hopper = "minecraft:hopper[enabled=true,facing=down]"
+        self.assertRefusedIn(
+            NBTError, lambda: _inferred(AT, hopper),
+            f"(2, -1, 5) holds {hopper}, whose block keeps a block entity, "
+            f"and nothing was read with it: a part for it is read with what "
+            f"it holds")
+        chest = "minecraft:chest[facing=north,type=single,waterlogged=false]"
+        self.assertRefusedIn(
+            NBTError,
+            lambda: _inferred(AT, chest, Contents.hopper(cooldown=0)),
+            f"(2, -1, 5) holds {chest}, which keeps a chest block entity, "
+            f"and what was read with it is a hopper's")
+        raw = Contents.read(TagCompound({
+            "id": TagString("minecraft:chest"), "unread": TagInt(1)}), 4671)
+        self.assertTrue(raw.raw)
+        self.assertRefusedIn(
+            NBTError, lambda: _inferred(AT, chest, raw),
+            f"(2, -1, 5) holds {chest} with {raw.describe()}: a part holds "
+            f"only what a contents case reads")
+        self.assertRefusedIn(
+            NBTError,
+            lambda: _inferred(AT, "minecraft:stone",
+                              Contents.empty("minecraft:chest")),
+            "(2, -1, 5) holds minecraft:stone, whose block keeps no block "
+            "entity, and a chest block entity was read with it (empty)")
+        with self.assertRaises(TypeError) as caught:
+            _inferred(AT, chest, {"Items": []})
+        self.assertIn("what is read with a part is a Contents value",
+                      str(caught.exception))
+
+    def test_a_contents_part_that_would_write_another_is_refused(self):
+        """The constructors write back every state and contents they are
+        read from, so this guard is reached only by a constructor gone
+        wrong: a part that would write another state, hold other contents
+        or stand in another cell than the one read is refused, never
+        forced and never kept as found, since a part as found holds no
+        block entity."""
+        chest = "minecraft:chest[facing=north,type=single,waterlogged=false]"
+        held = Contents.chest([Stack(stock.HELD)])
+        chest_words = (f"(2, -1, 5) holds {chest} with 1 stone in slot 0, "
+                       f"which Part.chest does not write as it stands")
+        comparator = ("minecraft:comparator[facing=west,mode=compare,"
+                      "powered=false]")
+        rows = (
+            # Other contents: the same chest, empty.
+            (chest, held, Part.chest(AT, front="north"), chest_words),
+            # Another state: the chest's front turned round.
+            (chest, held, Part.chest(AT, front="south",
+                                     items=[Stack(stock.HELD)]), chest_words),
+            # Another cell: what was read, standing elsewhere.
+            (chest, held, Part.chest((0, 0, 0), front="north",
+                                     items=[Stack(stock.HELD)]), chest_words),
+            # Another output.
+            (comparator, Contents.comparator(5),
+             Part.comparator(AT, toward="east", output=4),
+             f"(2, -1, 5) holds {comparator} with output 5, which "
+             f"Part.comparator does not write as it stands"))
+        for state, contents, wrong, words in rows:
+            with self.subTest(wrong=wrong):
+                with mock.patch.object(
+                        parts, "_read_back",
+                        lambda part, cell, found, read: wrong):
+                    self.assertRefusedIn(
+                        NBTError, lambda: _inferred(AT, state, contents),
+                        words)
+        # Unpatched, each is read back as the part it is.
+        self.assertEqual(_inferred(AT, chest, held),
+                         Part.chest(AT, front="north",
+                                    items=[Stack(stock.HELD)]))
+        self.assertEqual(_inferred(AT, comparator, Contents.comparator(5)),
+                         Part.comparator(AT, toward="east", output=5))
+
+    def test_an_entity_part_is_read_back_from_its_occupant(self):
+        for part, occupant in every_entity_part():
+            with self.subTest(part=part):
+                self.assertEqual(_entity_part(AT, occupant), part)
+                self.assertEqual(_entity_part(AT, part.occupant), part)
+        frame = Occupant.item_frame(on="north", fixed=True)
+        self.assertRefusedIn(
+            NBTError, lambda: _entity_part(AT, frame),
+            "(2, -1, 5) holds an item frame no part writes (item frame hung "
+            "on the block to its north, empty, fixed): Part.frame hangs a "
+            "frame neither fixed nor invisible")
+        glow = Occupant.item_frame(Stack(stock.FRAMED), on="east", glow=True,
+                                   invisible=True)
+        self.assertRefusedIn(
+            NBTError, lambda: _entity_part(AT, glow),
+            "(2, -1, 5) holds a glow item frame no part writes (glow item "
+            "frame hung on the block to its east, holding 1 stick, "
+            "invisible): Part.frame hangs a frame neither fixed nor "
+            "invisible")
+        cart = Occupant.minecart("hopper", enabled=False)
+        self.assertRefusedIn(
+            NBTError, lambda: _entity_part(AT, cart),
+            "(2, -1, 5) holds a hopper minecart no part writes (hopper "
+            "minecart, empty, disabled): Part.cart stands a hopper cart "
+            "enabled")
+        stored = TagCompound({
+            "id": TagString(Occupant.item_frame(on="north").kind),
+            "block_pos": TagIntArray([2, -1, 5])})
+        raw = Occupant.read(stored, 4903).occupant
+        self.assertTrue(raw.raw)
+        self.assertRefusedIn(
+            NBTError, lambda: _entity_part(AT, raw),
+            f"(2, -1, 5) holds {raw.describe()}: an entity part holds only "
+            f"what a contents case reads")
+        with self.assertRaises(TypeError):
+            _entity_part(AT, "frame")
+        with self.assertRaises(NBTError):
+            _entity_part((0, 0), frame)
+
+    def test_an_entity_part_that_would_write_another_is_refused(self):
+        """Part.frame and Part.cart put back every occupant they are read
+        from, so this guard is reached only by a constructor gone wrong:
+        a part that would put another occupant, or stand in another cell,
+        than the one read is refused, never made into the part's -- the
+        same guard a part that holds what a block holds is read back
+        through."""
+        frame = Occupant.item_frame(Stack(stock.FRAMED), on="south",
+                                    rotation=3)
+        frame_words = ("(2, -1, 5) holds an item frame (item frame hung on "
+                       "the block to its south, holding 1 stick, turned 3), "
+                       "which Part.frame does not write as it stands")
+        cart = Occupant.minecart("hopper", [Stack(stock.CARGO, 5)])
+        cart_words = ("(2, -1, 5) holds a hopper minecart (hopper minecart, "
+                      "holding 5 iron_ingot in slot 0), which Part.cart does "
+                      "not write as it stands")
+        rows = (
+            # Turned otherwise.
+            ("frame", frame, Part.frame(AT, on="south",
+                                        item=Stack(stock.FRAMED), turns=2),
+             frame_words),
+            # A glow frame for a plain one.
+            ("frame", frame, Part.frame(AT, on="south",
+                                        item=Stack(stock.FRAMED), turns=3,
+                                        glow=True), frame_words),
+            # What was read, hanging elsewhere.
+            ("frame", frame, Part.frame((0, 0, 0), on="south",
+                                        item=Stack(stock.FRAMED), turns=3),
+             frame_words),
+            # Holding nothing.
+            ("cart", cart, Part.cart(AT, kind="hopper"), cart_words),
+            # What was read, standing elsewhere.
+            ("cart", cart, Part.cart((0, 0, 0), kind="hopper",
+                                     items=[Stack(stock.CARGO, 5)]),
+             cart_words))
+        for constructor, occupant, wrong, words in rows:
+            with self.subTest(wrong=wrong):
+                with mock.patch.object(Part, constructor,
+                                       lambda *args, **kwargs: wrong):
+                    self.assertRefusedIn(
+                        NBTError, lambda: _entity_part(AT, occupant), words)
+        # Unpatched, each is read back as the part it is.
+        self.assertEqual(_entity_part(AT, frame),
+                         Part.frame(AT, on="south", item=Stack(stock.FRAMED),
+                                    turns=3))
+        self.assertEqual(_entity_part(AT, cart),
+                         Part.cart(AT, kind="hopper",
+                                   items=[Stack(stock.CARGO, 5)]))
+
+
+#: Each rig verb and the lengths of its step tuple: the four that may name
+#: what they measure are one longer with the name, written last.
+VERB_LENGTHS = {"wake": (2,), "use": (2,), "press": (2,), "drop": (4,),
+                "delay": (6,), "expect": (4, 5), "put": (5,),
+                "holds": (5, 6), "block": (4, 5), "lies": (6, 7),
+                "wait": (2,), "snapshot": (2,), "unchanged": (2,)}
+
+#: The block each stimulus must find where it acts.
 STIMULATED = {"use": "LeverBlock", "press": "ButtonBlock",
               "drop": "BasePressurePlateBlock"}
 
@@ -1318,6 +2585,33 @@ LIT = {"lit": "true"}
 DARK = {"lit": "false"}
 PULLED = {"powered": "true"}
 
+#: The items the rigs put, count, fire and hang, written out: stone,
+#: which stacks to 64; coal and raw iron, which a furnace burns and smelts
+#: into an iron ingot; a shulker box, which a dispenser sets down as a
+#: block; and a stick, which an item frame holds.
+STONE = "minecraft:stone"
+COAL = "minecraft:coal"
+RAW_IRON = "minecraft:raw_iron"
+INGOT = "minecraft:iron_ingot"
+SHULKER_BOX = "minecraft:shulker_box"
+STICK = "minecraft:stick"
+
+#: What the rigs of the parts that hold or carry items stand on: smooth
+#: stone, a full block.
+SMOOTH_STONE = "minecraft:smooth_stone"
+
+#: Where each hopper rig's twin sends what it holds, turned from the chest
+#: its rig feeds: the side opposite, and north for one sending down, whose
+#: chest stays below it.
+TURNED_AWAY = {"down": "north", "north": "south", "south": "north",
+               "west": "east", "east": "west"}
+
+#: The side of a dropper or a dispenser its floor lever stands on: a
+#: quarter turn clockwise, seen from above, of the side it fires out of,
+#: or east of one firing up or down.
+LEVER_SIDE = {"down": "east", "up": "east", "north": "east",
+              "east": "south", "south": "west", "west": "north"}
+
 
 def _toward_cell(face: str, count: int) -> tuple:
     """The cell ``count`` steps toward ``face`` from the part under test,
@@ -1325,11 +2619,11 @@ def _toward_cell(face: str, count: int) -> tuple:
     return tuple(count * value for value in STEP[face])
 
 
-def rig_steps() -> dict:
-    """1c 4.5's steps, written out from its table, by case id: what each
-    rig and its twin put to the game, every expectation's properties and
-    bound, every delay's ticks, each in the order the scenario's digest
-    keeps."""
+def signal_rig_steps() -> dict:
+    """The steps of the rigs of the parts that carry a signal, written out
+    here by hand, by case id: what each rig and its twin put to the game,
+    every expectation's properties and bound, every delay's ticks, each in
+    the order the scenario's digest keeps."""
     here = (0, 0, 0)
     steps = {}
     for x in SIX:
@@ -1366,7 +2660,7 @@ def rig_steps() -> dict:
         for twin, lamp in (("", (0, -2, 0)), ("_twin", (0, -3, 0))):
             steps[f"part_plate_{plate}{twin}"] = (
                 ("wake", 0), ("expect", lamp, DARK, 0),
-                ("drop", here, "minecraft:stone", 1),
+                ("drop", here, STONE, 1),
                 ("expect", lamp, LIT, 20))
     for twin in ("", "_twin"):
         steps[f"part_lamp{twin}"] = (("wake", 0), ("use", (1, 0, 0)),
@@ -1381,6 +2675,609 @@ def rig_steps() -> dict:
             + tuple(("expect", lamp, DARK, 6) for lamp in lamps))
     steps["part_block_twin"] = steps["part_lever_on_east"]
     return steps
+
+
+def item_rig_steps() -> dict:
+    """The steps of the rigs of the parts that hold or carry items,
+    written out here by hand, by case id, as :func:`signal_rig_steps`
+    writes the others': each put's item, count and slot, each count asked
+    and its bound, each measure's name, in the order the scenario's digest
+    keeps."""
+    here = (0, 0, 0)
+    steps = {}
+    # A rig that compares itself with itself at rest opens with a
+    # snapshot, its wake and the comparison, and ends with a snapshot.
+    opening = (("snapshot", "rest"), ("wake", 0), ("unchanged", "rest"))
+    closing = (("snapshot", "after"),)
+    # A hopper into each of its sides: one stone put in it, the chest it
+    # faces holds it within 16 ticks, twin and all.
+    for into in HOPPER_INTO:
+        for twin in ("", "_twin"):
+            steps[f"part_hopper_into_{into}{twin}"] = (
+                ("wake", 0), ("put", here, STONE, 1, 0),
+                ("holds", STEP[into], STONE, 1, 16))
+    # A hopper under a chest pulls the stone put in it; the twin's chest
+    # stands beside it.
+    for twin, chest in (("", (0, 1, 0)), ("_twin", (1, 0, 0))):
+        steps[f"part_hopper_pulls{twin}"] = opening + (
+            ("holds", here, None, 0, 0), ("put", chest, STONE, 1, 0),
+            ("holds", here, STONE, 1, 2, "pulled"),
+            ("holds", chest, None, 0, 0)) + closing
+    # A locked hopper drains into the chest below once its lever is thrown.
+    for twin in ("", "_twin"):
+        steps[f"part_hopper_locked{twin}"] = opening + (
+            ("wait", 16), ("holds", (0, -1, 0), None, 0, 0),
+            ("use", (1, 0, 0)),
+            ("expect", here, {"enabled": "true"}, 2, "unlocked"),
+            ("holds", (0, -1, 0), STONE, 1, 4, "drained"),
+            ("holds", here, None, 0, 0)) + closing
+    # A dropper and a dispenser firing each of the six sides, the floor
+    # lever beside them a quarter turn clockwise, seen from above, of the
+    # side they fire out of, or east of one firing up or down; the
+    # dropper's chest in front of it, its twin's behind it.
+    for firing in SIX:
+        lever = STEP[LEVER_SIDE[firing]]
+        for twin, chest in (("", STEP[firing]),
+                            ("_twin", STEP[OPPOSITE6[firing]])):
+            steps[f"part_dropper_firing_{firing}{twin}"] = (
+                ("wake", 0), ("use", lever), ("holds", chest, STONE, 1, 10))
+            steps[f"part_dispenser_firing_{firing}{twin}"] = (
+                ("wake", 0), ("use", lever),
+                ("block", STEP[firing], SHULKER_BOX, 10))
+    # A dropper firing east over an open floor, the box above it kept clear.
+    low, high = (1, 0, -2), (6, 1, 2)
+    for twin in ("", "_twin"):
+        steps[f"part_dropper_spills{twin}"] = opening + (
+            ("lies", low, high, STONE, 0, 0), ("press", (0, 1, 0)),
+            ("expect", here, {"triggered": "true"}, 0),
+            ("lies", low, high, STONE, 1, 40, "spilled"),
+            ("holds", here, None, 0, 0)) + closing
+    # A chest and a barrel read by a comparator into a lamp written lit.
+    for kind in ("chest", "barrel"):
+        for twin in ("", "_twin"):
+            steps[f"part_{kind}{twin}"] = (("wake", 0),
+                                           ("expect", (2, 0, 0), LIT, 0))
+    # A furnace and a blast furnace given coal and raw iron, the ingot
+    # carried by a hopper into a chest beside the hopper, or under it.
+    for kind, chest in (("furnace", (1, -1, 0)),
+                        ("blast_furnace", (0, -2, 0))):
+        for twin in ("", "_twin"):
+            steps[f"part_{kind}_smelts{twin}"] = (
+                ("wake", 0), ("put", here, COAL, 1, 1),
+                ("put", here, RAW_IRON, 1, 0),
+                ("holds", chest, INGOT, 1, 260, "smelted"))
+    # A furnace at rest through a wait past the recipe's 200 ticks.
+    for held in ("fuel", "input", "twin"):
+        steps[f"part_furnace_rests_{held}"] = (
+            ("snapshot", "rest"), ("wake", 0), ("wait", 220),
+            ("unchanged", "rest"))
+    # A comparator toward each side, the lever behind it, the lamp ahead.
+    for side in SIDES:
+        lever, lamp = _toward_cell(side, -1), _toward_cell(side, 1)
+        for twin in ("", "_twin"):
+            steps[f"part_comparator_toward_{side}{twin}"] = (
+                ("wake", 0), ("expect", lamp, DARK, 0), ("use", lever),
+                ("delay", lever, PULLED, lamp, LIT, 2),
+                ("expect", lamp, LIT, 4), ("use", lever),
+                ("expect", lamp, DARK, 8))
+    for twin in ("", "_twin"):
+        steps[f"part_comparator_mode{twin}"] = (
+            ("wake", 0), ("expect", (1, 0, 0), DARK, 0), ("use", (-1, 0, 0)),
+            ("expect", (1, 0, 0), LIT, 4))
+    # The fills: n - 1 stones and n read s0 and s1 of a chest's 27 slots of
+    # 64, by the game's float formula; the stone put fills the slot the
+    # n-th lands in.
+    for n, s0, s1, slot in ((124, 1, 2, 1), (864, 7, 8, 13),
+                            (1728, 14, 15, 26)):
+        steps[f"part_comparator_fill_{n}"] = opening + (
+            ("expect", (2, 0, 0), {"power": str(s0)}, 0),
+            ("put", here, STONE, 1, slot),
+            ("expect", (2, 0, 0), {"power": str(s1)}, 4, "raised")) + closing
+    # An item frame's comparator writes the dust three cells from the frame
+    # at its declared output: the turns rigs hang on south, as the empty
+    # frame's twin does.
+    for turns in range(8):
+        for twin in ("", "_twin"):
+            steps[f"part_frame_turns_{turns}{twin}"] = (
+                ("wake", 0), ("expect", (0, 0, 3), {"power": str(turns + 1)},
+                              0))
+    for side in ("north", "west", "east"):
+        for twin in ("", "_twin"):
+            steps[f"part_frame_on_{side}{twin}"] = (
+                ("wake", 0), ("expect", _toward_cell(side, 3), {"power": "1"},
+                              0))
+    steps["part_frame_item_twin"] = (("wake", 0),
+                                     ("expect", (0, 0, 3), {"power": "1"}, 0))
+    # A minecart on a hopper, which carries its stone into the chest east
+    # of it with nothing done.
+    for cart in ("part_cart_hopper", "part_cart_hopper_twin",
+                 "part_cart_chest", "part_cart_chest_twin",
+                 "part_cart_plain"):
+        steps[cart] = (("wake", 0), ("holds", (1, -1, 0), STONE, 1, 40))
+    return steps
+
+
+def rig_steps() -> dict:
+    """Every case's steps, by case id: :func:`signal_rig_steps` and
+    :func:`item_rig_steps` together."""
+    return {**signal_rig_steps(), **item_rig_steps()}
+
+
+def _stone_under(*cells) -> list:
+    """A block of smooth stone under each of ``cells``, in that order."""
+    return [Part.block(_beside(cell, "down"), SMOOTH_STONE) for cell in cells]
+
+
+def item_rig_parts() -> dict:
+    """The parts of the rigs of the parts that hold or carry items, written
+    out here by hand, by case id: ``(under, others)``, the part the case
+    puts to the game and every other part of its circuit, each as the
+    public constructor call that makes it -- every block and the way it
+    faces, every rest value, what every container holds and in which slot,
+    every hopper's side, every comparator's output, every item frame's
+    item, side and turns, every minecart's kind and cargo, and the smooth
+    stone they stand on. A twin's are its rig's but for the part it turns,
+    empties, fills or moves."""
+    here = (0, 0, 0)
+    one = [Stack(STONE)]
+    found = {}
+    # A hopper into each of its sides, empty, and the chest it feeds on
+    # that side, smooth stone under the two but under the hopper sending
+    # down, which stands on its chest; the twin's hopper faces away.
+    for into in HOPPER_INTO:
+        chest = STEP[into]
+        stands = (chest,) if into == "down" else (here, chest)
+        for twin, sends in (("", into), ("_twin", TURNED_AWAY[into])):
+            found[f"part_hopper_into_{into}{twin}"] = (
+                Part.hopper(here, into=sends),
+                [Part.chest(chest, front="north")] + _stone_under(*stands))
+    # A hopper sending north under the chest it pulls from, standing on
+    # nothing; the twin's chest stands beside it.
+    for twin, chest in (("", (0, 1, 0)), ("_twin", (1, 0, 0))):
+        found[f"part_hopper_pulls{twin}"] = (
+            Part.hopper(here, into="north"),
+            [Part.chest(chest, front="north")])
+    # A hopper holding one stone over the chest it sends down into, and
+    # the floor lever east of it on smooth stone, written thrown, the
+    # hopper locked; the twin's lever off and its hopper unlocked.
+    for twin, locked in (("", True), ("_twin", False)):
+        found[f"part_hopper_locked{twin}"] = (
+            Part.hopper(here, into="down", items=one, enabled=not locked),
+            [Part.chest((0, -1, 0), front="north"),
+             Part.lever((1, 0, 0), on="down", powered=locked),
+             Part.block((1, -1, 0), SMOOTH_STONE)])
+    # A dropper holding one stone and a dispenser holding a shulker box,
+    # firing each of the six sides, the floor lever beside each. The
+    # dropper's chest stands in front of it and its twin's behind it,
+    # smooth stone under the dropper, the lever and the chest, but under a
+    # dropper standing on its chest or a chest standing on its dropper. The
+    # dispenser's twin fires out of its other side; smooth stone stands
+    # under its lever, and under the dispenser but for one firing down,
+    # whose front the rig and its twin leave empty.
+    for firing in SIX:
+        lever = STEP[LEVER_SIDE[firing]]
+        for twin, chest in (("", STEP[firing]),
+                            ("_twin", STEP[OPPOSITE6[firing]])):
+            if chest == (0, -1, 0):
+                stands = (lever, chest)
+            elif chest == (0, 1, 0):
+                stands = (here, lever)
+            else:
+                stands = (here, lever, chest)
+            found[f"part_dropper_firing_{firing}{twin}"] = (
+                Part.dropper(here, firing=firing, items=one),
+                [Part.lever(lever, on="down"),
+                 Part.chest(chest, front="north")] + _stone_under(*stands))
+        stands = (lever,) if firing == "down" else (here, lever)
+        for twin, fires in (("", firing), ("_twin", OPPOSITE6[firing])):
+            found[f"part_dispenser_firing_{firing}{twin}"] = (
+                Part.dispenser(here, firing=fires,
+                               items=[Stack(SHULKER_BOX)]),
+                [Part.lever(lever, on="down")] + _stone_under(*stands))
+    # A dropper holding one stone, the stone button on top of it, firing
+    # east over a floor of smooth stone six cells long and five wide, the
+    # dropper itself on nothing; the twin fires west, away from the floor.
+    floor = [Part.block((x, -1, z), SMOOTH_STONE)
+             for x in range(1, 7) for z in range(-2, 3)]
+    for twin, firing in (("", "east"), ("_twin", "west")):
+        found[f"part_dropper_spills{twin}"] = (
+            Part.dropper(here, firing=firing, items=one),
+            [Part.button((0, 1, 0), on="down",
+                         block="minecraft:stone_button")] + floor)
+    # A chest and a barrel holding one stone, the comparator east of each
+    # written powered at the 1 it reads, the lamp east of that written lit,
+    # smooth stone under the three; each twin empty.
+    for twin, held in (("", one), ("_twin", ())):
+        reading = ([Part.comparator((1, 0, 0), toward="east", powered=True,
+                                    output=1),
+                    Part.lamp((2, 0, 0), lit=True)]
+                   + _stone_under(here, (1, 0, 0), (2, 0, 0)))
+        found[f"part_chest{twin}"] = (
+            Part.chest(here, front="north", items=held), reading)
+        found[f"part_barrel{twin}"] = (
+            Part.barrel(here, lid="up", items=held), reading)
+    # A furnace, empty, on a hopper sending east into a chest, smooth stone
+    # under the hopper and the chest; a blast furnace on a hopper sending
+    # down into a chest on smooth stone under it. Each twin's furnace is a
+    # smoker.
+    for kind, into, chest, stands in (
+            ("furnace", "east", (1, -1, 0), ((0, -1, 0), (1, -1, 0))),
+            ("blast_furnace", "down", (0, -2, 0), ((0, -2, 0),))):
+        for twin, block in (("", kind), ("_twin", "smoker")):
+            found[f"part_{kind}_smelts{twin}"] = (
+                Part.furnace(here, front="north", kind=block),
+                [Part.hopper((0, -1, 0), into=into),
+                 Part.chest(chest, front="north")] + _stone_under(*stands))
+    # A furnace on smooth stone holding only coal, in its fuel slot, or
+    # only raw iron, in its input slot; the twin holds both.
+    for held, items in (("fuel", {1: Stack(COAL)}),
+                        ("input", {0: Stack(RAW_IRON)}),
+                        ("twin", {0: Stack(RAW_IRON), 1: Stack(COAL)})):
+        found[f"part_furnace_rests_{held}"] = (
+            Part.furnace(here, front="north", items=items),
+            _stone_under(here))
+    # A comparator toward each side, the floor lever behind it and the lamp
+    # in front of it, smooth stone under the three; the twin turned round.
+    for side in SIDES:
+        lever, lamp = STEP[OPPOSITE6[side]], STEP[side]
+        for twin, toward in (("", side), ("_twin", OPPOSITE6[side])):
+            found[f"part_comparator_toward_{side}{twin}"] = (
+                Part.comparator(here, toward=toward),
+                [Part.lever(lever, on="down"), Part.lamp(lamp)]
+                + _stone_under(lever, here, lamp))
+    # A comparator toward east, the floor lever west of it, the lamp east
+    # of it and a redstone block south of it, smooth stone under the four;
+    # the twin subtracts.
+    for twin, mode in (("", "compare"), ("_twin", "subtract")):
+        found[f"part_comparator_mode{twin}"] = (
+            Part.comparator(here, toward="east", mode=mode),
+            [Part.lever((-1, 0, 0), on="down"), Part.lamp((1, 0, 0)),
+             Part.block((0, 0, 1), "minecraft:redstone_block")]
+            + _stone_under((-1, 0, 0), here, (1, 0, 0), (0, 0, 1)))
+    # The fills: a chest on nothing holding n - 1 stones in stacks of 64,
+    # slot by slot, the comparator east of it written powered at what that
+    # reads, and the dust east of the comparator, the two on smooth stone.
+    for n, stacks, level in ((124, [64, 59], 1),
+                             (864, [64] * 13 + [31], 7),
+                             (1728, [64] * 26 + [63], 14)):
+        found[f"part_comparator_fill_{n}"] = (
+            Part.comparator((1, 0, 0), toward="east", powered=True,
+                            output=level),
+            [Part.chest(here, front="north",
+                        items=[Stack(STONE, count) for count in stacks]),
+             Part.dust((2, 0, 0))] + _stone_under((1, 0, 0), (2, 0, 0)))
+
+    # An item frame hung on the smooth stone to its side ``on``, the
+    # comparator beyond the stone reading toward that side, written
+    # powered at ``output``, and the dust beyond the comparator, smooth
+    # stone under all four; a twin's frame turned one eighth more, hung on
+    # the floor of its cell or empty.
+    def framed(on, hung_on, item, turns, output):
+        stone, comparator, dust = (_toward_cell(on, 1), _toward_cell(on, 2),
+                                   _toward_cell(on, 3))
+        return (Part.frame(here, on=hung_on, item=item, turns=turns),
+                [Part.block(stone, SMOOTH_STONE),
+                 Part.comparator(comparator, toward=on, powered=True,
+                                 output=output),
+                 Part.dust(dust)]
+                + _stone_under(here, stone, comparator, dust))
+
+    stick = Stack(STICK)
+    for turns in range(8):
+        found[f"part_frame_turns_{turns}"] = framed(
+            "south", "south", stick, turns, turns + 1)
+        found[f"part_frame_turns_{turns}_twin"] = framed(
+            "south", "south", stick, (turns + 1) % 8, turns + 1)
+    for side in ("north", "west", "east"):
+        found[f"part_frame_on_{side}"] = framed(side, side, stick, 0, 1)
+        found[f"part_frame_on_{side}_twin"] = framed(side, "down", stick,
+                                                     0, 1)
+    found["part_frame_item_twin"] = framed("south", "south", None, 0, 1)
+    # A minecart holding one stone on a hopper sending east into a chest,
+    # smooth stone under the two and under the cell west of the hopper,
+    # where each twin's cart stands; and a plain minecart on the hopper,
+    # holding nothing.
+    below = ([Part.hopper((0, -1, 0), into="east"),
+              Part.chest((1, -1, 0), front="north")]
+             + _stone_under((-1, -1, 0), (0, -1, 0), (1, -1, 0)))
+    for kind in ("hopper", "chest"):
+        found[f"part_cart_{kind}"] = (
+            Part.cart(here, kind=kind, items=one), below)
+        found[f"part_cart_{kind}_twin"] = (
+            Part.cart((-1, -1, 0), kind=kind, items=one), below)
+    found["part_cart_plain"] = (Part.cart(here, kind="plain"), below)
+    return found
+
+
+#: The 54 cases of the parts that carry a signal, phase 1's, which come
+#: first in ``rigs.cases()`` as they stood; the other 92 are the parts
+#: that hold or carry items (:func:`item_rig_parts`).
+SIGNAL_RIGS = frozenset(signal_rig_steps())
+
+#: The failing cases whose rig is not the case their id names less
+#: ``"_twin"``: the plain block's, whose rig is the lever's on east; the
+#: empty item frame's, whose rig is the frame at turns 0; and the furnace's
+#: holding fuel and raw iron both, the twin of the two furnaces that hold
+#: one each.
+TWIN_OF = {"part_block_twin": ("part_lever_on_east",),
+           "part_frame_item_twin": ("part_frame_turns_0",),
+           "part_furnace_rests_twin": ("part_furnace_rests_fuel",
+                                       "part_furnace_rests_input")}
+
+#: The one case that fails with no rig beside it: a plain minecart on the
+#: hopper, which holds nothing for the hopper to take, so the chest stays
+#: empty, as a twin's does.
+NO_RIG = frozenset({"part_cart_plain"})
+
+#: The cases whose wake -- one update to every cell, before anything is
+#: worked -- changes cells, and how many, written out here by hand: the
+#: twins built on a rest value the game does not keep, each of which fails
+#: by it. The lamp twin's lamp, written lit with nothing powering it, goes
+#: out; the chest's and the barrel's twins, empty, their comparator and
+#: lamp written as their rigs' are, reading one stone -- an output of 1,
+#: the lamp lit -- change the comparator and the lamp; the furnace holding
+#: fuel and raw iron both lights; and each item frame twin -- its frame
+#: turned an eighth further, hung on the floor under it and so facing up,
+#: or empty -- changes the comparator reading it, whose output its block
+#: entity holds, and the dust in front of that. Every other case's wake
+#: changes nothing: so every rig, each item frame rig's among them, is
+#: written at rest.
+WAKE_CHANGES = {
+    "part_lamp_twin": 1,
+    "part_chest_twin": 2, "part_barrel_twin": 2,
+    "part_furnace_rests_twin": 1,
+    **{f"part_frame_turns_{turns}_twin": 2 for turns in range(8)},
+    **{f"part_frame_on_{side}_twin": 2 for side in ("north", "west", "east")},
+    "part_frame_item_twin": 2,
+}
+
+#: The game ticks a comparator takes to pass a signal on:
+#: ``ComparatorBlock.getDelay`` returns 2 (javap 26.3).
+COMPARATOR_DELAY = 2
+
+
+def judged_on_its_assertions(case) -> bool:
+    """Whether the harness judges ``case`` on its assertions alone, each
+    copy free to leave a trace of its own: the rule the harness's
+    ``deterministic_required`` states (``tools/probe_machines.py``),
+    written out here clause by clause over a rig's own parts and steps.
+    Something in the case draws on the level's unseeded random or spawns
+    an entity: an item frame or a minecart stands in it; a step drops an
+    item, as each plate's does; a dispenser holds an item or a ``put``
+    step puts one in it, since a dispense may spawn or draw, and every
+    dispenser case's holds one; a dropper fires into a cell holding no
+    container -- no block whose block entity has a slot, by the generated
+    facts -- and so sends its item out with a random motion, as the
+    spilling dropper and its twin and every firing twin, its chest behind
+    it, do; a hopper sends its items into a dropper or a dispenser, which
+    it can hand a second stack; or a dropper's slots that hold a stack,
+    with the slots its ``put`` steps name, number more than one, since
+    ``getRandomSlot`` draws among them. Any other case must leave one trace
+    in every copy. Every vendored case came out deterministic, so no record
+    can tell this copy from a wrong one: it is held to the harness's own
+    rule, rig by rig, by
+    :meth:`RigTests.test_judged_on_its_assertions_is_the_harness_rule`."""
+    if case.circuit.occupants or any(step[0] == "drop"
+                                     for step in case.steps):
+        return True
+    blocks = case.circuit.blocks
+
+    def container(cell) -> bool:
+        found = block_entity_of(blocks[cell].name) if cell in blocks else None
+        return found is not None and (found[1] or 0) >= 1
+
+    put: dict = {}
+    for step in case.steps:
+        if step[0] == "put":
+            put.setdefault(tuple(step[1]), set()).add(step[4])
+    for part in case.circuit.parts:
+        if part.kind == "hopper":
+            into = blocks.get(_beside(part.at, part.intent["into"]))
+            if into is not None and into.name in ("minecraft:dropper",
+                                                  "minecraft:dispenser"):
+                return True
+        elif part.kind in ("dropper", "dispenser"):
+            slots = ({slot for slot, _ in part.intent["items"]}
+                     | put.get(part.at, set()))
+            if part.kind == "dispenser" and slots:
+                return True
+            if len(slots) > 1:
+                return True
+            if part.kind == "dropper" and not container(
+                    _beside(part.at, part.intent["firing"])):
+                return True
+    return False
+
+
+def probe_machines():
+    """``tools/probe_machines.py``, the harness that runs the rigs, imported
+    as its own tests import it -- ``tools/`` on the path only while it
+    imports, since it imports its siblings by bare name, as it does when
+    run as a script -- and only by the test that asks for it, so a fault in
+    the tool fails that test alone."""
+    tools = os.path.join(_ROOT, "tools")
+    sys.path.insert(0, tools)
+    try:
+        return importlib.import_module("probe_machines")
+    finally:
+        sys.path.remove(tools)
+
+
+def rigs_of(case_id: str) -> tuple:
+    """The rig or rigs a failing case is the twin of, written out: its id
+    less ``"_twin"`` but for :data:`TWIN_OF`'s, and none for
+    :data:`NO_RIG`'s."""
+    if case_id in NO_RIG:
+        return ()
+    return TWIN_OF.get(case_id, (case_id[:-len("_twin")],))
+
+
+def twin_changes() -> dict:
+    """Where each twin differs from its rig -- by a block, by what a block
+    holds, or by an entity -- written out here by hand, by twin: the part
+    under test, whose intent it turns or whose contents it empties or
+    fills; the chest it moves to the other side of a dropper, with the
+    casing under the chest; the hopper's chest moved beside it, and the
+    locked hopper's lever; the lamp a plate's twin lowers; the minecart it
+    stands a cell beside its hopper; and the plain block, which becomes
+    glass."""
+    here = (0, 0, 0)
+    found = {}
+    for face in SIX:
+        for kind in ("lever", "button"):
+            found[f"part_{kind}_on_{face}_twin"] = {here}
+        found[f"part_dispenser_firing_{face}_twin"] = {here}
+        if face in ("up", "down"):
+            moved = {(0, 1, 0), (0, -1, 0), (0, -2, 0)}
+        else:
+            front, back = STEP[face], STEP[OPPOSITE6[face]]
+            moved = {front, back, _beside(front, "down"),
+                     _beside(back, "down")}
+        found[f"part_dropper_firing_{face}_twin"] = moved
+    for face in ("down",) + SIDES:
+        found[f"part_torch_on_{face}_twin"] = {here}
+    for side in SIDES:
+        found[f"part_repeater_toward_{side}_twin"] = {here}
+        found[f"part_comparator_toward_{side}_twin"] = {here}
+    for plate in ("oak_pressure_plate", "light_weighted_pressure_plate"):
+        found[f"part_plate_{plate}_twin"] = {(0, -2, 0), (0, -3, 0)}
+    for into in HOPPER_INTO:
+        found[f"part_hopper_into_{into}_twin"] = {here}
+    for turns in range(8):
+        found[f"part_frame_turns_{turns}_twin"] = {here}
+    for side in ("north", "west", "east"):
+        found[f"part_frame_on_{side}_twin"] = {here}
+    found.update({
+        "part_lamp_twin": {here}, "part_dust_twin": {here},
+        "part_block_twin": {(1, 0, 0)},
+        "part_hopper_pulls_twin": {(0, 1, 0), (1, 0, 0)},
+        "part_hopper_locked_twin": {here, (1, 0, 0)},
+        "part_dropper_spills_twin": {here},
+        "part_chest_twin": {here}, "part_barrel_twin": {here},
+        "part_furnace_smelts_twin": {here},
+        "part_blast_furnace_smelts_twin": {here},
+        "part_furnace_rests_twin": {here},
+        "part_comparator_mode_twin": {here},
+        "part_frame_item_twin": {here},
+        "part_cart_hopper_twin": {here, (-1, -1, 0)},
+        "part_cart_chest_twin": {here, (-1, -1, 0)},
+    })
+    return found
+
+
+def twin_intents() -> dict:
+    """What each twin's part under test names otherwise than its rig's,
+    written out here by hand, by twin: ``{argument: the twin's value}``,
+    empty where the twin moves another part and keeps the part under test
+    as it was. The plain block's twin, whose rig puts a lever to the game,
+    is held by
+    :meth:`RigTests.test_the_plain_blocks_twin_is_the_lever_rig_on_glass`.
+    """
+    found = {}
+    for face in SIX:
+        for kind in ("lever", "button"):
+            found[f"part_{kind}_on_{face}_twin"] = {"on": OPPOSITE6[face]}
+        found[f"part_dropper_firing_{face}_twin"] = {}
+        found[f"part_dispenser_firing_{face}_twin"] = {
+            "firing": OPPOSITE6[face]}
+    found["part_torch_on_down_twin"] = {"on": "north"}
+    for side in SIDES:
+        found[f"part_torch_on_{side}_twin"] = {"on": OPPOSITE6[side]}
+        found[f"part_repeater_toward_{side}_twin"] = {
+            "toward": OPPOSITE6[side]}
+        found[f"part_comparator_toward_{side}_twin"] = {
+            "toward": OPPOSITE6[side]}
+    for plate in ("oak_pressure_plate", "light_weighted_pressure_plate"):
+        found[f"part_plate_{plate}_twin"] = {}
+    for into in HOPPER_INTO:
+        found[f"part_hopper_into_{into}_twin"] = {"into": TURNED_AWAY[into]}
+    for turns in range(8):
+        found[f"part_frame_turns_{turns}_twin"] = {"turns": (turns + 1) % 8}
+    for side in ("north", "west", "east"):
+        found[f"part_frame_on_{side}_twin"] = {"on": "down"}
+    both = ((0, Stack(RAW_IRON)), (1, Stack(COAL)))
+    found.update({
+        "part_lamp_twin": {"lit": True}, "part_dust_twin": {"dot": True},
+        "part_hopper_pulls_twin": {}, "part_hopper_locked_twin": {
+            "enabled": True},
+        "part_dropper_spills_twin": {"firing": "west"},
+        "part_chest_twin": {"items": ()}, "part_barrel_twin": {"items": ()},
+        "part_furnace_smelts_twin": {"kind": "smoker"},
+        "part_blast_furnace_smelts_twin": {"kind": "smoker"},
+        "part_furnace_rests_twin": {"items": both},
+        "part_comparator_mode_twin": {"mode": "subtract"},
+        "part_frame_item_twin": {"item": None},
+        "part_cart_hopper_twin": {}, "part_cart_chest_twin": {},
+    })
+    return found
+
+
+def static_findings() -> dict:
+    """What the static signal model finds at rest in each case, written
+    out here by hand: ``(faults, unjudged)``, by case id, the cells it says
+    the game would change with nothing done and the cells it judges nothing
+    of, each sorted. A case not named finds neither. The faults: the lamp
+    twin's lamp, lit with nothing powering it, and the comparator of the
+    chest's and the barrel's twins, written with an output their empty
+    container does not give. The cells not judged: the buttons and the
+    plates and the mode rigs' redstone block, signal sources with no rest
+    rule; each frame rig's comparator, which reads where the game asks the
+    level for an item frame; and the furnace holding fuel and raw iron
+    both, whose burning is not followed."""
+    here = (0, 0, 0)
+    found = {"part_lamp_twin": ((here,), ()),
+             "part_chest_twin": (((1, 0, 0),), ()),
+             "part_barrel_twin": (((1, 0, 0),), ()),
+             "part_furnace_rests_twin": ((), (here,)),
+             "part_frame_item_twin": ((), ((0, 0, 2),))}
+    for twin in ("", "_twin"):
+        for face in SIX:
+            found[f"part_button_on_{face}{twin}"] = ((), (here,))
+        for plate in ("oak_pressure_plate", "light_weighted_pressure_plate"):
+            found[f"part_plate_{plate}{twin}"] = ((), (here,))
+        found[f"part_dropper_spills{twin}"] = ((), ((0, 1, 0),))
+        found[f"part_comparator_mode{twin}"] = ((), ((0, 0, 1),))
+        for turns in range(8):
+            found[f"part_frame_turns_{turns}{twin}"] = ((), ((0, 0, 2),))
+        for side in ("north", "west", "east"):
+            found[f"part_frame_on_{side}{twin}"] = (
+                (), (_toward_cell(side, 2),))
+    return found
+
+
+#: Why the static model judges nothing of a cell, by the block there, as
+#: its report says it: a signal source with no rest rule; a comparator
+#: reading where the game asks the level for an item frame, an entity
+#: standing there; and a furnace holding fuel and what to smelt.
+UNJUDGED_WHY = {
+    "minecraft:stone_button":
+        "no rest rule for a stone button before phase 4",
+    "minecraft:oak_pressure_plate":
+        "no rest rule for an oak pressure plate before phase 4",
+    "minecraft:light_weighted_pressure_plate":
+        "no rest rule for a light weighted pressure plate before phase 4",
+    "minecraft:redstone_block":
+        "no rest rule for a redstone block before phase 4",
+    "minecraft:comparator":
+        "where the game looks for an item frame: what it is is not judged "
+        "before phase 4",
+    "minecraft:furnace":
+        "what its block entity's ticker burns is not followed before phase 4",
+}
+
+
+def _plan_view(circuit):
+    """``circuit`` as the static model reads a plan alone, as the writer's
+    own checks read one: its blocks, and its block entities and entities
+    as the game is given them at the shipped table's DataVersion, each
+    entity at its cell."""
+    version = proven.DATA_VERSION
+    return PlanView.of(
+        dict(circuit.blocks),
+        block_entities={cell: held.nbt(version)
+                        for cell, held in circuit.block_entities.items()},
+        entities=[occupant.nbt(version, cell=cell)
+                  for cell, occupant in circuit.occupants.items()])
 
 
 #: Where the game's answers for the rigs are vendored, by
@@ -1407,31 +3304,37 @@ def vendored() -> tuple:
 
 
 class RigTests(unittest.TestCase):
-    """The rigs and twins put to the game: 54 cases on 54 layouts, every
-    constructor and every value that decides where a signal goes, how long
-    it takes or what stands at rest among them, every rig at rest by
-    construction, and steps the harness can compile, all held without the
-    game; and what the game answered for each, read from the family's
-    vendored fixture through ``scenario.read_verdicts`` and
-    ``scenario.read_cases``, each verdict found by its case's layout digest
-    and the digest its steps compile to (:meth:`pinned`)."""
+    """The rigs and twins put to the game: 146 cases on 146 layouts, every
+    constructor and every value that decides where a signal goes, where an
+    item goes, how long it takes or what stands at rest among them, every
+    rig at rest by construction -- what the static signal model finds of
+    each, and where the hopper rigs' items go, written out case by case --
+    the parts of every rig of the parts that hold or carry items written
+    out part for part, what each container and entity holds among them,
+    every twin its rig but where it is meant to differ, and steps the
+    harness compiles, all held without the game; and what the game answered
+    for every one of the 146, read from the family's vendored fixture
+    through ``scenario.read_verdicts`` and ``scenario.read_cases``, each
+    verdict found by its case's layout digest and the digest its steps
+    compile to (:meth:`pinned`)."""
 
     @classmethod
     def setUpClass(cls):
         cls.cases = rigs.cases()
         cls.by_id = {case.id: case for case in cls.cases}
 
-    def test_fifty_four_cases_by_id(self):
-        self.assertEqual(len(self.cases), 54)
-        self.assertEqual(len(self.by_id), 54, "every id once")
+    def test_a_hundred_and_forty_six_cases_by_id(self):
+        self.assertEqual(len(self.cases), 146)
+        self.assertEqual(len(self.by_id), 146, "every id once")
         for case in self.cases:
             self.assertRegex(case.id, r"\Apart_[a-z0-9_]+\Z")
             self.assertIsInstance(case, rigs.RigCase)
-            twin = case.id.endswith("_twin")
-            self.assertEqual(case.outcome, "fail" if twin else "pass", case.id)
-            if twin and case.id != "part_block_twin":
-                self.assertIn(case.id[:-len("_twin")], self.by_id,
-                              "a twin stands beside its rig")
+            failing = case.id.endswith("_twin") or case.id in NO_RIG
+            self.assertEqual(case.outcome, "fail" if failing else "pass",
+                             case.id)
+            for rig in (rigs_of(case.id) if failing else ()):
+                self.assertIn(rig, self.by_id, "a twin stands beside its rig")
+                self.assertEqual(self.by_id[rig].outcome, "pass", case.id)
         counts: dict = {}
         for case in self.cases:
             kind = ("delay" if case.id.startswith("part_repeater_delay_")
@@ -1439,11 +3342,22 @@ class RigTests(unittest.TestCase):
             counts[kind] = counts.get(kind, 0) + 1
         self.assertEqual(counts, {"lever": 12, "button": 12, "torch": 10,
                                   "repeater": 8, "delay": 3, "plate": 4,
-                                  "lamp": 2, "dust": 2, "block": 1})
+                                  "lamp": 2, "dust": 2, "block": 1,
+                                  "hopper": 14, "dropper": 14,
+                                  "dispenser": 12, "chest": 2, "barrel": 2,
+                                  "furnace": 7, "comparator": 13,
+                                  "frame": 23, "cart": 5})
+        self.assertEqual({case.id for case in self.cases[:54]}, SIGNAL_RIGS,
+                         "the rigs of the parts that carry a signal come "
+                         "first, as they stood")
         self.assertEqual(rigs.RigCase._fields, ("id", "part", "intent",
                                                 "circuit", "steps", "outcome"))
-        self.assertEqual(rigs.STEP_VERBS, ("wake", "use", "press", "drop",
-                                           "expect", "delay"))
+        self.assertEqual(rigs.STEP_VERBS, (
+            "wake", "use", "press", "drop", "delay", "expect", "put", "holds",
+            "block", "lies", "wait", "snapshot", "unchanged"))
+        # The verbs the harness compiles, in its own table's order: the two
+        # lists cannot drift apart, since the harness never reads this one.
+        self.assertEqual(rigs.STEP_VERBS, tuple(sc._RIG_VERBS))
         self.assertIs(rigs.cases(), self.cases, "built once and kept")
 
     def test_no_two_cases_share_a_layout(self):
@@ -1451,12 +3365,19 @@ class RigTests(unittest.TestCase):
         for case in self.cases:
             seen.setdefault(case.circuit.layout_digest(), []).append(case.id)
         self.assertEqual([ids for ids in seen.values() if len(ids) > 1], [])
+        self.assertEqual(len(seen), 146)
 
     def test_every_constructor_and_every_deciding_value_meets_the_game(self):
         """Each value an intent argument can take that decides where a
-        signal goes, how long it takes or what stands at rest is put to the
-        game by a rig or a twin; the values are the constructors' own
-        domains, so a value added without a rig fails here by name."""
+        signal goes, where an item goes, how long it takes or what stands
+        at rest is put to the game by a rig or a twin; the values are the
+        constructors' own domains, so a value added without a rig fails here
+        by name. An item frame hung on the block above it faces down, and a
+        comparator, which reads only a frame facing the way it reads, never
+        reads one facing down or up: the frame on the floor is a twin, and
+        no case hangs one from a ceiling, as none turns a chest's or a
+        furnace's front or a barrel's lid, which decide nothing the game
+        does."""
         delays = sorted(int(value) for value in
                         properties_of("minecraft:repeater")["delay"])
         domains = {("repeater", "toward"): set(parts.COMPASS),
@@ -1465,13 +3386,26 @@ class RigTests(unittest.TestCase):
                    ("button", "on"): set(parts._HUNG_ON),
                    ("torch", "on"): set(parts._TORCH_ON),
                    ("dust", "dot"): set(FLAGS),
-                   ("lamp", "lit"): set(FLAGS)}
+                   ("lamp", "lit"): set(FLAGS),
+                   ("hopper", "into"): set(parts._HOPPER_INTO),
+                   ("hopper", "enabled"): set(FLAGS),
+                   ("dropper", "firing"): set(parts._SIX),
+                   ("dispenser", "firing"): set(parts._SIX),
+                   ("furnace", "kind"): set(parts._FURNACE_KINDS),
+                   ("comparator", "toward"): set(parts.COMPASS),
+                   ("comparator", "mode"): set(parts._MODES),
+                   ("frame", "turns"): set(range(8)),
+                   ("frame", "on"): set(parts._HUNG_ON) - {"up"},
+                   ("cart", "kind"): set(MINECART_KINDS)}
         found: dict = {key: set() for key in domains}
         for case in self.cases:
             for key, value in case.intent:
                 if (case.part, key) in found:
                     found[(case.part, key)].add(value)
         self.assertEqual(found, domains)
+        # Every kind meets the game, and every kind but the plain block
+        # through a rig of its own: the plain block's rig is the lever's
+        # on east.
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"})
         self.assertEqual({case.part for case in self.cases
@@ -1522,12 +3456,55 @@ class RigTests(unittest.TestCase):
                        {"lit": "true"}, 2), east.steps,
                       "delay 1 is measured in every toward rig")
 
+    def test_a_twin_differs_from_its_rig_only_where_it_is_meant_to(self):
+        """Each twin differs from the rig or rigs it stands beside -- by a
+        block, by what a block holds, or by an entity -- at exactly the
+        cells :func:`twin_changes` writes out, holds the same parts, and
+        names the part under test otherwise only as :func:`twin_intents`
+        writes out: so a twin keeps every lever, button, lamp, container and
+        entity its rig works with, turns or empties or moves the one thing
+        it is built on, and fails by what it does."""
+        changes = twin_changes()
+        intents = twin_intents()
+        twins = sorted(case.id for case in self.cases
+                       if case.outcome == "fail" and case.id not in NO_RIG)
+        self.assertEqual(sorted(changes), twins)
+        self.assertEqual(sorted(intents), sorted(set(twins)
+                                                 - {"part_block_twin"}))
+        for twin_id in twins:
+            twin = self.by_id[twin_id].circuit
+            for rig_id in rigs_of(twin_id):
+                with self.subTest(twin=twin_id, rig=rig_id):
+                    rig = self.by_id[rig_id].circuit
+                    cells = (set(rig.blocks) | set(twin.blocks)
+                             | set(rig.occupants) | set(twin.occupants))
+                    differ = {cell for cell in cells
+                              if rig.blocks.get(cell) != twin.blocks.get(cell)
+                              or rig.block_entities.get(cell)
+                              != twin.block_entities.get(cell)
+                              or rig.occupants.get(cell)
+                              != twin.occupants.get(cell)}
+                    self.assertEqual(differ, changes[twin_id])
+                    self.assertEqual(
+                        sorted(part.kind for part in twin.parts),
+                        sorted(part.kind for part in rig.parts))
+                    if twin_id == "part_block_twin":
+                        continue
+                    ours = dict(self.by_id[rig_id].intent)
+                    self.assertEqual(self.by_id[twin_id].part,
+                                     self.by_id[rig_id].part)
+                    self.assertEqual(
+                        {key: value for key, value in self.by_id[twin_id].intent
+                         if ours[key] != value}, intents[twin_id])
+
     def test_every_rig_is_unplaced_and_at_rest_by_construction(self):
         """Every circuit is unplaced and its dust settled: the wire rule
-        over the settled circuit derives every dust's sides and power as
-        they stand. A twin may declare a rest value the game will not keep
-        -- the lit lamp nothing powers -- which is what makes it fail."""
-        from heaton_voxel.craft._plan import PlanView
+        over the settled circuit, read with its block entities, so that a
+        comparator's declared output reaches the dust in front of it,
+        derives every dust's sides and power as they stand. A twin may
+        declare a rest value the game will not keep -- the lit lamp nothing
+        powers, the output an empty chest or a frame turned otherwise does
+        not give -- which is what makes it fail."""
         from heaton_voxel.craft.redstone import settle_wires, wire_sides
 
         wired = 0
@@ -1535,7 +3512,7 @@ class RigTests(unittest.TestCase):
             circuit = case.circuit
             self.assertIsNone(circuit.frame, case.id)
             self.assertEqual(circuit.name, case.id)
-            view = PlanView.of(dict(circuit.blocks))
+            view = _plan_view(circuit)
             for cell in circuit.wire_cells:
                 wired += 1
                 self.assertEqual(wire_sides(view, cell), circuit.blocks[cell])
@@ -1544,35 +3521,115 @@ class RigTests(unittest.TestCase):
                                  {cell: int(circuit.blocks[cell]
                                             .properties["power"])
                                   for cell in circuit.wire_cells})
-        self.assertEqual(wired, 2, "the dust rig and its twin")
+        self.assertEqual(wired, 28, "the dust rig and its twin, the 23 item "
+                                    "frame cases and the 3 fills")
+
+    def test_each_comparator_is_written_with_the_output_its_rig_reads(self):
+        """Each comparator of a rig declares, at rest, the output of what it
+        reads, written out here: one stone in a chest's or a barrel's 27
+        slots reads 1; a chest holding n - 1 stones, filled slot by slot in
+        stacks of 64, reads 1, 7 and 14 at the fills of 124, 864 and 1728
+        (the game's float formula, ``floor(14 f) + 1`` of the fraction ``f``
+        of it filled); an item frame holding a stick turned ``r`` eighths
+        gives ``r + 1``; and one a lever feeds rests at 0. Powered exactly
+        where its output is not 0. A twin declares what its rig does; and
+        each fill's chest holds n - 1 stones."""
+        here = (0, 0, 0)
+        expected = {}
+        for twin in ("", "_twin"):
+            for kind in ("chest", "barrel"):
+                expected[f"part_{kind}{twin}"] = {(1, 0, 0): 1}
+            for turns in range(8):
+                expected[f"part_frame_turns_{turns}{twin}"] = {
+                    (0, 0, 2): turns + 1}
+            for side in ("north", "west", "east"):
+                expected[f"part_frame_on_{side}{twin}"] = {
+                    _toward_cell(side, 2): 1}
+            for side in SIDES:
+                expected[f"part_comparator_toward_{side}{twin}"] = {here: 0}
+            expected[f"part_comparator_mode{twin}"] = {here: 0}
+        expected["part_frame_item_twin"] = {(0, 0, 2): 1}
+        for n, level in ((124, 1), (864, 7), (1728, 14)):
+            expected[f"part_comparator_fill_{n}"] = {(1, 0, 0): level}
+            chest = self.by_id[f"part_comparator_fill_{n}"].circuit
+            self.assertEqual(chest.block_entities[here].count(STONE), n - 1)
+            self.assertEqual(chest.block_entities[here].count(), n - 1)
+        found = {}
+        for case in self.cases:
+            for part in case.circuit.parts:
+                if part.kind != "comparator":
+                    continue
+                found.setdefault(case.id, {})[part.at] = part.intent["output"]
+                self.assertEqual(part.intent["powered"],
+                                 part.intent["output"] > 0, case.id)
+                self.assertEqual(part.contents,
+                                 Contents.comparator(part.intent["output"]))
+        self.assertEqual(found, expected)
 
     def test_steps_are_in_the_neutral_vocabulary(self):
-        """Each step a tuple of a verb and its arguments, the first a wake
-        that changes nothing; each stimulus finds the block it works and
-        each observation a lamp or the lever it watches, so a twin fails by
-        what it does, never by a missing block; props are read-only maps of
-        property names to values."""
+        """Each step a tuple of a verb and its arguments, exactly one of the
+        verb's lengths, a name only on a verb that measures, last and never
+        None; each case woken first, a wake that changes nothing, after a
+        snapshot where it compares itself with one, and every comparison
+        with a snapshot it took before; each stimulus finds the block it
+        works -- a lever, a button, a plate, a container with the slot it
+        puts into -- and each observation what it watches: a block with
+        every property it asks, at a value its block takes, a lever and a
+        lamp for a delay, a container it counts, a cell left empty for the
+        block that is to stand there, a box kept clear for the items that
+        are to lie in it. So a twin fails by what it does, never by a
+        missing block. Props are read-only maps of property names to
+        values."""
         for case in self.cases:
             blocks = case.circuit.blocks
-            self.assertEqual(case.steps[0], ("wake", 0), case.id)
+            if case.steps[0] == ("snapshot", "rest"):
+                self.assertEqual(case.steps[1], ("wake", 0), case.id)
+            else:
+                self.assertEqual(case.steps[0], ("wake", 0), case.id)
+            taken = set()
             for step in case.steps:
                 verb = step[0]
                 self.assertIn(verb, rigs.STEP_VERBS, case.id)
-                self.assertEqual(len(step), VERB_LENGTHS[verb], (case.id, step))
+                self.assertIn(len(step), VERB_LENGTHS[verb], (case.id, step))
+                if len(step) > VERB_LENGTHS[verb][0]:
+                    self.assertRegex(step[-1], r"\A[a-z][a-z0-9_]*\Z")
                 if verb in STIMULATED:
                     self.assertIn(STIMULATED[verb],
                                   classes_of(blocks[step[1]].name),
                                   (case.id, step))
                 if verb == "drop":
-                    self.assertEqual(step[2:], ("minecraft:stone", 1))
+                    self.assertEqual(step[2:], (STONE, 1))
+                if verb in ("put", "holds"):
+                    held = block_entity_of(blocks[step[1]].name)
+                    self.assertGreaterEqual(held[1], 1, (case.id, step))
+                    if verb == "put":
+                        self.assertLess(step[4], held[1], (case.id, step))
+                        self.assertEqual(check_item(step[2]), step[2])
                 if verb == "expect":
-                    self.assertEqual(blocks[step[1]].name,
-                                     "minecraft:redstone_lamp", case.id)
+                    values = properties_of(blocks[step[1]].name)
+                    for key, value in step[2].items():
+                        self.assertIn(value, values[key], (case.id, step))
                     self.assertIsInstance(step[3], int)
                 if verb == "delay":
                     self.assertEqual(blocks[step[1]].name, "minecraft:lever")
                     self.assertEqual(blocks[step[3]].name,
                                      "minecraft:redstone_lamp")
+                if verb == "block":
+                    self.assertNotIn(step[1], blocks, (case.id, step))
+                    self.assertNotIn(step[1], case.circuit.occupants)
+                    self.assertIn(step[2], BLOCK_IDS)
+                if verb == "lies":
+                    low, high = step[1], step[2]
+                    box = {(x, y, z) for x in range(low[0], high[0] + 1)
+                           for y in range(low[1], high[1] + 1)
+                           for z in range(low[2], high[2] + 1)}
+                    self.assertEqual(
+                        {cell: case.circuit.volume.get(cell) for cell in box},
+                        dict.fromkeys(box, "drop"), (case.id, step))
+                if verb == "snapshot":
+                    taken.add(step[1])
+                if verb == "unchanged":
+                    self.assertIn(step[1], taken, (case.id, step))
                 for props in step[2:]:
                     if not hasattr(props, "items"):
                         continue
@@ -1582,36 +3639,97 @@ class RigTests(unittest.TestCase):
                     with self.assertRaises(TypeError):
                         props["lit"] = "maybe"
 
-    def test_every_cases_steps_are_4_5s(self):
-        """What each case puts to the game, step for step, as 4.5's table
-        says it: the expectations' properties and bounds, each delay's
-        ticks, a twin's steps its rig's, and every rig of a control
-        ending on its lamp's other state. A verdict is pinned to these
-        steps' digest, so one mistaken here would be run, and pinned."""
+    def test_every_cases_steps_are_as_written_out(self):
+        """What each case puts to the game, step for step, as
+        :func:`rig_steps` writes it out: the expectations' properties and
+        bounds, each delay's ticks, each put's item, count and slot, each
+        count asked and its bound, each measure's name, a twin's steps its
+        rig's but where its chest stands elsewhere, and every rig of a
+        control ending on its lamp's other state. A verdict is pinned to
+        these steps' digest, so one mistaken here would be run, and
+        pinned."""
         written = rig_steps()
-        self.assertEqual(len(written), 54)
+        self.assertEqual(len(written), 146)
         self.assertEqual(sorted(self.by_id), sorted(written))
         for case in self.cases:
             with self.subTest(case=case.id):
                 self.assertEqual(case.steps, written[case.id])
 
+    def test_every_item_cases_parts_are_as_written_out(self):
+        """What each case of the parts that hold or carry items lays before
+        the game, part for part, as :func:`item_rig_parts` writes it out:
+        the part it puts to the game, which its ``part`` and ``intent``
+        name, and every other part of its circuit, each equal to the
+        constructor call written there -- every block, the way it faces and
+        its rest values, what every container holds and in which slot,
+        where every hopper sends, every item frame's item and turns, and
+        every minecart's kind and cargo; the block entities and the
+        entities it gives the game, exactly its parts'; and the cells it
+        keeps clear, the spilling dropper's box and no other. A verdict is
+        pinned to this layout, and nothing else here reads what a dropper,
+        a dispenser or a cart holds, or where the hopper under a furnace or
+        a cart sends what it takes: a rig laid otherwise would be put to
+        the game as it stands."""
+        written = item_rig_parts()
+        self.assertEqual(sorted(written),
+                         sorted(set(self.by_id) - SIGNAL_RIGS))
+        box = {(x, y, z): "drop" for x in range(1, 7) for y in (0, 1)
+               for z in range(-2, 3)}
+        for case in self.cases:
+            if case.id in SIGNAL_RIGS:
+                continue
+            with self.subTest(case=case.id):
+                under, others = written[case.id]
+                laid = [under, *others]
+                circuit = case.circuit
+                self.assertEqual((case.part, case.intent),
+                                 (under.kind, tuple(under.intent.items())))
+                self.assertEqual(len(circuit.parts), len(laid))
+                self.assertEqual(
+                    {(part.at, part.kind): part for part in circuit.parts},
+                    {(part.at, part.kind): part for part in laid})
+                self.assertEqual(
+                    dict(circuit.block_entities),
+                    {part.at: part.contents for part in laid
+                     if part.contents is not None})
+                self.assertEqual(
+                    dict(circuit.occupants),
+                    {part.at: part.occupant for part in laid
+                     if part.occupant is not None})
+                self.assertEqual(
+                    dict(circuit.volume),
+                    box if case.id.startswith("part_dropper_spills") else {})
+
     def test_every_part_hangs_or_stands_on_a_block_of_its_rig(self):
         """A lever, a button or a torch hangs on a full block of its own
-        circuit, the rig's smooth stone or the twin's glass, and a plate
-        and a repeater stand on one: each case is self-supporting."""
+        circuit, the rig's smooth stone or the twin's glass, or the dropper
+        a button on it fires; a plate, a repeater, a comparator and dust
+        stand on one; an item frame hangs on a block of smooth stone, the
+        floor of it for a frame twin hung on the floor; and a minecart
+        stands on the hopper it is to be emptied by, or on the smooth stone
+        beside it: each case is self-supporting."""
+        stone = BlockState("minecraft:smooth_stone")
         for case in self.cases:
             blocks = case.circuit.blocks
             for part in case.circuit.parts:
-                if part.kind in ("lever", "button", "torch"):
+                held = (stone, BlockState("minecraft:glass"))
+                if part.kind in ("lever", "button", "torch", "frame"):
                     on = part.intent["on"]
-                elif part.kind in ("plate", "repeater"):
+                    if part.kind == "frame":
+                        held = (stone,)
+                    elif case.id.startswith("part_dropper_spills"):
+                        held = (blocks[(0, 0, 0)],)
+                elif part.kind in ("plate", "repeater", "comparator", "dust"):
                     on = "down"
+                elif part.kind == "cart":
+                    below = blocks.get(_beside(part.at, "down"))
+                    self.assertIn(getattr(below, "name", None),
+                                  ("minecraft:hopper", stone.name),
+                                  (case.id, part))
+                    continue
                 else:
                     continue
-                below = tuple(a + b for a, b in zip(part.at, STEP[on]))
-                self.assertIn(blocks.get(below),
-                              (BlockState("minecraft:smooth_stone"),
-                               BlockState("minecraft:glass")),
+                self.assertIn(blocks.get(_beside(part.at, on)), held,
                               (case.id, part))
 
     def test_rigs_build_nothing_when_imported_and_import_no_harness(self):
@@ -1620,7 +3738,7 @@ class RigTests(unittest.TestCase):
             tree = ast.parse(handle.read(), filename=path)
         defined = {node.name for node in tree.body
                    if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
-        builders = defined | {"Circuit", "Part"}
+        builders = defined | {"Circuit", "Part", "Net", "Stack"}
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
                 continue
@@ -1641,6 +3759,109 @@ class RigTests(unittest.TestCase):
                 self.assertNotIn(node.module, ("scenario", "proven"))
                 for alias in node.names:
                     self.assertNotIn(alias.name, ("scenario", "proven"))
+
+    # -- what the static signal model finds ------------------------------------
+
+    def test_each_case_compiles_as_the_harness_compiles_it(self):
+        """Each case, laid as the schematic its circuit writes at the
+        shipped table's DataVersion and its steps compiled, is one case the
+        harness takes in the frame every rig runs in -- every cell a step
+        names in the layout's box or the margin round it, every put and
+        count at a container of the layout, every put into a slot it has,
+        woken at rest before it is worked -- pinned by the circuit's layout
+        digest, which is the schematic's own digest: what the game is
+        given, its block entities and entities with it, is what is
+        pinned."""
+        version = proven.DATA_VERSION
+        frame = Frame((0, 0, 0), RIG_FRAME[0], mirrored=RIG_FRAME[1])
+        self.assertEqual(sum(1 for case in self.cases
+                             if case.circuit.block_entities
+                             or case.circuit.occupants), 92,
+                         "every case of the parts that hold or carry items")
+        for case in self.cases:
+            with self.subTest(case=case.id):
+                circuit = case.circuit
+                placed = circuit.turned(frame)
+                layout = placed.to_schematic(version)
+                # Where local (0, 0, 0) stands in the layout: a frame's
+                # origin is the floor block under it.
+                origin = tuple(a - b for a, b in zip(
+                    placed.world_cell((0, 0, 0)), placed.box()[0]))
+                compiled = sc.compile_cases(
+                    case.id, "parts", layout,
+                    sc.compile_rig_steps(case.steps), origin=origin,
+                    expect=case.outcome, frames=(RIG_FRAME,),
+                    pin=circuit.layout_digest())
+                self.assertEqual(len(compiled), 1)
+                pin = circuit.layout_digest()
+                self.assertEqual((compiled[0].pin, compiled[0].placed,
+                                  placed.placed_digest()), (pin, pin, pin))
+                self.assertEqual(sc.schematic_digest(layout), pin)
+                self.assertEqual(len(sc.layout_block_entities(layout)),
+                                 len(circuit.block_entities))
+                self.assertEqual(len(sc.layout_entities(layout)),
+                                 len(circuit.occupants))
+
+    def test_what_the_static_model_finds_at_rest_is_the_hand_tables(self):
+        """Each case read as the writer's checks read a plan
+        (``redstone.rest_state`` over its blocks, block entities and
+        entities) finds what :func:`static_findings` writes out: no fault in
+        any rig, and in a twin only the one it is built on; every hopper,
+        dropper, dispenser and comparator judged, but a comparator reading
+        where the game asks the level for an item frame; every chest,
+        barrel and furnace judged at rest, but the furnace holding fuel and
+        raw iron both, whose burning is not followed; and nothing else left
+        unjudged but the buttons, the plates and the redstone block, which
+        have no rest rule. So a rig is written at rest as the game's own
+        rules see it, and a twin's fault is the one it was built to
+        have."""
+        table = static_findings()
+        self.assertLessEqual(set(table), set(self.by_id))
+        for case in self.cases:
+            with self.subTest(case=case.id):
+                report = redstone.rest_state(_plan_view(case.circuit))
+                faults = tuple(fault.cell for fault in report.faults)
+                unjudged = tuple(each.cell for each in report.unjudged)
+                self.assertEqual((faults, unjudged),
+                                 table.get(case.id, ((), ())))
+                for each in report.unjudged:
+                    self.assertIn(UNJUDGED_WHY[each.block.name], each.reason)
+                for fault in report.faults:
+                    if fault.block.name == "minecraft:comparator":
+                        self.assertEqual((fault.props, fault.block_entity),
+                                         (("powered",), ("OutputSignal",)))
+                    else:
+                        self.assertEqual(fault.props, ("lit",))
+
+    def test_each_hopper_rig_declares_the_route_its_items_take(self):
+        """Each of the five hopper rigs and its twin declares one items net,
+        from the hopper to the chest it should feed -- the one the game is
+        asked to fill -- and the item routes the static model follows
+        reach the chest in every rig and in no twin, whose hopper faces no
+        container and strands what is put in it. No other case declares a
+        net."""
+        judged = 0
+        for case in self.cases:
+            with self.subTest(case=case.id):
+                nets = case.circuit.nets
+                if not case.id.startswith("part_hopper_into_"):
+                    self.assertEqual(nets, ())
+                    continue
+                judged += 1
+                into = case.id[len("part_hopper_into_"):]
+                into = into[:-len("_twin")] if into.endswith("_twin") else into
+                chest = STEP[into]
+                self.assertEqual(nets, (Net("items", ((0, 0, 0),), (chest,),
+                                            kind="items"),))
+                found = redstone.unreached_items(
+                    _plan_view(case.circuit),
+                    [(net.name, net.sources, net.sinks) for net in nets],
+                    cells=list(case.circuit.blocks))
+                self.assertEqual(
+                    sorted((each.kind, each.cell) for each in found),
+                    [] if case.outcome == "pass" else
+                    sorted([("unreached", chest), ("stranded", (0, 0, 0))]))
+        self.assertEqual(judged, 10, "the five hopper rigs and their twins")
 
     # -- what the game answered ----------------------------------------------
 
@@ -1721,9 +3942,9 @@ class RigTests(unittest.TestCase):
                 record.measures["delay_1"] = 0
 
     def test_the_fixture_holds_every_case_once_and_nothing_else(self):
-        """The family's fixture holds each of the 54 cases once, under its
+        """The family's fixture holds each of the 146 cases once, under its
         id, in the frame every rig runs in and as the scenario ``rig``, on
-        the 54 layouts the rigs build, no two on one, and for the game the
+        the 146 layouts the rigs build, no two on one, and for the game the
         shipped table names; a case renamed, dropped or added since its
         family was run fails here by name."""
         table, records = vendored()
@@ -1734,7 +3955,7 @@ class RigTests(unittest.TestCase):
         self.assertEqual(len(rules), len(set(rules)), "each case once")
         self.assertEqual(set(table), {case.circuit.layout_digest()
                                       for case in self.cases}, again)
-        self.assertEqual(len({record.pin for record in records}), 54,
+        self.assertEqual(len({record.pin for record in records}), 146,
                          "no two cases on one layout")
         for record in records:
             with self.subTest(case=record.rule):
@@ -1770,11 +3991,12 @@ class RigTests(unittest.TestCase):
 
     def test_every_rig_held_in_every_copy_and_every_twin_in_none(self):
         """What a verdict does not keep, read through ``read_cases``: every
-        rig passed, holding in every copy of every run, and every twin
-        failed in every copy -- by what it does: its first failure is an
-        observation of its own cells, never a stimulus that met no lever,
-        button or plate."""
+        rig passed, holding in every copy of every run, and every twin, and
+        the plain minecart's case, failed in every copy -- by what it does:
+        its first failure is an observation of its own cells, never a
+        stimulus that met no lever, button, plate or container."""
         table, _ = vendored()
+        held = failed = 0
         for case in self.cases:
             with self.subTest(case=case.id):
                 verdict = self.pinned(case.id, case.circuit, case.steps, table)
@@ -1786,33 +4008,51 @@ class RigTests(unittest.TestCase):
                     self.assertEqual(record.held, record.copies,
                                      "a rig holds in every copy")
                     self.assertIsNone(verdict.failed)
+                    held += 1
                     continue
                 self.assertEqual(record.held, 0, "a twin fails in every copy")
                 self.assertRegex(verdict.failed, r"\Arig: ")
                 self.assertNotRegex(verdict.failed,
-                                    r"\Arig: the (use|press|drop|pulse)\b",
+                                    r"\Arig: the (use|press|drop|pulse|put)\b",
                                     "a twin fails by what it does, never by "
                                     "a missing block")
+                failed += 1
+        self.assertEqual((held, failed), (75, 71),
+                         "75 rigs, 70 twins and the plain minecart's case")
 
-    def test_every_wake_changed_nothing_but_the_lit_lamp_twins(self):
+    def test_every_wake_changed_nothing_but_the_twins_that_fail_by_it(self):
         """Each case's wake -- one update to every cell, before anything is
-        used -- changed no cell, every rig's and every twin's, so a twin
-        fails by its stimulus and never by its rest; all but the lamp's
-        twin, written lit with nothing powering it, whose wake changed that
-        one lamp, which is how it fails."""
+        used -- changed no cell, every rig's and every item frame rig's
+        among them, so a rig was written at rest and a twin fails by what
+        it does; all but the twins built on a rest value the game does not
+        keep (:data:`WAKE_CHANGES`), whose wake changed as many cells as is
+        written out there, which is how each fails: its failure is its
+        wake."""
+        table, _ = vendored()
+        self.assertLessEqual(set(WAKE_CHANGES), set(self.by_id))
         for case in self.cases:
             with self.subTest(case=case.id):
-                self.assertEqual(self.recorded(case).wake_changes,
-                                 1 if case.id == "part_lamp_twin" else 0)
+                changed = WAKE_CHANGES.get(case.id, 0)
+                self.assertEqual(self.recorded(case).wake_changes, changed)
+                if not changed:
+                    continue
+                self.assertEqual(case.outcome, "fail", "only a twin")
+                verdict = self.pinned(case.id, case.circuit, case.steps, table)
+                self.assertTrue(verdict.failed.startswith(
+                    f"rig: the wake changed {changed} cells, first "),
+                    verdict.failed)
 
     def test_every_delay_step_measured_two_ticks_a_delay(self):
         """A repeater at delay k lights its lamp 2k game ticks after its
-        lever is pulled. Each case recorded the measures its compiled
-        scenario names and no other; every rig's delay step measured
-        ``delay_1`` = 2 in each ``part_repeater_toward_{d}`` and 2k in each
+        lever is pulled, and a comparator 2 (:data:`COMPARATOR_DELAY`).
+        Each case recorded the measures its compiled scenario names and no
+        other; every rig's delay step measured ``delay_1`` = 2 in each
+        ``part_repeater_toward_{d}`` and 2k in each
         ``part_repeater_delay_{k}`` -- the ticks its step asked, and twice
-        the ``delay`` of the repeater in its layout -- and a twin's lamp
-        never lit, so its delay measured nothing."""
+        the ``delay`` of the repeater in its layout -- and 2 in each
+        ``part_comparator_toward_{d}``, the one comparator between its
+        lever and its lamp; and a twin's lamp never lit, so its delay
+        measured nothing, as no measure of a failing case did."""
         measured = {}
         for case in self.cases:
             with self.subTest(case=case.id):
@@ -1831,26 +4071,33 @@ class RigTests(unittest.TestCase):
                                  asked)
                 if not asked:
                     continue
-                delays = {int(state.properties["delay"])
-                          for state in case.circuit.blocks.values()
-                          if state.name == "minecraft:repeater"}
-                self.assertEqual(len(delays), 1, "one repeater")
-                self.assertEqual(record.measures["delay_1"], 2 * delays.pop())
+                states = case.circuit.blocks.values()
+                delays = [2 * int(state.properties["delay"])
+                          for state in states
+                          if state.name == "minecraft:repeater"]
+                delays += [COMPARATOR_DELAY for state in states
+                           if state.name == "minecraft:comparator"]
+                self.assertEqual(len(delays), 1, "one diode")
+                self.assertEqual(record.measures["delay_1"], delays[0])
                 measured[case.id] = record.measures["delay_1"]
         expected = {f"part_repeater_toward_{side}": 2 for side in SIDES}
         expected.update({f"part_repeater_delay_{k}": 2 * k for k in (2, 3, 4)})
+        expected.update({f"part_comparator_toward_{side}": COMPARATOR_DELAY
+                         for side in SIDES})
         self.assertEqual(measured, expected)
 
     def test_each_case_ran_two_launches_of_five_repeats(self):
         """How far each verdict reaches: every case ran in 2 launches of 5
-        repeats, one copy an execution, but the dust and its twin -- the
-        only cases holding dust, and so the only positional ones -- which
+        repeats, one copy an execution, but the 28 cases holding dust --
+        the dust and its twin, the 3 fills and the 23 item frame cases, the
+        only positional ones, since none holds a piston -- each of which
         placed a copy at each of the 256 interior hash classes and at 16
-        seam residues in every execution: 540 executions and 5,960 copies
-        in all. Every case is deterministic but those a dropped item lets
-        be judged on their expectations alone (the plates)."""
+        seam residues in every execution: 1,460 executions and 77,340
+        copies in all. Every case is deterministic but those the harness
+        judges on their assertions alone (:func:`judged_on_its_assertions`),
+        whose copies may each leave a trace of their own."""
         table, _ = vendored()
-        executions = copies = 0
+        executions = copies = positional = 0
         for case in self.cases:
             with self.subTest(case=case.id):
                 verdict = self.pinned(case.id, case.circuit, case.steps, table)
@@ -1863,14 +4110,50 @@ class RigTests(unittest.TestCase):
                 each = 1
                 if wired:
                     each = len(verdict.classes) + len(verdict.seams)
+                    positional += 1
                 self.assertEqual(record.copies,
                                  verdict.launches * verdict.repeats * each)
-                if not any(step[0] == "drop" for step in case.steps):
+                if not judged_on_its_assertions(case):
                     self.assertTrue(record.deterministic)
                     self.assertTrue(verdict.deterministic)
                 executions += verdict.launches * verdict.repeats
                 copies += record.copies
-        self.assertEqual((executions, copies), (540, 5960))
+        self.assertEqual((executions, copies, positional), (1460, 77340, 28))
+
+    def test_judged_on_its_assertions_is_the_harness_rule(self):
+        """The hand copy above that lets a case off the determinism check,
+        :func:`judged_on_its_assertions`, lets off exactly the cases the
+        harness does: for every rig it says the opposite of the harness's
+        own ``deterministic_required`` over the case the harness compiles
+        to run it (``rig_cases``, in the one frame every rig runs in).
+        Every vendored case came out deterministic, so no record can tell a
+        right copy from a wrong one, and a copy that let off a case the
+        harness holds to one trace would drop that case's check with no
+        test failing; for a twin nothing else would catch it, since split
+        traces leave a fail a fail, never ``varies``. 52 of the 146 are let
+        off: the 28 holding an item frame or a minecart; the 4 plate cases,
+        whose steps drop an item; the 12 dispenser cases, each holding an
+        item; and the 8 dropper cases that fire into no container, the six
+        firing twins and the spill and its twin."""
+        pm = probe_machines()
+        harness: dict = {}
+        for compiled in pm.rig_cases():
+            harness.setdefault(compiled.rule, []).append(compiled)
+        self.assertEqual(set(harness), set(self.by_id))
+        let_off = set()
+        for case in self.cases:
+            with self.subTest(case=case.id):
+                self.assertEqual(len(harness[case.id]), 1, "one frame")
+                compiled = harness[case.id][0]
+                self.assertEqual((compiled.facing, compiled.mirrored),
+                                 RIG_FRAME)
+                self.assertEqual(compiled.pin, case.circuit.layout_digest())
+                judged = judged_on_its_assertions(case)
+                self.assertEqual(judged,
+                                 not pm.deterministic_required(compiled))
+                if judged:
+                    let_off.add(case.id)
+        self.assertEqual(len(let_off), 52)
 
     def test_a_rig_with_its_lamp_moved_one_cell_has_no_verdict(self):
         """A verdict answers for the cells and the steps that ran, and no
@@ -1927,6 +4210,59 @@ class RigTests(unittest.TestCase):
             self.pinned(plate.id, lowered, plate.steps, table)
         for words in (plate.id, f"is {twin.id}'s", f"--rule {plate.id}"):
             self.assertIn(words, str(caught.exception))
+
+
+class StockTests(unittest.TestCase):
+    """``machines/stock.py``, the one hand-written machine file that names
+    item ids: each id one the game's item registry holds at every game it
+    was read at, what each is for held to the registry's own facts, and a
+    file that imports nothing."""
+
+    NAMES = ("CARGO", "DISPENSED", "FRAMED", "FUEL", "HELD", "SMELTABLE",
+             "SMELTED")
+
+    def test_it_names_these_items_and_nothing_else(self):
+        self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))
+        self.assertEqual(sorted(name for name in vars(stock)
+                                if not name.startswith("_")),
+                         sorted(self.NAMES))
+
+    def test_every_id_is_an_item_the_game_has_in_both_games(self):
+        for name in self.NAMES:
+            value = getattr(stock, name)
+            with self.subTest(name=name):
+                self.assertIsInstance(value, str)
+                self.assertTrue(value.startswith("minecraft:"))
+                self.assertIn(value, item_registry.ITEM_IDS)
+                self.assertEqual(check_item(value), value)
+                for version in item_registry.VERSIONS:
+                    self.assertEqual(check_item(value, data_version=version),
+                                     value)
+                self.assertEqual(Stack(value).item, value)
+
+    def test_what_each_item_is_for(self):
+        for version in item_registry.VERSIONS:
+            self.assertEqual(item_registry.max_stack_size(stock.CARGO,
+                                                          version), 64,
+                             "the cargo stacks to 64")
+        self.assertNotIn(stock.CARGO, BLOCK_IDS,
+                         "no block shares the cargo's id")
+        for value in (stock.FRAMED, stock.FUEL, stock.SMELTABLE,
+                      stock.SMELTED):
+            self.assertNotIn(value, BLOCK_IDS, value)
+        self.assertIn(stock.DISPENSED, BLOCK_IDS,
+                      "what a dispenser places in front of it is a block")
+        self.assertEqual(item_registry.item_of(stock.DISPENSED),
+                         stock.DISPENSED)
+        self.assertIn("ShulkerBoxBlock", classes_of(stock.DISPENSED))
+        self.assertEqual(item_registry.max_stack_size(stock.HELD), 64)
+
+    def test_it_imports_nothing(self):
+        with open(stock.__file__, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read(), filename=stock.__file__)
+        self.assertEqual([node.lineno for node in ast.walk(tree)
+                          if isinstance(node, (ast.Import, ast.ImportFrom))],
+                         [])
 
 
 if __name__ == "__main__":

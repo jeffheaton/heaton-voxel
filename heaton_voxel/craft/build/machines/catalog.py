@@ -18,7 +18,7 @@ to (``fixtures/machines/<family>.json``), and the sample instances the
 probe builds and runs (``tools/probe_machines.py``): :func:`rule_class`
 and :func:`samples` reach a rule's module only when asked. A slice -- a
 rule that proves an axis rather than answering a request, ``LampSwitch``
--- names no request.
+for the signal and ``HopperRun`` for items -- names no request.
 
 :data:`UNPROVEN` is a requested rule the game has not passed, refused by
 name, with its last trace. A row goes there only by the owner's decision,
@@ -238,6 +238,8 @@ class RuleEntry(NamedTuple):
 #: Every rule written so far; each family phase adds its own.
 RULES = (
     RuleEntry("LampSwitch", "amenities", "amenities",
+              ((("casing", "minecraft:stone"),),), "F", ()),
+    RuleEntry("HopperRun", "itemways", "itemways",
               ((("casing", "minecraft:stone"),),), "F", ()),
 )
 

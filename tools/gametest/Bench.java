@@ -24,10 +24,11 @@
 //
 // Two protocols share the file. An input with no "protocol" (or 1) is phase
 // 0's: the runner places the case's structure and Run performs its steps,
-// exactly as phase 0 ran them. An input with "protocol": 2 is the machine
-// bench's, whose test is a token and whose copies the driver places itself:
-// the section "Protocol 2" below describes it, and tools/game_harness.py
-// writes its inputs.
+// exactly as phase 0 ran them, with two ops added since for reading back a
+// seeded world, put_abs and entities_abs. An input with "protocol": 2 is
+// the machine bench's, whose test is a token and whose copies the driver
+// places itself: the section "Protocol 2" below describes it, and
+// tools/game_harness.py writes its inputs.
 
 import com.google.common.collect.Sets;
 import com.google.gson.Gson;
@@ -54,6 +55,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -73,16 +75,26 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestMainUtil;
 import net.minecraft.gametest.framework.TestFunctionLoader;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityProcessor;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
@@ -104,6 +116,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.ticks.LevelChunkTicks;
@@ -222,6 +236,172 @@ public class Bench {
         array.add(pos.getY());
         array.add(pos.getZ());
         return array;
+    }
+
+    // What both protocols read and do of items and entities: what a
+    // container holds and what lies loose in a box, a player's put, and the
+    // entities that stand in a box as the game saves them. Item totals are by
+    // the item's id (BuiltInRegistries.ITEM.getKey), components ignored, in a
+    // TreeMap, so every copy holding the same reads the same text.
+    static final class Contents {
+        private Contents() {
+        }
+
+        static String id(ItemStack stack) {
+            return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        }
+
+        // Every item a block entity holds, summed by id over its slots; null
+        // where it is no Container.
+        static TreeMap<String, Integer> items(BlockEntity entity) {
+            if (!(entity instanceof Container container)) {
+                return null;
+            }
+            TreeMap<String, Integer> totals = new TreeMap<>();
+            for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                ItemStack stack = container.getItem(slot);
+                if (!stack.isEmpty()) {
+                    totals.merge(id(stack), stack.getCount(), Integer::sum);
+                }
+            }
+            return totals;
+        }
+
+        // The items of the live item entities whose boxes meet a box, summed
+        // by id.
+        static TreeMap<String, Integer> loose(ServerLevel level, AABB box) {
+            TreeMap<String, Integer> totals = new TreeMap<>();
+            for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, box, Entity::isAlive)) {
+                ItemStack stack = entity.getItem();
+                if (!stack.isEmpty()) {
+                    totals.merge(id(stack), stack.getCount(), Integer::sum);
+                }
+            }
+            return totals;
+        }
+
+        static JsonObject json(Map<String, Integer> totals) {
+            JsonObject json = new JsonObject();
+            totals.forEach(json::addProperty);
+            return json;
+        }
+
+        // The item a step or a condition names, held to one rule in both
+        // protocols: an item BuiltInRegistries.ITEM holds, named by its whole
+        // id, as Identifier.toString writes it -- Identifier.tryParse takes
+        // "stone" and ":stone" for minecraft:stone (javap 26.3), and a total
+        // keyed by the whole id would never find the short one -- and never
+        // the air, which no stack holds (ItemStack.isEmpty is true of every
+        // stack of Items.AIR, javap 26.3), so a put or a drop of it would be
+        // one of nothing. Each refusal begins with the step's name, what.
+        static Item item(String name, String what) {
+            Identifier id = Identifier.tryParse(name);
+            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+                throw new IllegalArgumentException(what + ": the game has no item " + name);
+            }
+            if (!id.toString().equals(name)) {
+                throw new IllegalArgumentException(what + ": the item is " + name + ", not a whole id: write " + id);
+            }
+            Item item = BuiltInRegistries.ITEM.getValue(id);
+            if (new ItemStack(item).isEmpty()) {
+                throw new IllegalArgumentException(what + ": " + name + " is no item a stack holds");
+            }
+            return item;
+        }
+
+        // Whether totals hold exactly what a condition asks: its "count" of
+        // its "item", or of every item together where the item is null.
+        static boolean matches(Map<String, Integer> totals, JsonObject asked) {
+            JsonElement item = asked.get("item");
+            int total = 0;
+            if (item == null || item.isJsonNull()) {
+                for (int count : totals.values()) {
+                    total += count;
+                }
+            } else {
+                total = totals.getOrDefault(item.getAsString(), 0);
+            }
+            return total == asked.get("count").getAsInt();
+        }
+
+        // A player's put: count of the item into one slot of the container
+        // at pos, with what was found written into the event. Slot.set is
+        // Container.setItem then Container.setChanged (javap 26.3), and
+        // setChanged is what tells a comparator beside the container, so the
+        // put is those two calls. First refused, as a player is refused: no
+        // Container at pos, a slot past its size, a slot holding another
+        // item (ItemStack.isSameItemSameComponents), a stack past what the
+        // slot takes (Container.getMaxStackSize, to which setItem would cut
+        // it down without a word), and an item canPlaceItem refuses in that
+        // slot. A refused put changes nothing and says why. "before" is the
+        // slot as found, its item null where it was empty, and null where
+        // there is no slot to read. An item the rule above refuses is no put
+        // a player could make at all, so it throws: the input's fault, never
+        // the machine's.
+        static void put(ServerLevel level, BlockPos pos, String name, int count, int slot, JsonObject event) {
+            ItemStack stack = new ItemStack(item(name, "put"), count);
+            String item = id(stack);
+            BlockState found = level.getBlockState(pos);
+            BlockEntity entity = level.getBlockEntity(pos);
+            JsonElement before = JsonNull.INSTANCE;
+            String why = null;
+            if (!(entity instanceof Container container)) {
+                why = "no container";
+            } else if (slot >= container.getContainerSize()) {
+                why = "the container has " + container.getContainerSize() + " slots";
+            } else {
+                ItemStack held = container.getItem(slot);
+                JsonObject was = new JsonObject();
+                was.add("item", held.isEmpty() ? JsonNull.INSTANCE : new JsonPrimitive(id(held)));
+                was.addProperty("count", held.getCount());
+                before = was;
+                int most = container.getMaxStackSize(stack);
+                if (!held.isEmpty() && !ItemStack.isSameItemSameComponents(held, stack)) {
+                    why = "the slot holds " + id(held)
+                            + (held.getItem() == stack.getItem() ? " with other components" : "");
+                } else if (held.getCount() + count > most) {
+                    why = "the slot takes " + most + " at most";
+                } else if (!container.canPlaceItem(slot, stack)) {
+                    why = "the container takes no " + item + " in that slot";
+                } else {
+                    container.setItem(slot, stack.copyWithCount(held.getCount() + count));
+                    container.setChanged();
+                }
+            }
+            event.addProperty("slot", slot);
+            event.addProperty("item", item);
+            event.addProperty("count", count);
+            event.addProperty("done", why == null);
+            event.addProperty("found", BlockStateParser.serialize(found));
+            event.add("before", before);
+            if (why != null) {
+                event.addProperty("why", why);
+            }
+        }
+
+        // Every entity but a player whose box meets a box, in the order the
+        // level gives them: its type's id, its position less origin, and
+        // Entity.save into a TagValueOutput as SNBT (javap 26.3) -- null
+        // where the game would not save it (a passenger, an entity removed).
+        static JsonArray entities(ServerLevel level, AABB box, BlockPos origin) {
+            JsonArray entities = new JsonArray();
+            for (Entity entity : level.getEntities((Entity) null, box, e -> !(e instanceof Player))) {
+                JsonObject json = new JsonObject();
+                json.addProperty("id", EntityType.getKey(entity.getType()).toString());
+                Vec3 at = entity.position();
+                JsonArray pos = new JsonArray();
+                pos.add(at.x - origin.getX());
+                pos.add(at.y - origin.getY());
+                pos.add(at.z - origin.getZ());
+                json.add("pos", pos);
+                TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING,
+                        entity.registryAccess());
+                json.add("nbt", entity.save(output) ? new JsonPrimitive(output.buildResult().toString())
+                        : JsonNull.INSTANCE);
+                entities.add(json);
+            }
+            return entities;
+        }
     }
 
     // One execution of one scenario, driven by a pump that runs once a tick.
@@ -492,6 +672,36 @@ public class Bench {
                 }
                 case "snapshot_abs" -> snapshotBox(tick, step.get("name").getAsString(),
                         relative(step, "from"), relative(step, "to"), false);
+                case "put_abs" -> {
+                    // A player's put at absolute coordinates, as protocol 2's
+                    // put (Contents.put): done, or not done and why. An item
+                    // Contents.item refuses -- one the game lacks, one not
+                    // named by its whole id, the air -- or a count or slot
+                    // out of range, is an error event. Protocol 1's writer is
+                    // phase 0's and writes no null, so a key protocol 2 writes
+                    // null -- "before" where there is no slot, its "item" for
+                    // an empty slot -- is left out here.
+                    int count = Execution.integer(step, "count", 1, 99, 1);
+                    int slot = Execution.integer(step, "slot", 0, 255, 0);
+                    JsonObject event = event(tick, op);
+                    event.add("at", step.get("at"));
+                    Contents.put(level, relative(step, "at"), step.get("item").getAsString(), count, slot, event);
+                    events.add(event);
+                }
+                case "entities_abs" -> {
+                    // Every entity but a player whose box meets an absolute
+                    // box, as protocol 2's _placed snapshot records them
+                    // (Contents.entities), at absolute positions, and always
+                    // written, an empty list where none stands; an entity the
+                    // game would not save has no "nbt" here, as above.
+                    JsonObject event = event(tick, op);
+                    event.add("from", step.get("from"));
+                    event.add("to", step.get("to"));
+                    event.add("entities", Contents.entities(level,
+                            AABB.encapsulatingFullBlocks(relative(step, "from"), relative(step, "to")),
+                            BlockPos.ZERO));
+                    events.add(event);
+                }
                 case "spawn_watch" -> spawnWatch(tick, step);
                 default -> throw new IllegalArgumentException("unknown step " + op);
             }
@@ -740,39 +950,50 @@ public class Bench {
     //    "clusters": [{"label": ..., "chunks": [[cx, cz], ...]}, ...],
     //    "players": [[x, y, z], ...], "await_seconds": 60}
     //
-    //   {"protocol": 2, "id": ..., "mode": "sweep", "kind": ..., "cases": [...]}
+    //   {"protocol": 2, "id": ..., "mode": "sweep", "kind": "entities",
+    //    "cases": [{"name": ..., "given": <an entity compound as SNBT>}, ...]}
     //
     // "size" is the structure's, its margin included; "at" is where the
     // structure's (0, 0, 0), the margin's corner, goes, and the layout's
     // (0, 0, 0) is "margin" further along each axis; "reference" is where
     // the hash probe is taken: the low corner of the layout's cells. An
     // execution's run is the 1-based count of its test id's executions in
-    // the launch, and picks its entry of "runs". Sweep (the level stage) is
-    // phase 3's, and an unknown protocol, mode or op is refused by name.
+    // the launch, and picks its entry of "runs". A sweep's one kind is
+    // entities (see EntitySweep); any other kind -- the level stage's, which
+    // phase 3 brings, among them -- and an unknown protocol, mode or op is
+    // refused by name.
     //
     // Copies mode, call by call: force every chunk under every copy's box
     // and each player's own chunk, stand the mock players (each move
-    // registered with the chunk map, phase 0's rule 4), then await the
-    // runner's own readiness test on every one of those chunks within a
-    // wall-clock bound, never a tick count (rule 2). Then place every copy
+    // registered with the chunk map, which never sees a mock player move
+    // unless told), then await the runner's own readiness test on every one
+    // of those chunks within a wall-clock bound, never a tick count: a wait
+    // on the world is a condition with a wall-clock bound (CLAUDE.md, "The
+    // game's test server answers three ways wrong"). Then place every copy
     // in one call, in list order, as the runner places a structure -- the
-    // template written with flags 818, an offline write, then the box's
-    // scheduled ticks and block events deleted -- but with no clearing (the
-    // box must be air already), no barriers and no setup ticks: the _placed
-    // snapshot and the first step run in the placement tick, before any
-    // level tick (rule 5). Then the steps, in lockstep: at each call the
-    // pulses due to end (in the order they began), then the samples due,
-    // then every step due, each performed on copy 0, then copy 1, and so on.
-    // A cell a step names is layout-relative, and a "label" a step carries is
-    // echoed into every event it makes:
+    // template written with flags 818, an offline write, its entities placed
+    // too, then the box's scheduled ticks and block events deleted -- but
+    // with no clearing (the box must be air already), no barriers and no
+    // setup ticks: the _placed snapshot and the first step run in the
+    // placement tick, before any level tick, so a block-entity ticker has
+    // not run. Then the steps, in lockstep: at each call the pulses due to
+    // end (in the order they began), then the samples due, then every step
+    // due, each performed on copy 0, then copy 1, and so on. A cell a step
+    // names is layout-relative, and a "label" a step carries is echoed into
+    // every event it makes:
     //
     //   snapshot   {name}                        every state and block entity of the box
     //   wake       {settle: 20}                  one update for every cell (see wake());
     //                                            then settle ticks watched, steps held
-    //   record     {at}                          the state there, and its block entity
-    //   wait_until {at, props, block, timeout}   holds until the cell holds props and
-    //                                            block, or until timeout ticks after
-    //                                            the copy's last stimulus
+    //   record     {at}                          the state there, its block entity, and
+    //                                            what a container there holds
+    //   wait_until {at, props, block, holds, timeout}
+    //                                            holds until the cell holds props and
+    //                                            block and its container holds, or
+    //                                            until timeout ticks after the copy's
+    //                                            last stimulus
+    //   wait_until {from, to, loose, timeout}    the same, until the item entities in
+    //                                            the box hold
     //   watch      {first: {at, props, block}, then: {at, props, block}, timeout}
     //                                            holds until both have held once, or the
     //                                            timeout: the first tick of each
@@ -782,27 +1003,65 @@ public class Bench {
     //                                            ticks, then what stood there put back
     //   drop       {at, item, count: 1}          an item entity at the cell's center,
     //                                            at rest
+    //   put        {at, item, count: 1, slot: 0} that many of the item into that slot
+    //                                            of the container there, as a player's
+    //                                            put (see Contents.put)
+    //   loose      {from, to}                    the item entities in the box
     //   time       {time}                        the overworld clock set
     //   wait       {ticks}                       the steps held
     //   sample     {name, cells, every, ticks}   those cells every so many ticks, from
     //                                            now, in the background
     //
-    // use, press, pulse, drop and time are stimuli: each copy's last
+    // A condition names a cell, "at", and asks any of "props" (each property
+    // at the value named), "block" (the block's id) and "holds": {"item",
+    // "count"} (the container there holds exactly count of the item, summed
+    // over its slots, every item together where the item is null); or it
+    // names a box, "from" and "to", and asks "loose": {"item", "count"} (the
+    // live item entities whose boxes meet the box hold exactly count of the
+    // item together); never both. A watch asks a cell's state alone. A count
+    // is 0 to 100,000 (a put's 1 to 99), a slot 0 to 255, an item one
+    // BuiltInRegistries.ITEM holds other than the air, named by its whole id
+    // (see Contents.item), and a box's corners are cells of the structure's
+    // box, from no higher than to on any axis.
+    //
+    // use, press, pulse, drop, put and time are stimuli: each copy's last
     // stimulus becomes that tick. A use or press that finds no lever or
-    // button, and a pulse at a block entity, is recorded as not done: the
-    // machine's failure, never the harness's. put, spawn, player and
-    // random_tick are reserved for the phases that bring them.
+    // button, a pulse at a block entity, and a put a player could not make
+    // are recorded as not done: the machine's failure, never the harness's.
+    // spawn, player and random_tick are reserved for the phases that bring
+    // them.
     //
     // The result, out/<id>#<run>.json, compact and written whole: a header
     // (protocol, id, run, mode, game, data_version, features, disabled,
     // dimension, test_origin, environment), "faults" (every harness fault),
-    // "players" and "await", and per mode "copies" or "clusters". Each copy:
-    // label, at, reference, hash (BlockPos.hashCode of the reference),
-    // set_order (the wire evaluator's HashSet at the reference, iterated),
-    // occupied_before, events, snapshots, samples. Ticks are scenario ticks,
-    // the game time less the game time at placement; snapshot cells are
-    // palette indices over the structure's box, y, then z, then x, the
-    // layout-relative (-margin, -margin, -margin) first.
+    // and per mode "players", "await" and "copies" or "clusters", or a
+    // sweep's "answers". Each copy: label, at, reference, hash
+    // (BlockPos.hashCode of the reference), set_order (the wire evaluator's
+    // HashSet at the reference, iterated), occupied_before, events,
+    // snapshots, samples. Ticks are scenario ticks, the game time less the
+    // game time at placement; snapshot cells are palette indices over the
+    // structure's box, y, then z, then x, the layout-relative (-margin,
+    // -margin, -margin) first. What items and entities add to it, each key
+    // written only where it has something to say -- an absent one is none --
+    // so a layout that holds no block entity and no entity, and makes none
+    // in a wake, is recorded as it always was:
+    //
+    //   put         {at, slot, item, count, done, found, before: {item, count}},
+    //               and "why" where it is not done (see Contents.put)
+    //   record      "items": {id: count} where a Container stands ({} empty)
+    //   loose       {from, to, loose: {id: count}}
+    //   wait_until  "items" for a holds condition where a Container stands,
+    //               "loose" for a box, and "state" for a cell, as before
+    //   wake        "contents": [{at, was, now, counted}] where a block
+    //               entity's saved text changed (see wake())
+    //   _placed     "entities": [{id, pos, nbt}] where an entity but a player
+    //               stands in the structure's box: pos from the layout's
+    //               (0, 0, 0), nbt Entity.save as SNBT (see
+    //               Contents.entities). The template places entities with
+    //               their UUID removed (StructureTemplate.placeEntities,
+    //               javap 26.3), so each holds one the level gave it.
+    //
+    // Item totals are by the item's id, components ignored, in id order.
     // ======================================================================
 
     // Input: one protocol-2 test as the Python side wrote it, plain JSON,
@@ -840,10 +1099,12 @@ public class Bench {
     // written its result: the sequence retries an event that throws a
     // GameTestAssertException on the next tick (tickAndContinue, javap
     // 26.3), so the pump runs exactly once a tick, after every level has
-    // ticked, and nothing goes into the runner's map of timed runnables
-    // (rule 1). Every fault is the harness's, kept apart from what a
-    // machine did: the result is always written and the test always
-    // passes (rule 7).
+    // ticked, and nothing enters the runner's map of timed runnables, which
+    // runs those due on a tick in no fixed order (CLAUDE.md, "The game's
+    // test server answers three ways wrong"). Every fault is the harness's,
+    // kept apart from what a machine did, since a harness fault is never a
+    // machine's answer: the result is always written and the test always
+    // passes.
     abstract static class Execution {
         // Compact, with every null written: a cluster never ready and an
         // observation never satisfied are answers, not absences.
@@ -861,7 +1122,7 @@ public class Bench {
 
         // The ops a later phase brings, and the phase.
         static final Map<String, String> RESERVED = Map.of(
-                "put", "2", "spawn", "4", "player", "5", "random_tick", "MC");
+                "spawn", "4", "player", "5", "random_tick", "MC");
 
         static final Comparator<Long> CHUNK_ORDER = Comparator
                 .comparingInt((Long chunk) -> ChunkPos.getX(chunk))
@@ -914,8 +1175,11 @@ public class Bench {
             return switch (mode) {
                 case "copies" -> new Copies(input, helper, out, run);
                 case "calibrate" -> new Calibration(input, helper, out, run);
-                case "sweep" -> new Refusal(input, helper, out, run,
-                        "sweep kind " + plain(input.json.get("kind")) + ": no such kind");
+                case "sweep" -> {
+                    String kind = plain(input.json.get("kind"));
+                    yield kind.equals("entities") ? new EntitySweep(input, helper, out, run)
+                            : new Refusal(input, helper, out, run, "sweep kind " + kind + ": no such kind");
+                }
                 default -> new Refusal(input, helper, out, run, "mode " + mode + ": no such mode");
             };
         }
@@ -1006,7 +1270,8 @@ public class Bench {
         }
 
         // Stand the framework's mock players, each move registered with the
-        // chunk map, which never sees a mock player move otherwise (rule 4).
+        // chunk map, which never sees a mock player move unless told
+        // (CLAUDE.md, "The game's test server answers three ways wrong").
         @SuppressWarnings("removal")  // the test framework's own mock player
         void standPlayers(JsonArray stands) {
             JsonArray stood = new JsonArray();
@@ -1095,7 +1360,9 @@ public class Bench {
         }
 
         // The runner's own readiness test for a test's chunks, and what a
-        // scheduled tick needs besides block ticking (rule 2).
+        // scheduled tick needs besides block ticking: a wait on the world is
+        // a condition with a wall-clock bound (CLAUDE.md, "The game's test
+        // server answers three ways wrong").
         static boolean ready(ServerLevel level, long chunk) {
             return level.getChunkSource().isPositionTicking(chunk)
                     && level.areEntitiesActuallyLoadedAndTicking(ChunkPos.unpack(chunk));
@@ -1249,9 +1516,9 @@ public class Bench {
         }
     }
 
-    // An input the driver will not run -- an unknown protocol or mode, or
-    // the level stage's sweep, which phase 3 brings -- answered with a
-    // result that names why.
+    // An input the driver will not run -- an unknown protocol, mode or sweep
+    // kind, the level stage's among them, which phase 3 brings -- answered
+    // with a result that names why.
     static final class Refusal extends Execution {
         final String reason;
 
@@ -1277,9 +1544,10 @@ public class Bench {
 
     // Mode calibrate: force clusters of fresh chunks, stand the players, and
     // time how long each cluster takes to pass the readiness test -- what
-    // the planner's PLAYER_REACH is set from (1b 5.8). A cluster not ready
-    // within await_seconds is null, and every cluster says how many of its
-    // chunks passed each half of the test as the execution ended.
+    // the planner's PLAYER_REACH is set from (the calibration,
+    // probe_machines.py --calibrate). A cluster not ready within
+    // await_seconds is null, and every cluster says how many of its chunks
+    // passed each half of the test as the execution ended.
     static final class Calibration extends Execution {
         final List<String> labels = new ArrayList<>();
         final List<List<Long>> clusters = new ArrayList<>();
@@ -1392,6 +1660,133 @@ public class Bench {
                 json.add(cluster);
             }
             result.add("clusters", json);
+        }
+    }
+
+    // Sweep kind entities: each case an entity compound as SNBT, put to the
+    // game as its entity storage puts a chunk's entities to it. In its first
+    // call the execution, case by case in input order, parses "given"
+    // (TagParser.parseCompoundFully), loads it -- EntityType.
+    // loadEntityRecursive with EntitySpawnReason.LOAD and
+    // EntityProcessor.NOP, through TagValueInput.create -- and saves it --
+    // Entity.save into TagValueOutput.createWithContext, then buildResult
+    // (javap 26.3) -- then loads and saves that answer again, so a fixed
+    // point shows, and ends. No entity is ever added to the level. One
+    // ProblemReporter.Collector a case takes the problems of all four steps.
+    // The result's "answers", one a case in input order:
+    //
+    //   name      the case's
+    //   once      the first save as SNBT; null where nothing was saved
+    //   twice     the second save as SNBT; null where nothing was saved
+    //   saved     what Entity.save answered the first time: false for a
+    //             passenger, or an entity the game does not save
+    //   problems  every problem reported, "<path>: <description>", or the
+    //             description alone at the root, in the order reported
+    //   signal    ItemFrame.getAnalogOutput for a frame, and
+    //             AbstractContainerMenu.getRedstoneSignalFromContainer for a
+    //             minecart that is a Container, read after the first save so
+    //             that the reading changes nothing saved; null for any other
+    //   error     what was thrown, or that the game made no entity of the
+    //             tag; null for neither
+    static final class EntitySweep extends Execution {
+        static final String NO_ENTITY = "the game made no entity of it (EntityType.loadEntityRecursive)";
+
+        final JsonArray answers = new JsonArray();
+
+        EntitySweep(Input input, GameTestHelper helper, Path out, int run) {
+            super(input, helper, out, run);
+        }
+
+        @Override
+        void begin() {
+            List<String[]> cases = new ArrayList<>();
+            try {
+                for (JsonElement element : list(input.json, "cases")) {
+                    JsonObject given = object(element, "a case");
+                    cases.add(new String[] {string(given, "name"), string(given, "given")});
+                }
+            } catch (IllegalArgumentException error) {
+                fault("input: " + error.getMessage());
+                finish();
+                return;
+            }
+            for (String[] given : cases) {
+                answers.add(answer(given[0], given[1]));
+            }
+            finish();
+        }
+
+        JsonObject answer(String name, String given) {
+            ProblemReporter.Collector reporter = new ProblemReporter.Collector();
+            String once = null;
+            String twice = null;
+            Integer signal = null;
+            String error = null;
+            boolean saved = false;
+            try {
+                Entity entity = load(TagParser.parseCompoundFully(given), reporter);
+                if (entity == null) {
+                    error = NO_ENTITY;
+                } else {
+                    TagValueOutput first = TagValueOutput.createWithContext(reporter, entity.registryAccess());
+                    saved = entity.save(first);
+                    CompoundTag tag = first.buildResult();
+                    signal = signal(entity);
+                    if (saved) {
+                        once = tag.toString();
+                        Entity again = load(tag, reporter);
+                        if (again == null) {
+                            error = NO_ENTITY + ", the second time";
+                        } else {
+                            TagValueOutput second = TagValueOutput.createWithContext(reporter,
+                                    again.registryAccess());
+                            if (again.save(second)) {
+                                twice = second.buildResult().toString();
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable thrown) {
+                error = thrown.toString();
+            }
+            JsonArray problems = new JsonArray();
+            reporter.forEach((path, problem) -> problems.add(
+                    path.isEmpty() ? problem.description() : path + ": " + problem.description()));
+            JsonObject json = new JsonObject();
+            json.addProperty("name", name);
+            json.addProperty("once", once);
+            json.addProperty("twice", twice);
+            json.addProperty("saved", saved);
+            json.add("problems", problems);
+            json.addProperty("signal", signal);
+            json.addProperty("error", error);
+            return json;
+        }
+
+        // An entity made of a tag as entity storage makes one, never added
+        // to the level; null where the game makes none.
+        Entity load(CompoundTag tag, ProblemReporter reporter) {
+            return EntityType.loadEntityRecursive(TagValueInput.create(reporter, level.registryAccess(), tag),
+                    level, EntitySpawnReason.LOAD, EntityProcessor.NOP);
+        }
+
+        static Integer signal(Entity entity) {
+            if (entity instanceof ItemFrame frame) {
+                return frame.getAnalogOutput();
+            }
+            if (entity instanceof AbstractMinecart && entity instanceof Container container) {
+                return AbstractContainerMenu.getRedstoneSignalFromContainer(container);
+            }
+            return null;
+        }
+
+        @Override
+        void call(long tick) {
+        }
+
+        @Override
+        void complete() {
+            result.add("answers", answers);
         }
     }
 
@@ -1543,12 +1938,12 @@ public class Bench {
                 case "wake" -> integer(step, "settle", 0, 72000, 20);
                 case "record", "use", "press" -> inside(step.get("at"));
                 case "wait_until" -> {
-                    condition(step);
+                    condition(step, false);
                     integer(step.get("timeout"), "timeout", 0, 72000);
                 }
                 case "watch" -> {
-                    condition(object(step.get("first"), "first"));
-                    condition(object(step.get("then"), "then"));
+                    condition(object(step.get("first"), "first"), true);
+                    condition(object(step.get("then"), "then"), true);
                     integer(step.get("timeout"), "timeout", 0, 72000);
                 }
                 case "pulse" -> {
@@ -1557,13 +1952,16 @@ public class Bench {
                 }
                 case "drop" -> {
                     inside(step.get("at"));
-                    String item = string(step, "item");
-                    Identifier id = Identifier.tryParse(item);
-                    if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
-                        throw new IllegalArgumentException("drop: the game has no item " + item);
-                    }
+                    Contents.item(string(step, "item"), "drop");
                     integer(step, "count", 1, 64, 1);
                 }
+                case "put" -> {
+                    inside(step.get("at"));
+                    item(step.get("item"), "put");
+                    integer(step, "count", 1, 99, 1);
+                    integer(step, "slot", 0, 255, 0);
+                }
+                case "loose" -> box(step);
                 case "time" -> integer(step.get("time"), "time", 0, Integer.MAX_VALUE);
                 case "wait" -> integer(step.get("ticks"), "ticks", 1, Integer.MAX_VALUE);
                 case "sample" -> {
@@ -1585,10 +1983,41 @@ public class Bench {
             }
         }
 
-        // A condition names a cell inside the box and asks something of it.
-        void condition(JsonObject condition) {
+        // A condition names a cell inside the box and asks something of it
+        // -- its state, its block, what its container holds -- or names a
+        // box inside it and asks what lies loose there; never both. A watch
+        // asks a cell's state alone.
+        void condition(JsonObject condition, boolean stateOnly) {
+            boolean box = condition.has("from") || condition.has("to");
+            if (condition.has("at") == box) {
+                throw new IllegalArgumentException("a condition names a cell (at) or a box (from, to), and this "
+                        + "names " + (box ? "both" : "neither"));
+            }
+            if (box) {
+                if (stateOnly) {
+                    throw new IllegalArgumentException("a watch asks a cell's state, not a box");
+                }
+                box(condition);
+                for (String key : new String[] {"props", "block", "holds"}) {
+                    if (condition.has(key)) {
+                        throw new IllegalArgumentException("a condition over a box asks loose alone, not " + key);
+                    }
+                }
+                if (!condition.has("loose")) {
+                    throw new IllegalArgumentException("a condition over the box " + condition.get("from") + " to "
+                            + condition.get("to") + " asks nothing");
+                }
+                asked(condition.get("loose"), "loose");
+                return;
+            }
             inside(condition.get("at"));
-            if (!condition.has("props") && !condition.has("block")) {
+            if (condition.has("loose")) {
+                throw new IllegalArgumentException("a condition at a cell asks no loose items: those lie in a box");
+            }
+            if (stateOnly && condition.has("holds")) {
+                throw new IllegalArgumentException("a watch asks a cell's state, not what it holds");
+            }
+            if (!condition.has("props") && !condition.has("block") && !condition.has("holds")) {
                 throw new IllegalArgumentException("a condition at " + condition.get("at") + " asks nothing");
             }
             if (condition.has("block")) {
@@ -1602,15 +2031,58 @@ public class Bench {
                     }
                 }
             }
+            if (condition.has("holds")) {
+                asked(condition.get("holds"), "holds");
+            }
+        }
+
+        // What a holds or loose condition asks: {"item", "count"}, the item
+        // null (or left out) for every item together.
+        static void asked(JsonElement element, String what) {
+            JsonObject asked = object(element, what);
+            JsonElement item = asked.get("item");
+            if (item != null && !item.isJsonNull()) {
+                item(item, what);
+            }
+            integer(asked.get("count"), what + " count", 0, 100000);
+        }
+
+        // An item as a step or a condition names one: a string, and an item
+        // by Contents.item's rule -- one the game has, by its whole id, and
+        // never the air -- so a holds or loose condition is judged against
+        // the very text its totals are keyed by.
+        static void item(JsonElement element, String what) {
+            if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+                throw new IllegalArgumentException(what + ": the item is " + element + ", not an id");
+            }
+            Contents.item(element.getAsString(), what);
+        }
+
+        // A box a step or condition names, "from" and "to": two cells of the
+        // structure's box, from no higher than to on any axis.
+        void box(JsonObject step) {
+            int[] from = inside(step.get("from"), "from");
+            int[] to = inside(step.get("to"), "to");
+            for (int axis = 0; axis < 3; axis++) {
+                if (from[axis] > to[axis]) {
+                    throw new IllegalArgumentException("a box from " + step.get("from") + " to " + step.get("to")
+                            + " runs backward along " + "xyz".charAt(axis));
+                }
+            }
         }
 
         // A layout-relative cell inside the structure's box, margin included.
-        void inside(JsonElement at) {
-            int[] cell = cell(at, "at");
+        int[] inside(JsonElement at) {
+            return inside(at, "at");
+        }
+
+        int[] inside(JsonElement at, String what) {
+            int[] cell = cell(at, what);
             if (cell[0] < -margin || cell[0] >= sizeX - margin || cell[1] < -margin || cell[1] >= sizeY - margin
                     || cell[2] < -margin || cell[2] >= sizeZ - margin) {
                 throw new IllegalArgumentException("cell " + at + " is outside the structure's box");
             }
+            return cell;
         }
 
         @Override
@@ -1644,8 +2116,11 @@ public class Bench {
         // Every copy placed in one call, in list order, as the runner places
         // a structure (TestInstanceBlockEntity.placeStructure, javap 26.3):
         // the template written with flags 818 (setChanged on every block
-        // entity inside placeInWorld), then every scheduled tick, fluid tick
-        // and block event in the box deleted.
+        // entity inside placeInWorld) and its entities placed, each with its
+        // UUID removed (StructureTemplate.placeEntities, javap 26.3), then
+        // every scheduled tick, fluid tick and block event in the box
+        // deleted. The _placed snapshot takes every entity but a player
+        // standing in the copy's box, where there is one.
         void place() {
             StructurePlaceSettings settings = new StructurePlaceSettings()
                     .setRotation(Rotation.NONE)
@@ -1672,7 +2147,12 @@ public class Bench {
                 copy.hash = copy.reference.hashCode();
                 copy.setOrder = setOrder(copy.reference);
                 copy.stood = true;
-                copy.snapshots.add("_placed", copy.snapshot(0));
+                JsonObject snapshot = copy.snapshot(0);
+                JsonArray entities = Contents.entities(level, AABB.of(copy.box), copy.origin);
+                if (!entities.isEmpty()) {
+                    snapshot.add("entities", entities);
+                }
+                copy.snapshots.add("_placed", snapshot);
             }
         }
 
@@ -1744,6 +2224,8 @@ public class Bench {
                 case "press" -> use(step, now, true);
                 case "pulse" -> pulse(step, now);
                 case "drop" -> drop(step, now);
+                case "put" -> put(step, now);
+                case "loose" -> loose(step, now);
                 case "time" -> time(step, now);
                 case "wait" -> {
                     long until = now + step.get("ticks").getAsLong();
@@ -1755,21 +2237,28 @@ public class Bench {
             return null;
         }
 
-        // The wake (1b 5.6): for every cell of the box, margin included, in
-        // y, z, x order, a shape pass -- the state re-derived from its
-        // neighbors' shapes, set with a full update where it differs -- and
-        // after it a neighbor pass, every cell told a neighbor changed. An
-        // observer is left out of the shape pass: ObserverBlock.updateShape
-        // starts a signal on any update from its face (javap 26.3), so a
-        // blanket pass would fire every observer, while a real change still
-        // reaches it through its neighbor's setBlock. What changed is
-        // recorded at once, then every change of the next settle ticks with
-        // its tick, the steps held, and then the scheduled ticks still
-        // pending in the box, block and fluid. Copy by copy.
+        // The wake (tools/README.md, the wake): for every cell of the box,
+        // margin included, in y, z, x order, a shape pass -- the state
+        // re-derived from its neighbors' shapes, set with a full update where
+        // it differs -- and after it a neighbor pass, every cell told a
+        // neighbor changed. An observer is left out of the shape pass:
+        // ObserverBlock.updateShape starts a signal on any update from its
+        // face (javap 26.3), so a blanket pass would fire every observer,
+        // while a real change still reaches it through its neighbor's
+        // setBlock. What changed is recorded at once, then every change of
+        // the next settle ticks with its tick, the steps held; and at the end
+        // of the settle every block entity whose saved text
+        // (saveWithoutMetadata: saveAdditional and its components, javap
+        // 26.3) differs from before the passes, with whether the wake counts
+        // it (Copy.contents), and the scheduled ticks still pending in the
+        // box, block and fluid. Copy by copy.
         Hold wake(JsonObject step, long now) {
             int settle = integer(step, "settle", 0, 72000, 20);
             for (Copy copy : copies) {
                 BlockState[] before = copy.states();
+                copy.wakeStates = before;
+                copy.wakeEntities = copy.blockEntities();
+                copy.wakeTexts = copy.texts(copy.wakeEntities);
                 for (int i = 0; i < volume; i++) {
                     BlockPos at = copy.position(i);
                     BlockState found = level.getBlockState(at);
@@ -1816,6 +2305,10 @@ public class Bench {
 
         void endWake() {
             for (Copy copy : copies) {
+                JsonArray contents = copy.contents();
+                if (!contents.isEmpty()) {
+                    copy.wake.add("contents", contents);
+                }
                 int pending = 0;
                 for (long chunk : copy.chunks) {
                     LevelChunk loaded = loaded(chunk);
@@ -1825,6 +2318,9 @@ public class Bench {
                 copy.wake.addProperty("pending", pending);
                 copy.wake = null;
                 copy.previous = null;
+                copy.wakeStates = null;
+                copy.wakeEntities = null;
+                copy.wakeTexts = null;
             }
         }
 
@@ -1839,29 +2335,41 @@ public class Bench {
                 if (entity != null) {
                     event.addProperty("be", entity);
                 }
+                TreeMap<String, Integer> items = Contents.items(level.getBlockEntity(pos));
+                if (items != null) {
+                    event.add("items", Contents.json(items));
+                }
                 copy.events.add(event);
             }
         }
 
-        // Held until every copy's cell holds the step's props and block, or
+        // Held until every copy meets the step's condition (holdsAt), or
         // until timeout ticks after that copy's last stimulus; checked at
         // once, so a condition already met, or a window already past, holds
         // nothing. Each copy records the tick it was satisfied (or null) and
-        // the state it found then.
+        // what it found then (observe).
         Hold waitUntil(JsonObject step, long now) {
             int timeout = step.get("timeout").getAsInt();
+            boolean box = step.has("from");
             int count = copies.size();
             BlockPos[] cells = new BlockPos[count];
+            AABB[] boxes = new AABB[count];
             long[] since = new long[count];
             boolean[] done = new boolean[count];
             JsonObject[] events = new JsonObject[count];
             for (int i = 0; i < count; i++) {
                 Copy copy = copies.get(i);
-                cells[i] = copy.world(step.get("at"));
                 since[i] = copy.lastStimulus;
                 JsonObject event = event(now, "wait_until");
                 label(event, step);
-                event.add("at", step.get("at"));
+                if (box) {
+                    boxes[i] = copy.box(step);
+                    event.add("from", step.get("from"));
+                    event.add("to", step.get("to"));
+                } else {
+                    cells[i] = copy.world(step.get("at"));
+                    event.add("at", step.get("at"));
+                }
                 event.addProperty("since", since[i]);
                 copy.events.add(event);
                 events[i] = event;
@@ -1872,12 +2380,11 @@ public class Bench {
                     if (done[i]) {
                         continue;
                     }
-                    BlockState state = level.getBlockState(cells[i]);
-                    boolean held = holds(state, step);
+                    boolean held = holdsAt(cells[i], boxes[i], step);
                     if (held || tick >= since[i] + timeout) {
                         done[i] = true;
                         events[i].add("satisfied", held ? new JsonPrimitive(tick) : JsonNull.INSTANCE);
-                        events[i].addProperty("state", text(state));
+                        observe(cells[i], boxes[i], step, events[i]);
                     } else {
                         all = false;
                     }
@@ -1885,6 +2392,41 @@ public class Bench {
                 return all;
             };
             return check.done(now) ? null : check;
+        }
+
+        // Whether a copy meets a wait_until's condition now: at a cell, its
+        // state's block and props (holds) and, where it asks, what the
+        // container there holds -- no container, never; over a box, what the
+        // live item entities there hold.
+        boolean holdsAt(BlockPos cell, AABB box, JsonObject condition) {
+            if (box != null) {
+                return Contents.matches(Contents.loose(level, box), condition.getAsJsonObject("loose"));
+            }
+            if (!holds(level.getBlockState(cell), condition)) {
+                return false;
+            }
+            if (!condition.has("holds")) {
+                return true;
+            }
+            TreeMap<String, Integer> items = Contents.items(level.getBlockEntity(cell));
+            return items != null && Contents.matches(items, condition.getAsJsonObject("holds"));
+        }
+
+        // What a wait_until records as it ends: at a cell, its state and,
+        // for a holds condition where a container stands, what it holds;
+        // over a box, the items lying loose there.
+        void observe(BlockPos cell, AABB box, JsonObject condition, JsonObject event) {
+            if (box != null) {
+                event.add("loose", Contents.json(Contents.loose(level, box)));
+                return;
+            }
+            event.addProperty("state", text(level.getBlockState(cell)));
+            if (condition.has("holds")) {
+                TreeMap<String, Integer> items = Contents.items(level.getBlockEntity(cell));
+                if (items != null) {
+                    event.add("items", Contents.json(items));
+                }
+            }
         }
 
         // Held until every copy has seen both conditions hold once, or until
@@ -2033,6 +2575,38 @@ public class Bench {
             }
         }
 
+        // A put, a stimulus: that many of the item into that slot of the
+        // container at the cell, in every copy, as a player's put makes it
+        // (Contents.put). A put the game would not take from a player is
+        // recorded as not done, with why: the machine's failure, never the
+        // harness's.
+        void put(JsonObject step, long now) {
+            String item = step.get("item").getAsString();
+            int count = integer(step, "count", 1, 99, 1);
+            int slot = integer(step, "slot", 0, 255, 0);
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "put");
+                label(event, step);
+                event.add("at", step.get("at"));
+                Contents.put(level, copy.world(step.get("at")), item, count, slot, event);
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // The items lying loose in a box of every copy: the live item
+        // entities whose boxes meet it, summed by id.
+        void loose(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "loose");
+                label(event, step);
+                event.add("from", step.get("from"));
+                event.add("to", step.get("to"));
+                event.add("loose", Contents.json(Contents.loose(level, copy.box(step))));
+                copy.events.add(event);
+            }
+        }
+
         void time(JsonObject step, long now) {
             long time = step.get("time").getAsLong();
             helper.setTime(time);
@@ -2071,12 +2645,12 @@ public class Bench {
             }
         }
 
-        // The tick-budget guard (1b 5.9): a level drains at most 65,536
-        // scheduled ticks a game tick, so with thousands of copies ticking
-        // together the rest would run late and one copy's timing would hang
-        // on the others. Called first in every call after placement, before
-        // the call schedules anything: a tick in a copy's box due by now is
-        // one the level's own drain left behind.
+        // The tick-budget guard (tools/README.md, the tick guard): a level
+        // drains at most 65,536 scheduled ticks a game tick, so with
+        // thousands of copies ticking together the rest would run late and
+        // one copy's timing would hang on the others. Called first in every
+        // call after placement, before the call schedules anything: a tick in
+        // a copy's box due by now is one the level's own drain left behind.
         void guard(long now) {
             long time = level.getGameTime();
             int blocks = 0;
@@ -2154,6 +2728,11 @@ public class Bench {
             boolean stood;
             BlockState[] previous;
             JsonObject wake;
+            // A wake's readings from before its passes: each cell's state,
+            // block entity and the block entity's saved text, null for none.
+            BlockState[] wakeStates;
+            BlockEntity[] wakeEntities;
+            String[] wakeTexts;
 
             Copy(String label, int[] at, int[] reference) {
                 this.label = label;
@@ -2189,9 +2768,67 @@ public class Bench {
                 return origin.offset(cell[0], cell[1], cell[2]);
             }
 
+            // The world box of a layout-relative box a step names, "from" and
+            // "to", as full blocks.
+            AABB box(JsonObject step) {
+                return AABB.encapsulatingFullBlocks(world(step.get("from")), world(step.get("to")));
+            }
+
             String blockEntity(BlockPos pos) {
                 BlockEntity entity = level.getBlockEntity(pos);
-                return entity == null ? null : entity.saveWithoutMetadata(level.registryAccess()).toString();
+                return entity == null ? null : saved(entity);
+            }
+
+            String saved(BlockEntity entity) {
+                return entity.saveWithoutMetadata(level.registryAccess()).toString();
+            }
+
+            BlockEntity[] blockEntities() {
+                BlockEntity[] entities = new BlockEntity[volume];
+                for (int i = 0; i < volume; i++) {
+                    entities[i] = level.getBlockEntity(position(i));
+                }
+                return entities;
+            }
+
+            String[] texts(BlockEntity[] entities) {
+                String[] texts = new String[volume];
+                for (int i = 0; i < volume; i++) {
+                    texts[i] = entities[i] == null ? null : saved(entities[i]);
+                }
+                return texts;
+            }
+
+            // Every cell whose block entity's saved text differs between
+            // before the wake's passes and now, in y, z, x order: its text
+            // then and now, null where there was or is none, and whether the
+            // wake counts the change -- where the block entity, the one now
+            // or else the one that stood, is neither a Container, whose
+            // contents a ticker may move, nor ticked by its block
+            // (BlockStateBase.getTicker, null for a chest on the server and
+            // not for a hopper, javap 26.3).
+            JsonArray contents() {
+                JsonArray contents = new JsonArray();
+                for (int i = 0; i < volume; i++) {
+                    BlockPos pos = position(i);
+                    BlockEntity now = level.getBlockEntity(pos);
+                    String text = now == null ? null : saved(now);
+                    if (Objects.equals(wakeTexts[i], text)) {
+                        continue;
+                    }
+                    JsonObject change = new JsonObject();
+                    change.add("at", relative(i));
+                    change.addProperty("was", wakeTexts[i]);
+                    change.addProperty("now", text);
+                    change.addProperty("counted", now != null ? counted(now, level.getBlockState(pos))
+                            : counted(wakeEntities[i], wakeStates[i]));
+                    contents.add(change);
+                }
+                return contents;
+            }
+
+            boolean counted(BlockEntity entity, BlockState state) {
+                return !(entity instanceof Container) && state.getTicker(level, entity.getType()) == null;
             }
 
             BlockState[] states() {

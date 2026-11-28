@@ -32,9 +32,9 @@ the reason for the shape of every case:
 So a case keeps one inert cell on all six sides of what it judges, and its
 first step records every state.
 
-Two protocols share the driver. Protocol 1 is phase 0's and stays as it
-ran: a :class:`Case` is a structure the runner places itself, and one
-execution performs the case's steps on it. Protocol 2 is the machine
+Two protocols share the driver. Protocol 1 is phase 0's: a :class:`Case`
+is a structure the runner places itself, and one execution performs the
+case's steps on it (its ops are listed last). Protocol 2 is the machine
 bench's, which ``tools/probe_machines.py`` drives:
 
 * a :class:`CopiesCase` is a *token* test -- its test instance names the
@@ -47,8 +47,11 @@ bench's, which ``tools/probe_machines.py`` drives:
 * a :class:`CalibrationCase` forces clusters of fresh chunks, stands mock
   players, and times how long each cluster takes to pass the runner's own
   readiness test, which is what the planner's player spacing is set from;
-* a :class:`SweepCase` is the envelope of the level stage, phase 3's, which
-  the driver refuses by name until then.
+* a :class:`SweepCase` asks one question of each of its cases, in one
+  execution that places nothing. The driver answers the kinds
+  ``SWEEP_ANSWERS`` lists -- ``entities``, which ``tools/probe_contents.py``
+  asks -- and refuses any other by name, the level stage's among them until
+  phase 3 brings it.
 
 A protocol-2 execution forces every chunk under its copies and each
 player's own chunk, stands its players (each move registered with the chunk
@@ -66,10 +69,12 @@ op            parameters                                 does
 snapshot      ``name``                                   every state and block entity
 wake          ``settle`` (20)                            one update for every cell,
                                                          then ``settle`` ticks watched
-record        ``at``                                     the state, and block entity
-wait_until    ``at``, ``props``, ``block``, ``timeout``  holds until the cell holds
-                                                         them, or ``timeout`` ticks
-                                                         after the last stimulus
+record        ``at``                                     the state, and block entity,
+                                                         and a container's items
+wait_until    ``at`` with any of ``props``, ``block``    holds until the cell holds
+              and ``holds``, or ``from`` and ``to``      them, or the box the items,
+              with ``loose``; ``timeout``                or ``timeout`` ticks after
+                                                         the last stimulus
 watch         ``first``, ``then`` (each ``at``,          the first tick each holds,
               ``props``, ``block``), ``timeout``         or the timeout
 use           ``at``                                     pull the lever
@@ -80,14 +85,25 @@ time          ``time``                                   the overworld clock
 wait          ``ticks``                                  the steps held
 sample        ``name``, ``cells``, ``every``, ``ticks``  rows of states, in the
                                                          background
+put           ``at``, ``item``, ``count``, ``slot``      a player's put into the
+                                                         container there
+loose         ``from``, ``to``                           the item entities in the
+                                                         box, counted by item
 ============  =========================================  ==============================
 
-``use``, ``press``, ``pulse``, ``drop`` and ``time`` are stimuli: each
-copy's last stimulus becomes that tick, and a ``wait_until`` or ``watch``
-counts its window from it. A use or press that finds no lever or button,
-or a pulse at a block entity, is recorded as not done: the machine's
-failure, never the harness's. The ops in ``RESERVED_OPS`` arrive with the
-phase each names and are refused by name, as is any op not listed.
+A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
+``count`` of ``item``, or of every item together where ``item`` is null. A
+``loose`` is the same of the item entities whose boxes meet the box from
+``from`` to ``to``. Items are counted by their ids, components aside.
+
+``use``, ``press``, ``pulse``, ``drop``, ``time`` and ``put`` are stimuli:
+each copy's last stimulus becomes that tick, and a ``wait_until`` or
+``watch`` counts its window from it. A use or press that finds no lever or
+button, a pulse at a block entity, or a put that finds no container or one
+that does not take the stack, is recorded as not done (a put saying why):
+the machine's failure, never the harness's. The ops in ``RESERVED_OPS``
+arrive with the phase each names and are refused by name, as is any op not
+listed.
 
 A protocol-2 result, ``out/<id>#<run>.json``, is compact JSON: a header
 (``protocol``, ``id``, ``run``, ``mode``, ``game``, ``data_version``,
@@ -96,11 +112,42 @@ A protocol-2 result, ``out/<id>#<run>.json``, is compact JSON: a header
 weather as the level held them), ``faults`` (every harness fault the
 driver met), ``players``, ``await``, and per mode ``copies`` (each with
 ``label``, ``at``, ``reference``, ``hash``, ``set_order``,
-``occupied_before``, ``events``, ``snapshots`` and ``samples``) or
+``occupied_before``, ``events``, ``snapshots`` and ``samples``),
 ``clusters`` (each with ``label``, ``ready_tick``, ``ready_seconds`` --
 null when never ready -- and how many of its ``chunks`` were ``ticking``
-and had their ``entities`` loaded at the end). :func:`check_run` holds a
-launch to all of it.
+and had their ``entities`` loaded at the end) or, for a sweep of a kind
+the driver answers, ``answers``, one a case in the order asked.
+:func:`check_run` holds a launch to all of it.
+
+A copy's events say what each step found. A ``put`` says whether it was
+``done``, what it ``found`` and what the slot held ``before``, and why
+where it was not done. A ``record`` at a container and a ``holds``
+condition give the container's ``items``, and a ``loose`` and a box
+condition the box's as ``loose``, each ``{id: count}``. A ``wake`` gives
+under ``contents`` every block entity whose saved data changed, and a
+copy's ``_placed`` snapshot gives the ``entities`` it placed, each of
+those two only where there is one, so a copy that holds neither comes
+back as it did before phase 2 brought them.
+
+Protocol 1's steps are phase 0's, and run as they ran then: ``snapshot``,
+``wake`` (the structure, or an absolute box where it names ``from`` and
+``to``), ``record``, ``pull``, ``press``, ``pulse``, ``set_time``,
+``wait`` and ``spawn_watch``, and, at absolute cells, ``await_ticking``
+(until the chunks under its box tick), ``read_abs``, ``pull_abs``,
+``force_abs``, ``player_abs``, ``place_abs`` and ``snapshot_abs``. Phase 2
+adds two more at absolute cells, for reading back a world this library
+wrote, which ``run(seed=)`` loads; it changes none of the others:
+
+============  =========================================  ==============================
+op            parameters                                 does
+============  =========================================  ==============================
+put_abs       ``at``, ``item``, ``count``, ``slot``      protocol 2's ``put`` there,
+                                                         recording ``done`` and, where
+                                                         it was not, ``why``
+entities_abs  ``from``, ``to``                           every entity in the box, as
+                                                         a copy's ``_placed`` snapshot
+                                                         records its own
+============  =========================================  ==============================
 
 Usage::
 
@@ -147,12 +194,31 @@ TOKEN_STRUCTURE = "minecraft:empty"
 #: own waits in seconds, since the server ticks without waiting and a
 #: region's chunks can take tens of thousands of ticks to come ready.
 TOKEN_MAX_TICKS = 1_000_000
+#: The JVM flag every server is started with: it ends the server at its first
+#: ``OutOfMemoryError``, with exit code 3. Without it a server whose heap ran
+#: out goes on with whatever threads the error met dead, and its exit code
+#: need not say so. A launch of 200 cases at 4G on 2026-11-28 lost the
+#: threads that save chunks and then its server thread itself, finished no
+#: further test, wrote no report and exited 0: the game's test main returns
+#: once it has started the server thread (``GameTestMainUtil.runGameTestServer``,
+#: javap 26.3), so the JVM's status is 0 however that thread ends.
+EXIT_ON_OUT_OF_MEMORY = "-XX:+ExitOnOutOfMemoryError"
+#: What the JVM's log holds wherever an ``OutOfMemoryError`` was thrown: the
+#: game's own stack traces, or ``Terminating due to
+#: java.lang.OutOfMemoryError: ...`` where the flag above ends the server.
+OUT_OF_MEMORY = b"java.lang.OutOfMemoryError"
+_STAMP = re.compile(r"\[[^\]]*\](?: \[[^\]]*\])?")
 #: The steps protocol 2 performs, in the order the module docstring lists them.
 STEP_OPS = ("snapshot", "wake", "record", "wait_until", "watch", "use", "press",
-            "pulse", "drop", "time", "wait", "sample")
+            "pulse", "drop", "time", "wait", "sample", "put", "loose")
 #: The ops a later phase brings, each with that phase; the driver refuses
 #: them by name until then.
-RESERVED_OPS = {"put": "2", "spawn": "4", "player": "5", "random_tick": "MC"}
+RESERVED_OPS = {"spawn": "4", "player": "5", "random_tick": "MC"}
+#: The sweep kinds the driver answers, each with the keys of every answer it
+#: gives: one answer a case, in the order the cases were asked. It refuses
+#: any other kind by name.
+SWEEP_ANSWERS = {"entities": ("name", "once", "twice", "saved", "problems", "signal",
+                              "error")}
 #: The game rules of every bench environment, by the game's 26.3 ids. No
 #: natural spawning (the sweep's mock players and seed 0's slime chunks would
 #: put mobs on machines and pressure plates), no random ticks (a copper bulb
@@ -306,9 +372,23 @@ class CalibrationCase:
 
 @dataclass
 class SweepCase:
-    """The level stage's envelope (phase 3): ``kind`` names what is swept and
-    ``cases`` its inputs. Protocol 2 knows no kind yet, so the driver answers
-    every one with the fault ``"sweep kind <kind>: no such kind"``."""
+    """One protocol-2 sweep: ``kind`` names the question and ``cases`` its
+    inputs, all asked in one execution that places nothing.
+
+    The driver answers the kinds ``SWEEP_ANSWERS`` lists, and any other
+    with the fault ``"sweep kind <kind>: no such kind"`` -- the level
+    stage's, until phase 3 brings it. Kind ``entities`` takes cases
+    ``{"name": str, "given": SNBT}``, each an entity as a chunk saves one:
+    the driver parses it, loads it as the game loads an entity from a chunk
+    (never adding it to the level), saves it, then loads and saves that
+    again, with one problem reporter a case. Its ``answers`` are one a
+    case, in the order asked, each ``{"name", "once", "twice", "saved",
+    "problems", "signal", "error"}``: the two saves as SNBT, whether the
+    entity saved at all, what the reporter collected, what a comparator
+    reads off an item frame or a container cart, and what was thrown, or
+    that the game made no entity of the tag -- ``once``, ``twice``,
+    ``signal`` and ``error`` null where there is none.
+    """
 
     id: str
     kind: str
@@ -504,6 +584,63 @@ def _clusters_planned(case, result, label: str) -> list[str]:
     return [f"{label}: clusters {measured} measured, {planned} planned"]
 
 
+def _first_of_each(values: list) -> list:
+    # In order, each value once; by equality, since a name the driver wrote
+    # back may be any JSON value, a list among them.
+    firsts: list = []
+    for value in values:
+        if value not in firsts:
+            firsts.append(value)
+    return firsts
+
+
+def _answers_given(case, result, label: str) -> list[str]:
+    """A sweep's answers against the cases it asked: one answer a case,
+    named as the case is, in the order asked, each holding every key
+    ``SWEEP_ANSWERS`` names for the kind (a null value is a key held). An
+    answer missing, one more, two answered in another order and a key
+    left out are each a fault; a result that recorded a fault and answered
+    nothing is reported by its fault alone."""
+    asked = [entry.get("name") if isinstance(entry, dict) else None for entry in case.cases]
+    answers = result.get("answers")
+    if answers is None:
+        answers = []
+    elif not isinstance(answers, list):
+        return [f"{label}: answers {answers!r}, not a list of them"]
+    if not answers:
+        if result.get("faults") or not asked:
+            return []
+        return [f"{label}: no answers, {len(asked)} cases asked"]
+    faults = []
+    named = [answer.get("name") if isinstance(answer, dict) else None for answer in answers]
+    if named != asked:
+        unanswered = [name for name in asked if name not in named]
+        unasked = [name for name in named if name not in asked]
+        faults += [f"{label}: no answer for {name!r}" for name in _first_of_each(unanswered)]
+        faults += [f"{label}: an answer for {name!r}, which no case asked"
+                   for name in _first_of_each(unasked)]
+        if not unanswered and not unasked:
+            if len(named) == len(asked):
+                first = next(i for i, pair in enumerate(zip(named, asked))
+                             if pair[0] != pair[1])
+                faults.append(f"{label}: answer {first} is for {named[first]!r} and case "
+                              f"{first} is {asked[first]!r}: answered in another order "
+                              f"than asked")
+            else:
+                faults.append(f"{label}: {len(named)} answers for {len(asked)} cases: "
+                              f"answers for {named}, cases {asked}")
+    keys = SWEEP_ANSWERS[case.kind]
+    for index, answer in enumerate(answers):
+        if not isinstance(answer, dict):
+            faults.append(f"{label}: answer {index} is {answer!r}, not an object")
+            continue
+        lacking = [key for key in keys if key not in answer]
+        if lacking:
+            faults.append(f"{label}: answer {index} ({answer.get('name')!r}) lacks "
+                          f"{', '.join(lacking)}")
+    return faults
+
+
 def _result_faults(case, result, game, data_version) -> list[str]:
     label = f"{case.id}#{result.get('run')}"
     mode = case_mode(case)
@@ -525,6 +662,8 @@ def _result_faults(case, result, game, data_version) -> list[str]:
         faults += _copies_planned(case, result, label)
     elif mode == "calibrate":
         faults += _clusters_planned(case, result, label)
+    elif case.kind in SWEEP_ANSWERS:
+        faults += _answers_given(case, result, label)
     return faults
 
 
@@ -542,8 +681,11 @@ def check_run(harness, cases, repeat: int, version_info: dict) -> list[str]:
     and DataVersion the driver ran against ``version_info`` (the jar's
     ``version.json``), every fault the driver recorded, and the copies (or
     the clusters) it placed against the plan, label for label and cell for
-    cell. A result that recorded a fault and placed nothing is reported by
-    its fault alone.
+    cell, or a sweep's answers against the cases it asked, where the driver
+    answers its kind: one answer a case, named as the case is, in the order
+    asked, each holding every key ``SWEEP_ANSWERS`` names. A result that
+    recorded a fault and placed or answered nothing is reported by its
+    fault alone.
     """
     faults = []
     if harness.returncode != 0:
@@ -583,6 +725,33 @@ def check_run(harness, cases, repeat: int, version_info: dict) -> list[str]:
     return faults
 
 
+def log_faults(path: str, memory: str) -> list[str]:
+    """What the server's log at ``path`` shows that its exit code and its
+    report need not: the first ``OutOfMemoryError`` in it, named with the
+    heap the server was started with (``memory``, its ``-Xmx``) and the
+    stamp of the last line logged before it. A server that ran out of
+    memory lost whatever threads the error met, so no result it left is
+    the harness holding, whatever else it wrote. The log is read a line at
+    a time: a launch of a thousand tests logs some hundreds of megabytes."""
+    try:
+        handle = open(path, "rb")
+    except FileNotFoundError:
+        return [f"{path}: the server left no log"]
+    stamped = None
+    with handle:
+        for line in handle:
+            if OUT_OF_MEMORY in line:
+                text = line.decode("utf-8", "replace").strip()
+                after = ""
+                if stamped is not None and not line.startswith(b"["):
+                    stamp = _STAMP.match(stamped.decode("utf-8", "replace"))
+                    after = f", logged after {stamp.group(0)}" if stamp else ""
+                return [f"the server ran out of memory with -Xmx{memory}: {text}{after}"]
+            if line.startswith(b"["):
+                stamped = line
+    return []
+
+
 def run(cases, version: str = "26.3", *, tests: str | None = None,
         repeat: int = 1, seed: str | None = None, keep: bool = False,
         timeout: float = 1800.0, memory: str = "4G",
@@ -600,10 +769,14 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
     The work directory is a fresh temporary one, also the server's working
     directory (the game writes ``logs/`` into its working directory and
     deletes and recreates the universe it is given), and is removed
-    afterwards unless ``keep``. The run's faults are :func:`check_run`'s
-    over the cases the selector names, after a server that ran past
-    ``timeout`` seconds and was stopped, and a result file that cannot be
-    read.
+    afterwards unless ``keep``. The server's heap is ``memory`` (its
+    ``-Xmx``), and :data:`EXIT_ON_OUT_OF_MEMORY` ends it at the first
+    ``OutOfMemoryError``. The run's faults are, in order: a server that ran
+    past ``timeout`` seconds and was stopped; an ``OutOfMemoryError`` its
+    log shows (:func:`log_faults`); a server that stopped of itself with no
+    report written, which it writes only once its tests have ended; a report
+    or a result file that cannot be read; and :func:`check_run`'s over the
+    cases the selector names.
     """
     cases = list(cases)
     ids = [case.id for case in cases]
@@ -621,7 +794,7 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
                 json.dump(case.scenario(), handle)
         out = os.path.join(workdir, "out")
         report = os.path.join(workdir, "report.xml")
-        command = [JRE, f"-Xmx{memory}", "-Djava.awt.headless=true",
+        command = [JRE, f"-Xmx{memory}", EXIT_ON_OUT_OF_MEMORY, "-Djava.awt.headless=true",
                    f"-Dheaton.bench.in={scenarios}",
                    f"-Dheaton.bench.out={out}"]
         if seed is not None:
@@ -634,7 +807,8 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
             command += ["--repeatCount", str(repeat)]
         started = time.monotonic()
         returncode = None
-        with open(os.path.join(workdir, "server.log"), "w", encoding="utf-8") as log:
+        server_log = os.path.join(workdir, "server.log")
+        with open(server_log, "w", encoding="utf-8") as log:
             try:
                 completed = subprocess.run(command, cwd=workdir, stdout=log,
                                            stderr=subprocess.STDOUT,
@@ -647,6 +821,10 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
                              seconds=seconds, workdir=workdir)
         if returncode is None:
             harness.faults.append(f"the server ran past {timeout:.0f} s and was stopped")
+        harness.faults += log_faults(server_log, memory)
+        if returncode is not None and not os.path.exists(report):
+            harness.faults.append(f"the server wrote no report ({os.path.basename(report)}): "
+                                  f"it stopped before its tests ended")
         try:
             harness.report = read_report(report)
         except ElementTree.ParseError as error:

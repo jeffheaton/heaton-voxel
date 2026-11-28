@@ -13,11 +13,34 @@ declares:
   it -- a cell of the circuit, the face of that cell the outside meets it
   by, what goes through there (:data:`PORT_KINDS`), and for a port worked
   by hand (:data:`HAND`) the floor block a player stands on to work it;
-* its **nets** (:class:`Net`): the cells its signal starts from -- a
-  signal source, or the cell of an in port -- the cells it must reach while
-  one of them is on, and the least strength they must reach, if any;
+* its **nets** (:class:`Net`), each of a kind (:data:`NET_KINDS`), where
+  what it carries starts and what it must reach: for a signal net the
+  cells its signal starts from -- a signal source, or the cell of an in
+  port -- the cells it must reach while one of them is on, and the least
+  strength they must reach, if any; for an items net the containers its
+  items start from -- or the cell of an ``item_in`` port -- and the
+  containers they must reach, each one a hopper's route runs through
+  (:data:`~heaton_voxel.craft.redstone.ROUTED_CONTAINERS`);
 * its **volume**: the cells it keeps clear, each for one of
   :data:`VOLUMES`.
+
+**What its blocks hold, and what stands in it.** A part whose block keeps
+a block entity carries its contents -- what a hopper, a chest or a furnace
+holds, the signal a comparator gives -- and an entity part puts an item
+frame or a minecart in a cell of its own and writes no block there. A
+circuit keeps both, :attr:`~Circuit.block_entities` and
+:attr:`~Circuit.occupants`, and holds each entity to what the game asks of
+the circuit's own blocks round it: its cell clear of the circuit's blocks
+and volume; a frame hung on a block of the circuit that is solid
+(``BlockState.isSolid``, the generated facts' ``solid``), or on the side of
+a repeater or a comparator, with no block of the circuit rising into the
+frame's cell to meet it -- a fence, a wall or a shut gate under the frame
+stands half a block into that cell, and ``ItemFrame.survives`` drops a
+frame a block's collision meets before it asks what the frame hangs on
+(javap 26.3); a cart on a block of the circuit whose collision ends at the
+top of its cell, so the cart rests where it is written, at the floor of
+its own. A circuit sees its own cells alone: what the world stands round
+it is not the circuit's to judge.
 
 **What its neighbors decide, a circuit settles over itself alone.** A
 fence's, a wall's, a pane's and iron bars' sides, a wall's post, a gate's
@@ -31,12 +54,14 @@ game's wire rule's (:mod:`heaton_voxel.craft.redstone`), settled over the
 circuit alone in the same way once the shapes are: each dust's four sides
 as the rule derives them -- a dot only where its part was made one and
 nothing joins it, which a dot something joins is refused for -- and then
-the one power every dust comes to with every other cell as declared. So a
-circuit is never written with the provisional cross or dot its part
-carries, which the game would redraw at its first block update.
-``powered``, ``lit`` and ``locked`` stay as each part declared them: they
-are the rest values a rule states, and the writer's rest check judges
-them.
+the one power every dust comes to with every other cell as declared, each
+block entity holding what its part declares: a comparator gives the
+output its contents hold, so dust beside one settles to it. So a circuit
+is never written with the provisional cross or dot its part carries,
+which the game would redraw at its first block update. ``powered``,
+``lit``, ``locked``, ``enabled``, ``triggered`` and a comparator's output
+stay as each part declared them: they are the rest values a rule states,
+and the writer's rest check judges them.
 
 **Placed**, a circuit is a rule laid in the world, as a piece of furniture
 is laid: :meth:`Circuit.at` stands it on a floor block unturned, and
@@ -44,8 +69,14 @@ is laid: :meth:`Circuit.at` stands it on a floor block unturned, and
 under local ``(0, 0, 0)``, local ``(a, u, o)`` landing on ``frame.cell(a,
 u, o)`` one row up and every state turned with it, then made canonical. A
 placed circuit answers in world cells: :meth:`~Circuit.world_cells`,
+:meth:`~Circuit.world_block_entities`, :meth:`~Circuit.world_entities`,
 :meth:`~Circuit.world_ports`, :meth:`~Circuit.world_nets`,
-:meth:`~Circuit.claim`, :meth:`~Circuit.box`.
+:meth:`~Circuit.claim`, :meth:`~Circuit.box`. Placing turns an entity's
+side with the cells -- an item frame's ``on`` by the frame's heading --
+and never what anything holds: neither a container's contents nor how far
+an item frame turns its item (``HangingEntity.rotate`` and ``mirror`` turn
+a hanging entity's direction alone, and ``ItemFrame`` overrides neither,
+javap 26.3).
 
 **Composed**, before it is placed: :meth:`~Circuit.mirrored` is the other
 hand, :meth:`~Circuit.moved` the same rule shifted, :meth:`~Circuit.joined`
@@ -56,15 +87,25 @@ unit repeated, each copy's out port meeting the next copy's in port, and
 so dust and shapes at a seam join as the game would join them.
 
 **As a schematic** (:meth:`~Circuit.to_schematic`) a circuit is its box of
-cells, its volume as air and every other cell a structure void, which a
-paste and the game's structure placement leave as the world has it; its
-offset lays it as the circuit places it, and its metadata carries its
-intent -- name, casing, volume, ports and nets -- which
-:meth:`~Circuit.from_schematic` takes back while the cells and offset are
-the ones written. :meth:`~Circuit.read` takes the machine standing in a
-world box as its circuit, and refuses one whose dust does not stand as the
-wire rule derives it over the box: a cut connection, a moved cell, dust
-written with no block update.
+cells, its volume and every cell an entity of it stands or hangs in as
+air, and every other cell a structure void, which a paste and the game's
+structure placement leave as the world has it. Each block entity is what
+its contents store at the schematic's DataVersion, and each entity what
+its occupant stores at its cell there, under a placeholder ``UUID`` that a
+paste replaces with a fresh one. Its offset lays it as the circuit places
+it, and its metadata carries its intent -- name, casing, volume, ports and
+nets -- which :meth:`~Circuit.from_schematic` takes back while the cells
+and offset are the ones written. :meth:`~Circuit.read` takes the machine
+standing in a world box as its circuit, and refuses one whose dust does
+not stand as the wire rule derives it over the box: a cut connection, a
+moved cell, dust written with no block update. Both read what a block
+entity or an entity holds as the game reads it
+(:meth:`~heaton_voxel.craft.contents.Contents.read`,
+:meth:`~heaton_voxel.craft.contents.Occupant.read`), each at the
+DataVersion it is stored at -- the schematic's own, or in a world the
+chunk's that stores it -- and refuse what no part holds: a value read raw,
+a block entity under a block that keeps none of its type, one stored at a
+DataVersion nothing was read from the game at, two entities in one cell.
 
 **Its digests** are what a verdict is pinned to, each the sha256 of a text
 :mod:`.layout` writes: :meth:`Circuit.layout_digest`, of the rule's own
@@ -72,7 +113,13 @@ cells, the same placed or unplaced; :meth:`Circuit.placed_digest`, of the
 layout as placed -- what a structure in the game is; and
 :meth:`Circuit.class_digest`, with each casing cell said as its facts class
 (:func:`casing_class`), so a casing swapped for a block the generated facts
-cannot tell from it keeps the class digest and moves the layout one.
+cannot tell from it keeps the class digest and moves the layout one. A
+circuit holding block entities or entities is written in the layout's
+format 2, a line for each after its cells: a block entity's type and the
+canonical text of its contents, an entity's type, the side of its cell a
+frame hangs on (``-`` for a cart) and the canonical text of the occupant
+-- what each is meant to hold, never the bytes a game version renders from
+it. With neither, the text is format 1's, byte for byte.
 
 **In words and as text**, :meth:`Circuit.describe` says a circuit one fact
 a line, and :meth:`Circuit.text` draws one row of it alone as
@@ -81,10 +128,10 @@ characters a cell: what stands in each and which way it points, the signal
 each shows, or what would change at its next update.
 
 Immutable and hashable, as every rule value in craft is: two circuits are
-equal when their names, settled cells, casing, volume, ports, nets and
-frames are, and how one was made -- joined, tiled, read -- is history, not
-value. A copy is the circuit itself, and a pickle rebuilds it through its
-constructor.
+equal when their names, settled cells, casing, volume, ports, nets, block
+entities, occupants and frames are, and how one was made -- joined,
+tiled, read -- is history, not value. A copy is the circuit itself, and a
+pickle rebuilds it through its constructor.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -94,6 +141,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import math
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -112,16 +160,20 @@ from ...block_facts import (analog_of, block_entity_of, classes_of, FACES,
 from ...block_registry import (BLOCK_IDS, FALLS, FLUIDS, properties_of,
                                WATER_FLUIDS)
 from ...blockinfo import check_state, is_natural_ground, is_vegetation
+from ...contents import (Contents, ENTITY_KINDS, entity_version_fault,
+                         kind_of, noun, Occupant, version_fault)
 from ...errors import Refused
 from ...geometry import CLOCKWISE, Frame
+from ...redstone import ROUTED_CONTAINERS
 from .._common import _derived, _empty
-from .layout import LAYOUT_FORMAT, layout_digest, layout_text, state_text
-from .parts import (_bare, _cell, _inferred, _rebuilt_part, Part,
-                    PART_KINDS)
+from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
+                     layout_format, layout_text, state_text)
+from .parts import (_bare, _cell, _CONTENTS_CLASSES, _entity_part, _inferred,
+                    _keeper, _rebuilt_part, Part, PART_KINDS)
 
 __all__ = ["Circuit", "Found", "HAND", "Joined", "LAYOUT_FORMAT", "Net",
-           "Port", "PORT_KINDS", "Tiled", "VOLUMES", "casing_class",
-           "casing_members"]
+           "NET_KINDS", "Port", "PORT_KINDS", "Tiled", "VOLUMES",
+           "casing_class", "casing_members"]
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -139,9 +191,21 @@ HAND = "hand"
 #: said (what an air cell of a schematic is read as).
 VOLUMES = ("sweep", "drop", "flight", "flow", "access", "spawn", "clear")
 
-#: The header of a class text: a layout text with each casing cell said as
-#: its class.
-_CLASS_HEADER = f"heaton-voxel circuit class {LAYOUT_FORMAT}"
+#: What a net carries: ``signal``, the power its sources give, which must
+#: reach its sinks while one of them is on; or ``items``, which must reach
+#: its sinks' containers from its sources' along the hoppers' routes.
+NET_KINDS = ("signal", "items")
+
+#: The words a class text's header puts before its format: a layout text
+#: with each casing cell said as its class, in the format its layout is.
+_CLASS_WORDS = "heaton-voxel circuit class"
+
+#: The ``item_in`` port's kind: the one port an items net may start at.
+_ITEM_IN = "item_in"
+
+#: What a container an items net starts or ends at is, by the classes a
+#: hopper's route runs through, said in its refusal.
+_ROUTED_SAID = "a hopper, a chest, a barrel, a dropper or a dispenser"
 
 #: The local step across each face: across is +x, up +y and out +z, so
 #: south is +out.
@@ -175,6 +239,15 @@ _KIND_WORDS = {
     "button": ("button", "buttons"),
     "plate": ("plate", "plates"),
     "lamp": ("lamp", "lamps"),
+    "hopper": ("hopper", "hoppers"),
+    "dropper": ("dropper", "droppers"),
+    "dispenser": ("dispenser", "dispensers"),
+    "chest": ("chest", "chests"),
+    "barrel": ("barrel", "barrels"),
+    "furnace": ("furnace", "furnaces"),
+    "comparator": ("comparator", "comparators"),
+    "frame": ("frame", "frames"),
+    "cart": ("cart", "carts"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -205,7 +278,8 @@ class Port(NamedTuple):
 
     #: Its name, unique in its circuit.
     name: str
-    #: A cell of the circuit.
+    #: A cell of the circuit: one it puts a block in, or one an entity of
+    #: it stands or hangs in.
     cell: tuple
     #: The face of ``cell`` the outside meets it by, one of the six.
     face: str
@@ -217,18 +291,24 @@ class Port(NamedTuple):
 
 
 class Net(NamedTuple):
-    """A signal a circuit declares: where it starts and what it must
-    reach. Cells only, so a net can be read as plain tuples."""
+    """A signal, or items, a circuit declares: where it starts and what it
+    must reach. Cells only, so a net can be read as plain tuples."""
 
     #: Its name, unique in its circuit.
     name: str
-    #: The cells its signal starts from: each a signal source, or the cell
-    #: of an in port.
+    #: The cells it starts from: for a signal net each a signal source, or
+    #: the cell of an in port; for an items net each a container a hopper's
+    #: route runs through, or the cell of an ``item_in`` port.
     sources: tuple
-    #: The cells that must be powered while a source is on.
+    #: The cells it must reach: for a signal net the cells that must be
+    #: powered while a source is on; for an items net the containers its
+    #: items must come to.
     sinks: tuple
-    #: The least strength every sink must reach, 1 to 15; None for any.
+    #: The least strength every sink must reach, 1 to 15; None for any, and
+    #: always None for an items net, which carries no strength.
     level: int | None = None
+    #: What it carries, one of :data:`NET_KINDS`.
+    kind: str = "signal"
 
 
 class Joined(NamedTuple):
@@ -406,35 +486,54 @@ def _anchor_order(part: Part) -> tuple:
 
 
 def _collect(given: list, name: str):
-    """The cells of ``given`` and which of them are casing, refusing two
-    parts that put different states in one cell, and the parts with each
-    set of identical ones kept once. A cell is casing only where every part
-    in it says so, and the part kept for it is then one that says what the
-    cell is."""
+    """The cells of ``given``, which of them are casing, the parts with
+    each set of identical ones kept once, what each block cell's block
+    entity holds and the entity part in each cell an entity stands or
+    hangs in: ``(cells, casing, parts, contents, hung)``.
+
+    Refused: two parts that put different things in one cell -- two
+    states, or one state holding two contents -- and two entity parts in
+    one cell that differ, an entity part being keyed by what it puts there
+    as well as its kind and cell, since it writes no block a merge could
+    compare. A cell is casing only where every part in it says so, and the
+    part kept for it is then one that says what the cell is."""
     cells: dict = {}
+    held: dict = {}
     owners: dict = {}
     casing: dict = {}
+    hung: dict = {}
     for part in given:
+        if part.occupant is not None:
+            there = hung.get(part.at)
+            if there is None:
+                hung[part.at] = part
+            elif there != part:
+                raise NBTError(f"circuit {name!r} puts two things in "
+                               f"{part.at}: {there!r} and {part!r}")
+            continue
         for cell, state in part.cells.items():
-            held = cells.get(cell)
-            if held is None:
+            if cell not in cells:
                 cells[cell] = state
+                held[cell] = part.contents
                 owners[cell] = part
                 casing[cell] = part.casing
-            elif held != state:
+            elif cells[cell] != state or held[cell] != part.contents:
                 raise NBTError(f"circuit {name!r} puts two things in {cell}: "
                                f"{owners[cell]!r} and {part!r}")
             else:
                 casing[cell] = casing[cell] and part.casing
     kept: dict = {}
     for part in given:
-        key = (part.kind, part.at, tuple(part.cells.items()))
-        held = kept.get(key)
-        if held is None or (held.casing and not part.casing):
+        key = (part.kind, part.at, tuple(part.cells.items()), part.contents,
+               part.occupant)
+        found = kept.get(key)
+        if found is None or (found.casing and not part.casing):
             kept[key] = part
     parts = tuple(sorted(kept.values(), key=_anchor_order))
     marked = frozenset(cell for cell, flag in casing.items() if flag)
-    return cells, marked, parts
+    contents = {cell: value for cell, value in sorted(held.items())
+                if value is not None}
+    return cells, marked, parts, contents, hung
 
 
 def _shapes(cells: dict) -> dict:
@@ -487,14 +586,16 @@ def _joins(view, cell) -> str:
     return _listed(said)
 
 
-def _settle_dust(name: str, cells: dict, wire: list) -> dict:
+def _settle_dust(name: str, cells: dict, wire: list, tiles: dict) -> dict:
     """The circuit's dust, settled by the game's wire rule over the circuit
     alone (:mod:`heaton_voxel.craft.redstone`), every cell outside it read
     as air: each dust's four sides as the rule derives them from its
     neighbors, which reads one thing of the dust itself, whether it was
     made a dot; then the one power every dust comes to once every other
-    cell stands as declared. ``wire`` is the dust cells in ``(y, z, x)``
-    order.
+    cell stands as declared, each block entity holding what ``tiles`` --
+    ``{cell: TagCompound}``, each contents' :meth:`~heaton_voxel.craft.
+    contents.Contents.tag` -- says, so a comparator gives the output its
+    part declares. ``wire`` is the dust cells in ``(y, z, x)`` order.
 
     Refused: a dust made a dot that the rule joins to something, since a
     dot is a dust nothing joins; and a dust the rule cannot settle, naming
@@ -502,7 +603,7 @@ def _settle_dust(name: str, cells: dict, wire: list) -> dict:
     from ..._plan import PlanView
     from ...redstone import Unknown, settle_wires, wire_sides
 
-    view = PlanView.of(cells)
+    view = PlanView.of(cells, block_entities=tiles)
     shaped = {}
     for cell in wire:
         found = wire_sides(view, cell)
@@ -519,7 +620,7 @@ def _settle_dust(name: str, cells: dict, wire: list) -> dict:
                            f"the wire rule joins it {_joins(view, cell)}: a "
                            f"dot is a dust nothing joins, so drop dot=True")
     cells = {**cells, **shaped}
-    powers = settle_wires(PlanView.of(cells), wire)
+    powers = settle_wires(PlanView.of(cells, block_entities=tiles), wire)
     for cell in wire:
         if isinstance(powers[cell], Unknown):
             raise NBTError(f"circuit {name!r} cannot settle the power of the "
@@ -528,14 +629,18 @@ def _settle_dust(name: str, cells: dict, wire: list) -> dict:
         power=str(powers[cell])).canonical() for cell in wire}}
 
 
-def _settled(name: str, cells: dict) -> dict:
-    """``cells`` settled: connection shapes, then dust; in cell order."""
+def _settled(name: str, cells: dict, contents=None) -> dict:
+    """``cells`` settled: connection shapes, then dust, with ``contents``
+    (``{cell: Contents}``) as each block cell's block entity holds it --
+    the plan carries each as its :meth:`~heaton_voxel.craft.contents.
+    Contents.tag`, which needs no version's template; in cell order."""
     cells = _shapes(cells)
     wire = sorted((cell for cell, state in cells.items()
                    if state.name == _WIRE),
                   key=lambda cell: (cell[1], cell[2], cell[0]))
     if wire:
-        cells = _settle_dust(name, cells, wire)
+        tiles = {cell: held.tag() for cell, held in (contents or {}).items()}
+        cells = _settle_dust(name, cells, wire, tiles)
     return dict(sorted(cells.items()))
 
 
@@ -552,12 +657,180 @@ def _iterated(values, what: str) -> list:
 
 
 def _noun(part: Part, state: BlockState) -> str:
-    """What a part puts in its cell, said in a refusal."""
+    """What a part puts in its cell, said in a refusal: a part holding
+    contents by its block entity's kind, ``a blast furnace``."""
     if part.kind in ("block", "found"):
         return str(state)
     if part.kind == "dust":
         return "dust"
+    if part.contents is not None:
+        return noun(part.contents.kind)
     return f"a {part.kind}"
+
+
+def _entity_word(occupant) -> str:
+    """What an occupant is, with no article: ``item frame``, ``glow item
+    frame``, ``minecart``, ``hopper minecart``."""
+    return noun(occupant.kind).split(" ", 1)[1]
+
+
+def _rests(occupant) -> str:
+    """How an occupant takes its cell: a frame hangs, a cart stands."""
+    return "hangs" if occupant.hangs else "stands"
+
+
+def _holds_frame(state: BlockState, on: str) -> bool:
+    """Whether ``state``'s block bears an item frame hung on it, on the
+    side ``on`` of the frame's own cell: a solid block
+    (``BlockState.isSolid``, the generated facts' ``solid``), or a repeater
+    or a comparator behind a frame that faces a side -- the part of
+    ``ItemFrame.survives`` that asks what a frame hangs on, its
+    ``DiodeBlock`` test among it (javap 26.3). The game asks it second of
+    three: first whether a block's collision meets the frame where it
+    lies, which is :func:`_meets_frame`'s question, and last
+    ``canCoexist(true)``, whether a painting or another frame facing the
+    frame's way meets it there -- which no frame of a circuit does to
+    another, the world's being the writer's to judge, as
+    :func:`_meets_frame` says. A part never writes a fixed frame, which
+    stays anywhere."""
+    if facts(state.name, state.properties).solid:
+        return True
+    return on not in ("up", "down") and "DiodeBlock" in classes_of(state.name)
+
+
+#: The classes whose collision rises past the top of their own cell: a
+#: fence, a wall and a shut fence gate stand a block and a half tall, every
+#: box of each rising from the floor of its cell (javap 26.3:
+#: ``CrossCollisionBlock.makeShapes``, ``WallBlock.makeShapes`` and
+#: ``FenceGateBlock``'s ``Block.column(16, 4, 0, 24)``), so each stands half
+#: a block into the cell above it. The one other block whose collision
+#: rises past the top of its cell is a piston's arm facing down, into its
+#: own piston's cell, which holds the piston.
+_RISERS = ("FenceBlock", "WallBlock", "FenceGateBlock")
+
+#: The horizontal axis each side lies across.
+_AXIS = MappingProxyType({"north": "z", "south": "z", "east": "x",
+                          "west": "x"})
+
+
+def _meets_frame(state: BlockState, on: str) -> bool:
+    """Whether ``state``, standing in the cell under an item frame's own,
+    meets the frame where it lies. ``ItemFrame.survives`` first asks the
+    level for any block's collision in the frame's pop box -- three
+    quarters of a block square and a sixteenth deep, centered against the
+    side ``on`` of the frame's cell -- and the game drops a frame something
+    collides with there (javap 26.3: ``getPopBox``, ``hasLevelCollision``).
+    A block reaches into the frame's cell only where its collision leaves
+    its own, and under the frame that is a fence, a wall or a shut fence
+    gate (:data:`_RISERS`), each half a block up into it -- a piston's arm,
+    the one other block rising past its cell, rises only into its own
+    piston's, which holds the piston and never a frame. So one of the three
+    under a frame lying on it meets the frame, its post, its arms or its
+    bar crossing the box's middle; one under a frame hung on a side meets
+    it where its own collision reaches that side of its cell -- a fence's
+    or a wall's arm toward the side, or a gate shut across it; and a frame
+    under a ceiling lies at the top of its cell, which none of them
+    reaches. Last, once what the frame hangs on holds it
+    (:func:`_holds_frame`), ``ItemFrame.survives`` asks
+    ``canCoexist(true)``: that no other hanging entity facing the frame's
+    way -- a painting, an item frame or a glow item frame -- meets the pop
+    box (javap 26.3: ``HangingEntity.canCoexist``, ``Level.hasEntities``).
+    No two frames of a circuit meet that way: each hangs in a cell of its
+    own, and the box the game gives a frame lies inside its cell -- a
+    sixteenth deep against the side it hangs on, three quarters of a block
+    square or, round a map, a whole one (``createBoundingBox``) -- so two
+    frames' boxes touch at most, and a touch is no meeting
+    (``AABB.intersects`` is strict). A painting may span several cells, so
+    one of the world's can reach into the frame's cell from beside it.
+    What of the world's meets the box -- such a painting, or a frame in
+    the frame's own cell -- is not the circuit's to judge: the writer's
+    check 9, which reads what stands in a machine's cells, is the place
+    for it. ``state`` is complete, as every state a circuit holds is."""
+    classes = classes_of(state.name)
+    if on == "up" or not any(simple in classes for simple in _RISERS):
+        return False
+    p = state.properties
+    if "FenceGateBlock" in classes:
+        return p["open"] == "false" and (
+            on == "down" or _AXIS[on] != _AXIS[p["facing"]])
+    if "FenceBlock" in classes:
+        return on == "down" or p[on] == "true"
+    if on == "down":
+        return p["up"] == "true" or any(p[side] != "none" for side in _SIDES)
+    return p[on] != "none"
+
+
+def _bears_cart(state: BlockState) -> bool:
+    """Whether a cart off a rail comes to rest on ``state``'s block at the
+    floor of the cell above it, where a cart is written: the block's
+    collision ends at the top of its own cell, the generated facts' up face
+    of it not empty -- a hopper's rim, a full block, a top slab. A chest, a
+    bottom slab or soul sand stops short of that top, so a cart sinks into
+    the block's own cell, and a fence or a wall runs past it, so a cart
+    rests above the floor it was written at; the up face of each is
+    empty."""
+    return facts(state.name, state.properties).collision[
+        FACES.index("up")] != 0
+
+
+def _occupants(hung: dict, cells: dict, owners: dict, space, name: str):
+    """``hung`` (``{cell: entity part}``) as a read-only ``{cell:
+    Occupant}`` in cell order, each held to what the game asks of the
+    circuit's own blocks round it. Refused, in cell order: an entity's cell
+    the circuit puts a block in, or keeps clear as volume; a frame whose
+    support -- its cell stepped toward ``on`` -- holds no block of the
+    circuit, or one no frame stays on (:func:`_holds_frame`), or whose cell
+    a block of the circuit under it rises into to meet it
+    (:func:`_meets_frame`); and a cart whose cell below holds no block of
+    the circuit, or one it does not rest on (:func:`_bears_cart`)."""
+    found: dict = {}
+    for cell in sorted(hung):
+        occupant = hung[cell].occupant
+        word = _entity_word(occupant)
+        if cell in cells:
+            raise NBTError(f"circuit {name!r} puts "
+                           f"{_noun(owners[cell], cells[cell])} in {cell}, "
+                           f"where its {word} {_rests(occupant)}: an "
+                           f"entity's cell is kept clear")
+        if cell in space:
+            raise NBTError(f"circuit {name!r} keeps {cell} clear for "
+                           f"{space[cell]} and puts its {word} there")
+        if occupant.hangs:
+            support = _plus(cell, _STEP[occupant.on])
+            state = cells.get(support)
+            if state is None:
+                raise NBTError(f"circuit {name!r} hangs a frame at {cell} on "
+                               f"{support}, which holds nothing of the "
+                               f"circuit: what a frame hangs on is the "
+                               f"circuit's own")
+            if not _holds_frame(state, occupant.on):
+                raise NBTError(f"circuit {name!r} hangs a frame at {cell} on "
+                               f"{support}, which holds {state}: an item "
+                               f"frame hangs on a solid block, or on the side "
+                               f"of a repeater or a comparator")
+            under = (cell[0], cell[1] - 1, cell[2])
+            rising = cells.get(under)
+            if rising is not None and _meets_frame(rising, occupant.on):
+                raise NBTError(f"circuit {name!r} hangs a frame at {cell} "
+                               f"over {under}, which holds {rising}: its "
+                               f"collision rises half a block into the "
+                               f"frame's cell and meets the frame, and the "
+                               f"game drops an item frame that a block's "
+                               f"collision meets")
+        else:
+            below = (cell[0], cell[1] - 1, cell[2])
+            state = cells.get(below)
+            if state is None:
+                raise NBTError(f"circuit {name!r} stands a cart at {cell} on "
+                               f"{below}, which holds nothing of the circuit: "
+                               f"what a cart stands on is the circuit's own")
+            if not _bears_cart(state):
+                raise NBTError(f"circuit {name!r} stands a cart at {cell} on "
+                               f"{below}, which holds {state}: a cart rests "
+                               f"on a block whose collision reaches the top "
+                               f"of its cell, so it stands in its own")
+        found[cell] = occupant
+    return MappingProxyType(found)
 
 
 def _volume(volume, cells: dict, owners: dict, name: str):
@@ -590,12 +863,13 @@ def _volume(volume, cells: dict, owners: dict, name: str):
     return MappingProxyType(dict(sorted(found.items())))
 
 
-def _ports(ports, cells: dict, name: str):
+def _ports(ports, cells: dict, occupants, name: str):
     """``ports`` as a read-only ``{name: Port}`` in name order, each cell a
     tuple of three whole numbers. Refused: a value that is no Port; a name
     that is no non-empty string, or one taken; a kind or a face outside the
-    vocabulary; a cell that holds nothing of the circuit, or whose face
-    looks into another cell of it; a hand port with no stand."""
+    vocabulary; a cell that holds nothing of the circuit -- neither a block
+    of it nor an entity of it (``occupants``) -- or whose face looks into
+    another cell of it; a hand port with no stand."""
     found: dict = {}
     for port in _iterated(ports, f"the ports of circuit {name!r}"):
         if not isinstance(port, Port):
@@ -617,12 +891,12 @@ def _ports(ports, cells: dict, name: str):
                            f"six faces, {', '.join(FACES)}, not "
                            f"{port.face!r}")
         cell = _cell(port.cell, f"the cell of port {label!r}")
-        if cell not in cells:
+        if cell not in cells and cell not in occupants:
             raise NBTError(f"port {label!r} names {cell}, which holds nothing "
                            f"of circuit {name!r}")
         da, du, do = _STEP[port.face]
         across = (cell[0] + da, cell[1] + du, cell[2] + do)
-        if across in cells:
+        if across in cells or across in occupants:
             raise NBTError(f"port {label!r} faces {port.face} into {across}, "
                            f"which the circuit holds: a port faces out of it")
         stand = port.stand
@@ -637,9 +911,11 @@ def _ports(ports, cells: dict, name: str):
     return MappingProxyType(dict(sorted(found.items())))
 
 
-def _net_cells(values, what: str, label: str, cells: dict, name: str) -> tuple:
-    """A net's sources or sinks as a sorted tuple of cells of the circuit,
-    refusing none, one named twice and one that holds nothing of it."""
+def _net_cells(values, what: str, label: str, cells: dict, occupants,
+               name: str) -> tuple:
+    """A net's sources or sinks as a sorted tuple of block cells of the
+    circuit, refusing none, one named twice, one where an entity of it
+    stands or hangs (``occupants``), and one that holds nothing of it."""
     if (isinstance(values, (tuple, list)) and len(values) == 3
             and all(isinstance(v, int) and not isinstance(v, bool)
                     for v in values)):
@@ -649,6 +925,11 @@ def _net_cells(values, what: str, label: str, cells: dict, name: str) -> tuple:
     found = []
     for value in _iterated(values, f"the {what} of net {label!r}"):
         cell = _cell(value, f"a cell among the {what} of net {label!r}")
+        if cell in occupants:
+            raise NBTError(f"net {label!r} names {cell} among its {what}, "
+                           f"where circuit {name!r} puts its "
+                           f"{_entity_word(occupants[cell])}: a net's cells "
+                           f"are blocks of the circuit")
         if cell not in cells:
             raise NBTError(f"net {label!r} names {cell} among its {what}, "
                            f"which holds nothing of circuit {name!r}")
@@ -663,14 +944,27 @@ def _net_cells(values, what: str, label: str, cells: dict, name: str) -> tuple:
     return tuple(sorted(found))
 
 
-def _nets(nets, cells: dict, ports, name: str) -> tuple:
+def _routed(state: BlockState) -> bool:
+    """Whether ``state``'s block is a container a hopper's route runs
+    through, by a class anywhere in its chain
+    (:data:`~heaton_voxel.craft.redstone.ROUTED_CONTAINERS`)."""
+    return any(simple in ROUTED_CONTAINERS
+               for simple in classes_of(state.name))
+
+
+def _nets(nets, cells: dict, occupants, ports, name: str) -> tuple:
     """``nets`` as a tuple of :class:`Net` in name order, each one's cells
     sorted. Refused: a value that is no Net; a name that is no non-empty
-    string, or one taken; no source or no sink; a cell that holds nothing
-    of the circuit; a source that is neither a signal source nor the cell
-    of an in port; a level that is neither None nor 1 to 15."""
+    string, or one taken; a kind outside :data:`NET_KINDS`; no source or no
+    sink; a cell that holds no block of the circuit; for a signal net, a
+    source that is neither a signal source nor the cell of an in port, and
+    a level that is neither None nor 1 to 15; for an items net, a source
+    that is neither a container a hopper's route runs through
+    (:func:`_routed`) nor the cell of an ``item_in`` port, a sink that is
+    no such container, and any level, since items carry no strength."""
     inward = {port.cell for port in ports.values()
               if port.kind.endswith("_in")}
+    fed = {port.cell for port in ports.values() if port.kind == _ITEM_IN}
     found: dict = {}
     for net in _iterated(nets, f"the nets of circuit {name!r}"):
         if not isinstance(net, Net):
@@ -684,23 +978,48 @@ def _nets(nets, cells: dict, ports, name: str) -> tuple:
         if label in found:
             raise NBTError(f"circuit {name!r} names two nets {label!r}: a "
                            f"net's name is unique in its circuit")
-        sources = _net_cells(net.sources, "sources", label, cells, name)
-        sinks = _net_cells(net.sinks, "sinks", label, cells, name)
-        for cell in sources:
-            state = cells[cell]
-            if not (mechanics(state.name, state.properties).source
-                    or cell in inward):
-                raise NBTError(f"net {label!r} starts at {cell}, which holds "
-                               f"{state}: a source is a signal source, or the "
-                               f"cell of an in port")
+        kind = net.kind
+        if not isinstance(kind, str) or kind not in NET_KINDS:
+            raise NBTError(f"the kind of net {label!r} is one of "
+                           f"{', '.join(NET_KINDS)}, not {kind!r}")
+        sources = _net_cells(net.sources, "sources", label, cells, occupants,
+                             name)
+        sinks = _net_cells(net.sinks, "sinks", label, cells, occupants, name)
         level = net.level
-        if level is not None and (isinstance(level, bool)
-                                  or not isinstance(level, int)
-                                  or not 1 <= level <= 15):
-            raise NBTError(f"the level of net {label!r} is the least strength "
-                           f"its sinks must reach, 1 to 15, or None for any, "
-                           f"not {level!r}")
-        found[label] = Net(label, sources, sinks, level)
+        if kind == "items":
+            for cell in sources:
+                if not (_routed(cells[cell]) or cell in fed):
+                    raise NBTError(
+                        f"items net {label!r} starts at {cell}, which holds "
+                        f"{cells[cell]}: an items net starts at a container "
+                        f"a hopper's route runs through -- {_ROUTED_SAID} "
+                        f"-- or at the cell of an item_in port")
+            for cell in sinks:
+                if not _routed(cells[cell]):
+                    raise NBTError(
+                        f"items net {label!r} ends at {cell}, which holds "
+                        f"{cells[cell]}: an items net ends at a container a "
+                        f"hopper's route runs through -- {_ROUTED_SAID}")
+            if level is not None:
+                raise NBTError(f"items net {label!r} has the level "
+                               f"{level!r}, and items carry no strength: a "
+                               f"level is the least a signal net's sinks "
+                               f"must reach, so leave it out")
+        else:
+            for cell in sources:
+                state = cells[cell]
+                if not (mechanics(state.name, state.properties).source
+                        or cell in inward):
+                    raise NBTError(f"net {label!r} starts at {cell}, which "
+                                   f"holds {state}: a source is a signal "
+                                   f"source, or the cell of an in port")
+            if level is not None and (isinstance(level, bool)
+                                      or not isinstance(level, int)
+                                      or not 1 <= level <= 15):
+                raise NBTError(f"the level of net {label!r} is the least "
+                               f"strength its sinks must reach, 1 to 15, or "
+                               f"None for any, not {level!r}")
+        found[label] = Net(label, sources, sinks, level, kind)
     return tuple(found[label] for label in sorted(found))
 
 
@@ -740,11 +1059,23 @@ def _flipped(cell) -> tuple:
 
 def _mirrored_part(part: Part) -> Part:
     """``part`` in the other hand: its state as :data:`_MIRROR` turns it,
-    at its cell mirrored, and the part that state is (``_inferred``), its
-    casing mark kept."""
+    at its cell mirrored, and the part that state is (``_inferred``) with
+    what its block entity holds, its casing mark kept. An entity part,
+    which writes no state, is made again by its own constructor at its
+    cell mirrored, a frame hung on the side :data:`_MIRROR` heads its
+    ``on`` to and everything else of its intent -- what it holds, its
+    turns, its glow, a cart's kind and items -- as it is, as the game's
+    ``HangingEntity.mirror`` turns a frame's direction alone (javap,
+    26.3)."""
+    if part.occupant is not None:
+        intent = dict(part.intent)
+        if "on" in intent:
+            intent["on"] = _MIRROR.heading(intent["on"])
+        return _rebuilt_part(part.kind, _flipped(part.at),
+                             tuple(intent.items()))
     (cell, state), = part.cells.items()
     at = _flipped(cell)
-    found = _inferred(at, _MIRROR.state(state))
+    found = _inferred(at, _MIRROR.state(state), contents=part.contents)
     if part.casing:
         return Part.block(at, found.intent["block"], casing=True)
     return found
@@ -768,9 +1099,10 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                     port.kind,
                     None if port.stand is None else _plus(port.stand, shift))
                for port in circuit._ports.values()],
-        nets=[Net(net.name + suffix,
-                  tuple(_plus(cell, shift) for cell in net.sources),
-                  tuple(_plus(cell, shift) for cell in net.sinks), net.level)
+        nets=[net._replace(
+                  name=net.name + suffix,
+                  sources=tuple(_plus(cell, shift) for cell in net.sources),
+                  sinks=tuple(_plus(cell, shift) for cell in net.sinks))
               for net in circuit._nets],
         volume={_plus(cell, shift): kind
                 for cell, kind in circuit._volume.items()})
@@ -872,16 +1204,19 @@ def _merged_nets(nets: dict, pairs, ports: dict, name: str) -> dict:
     the net the out port's cell ends and the net the in port's cell starts
     become one net, named by the first, from both nets' sources but the in
     port's cell to both nets' sinks, at the larger level either sets. A
-    net ending at the out port alone is kept as it is; a net starting at
-    the in port with none ending at the out port is refused, since nothing
-    declared would feed it."""
+    meeting joins nets of what goes through it: items nets where an
+    ``item_out`` port meets an ``item_in`` one, and signal nets where power
+    or an entity goes through. A net ending at the out port alone is kept
+    as it is; a net starting at the in port with none ending at the out
+    port is refused, since nothing declared would feed it."""
     nets = dict(nets)
     for out, into in pairs:
         out_cell, in_cell = ports[out][0].cell, ports[into][0].cell
+        kind = "items" if ports[out][0].kind == "item_out" else "signal"
         ends = sorted(label for label, net in nets.items()
-                      if out_cell in net.sinks)
+                      if net.kind == kind and out_cell in net.sinks)
         starts = sorted(label for label, net in nets.items()
-                        if in_cell in net.sources)
+                        if net.kind == kind and in_cell in net.sources)
         for found, side, cell in ((ends, "end at", out_cell),
                                   (starts, "start at", in_cell)):
             if len(found) > 1:
@@ -911,7 +1246,7 @@ def _merged_nets(nets: dict, pairs, ports: dict, name: str) -> dict:
         levels = [net.level for net in (first, second)
                   if net.level is not None]
         nets[ends[0]] = Net(first.name, sources, sinks,
-                            max(levels) if levels else None)
+                            max(levels) if levels else None, kind)
     return nets
 
 
@@ -927,6 +1262,27 @@ _CELLS_ALONE = "pass intent=False to read its cells alone"
 
 #: What a cell of a circuit's volume is written as in its schematic.
 _CLEARED = BlockState("minecraft:air")
+
+#: The first three words of the placeholder ``UUID`` each entity of a
+#: circuit's schematic holds -- ``"hvox"``, ``"elma"`` and ``"ch"`` and two
+#: zero bytes, as big-endian ints -- the fourth its place among the
+#: circuit's entities in the schematic's ``(y, z, x)`` order, counted from 1.
+#: A paste gives every entity holding a ``UUID`` a fresh one, the same for
+#: every copy of the old one in what it pastes (``schem/copy.py``'s
+#: ``_paste_entities``), so what the placeholders need is to be distinct
+#: within a schematic, and nothing else.
+_PLACEHOLDER = (1752592248, 1701604705, 1667760128)
+
+#: What becomes of a block entity stored under a block that keeps none of
+#: its type, said of a world: the chunk's loader makes each one it stores
+#: through ``BlockEntity.loadStatic``, whose new block entity refuses a
+#: block not of its type (``BlockEntity.validateBlockState``), and
+#: ``loadStatic`` catches that and gives nothing, which the loader sets
+#: nowhere (javap, 26.3: ``SerializableChunkData.postLoadChunk``).
+_DROPPED = "which the game drops when it loads the chunk"
+
+#: The same, said of a schematic, which no chunk holds yet.
+_NOT_ITS_TYPE = "which only a block of its type keeps"
 
 
 def _yzx(cell) -> tuple:
@@ -1008,10 +1364,11 @@ def _told(meta: TagCompound) -> dict:
     form = meta.get("Format")
     if not isinstance(form, TagInt):
         _refuse_intent("gives the circuit no Format")
-    if int(form) != LAYOUT_FORMAT:
-        _refuse_intent(f"is format {int(form)}, and this library reads format "
-                       f"{LAYOUT_FORMAT}")
-    told = {"name": _told_text(meta, "Name", "the circuit"),
+    if int(form) not in (LAYOUT_FORMAT, CONTENTS_FORMAT):
+        _refuse_intent(f"is format {int(form)}, and this library reads "
+                       f"formats {LAYOUT_FORMAT} and {CONTENTS_FORMAT}")
+    told = {"format": int(form),
+            "name": _told_text(meta, "Name", "the circuit"),
             "layout": _told_text(meta, "Layout", "the circuit"),
             "size": _told_cell(meta.get("Size"), "a size"),
             "offset": _told_cell(meta.get("Offset"), "an offset"),
@@ -1040,28 +1397,173 @@ def _told(meta: TagCompound) -> dict:
         level = entry.get("Level")
         if level is not None and not isinstance(level, TagInt):
             _refuse_intent(f"gives net {label!r} a level that is no number")
+        # A signal net is written with no kind, as every net was before
+        # nets had kinds, so a schematic holding signal nets alone keeps
+        # its bytes; any other kind is said.
+        kind = ("signal" if entry.get("Kind") is None
+                else _told_text(entry, "Kind", f"net {label!r}"))
         told["nets"].append(Net(
             label,
             tuple(_told_cell(cell, f"a source of net {label!r}")
                   for cell in _told_list(entry, "Sources", f"net {label!r}")),
             tuple(_told_cell(cell, f"a sink of net {label!r}")
                   for cell in _told_list(entry, "Sinks", f"net {label!r}")),
-            None if level is None else int(level)))
+            None if level is None else int(level), kind))
     return told
 
 
-def _contents_faults(block_entities, entities, where) -> list:
-    """Every block entity and entity in what a circuit is read from, each
-    named by where it stands: a circuit carries neither in phase 1."""
-    faults = [f"a {data.get('id', 'block entity')} at {where(cell)} holds a "
-              f"block entity, which a circuit carries from phase 2"
-              for cell, data in sorted(block_entities.items())]
-    for entity in entities:
-        position = tuple(float(value) for value in entity.get("Pos", ()))
-        faults.append(f"a {entity.get('id', 'entity')} stands at "
-                      f"{where(position)}, and an entity is carried by a "
-                      f"circuit from phase 2")
-    return faults
+def _stored_kind(tag) -> str | None:
+    """The type a stored block entity or entity names in its ``id``, or
+    None where it names none."""
+    kind = tag.get("id") if isinstance(tag, TagCompound) else None
+    return str(kind) if isinstance(kind, str) and kind else None
+
+
+def _spot(tag):
+    """The cell a stored entity's ``Pos`` falls in, the floor of each of its
+    three numbers, or None where it holds no ``Pos`` of three finite
+    numbers: the cell the lower tier's export takes an entity to stand in
+    (``Schematic.from_save``), which for every entity a part puts in a
+    circuit is the cell it is anchored in, a frame's ``block_pos`` being
+    the floor of its ``Pos``."""
+    pos = tag.get("Pos") if isinstance(tag, TagCompound) else None
+    if not isinstance(pos, TagList) or len(pos) != 3:
+        return None
+    if not all(isinstance(value, (int, float)) and math.isfinite(value)
+               for value in pos):
+        return None
+    return tuple(math.floor(value) for value in pos)
+
+
+def _block_entity_read(state: BlockState, tag, at, version: int,
+                       stored: str, loss: str):
+    """``(Contents, None)``: what the block entity ``tag`` stored with
+    ``state`` at ``at`` holds, read as the game reads it at ``version``
+    (:meth:`~heaton_voxel.craft.contents.Contents.read`) -- ``stored``
+    saying where, ``"in chunk (0, 0), at DataVersion 5023"``. Otherwise
+    ``(None, fault)``, the first of these that applies:
+
+    * its type is not the one ``state``'s block keeps, or that block keeps
+      none: a stale block entity, ``loss`` saying what becomes of it;
+    * ``state``'s block is one no part writes -- a moving piston, whose
+      block entity is a stroke caught midway, a trapped chest, a jukebox --
+      in :meth:`~.parts.Part.block`'s words for it;
+    * ``version`` is one no block entity was read from the game at
+      (:func:`~heaton_voxel.craft.contents.version_fault`);
+    * it does not read at all.
+
+    ``state`` is canonical, or one of the game's airs. A value read raw is
+    no fault here: its part refuses it (:func:`~.parts._inferred`), with
+    whatever else that part does not write as it stands."""
+    kind = _stored_kind(tag)
+    said = f"a {kind} block entity" if kind else "a block entity"
+    own = kind_of(state.name)
+    if own is None or own != kind:
+        return None, f"{at} holds {state} with {said} stored, {loss}"
+    classes = classes_of(state.name)
+    if (_MOVING_PISTON in classes
+            or (classes[0] if classes else None) not in _CONTENTS_CLASSES):
+        return None, (f"{at} holds {state} with {said} stored: "
+                      f"{_keeper(state.name, classes)}")
+    unread = version_fault(version, noun(kind))
+    if unread is not None:
+        return None, (f"{at} holds {noun(kind)} block entity stored "
+                      f"{stored}, and {unread}")
+    try:
+        return Contents.read(tag, version), None
+    except NBTError as error:
+        return None, (f"{at} holds {said} stored {stored}, which does not "
+                      f"read: {error}")
+
+
+def _either(words) -> str:
+    """Words joined as a choice is said: ``a or b``, ``a, b or c``."""
+    words = list(words)
+    if len(words) < 3:
+        return " or ".join(words)
+    return ", ".join(words[:-1]) + " or " + words[-1]
+
+
+#: The entities a part puts in a circuit, said as a choice, in the order
+#: of their ids.
+_OCCUPANTS_SAID = _either(noun(kind) for kind in ENTITY_KINDS)
+
+#: The game's own namespace, read off an id a part puts in a circuit, so
+#: that no entity id is spelled here.
+_GAME_SPACE = ENTITY_KINDS[0].partition(":")[0]
+
+#: The entities a later phase brings a part for, by the path of each one's
+#: id in the game's own namespace: the part, and the phase that brings it.
+_ENTITIES_PLANNED = MappingProxyType({
+    "painting": ("Part.painting", "phase M4"),
+    "villager": ("Part.villager", "phase M4"),
+})
+
+
+def _planned_entity(kind: str) -> str:
+    """The words that name the part and the phase bringing an entity of
+    ``kind`` into a circuit, where a later phase brings one -- ``", and
+    Part.villager comes with phase M4"`` -- or nothing: an id in another
+    namespace is no entity of the game's, whatever its path."""
+    space, _, path = kind.partition(":")
+    planned = _ENTITIES_PLANNED.get(path) if space == _GAME_SPACE else None
+    if planned is None:
+        return ""
+    part, phase = planned
+    return f", and {part} comes with {phase}"
+
+
+def _entity_read(tag, version, stored: str, spot):
+    """``(Placed, None)``: what the entity ``tag`` holds and the cell it
+    stands in, read as the game reads it at ``version``
+    (:meth:`~heaton_voxel.craft.contents.Occupant.read`) -- ``stored``
+    saying where it is stored, ``"in the entity chunk (0, 0), at
+    DataVersion 5023"``. Otherwise ``(None, fault)``, named at ``spot`` --
+    the cell its position falls in, or its entry in a list -- the first of
+    these that applies:
+
+    * it names no type;
+    * it is no entity a part puts in a circuit, an item frame or a
+      minecart (:data:`~heaton_voxel.craft.contents.ENTITY_KINDS`), the
+      part and the phase that bring one named where a later phase does
+      (:data:`_ENTITIES_PLANNED`);
+    * ``version`` is None, an entity chunk recording none, or one no
+      entity was read from the game's test server at
+      (:func:`~heaton_voxel.craft.contents.entity_version_fault`);
+    * it does not read, standing in no cell.
+
+    A value read raw is no fault here: its part refuses it
+    (:func:`~.parts._entity_part`)."""
+    kind = _stored_kind(tag)
+    if kind is None:
+        return None, (f"{spot} holds an entity stored {stored}, which names "
+                      f"no type in its id")
+    if kind not in ENTITY_KINDS:
+        return None, (f"{spot} holds {noun(kind)}, which no part puts in a "
+                      f"circuit: a part puts {_OCCUPANTS_SAID} there"
+                      f"{_planned_entity(kind)}")
+    unread = entity_version_fault(version, noun(kind))
+    if unread is not None:
+        return None, f"{spot} holds {noun(kind)} stored {stored}, and {unread}"
+    try:
+        return Occupant.read(tag, version), None
+    except NBTError as error:
+        return None, (f"{spot} holds {noun(kind)} stored {stored}, which does "
+                      f"not read: {error}")
+
+
+def _two_in_one(at, first, second) -> str:
+    """The fault of two entities standing or hanging in one cell, which a
+    circuit never holds: an entity part has a cell of its own."""
+    return (f"{at} holds {noun(first.kind)} and {noun(second.kind)}: a "
+            f"circuit puts one entity in a cell")
+
+
+def _unheaded(frame: Frame, face: str) -> str:
+    """The face of ``frame``'s own terms that it heads to the world's
+    ``face``: :meth:`~heaton_voxel.craft.geometry.Frame.heading`,
+    inverted."""
+    return next(own for own in FACES if frame.heading(own) == face)
 
 
 #: The moving piston's class: the one block the game never makes a block
@@ -1081,8 +1583,9 @@ def _keeper_fault(state: BlockState, at) -> str:
     """The fault of ``state`` standing at ``at`` with no block entity
     stored, where its block keeps one -- a chest a script set as a block.
 
-    It is refused as a stored one is, because the game makes it one in
-    play: not on loading the chunk, whose loader puts in place only the
+    It is refused, since a part is read with what its block entity holds
+    and none is stored. The game makes it one, empty, in play: not on
+    loading the chunk, whose loader puts in place only the
     block entities the chunk stores (``SerializableChunkData``'s post-load,
     then ``LevelChunk.postProcessGeneration`` for those it put aside, which
     asks ``LevelChunk.getBlockEntity`` with ``EntityCreationType.CHECK`` and
@@ -1104,10 +1607,120 @@ def _keeper_fault(state: BlockState, at) -> str:
                 f"stroke places a moving piston with one, holding the block "
                 f"the stroke sets down there -- so it moves nothing, is "
                 f"invisible and collides with nothing; a circuit holds none")
-    return (f"{at} holds {state}, whose block keeps a block entity, which a "
-            f"circuit carries from phase 2; none is stored, and the game "
-            f"makes it one the first time something asks the level for it "
-            f"or changes its state")
+    return (f"{at} holds {state}, whose block keeps a block entity, and none "
+            f"is stored: the game makes it one the first time something asks "
+            f"the level for it or changes its state, and a part is read with "
+            f"what one holds")
+
+
+def _read_cells(schematic, where, local, turn, stored_in, loss: str, *,
+                voids: bool, standing) -> tuple:
+    """Every cell of ``schematic`` as a circuit reads it, in ``(y, z, x)``
+    order: ``(found, plain, held, clear, faults)``.
+
+    ``where`` says a schematic cell where it was read -- the schematic's
+    own cell, or the world's -- ``local`` gives its cell in the circuit's
+    own terms and ``turn`` its state there; ``stored_in(cell)``, the cell
+    where it was read, gives ``(DataVersion, words)``: the version a block
+    entity stored there is read at, and where it is stored, said. ``found``
+    is every block in the circuit's terms, ``plain`` those that keep no
+    block entity, ``held`` the part of each that does, read with what its
+    block entity holds (:func:`_block_entity_read`, then the part as
+    :func:`~.parts._inferred` makes it, refusing what no part writes as it
+    stands), ``clear`` every air cell no entity of ``standing`` (keyed by
+    where it was read) stands or hangs in, and ``faults`` what is refused,
+    named where it was read: a block entity stored where its block keeps
+    none of its type (``loss`` saying what becomes of it), a block that
+    keeps one standing with none stored (:func:`_keeper_fault`), what
+    :func:`_block_entity_read` and the part refuse, and with ``voids`` a
+    structure void, which stands in no world's machine."""
+    found: dict = {}
+    plain: dict = {}
+    clear: dict = {}
+    held: list = []
+    faults: list = []
+    stored = schematic.block_entities
+    width, height, length = schematic.size
+    for y in range(height):
+        for z in range(length):
+            for x in range(width):
+                state = schematic.get_block(x, y, z)
+                tag = stored.get((x, y, z))
+                at = where((x, y, z))
+                if state.name == STRUCTURE_VOID or _empty(state):
+                    if voids and state.name == STRUCTURE_VOID:
+                        faults.append(f"{at} holds {STRUCTURE_VOID}, which "
+                                      f"stands in no machine: a structure "
+                                      f"leaves a cell to the world by "
+                                      f"leaving it out")
+                    if tag is not None:
+                        faults.append(_block_entity_read(
+                            state, tag, at, *stored_in(at), loss)[1])
+                    elif (state.name != STRUCTURE_VOID
+                          and at not in standing):
+                        clear[local((x, y, z))] = "clear"
+                    continue
+                # As the game loads it: a chunk older than 26.3 keeps a
+                # state as it was written, and one this library wrote may
+                # leave a property at its default unsaid, which a turn
+                # would then leave unturned.
+                state = check_state(state).canonical()
+                cell = local((x, y, z))
+                turned = turn(state).canonical()
+                found[cell] = turned
+                if block_entity_of(state.name) is None:
+                    if tag is not None:
+                        faults.append(_block_entity_read(
+                            state, tag, at, *stored_in(at), loss)[1])
+                    else:
+                        plain[cell] = turned
+                    continue
+                if tag is None:
+                    faults.append(_keeper_fault(state, at))
+                    continue
+                contents, fault = _block_entity_read(
+                    state, tag, at, *stored_in(at), loss)
+                if fault is not None:
+                    faults.append(fault)
+                    continue
+                # The part as it stands where it was read, so its refusal
+                # names that cell; then in the circuit's own terms, which
+                # no turn makes another part of.
+                try:
+                    _inferred(at, state, contents)
+                except NBTError as error:
+                    faults.append(str(error))
+                    continue
+                held.append(_inferred(cell, turned, contents))
+    return found, plain, held, clear, faults
+
+
+def _read_entities(entries) -> tuple:
+    """Each of ``entries`` -- ``(tag, DataVersion, where it is stored, the
+    cell it names a fault at)`` -- read (:func:`_entity_read`):
+    ``(standing, faults)``, ``standing`` each occupant at the cell it
+    stands or hangs in, in the terms it was stored in, and ``faults`` what
+    is refused, in the order of ``entries``: what :func:`_entity_read`
+    refuses, a second entity in one cell, and what its part refuses
+    (:func:`~.parts._entity_part`): a value read raw, a frame fixed or
+    invisible, a hopper cart disabled."""
+    standing: dict = {}
+    faults: list = []
+    for tag, version, stored, spot in entries:
+        placed, fault = _entity_read(tag, version, stored, spot)
+        if fault is not None:
+            faults.append(fault)
+            continue
+        cell = placed.cell
+        if cell in standing:
+            faults.append(_two_in_one(cell, standing[cell], placed.occupant))
+            continue
+        standing[cell] = placed.occupant
+        try:
+            _entity_part(cell, placed.occupant)
+        except NBTError as error:
+            faults.append(str(error))
+    return standing, faults
 
 
 def _refuse_read(faults: list, name: str) -> None:
@@ -1125,7 +1738,8 @@ def _unstuck(parts: list) -> list:
     there as a dot the wire rule joins to something taken as a cross: a
     dot something joins never stands where the game has updated it, so it
     is a dust standing other than the rule derives -- which the replay
-    names -- not the session's mistake the constructor refuses."""
+    names -- not the session's mistake the constructor refuses. The rule
+    reads each block entity as its part holds it, as a circuit settles."""
     dots = [part for part in parts
             if part.kind == "dust" and part.intent["dot"]]
     if not dots:
@@ -1135,7 +1749,9 @@ def _unstuck(parts: list) -> list:
 
     cells = _shapes({cell: state for part in parts
                      for cell, state in part.cells.items()})
-    view = PlanView.of(cells)
+    view = PlanView.of(cells, block_entities={
+        cell: part.contents.tag() for part in parts
+        if part.contents is not None for cell in part.cells})
     joined = set()
     for part in dots:
         found = wire_sides(view, part.at)
@@ -1188,35 +1804,44 @@ class Circuit:
     mapping of local cells to what each is kept clear for, one of
     :data:`VOLUMES`, or None for none.
 
-    Two parts in one cell merge when they write the same state, the cell
-    casing only if every one of them says casing, and are refused when
-    they do not. The circuit then settles what its neighbors decide (the
-    module docstring), and holds every port, net and volume cell to the
-    settled cells: a port names a cell of the circuit and faces out of it,
-    a hand port names the floor block a player stands on, a net's sources
-    and sinks are cells of the circuit, each source a signal source or the
-    cell of an in port, and no volume cell is one the circuit puts a block
-    in. A refusal is an ``NBTError`` naming the circuit, the cell and what
-    to do instead; a value that is no part, port or net is a
-    ``TypeError``.
+    Two parts in one cell merge when they write the same state holding the
+    same contents, the cell casing only if every one of them says casing,
+    and are refused when they do not; two entity parts in one cell merge
+    when they put the same entity there, and are refused when they do not.
+    The circuit then settles what its neighbors decide (the module
+    docstring), and holds every entity, port, net and volume cell to the
+    settled cells: an entity's cell holds no block of the circuit and none
+    of its volume, a frame hangs on a block of it the game keeps one on and
+    a cart stands on one it rests on; a port names a cell of the circuit --
+    a block's or an entity's -- and faces out of it, a hand port names the
+    floor block a player stands on; a net's sources and sinks are block
+    cells of the circuit, a signal net's sources each a signal source or
+    the cell of an in port and an items net's each a container a hopper's
+    route runs through or the cell of an ``item_in`` port, its sinks such
+    containers; and no volume cell is one the circuit puts a block in. A
+    refusal is an ``NBTError`` naming the circuit, the cell and what to do
+    instead; a value that is no part, port or net is a ``TypeError``.
 
     Immutable and hashable: equal to another when the names, settled
-    cells, casing, volume, ports, nets and frames are. A copy is the
-    circuit itself, and a pickle rebuilds it through its constructor.
+    cells, casing, volume, ports, nets, block entities, occupants and
+    frames are. A copy is the circuit itself, and a pickle rebuilds it
+    through its constructor.
     """
 
     __slots__ = ("_name", "_parts", "_blocks", "_casing", "_ports", "_nets",
-                 "_volume", "_frame", "_provenance", "_wire", "_memo")
+                 "_volume", "_contents", "_occupants", "_frame",
+                 "_provenance", "_wire", "_memo")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None):
         name = _named(name)
         given = _given_parts(parts, name)
-        cells, casing, kept = _collect(given, name)
+        cells, casing, kept, contents, hung = _collect(given, name)
         owners = {cell: part for part in kept for cell in part.cells}
-        blocks = _settled(name, cells)
+        blocks = _settled(name, cells, contents)
         space = _volume(volume, blocks, owners, name)
-        found = _ports(ports, blocks, name)
-        declared = _nets(nets, blocks, found, name)
+        occupants = _occupants(hung, blocks, owners, space, name)
+        found = _ports(ports, blocks, occupants, name)
+        declared = _nets(nets, blocks, occupants, found, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
         set_(self, "_parts", kept)
@@ -1225,6 +1850,8 @@ class Circuit:
         set_(self, "_ports", found)
         set_(self, "_nets", declared)
         set_(self, "_volume", space)
+        set_(self, "_contents", MappingProxyType(contents))
+        set_(self, "_occupants", occupants)
         set_(self, "_frame", None)
         set_(self, "_provenance", None)
         set_(self, "_wire", tuple(cell for cell, state in blocks.items()
@@ -1277,6 +1904,21 @@ class Circuit:
             made._memo["world_volume"] = tuple(sorted(
                 (made._lay(cell), kind)
                 for cell, kind in self._volume.items()))
+            # What a block entity holds turns with nothing, and an item
+            # frame turns the side it hangs on alone: the game's own turn of
+            # a hanging entity moves its direction and leaves what it holds
+            # and how far that is turned (javap, 26.3, HangingEntity.rotate
+            # and mirror, which ItemFrame overrides neither of).
+            made._memo["world_contents"] = tuple(sorted(
+                ((made._lay(cell), held)
+                 for cell, held in self._contents.items()),
+                key=lambda item: item[0]))
+            made._memo["world_occupants"] = tuple(sorted(
+                ((made._lay(cell),
+                  held if held.on is None
+                  else held.with_on(frame.heading(held.on)))
+                 for cell, held in self._occupants.items()),
+                key=lambda item: item[0]))
         return made
 
     # -- what it is ----------------------------------------------------------
@@ -1289,14 +1931,39 @@ class Circuit:
     @property
     def parts(self) -> tuple:
         """Its parts, in anchor order ``(u, o, a)``; parts that wrote the
-        same state in one cell kept once."""
+        same state holding the same contents in one cell, or put the same
+        entity in one, kept once."""
         return self._parts
 
     @property
     def blocks(self):
         """``{local cell: BlockState}``: every cell settled, its state
-        complete and canonical, in cell order. Read-only."""
+        complete and canonical, in cell order. Read-only. An entity's cell
+        is none of them: an entity part writes no block."""
         return self._blocks
+
+    @property
+    def block_entities(self):
+        """``{local cell: Contents}``: what the block entity of each block
+        that keeps one holds, a
+        :class:`~heaton_voxel.craft.contents.Contents` -- a container's
+        items, a comparator's output -- in cell order. Read-only."""
+        return self._contents
+
+    @property
+    def occupants(self):
+        """``{local cell: Occupant}``: the entity standing or hanging in
+        each cell an entity part puts one in, an
+        :class:`~heaton_voxel.craft.contents.Occupant`, a frame's ``on``
+        in the circuit's own terms, in cell order. Read-only."""
+        return self._occupants
+
+    @property
+    def layout_format(self) -> int:
+        """The format its layout text is written in
+        (:func:`~.layout.layout_format`): 1 with no block entity and no
+        entity, 2 with either."""
+        return layout_format(self._contents, self._occupants)
 
     @property
     def casing(self) -> frozenset:
@@ -1359,7 +2026,9 @@ class Circuit:
     def _key(self) -> tuple:
         return (self._name, tuple(self._blocks.items()),
                 tuple(sorted(self._casing)), tuple(self._volume.items()),
-                tuple(self._ports.items()), self._nets, self._frame)
+                tuple(self._ports.items()), self._nets,
+                tuple(self._contents.items()), tuple(self._occupants.items()),
+                self._frame)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Circuit):
@@ -1458,16 +2127,23 @@ class Circuit:
         return {}
 
     def world_block_entities(self) -> dict:
-        """``{world cell: block entity}`` the circuit writes: none yet,
-        since no part holds one."""
+        """``{world cell: Contents}``: what the block entity of each block
+        the placed circuit writes that keeps one holds, at the world cell
+        the frame puts it, in cell order -- each value
+        :attr:`block_entities` holds, since no turn changes what a block
+        entity holds. A fresh dict each call."""
         self._placed()
-        return {}
+        return dict(self._memo["world_contents"])
 
-    def world_entities(self) -> tuple:
-        """The entities the circuit writes: none yet, since no part is
-        one."""
+    def world_entities(self) -> dict:
+        """``{world cell: Occupant}``: each entity the placed circuit puts
+        in the world, at the world cell the frame puts its cell, in cell
+        order: a frame hung on the side its ``on`` is turned to by the
+        frame's heading, ``up`` and ``down`` unchanged, and everything else
+        of it -- what it holds, how far that is turned, a cart -- as
+        :attr:`occupants` holds it. A fresh dict each call."""
         self._placed()
-        return ()
+        return dict(self._memo["world_occupants"])
 
     def world_ports(self) -> dict:
         """``{name: Port}`` in name order: each cell and stand where the
@@ -1481,46 +2157,54 @@ class Circuit:
 
     def world_nets(self) -> tuple:
         """Its :class:`Net` values in name order, each one's sources and
-        sinks the world cells the frame puts them at, sorted."""
+        sinks the world cells the frame puts them at, sorted, and its kind
+        kept."""
         self._placed()
-        return tuple(Net(net.name,
-                         tuple(sorted(map(self._lay, net.sources))),
-                         tuple(sorted(map(self._lay, net.sinks))),
-                         net.level)
+        return tuple(net._replace(sources=tuple(sorted(map(self._lay,
+                                                            net.sources))),
+                                  sinks=tuple(sorted(map(self._lay,
+                                                          net.sinks))))
                      for net in self._nets)
 
     def claim(self) -> frozenset:
-        """Every world cell the placed circuit takes: its cells and its
-        volume."""
+        """Every world cell the placed circuit takes: its cells, its volume
+        and every cell an entity of it stands or hangs in."""
         self._placed()
         return frozenset([cell for cell, _ in self._memo["world"]]
-                         + [cell for cell, _ in self._memo["world_volume"]])
+                         + [cell for cell, _ in self._memo["world_volume"]]
+                         + [cell for cell, _
+                            in self._memo["world_occupants"]])
 
     def box(self, *, volume: bool = True) -> tuple:
         """``((x0, y0, z0), (x1, y1, z1))``: the world box of the placed
-        circuit's cells and, with ``volume``, its volume."""
+        circuit's cells and, with ``volume``, its volume and every cell an
+        entity of it stands or hangs in."""
         self._placed()
         cells = [cell for cell, _ in self._memo["world"]]
         if volume:
             cells += [cell for cell, _ in self._memo["world_volume"]]
+            cells += [cell for cell, _ in self._memo["world_occupants"]]
         return _span(cells)
 
     def corner(self) -> tuple:
         """The low corner of the placed circuit's cells, never of its
-        volume: ``box(volume=False)[0]``, the point a hash class is taken
-        of."""
+        volume nor of where its entities stand: ``box(volume=False)[0]``,
+        the point a hash class is taken of."""
         return self.box(volume=False)[0]
 
     def footprint(self) -> tuple:
-        """The ``(x, z)`` columns the placed circuit takes, sorted."""
+        """The ``(x, z)`` columns the placed circuit takes, sorted: every
+        column of its :meth:`claim`."""
         return tuple(sorted({(x, z) for x, _, z in self.claim()}))
 
     def bounds(self, *, volume: bool = True) -> tuple:
         """``((a0, u0, o0), (a1, u1, o1))``: the local box of the cells
-        and, with ``volume``, the volume, placed or not."""
+        and, with ``volume``, the volume and every cell an entity of it
+        stands or hangs in, placed or not."""
         cells = list(self._blocks)
         if volume:
             cells += list(self._volume)
+            cells += list(self._occupants)
         return _span(cells)
 
     # -- composing it --------------------------------------------------------
@@ -1535,13 +2219,16 @@ class Circuit:
         """This circuit in the other hand: every cell ``(-a, u, o)``, every
         part the part its state is once a mirror along across has turned it
         (a repeater toward east comes back toward west, a stair corner's
-        left its right), each casing mark kept, port faces east and west
-        swapped, stands, net cells and volume mirrored -- settled afresh,
-        which for a rule the game keeps symmetric is the settled circuit
-        mirrored. ``c.mirrored().turned(F)`` places what ``c`` placed by
-        ``F`` with its hand toggled does. How it was made is mirrored with
-        it: a join of the members mirrored, a tiling of the unit mirrored
-        stepping the other way across."""
+        left its right), each casing mark kept and each block entity
+        holding what it held, each entity in its cell mirrored -- a frame
+        hung on the side the mirror heads its ``on`` to, what it holds and
+        how far that is turned kept -- port faces east and west swapped,
+        stands, net cells and volume mirrored -- settled afresh, which for a
+        rule the game keeps symmetric is the settled circuit mirrored.
+        ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
+        its hand toggled does. How it was made is mirrored with it: a join
+        of the members mirrored, a tiling of the unit mirrored stepping the
+        other way across."""
         self._composable()
         made = Circuit(
             [_mirrored_part(part) for part in self._parts], name=self._name,
@@ -1549,8 +2236,8 @@ class Circuit:
                         _MIRROR.heading(port.face), port.kind,
                         None if port.stand is None else _flipped(port.stand))
                    for port in self._ports.values()],
-            nets=[Net(net.name, tuple(map(_flipped, net.sources)),
-                      tuple(map(_flipped, net.sinks)), net.level)
+            nets=[net._replace(sources=tuple(map(_flipped, net.sources)),
+                               sinks=tuple(map(_flipped, net.sinks)))
                   for net in self._nets],
             volume={_flipped(cell): kind
                     for cell, kind in self._volume.items()})
@@ -1584,14 +2271,16 @@ class Circuit:
         layout of its own: its members' verdicts are not its own.
 
         Refused (``NBTError``, each naming the members): two members putting
-        different things in one cell; a member's cell another keeps clear;
-        two ports or two nets of one name (rename one with
-        :meth:`relabeled`); a meeting naming a port no member has, pairing
-        kinds that do not meet, ports not face to face in adjacent cells, or
-        one in port met twice; nets that cannot be told apart at a meeting;
-        and a net starting at an in port whose out port is on no net, which
-        nothing declared would feed. A member that is no Circuit is a
-        ``TypeError``."""
+        different things in one cell -- two states, one state holding two
+        contents, two entities; a member's cell another keeps clear; a
+        member's block in a cell another puts an entity in, and a member's
+        entity in a cell another keeps clear; two ports or two nets of one
+        name (rename one with :meth:`relabeled`); a meeting naming a port no
+        member has, pairing kinds that do not meet, ports not face to face
+        in adjacent cells, or one in port met twice; nets that cannot be
+        told apart at a meeting; and a net starting at an in port whose out
+        port is on no net, which nothing declared would feed. A member that
+        is no Circuit is a ``TypeError``."""
         self._composable()
         members = (self,) + others
         for member in others:
@@ -1602,13 +2291,25 @@ class Circuit:
         name = _named(" + ".join(member._name for member in members)
                       if name is None else name)
         held: dict = {}
+        hung: dict = {}
         for member in members:
             for part in member._parts:
+                if part.occupant is not None:
+                    found = hung.get(part.at)
+                    if found is None:
+                        hung[part.at] = (part, member)
+                    elif found[0] != part:
+                        raise NBTError(f"circuit {name!r} puts two things in "
+                                       f"{part.at}: {found[0]!r} of "
+                                       f"{found[1]._name!r} and {part!r} of "
+                                       f"{member._name!r}")
+                    continue
                 for cell, state in part.cells.items():
                     found = held.get(cell)
                     if found is None:
                         held[cell] = (state, part, member)
-                    elif found[0] != state:
+                    elif (found[0] != state
+                          or found[1].contents != part.contents):
                         raise NBTError(f"circuit {name!r} puts two things in "
                                        f"{cell}: {found[1]!r} of "
                                        f"{found[2]._name!r} and {part!r} of "
@@ -1619,12 +2320,28 @@ class Circuit:
                     continue
                 for cell in member._blocks:
                     kind = other._volume.get(cell)
+                    there = other._occupants.get(cell)
+                    if kind is None and there is None:
+                        continue
+                    said = _noun(member._owner(cell), member._blocks[cell])
                     if kind is not None:
-                        noun = _noun(member._owner(cell), member._blocks[cell])
                         raise NBTError(f"circuit {name!r} cannot be made: "
-                                       f"{member._name!r} puts {noun} at "
+                                       f"{member._name!r} puts {said} at "
                                        f"{cell}, which {other._name!r} keeps "
                                        f"clear for {kind}")
+                    raise NBTError(f"circuit {name!r} cannot be made: "
+                                   f"{member._name!r} puts {said} at {cell}, "
+                                   f"where the {_entity_word(there)} of "
+                                   f"{other._name!r} {_rests(there)}: an "
+                                   f"entity's cell is kept clear")
+                for cell, occupant in member._occupants.items():
+                    kind = other._volume.get(cell)
+                    if kind is not None:
+                        raise NBTError(f"circuit {name!r} cannot be made: "
+                                       f"{member._name!r} puts its "
+                                       f"{_entity_word(occupant)} at {cell}, "
+                                       f"which {other._name!r} keeps clear "
+                                       f"for {kind}")
         volume: dict = {}
         for member in members:
             for cell, kind in member._volume.items():
@@ -1732,14 +2449,29 @@ class Circuit:
     def to_schematic(self, data_version: int, *, void: bool = False,
                      within=None) -> Schematic:
         """This circuit as a :class:`~heaton_voxel.schem.Schematic` stamped
-        ``data_version``: the box of its cells and volume -- :meth:`bounds`
-        unplaced, :meth:`box` placed -- with each cell's state, each volume
+        ``data_version``: the box of its cells, its volume and the cells its
+        entities stand or hang in -- :meth:`bounds` unplaced, :meth:`box`
+        placed -- with each cell's state, each volume cell and each entity's
         cell ``minecraft:air`` (``minecraft:structure_void`` with
         ``void=True``), and every other cell of the box
         ``minecraft:structure_void``, which a paste and the game's structure
         placement leave as the world has it. Cells are set in ``(y, z, x)``
         order, so the palette is the layout's alone and two equal circuits
         give the same file.
+
+        **What it holds.** Each block that keeps a block entity carries its
+        contents as the game stores them at ``data_version``
+        (:meth:`~heaton_voxel.craft.contents.Contents.nbt`), and each entity
+        is its occupant as the game stores it there
+        (:meth:`~heaton_voxel.craft.contents.Occupant.nbt`), its position in
+        the schematic's own terms -- a frame hung on the side of its cell
+        the frame placing the circuit turns its own to -- in the
+        ``(y, z, x)`` order of its cell. Each entity's ``UUID`` is a
+        placeholder, ``[1752592248, 1701604705, 1667760128, k]`` -- the
+        words ``"hvox"``, ``"elma"`` and ``"ch"`` and ``k``, the entity's
+        place among the circuit's in that order counted from 1 -- which a
+        paste replaces with a fresh one, distinct within the schematic so
+        the paste mints each its own.
 
         Its ``offset`` is the box's low corner less the floor block under
         local ``(0, 0, 0)`` -- the frame's origin placed, ``(0, 0, 0)``
@@ -1749,19 +2481,25 @@ class Circuit:
         where it is placed. Its metadata is the circuit's intent, under
         ``HeatonVoxel``: kind ``circuit``, the layout format, its name, the
         digest of the layout the schematic holds, the schematic's size and
-        offset, and the casing, volume, ports and nets in the schematic's
-        own terms -- a schematic cell ``(x, y, z)`` is local ``(offset_x +
-        x, offset_y + y - 1, offset_z + z)`` -- which
-        :meth:`from_schematic` reads back while the cells and offset are
-        still the ones written.
+        offset, and the casing, volume, ports and nets -- each net's kind
+        where it is no signal net -- in the schematic's own terms -- a
+        schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
+        - 1, offset_z + z)`` -- which :meth:`from_schematic` reads back
+        while the cells and offset are still the ones written.
 
-        ``within``, two corners of a world box, keeps only a placed
-        circuit's cells and volume inside it, the schematic's box tight to
-        them and no metadata: a paste of one chunk's share. Refused
-        (``NBTError``): a DataVersion that is no whole number, or one older
-        than 1.18 (the schematic's own refusal); ``void`` other than True
-        or False; ``within`` on a circuit not placed, or holding nothing of
-        it."""
+        ``within``, two corners of a world box, keeps only what of a placed
+        circuit stands inside it -- its cells and their block entities, its
+        volume, and each entity whose cell is inside -- the schematic's box
+        tight to them and no metadata: a paste of one chunk's share.
+
+        Refused, before a cell is set: a DataVersion that is no whole
+        number, or one older than 1.18 (the schematic's own refusal);
+        ``void`` other than True or False; ``within`` on a circuit not
+        placed, or holding nothing of it -- each an ``NBTError``; and
+        (:class:`~heaton_voxel.craft.errors.Refused`, naming each) a block
+        entity or an entity that cannot be stored at ``data_version``, at a
+        DataVersion nothing was read from the game at or holding an item
+        that version's game lacks."""
         if isinstance(data_version, bool) or not isinstance(data_version, int):
             raise NBTError(f"a schematic is stamped with a whole DataVersion, "
                            f"not {data_version!r}")
@@ -1773,14 +2511,24 @@ class Circuit:
                                f"inside a world box, and circuit "
                                f"{self._name!r} is not placed yet")
             origin = (0, 0, 0)
-            cells = {(a, u + 1, o): state
-                     for (a, u, o), state in self._blocks.items()}
-            space = {(a, u + 1, o): kind
-                     for (a, u, o), kind in self._volume.items()}
+
+            def lifted(mapping) -> dict:
+                return {(a, u + 1, o): value
+                        for (a, u, o), value in mapping.items()}
+
+            cells = lifted(self._blocks)
+            space = lifted(self._volume)
+            held = lifted(self._contents)
+            standing = lifted(self._occupants)
         else:
             origin = self._frame.origin
             cells = dict(self._memo["world"])
             space = dict(self._memo["world_volume"])
+            held = dict(self._memo["world_contents"])
+            standing = dict(self._memo["world_occupants"])
+        # Each entity's place among the circuit's, whatever within= keeps.
+        places = {cell: k for k, cell in enumerate(sorted(standing, key=_yzx),
+                                                   1)}
         if within is not None:
             try:
                 corner1, corner2 = within
@@ -1798,19 +2546,60 @@ class Circuit:
                      if inside(cell)}
             space = {cell: kind for cell, kind in space.items()
                      if inside(cell)}
-            if not cells and not space:
+            held = {cell: value for cell, value in held.items()
+                    if inside(cell)}
+            standing = {cell: value for cell, value in standing.items()
+                        if inside(cell)}
+            if not cells and not space and not standing:
                 raise NBTError(f"within={within!r} holds nothing of circuit "
                                f"{self._name!r}")
-        (x0, y0, z0), (x1, y1, z1) = _span(list(cells) + list(space))
+        (x0, y0, z0), (x1, y1, z1) = _span([*cells, *space, *standing])
         made = Schematic.new(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1,
                              data_version, fill=STRUCTURE_VOID)
-        for cell in sorted([*cells, *space], key=_yzx):
+
+        def there(cell) -> tuple:
+            return (cell[0] - x0, cell[1] - y0, cell[2] - z0)
+
+        def named(cell) -> tuple:
+            # The cell in the circuit's terms: local unplaced, the world's
+            # placed.
+            if self._frame is None:
+                return (cell[0], cell[1] - 1, cell[2])
+            return cell
+
+        # Everything it holds is rendered before a cell is set, so a version
+        # that cannot store one refuses the whole schematic, naming each.
+        faults = []
+        tiles = []
+        for cell in sorted(held, key=_yzx):
+            try:
+                tiles.append((there(cell), held[cell].nbt(data_version)))
+            except Refused as refusal:
+                faults.append(f"{named(cell)}: {refusal}")
+        entities = []
+        for cell in sorted(standing, key=_yzx):
+            try:
+                entities.append(standing[cell].nbt(
+                    data_version, cell=there(cell),
+                    uuid=(*_PLACEHOLDER, places[cell])))
+            except Refused as refusal:
+                faults.append(f"{named(cell)}: {refusal}")
+        if faults:
+            count = (f"{len(faults)} faults, first: {faults[0]}"
+                     if len(faults) > 1 else faults[0])
+            raise Refused(f"circuit {self._name!r} cannot be a schematic at "
+                          f"DataVersion {data_version}: {count}",
+                          faults=faults)
+        for cell in sorted([*cells, *space, *standing], key=_yzx):
             state = cells.get(cell)
             if state is None:
                 if void:
                     continue
                 state = _CLEARED
-            made.set_block(cell[0] - x0, cell[1] - y0, cell[2] - z0, state)
+            made.set_block(*there(cell), state)
+        for at, tag in tiles:
+            made.set_block_entity(*at, tag)
+        made.entities.extend(entities)
         made.offset = (x0 - origin[0], y0 - origin[1], z0 - origin[2])
         if within is None:
             made.metadata = TagCompound({
@@ -1848,6 +2637,10 @@ class Circuit:
                 "Name": TagString(net.name),
                 "Sources": _cell_list(sorted(map(put, net.sources))),
                 "Sinks": _cell_list(sorted(map(put, net.sinks)))})
+            # A signal net's kind is left unsaid, as it was before nets had
+            # kinds, so a schematic of signal nets keeps its bytes.
+            if net.kind != "signal":
+                entry["Kind"] = TagString(net.kind)
             if net.level is not None:
                 entry["Level"] = TagInt(net.level)
             nets.append(entry)
@@ -1856,7 +2649,7 @@ class Circuit:
                         key=lambda item: _yzx(item[0]))
         return TagCompound({
             "Kind": TagString("circuit"),
-            "Format": TagInt(LAYOUT_FORMAT),
+            "Format": TagInt(self.layout_format),
             "Name": TagString(self._name),
             "Layout": TagString(self.placed_digest()),
             "Size": TagIntArray(list(size)),
@@ -1878,8 +2671,18 @@ class Circuit:
         z)`` is local ``(offset_x + x, offset_y + y - 1, offset_z + z)``, so
         its origin is the floor block under local ``(0, 0, 0)``. Every cell
         that is no structure void is read: an air as a volume cell kept
-        ``"clear"``, any other state as the part it is (a state no
+        ``"clear"`` -- but where an entity stands or hangs, which is that
+        entity's cell -- any other state as the part it is (a state no
         constructor names kept as found), and the circuit settled over them.
+
+        **What it holds** is read as the game reads it, at the schematic's
+        DataVersion: each block entity, under a block that keeps one of its
+        type, by :meth:`~heaton_voxel.craft.contents.Contents.read`, the
+        block over it read as the part that writes it holding that; and
+        each entity by :meth:`~heaton_voxel.craft.contents.Occupant.read`,
+        as the entity part it is, anchored in the cell it is read to stand
+        or hang in -- a frame's ``block_pos``, otherwise the floor of its
+        ``Pos``.
 
         With ``intent`` (the default), a schematic :meth:`to_schematic`
         wrote gives its intent back -- name, casing, volume kinds, ports and
@@ -1894,20 +2697,32 @@ class Circuit:
         :class:`Found`: ``"a schematic"``, or ``"a structure file"``, and
         what of the intent came with it.
 
-        Refused (:class:`~heaton_voxel.craft.errors.Refused`, every fault):
-        a block entity or an entity, which a circuit carries from phase 2;
-        a block that keeps one standing with none stored, which the game
-        makes it the first time something asks the level for it or changes
-        its state, and a moving piston with none, which the game never
-        makes it, so it moves nothing; a dust that stands other than the
-        wire rule derives over the schematic's cells;
-        and with ``intent``, metadata whose layout, size or offset is not
-        the schematic's, or that is malformed or says something its cells do
+        Refused (:class:`~heaton_voxel.craft.errors.Refused`, every fault
+        named by its cell in the schematic -- an entity whose position falls
+        in none by its entry in the schematic's list -- the cells' in ``(y,
+        z, x)`` order, then the entities' in the schematic's): a block
+        entity under a block that keeps none of its type; a block that
+        keeps one standing with none stored, which the game makes it the
+        first time something asks the level for it or changes its state (a
+        moving piston, never), or holding one no part writes as it stands
+        -- a block no part writes, a value read raw, a double chest, a
+        hopper counting down; an entity that names no type, one no part
+        puts in a circuit -- naming the part and the phase that bring one
+        where a later phase does, as for a villager or a painting -- one
+        read raw, or one no part writes as it stands; two entities in one
+        cell; a block entity held at a DataVersion no block entity was read
+        from the game at, or an entity at one no entity was read at in its
+        test server, each named; a dust that stands other than the wire
+        rule derives over the schematic's cells; and with ``intent``,
+        metadata whose layout, format, size or offset is not the
+        schematic's, or that is malformed or says something its cells do
         not hold -- a name, a volume kind, a port or a net no circuit of
         those cells takes among it. A block the game lacks is an
         :class:`~heaton_voxel.craft.errors.IllegalBlock`; a ``name`` that
-        names no circuit, an ``NBTError``; anything but a Schematic, a
-        ``TypeError``."""
+        names no circuit an ``NBTError``, as is what the constructor
+        refuses of the cells and entities read, an entity hanging on
+        nothing of the schematic or standing in a block's cell among it;
+        anything but a Schematic, a ``TypeError``."""
         if not isinstance(schematic, Schematic):
             raise TypeError(f"Circuit.from_schematic reads a "
                             f"heaton_voxel.schem.Schematic, not {schematic!r}")
@@ -1917,31 +2732,29 @@ class Circuit:
             _named(name)
         source = ("a structure file" if schematic.source_format == "structure"
                   else "a schematic")
-        faults = _contents_faults(schematic.block_entities,
-                                  schematic.entities, lambda cell: tuple(cell))
         ox, oy, oz = schematic.offset
         width, height, length = schematic.size
-        found: dict = {}
-        clear: dict = {}
-        for y in range(height):
-            for z in range(length):
-                for x in range(width):
-                    state = schematic.get_block(x, y, z)
-                    if state.name == STRUCTURE_VOID:
-                        continue
-                    cell = (ox + x, oy + y - 1, oz + z)
-                    if _empty(state):
-                        clear[cell] = "clear"
-                        continue
-                    state = check_state(state).canonical()
-                    if block_entity_of(state.name) is not None:
-                        if (x, y, z) not in schematic.block_entities:
-                            faults.append(_keeper_fault(state, (x, y, z)))
-                        continue
-                    found[cell] = state
-        _refuse_read(faults, source)
-        parts = _unstuck([_inferred(cell, state)
-                          for cell, state in found.items()])
+        version = schematic.data_version
+        stored = f"in the schematic, at DataVersion {version}"
+
+        def local(cell) -> tuple:
+            return (ox + cell[0], oy + cell[1] - 1, oz + cell[2])
+
+        # An entity whose position falls in no cell is named by its entry
+        # in the schematic's list.
+        standing, entity_faults = _read_entities(
+            (tag, version, stored,
+             _spot(tag) or f"entry {index} of the schematic's entity list")
+            for index, tag in enumerate(schematic.entities, 1))
+        found, plain, kept, clear, faults = _read_cells(
+            schematic, tuple, local, lambda state: state,
+            lambda at: (version, stored), _NOT_ITS_TYPE, voids=False,
+            standing=standing)
+        _refuse_read(faults + entity_faults, source)
+        parts = _unstuck(
+            [_inferred(cell, state) for cell, state in plain.items()] + kept
+            + [_entity_part(local(cell), standing[cell])
+               for cell in sorted(standing, key=_yzx)])
         meta = _intent_of(schematic) if intent else None
         taken: tuple = ()
         if meta is None:
@@ -1952,6 +2765,9 @@ class Circuit:
             bare = Circuit(parts, name=source)
             said = [f"layout {told['layout']}"]
             held = [f"layout {bare.layout_digest()}"]
+            if told["format"] != bare.layout_format:
+                said.append(f"format {told['format']}")
+                held.append(f"format {bare.layout_format}")
             for word, given, there in (("size", told["size"], schematic.size),
                                        ("offset", told["offset"],
                                         schematic.offset)):
@@ -2029,16 +2845,45 @@ class Circuit:
         has filled at its default where a chunk older than 26.3 leaves one
         unsaid, before ``frame`` turns it.
 
-        Refused (:class:`~heaton_voxel.craft.errors.Refused`, every fault):
-        a block entity or an entity in the box, which a circuit carries from
-        phase 2; a block that keeps one standing with none stored, which the
+        **What it holds** is read as the game reads it: each block entity
+        at the DataVersion of the chunk that stores it, by
+        :meth:`~heaton_voxel.craft.contents.Contents.read`, the block over
+        it read as the part that writes it holding that; and each entity
+        whose position falls in the box at the DataVersion of the entity
+        chunk that stores it, by
+        :meth:`~heaton_voxel.craft.contents.Occupant.read`, as the entity
+        part it is, at the cell it is read to stand or hang in -- a frame's
+        ``block_pos``, otherwise the floor of its ``Pos`` -- a frame hung on
+        the side of its cell ``frame`` heads to the world's. A box over
+        chunks of two versions reads each block entity at its own, never at
+        the newest of them, which is the version the lower tier's export
+        stamps over the whole box.
+
+        Refused (:class:`~heaton_voxel.craft.errors.Refused`, every fault
+        named by its world cell: the cells' in ``(y, z, x)`` order, then the
+        entities' in their chunks' order): a block entity under a block
+        that keeps none of its type, which the game drops when it loads the
+        chunk; a block that keeps one standing with none stored, which the
         game makes it the first time something asks the level for it or
-        changes its state, and a moving piston with none, which the game
-        never makes it, so it moves nothing; a structure void standing in
-        the world; and a dust the replay finds. A box reaching a chunk not
-        generated or not readable is the ``NBTError`` of
-        :meth:`~heaton_voxel.schem.Schematic.from_save`, and one the game
-        has not finished generating an ``NBTError`` too; a block the game
+        changes its state (a moving piston, never), or holding one no part
+        writes as it stands -- a block no part writes, a value read raw, a
+        double chest, a hopper counting down; an entity that names no type,
+        one no part puts in a circuit -- naming the part and the phase that
+        bring one where a later phase does, as for a villager or a painting
+        -- one read raw, or one no part writes as it stands; two entities in
+        one cell; a block entity stored in a chunk at a DataVersion no
+        block entity was read from the game at, or an entity in an entity
+        chunk at one no entity was read at in its test server, or
+        recording none, each named; a structure void standing in the world;
+        and a dust the replay finds. A box reaching a chunk not generated
+        or not readable is the lower tier's ``NBTError``; one reaching
+        entity storage that exists and cannot be read -- bytes that do not
+        decode, or ``Entities`` that is no list of entities' compounds -- an
+        ``NBTError`` naming its chunk, never a box with no entities in it,
+        since the box's may be stored there; and one the game has not
+        finished generating an ``NBTError`` too, as is what the constructor
+        refuses of the cells and entities read -- an entity hanging on
+        nothing of the box, or standing in a block's cell; a block the game
         lacks, a renamed one included, an
         :class:`~heaton_voxel.craft.errors.IllegalBlock`."""
         low, high = _corners(corner1, corner2, "the box read")
@@ -2047,51 +2892,92 @@ class Circuit:
         elif not isinstance(frame, Frame):
             raise NBTError(f"a circuit is read in a craft.geometry.Frame, not "
                            f"{frame!r}")
-        schematic = Schematic.from_save(save, low, high, entities=True,
-                                        dimension=dimension)
+        schematic = Schematic.from_save(save, low, high, dimension=dimension)
         dim = save.dimension(dimension)
-        for chunk_x in range(low[0] >> 4, (high[0] >> 4) + 1):
-            for chunk_z in range(low[2] >> 4, (high[2] >> 4) + 1):
-                accessor = dim.blocks(chunk_x, chunk_z)
-                if accessor is not None and not accessor.finished:
-                    raise NBTError(f"chunk ({chunk_x}, {chunk_z}) in the box "
-                                   f"{low}..{high} is one the game has not "
-                                   f"finished generating, whose blocks are "
-                                   f"no machine")
+        chunks = [(chunk_x, chunk_z)
+                  for chunk_x in range(low[0] >> 4, (high[0] >> 4) + 1)
+                  for chunk_z in range(low[2] >> 4, (high[2] >> 4) + 1)]
+        versions: dict = {}
+        for chunk in chunks:
+            accessor = dim.blocks(*chunk)
+            if accessor is not None and not accessor.finished:
+                raise NBTError(f"chunk {chunk} in the box {low}..{high} is "
+                               f"one the game has not finished generating, "
+                               f"whose blocks are no machine")
+            if accessor is not None:
+                versions[chunk] = accessor.data_version
         box = f"the world box {low}..{high}"
-        faults = _contents_faults(
-            schematic.block_entities, schematic.entities,
-            lambda cell: tuple(value + corner
-                               for value, corner in zip(cell, low)))
-        found: dict = {}
-        width, height, length = schematic.size
-        for y in range(height):
-            for z in range(length):
-                for x in range(width):
-                    state = schematic.get_block(x, y, z)
-                    world = (low[0] + x, low[1] + y, low[2] + z)
-                    if state.name == STRUCTURE_VOID:
-                        faults.append(f"{world} holds {STRUCTURE_VOID}, which "
-                                      f"stands in no machine: a structure "
-                                      f"leaves a cell to the world by "
-                                      f"leaving it out")
-                        continue
-                    if _empty(state):
-                        continue
-                    # As the game loads it: a chunk older than 26.3 keeps a
-                    # state as it was written, and one this library wrote
-                    # may leave a property at its default unsaid, which a
-                    # turn would then leave unturned.
-                    state = check_state(state).canonical()
-                    if block_entity_of(state.name) is not None:
-                        if (x, y, z) not in schematic.block_entities:
-                            faults.append(_keeper_fault(state, world))
-                        continue
-                    cell = frame.local(world[0], world[1] - 1, world[2])
-                    found[cell] = frame.unstate(state).canonical()
-        _refuse_read(faults, box)
-        parts = _unstuck([_inferred(cell, state)
-                          for cell, state in found.items()])
+
+        def inside(cell) -> bool:
+            return all(bottom <= value <= top
+                       for bottom, value, top in zip(low, cell, high))
+
+        # Each entity in the box, read at its own entity chunk's DataVersion
+        # -- the lower tier's export stamps one over a whole box -- found
+        # as that export finds one: by the floor of its Pos. Storage that
+        # exists and makes no sense is unreadable, never empty, since the
+        # box's entities may be in it.
+        entries = []
+        for chunk in chunks:
+            storage = dim.entity_chunk(*chunk)
+            if storage is None:
+                continue
+            if storage.data is None:
+                raise NBTError(f"entity storage for chunk {chunk} cannot be "
+                               f"read ({storage.parse_error}); entities may "
+                               f"be standing there")
+            listed = storage.data.get("Entities")
+            if listed is None:
+                listed = ()
+            elif not isinstance(listed, list):
+                raise NBTError(f"entity storage for chunk {chunk} cannot be "
+                               f"read (its Entities is a "
+                               f"{type(listed).__name__}, not a list); "
+                               f"entities may be standing there")
+            stamp = storage.data.get("DataVersion")
+            version = int(stamp) if isinstance(stamp, int) else None
+            stored = (f"in the entity chunk {chunk}, at DataVersion {version}"
+                      if version is not None else
+                      f"in the entity chunk {chunk}, which records no "
+                      f"DataVersion")
+            for tag in listed:
+                if not isinstance(tag, TagCompound):
+                    raise NBTError(f"entity storage for chunk {chunk} cannot "
+                                   f"be read (its Entities holds a "
+                                   f"{type(tag).__name__}, not an entity's "
+                                   f"compound); entities may be standing "
+                                   f"there")
+                spot = _spot(tag)
+                if spot is not None and inside(spot):
+                    entries.append((tag, version, stored, spot))
+            storage.release()
+        standing, entity_faults = _read_entities(entries)
+
+        def at(cell) -> tuple:
+            return (low[0] + cell[0], low[1] + cell[1], low[2] + cell[2])
+
+        def local(cell) -> tuple:
+            x, y, z = at(cell)
+            return frame.local(x, y - 1, z)
+
+        def stored_in(world) -> tuple:
+            chunk = (world[0] >> 4, world[2] >> 4)
+            version = versions[chunk]
+            return version, f"in chunk {chunk}, at DataVersion {version}"
+
+        found, plain, kept, _, faults = _read_cells(
+            schematic, at, local, frame.unstate, stored_in, _DROPPED,
+            voids=True, standing=standing)
+        _refuse_read(faults + entity_faults, box)
+        hung = []
+        for (x, y, z), occupant in sorted(standing.items(),
+                                          key=lambda item: _yzx(item[0])):
+            if occupant.on is not None:
+                occupant = occupant.with_on(_unheaded(frame, occupant.on))
+            hung.append(_entity_part(frame.local(x, y - 1, z), occupant))
+        parts = _unstuck(
+            [_inferred(cell, state) for cell, state in plain.items()] + kept
+            + hung)
         made = Circuit(parts, name=(f"read at {low}" if name is None
                                     else name))
 
@@ -2110,40 +2996,69 @@ class Circuit:
             found = self._memo[key] = make()
         return found
 
+    def _sections(self, *, placed: bool) -> dict:
+        """The two sections a layout text holds past its cells, as
+        :func:`~.layout.layout_text` takes them: ``block_entities``, each
+        block entity's cell and its tail -- its type, a space and the
+        canonical text of its contents -- and ``entities``, each entity's
+        cell and its tail -- its type, the side of its cell a frame hangs on
+        (``-`` for a cart) and the canonical text of the occupant. In the
+        rule's own cells and terms, or with ``placed`` in the world's, an
+        item frame's side turned by the frame placing the circuit."""
+        if placed:
+            contents = self._memo["world_contents"]
+            occupants = self._memo["world_occupants"]
+        else:
+            contents = tuple(self._contents.items())
+            occupants = tuple(self._occupants.items())
+        return {"block_entities": {cell: f"{held.kind} {held.canonical()}"
+                                   for cell, held in contents},
+                "entities": [(cell, f"{held.kind} {held.on or '-'} "
+                                    f"{held.canonical()}")
+                             for cell, held in occupants]}
+
     def layout_text(self) -> str:
-        """The layout text of the rule's own cells (:mod:`.layout`): the
-        same placed or unplaced."""
-        return self._memoized("layout_text",
-                              lambda: layout_text(self._blocks))
+        """The layout text of the rule's own cells (:mod:`.layout`), with
+        what its block entities hold and the entities that stand in it in
+        its own terms: the same placed or unplaced. With neither, format
+        1's text."""
+        return self._memoized("layout_text", lambda: layout_text(
+            self._blocks, **self._sections(placed=False)))
 
     def layout_digest(self) -> str:
         """The sha256 of :meth:`layout_text`, in hex: what a verdict is
         pinned to, the turn and hand it ran at beside it."""
-        return self._memoized("layout_digest",
-                              lambda: layout_digest(self._blocks))
+        return self._memoized("layout_digest", lambda: layout_digest(
+            self._blocks, **self._sections(placed=False)))
 
     def placed_text(self) -> str:
         """The layout text of the layout as placed, every cell where the
-        frame puts it and every state as it turns it; unplaced,
+        frame puts it and every state as it turns it, every block entity
+        at its world cell and every entity at its world cell, an item frame
+        hung on the side the frame turns its own to; unplaced,
         :meth:`layout_text`."""
         if self._frame is None:
             return self.layout_text()
-        return self._memoized("placed_text",
-                              lambda: layout_text(dict(self._memo["world"])))
+        return self._memoized("placed_text", lambda: layout_text(
+            dict(self._memo["world"]), **self._sections(placed=True)))
 
     def placed_digest(self) -> str:
         """The sha256 of :meth:`placed_text`, in hex: the same for any two
-        placed circuits that put the same blocks in the same places
-        relative to one another, whatever rule and frame made them."""
+        placed circuits that put the same blocks, block entities and
+        entities in the same places relative to one another, whatever rule
+        and frame made them."""
         if self._frame is None:
             return self.layout_digest()
-        return self._memoized(
-            "placed_digest", lambda: layout_digest(dict(self._memo["world"])))
+        return self._memoized("placed_digest", lambda: layout_digest(
+            dict(self._memo["world"]), **self._sections(placed=True)))
 
     def class_text(self) -> str:
         """:meth:`layout_text` with its header ``heaton-voxel circuit
-        class 1`` and each casing cell's state said as ``~`` and its
-        :func:`casing_class`."""
+        class`` and the layout's format -- 1, or 2 with a block entity or
+        an entity -- and each casing cell's state said as ``~`` and its
+        :func:`casing_class`; what the block entities hold and the entities
+        are said as the layout says them, since nothing yet puts an item
+        in a class."""
         casing = self._casing
 
         def said(cell, state) -> str:
@@ -2152,7 +3067,8 @@ class Circuit:
             return state_text(state)
 
         return self._memoized("class_text", lambda: layout_text(
-            self._blocks, header=_CLASS_HEADER, text=said))
+            self._blocks, header=f"{_CLASS_WORDS} {self.layout_format}",
+            text=said, **self._sections(placed=False)))
 
     def class_digest(self) -> str:
         """The sha256 of :meth:`class_text`, in hex: unmoved by a casing
@@ -2168,15 +3084,23 @@ class Circuit:
         return owners[cell]
 
     def _said(self, cell) -> str:
-        """A cell said as the part in it: ``lever at (0, 0, 0)``."""
+        """A cell said as the part in it: ``lever at (0, 0, 0)``, a
+        furnace by the block it is, ``smoker at (1, 0, 0)``."""
         part = self._owner(cell)
-        if part.kind in ("block", "found"):
+        if part.kind in ("block", "found", "furnace"):
             word = _bare(self._blocks[cell].name)
         elif part.kind in ("button", "plate"):
             word = _bare(part.intent["block"])
         else:
             word = part.kind
         return f"{word} at {cell}"
+
+    def _holdings(self) -> list:
+        """How many block entities and entities it holds, each counted only
+        where it holds some: ``["3 block entities", "1 entity"]``."""
+        counts = ((len(self._contents), "block entity", "block entities"),
+                  (len(self._occupants), "entity", "entities"))
+        return [_count(n, one, many) for n, one, many in counts if n]
 
     def _counts(self) -> str:
         """Each kind of part with a count, in :data:`PART_KINDS` order, a
@@ -2208,9 +3132,11 @@ class Circuit:
     def describe(self) -> str:
         """The circuit in words, one fact a line, no ``minecraft:``
         namespace: its size, its parts by kind, each part that is not a
-        plain block or dust, its ports, nets and volume, each casing block
-        a later earthwork takes without being told, how it was made, and
-        its digests."""
+        plain block or dust -- each part holding contents and each entity
+        part after the rest, with what it holds -- how many block entities
+        and entities it holds, where it holds any, its ports, nets and
+        volume, each casing block a later earthwork takes without being
+        told, how it was made, and its digests."""
         (a0, u0, o0), (a1, u1, o1) = self.bounds(volume=False)
         head = (f"{self._name}: {_count(len(self._blocks), 'block')}, "
                 f"{a1 - a0 + 1} across by {u1 - u0 + 1} up by {o1 - o0 + 1} "
@@ -2224,6 +3150,9 @@ class Circuit:
                                              part.at[1], part.at[2],
                                              part.at[0])):
             lines.append("  " + part.describe())
+        held = self._holdings()
+        if held:
+            lines.append(f"holds: {', '.join(held)}")
         if not self._ports:
             lines.append("ports: none")
         else:
@@ -2239,7 +3168,8 @@ class Circuit:
         else:
             lines.append("nets:")
             for net in self._nets:
-                text = (f"  {net.name}: "
+                carried = "items from " if net.kind == "items" else ""
+                text = (f"  {net.name}: {carried}"
                         f"{_listed(self._said(c) for c in net.sources)} to "
                         f"{_listed(self._said(c) for c in net.sinks)}")
                 if net.level is not None:
@@ -2300,11 +3230,15 @@ class Circuit:
         """Row ``up`` of the circuit alone as text, two characters a cell:
         :func:`~heaton_voxel.craft.render.machine_text` over a view of its
         cells and nothing else, every other cell air, across the ``x`` and
-        ``z`` of its :meth:`box` -- its volume's columns included. Placed,
-        it is drawn in world cells; not placed, in its own, ``x``, ``y``
-        and ``z`` being ``a``, ``u`` and ``o``, as if it stood on the floor
-        block ``(0, -1, 0)`` unturned. ``up=0`` is the row its feet stand
-        in and ``up=-1`` its floor course; ``mode`` (``"kind"``,
+        ``z`` of its :meth:`box` -- its volume's and its entities' columns
+        included. The view holds what its block entities hold, each as its
+        contents' :meth:`~heaton_voxel.craft.contents.Contents.tag`, and its
+        entities where they stand, so a comparator shows the output its part
+        declares and a reading the game takes of an entity is not judged.
+        Placed, it is drawn in world cells; not placed, in its own, ``x``,
+        ``y`` and ``z`` being ``a``, ``u`` and ``o``, as if it stood on the
+        floor block ``(0, -1, 0)`` unturned. ``up=0`` is the row its feet
+        stand in and ``up=-1`` its floor course; ``mode`` (``"kind"``,
         ``"power"`` or ``"fault"``) and ``legend`` are ``machine_text``'s.
         A ``up`` that is not a whole number is an ``NBTError``."""
         from ..._plan import PlanView
@@ -2318,25 +3252,42 @@ class Circuit:
             Frame((0, -1, 0)))
         (x0, _, z0), (x1, _, z1) = placed.box()
         y = placed.world_cell((0, up, 0))[1]
-        return machine_text(PlanView.of(placed.world_cells()), y,
-                            (x0, y, z0), (x1, y, z1), mode=mode,
+        standing = []
+        for cell, held in placed.world_entities().items():
+            stood = held.placement(cell)
+            stood["id"] = TagString(held.kind)
+            standing.append(stood)
+        view = PlanView.of(placed.world_cells(), block_entities={
+            cell: held.tag()
+            for cell, held in placed.world_block_entities().items()},
+            entities=standing)
+        return machine_text(view, y, (x0, y, z0), (x1, y, z1), mode=mode,
                             legend=legend)
 
     def __repr__(self) -> str:
         where = "" if self._frame is None else f" on {self._frame!r}"
+        standing = ""
+        if self._occupants:
+            count = _count(len(self._occupants), "entity", "entities")
+            standing = f", {count}"
         return (f"<Circuit {self._name!r}: "
                 f"{_count(len(self._blocks), 'block')}, "
                 f"{_count(len(self._ports), 'port')}, "
-                f"{_count(len(self._nets), 'net')}{where}>")
+                f"{_count(len(self._nets), 'net')}{standing}{where}>")
 
     # -- checking it against a world -----------------------------------------
 
-    def verify(self, save, *, overlay=None, dimension=None, at_rest=False,
+    def verify(self, save, *, overlay=None, block_entities=None,
+               entities=None, dimension=None, at_rest=False,
                signals=False) -> list[str]:
         """Every reason this placed circuit does not stand as its rule
         says, as readable complaints, against ``save`` -- or, with
         ``overlay`` (``{cell: block}``, any form ``read_overlay`` reads),
         against that plan laid over it -- as ``Railway.verify`` answers.
+        ``block_entities`` (``{cell: TagCompound}``) and ``entities`` (the
+        entity compounds) are what the plan puts beside its blocks, each
+        rendered as it will be stored; each is handed to the standing check
+        only where given, and None is none given.
 
         Each cell of :meth:`world_cells` must hold the block planned there:
         with ``at_rest=True`` the same state but for the properties a block
@@ -2345,21 +3296,54 @@ class Circuit:
         while a machine runs (``_same_standing`` with
         ``standing.played``); a cell with nothing to read is a complaint of
         its own. A cell whose block holds a block entity must hold one of
-        its type; every :meth:`world_volume` cell must be empty and every
-        :meth:`world_expects` cell hold what it expects; a piston base, arm
-        or moving piston is the complaint that motion is not judged yet;
-        and with ``signals=True`` every fault of the signal check over the
-        world (and ``overlay``) is one, and every aspect it did not judge
-        is one too, as "not judged: ...".
+        its type, and with ``at_rest=True`` one holding what
+        :meth:`world_block_entities` has there, typed equal:
+        ``Contents.read`` of it, at the DataVersion of the chunk it is
+        stored in, equal to the rule's value -- a hopper's
+        ``TransferCooldown`` among what is compared, which the rule writes
+        at 0, what an idle hopper keeps -- and one this library reads raw,
+        or cannot read, is never the rule's. Every :meth:`world_volume`
+        cell must be empty and every :meth:`world_expects` cell hold what
+        it expects, and a piston base, arm or moving piston is the
+        complaint that motion is not judged yet.
 
-        Complaints come in a total order: cells sorted, then volume,
-        expects and signals. An empty list says the cells stand as the
-        rule says, and nothing of what the machine does when a control is
-        used: that is the game's to answer. An unplaced circuit is an
-        ``NBTError``."""
+        Each cell an entity of the rule stands or hangs in
+        (:meth:`world_entities`) must hold no block, and exactly one entity
+        of its id must stand there, by the cell its ``Pos`` falls in -- an
+        item frame facing its way and hung there by its ``block_pos`` --
+        and with ``at_rest=True`` one holding what the rule's holds, typed
+        equal: ``Occupant.read`` of it, at the DataVersion of the entity
+        chunk that stores it, equal to the rule's occupant, what the game
+        rewrites -- a frame's ``Rotation``, a cart's motion, its footing
+        and where in its cell it stands -- read as the game reads it. Play
+        moves items, so with ``at_rest=False`` what a block entity or an
+        entity holds is not compared; and with ``at_rest=True`` an entity
+        standing in the :meth:`claim` that the rule does not hold -- an
+        item, a mob, a cart of nobody's -- is a complaint. With
+        ``signals=True`` every fault of the signal check over the world
+        (and ``overlay``) is one, and every aspect it did not judge is one
+        too, as "not judged: ...".
+
+        Complaints come in a total order: cells sorted, each cell's
+        complaints together; the volume; the expects; the blocks in the
+        entities' cells, sorted; the entities standing in them, by cell;
+        the entities the rule does not hold, by the cell each stands in;
+        and the signals. An empty list says that what the mode compares
+        stands as the rule says, and nothing of what the machine does when
+        a control is used: that is the game's to answer. An unplaced
+        circuit, and a flag that is no bool, are an ``NBTError``; so is
+        entity storage it must read and cannot -- the claim's box, for a
+        rule with entities or at rest, and with ``signals=True`` what the
+        signal check reads round the machine -- which never reads as
+        nobody there."""
         from .standing import verify
+        given = {}
+        if block_entities is not None:
+            given["block_entities"] = block_entities
+        if entities is not None:
+            given["entities"] = entities
         return verify(self, save, overlay=overlay, dimension=dimension,
-                      at_rest=at_rest, signals=signals)
+                      at_rest=at_rest, signals=signals, **given)
 
 
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame,

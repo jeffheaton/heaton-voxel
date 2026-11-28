@@ -6,14 +6,15 @@ can catch a *refusal* without also catching *corruption*: the format layer
 raises ``NBTError`` when a file is damaged, and an ``except NBTError``
 wrapped around a judged call quietly turns a broken chunk into "nothing
 there" -- exactly what the repo's rule 6 forbids. Catch :class:`NoSurface`,
-:class:`IllegalBlock` or :class:`Refused`; let a plain ``NBTError`` through.
+:class:`IllegalBlock`, :class:`IllegalItem` or :class:`Refused`; let a plain
+``NBTError`` through.
 """
 
 from __future__ import annotations
 
 from ..nbt import NBTError
 
-__all__ = ["IllegalBlock", "NoSurface", "Refused"]
+__all__ = ["IllegalBlock", "IllegalItem", "NoSurface", "Refused"]
 
 
 class Refused(NBTError):
@@ -72,4 +73,30 @@ class IllegalBlock(Refused):
         super().__init__(message, faults)
         #: The real ids nearest the one refused, best first: what it was
         #: renamed to, if it was; otherwise the closest spellings.
+        self.suggestions = tuple(suggestions)
+
+
+class IllegalItem(Refused):
+    """An item, an entity type, a block entity type or a data component the
+    game does not have, or has and never keeps where it would be written
+    (:func:`~heaton_voxel.craft.iteminfo.check_id`): the empty stack's air,
+    an entity type or a component the game never saves, an id only an older
+    game had, or one the game of the chunk it goes into lacks.
+
+    What the game does with one is shown for an item: given a container
+    holding a stack of an item it does not have, it leaves that stack out
+    of the container and logs it (the witness ``w.unknown_item`` in
+    ``fixtures/contents.json``).
+    """
+
+    def __init__(self, message: str, faults=(), *, kind: str | None = None,
+                 suggestions=()):
+        super().__init__(message, faults)
+        #: The registry the id was held to: ``"item"``, ``"entity"``,
+        #: ``"block_entity"`` or ``"component"``; None where the raiser did
+        #: not say.
+        self.kind = kind
+        #: The real ids nearest the one refused, best first: the item a
+        #: block makes, where a block was named; otherwise the closest
+        #: spellings.
         self.suggestions = tuple(suggestions)

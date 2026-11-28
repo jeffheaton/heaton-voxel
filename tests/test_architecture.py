@@ -251,6 +251,108 @@ class DownstreamApiTests(unittest.TestCase):
         self.assertEqual(inward, [], "craft/colors.py imports the package")
 
 
+def _imported_names(path: str) -> list[str]:
+    """The names a file's top-level imports bind, in order, but
+    ``__future__``'s: ``from .x import a as b`` binds ``b``, ``import a.b``
+    binds ``a``, and a star import binds ``*``, which no ``__all__`` lists."""
+    with open(path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read(), filename=path)
+    found: list[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module != "__future__":
+            found.extend(alias.asname or alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            found.extend(alias.asname or alias.name.split(".")[0]
+                         for alias in node.names)
+    return found
+
+
+class ExportTests(unittest.TestCase):
+    """What a package lists in ``__all__``, held to what it imports and to
+    the module each name comes from.
+
+    ``craft/__init__.py`` imported ``render_elevation`` and listed it in
+    neither ``__all__``, its own or ``render.py``'s: a name a session could
+    import, missing from ``import *`` and from any listing read off
+    ``__all__``, with nothing to say so.
+    :meth:`TierBoundaryTests.test_top_level_reexports_no_taste` reads each
+    name ``__all__`` lists, so it fails on a name listed and not there,
+    never on one there and not listed, and never on one dropped from both.
+    So a package whose ``__init__`` gathers its modules' names imports
+    exactly the names its ``__all__`` lists, and each name :attr:`NAMES`
+    gives is listed by its package and is the very object its module
+    defines.
+    """
+
+    #: Names held one by one, each by the module that defines it, as
+    #: :class:`DownstreamApiTests` holds the app's: the contents values and
+    #: the item refusal, the elevation picture, the item route and the
+    #: kinds a net carries. Only a list finds a name dropped from a package
+    #: whole, its import and its listing both.
+    NAMES = {
+        "heaton_voxel.craft": {
+            "Contents": "heaton_voxel.craft.contents",
+            "Occupant": "heaton_voxel.craft.contents",
+            "Stack": "heaton_voxel.craft.contents",
+            "IllegalItem": "heaton_voxel.craft.errors",
+            "render_elevation": "heaton_voxel.craft.render",
+        },
+        "heaton_voxel.craft.render": {
+            "render_elevation": "heaton_voxel.craft.render",
+        },
+        "heaton_voxel.craft.build.machines": {
+            "HopperRun": "heaton_voxel.craft.build.machines.itemways",
+            "NET_KINDS": "heaton_voxel.craft.build.machines.circuit",
+        },
+    }
+
+    #: The packages whose ``__init__`` gathers its modules' names and lists
+    #: every one it imports. ``craft.build``'s is not one: it also imports
+    #: names it does not list, its modules' private helpers among them.
+    GATHERING = ("heaton_voxel.craft", "heaton_voxel.craft.build.machines")
+
+    def test_each_name_is_listed_and_is_the_object_its_module_defines(self):
+        for package_name, names in self.NAMES.items():
+            package = importlib.import_module(package_name)
+            for name, home in names.items():
+                with self.subTest(name=f"{package_name}.{name}"):
+                    self.assertIn(name, package.__all__,
+                                  f"{package_name}'s __all__ leaves {name} out")
+                    module = importlib.import_module(home)
+                    self.assertTrue(hasattr(module, name),
+                                    f"{home} has no {name}")
+                    value = getattr(module, name)
+                    self.assertIs(getattr(package, name, None), value,
+                                  f"{package_name}.{name} is not {home}'s")
+                    listed = getattr(module, "__all__", None)
+                    if listed is not None:
+                        self.assertIn(name, listed,
+                                      f"{home}'s __all__ leaves {name} out")
+                    # A class or a function records the module that defined
+                    # it; a constant records none, and the identity above,
+                    # with its module's own __all__, stands for it.
+                    if hasattr(value, "__qualname__"):
+                        self.assertEqual(value.__module__, home,
+                                         f"{name} is defined in "
+                                         f"{value.__module__}, not {home}")
+
+    def test_a_gathering_package_imports_exactly_the_names_it_lists(self):
+        for package_name in self.GATHERING:
+            package = importlib.import_module(package_name)
+            listed = list(package.__all__)
+            imported = set(_imported_names(package.__file__))
+            with self.subTest(package=package_name):
+                self.assertEqual(
+                    sorted({name for name in listed if listed.count(name) > 1}),
+                    [], f"{package_name}'s __all__ lists a name twice")
+                self.assertEqual(
+                    sorted(imported - set(listed)), [],
+                    f"{package_name} imports names its __all__ leaves out")
+                self.assertEqual(
+                    sorted(set(listed) - imported), [],
+                    f"{package_name}'s __all__ lists names it does not import")
+
+
 
 def _absolute(module: str, package: str) -> str:
     """``module`` as :func:`_imports_of` gives it, resolved against the
@@ -334,12 +436,16 @@ class SignalModelImportTests(unittest.TestCase):
                            # an overlay refuses
                            "..schem.structure",
                            # loads_as reads RENAMED from it at first use,
-                           # the one import _plan keeps inside a function
+                           # inside the function (_loaded)
                            ".blockinfo",
                            # the plan-entry leaf it re-exports (as_state,
                            # read_overlay, refuse_many), which geometry and
                            # blockinfo read without the rest of _plan
-                           "._plan_entry"},
+                           "._plan_entry",
+                           # stored_items reads each stack's item and stack
+                           # size from the generated item registry, at
+                           # first use, inside the function
+                           ".item_registry"},
         "craft/_plan_entry.py": {"..blocks"},
         "craft/redstone.py": {"..blocks", "..nbt", "._plan", ".block_facts",
                               ".block_registry", ".errors"},
@@ -350,6 +456,91 @@ class SignalModelImportTests(unittest.TestCase):
             found = {m for m in _imports_of(os.path.join(PACKAGE, rel))
                      if m.startswith(".")}
             self.assertLessEqual(found, allowed, rel)
+
+
+def _present(test, *parts) -> str:
+    """The path of a craft module, failing the test where there is none: an
+    import rule over a module that is not there checks nothing, so a module
+    renamed or moved must fail by name rather than drop out of the rule."""
+    path = os.path.join(PACKAGE, "craft", *parts)
+    test.assertTrue(os.path.exists(path),
+                    f"{os.path.relpath(path, _ROOT)} does not exist: an import "
+                    f"rule names it")
+    return path
+
+
+def _imports_at_import(path: str) -> set[str]:
+    """Every module name a file imports when it is itself imported. An
+    import inside a function waits for the call; every other runs with the
+    module, under a module-level ``if`` or ``try`` or in a class body as
+    much as at the top."""
+    with open(path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read(), filename=path)
+    found: set[str] = set()
+    pending: list[ast.AST] = [tree]
+    while pending:
+        for node in ast.iter_child_nodes(pending.pop()):
+            if isinstance(node, ast.Import):
+                found.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                found.add("." * node.level + (node.module or ""))
+            elif not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                pending.append(node)
+    return found
+
+
+def _inward(path: str, *, at_import: bool = False) -> set[str]:
+    """The package's own modules a file imports, relative or absolute; with
+    ``at_import``, only those it imports when it is itself imported."""
+    found = _imports_at_import(path) if at_import else _imports_of(path)
+    return {module for module in found
+            if module.startswith(".") or module.split(".")[0] == "heaton_voxel"}
+
+
+class ItemImportTests(unittest.TestCase):
+    """The item registry is a leaf, as the color tables are, and the item
+    checks stand on it, the block registry and the refusals alone, so the
+    contents values, the writer and the scenarios all read them without a
+    cycle."""
+
+    def test_the_item_registry_is_a_leaf(self):
+        path = _present(self, "item_registry.py")
+        self.assertLessEqual(_imports_of(path), {"__future__"})
+
+    def test_the_item_checks_stand_on_the_registries_alone(self):
+        path = _present(self, "iteminfo.py")
+        self.assertLessEqual(_inward(path), {".block_registry", ".errors",
+                                             ".item_registry"})
+
+
+class ContentsImportTests(unittest.TestCase):
+    """What a block or an entity holds is a value with no world in it,
+    below the build package: it reads the game's container arithmetic from
+    the static model (``craft.redstone``), the generated tables and the item
+    checks, and nothing of ``craft.build``, so the parts, the writer and the
+    scenarios all import it. A value holds an id the registry holds without
+    calling the item checks, and imports them inside the function that
+    refuses any other, so the values stand on the generated registry alone
+    when they are imported. The generated contents table is a leaf over
+    the SNBT reader."""
+
+    #: What ``contents.py`` imports when it is imported: all it may import
+    #: but the item checks.
+    AT_IMPORT = frozenset({"..nbt", "..snbt", "..blocks", ".errors",
+                           ".block_facts", ".block_registry", ".item_registry",
+                           ".contents_facts", ".redstone"})
+
+    def test_the_contents_values_import_only_what_stands_below_them(self):
+        path = _present(self, "contents.py")
+        self.assertLessEqual(_inward(path), self.AT_IMPORT | {".iteminfo"})
+        self.assertLessEqual(
+            _inward(path, at_import=True), self.AT_IMPORT,
+            "contents.py imports the item checks when it is imported, not "
+            "inside the function that refuses")
+
+    def test_the_contents_table_is_a_leaf(self):
+        path = _present(self, "contents_facts.py")
+        self.assertLessEqual(_inward(path), {"..snbt", "..nbt"})
 
 
 class PackagingTests(unittest.TestCase):

@@ -8,19 +8,67 @@ out here literally -- the worked digests from the layout format's own
 examples, the connection shapes from the game's rule as the lower tier's
 generated tables answer it -- never read back from the code under test.
 
+The layout text's format 2, for a layout holding block entities or
+entities, is written out over literal tails, which the layout writes as
+given: those texts pin this library's own words, never a value's
+rendering. Format 1 is held byte for byte with both sections None or
+empty, to the worked digests and to every shipped verdict a rig or a
+catalog rule pins with no contents.
+
 The connection shapes a circuit settles are held to the lower tier's own
 pass over a world the same cells are set into, and its dust to the game's
 answers written out cell by cell. The construction, settlement and
 composition tests build their circuits here; the schematic round trips and
-the reads run over ``examples/circuits.py``'s six samples, every one in
-every frame where a frame matters.
+the reads run over ``examples/circuits.py``'s eight samples, every one in
+every frame where a frame matters -- the two last holding what their blocks
+hold and the entities that stand in them, so every class that walks the
+samples carries contents and occupants too.
 
 Over those samples the eight frames are held to the schematic route -- a
 turned circuit's schematic is its schematic flipped and rotated, a stamp of
 it places exactly what the frame places and reads back as itself, and its
-cells alone re-derive its states -- ``finish()`` changes none of their
-cells, they say themselves in words and as text with no namespace and none
-of a verdict's words, and the example prints and writes them.
+cells alone re-derive its states -- the digest of each schematic a sample
+writes, read as the game reads it, is its layout digest unplaced and its
+placed digest in each frame, ``finish()`` changes none of their cells and
+nothing their blocks and entities hold, they say themselves in words and
+as text with no namespace and none of a verdict's words, and the example
+prints and writes them. Every block entity and entity a sample holds is a
+case of ``fixtures/contents.json``, read off the game's own save of that
+case, so what a sample's schematic stores of each is held to the game's
+text for it; a case taken out of the fixture fails that by name.
+
+A circuit holding what its blocks hold and the entities that stand in it
+is built in each test that needs one, from the contents values of
+``craft.contents``. Where the game keeps an item frame or a cart is held to
+the generated facts read off the jar -- what a frame hangs on is solid,
+what a cart rests on has a collision reaching the top of its cell, each
+premise asserted beside the case -- and what rises into a frame's cell
+from below to the collision shapes ``fixtures/block_shapes.json`` vendors,
+over every state the game has, and that no two frames of a circuit meet,
+as the jar's ``canCoexist`` asks of each, to the boxes it gives a frame;
+how a frame turns is held to what the jar's ``HangingEntity.rotate`` and
+``mirror`` do: its direction turns, and what it holds and how far that is
+turned do not. The canonical text a layout line carries for what each
+holds is this library's own, and the tests that write it out say so.
+
+Such a circuit goes through a schematic, a file and a world and comes back
+as itself: what its schematic stores of each block entity and entity is
+held to the game's own text for that case in ``fixtures/contents.json``,
+never to this code's rendering -- though of what places an entity the game
+computes only a frame's ``Pos`` and ``Rotation`` as it loads it, and keeps
+a cart's ``Pos`` and ``OnGround`` as this library placed it, which shows
+only that a cart loads as given; the digest of its schematic, read as the
+game reads it, is its layout digest, unplaced and placed in the eight
+frames; the frame route and the schematic route agree on every entity as
+it is read; and a read off a world takes each block entity at its own
+chunk's DataVersion and each entity at its entity chunk's, so a box over a
+26.2 and a 26.3 chunk reads both, and refuses what no part holds -- a
+block entity read raw, one left stale under a block that keeps none of its
+type, a version nothing was read at, a moved hopper, two entities in one
+cell, an entity a later phase brings a part for -- naming each, and stops
+at entity storage it cannot read, naming the chunk, rather than read a box
+with no entities in it. The refusals' words are this library's own, and
+the tests that write them out say so.
 """
 
 from __future__ import annotations
@@ -28,13 +76,16 @@ from __future__ import annotations
 import ast
 import contextlib
 import copy
+import functools
 import hashlib
 import io
 import itertools
+import math
 import os
 import pickle
 import re
 import shutil
+import struct
 import sys
 import tempfile
 import types
@@ -47,13 +98,18 @@ sys.path.insert(0, os.path.join(_ROOT, "examples"))
 
 import circuits  # noqa: E402
 from circuits import SAMPLES  # noqa: E402
+from fixtures.contents_cases import read_contents  # noqa: E402
 from heaton_voxel.blocks import AIR_BLOCKS, BlockState  # noqa: E402
 from heaton_voxel.craft.block_facts import (  # noqa: E402
+    FACES,
     block_entity_of,
     classes_of,
+    facts,
+    mechanics,
 )
 from heaton_voxel.craft.block_registry import BLOCK_IDS  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
+    _meets_frame,
     _MOVING_PISTON,
     casing_class,
     casing_members,
@@ -63,13 +119,17 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     Joined,
     LAYOUT_FORMAT,
     Net,
+    NET_KINDS,
     Port,
     PORT_KINDS,
     Tiled,
     VOLUMES,
 )
 from heaton_voxel.craft.build.machines.layout import (  # noqa: E402
+    CONTENTS_FORMAT,
+    LAYOUT_HEADER,
     layout_digest,
+    layout_format,
     layout_text,
 )
 from heaton_voxel.craft.build.machines.parts import (  # noqa: E402
@@ -81,6 +141,11 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     schematic_digest,
 )
 from heaton_voxel.craft.build import Builder  # noqa: E402
+from heaton_voxel.craft.contents import (  # noqa: E402
+    Contents,
+    Occupant,
+    Stack,
+)
 from heaton_voxel.craft.errors import IllegalBlock, Refused  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
 from heaton_voxel.craft.render import MACHINE_MODES  # noqa: E402
@@ -90,6 +155,7 @@ from heaton_voxel.nbt import (  # noqa: E402
     TAG_COMPOUND,
     TAG_DOUBLE,
     TAG_END,
+    TAG_INT,
     TAG_INT_ARRAY,
     TagCompound,
     TagDouble,
@@ -99,6 +165,7 @@ from heaton_voxel.nbt import (  # noqa: E402
     TagString,
 )
 from heaton_voxel.schem import Schematic  # noqa: E402
+from heaton_voxel.snbt import parse_snbt, to_snbt  # noqa: E402
 from heaton_voxel.world import MinecraftSave  # noqa: E402
 from tests.machine_scene import MachineSceneCase  # noqa: E402
 from tests.test_machine_text import GOLDEN, WEST  # noqa: E402
@@ -128,6 +195,49 @@ WORKED_DIGEST = ("d46e703328ff3ad54f9bd2036079043f"
 TURNED_TEXT = WORKED_TEXT.replace("facing=west", "facing=north")
 TURNED_DIGEST = ("f0611b14f63b66b86bdde14b859081d3"
                  "d32dec396632c404c861923891398574")
+
+#: The format-2 worked example: a chest on smooth stone, its block entity
+#: given the literal tail ``minecraft:chest {}``.
+CHEST_TEXT = (
+    "heaton-voxel circuit layout 2\n"
+    "size 1 2 1\n"
+    "0 0 0 minecraft:smooth_stone\n"
+    "0 1 0 minecraft:chest[facing=north,type=single,waterlogged=false]\n"
+    "block_entity 0 1 0 minecraft:chest {}\n")
+CHEST_DIGEST = ("3b724ae2dac4459245854416d7b1047e"
+                "ae1ff374bf22fdd57e8203e8c64479ff")
+
+#: Literal tails, shaped as a caller renders them -- a block entity's type
+#: and the canonical text of its contents; an entity's type, the side of
+#: its cell it hangs on or ``-``, and the canonical text of the occupant.
+#: The layout writes a tail as given, so none is read from code that
+#: renders one.
+INGOTS = '{Items:[{Slot:0b,count:64,id:"minecraft:iron_ingot"}]}'
+FRAME = ('minecraft:item_frame south '
+         '{Item:{count:1,id:"minecraft:iron_ingot"},ItemRotation:3b}')
+
+#: The text of :func:`store`, wherever it stands: format 1's size and cell
+#: lines, then the block entities by their cells' ``(y, z, x)``, then the
+#: entities by their anchors' ``(y, z, x)`` and tail -- the two frames
+#: north of the chest, at an offset below 0, and the two plain carts alike
+#: above the box, past its size.
+STORE_TEXT = (
+    "heaton-voxel circuit layout 2\n"
+    "size 2 2 2\n"
+    "0 0 0 minecraft:smooth_stone\n"
+    "1 0 0 minecraft:chest[facing=north,type=single,waterlogged=false]\n"
+    "1 0 1 minecraft:comparator[facing=north,mode=compare,powered=false]\n"
+    "0 1 0 minecraft:hopper[enabled=true,facing=east]\n"
+    "1 1 0 minecraft:hopper[enabled=true,facing=down]\n"
+    f"block_entity 1 0 0 minecraft:chest {INGOTS}\n"
+    "block_entity 1 0 1 minecraft:comparator {OutputSignal:1}\n"
+    "block_entity 0 1 0 minecraft:hopper {TransferCooldown:0}\n"
+    "block_entity 1 1 0 minecraft:hopper {}\n"
+    "entity 1 0 -1 minecraft:item_frame down {}\n"
+    f"entity 1 0 -1 {FRAME}\n"
+    f"entity 0 0 1 minecraft:hopper_minecart - {INGOTS}\n"
+    "entity 1 2 0 minecraft:minecart - {}\n"
+    "entity 1 2 0 minecraft:minecart - {}\n")
 
 #: Stone's facts class, which smooth stone shares; sand (which falls) and
 #: glass are apart.
@@ -180,6 +290,250 @@ def chiral() -> Circuit:
     return Circuit([stone((0, -1, 0)), stone((1, -1, 0)), stone((0, -1, 1)),
                     Part.repeater((0, 0, 0), toward="east"),
                     Part.lamp((1, 0, 0)), glass((0, 0, 1))], name="chiral")
+
+
+#: The item every circuit holding contents here carries.
+INGOT = "minecraft:iron_ingot"
+
+#: The block entities and entities :func:`holding` puts in its cells, as
+#: the contents values say them: a hopper of 64 ingots at its rest
+#: cooldown, a chest of one, the comparator reading it, an item frame
+#: holding an ingot turned three eighths on the hopper's south side, an
+#: empty frame lying on the chest, and a hopper cart of five on the hopper.
+HELD = {(0, 0, 0): Contents.hopper([Stack(INGOT, 64)], cooldown=0),
+        (1, 0, 0): Contents.chest([Stack(INGOT)]),
+        (2, 0, 0): Contents.comparator(1)}
+STANDING = {(0, 0, 1): Occupant.item_frame(Stack(INGOT), on="north",
+                                           rotation=3),
+            (0, 1, 0): Occupant.minecart("hopper", [Stack(INGOT, 5)]),
+            (1, 1, 0): Occupant.item_frame(on="down")}
+
+
+def holding_parts(*, floor: bool = True) -> list:
+    """:func:`holding`'s parts: with ``floor``, its smooth stone course."""
+    return ([stone((a, -1, 0)) for a in range(3)] if floor else []) + [
+        Part.hopper((0, 0, 0), into="east", items=[Stack(INGOT, 64)]),
+        Part.chest((1, 0, 0), front="north", items=[Stack(INGOT)]),
+        Part.comparator((2, 0, 0), toward="east", powered=True, output=1),
+        Part.frame((0, 0, 1), on="north", item=Stack(INGOT), turns=3),
+        Part.frame((1, 1, 0), on="down"),
+        Part.cart((0, 1, 0), kind="hopper", items=[Stack(INGOT, 5)])]
+
+
+def holding(**changes) -> Circuit:
+    """A hopper of ingots facing east into a chest of one, which a
+    comparator reads, powered at 1, on a smooth stone course; an item frame
+    hung on the hopper's south side holding an ingot turned 3, an empty one
+    lying on the chest, and a hopper cart on the hopper; an item_in port
+    into the hopper from the west and an items net from it to the chest.
+    ``changes`` replaces any of its constructor's arguments."""
+    arguments = {"parts": holding_parts(), "name": "holding",
+                 "ports": [Port("in", (0, 0, 0), "west", "item_in")],
+                 "nets": [Net("carry", ((0, 0, 0),), ((1, 0, 0),),
+                              kind="items")]}
+    arguments.update(changes)
+    parts = arguments.pop("parts")
+    return Circuit(parts, **arguments)
+
+
+#: :func:`holding`'s layout text, written out: format 1's size and cell
+#: lines under format 2's header, then each block entity's line by its
+#: cell's ``(y, z, x)`` and each entity's by its cell's, the frame on the
+#: chest and the cart above the box past its size. The canonical texts are
+#: the contents values' own.
+HOLDING_TEXT = (
+    "heaton-voxel circuit layout 2\n"
+    "size 3 2 1\n"
+    "0 0 0 minecraft:smooth_stone\n"
+    "1 0 0 minecraft:smooth_stone\n"
+    "2 0 0 minecraft:smooth_stone\n"
+    "0 1 0 minecraft:hopper[enabled=true,facing=east]\n"
+    "1 1 0 minecraft:chest[facing=north,type=single,waterlogged=false]\n"
+    "2 1 0 minecraft:comparator[facing=west,mode=compare,powered=true]\n"
+    'block_entity 0 1 0 minecraft:hopper {Items:[{Slot:0b,count:64,'
+    'id:"minecraft:iron_ingot"}],TransferCooldown:0}\n'
+    'block_entity 1 1 0 minecraft:chest {Items:[{Slot:0b,count:1,'
+    'id:"minecraft:iron_ingot"}]}\n'
+    "block_entity 2 1 0 minecraft:comparator {OutputSignal:1}\n"
+    'entity 0 1 1 minecraft:item_frame north {Item:{count:1,'
+    'id:"minecraft:iron_ingot"},ItemRotation:3b}\n'
+    'entity 0 2 0 minecraft:hopper_minecart - {Items:[{Slot:0b,count:5,'
+    'id:"minecraft:iron_ingot"}]}\n'
+    "entity 1 2 0 minecraft:item_frame down {}\n")
+
+#: :func:`holding` laid facing west from the floor block (10, 60, 10): a
+#: quarter turn takes local across to south and out to west, so the course
+#: runs south, every facing turns a quarter, and the frame hung on the
+#: hopper's south side hangs on its west side, ``on`` the block to the
+#: frame's east; the frame lying on the chest still lies on it.
+HOLDING_WEST_TEXT = (
+    "heaton-voxel circuit layout 2\n"
+    "size 1 2 3\n"
+    "0 0 0 minecraft:smooth_stone\n"
+    "0 0 1 minecraft:smooth_stone\n"
+    "0 0 2 minecraft:smooth_stone\n"
+    "0 1 0 minecraft:hopper[enabled=true,facing=south]\n"
+    "0 1 1 minecraft:chest[facing=east,type=single,waterlogged=false]\n"
+    "0 1 2 minecraft:comparator[facing=north,mode=compare,powered=true]\n"
+    'block_entity 0 1 0 minecraft:hopper {Items:[{Slot:0b,count:64,'
+    'id:"minecraft:iron_ingot"}],TransferCooldown:0}\n'
+    'block_entity 0 1 1 minecraft:chest {Items:[{Slot:0b,count:1,'
+    'id:"minecraft:iron_ingot"}]}\n'
+    "block_entity 0 1 2 minecraft:comparator {OutputSignal:1}\n"
+    'entity -1 1 0 minecraft:item_frame east {Item:{count:1,'
+    'id:"minecraft:iron_ingot"},ItemRotation:3b}\n'
+    'entity 0 2 0 minecraft:hopper_minecart - {Items:[{Slot:0b,count:5,'
+    'id:"minecraft:iron_ingot"}]}\n'
+    "entity 0 2 1 minecraft:item_frame down {}\n")
+
+
+def handed_holding() -> Circuit:
+    """A circuit holding contents and entities that no mirror maps onto
+    itself, with a frame hung on each horizontal axis: a hopper of ingots
+    facing east, a comparator holding 4 east of it, a frame holding an
+    ingot turned 5 on the comparator's east side, a glow frame on the
+    hopper's west side, an empty one on its north side, and a plain cart
+    on the hopper."""
+    return Circuit([stone((0, -1, 0)), stone((1, -1, 0)),
+                    Part.hopper((0, 0, 0), into="east",
+                                items=[Stack(INGOT, 64)]),
+                    Part.comparator((1, 0, 0), toward="east", output=4),
+                    Part.frame((2, 0, 0), on="west", item=Stack(INGOT),
+                               turns=5),
+                    Part.frame((-1, 0, 0), on="east", glow=True),
+                    Part.frame((0, 0, -1), on="south"),
+                    Part.cart((0, 1, 0), kind="plain")], name="m")
+
+
+def stocked() -> Circuit:
+    """A circuit each of whose block entities and entities holds what a
+    case of ``fixtures/contents.json`` holds (:data:`STOCKED`), so what its
+    schematic stores is held to the game's own text for that case: a hopper
+    at rest facing east into a chest of 64 ingots, which a comparator
+    holding 5 reads, on a smooth stone course; an item frame of one ingot
+    turned 3, hung on the south side of its cell on a stone block, and a
+    hopper cart of 64 ingots standing on the course."""
+    return Circuit(
+        [stone((a, -1, o)) for a in range(4) for o in range(2)]
+        + [Part.hopper((0, 0, 0), into="east"),
+           Part.chest((1, 0, 0), front="north", items=[Stack(INGOT, 64)]),
+           Part.comparator((2, 0, 0), toward="east", output=5),
+           Part.block((3, 0, 1), "minecraft:stone"),
+           Part.frame((3, 0, 0), on="south", item=Stack(INGOT), turns=3),
+           Part.cart((2, 0, 1), kind="hopper", items=[Stack(INGOT, 64)])],
+        name="stocked")
+
+
+#: The case of ``fixtures/contents.json`` each local cell of
+#: :func:`stocked` holds: its three block entities, then its two entities.
+STOCKED = {(0, 0, 0): "hopper.rest", (1, 0, 0): "chest.one_stack",
+           (2, 0, 0): "comparator.output_5"}
+STOCKED_ENTITIES = {(3, 0, 0): "frame.item", (2, 0, 1): "cart.hopper_items"}
+
+
+def hopper_line() -> Circuit:
+    """HopperRun's shape, built here: five hoppers on a smooth stone casing
+    course, three facing south and two facing east round the corner, into
+    a chest facing north; 64 ingots in the first, an ``item_in`` port into
+    it from above, and an items net from it to the chest."""
+    return Circuit(
+        [stone((0, -1, o), casing=True) for o in range(4)]
+        + [stone((a, -1, 3), casing=True) for a in (1, 2)]
+        + [Part.hopper((0, 0, 0), into="south", items=[Stack(INGOT, 64)])]
+        + [Part.hopper((0, 0, o), into="south") for o in (1, 2)]
+        + [Part.hopper((a, 0, 3), into="east") for a in (0, 1)]
+        + [Part.chest((2, 0, 3), front="north")],
+        name="hopper line",
+        ports=[Port("in", (0, 0, 0), "up", "item_in")],
+        nets=[Net("carry", ((0, 0, 0),), ((2, 0, 3),), kind="items")])
+
+
+def frame_and_cart() -> Circuit:
+    """The corpus's ``frame.item`` and ``cart.hopper_items`` standing in a
+    circuit: an item frame of one ingot turned 3, hung on the south side of
+    its cell on a wall of two stone blocks, and a hopper cart of 64 ingots
+    standing east of it, on a smooth stone course. A cell west of the
+    frame it hangs on the wall's other block, and the cell south of the
+    cart is clear. Built here for the tests that move either, and named
+    apart from the sample that stands the same two on a stone casing."""
+    return Circuit(
+        [stone((a, -1, o)) for a in range(3) for o in range(2)]
+        + [Part.block((a, 0, 1), "minecraft:stone") for a in range(2)]
+        + [Part.frame((1, 0, 0), on="south", item=Stack(INGOT), turns=3),
+           Part.cart((2, 0, 0), kind="hopper", items=[Stack(INGOT, 64)])],
+        name="frame on a wall")
+
+
+def furnaces() -> Circuit:
+    """Two empty furnaces facing north side by side on smooth stone: laid
+    across a seam between chunks of two versions, one in each."""
+    return Circuit([stone((0, -1, 0)), stone((1, -1, 0)),
+                    Part.furnace((0, 0, 0), front="north"),
+                    Part.furnace((1, 0, 0), front="north")],
+                   name="two furnaces")
+
+
+#: The sides an item frame hangs on.
+HANGS_ON = ("down", "up", "north", "south", "east", "west")
+
+#: How far up its own cell an item frame's pop box starts, in sixteenths,
+#: by the side the frame hangs on: ``ItemFrame.getPopBox`` is
+#: ``createBoundingBox(pos, direction, false)``, a box 0.75 by 0.75 by
+#: 0.0625 centered 0.46875 from the cell's center toward what the frame
+#: hangs on (javap 26.3) -- a sixteenth deep against that side, and the
+#: middle twelve sixteenths, 2 to 13, of each other axis.
+POP_FLOOR = {"down": 0, "up": 15, "north": 2, "south": 2, "east": 2,
+             "west": 2}
+
+#: The sixteenths 2 to 13 of one row of a face mask.
+_MIDDLE = sum(1 << v for v in range(2, 14))
+
+#: The bits of a collision face mask a frame's pop box lies over, by the
+#: face of the block under the frame's cell that shows it: a mask's bit
+#: ``u * 16 + v`` is the sixteenth ``(u, v)`` -- ``(x, z)`` on a down face,
+#: ``(x, y)`` on a north or south one, ``(y, z)`` on a west or east one
+#: (``fixtures.BlockShape``) -- so the box's middle twelve sixteenths of
+#: ``x`` and ``z`` on the down face, of ``x`` on a north or south one and of
+#: ``z`` on a west or east one.
+POP_FACES = {"down": sum(_MIDDLE << (16 * u) for u in range(2, 14)),
+             "north": sum(0xFFFF << (16 * u) for u in range(2, 14)),
+             "south": sum(0xFFFF << (16 * u) for u in range(2, 14)),
+             "west": sum(_MIDDLE << (16 * u) for u in range(16)),
+             "east": sum(_MIDDLE << (16 * u) for u in range(16))}
+
+
+def meets_pop_box(shape, on: str) -> bool:
+    """Whether a block of the vendored ``shape``, standing in the cell
+    under an item frame's own, meets the frame's pop box, ``on`` being the
+    side the frame hangs on: its collision rises into the frame's cell
+    past the box's lower edge (:data:`POP_FLOOR`) and crosses the box
+    there (:data:`POP_FACES`). Where it crosses is read off the layer of
+    its collision a face of its own cell shows: for a frame lying on the
+    block, or hung under a ceiling over it, its floor, which is its
+    footprint all the way up, since a fence, a wall and a shut gate each
+    stand from their floor up (javap 26.3: ``CrossCollisionBlock``,
+    ``WallBlock`` and ``FenceGateBlock``'s shapes); for a frame hung on a
+    side, that side of the block's cell, which shows nothing where the
+    block stops short of it."""
+    if shape.top - 16 <= POP_FLOOR[on]:
+        return False
+    face = "down" if on in ("down", "up") else on
+    return bool(shape.collision[FACES.index(face)] & POP_FACES[face])
+
+
+def vendored_shapes(*states) -> dict:
+    """``{state text: BlockShape}``: the shape ``fixtures/block_shapes.json``
+    vendors for each of ``states``, each a complete state's text."""
+    from fixtures import block_shapes
+
+    names = {state.split("[")[0] for state in states}
+    found = {}
+    for name, properties, shape in block_shapes():
+        if name in names:
+            text = str(BlockState(name, properties))
+            if text in states:
+                found[text] = shape
+    return found
 
 
 class ConstructionTests(unittest.TestCase):
@@ -290,13 +644,17 @@ class ConstructionTests(unittest.TestCase):
         self.assertIs(c.destructive, False)
 
     def test_the_samples_construct(self):
-        """``examples/circuits.py``'s six samples, every one a settled,
+        """``examples/circuits.py``'s eight samples, every one a settled,
         unplaced circuit its constructor makes again from its own parts,
-        ports, nets and volume; between them every kind of part a session
-        types, and a tiled and a joined circuit."""
+        ports, nets and volume, what its blocks and entities hold with it;
+        between them every kind of part a session types -- each but
+        ``found``, which only a read makes -- a tiled and a joined circuit,
+        an items net, and a circuit holding block entities and one holding
+        entities."""
         self.assertEqual(list(SAMPLES), ["lamp line", "dust shapes",
                                          "garden corner", "torch inverter",
-                                         "repeater chain", "switch and lamp"])
+                                         "repeater chain", "switch and lamp",
+                                         "containers", "frame and cart"])
         for name, c in SAMPLES.items():
             with self.subTest(name=name):
                 self.assertIsInstance(c, Circuit)
@@ -305,18 +663,93 @@ class ConstructionTests(unittest.TestCase):
                 again = Circuit(c.parts, name=c.name, ports=c.ports.values(),
                                 nets=c.nets, volume=c.volume)
                 self.assertEqual(again, c)
+                self.assertEqual(held(again), held(c))
                 self.assertEqual(again.layout_digest(), c.layout_digest())
         self.assertEqual({part.kind for c in SAMPLES.values()
                           for part in c.parts}, set(PART_KINDS) - {"found"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
+        self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
+                         ["items"])
+        self.assertEqual(
+            {name: (len(c.block_entities), len(c.occupants))
+             for name, c in SAMPLES.items()
+             if c.block_entities or c.occupants},
+            {"containers": (7, 0), "frame and cart": (0, 2)})
+        self.assertEqual([c.layout_format for c in SAMPLES.values()],
+                         [LAYOUT_FORMAT] * 6 + [CONTENTS_FORMAT] * 2)
         with self.assertRaises(TypeError):
             SAMPLES["another"] = worked()
 
-    def test_the_lamp_line_sample_is_appendix_bs(self):
-        """The lamp line, as the glyph view's illustration draws it: smooth
-        stone casing under a floor lever, two dust, a repeater toward east
-        and a lamp, the dust lines along x."""
+    def test_the_two_samples_that_hold_hold_what_is_said_of_them(self):
+        """The containers, every block part that keeps a block entity, each
+        empty and at rest on a smooth stone casing course -- the hopper at
+        the cooldown every idle hopper holds once the game has ticked it,
+        the comparator's output 0 and the lamp it feeds unlit, every one of
+        them judged at rest by the static model and none of them changing
+        -- with an items net from the hopper, met from above, to the chest;
+        and the frame and cart, an item frame of one iron ingot turned three
+        eighths hung on a stone block to its south and a hopper cart of 64
+        iron ingots resting on the stone casing beside it, nothing of it
+        giving a signal. Each written out here literally; the model's count
+        is in this library's own words."""
+        ingot = Stack(INGOT)
+        boxes = SAMPLES["containers"]
+        self.assertEqual(boxes.casing, {(a, -1, o) for a in range(4)
+                                        for o in range(2)})
+        self.assertEqual({cell: str(state)
+                          for cell, state in boxes.blocks.items()
+                          if cell[1] == 0}, {
+            (0, 0, 0): "minecraft:hopper[enabled=true,facing=east]",
+            (1, 0, 0): "minecraft:chest[facing=north,type=single,"
+                       "waterlogged=false]",
+            (2, 0, 0): "minecraft:comparator[facing=west,mode=compare,"
+                       "powered=false]",
+            (3, 0, 0): "minecraft:redstone_lamp[lit=false]",
+            (0, 0, 1): "minecraft:barrel[facing=up,open=false]",
+            (1, 0, 1): "minecraft:furnace[facing=south,lit=false]",
+            (2, 0, 1): "minecraft:dropper[facing=up,triggered=false]",
+            (3, 0, 1): "minecraft:dispenser[facing=up,triggered=false]"})
+        self.assertEqual(dict(boxes.block_entities), {
+            (0, 0, 0): Contents.hopper(cooldown=0),
+            (1, 0, 0): Contents.empty("minecraft:chest"),
+            (2, 0, 0): Contents.comparator(0),
+            (0, 0, 1): Contents.empty("minecraft:barrel"),
+            (1, 0, 1): Contents.empty("minecraft:furnace"),
+            (2, 0, 1): Contents.empty("minecraft:dropper"),
+            (3, 0, 1): Contents.empty("minecraft:dispenser")})
+        self.assertEqual(dict(boxes.ports), {
+            "in": Port("in", (0, 0, 0), "up", "item_in")})
+        self.assertEqual(boxes.nets, (
+            Net("carry", ((0, 0, 0),), ((1, 0, 0),), kind="items"),))
+        self.assertEqual(dict(boxes.occupants), {})
+        self.assertIn("8 cells read, 8 judged, 0 would change, 0 not judged",
+                      boxes.text(0, mode="fault"))
+        standing = SAMPLES["frame and cart"]
+        self.assertEqual(standing.casing, {(a, -1, o) for a in range(2)
+                                           for o in range(2)})
+        self.assertEqual({cell: str(state)
+                          for cell, state in standing.blocks.items()},
+                         {**{cell: "minecraft:stone"
+                             for cell in standing.casing},
+                          (0, 0, 1): "minecraft:stone"})
+        self.assertEqual(dict(standing.occupants), {
+            (0, 0, 0): Occupant.item_frame(ingot, on="south", rotation=3),
+            (1, 0, 0): Occupant.minecart("hopper", [Stack(INGOT, 64)])})
+        self.assertEqual((dict(standing.block_entities), dict(standing.ports),
+                          standing.nets, dict(standing.volume)),
+                         ({}, {}, (), {}))
+        self.assertTrue(facts("minecraft:stone").solid,
+                        "the frame hangs on a solid block")
+        self.assertFalse(any(mechanics(state.name, state.properties).source
+                             for state in standing.blocks.values()),
+                         "nothing of the frame and cart gives a signal")
+
+    def test_the_lamp_line_sample_is_the_one_the_glyph_view_draws(self):
+        """The lamp line, as the glyph view's own golden text
+        (``tests/test_machine_text.py``) draws it: smooth stone casing under
+        a floor lever, two dust, a repeater toward east and a lamp, the
+        dust lines along x."""
         line = SAMPLES["lamp line"]
         self.assertEqual({cell: str(state) for cell, state in line.blocks.items()},
                          {**{(a, -1, 0): "minecraft:smooth_stone"
@@ -345,8 +778,12 @@ class ConstructionTests(unittest.TestCase):
         self.assertEqual(Port._fields, ("name", "cell", "face", "kind",
                                         "stand"))
         self.assertIsNone(Port("p", (0, 0, 0), "up", "power_in").stand)
-        self.assertEqual(Net._fields, ("name", "sources", "sinks", "level"))
+        self.assertEqual(Net._fields, ("name", "sources", "sinks", "level",
+                                       "kind"))
         self.assertIsNone(Net("n", ((0, 0, 0),), ((1, 0, 0),)).level)
+        self.assertEqual(NET_KINDS, ("signal", "items"))
+        self.assertEqual(Net("n", ((0, 0, 0),), ((1, 0, 0),)).kind, "signal",
+                         "a net declared with no kind is a signal net")
         self.assertEqual(Joined._fields, ("members", "connect"))
         self.assertEqual(Tiled._fields, ("unit", "count", "step", "chain"))
         self.assertEqual(Found._fields, ("source", "taken"))
@@ -565,6 +1002,424 @@ class ConstructionTests(unittest.TestCase):
                        "south=none,up=true,waterlogged=false,west=none]",
         })
 
+    # -- what its blocks hold, and what stands in it -------------------------
+
+    def test_a_part_holding_contents_gives_the_circuit_its_block_entity(self):
+        """Every block cell whose part holds contents is a block entity of
+        the circuit, holding them, in cell order and read-only; the format
+        its layout is written in follows."""
+        c = holding()
+        self.assertEqual(list(c.block_entities.items()), list(HELD.items()))
+        self.assertEqual(list(c.occupants.items()), list(STANDING.items()))
+        self.assertEqual(c.layout_format, 2)
+        with self.assertRaises(TypeError):
+            c.block_entities[(0, 0, 0)] = Contents.hopper()
+        with self.assertRaises(TypeError):
+            c.occupants[(0, 0, 1)] = Occupant.item_frame(on="north")
+        self.assertEqual(sorted(c.blocks), sorted(
+            [(a, -1, 0) for a in range(3)] + list(HELD)),
+            "an entity part writes no block")
+        self.assertEqual(len(c), 6)
+        self.assertEqual(sorted(part.kind for part in c.parts),
+                         ["block"] * 3 + ["cart", "chest", "comparator",
+                                          "frame", "frame", "hopper"])
+        alone = holding(parts=holding_parts()[:3] + [
+            Part.chest((1, 0, 0), front="north")], ports=(), nets=())
+        self.assertEqual(dict(alone.block_entities),
+                         {(1, 0, 0): Contents.chest()},
+                         "an empty container is a block entity too")
+        self.assertEqual(dict(alone.occupants), {})
+        self.assertEqual(alone.layout_format, 2)
+        plain = lamp_line()
+        self.assertEqual((dict(plain.block_entities), dict(plain.occupants),
+                          plain.layout_format), ({}, {}, 1))
+
+    def test_one_cell_holds_one_thing(self):
+        """Two parts alike in one cell merge, an entity part keyed by what
+        it puts there; two that differ are refused naming both -- two
+        contents under one state, two entities, a frame and a cart --
+        where a circuit that kept one would drop the other without a
+        word."""
+        once = holding()
+        twice = holding(parts=holding_parts() + holding_parts(floor=False))
+        self.assertEqual(twice, once)
+        self.assertEqual(twice.parts, once.parts)
+        frame = Part.frame((0, 0, 1), on="north", item=Stack(INGOT), turns=3)
+        for other in (Part.frame((0, 0, 1), on="north", item=Stack(INGOT),
+                                 turns=4),
+                      Part.frame((0, 0, 1), on="north", turns=3),
+                      Part.frame((0, 0, 1), on="north", item=Stack(INGOT),
+                                 turns=3, glow=True),
+                      Part.cart((0, 0, 1), kind="plain")):
+            with self.subTest(other=other):
+                self.refused(NBTError, [
+                    f"circuit 'x' puts two things in (0, 0, 1): {frame!r} and "
+                    f"{other!r}"], parts=holding_parts() + [other])
+        self.refused(NBTError, [
+            "circuit 'x' puts two things in (0, 0, 0): Part.hopper((0, 0, 0), "
+            "into='east', items={0: Stack('minecraft:iron_ingot', 64)}) and "
+            "Part.hopper((0, 0, 0), into='east')"],
+            parts=holding_parts() + [Part.hopper((0, 0, 0), into="east")])
+        self.refused(NBTError, [
+            "circuit 'x' puts two things in (2, 0, 0)",
+            "Part.comparator((2, 0, 0), toward='east', powered=True, "
+            "output=2)"],
+            parts=holding_parts() + [Part.comparator(
+                (2, 0, 0), toward="east", powered=True, output=2)])
+
+    def test_an_entitys_cell_is_kept_clear(self):
+        """No block of the circuit stands in a cell an entity of it stands
+        or hangs in, and no volume is kept there."""
+        self.refused(NBTError, [
+            "circuit 'x' puts minecraft:glass in (0, 0, 1), where its item "
+            "frame hangs: an entity's cell is kept clear"],
+            parts=holding_parts() + [glass((0, 0, 1))])
+        self.refused(NBTError, [
+            "circuit 'x' puts a hopper in (0, 1, 0), where its hopper "
+            "minecart stands: an entity's cell is kept clear"],
+            parts=holding_parts() + [Part.hopper((0, 1, 0), into="down")])
+        self.refused(NBTError, [
+            "circuit 'x' keeps (1, 1, 0) clear for access and puts its item "
+            "frame there"], parts=holding_parts(),
+            volume={(1, 1, 0): "access"})
+        self.refused(NBTError, [
+            "circuit 'x' keeps (0, 1, 0) clear for drop and puts its hopper "
+            "minecart there"], parts=holding_parts(),
+            volume={(0, 1, 0): "drop"})
+
+    def test_a_frame_hangs_where_the_game_keeps_one(self):
+        """An item frame stays on a solid block -- the generated facts'
+        ``solid``, the game's ``BlockState.isSolid`` -- and, facing a side,
+        on a repeater or a comparator behind it (``ItemFrame.survives``,
+        javap 26.3); a part writes no fixed frame, which stays anywhere. So
+        soul sand, which is solid, holds one and a carpet does not, a frame
+        on a comparator's side stays and one lying on a repeater drops, and
+        a frame hung on nothing of the circuit is refused, since what it
+        hangs on is the circuit's own."""
+        for block, solid in (("minecraft:soul_sand", True),
+                             ("minecraft:glass", True),
+                             ("minecraft:white_carpet", False),
+                             ("minecraft:end_rod", False),
+                             ("minecraft:repeater", False),
+                             ("minecraft:comparator", False)):
+            self.assertIs(facts(block).solid, solid, block)
+        hung = Part.frame((0, 0, 1), on="north")
+        for block in ("minecraft:soul_sand", "minecraft:glass"):
+            with self.subTest(block=block):
+                c = Circuit([Part.block((0, 0, 0), block), hung], name="x")
+                self.assertEqual(dict(c.occupants),
+                                 {(0, 0, 1): Occupant.item_frame(on="north")})
+        for block in ("minecraft:white_carpet",
+                      "minecraft:end_rod[facing=up]"):
+            with self.subTest(block=block):
+                self.refused(NBTError, [
+                    "circuit 'x' hangs a frame at (0, 0, 1) on (0, 0, 0), "
+                    f"which holds {BlockState.parse(block).canonical()}: an "
+                    "item frame hangs on a solid block, or on the side of a "
+                    "repeater or a comparator"],
+                    parts=[Part.block((0, 0, 0), block), hung])
+        diodes = [stone((0, -1, 0)), stone((1, -1, 0)),
+                  Part.repeater((0, 0, 0), toward="east"),
+                  Part.comparator((1, 0, 0), toward="east")]
+        for frame in (Part.frame((0, 0, 1), on="north"),
+                      Part.frame((1, 0, -1), on="south"),
+                      Part.frame((-1, 0, 0), on="east"),
+                      Part.frame((2, 0, 0), on="west")):
+            with self.subTest(frame=frame):
+                c = Circuit(diodes + [frame], name="x")
+                self.assertEqual(list(c.occupants), [frame.at])
+        self.refused(NBTError, [
+            "circuit 'x' hangs a frame at (0, 1, 0) on (0, 0, 0), which holds "
+            "minecraft:repeater[delay=1,facing=west,locked=false,"
+            "powered=false]: an item frame hangs on a solid block"],
+            parts=diodes + [Part.frame((0, 1, 0), on="down")])
+        self.refused(NBTError, [
+            "circuit 'x' hangs a frame at (0, 0, 0) on (0, 1, 0), which "
+            "holds minecraft:comparator[facing=west,mode=compare,"
+            "powered=false]: an item frame hangs on a solid block"],
+            parts=[Part.comparator((0, 1, 0), toward="east"),
+                   Part.frame((0, 0, 0), on="up")])
+        self.refused(NBTError, [
+            "circuit 'x' hangs a frame at (0, 0, 1) on (0, 0, 0), which holds "
+            "nothing of the circuit: what a frame hangs on is the circuit's "
+            "own"], parts=[hung, stone((0, -1, 1))])
+
+    def test_a_frame_is_dropped_where_a_block_under_it_rises_into_it(self):
+        """The game drops an item frame wherever a block's collision meets
+        it where it lies -- its pop box, three quarters of a block square and
+        a sixteenth deep against the side it hangs on -- before it asks what
+        the frame hangs on (``ItemFrame.survives``, javap 26.3). A fence, a
+        wall and a shut gate rise half a block into the cell above them (the
+        vendored collision top, 24 sixteenths, asserted here), so one under a
+        frame lying on it meets the frame, and one under a frame hung on a
+        side meets it where its arm reaches that side or the gate is shut
+        across it, and nowhere else. An open gate has no collision, and the
+        game counts a gate solid whether it is shut or not, so a frame lies
+        on an open one; a chest stops short of its cell's top, so a frame
+        lies on one, as :func:`holding`'s lies on its chest; and a frame
+        hung under a ceiling lies at the top of its cell, which a fence
+        under it never reaches. A gate is a part as found: gates come with
+        a phase of their own."""
+        fence = ("minecraft:oak_fence[east=false,north=true,south=false,"
+                 "waterlogged=false,west=false]")
+        wall = ("minecraft:cobblestone_wall[east=none,north=low,south=none,"
+                "up=true,waterlogged=false,west=none]")
+        shut = ("minecraft:oak_fence_gate[facing=north,in_wall=false,"
+                "open=false,powered=false]")
+        opened = shut.replace("open=false", "open=true")
+        chest = "minecraft:chest[facing=north,type=single,waterlogged=false]"
+        tops = {state: shape.top for state, shape in vendored_shapes(
+            fence, wall, shut, opened, chest).items()}
+        self.assertEqual(tops, {fence: 24, wall: 24, shut: 24, opened: -1,
+                                chest: 14})
+        self.assertIs(facts("minecraft:oak_fence_gate",
+                            {"open": "true"}).solid, True,
+                      "the game counts a gate solid, open or shut")
+
+        def drops(parts, under: str):
+            self.refused(NBTError, [
+                f"circuit 'x' hangs a frame at (0, 1, 0) over (0, 0, 0), "
+                f"which holds {under}: its collision rises half a block into "
+                f"the frame's cell and meets the frame, and the game drops "
+                f"an item frame that a block's collision meets"], parts=parts)
+
+        def stays(parts):
+            self.assertIn((0, 1, 0), Circuit(parts, name="x").occupants)
+
+        lying = Part.frame((0, 1, 0), on="down")
+        drops([Part.block((0, 0, 0), "minecraft:oak_fence"), lying],
+              fence.replace("north=true", "north=false"))
+        drops([_found((0, 0, 0), shut), lying], shut)
+        stays([_found((0, 0, 0), opened), lying])
+        north = [stone((0, 1, -1)), Part.frame((0, 1, 0), on="north")]
+        drops([Part.block((0, 0, 0), "minecraft:oak_fence"),
+               stone((0, 0, -1))] + north, fence)
+        stays([Part.block((0, 0, 0), "minecraft:oak_fence"),
+               stone((1, 0, 0))] + north)
+        drops([Part.block((0, 0, 0), "minecraft:cobblestone_wall"),
+               stone((0, 0, -1))] + north, wall)
+        stays([Part.block((0, 0, 0), "minecraft:cobblestone_wall"),
+               stone((1, 0, 0))] + north)
+        drops([_found((0, 0, 0), shut), stone((1, 1, 0)),
+               Part.frame((0, 1, 0), on="east")], shut)
+        stays([_found((0, 0, 0), shut)] + north)
+        stays([Part.block((0, 0, 0), "minecraft:oak_fence"),
+               stone((0, 2, 0)), Part.frame((0, 1, 0), on="up")])
+        self.assertEqual(holding().blocks[(1, 0, 0)].name, "minecraft:chest")
+        self.assertEqual(holding().occupants[(1, 1, 0)],
+                         Occupant.item_frame(on="down"))
+
+    def test_what_meets_a_frame_from_below_is_held_to_the_vendored_shapes(
+            self):
+        """Over every block state ``fixtures/block_shapes.json`` vendors,
+        the circuit says a block under an item frame's cell meets the frame
+        exactly where the vendored collision does (:func:`meets_pop_box`).
+        Every state whose collision rises past the top of its cell is a
+        fence, a wall or a shut fence gate, by class, but a piston's arm
+        facing down, which ``Part.block`` refuses and which rises only into
+        its own piston's cell, never a frame's -- a plate under a rod, no
+        upright prism, which :func:`meets_pop_box` takes a riser to be. So
+        the three classes are held at every state under a frame hung on
+        every side, and every other state, which rises into no cell, under
+        a frame lying on it."""
+        from fixtures import block_shapes
+
+        risers = ("FenceBlock", "WallBlock", "FenceGateBlock")
+        wrong, arms, rising = [], set(), set()
+        for name, properties, shape in block_shapes():
+            if name == "minecraft:piston_head":
+                if shape.top > 16:
+                    arms.add((properties["facing"], properties["short"]))
+                continue
+            classes = classes_of(name)
+            riser = any(simple in classes for simple in risers)
+            if shape.top > 16:
+                rising.add(name)
+                if not riser:
+                    wrong.append(f"{name} rises past its cell")
+            state = BlockState(name, properties)
+            for on in HANGS_ON if riser else ("down",):
+                if _meets_frame(state, on) != meets_pop_box(shape, on):
+                    wrong.append(f"{state} under a frame hung on {on}")
+        self.assertEqual(wrong, [])
+        self.assertEqual({simple for name in rising for simple in risers
+                          if simple in classes_of(name)}, set(risers),
+                         "each of the three classes rises")
+        self.assertEqual(arms, {("down", "false")})
+        with self.assertRaises(NBTError) as caught:
+            Part.block((0, 0, 0), "minecraft:piston_head[facing=down]")
+        self.assertIn("a piston arm stands with its piston",
+                      str(caught.exception))
+
+    def test_no_frame_of_a_circuit_meets_another_facing_its_way(self):
+        """Last of all, the game drops an item frame that another hanging
+        entity facing its way meets in its pop box (``ItemFrame.survives``
+        ends in ``canCoexist(true)``, javap 26.3), and no two frames of a
+        circuit can meet so. Each hangs in a cell of its own, two in one
+        being refused, and the box the game gives a frame lies inside its
+        cell (``ItemFrame.createBoundingBox``, javap 26.3: centered 0.46875
+        from the cell's center toward what the frame hangs on, a sixteenth
+        deep, and three quarters of a block square -- a whole one round a
+        map, which a pop box never is -- its floor the one
+        :data:`POP_FLOOR` holds). So a frame's pop box meets a frame facing
+        its way in its own cell and in none of the 26 round it, by the
+        game's ``AABB.intersects``, strict on every axis; and two frames
+        side by side facing one way are one circuit."""
+        toward = {"down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1),
+                  "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0)}
+
+        def box(cell, on, mapped=False):
+            ends = []
+            for axis in range(3):
+                step = toward[on][axis]
+                center = cell[axis] + 0.5 + 0.46875 * step
+                half = (0.0625 if step else 1.0 if mapped else 0.75) / 2
+                ends.append((center - half, center + half))
+            return ends
+
+        def meets(a, b):
+            return all(a[i][0] < b[i][1] and a[i][1] > b[i][0]
+                       for i in range(3))
+
+        for on in HANGS_ON:
+            pop = box((0, 0, 0), on)
+            self.assertEqual(pop[1][0] * 16, POP_FLOOR[on], on)
+            for mapped in (False, True):
+                own = box((0, 0, 0), on, mapped)
+                self.assertTrue(all(0 <= lo and hi <= 1 for lo, hi in own),
+                                (on, mapped))
+                for cell in itertools.product((-1, 0, 1), repeat=3):
+                    self.assertIs(meets(pop, box(cell, on, mapped)),
+                                  cell == (0, 0, 0), (on, mapped, cell))
+        pair = Circuit([stone((0, 0, -1)), stone((1, 0, -1)),
+                        Part.frame((0, 0, 0), on="north"),
+                        Part.frame((1, 0, 0), on="north")], name="x")
+        self.assertEqual(sorted(pair.occupants), [(0, 0, 0), (1, 0, 0)])
+
+    def test_a_cart_stands_on_a_block_whose_collision_reaches_its_top(self):
+        """A cart off a rail comes to rest on the collision below it, so it
+        rests where it is written, at the floor of its own cell, only over
+        a block whose collision ends at the top of that block's cell: the
+        generated facts' up face of its collision not empty -- a hopper's
+        rim, a full block, a top slab, an end rod -- where a chest, a bottom
+        slab and soul sand stop short of that top and a fence runs past it.
+        A cart standing on nothing of the circuit is refused, since what it
+        stands on is the circuit's own."""
+        up = FACES.index("up")
+        for block, reaches in (
+                ("minecraft:hopper", True), ("minecraft:smooth_stone", True),
+                ("minecraft:smooth_stone_slab[type=top]", True),
+                ("minecraft:end_rod", True), ("minecraft:chest", False),
+                ("minecraft:smooth_stone_slab", False),
+                ("minecraft:oak_fence", False),
+                ("minecraft:soul_sand", False)):
+            state = BlockState.parse(block).canonical()
+            self.assertIs(facts(state.name, state.properties).collision[up]
+                          != 0, reaches, block)
+        cart = Part.cart((0, 0, 0), kind="chest", items=[Stack(INGOT, 3)])
+        for under in (Part.hopper((0, -1, 0), into="down"), stone((0, -1, 0)),
+                      Part.block((0, -1, 0),
+                                 "minecraft:smooth_stone_slab[type=top]"),
+                      Part.block((0, -1, 0), "minecraft:end_rod[facing=up]")):
+            with self.subTest(under=under):
+                c = Circuit([under, cart], name="x")
+                self.assertEqual(dict(c.occupants), {
+                    (0, 0, 0): Occupant.minecart("chest", [Stack(INGOT, 3)])})
+        for under in (Part.chest((0, -1, 0), front="north"),
+                      Part.block((0, -1, 0), "minecraft:smooth_stone_slab"),
+                      Part.block((0, -1, 0), "minecraft:oak_fence"),
+                      Part.block((0, -1, 0), "minecraft:soul_sand")):
+            state = next(iter(under.cells.values()))
+            with self.subTest(under=under):
+                self.refused(NBTError, [
+                    f"circuit 'x' stands a cart at (0, 0, 0) on (0, -1, 0), "
+                    f"which holds {state}: a cart rests on a block whose "
+                    f"collision reaches the top of its cell, so it stands in "
+                    f"its own"], parts=[under, cart])
+        self.refused(NBTError, [
+            "circuit 'x' stands a cart at (0, 0, 0) on (0, -1, 0), which "
+            "holds nothing of the circuit: what a cart stands on is the "
+            "circuit's own"], parts=[cart, stone((1, -1, 0))])
+
+    def test_a_port_may_name_an_entitys_cell_and_a_net_may_not(self):
+        """A port meets the circuit at any cell of it, a frame's included
+        -- a key turned by hand -- and faces out of it, an entity's cell
+        being the circuit's; a net's sources and sinks are blocks."""
+        key = Port("key", (0, 0, 1), "south", HAND, stand=(0, -1, 2))
+        c = holding(ports=[key])
+        self.assertEqual(dict(c.ports), {"key": key})
+        self.refused(NBTError, [
+            "port 'in' faces up into (0, 1, 0), which the circuit holds: a "
+            "port faces out of it"], parts=holding_parts(),
+            ports=[Port("in", (0, 0, 0), "up", "item_in")])
+        self.refused(NBTError, [
+            "net 'light' names (0, 0, 1) among its sinks, where circuit 'x' "
+            "puts its item frame: a net's cells are blocks of the circuit"],
+            parts=holding_parts(),
+            nets=[Net("light", ((2, 0, 0),), ((0, 0, 1),))])
+        self.refused(NBTError, [
+            "net 'carry' names (0, 1, 0) among its sources, where circuit 'x' "
+            "puts its hopper minecart"],
+            parts=holding_parts(),
+            nets=[Net("carry", ((0, 1, 0),), ((1, 0, 0),), kind="items")])
+
+    def test_an_items_net_runs_between_containers_a_hoppers_route_takes(self):
+        """An items net starts at a container a hopper's route runs
+        through -- a hopper, a chest, a barrel, a dropper or a dispenser --
+        or at the cell of an item_in port, and ends at such a container; a
+        furnace's slots are sided, so no route into one is judged. It
+        carries no strength, so it takes no level; and a net's kind is one
+        of the two."""
+        floor = [stone((a, -1, 0)) for a in range(6)]
+        line = floor + [
+            Part.dropper((0, 0, 0), firing="east"),
+            Part.hopper((1, 0, 0), into="east"),
+            Part.barrel((2, 0, 0), lid="up"),
+            Part.dispenser((3, 0, 0), firing="up"),
+            Part.furnace((4, 0, 0), front="north"),
+            Part.lamp((5, 0, 0))]
+        net = Net("carry", ((0, 0, 0), (1, 0, 0)), ((2, 0, 0), (3, 0, 0)),
+                  kind="items")
+        c = Circuit(line, name="x", nets=[net])
+        self.assertEqual(c.nets, (net,))
+        self.assertEqual(c.nets[0].kind, "items")
+        fed = Circuit(line, name="x",
+                      ports=[Port("in", (5, 0, 0), "up", "item_in")],
+                      nets=[Net("fed", ((5, 0, 0),), ((2, 0, 0),),
+                                kind="items")])
+        self.assertEqual(fed.nets[0].sources, ((5, 0, 0),),
+                         "an item_in port's cell starts one")
+        self.refused(NBTError, [
+            "items net 'carry' starts at (5, 0, 0), which holds "
+            "minecraft:redstone_lamp[lit=false]: an items net starts at a "
+            "container a hopper's route runs through -- a hopper, a chest, a "
+            "barrel, a dropper or a dispenser -- or at the cell of an item_in "
+            "port"], parts=line,
+            nets=[net._replace(sources=((5, 0, 0),))])
+        self.refused(NBTError, [
+            "items net 'carry' starts at (5, 0, 0)"], parts=line,
+            ports=[Port("in", (5, 0, 0), "up", "power_in")],
+            nets=[net._replace(sources=((5, 0, 0),))])
+        self.refused(NBTError, [
+            "items net 'carry' ends at (4, 0, 0), which holds "
+            "minecraft:furnace[facing=north,lit=false]: an items net ends at "
+            "a container a hopper's route runs through -- a hopper, a chest, "
+            "a barrel, a dropper or a dispenser"], parts=line,
+            nets=[net._replace(sinks=((4, 0, 0),))])
+        self.refused(NBTError, [
+            "items net 'carry' has the level 3, and items carry no strength"],
+            parts=line, nets=[net._replace(level=3)])
+        for kind in ("power", "item", None, 1):
+            with self.subTest(kind=kind):
+                self.refused(NBTError, [
+                    "the kind of net 'carry' is one of signal, items, not "
+                    f"{kind!r}"], parts=line, nets=[net._replace(kind=kind)])
+        self.refused(NBTError, [
+            "net 'carry' starts at (0, 0, 0), which holds minecraft:dropper["
+            "facing=east,triggered=false]: a source is a signal source, or "
+            "the cell of an in port"],
+            parts=line, nets=[net._replace(kind="signal")])
+
 
 #: A dust written out, its four sides and power as the game's text has them.
 def wire(north: str, south: str, east: str, west: str, power: int = 0) -> str:
@@ -752,6 +1607,42 @@ class SettlementTests(MachineSceneCase):
         self.assertEqual(on[(2, 0, 0)], wire("none", "none", "up", "side", 14))
         self.assertEqual(on[(3, 1, 0)], wire("none", "none", "side", "side", 13))
         self.assertEqual(on[(4, 1, 0)], wire("none", "none", "side", "side", 12))
+
+    def test_a_comparator_gives_the_dust_the_output_its_part_declares(self):
+        """A comparator's signal is its block entity's ``OutputSignal``
+        while it is powered, and nothing while it is not
+        (``ComparatorBlock.getOutputSignal`` and ``DiodeBlock.getSignal``,
+        javap 26.3), so the dust it feeds settles to the output its part
+        declares, one less a dust further on -- the circuit settling over
+        its own block entities, with no game's template -- and the text
+        view, which reads the same block entities, shows it: its row, read
+        here as a hex digit a cell, is this library's own text."""
+        def line(**comparator):
+            return Circuit([stone((a, -1, 0)) for a in range(4)]
+                           + [Part.comparator((0, 0, 0), toward="east",
+                                              **comparator),
+                              Part.dust((1, 0, 0)), Part.dust((2, 0, 0)),
+                              Part.lamp((3, 0, 0))], name="read")
+
+        for output, first, second in ((3, 3, 2), (15, 15, 14), (2, 2, 1)):
+            with self.subTest(output=output):
+                c = line(powered=True, output=output)
+                self.assertEqual(
+                    [str(c.blocks[(a, 0, 0)]) for a in (1, 2)],
+                    [wire("none", "none", "side", "side", first),
+                     wire("none", "none", "side", "side", second)])
+                self.assertEqual(c.blocks[(0, 0, 0)], BlockState.parse(
+                    "minecraft:comparator[facing=west,mode=compare,"
+                    "powered=true]"), "a rest value stays as declared")
+                row = c.text(0, mode="power").splitlines()[2]
+                self.assertEqual(row.split()[1:4],
+                                 [format(level, "x")
+                                  for level in (output, first, second)])
+        unpowered = line(output=7)
+        self.assertEqual([str(unpowered.blocks[(a, 0, 0)]) for a in (1, 2)],
+                         [ALONG_X, ALONG_X],
+                         "an unpowered comparator gives nothing, whatever "
+                         "it holds")
 
     def test_a_settled_circuit_is_its_own_fixed_point(self):
         """``settle_wires`` keeps the sides ``wire_sides`` gave, and each
@@ -1251,6 +2142,151 @@ class CompositionTests(unittest.TestCase):
         self.refused(NBTError, lambda: two.relabeled(ports=[("pull", "x")]),
                      "the port renames of circuit 'lamp line' are a mapping")
 
+    # -- what its blocks hold, and what stands in it -------------------------
+
+    def test_moved_tiled_and_relabeled_carry_what_it_holds(self):
+        """Moving, tiling and relabeling make every part again by its own
+        constructor, so what each block entity holds and each entity comes
+        along at its cell moved, and an items net stays one."""
+        c = holding()
+
+        def shifted(cells, by):
+            return {(a + by[0], u + by[1], o + by[2]): held
+                    for (a, u, o), held in cells.items()}
+
+        moved = c.moved(4, 1, -2)
+        self.assertEqual(dict(moved.block_entities),
+                         shifted(HELD, (4, 1, -2)))
+        self.assertEqual(dict(moved.occupants),
+                         shifted(STANDING, (4, 1, -2)))
+        self.assertEqual(moved.nets, (Net("carry", ((4, 1, -2),),
+                                          ((5, 1, -2),), kind="items"),))
+        self.assertEqual(moved.layout_digest(), c.layout_digest())
+        self.assertEqual(moved.moved(-4, -1, 2), c)
+        relabeled = c.relabeled(ports={"in": "feed"}, nets={"carry": "load"})
+        self.assertEqual(dict(relabeled.block_entities), HELD)
+        self.assertEqual(dict(relabeled.occupants), STANDING)
+        self.assertEqual(relabeled.nets, (Net("load", ((0, 0, 0),),
+                                              ((1, 0, 0),), kind="items"),))
+        tiled = c.tiled(2, (0, 0, 2))
+        self.assertEqual(dict(tiled.block_entities),
+                         {**HELD, **shifted(HELD, (0, 0, 2))})
+        self.assertEqual(dict(tiled.occupants),
+                         {**STANDING, **shifted(STANDING, (0, 0, 2))})
+        self.assertEqual(tiled.nets, (
+            Net("carry[0]", ((0, 0, 0),), ((1, 0, 0),), kind="items"),
+            Net("carry[1]", ((0, 0, 2),), ((1, 0, 2),), kind="items")))
+
+    def test_mirrored_holds_the_same_and_hangs_a_frame_the_other_way(self):
+        """The other hand holds what this one held, each block entity at
+        its cell mirrored and each entity too, a frame hung on the side the
+        mirror heads its own to and what it holds turned as far as it was,
+        as the game's ``HangingEntity.mirror`` turns a frame's direction
+        and ``ItemFrame`` overrides none of it (javap, 26.3); an items net
+        runs between its containers' mirrored cells, an items net still."""
+        self.assertEqual(holding().mirrored().nets, (
+            Net("carry", ((0, 0, 0),), ((-1, 0, 0),), kind="items"),))
+        c = handed_holding()
+        m = c.mirrored()
+        self.assertEqual(dict(m.block_entities), {
+            (0, 0, 0): Contents.hopper([Stack(INGOT, 64)], cooldown=0),
+            (-1, 0, 0): Contents.comparator(4)})
+        self.assertEqual(dict(m.occupants), {
+            (-2, 0, 0): Occupant.item_frame(Stack(INGOT), on="east",
+                                            rotation=5),
+            (0, 0, -1): Occupant.item_frame(on="south"),
+            (0, 1, 0): Occupant.minecart(),
+            (1, 0, 0): Occupant.item_frame(on="west", glow=True)})
+        self.assertIn(Part.hopper((0, 0, 0), into="west",
+                                  items=[Stack(INGOT, 64)]), m.parts)
+        self.assertIn(Part.comparator((-1, 0, 0), toward="west", output=4),
+                      m.parts)
+        self.assertEqual(m.mirrored(), c)
+
+    def test_joined_keeps_one_thing_a_cell_and_an_entitys_cell_clear(self):
+        """Members meet as parts do in one circuit: what they put in one
+        cell alike merges, a state holding other contents or another entity
+        is refused naming both members, and no member's block or volume
+        stands in a cell another member's entity takes."""
+        a = holding(name="a", ports=(), nets=())
+        same = Circuit(holding_parts(floor=False), name="d")
+        self.assertEqual(dict(a.joined(same).block_entities), HELD)
+        self.assertEqual(dict(a.joined(same).occupants), STANDING)
+        empty = Circuit([stone((0, -1, 0)), Part.hopper((0, 0, 0),
+                                                        into="east")],
+                        name="b")
+        self.refused(NBTError, lambda: a.joined(empty),
+                     "circuit 'a + b' puts two things in (0, 0, 0): "
+                     "Part.hopper((0, 0, 0), into='east', items={0: "
+                     "Stack('minecraft:iron_ingot', 64)}) of 'a' and "
+                     "Part.hopper((0, 0, 0), into='east') of 'b'")
+        turned = Circuit([Part.hopper((0, 0, 0), into="east",
+                                      items=[Stack(INGOT, 64)]),
+                          Part.frame((0, 0, 1), on="north",
+                                     item=Stack(INGOT), turns=5)], name="c")
+        self.refused(NBTError, lambda: a.joined(turned),
+                     "circuit 'a + c' puts two things in (0, 0, 1): "
+                     "Part.frame((0, 0, 1), on='north', item=Stack("
+                     "'minecraft:iron_ingot'), turns=3) of 'a' and "
+                     "Part.frame((0, 0, 1), on='north', item=Stack("
+                     "'minecraft:iron_ingot'), turns=5) of 'c'")
+        self.refused(NBTError,
+                     lambda: a.joined(Circuit([glass((0, 0, 1))], name="g")),
+                     "circuit 'a + g' cannot be made: 'g' puts "
+                     "minecraft:glass at (0, 0, 1), where the item frame of "
+                     "'a' hangs: an entity's cell is kept clear")
+        self.refused(NBTError,
+                     lambda: Circuit([glass((0, 1, 0))], name="g").joined(a),
+                     "circuit 'g + a' cannot be made: 'g' puts "
+                     "minecraft:glass at (0, 1, 0), where the hopper minecart "
+                     "of 'a' stands")
+        kept = Circuit([stone((5, -1, 0))], name="v",
+                       volume={(0, 1, 0): "drop"})
+        self.refused(NBTError, lambda: a.joined(kept),
+                     "circuit 'a + v' cannot be made: 'a' puts its hopper "
+                     "minecart at (0, 1, 0), which 'v' keeps clear for drop")
+
+    def test_a_meeting_joins_the_nets_of_what_goes_through_it(self):
+        """Where an item_out port meets an item_in port the items nets
+        either side become one; where power goes through, the signal nets
+        do, and an items net starting at the in port's cell -- a hopper the
+        power locks -- is no part of it."""
+        feed = Circuit([stone((0, -1, 0)), stone((1, -1, 0)),
+                        Part.hopper((0, 0, 0), into="east"),
+                        Part.hopper((1, 0, 0), into="east")], name="feed",
+                       ports=[Port("out", (1, 0, 0), "east", "item_out")],
+                       nets=[Net("carry", ((0, 0, 0),), ((1, 0, 0),),
+                                 kind="items")])
+        store = Circuit([stone((2, -1, 0)), stone((3, -1, 0)),
+                         Part.hopper((2, 0, 0), into="east"),
+                         Part.chest((3, 0, 0), front="north")], name="store",
+                        ports=[Port("in", (2, 0, 0), "west", "item_in")],
+                        nets=[Net("fill", ((2, 0, 0),), ((3, 0, 0),),
+                                  kind="items")])
+        line = feed.joined(store, connect={"out": "in"})
+        self.assertEqual(line.nets, (Net("carry", ((0, 0, 0),),
+                                         ((1, 0, 0), (3, 0, 0)),
+                                         kind="items"),))
+        self.assertEqual(dict(line.ports), {})
+        lock = Circuit([stone((0, -1, 0)), stone((1, -1, 0)),
+                        Part.lever((0, 0, 0), on="down"),
+                        Part.dust((1, 0, 0))], name="lock",
+                       ports=[Port("out", (1, 0, 0), "east", "power_out")],
+                       nets=[Net("lock", ((0, 0, 0),), ((1, 0, 0),))])
+        locked = Circuit(store.parts, name="locked",
+                         ports=[Port("in", (2, 0, 0), "west", "power_in")],
+                         nets=store.nets)
+        both = lock.joined(locked, connect={"out": "in"})
+        self.assertEqual(both.nets, (
+            Net("fill", ((2, 0, 0),), ((3, 0, 0),), kind="items"),
+            Net("lock", ((0, 0, 0),), ((1, 0, 0),))))
+        self.refused(NBTError, lambda: Circuit(
+            feed.parts, name="feed",
+            ports=[Port("out", (1, 0, 0), "east", "item_out")]).joined(
+                store, connect={"out": "in"}),
+            "port 'in' feeds net 'fill', and the port 'out' it meets is on "
+            "no net")
+
     # -- placed --------------------------------------------------------------
 
     def test_a_placed_circuit_composes_nothing(self):
@@ -1287,6 +2323,69 @@ def intent(c: Circuit) -> tuple:
     """Every field of a circuit but how it was made, as one value."""
     return (c.name, dict(c.blocks), c.casing, dict(c.ports), c.nets,
             dict(c.volume), c.frame)
+
+
+def held(c: Circuit) -> tuple:
+    """What a circuit holds, as one value: its block entities and its
+    entities, each by its local cell."""
+    return dict(c.block_entities), dict(c.occupants)
+
+
+#: The placeholder ``UUID``'s first three words, spelled: ``"hvox"``,
+#: ``"elma"`` and ``"ch"`` with two zero bytes, read as big-endian ints.
+PLACEHOLDER = struct.unpack(">3i", b"hvoxelmach\x00\x00")
+
+
+def vendored(name: str, version: int) -> str:
+    """The game's text for the block entity case ``name`` of
+    ``fixtures/contents.json`` at ``version``, less its position."""
+    return read_contents().block_entities[name].game[version]
+
+
+def rebased(tag, cell) -> str:
+    """An entity's text with its ``UUID`` left out and its ``Pos`` and
+    ``block_pos`` counted from ``cell``: what of it does not hang on where
+    it stands or which one it is."""
+    found = TagCompound((key, value) for key, value in tag.items()
+                        if key != "UUID")
+    found["Pos"] = TagList([TagDouble(float(value) - corner) for value, corner
+                            in zip(tag["Pos"], cell)], TAG_DOUBLE)
+    if "block_pos" in tag:
+        found["block_pos"] = TagIntArray([int(value) - corner for value, corner
+                                          in zip(tag["block_pos"], cell)])
+    return to_snbt(found)
+
+
+def vendored_entity(name: str) -> str:
+    """The game's text for the entity case ``name`` of
+    ``fixtures/contents.json``, :func:`rebased` on the cell the case placed
+    it at."""
+    answer = read_contents().entities.cases[name]
+    return rebased(parse_snbt(answer.game), answer.cell)
+
+
+def schematic_cells(c: Circuit):
+    """The schematic cell of each local cell of ``c`` in its
+    ``to_schematic``: the cell where ``c`` -- placed, or unplaced as if at
+    ``(0, 0, 0)`` -- lays it, less the low corner of its box."""
+    placed = c if c.frame is not None else c.at(0, 0, 0)
+    low = placed.box()[0]
+
+    def there(cell) -> tuple:
+        x, y, z = placed.world_cell(cell)
+        return (x - low[0], y - low[1], z - low[2])
+
+    return there
+
+
+def occupants_read(schematic) -> dict:
+    """Each entity of ``schematic`` as ``Occupant.read`` reads it at the
+    schematic's DataVersion, by the cell it stands or hangs in."""
+    found = {}
+    for tag in schematic.entities:
+        placed = Occupant.read(tag, schematic.data_version)
+        found[placed.cell] = placed.occupant
+    return found
 
 
 class SchematicTests(MachineSceneCase):
@@ -1467,6 +2566,137 @@ class SchematicTests(MachineSceneCase):
                 with self.assertRaises(NBTError):
                     placed.to_schematic(5023, within=within)
 
+    def test_what_it_holds_is_stored_as_the_game_stores_it(self):
+        """Each block entity of a circuit's schematic is the game's own text
+        for the case of ``fixtures/contents.json`` its contents are, and each
+        entity, its ``UUID`` left out and its positions counted from its
+        cell, the game's own text for its case, placed or not. Of what
+        places an entity there, the game computes a frame's ``Pos`` and
+        ``Rotation`` itself as it loads the frame, from its ``Facing`` and
+        ``block_pos``; a cart's ``Pos`` and ``OnGround`` are this library's
+        placement, which the game's load and save, with no tick, keep as
+        given, so for a cart the text shows only that it loads as given --
+        the game's own bytes for a cart at rest are what a seeded run of
+        ``tools/bench_machine.py`` reads back from a world the game has
+        loaded and ticked. Each entity's cell is air, or a void with
+        ``void=True``, and its ``UUID`` a placeholder of four ints,
+        distinct in the schematic, in the ``(y, z, x)`` order of the cells
+        and counted from 1: this library's own words, spelled here."""
+        c = stocked()
+        for value in (c, c.at(30, 63, -7)):
+            with self.subTest(placed=value.frame):
+                s = value.to_schematic(5023)
+                there = schematic_cells(value)
+                self.assertEqual(
+                    {cell: to_snbt(tag)
+                     for cell, tag in s.block_entities.items()},
+                    {there(cell): vendored(name, 5023)
+                     for cell, name in STOCKED.items()})
+                order = sorted(STOCKED_ENTITIES, key=lambda cell: (
+                    there(cell)[1], there(cell)[2], there(cell)[0]))
+                self.assertEqual(len(s.entities), len(order))
+                for k, (tag, cell) in enumerate(zip(s.entities, order), 1):
+                    self.assertIsInstance(tag["UUID"], TagIntArray)
+                    self.assertEqual(list(tag["UUID"]), [*PLACEHOLDER, k])
+                    self.assertEqual(rebased(tag, there(cell)),
+                                     vendored_entity(STOCKED_ENTITIES[cell]))
+                voids = cells_of(value.to_schematic(5023, void=True))
+                for cell in STOCKED_ENTITIES:
+                    self.assertEqual(s.get_block(*there(cell)), AIR)
+                    self.assertEqual(voids[there(cell)], VOID)
+
+    def test_within_keeps_a_chunks_block_entities_and_entities(self):
+        """``within=`` keeps the share of a placed circuit inside a box: its
+        cells there with their block entities, and each entity whose cell
+        is inside, keeping the placeholder its place among all the
+        circuit's entities gives it; a box over an entity's cell alone is
+        that cell, a void with ``void=True``, holding the entity. The block
+        entities are the game's own texts; the placeholders are this
+        library's own."""
+        placed = stocked().at(13, 63, 3)
+        west = placed.to_schematic(5023, within=((0, -64, 0), (15, 319, 15)))
+        east = placed.to_schematic(5023, within=((16, -64, 0), (31, 319, 15)))
+        self.assertEqual((west.size, west.offset, east.size, east.offset),
+                         ((3, 2, 2), (0, 0, 0), (1, 2, 2), (3, 0, 0)))
+        self.assertEqual(
+            {cell: to_snbt(tag) for cell, tag in west.block_entities.items()},
+            {(0, 1, 0): vendored("hopper.rest", 5023),
+             (1, 1, 0): vendored("chest.one_stack", 5023),
+             (2, 1, 0): vendored("comparator.output_5", 5023)})
+        self.assertEqual(east.block_entities, {})
+        self.assertEqual([(str(tag["id"]), list(tag["UUID"]))
+                          for tag in west.entities],
+                         [("minecraft:hopper_minecart", [*PLACEHOLDER, 2])])
+        self.assertEqual([(str(tag["id"]), list(tag["UUID"]),
+                           list(tag["block_pos"])) for tag in east.entities],
+                         [("minecraft:item_frame", [*PLACEHOLDER, 1],
+                           [0, 1, 0])])
+        alone = placed.to_schematic(5023, void=True,
+                                    within=((16, 64, 3), (16, 64, 3)))
+        self.assertEqual((alone.size, cells_of(alone)),
+                         ((1, 1, 1), {(0, 0, 0): VOID}))
+        self.assertEqual(occupants_read(alone),
+                         {(0, 0, 0): placed.world_entities()[(16, 64, 3)]})
+
+    def test_a_version_that_cannot_store_what_it_holds_is_refused(self):
+        """At a DataVersion no block entity was read from the game at, or
+        no entity, a schematic is refused before a cell is set, each block
+        entity and entity named by its cell -- local unplaced, the world's
+        placed -- in the order it would be written, in the contents values'
+        words; a circuit holding block entities alone is written at 26.2's
+        4903, each in the game's own 4903 text, which is not its 5023 one.
+        The frame of each refusal is this library's own words."""
+        c = stocked()
+        with self.assertRaises(Refused) as caught:
+            c.to_schematic(4671)
+        faults = caught.exception.faults
+        self.assertEqual([fault.split(": ", 1)[0] for fault in faults],
+                         ["(0, 0, 0)", "(1, 0, 0)", "(2, 0, 0)", "(3, 0, 0)",
+                          "(2, 0, 1)"])
+        self.assertEqual(faults[0], (
+            "(0, 0, 0): a hopper cannot be stored at DataVersion 4671: what a "
+            "hopper holds was read from the game only at DataVersion 4903 "
+            "(26.2) and 5023 (26.3)"))
+        self.assertTrue(str(caught.exception).startswith(
+            "circuit 'stocked' cannot be a schematic at DataVersion 4671: 5 "
+            "faults, first: (0, 0, 0): a hopper cannot be stored"),
+            str(caught.exception))
+        with self.assertRaises(Refused) as caught:
+            c.at(30, 63, -7).to_schematic(4903)
+        self.assertEqual(caught.exception.faults, [
+            "(33, 64, -7): an item frame cannot be stored at DataVersion "
+            "4903: what an item frame holds was read from the game only at "
+            "DataVersion 5023 (26.3), inside its test server",
+            "(32, 64, -6): a hopper minecart cannot be stored at DataVersion "
+            "4903: what a hopper minecart holds was read from the game only "
+            "at DataVersion 5023 (26.3), inside its test server"])
+        older = furnaces().to_schematic(4903)
+        self.assertEqual(
+            {cell: to_snbt(tag) for cell, tag in older.block_entities.items()},
+            {(0, 1, 0): vendored("empty.furnace", 4903),
+             (1, 1, 0): vendored("empty.furnace", 4903)})
+        self.assertNotEqual(vendored("empty.furnace", 4903),
+                            vendored("empty.furnace", 5023))
+
+    def test_the_metadata_says_the_format_and_an_items_nets_kind(self):
+        """A circuit holding block entities is written in format 2, and an
+        items net with its kind; a signal net says none, as every net did
+        before nets had kinds, so a schematic of signal nets keeps its
+        bytes. The metadata's form is this library's own."""
+        c = hopper_line()
+        h = c.to_schematic(5023).metadata["HeatonVoxel"]
+        self.assertEqual(int(h["Format"]), CONTENTS_FORMAT)
+        self.assertEqual(str(h["Layout"]), c.layout_digest())
+        net, = h["Nets"]
+        self.assertEqual(list(net), ["Name", "Sources", "Sinks", "Kind"])
+        self.assertIsInstance(net["Kind"], TagString)
+        self.assertEqual(str(net["Kind"]), "items")
+        signal = SAMPLES["torch inverter"].to_schematic(5023).metadata[
+            "HeatonVoxel"]["Nets"]
+        self.assertEqual([list(entry) for entry in signal],
+                         [["Name", "Sources", "Sinks", "Level"],
+                          ["Name", "Sources", "Sinks"]])
+
 
 class RoundTripTests(unittest.TestCase):
     """A circuit through a file and back: a ``.schem`` gives every field
@@ -1485,7 +2715,8 @@ class RoundTripTests(unittest.TestCase):
 
     #: What of each sample's intent its ``.schem`` gives back, read off the
     #: samples: every one a name, and its casing, volume, ports and nets
-    #: where it has them.
+    #: where it has them. What a sample's blocks and entities hold is no
+    #: intent: the file's cells carry it.
     TAKEN = {
         "lamp line": ("name", "casing", "ports", "nets"),
         "dust shapes": ("name", "casing", "ports", "nets"),
@@ -1493,9 +2724,14 @@ class RoundTripTests(unittest.TestCase):
         "torch inverter": ("name", "casing", "volume", "ports", "nets"),
         "repeater chain": ("name", "casing", "ports", "nets"),
         "switch and lamp": ("name", "casing", "volume", "ports", "nets"),
+        "containers": ("name", "casing", "ports", "nets"),
+        "frame and cart": ("name", "casing"),
     }
 
     def test_a_schem_gives_every_field_back(self):
+        """Every sample comes back from its ``.schem``, in either container
+        version, as itself: every field of its intent, an items net's kind
+        among it, what each block entity holds and every entity."""
         self.assertEqual(sorted(self.TAKEN), sorted(SAMPLES))
         for name, c in SAMPLES.items():
             for version in (3, 2):
@@ -1503,6 +2739,7 @@ class RoundTripTests(unittest.TestCase):
                     back = Circuit.from_schematic(self.through(
                         c.to_schematic(5023), version=version))
                     self.assertEqual(intent(back), intent(c))
+                    self.assertEqual(held(back), held(c))
                     self.assertEqual(back, c)
                     taken = self.TAKEN[name]
                     self.assertEqual(back.provenance,
@@ -1524,7 +2761,8 @@ class RoundTripTests(unittest.TestCase):
                     back = Circuit.from_schematic(self.through(
                         placed.to_schematic(5023))).at(*frame.origin)
                     for answer in ("world_cells", "world_ports", "world_nets",
-                                   "world_volume"):
+                                   "world_volume", "world_block_entities",
+                                   "world_entities"):
                         self.assertEqual(getattr(back, answer)(),
                                          getattr(placed, answer)(), answer)
                     self.assertEqual({back.world_cell(cell)
@@ -1535,15 +2773,222 @@ class RoundTripTests(unittest.TestCase):
                     self.assertEqual(back.layout_digest(),
                                      placed.placed_digest())
 
+    def test_a_circuit_holding_contents_gives_every_field_back(self):
+        """A circuit holding block entities and entities comes back from its
+        ``.schem``, in either container version, as itself -- every field
+        of its intent, an items net's kind among it, what each block entity
+        holds and every entity -- and a placed circuit's ``.schem`` gives
+        back what it places, each frame hung on the side its frame turned
+        its own to."""
+        for c in (holding(), hopper_line(), stocked(), frame_and_cart()):
+            for version in (3, 2):
+                with self.subTest(name=c.name, version=version):
+                    back = Circuit.from_schematic(self.through(
+                        c.to_schematic(5023), version=version))
+                    self.assertEqual(intent(back), intent(c))
+                    self.assertEqual(held(back), held(c))
+                    self.assertEqual(back, c)
+            for frame in (Frame((5, 60, -7), "west"),
+                          Frame((-3, 70, 12), "north", mirrored=True)):
+                with self.subTest(name=c.name, frame=frame):
+                    placed = c.turned(frame)
+                    back = Circuit.from_schematic(self.through(
+                        placed.to_schematic(5023))).at(*frame.origin)
+                    for answer in ("world_cells", "world_ports", "world_nets",
+                                   "world_volume", "world_block_entities",
+                                   "world_entities"):
+                        self.assertEqual(getattr(back, answer)(),
+                                         getattr(placed, answer)(), answer)
+                    self.assertEqual(back.layout_digest(),
+                                     placed.placed_digest())
+
+    def test_a_structure_file_gives_back_what_it_holds(self):
+        """A structure file this library writes -- each block entity as its
+        block's ``nbt``, each entity as a ``pos``, a ``blockPos`` and an
+        ``nbt`` holding the schematic's own tag, its position counted from
+        the structure's corner -- gives back the cells, what each block
+        entity holds and every entity, with no intent, so no name, casing,
+        port or net; the cells its entities stand or hang in, air in the
+        file, are no volume. (The game's structure block saves an entity's
+        ``nbt`` as the entity saves itself, at its world position and under
+        its own ``UUID``: ``StructureTemplate.fillEntityList``, javap 26.3.
+        This file is not that one.)"""
+        c = stocked()
+        back = Circuit.from_schematic(self.through(
+            c.to_schematic(5023), "file.nbt", format="structure"))
+        a0, u0, o0 = c.bounds()[0]
+
+        def shifted(mapping) -> dict:
+            return {(a - a0, u - u0 - 1, o - o0): value
+                    for (a, u, o), value in mapping.items()}
+
+        self.assertEqual(dict(back.blocks), shifted(c.blocks))
+        self.assertEqual(held(back), (shifted(c.block_entities),
+                                      shifted(c.occupants)))
+        self.assertEqual(dict(back.volume), {})
+        self.assertEqual(back.layout_digest(), c.layout_digest())
+        self.assertEqual((back.name, dict(back.ports), back.nets),
+                         ("a structure file", {}, ()))
+        self.assertEqual(back.provenance, Found("a structure file"))
+
+    def test_what_no_part_holds_is_refused_naming_each(self):
+        """What a schematic holds that no part holds is refused, every fault
+        named by its cell in the schematic -- the cells' in ``(y, z, x)``
+        order, then the entities' in the schematic's: a block entity stale
+        under a block that keeps another, or none; a jukebox's, which no
+        part writes; a hopper's read raw, a key the game would not write
+        there added, and one never ticked since it was written; a second
+        frame in one cell; an item, which no part puts in a circuit; and a
+        fixed frame, which no part writes. The words are this library's
+        own."""
+        s = Schematic.new(4, 2, 2, 5023, fill="minecraft:structure_void")
+        for x in range(4):
+            for z in range(2):
+                s.set_block(x, 0, z, "minecraft:stone")
+                s.set_block(x, 1, z, "minecraft:air")
+        s.set_block(0, 1, 0, "minecraft:chest")
+        s.set_block_entity(0, 1, 0, Contents.hopper(cooldown=0).nbt(5023))
+        s.set_block(1, 1, 0, "minecraft:jukebox")
+        s.set_block_entity(1, 1, 0, TagCompound({
+            "id": TagString("minecraft:jukebox")}))
+        s.set_block(2, 1, 0, "minecraft:hopper")
+        bogus = Contents.hopper(cooldown=0).nbt(5023)
+        bogus["Bogus"] = TagInt(1)
+        s.set_block_entity(2, 1, 0, bogus)
+        s.set_block(3, 1, 0, "minecraft:hopper")
+        s.set_block_entity(3, 1, 0, Contents.hopper().nbt(5023))
+        s.set_block_entity(0, 1, 1, Contents.chest().nbt(5023))
+        frame = Occupant.item_frame(on="down")
+        s.entities += [
+            frame.nbt(5023, cell=(1, 1, 1), uuid=(1, 2, 3, 4)),
+            frame.nbt(5023, cell=(1, 1, 1), uuid=(1, 2, 3, 5)),
+            stand("minecraft:item", (2.5, 1.0, 1.5)),
+            Occupant.item_frame(on="down", fixed=True).nbt(
+                5023, cell=(3, 1, 1), uuid=(1, 2, 3, 6))]
+        for given in (True, False):
+            with self.subTest(intent=given):
+                with self.assertRaises(Refused) as caught:
+                    Circuit.from_schematic(s, intent=given)
+                self.assertNotIsInstance(caught.exception, IllegalBlock)
+                self.assertEqual(caught.exception.faults, [
+                    "(0, 1, 0) holds minecraft:chest[facing=north,type=single,"
+                    "waterlogged=false] with a minecraft:hopper block entity "
+                    "stored, which only a block of its type keeps",
+                    "(1, 1, 0) holds minecraft:jukebox[has_record=false] with "
+                    "a minecraft:jukebox block entity stored: it holds a block "
+                    "entity, and no part writes one for it yet",
+                    "(2, 1, 0) holds minecraft:hopper[enabled=true,"
+                    "facing=down] with a minecraft:hopper block entity as "
+                    "stored at DataVersion 5023, which no case here reads: a "
+                    "part holds only what a contents case reads",
+                    "the hopper at (3, 1, 0) holds TransferCooldown -1: the "
+                    "game has not ticked it since it was written, and its "
+                    "first tick sets 0 (HopperBlockEntity.pushItemsTick); a "
+                    "part writes 0",
+                    "(0, 1, 1) holds minecraft:air with a minecraft:chest "
+                    "block entity stored, which only a block of its type "
+                    "keeps",
+                    "(1, 1, 1) holds an item frame and an item frame: a "
+                    "circuit puts one entity in a cell",
+                    "(2, 1, 1) holds an item, which no part puts in a "
+                    "circuit: a part puts a chest minecart, a glow item "
+                    "frame, a hopper minecart, an item frame or a minecart "
+                    "there",
+                    "(3, 1, 1) holds an item frame no part writes (item frame "
+                    "hung on the block below it, empty, fixed): Part.frame "
+                    "hangs a frame neither fixed nor invisible"])
+                self.assertTrue(str(caught.exception).startswith(
+                    "a schematic cannot be read as a circuit: 8 faults, "
+                    "first: (0, 1, 0) holds"), str(caught.exception))
+
+    def test_an_entity_a_later_phase_brings_or_of_no_type_is_refused(self):
+        """An entity a later phase brings a part for -- a villager, a
+        painting -- is refused naming the part and the phase; one no phase
+        plans a part for, a pig, or one of another namespace whatever its
+        path, as no part's alone; and one that names no type, by the cell
+        its position falls in, or by its entry in the schematic's entity
+        list where it falls in none. The words are this library's own."""
+        s = Schematic.new(5, 1, 1, 5023, fill="minecraft:air")
+        nameless = stand("minecraft:pig", (4.5, 0.0, 0.5))
+        del nameless["id"]
+        s.entities += [stand("minecraft:villager", (0.5, 0.0, 0.5)),
+                       stand("minecraft:painting", (1.5, 0.0, 0.5)),
+                       stand("minecraft:pig", (2.5, 0.0, 0.5)),
+                       stand("othermod:villager", (3.5, 0.0, 0.5)),
+                       nameless, TagCompound()]
+        puts = ("which no part puts in a circuit: a part puts a chest "
+                "minecart, a glow item frame, a hopper minecart, an item "
+                "frame or a minecart there")
+        unnamed = ("holds an entity stored in the schematic, at DataVersion "
+                   "5023, which names no type in its id")
+        with self.assertRaises(Refused) as caught:
+            Circuit.from_schematic(s)
+        self.assertEqual(caught.exception.faults, [
+            f"(0, 0, 0) holds a villager, {puts}, and Part.villager comes "
+            f"with phase M4",
+            f"(1, 0, 0) holds a painting, {puts}, and Part.painting comes "
+            f"with phase M4",
+            f"(2, 0, 0) holds a pig, {puts}",
+            f"(3, 0, 0) holds a villager, {puts}",
+            f"(4, 0, 0) {unnamed}",
+            f"entry 6 of the schematic's entity list {unnamed}"])
+
+    def test_a_version_nothing_was_read_at_is_refused(self):
+        """A schematic is read at its own DataVersion: a block entity held
+        at one no block entity was read from the game at, or an entity at
+        one no entity was read at in its test server, is refused, naming
+        each, never read as another version's; and at 26.2's 4903 a furnace
+        stored as 26.2 stores it comes back as the part, while one in its
+        26.3 form reads raw and is refused. The words are this library's
+        own."""
+        s = Circuit([stone((0, -1, 0)), Part.hopper((0, 0, 0), into="down")],
+                    name="hopper").to_schematic(5023)
+        s.data_version = 4671
+        with self.assertRaises(Refused) as caught:
+            Circuit.from_schematic(s)
+        self.assertEqual(caught.exception.faults, [
+            "(0, 1, 0) holds a hopper block entity stored in the schematic, "
+            "at DataVersion 4671, and what a hopper holds was read from the "
+            "game only at DataVersion 4903 (26.2) and 5023 (26.3)"])
+        s = frame_and_cart().to_schematic(5023)
+        s.data_version = 4903
+        with self.assertRaises(Refused) as caught:
+            Circuit.from_schematic(s)
+        self.assertEqual(caught.exception.faults, [
+            "(1, 1, 0) holds an item frame stored in the schematic, at "
+            "DataVersion 4903, and what an item frame holds was read from "
+            "the game only at DataVersion 5023 (26.3), inside its test "
+            "server",
+            "(2, 1, 0) holds a hopper minecart stored in the schematic, at "
+            "DataVersion 4903, and what a hopper minecart holds was read "
+            "from the game only at DataVersion 5023 (26.3), inside its test "
+            "server"])
+        older = self.through(furnaces().to_schematic(4903))
+        self.assertEqual(Circuit.from_schematic(older), furnaces())
+        older.set_block_entity(0, 1, 0,
+                               parse_snbt(vendored("empty.furnace", 5023)))
+        with self.assertRaises(Refused) as caught:
+            Circuit.from_schematic(older)
+        self.assertEqual(caught.exception.faults, [
+            "(0, 1, 0) holds minecraft:furnace[facing=north,lit=false] with "
+            "a minecraft:furnace block entity as stored at DataVersion 4903, "
+            "which no case here reads: a part holds only what a contents "
+            "case reads"])
+
     def test_a_structure_file_gives_back_its_cells_alone(self):
         for name, c in SAMPLES.items():
             with self.subTest(name=name):
                 back = Circuit.from_schematic(self.through(
                     c.to_schematic(5023), "file.nbt", format="structure"))
                 a0, u0, o0 = c.bounds()[0]
-                self.assertEqual(dict(back.blocks), {
-                    (a - a0, u - u0 - 1, o - o0): state
-                    for (a, u, o), state in c.blocks.items()})
+
+                def shifted(mapping) -> dict:
+                    return {(a - a0, u - u0 - 1, o - o0): value
+                            for (a, u, o), value in mapping.items()}
+
+                self.assertEqual(dict(back.blocks), shifted(c.blocks))
+                self.assertEqual(held(back), (shifted(c.block_entities),
+                                              shifted(c.occupants)))
                 self.assertEqual(dict(back.volume), {
                     (a - a0, u - u0 - 1, o - o0): "clear"
                     for (a, u, o) in c.volume})
@@ -1610,20 +3055,6 @@ class RoundTripTests(unittest.TestCase):
                     str(caught.exception))
                 self.assertEqual(len(caught.exception.faults), 1)
 
-    def test_block_entities_and_entities_are_refused(self):
-        s = lamp_line().to_schematic(5023)
-        s.set_block(2, 0, 1, "minecraft:chest")
-        s.set_block_entity(2, 0, 1, TagCompound({
-            "id": TagString("minecraft:chest")}))
-        s.entities.append(stand("minecraft:item", (0.5, 1.0, 0.5)))
-        with self.assertRaises(Refused) as caught:
-            Circuit.from_schematic(s)
-        self.assertEqual(caught.exception.faults, [
-            "a minecraft:chest at (2, 0, 1) holds a block entity, which a "
-            "circuit carries from phase 2",
-            "a minecraft:item stands at (0.5, 1.0, 0.5), and an entity is "
-            "carried by a circuit from phase 2"])
-
     def test_metadata_its_cells_do_not_bear_out_is_refused(self):
         def edited(change):
             s = SAMPLES["torch inverter"].to_schematic(5023)
@@ -1631,8 +3062,12 @@ class RoundTripTests(unittest.TestCase):
             return s
 
         cases = (
+            (lambda h, s: h.__setitem__("Format", TagInt(3)),
+             "is format 3, and this library reads formats 1 and 2"),
             (lambda h, s: h.__setitem__("Format", TagInt(2)),
-             "is format 2, and this library reads format 1"),
+             "format 2 and its cells are layout"),
+            (lambda h, s: h["Nets"][0].__setitem__("Kind", TagInt(1)),
+             "gives net 'invert' no Kind"),
             (lambda h, s: h.pop("Name"), "gives the circuit no Name"),
             (lambda h, s: h["Casing"].append(TagIntArray([0, 0, 0])),
              "marks (0, 0, 0) casing, which holds no plain block"),
@@ -1681,6 +3116,10 @@ class RoundTripTests(unittest.TestCase):
              "nothing of circuit 'torch inverter'"),
             (lambda h: h["Nets"][0].__setitem__("Level", TagInt(16)),
              "net 'invert'"),
+            (lambda h: h["Nets"][0].__setitem__("Kind", TagString("items")),
+             "items net 'invert' starts at (0, 0, 0)"),
+            (lambda h: h["Nets"][0].__setitem__("Kind", TagString("water")),
+             "the kind of net 'invert' is one of signal, items, not 'water'"),
         )
         for change, fragment in cases:
             with self.subTest(fragment=fragment):
@@ -1742,8 +3181,10 @@ class RoundTripTests(unittest.TestCase):
         the game makes one the first time something asks the level for it
         or changes its state -- not on loading its chunk, whose loader puts
         in place only the block entities it stores (javap, 26.3): refused
-        by the cell the schematic holds it in and its state there, as a
-        stored one is."""
+        by the cell the schematic holds it in and its state there, since a
+        part is read with what its block entity holds. With one stored that
+        holds no more than an ``id`` it reads raw, and is refused once, as
+        stored. The words are this library's own."""
         s = lamp_line().to_schematic(5023)
         s.set_block(2, 0, 1, "minecraft:chest[facing=east]")
         s.set_block(1, 1, 1, "minecraft:hopper")
@@ -1755,14 +3196,14 @@ class RoundTripTests(unittest.TestCase):
                 self.assertEqual(caught.exception.faults, [
                     "(2, 0, 1) holds minecraft:chest[facing=east,type=single,"
                     "waterlogged=false], whose block keeps a block entity, "
-                    "which a circuit carries from phase 2; none is stored, "
-                    "and the game makes it one the first time something asks "
-                    "the level for it or changes its state",
+                    "and none is stored: the game makes it one the first time "
+                    "something asks the level for it or changes its state, "
+                    "and a part is read with what one holds",
                     "(1, 1, 1) holds minecraft:hopper[enabled=true,"
-                    "facing=down], whose block keeps a block entity, which a "
-                    "circuit carries from phase 2; none is stored, and the "
-                    "game makes it one the first time something asks the "
-                    "level for it or changes its state"])
+                    "facing=down], whose block keeps a block entity, and none "
+                    "is stored: the game makes it one the first time "
+                    "something asks the level for it or changes its state, "
+                    "and a part is read with what one holds"])
                 self.assertIn("a schematic cannot be read as a circuit: 2 "
                               "faults, first: (2, 0, 1) holds",
                               str(caught.exception))
@@ -1771,8 +3212,11 @@ class RoundTripTests(unittest.TestCase):
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(s)
         self.assertEqual(caught.exception.faults[0],
-                         "a minecraft:chest at (2, 0, 1) holds a block "
-                         "entity, which a circuit carries from phase 2",
+                         "(2, 0, 1) holds minecraft:chest[facing=east,"
+                         "type=single,waterlogged=false] with a "
+                         "minecraft:chest block entity as stored at "
+                         "DataVersion 5023, which no case here reads: a part "
+                         "holds only what a contents case reads",
                          "a stored one is named once, as stored")
         self.assertEqual(len(caught.exception.faults), 2)
 
@@ -1782,10 +3226,12 @@ class RoundTripTests(unittest.TestCase):
         ``MovingPistonBlock.newBlockEntity`` gives none, and only a
         piston's stroke places a moving piston with one), so it is refused in
         words of its own, never told the game makes it one; with its block
-        entity stored, a stroke caught midway, it is named as stored. It is
-        known by its class, which the generated facts give it alone among
-        the blocks that keep one, under the piston type declared for it, so
-        a game that moved either fails here by name."""
+        entity stored, a stroke caught midway, it is named by the block that
+        stands there, a moving piston, and refused as a stroke -- never as
+        the piston its block entity's type names. It is known by its class,
+        which the generated facts give it alone among the blocks that keep
+        one, under the piston type declared for it, so a game that moved
+        either fails here by name."""
         s = lamp_line().to_schematic(5023)
         s.set_block(2, 0, 1, "minecraft:moving_piston[facing=up,type=sticky]")
         for given in (True, False):
@@ -1806,8 +3252,10 @@ class RoundTripTests(unittest.TestCase):
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(s)
         self.assertEqual(caught.exception.faults, [
-            "a minecraft:piston at (2, 0, 1) holds a block entity, which a "
-            "circuit carries from phase 2"])
+            "(2, 0, 1) holds minecraft:moving_piston[facing=up,type=sticky] "
+            "with a minecraft:piston block entity stored: a moving piston is "
+            "a piston's stroke in progress, never a block a circuit holds: "
+            "phase 3's motion"])
         self.assertEqual(_MOVING_PISTON, "MovingPistonBlock")
         self.assertEqual([name for name in sorted(BLOCK_IDS)
                           if block_entity_of(name) is not None
@@ -1869,11 +3317,37 @@ def stamped(test, c: Circuit):
     return directory, save, placed
 
 
+def shift_entity(save, cell, kind: str, step) -> tuple:
+    """Move the entity of ``kind`` stored standing or hanging in the world
+    cell ``cell`` by ``step``: its ``Pos``, and a frame's ``block_pos``
+    with it, so it stands as one moved there would. Gives the cell it
+    stands in then."""
+    storage = save.dimension().entity_chunk(cell[0] >> 4, cell[2] >> 4)
+    for tag in storage.data["Entities"]:
+        if (str(tag["id"]) == kind
+                and tuple(math.floor(value) for value in tag["Pos"]) == cell):
+            tag["Pos"] = TagList([TagDouble(float(value) + delta)
+                                  for value, delta in zip(tag["Pos"], step)],
+                                 TAG_DOUBLE)
+            if "block_pos" in tag:
+                tag["block_pos"] = TagIntArray([
+                    int(value) + delta
+                    for value, delta in zip(tag["block_pos"], step)])
+            return tuple(math.floor(value) for value in tag["Pos"])
+    raise AssertionError(f"no {kind} is stored at {cell}")
+
+
 class ReadTests(MachineSceneCase):
-    """A machine standing in the world, read back as its circuit, and
-    refused where a dust does not stand as the wire rule derives it."""
+    """A machine standing in the world, read back as its circuit -- what
+    each block entity holds and each entity with it -- and refused where a
+    dust does not stand as the wire rule derives it, or where what stands
+    there is no part's."""
 
     def test_every_sample_reads_back_in_every_frame(self):
+        """Every sample stamped in each of the eight frames reads back as
+        itself -- its cells, what each block entity holds and every entity,
+        each frame hung on the side its frame turned its own to -- and a box
+        read with no frame reads the layout as placed."""
         for name, c in SAMPLES.items():
             _, save, placed = stamped(self, c)
             for frame, p in placed.items():
@@ -1881,9 +3355,14 @@ class ReadTests(MachineSceneCase):
                     read = Circuit.read(save, *p.box(), frame=frame)
                     self.assertEqual(dict(read.unplaced().blocks),
                                      dict(c.blocks))
+                    self.assertEqual(held(read.unplaced()), held(c))
                     self.assertEqual(read.layout_digest(), c.layout_digest())
                     self.assertEqual(read.placed_digest(), p.placed_digest())
                     self.assertEqual(read.world_cells(), p.world_cells())
+                    self.assertEqual(read.world_block_entities(),
+                                     p.world_block_entities())
+                    self.assertEqual(read.world_entities(),
+                                     p.world_entities())
                     self.assertEqual(read.frame, frame)
                     low, high = p.box()
                     self.assertEqual(read.name, f"read at {low}")
@@ -1973,19 +3452,24 @@ class ReadTests(MachineSceneCase):
         self.assertIn("  lamp at (3, 0, 3), lit", read.describe().splitlines())
         self.assertNotIn("lamp at (2, 0, 3)", read.describe())
 
-    def test_a_block_entity_or_an_entity_in_the_box_is_refused(self):
+    def test_what_no_part_holds_is_refused_in_the_box(self):
+        """A block entity left under air where its block was set over --
+        ``set`` writes a block and nothing it holds -- is stale, which the
+        game drops when it loads the chunk, and an item lying in the box is
+        no entity a part puts in a circuit: each refused by its world cell.
+        The words are this library's own."""
         directory, save = self.scene()
         hopper = Schematic.new(1, 1, 1, 5023)
         hopper.set_block(0, 0, 0, "minecraft:hopper")
-        hopper.set_block_entity(0, 0, 0, TagCompound({
-            "id": TagString("minecraft:hopper")}))
+        hopper.set_block_entity(0, 0, 0, Contents.hopper(cooldown=0).nbt(5023))
         b = Builder(save)
         b.stamp(hopper, (3, 64, 3))
+        save.set_block(3, 64, 3, "minecraft:air")
         with self.assertRaises(Refused) as caught:
             Circuit.read(save, (2, 64, 2), (4, 65, 4))
         self.assertEqual(caught.exception.faults, [
-            "a minecraft:hopper at (3, 64, 3) holds a block entity, which a "
-            "circuit carries from phase 2"])
+            "(3, 64, 3) holds minecraft:air with a minecraft:hopper block "
+            "entity stored, which the game drops when it loads the chunk"])
         item = Schematic.new(1, 1, 1, 5023)
         item.entities.append(TagCompound({
             "id": TagString("minecraft:item"),
@@ -1998,8 +3482,271 @@ class ReadTests(MachineSceneCase):
         with self.assertRaises(Refused) as caught:
             Circuit.read(save, (19, 64, 19), (21, 65, 21))
         self.assertEqual(caught.exception.faults, [
-            "a minecraft:item stands at (20.5, 64.0, 20.5), and an entity is "
-            "carried by a circuit from phase 2"])
+            "(20, 64, 20) holds an item, which no part puts in a circuit: a "
+            "part puts a chest minecart, a glow item frame, a hopper "
+            "minecart, an item frame or a minecart there"])
+
+    def test_a_hopper_line_reads_back_in_every_frame(self):
+        """HopperRun's shape, stamped in each of the eight frames, reads
+        back as itself: its cells, what each hopper and the chest hold --
+        every hopper at rest, the first with its 64 ingots -- and the
+        layout as placed."""
+        c = hopper_line()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(dict(read.blocks), dict(c.blocks))
+                self.assertEqual(held(read), held(c))
+                self.assertEqual(read.world_block_entities(),
+                                 p.world_block_entities())
+                self.assertEqual(read.layout_digest(), c.layout_digest())
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+
+    def test_a_hopper_moved_by_set_is_refused_twice_over(self):
+        """A hopper moved a cell by ``set``, which writes a block and
+        nothing it holds, leaves its block entity stale under air, which
+        the game drops when it loads the chunk, and stands a hopper with
+        none stored in the next cell: the read is refused for both, by
+        their world cells. The words are this library's own."""
+        _, save, placed = stamped(self, hopper_line())
+        frame, p = next(iter(placed.items()))
+        old, new = p.world_cell((0, 0, 1)), p.world_cell((1, 0, 1))
+        state = p.world_cells()[old]
+        save.set_block(*old, "minecraft:air")
+        save.set_block(*new, state)
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, *p.box(), frame=frame)
+        self.assertEqual(caught.exception.faults, [
+            f"{old} holds minecraft:air with a minecraft:hopper block entity "
+            f"stored, which the game drops when it loads the chunk",
+            f"{new} holds {state}, whose block keeps a block entity, and none "
+            f"is stored: the game makes it one the first time something asks "
+            f"the level for it or changes its state, and a part is read with "
+            f"what one holds"])
+
+    def test_a_hopper_set_over_with_stone_leaves_its_block_entity(self):
+        """A hopper set over with stone by ``set``, which writes a block and
+        nothing it holds, leaves its block entity under a block that keeps
+        none, which the game drops when it loads the chunk: its loader asks
+        ``BlockEntity.loadStatic``, which makes none for a block the type
+        does not take (javap, 26.3). The read is refused by its world cell.
+        The words are this library's own."""
+        directory, save = self.scene()
+        p = hopper_line().at(4, 63, 4)
+        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        self.assertEqual(held(Circuit.read(save, *p.box(), frame=p.frame)),
+                         held(hopper_line()), "the line as laid")
+        old = p.world_cell((0, 0, 1))
+        self.assertIsNone(block_entity_of("minecraft:stone"),
+                          "stone keeps no block entity")
+        save.set_block(*old, "minecraft:stone")
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, *p.box(), frame=p.frame)
+        self.assertEqual(caught.exception.faults, [
+            f"{old} holds minecraft:stone with a minecraft:hopper block "
+            f"entity stored, which the game drops when it loads the chunk"])
+
+    def test_only_the_entities_standing_in_the_box_are_read(self):
+        """Two frames and carts side by side in one chunk, whose entity
+        chunk stores all four: a box over either reads its own two alone,
+        each entity taken by the cell its position falls in, as the lower
+        tier's export takes one."""
+        directory, save = self.scene()
+        c = frame_and_cart()
+        placed = (c.at(2, 63, 2), c.at(6, 63, 2))
+        b = Builder(save)
+        for p in placed:
+            b.stamp(c.to_schematic(5023), p.frame.origin)
+        self.assertEqual(
+            len(save.dimension().entity_chunk(0, 0).data["Entities"]), 4,
+            "one entity chunk stores all four")
+        for p in placed:
+            with self.subTest(at=p.frame.origin):
+                read = Circuit.read(save, *p.box(), frame=p.frame)
+                self.assertEqual(held(read), held(c))
+                self.assertEqual(read.world_entities(), p.world_entities())
+
+    def test_entity_storage_that_cannot_be_read_stops_the_read(self):
+        """Entity storage that exists and cannot be read may hold the box's
+        entities, so the read stops with an ``NBTError`` naming its chunk --
+        never a refusal of what stands in the box, nor a circuit read
+        without its entities -- whether its bytes do not decode, or its
+        ``Entities`` is no list, or holds what is no entity's compound. The
+        words are this library's own."""
+        directory, save = self.scene()
+        p = frame_and_cart().at(4, 63, 4)
+        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        save.save()
+        path = os.path.join(directory, "dimensions", "minecraft",
+                            "overworld", "entities", "r.0.0.mca")
+        with open(path, "r+b") as handle:
+            # The header's first entry is chunk (0, 0)'s: its sector.
+            sector = struct.unpack(">I", b"\0" + handle.read(3))[0]
+            self.assertGreater(sector, 0, "chunk (0, 0)'s entities are stored")
+            handle.seek(sector * 4096 + 5)
+            handle.write(b"\xff" * 32)     # the compressed payload, garbled
+        with self.assertRaises(NBTError) as caught:
+            Circuit.read(MinecraftSave.load(directory), *p.box())
+        self.assertNotIsInstance(caught.exception, Refused)
+        said = str(caught.exception)
+        self.assertTrue(said.startswith("entity storage for chunk (0, 0) "
+                                        "cannot be read ("), said)
+        self.assertTrue(said.endswith("); entities may be standing there"),
+                        said)
+        directory, save = self.scene()
+        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        storage = save.dimension().entity_chunk(0, 0)
+        for odd, why in (
+                (TagString("two entities"),
+                 "its Entities is a TagString, not a list"),
+                (TagList([TagInt(1)], TAG_INT),
+                 "its Entities holds a TagInt, not an entity's compound")):
+            with self.subTest(why=why):
+                storage.data["Entities"] = odd
+                with self.assertRaises(NBTError) as caught:
+                    Circuit.read(save, *p.box())
+                self.assertNotIsInstance(caught.exception, Refused)
+                self.assertEqual(str(caught.exception), (
+                    f"entity storage for chunk (0, 0) cannot be read ({why}); "
+                    f"entities may be standing there"))
+
+    def test_a_frame_and_a_cart_read_back_and_read_moved(self):
+        """A frame and a cart stamped in each of the eight frames read back
+        as themselves, the frame hung on the side its frame turned its own
+        to. Moved, each is read as another layout or refused, naming it:
+        the frame re-hung a cell west, on the wall's other block, or the
+        cart a cell south, is another layout; the cart moved within its
+        cell is the cart at rest; and the frame a cell east, or the cart a
+        cell west, shares a cell with the other, which no circuit holds.
+        The refusal's words are this library's own."""
+        c = frame_and_cart()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(held(read), held(c))
+                self.assertEqual(read.world_entities(), p.world_entities())
+                self.assertEqual(read.layout_digest(), c.layout_digest())
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+        frame, p = next(iter(placed.items()))
+        hung, stood = p.world_cell((1, 0, 0)), p.world_cell((2, 0, 0))
+        hanging, standing = c.occupants[(1, 0, 0)], c.occupants[(2, 0, 0)]
+        item, cart = "minecraft:item_frame", "minecraft:hopper_minecart"
+        for cell, kind, step, expected in (
+                (hung, item, (-1, 0, 0),
+                 {(0, 0, 0): hanging, (2, 0, 0): standing}),
+                (stood, cart, (0, 0, 1),
+                 {(1, 0, 0): hanging, (2, 0, 1): standing}),
+                (stood, cart, (0.25, 0.0, -0.25), dict(c.occupants))):
+            with self.subTest(moved=kind, step=step):
+                moved = shift_entity(save, cell, kind, step)
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(dict(read.occupants), expected)
+                self.assertEqual(read.layout_digest() == c.layout_digest(),
+                                 expected == dict(c.occupants))
+                shift_entity(save, moved, kind,
+                             tuple(-delta for delta in step))
+        for cell, kind, step, there in ((hung, item, (1, 0, 0), stood),
+                                        (stood, cart, (-1, 0, 0), hung)):
+            with self.subTest(moved=kind, step=step):
+                shift_entity(save, cell, kind, step)
+                with self.assertRaises(Refused) as caught:
+                    Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(caught.exception.faults, [
+                    f"{there} holds an item frame and a hopper minecart: a "
+                    f"circuit puts one entity in a cell"])
+                shift_entity(save, there, kind,
+                             tuple(-delta for delta in step))
+        self.assertEqual(held(Circuit.read(save, *p.box(), frame=frame)),
+                         held(c), "every entity moved back")
+
+    def test_a_box_over_two_versions_reads_each_at_its_own(self):
+        """Two furnaces laid across the seam between a 26.2 chunk and a
+        26.3 one, each by a paste of its chunk's share at that chunk's
+        version, as the writer lays them, store each the game's own text
+        for its version -- 26.2's times shorts, with no speed multiplier --
+        and the box reads back as the circuit, each block entity read at
+        its own chunk's DataVersion, never at the newest of the two, which
+        the export stamps over the box. Stored in its 26.3 form, the 26.2
+        furnace reads raw and the box is refused; its chunk restamped to a
+        version nothing was read at, it is refused naming that version.
+        The words are this library's own."""
+        directory, save = self.scene(5023, older=[(0, 0)])
+        p = furnaces().turned(Frame((15, 63, 5)))
+        b = Builder(save)
+        for version, low, high in ((4903, (0, -64, 0), (15, 319, 15)),
+                                   (5023, (16, -64, 0), (31, 319, 15))):
+            b.stamp(p.to_schematic(version, within=(low, high)),
+                    p.frame.origin)
+        dim = save.dimension()
+
+        def stored(chunk, cell):
+            """The block entity chunk ``chunk`` stores at ``cell``, its
+            entry in the chunk's list and its text less its position."""
+            entries = dim.chunk(*chunk).data["block_entities"]
+            for index, entry in enumerate(entries):
+                if (int(entry["x"]), int(entry["y"]), int(entry["z"])) == cell:
+                    return entries, index, to_snbt(TagCompound(
+                        (key, value) for key, value in entry.items()
+                        if key not in ("keepPacked", "x", "y", "z")))
+            raise AssertionError(f"chunk {chunk} stores nothing at {cell}")
+
+        self.assertEqual(stored((0, 0), (15, 64, 5))[2],
+                         vendored("empty.furnace", 4903))
+        self.assertEqual(stored((1, 0), (16, 64, 5))[2],
+                         vendored("empty.furnace", 5023))
+        read = Circuit.read(save, *p.box(), frame=p.frame)
+        self.assertEqual(dict(read.blocks), dict(furnaces().blocks))
+        self.assertEqual(held(read), held(furnaces()))
+        self.assertEqual(read.placed_digest(), p.placed_digest())
+        entries, index, _ = stored((0, 0), (15, 64, 5))
+        newer = parse_snbt(vendored("empty.furnace", 5023))
+        newer.update({"keepPacked": entries[index]["keepPacked"],
+                      "x": TagInt(15), "y": TagInt(64), "z": TagInt(5)})
+        entries[index] = newer
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, *p.box(), frame=p.frame)
+        self.assertEqual(caught.exception.faults, [
+            "(15, 64, 5) holds minecraft:furnace[facing=north,lit=false] with "
+            "a minecraft:furnace block entity as stored at DataVersion 4903, "
+            "which no case here reads: a part holds only what a contents "
+            "case reads"])
+        dim.chunk(0, 0).data["DataVersion"] = TagInt(4671)
+        dim.release(0, 0)
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, *p.box(), frame=p.frame)
+        self.assertEqual(caught.exception.faults, [
+            "(15, 64, 5) holds a furnace block entity stored in chunk (0, 0), "
+            "at DataVersion 4671, and what a furnace holds was read from the "
+            "game only at DataVersion 4903 (26.2) and 5023 (26.3)"])
+
+    def test_an_entity_at_a_version_nothing_was_read_at_is_refused(self):
+        """An entity is read at the DataVersion of the entity chunk that
+        stores it: restamped to 26.2's 4903, at which no entity was read
+        from the game's test server, or recording none, each entity is
+        refused by its world cell. The words are this library's own."""
+        directory, save = self.scene()
+        p = frame_and_cart().at(4, 63, 4)
+        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        hung, stood = p.world_cell((1, 0, 0)), p.world_cell((2, 0, 0))
+        clause = ("holds was read from the game only at DataVersion 5023 "
+                  "(26.3), inside its test server")
+        save.dimension().entity_chunk(0, 0).data["DataVersion"] = TagInt(4903)
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, *p.box())
+        self.assertEqual(caught.exception.faults, [
+            f"{hung} holds an item frame stored in the entity chunk (0, 0), "
+            f"at DataVersion 4903, and what an item frame {clause}",
+            f"{stood} holds a hopper minecart stored in the entity chunk "
+            f"(0, 0), at DataVersion 4903, and what a hopper minecart "
+            f"{clause}"])
+        save.dimension().entity_chunk(0, 0).data.pop("DataVersion")
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, *p.box())
+        self.assertEqual(caught.exception.faults[0], (
+            f"{hung} holds an item frame stored in the entity chunk (0, 0), "
+            f"which records no DataVersion, and what an item frame {clause}"))
 
     def test_a_state_left_partly_said_reads_in_every_frame(self):
         """A chunk older than 26.3 keeps a state as it was written, and this
@@ -2050,7 +3797,8 @@ class ReadTests(MachineSceneCase):
         game makes it the first time something asks the level for it or
         changes its state, never on loading the chunk (javap, 26.3):
         refused by its world cell and the state standing there, never by
-        the frame's own terms."""
+        the frame's own terms, since a part is read with what its block
+        entity holds. The words are this library's own."""
         directory, save = self.scene()
         save.set_block(20, 64, 20, "minecraft:chest[facing=north]")
         save.set_block(21, 64, 20, "minecraft:glass")
@@ -2060,10 +3808,10 @@ class ReadTests(MachineSceneCase):
         self.assertNotIsInstance(caught.exception, IllegalBlock)
         self.assertEqual(caught.exception.faults, [
             "(20, 64, 20) holds minecraft:chest[facing=north,type=single,"
-            "waterlogged=false], whose block keeps a block entity, which a "
-            "circuit carries from phase 2; none is stored, and the game makes "
-            "it one the first time something asks the level for it or "
-            "changes its state"])
+            "waterlogged=false], whose block keeps a block entity, and none "
+            "is stored: the game makes it one the first time something asks "
+            "the level for it or changes its state, and a part is read with "
+            "what one holds"])
         self.assertIn("the world box (20, 64, 20)..(21, 64, 20) cannot be "
                       "read as a circuit: (20, 64, 20) holds",
                       str(caught.exception))
@@ -2072,7 +3820,10 @@ class ReadTests(MachineSceneCase):
         """A moving piston a script set as a block holds no block entity,
         and the game never makes it one: refused in words of its own, by
         its world cell and the state standing there, never by the frame's
-        own terms."""
+        own terms. With its block entity stored, a stroke caught midway, it
+        is named by its world cell and the moving piston standing there,
+        refused as a stroke, never as the piston its block entity's type
+        names."""
         directory, save = self.scene()
         save.set_block(20, 64, 20, "minecraft:moving_piston[facing=east]")
         save.set_block(21, 64, 20, "minecraft:glass")
@@ -2087,6 +3838,19 @@ class ReadTests(MachineSceneCase):
             "moving piston with one, holding the block the stroke sets down "
             "there -- so it moves nothing, is invisible and collides with "
             "nothing; a circuit holds none"])
+        stroke = Schematic.new(1, 1, 1, 5023)
+        stroke.set_block(0, 0, 0, "minecraft:moving_piston[facing=up,"
+                                  "type=sticky]")
+        stroke.set_block_entity(0, 0, 0, TagCompound({
+            "id": TagString("minecraft:piston")}))
+        Builder(save).stamp(stroke, (3, 64, 3))
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, (2, 64, 2), (4, 65, 4), frame=frame)
+        self.assertEqual(caught.exception.faults, [
+            "(3, 64, 3) holds minecraft:moving_piston[facing=up,type=sticky] "
+            "with a minecraft:piston block entity stored: a moving piston is "
+            "a piston's stroke in progress, never a block a circuit holds: "
+            "phase 3's motion"])
 
     def test_a_structure_void_standing_in_the_world_is_refused(self):
         directory, save = self.scene()
@@ -2122,6 +3886,47 @@ class ReadTests(MachineSceneCase):
             Circuit.read(save, (8, 66, 8), (9, 67, 9))
         self.assertIn("has no parts", str(caught.exception),
                       "a box of air holds no machine")
+
+
+def worked_cells(facing: str = "west", corner=(0, 0, 0)) -> dict:
+    """The worked example's cells with its low corner at ``corner``: smooth
+    stone under a repeater facing ``facing``."""
+    x, y, z = corner
+    return {(x, y, z): BlockState("minecraft:smooth_stone"),
+            (x, y + 1, z): BlockState.parse(
+                f"minecraft:repeater[facing={facing}]")}
+
+
+def store(shift=(0, 0, 0)) -> tuple:
+    """``(cells, block entities, entities)`` of :data:`STORE_TEXT`, moved
+    by ``shift``: two hoppers feeding a chest a comparator reads, two
+    frames in the cell north of the chest, a hopper cart beside the
+    comparator and two plain carts above the box, the block entities and
+    entities each given in an order that is neither ``(y, z, x)`` nor
+    ``(x, y, z)``. Literal tails, written as given."""
+    dx, dy, dz = shift
+
+    def at(x: int, y: int, z: int) -> tuple:
+        return (x + dx, y + dy, z + dz)
+
+    cells = {at(-30, 64, 17): BlockState("minecraft:smooth_stone"),
+             at(-29, 64, 17): BlockState("minecraft:chest"),
+             at(-29, 64, 18): BlockState.parse(
+                 "minecraft:comparator[facing=north]"),
+             at(-30, 65, 17): BlockState.parse(
+                 "minecraft:hopper[facing=east]"),
+             at(-29, 65, 17): BlockState("minecraft:hopper")}
+    block_entities = {
+        at(-29, 65, 17): "minecraft:hopper {}",
+        at(-30, 65, 17): "minecraft:hopper {TransferCooldown:0}",
+        at(-29, 64, 18): "minecraft:comparator {OutputSignal:1}",
+        at(-29, 64, 17): f"minecraft:chest {INGOTS}"}
+    entities = [(at(-29, 66, 17), "minecraft:minecart - {}"),
+                (at(-29, 64, 16), FRAME),
+                (at(-30, 64, 18), f"minecraft:hopper_minecart - {INGOTS}"),
+                (at(-29, 66, 17), "minecraft:minecart - {}"),
+                (at(-29, 64, 16), "minecraft:item_frame down {}")]
+    return cells, block_entities, entities
 
 
 class DigestTests(unittest.TestCase):
@@ -2316,6 +4121,429 @@ class DigestTests(unittest.TestCase):
         p = c.at(1, 2, 3)
         self.assertEqual(p.layout_text(), c.layout_text())
 
+    # -- block entities and entities: format 2 -------------------------------
+
+    def test_no_block_entity_and_no_entity_is_format_1_byte_for_byte(self):
+        """With its block entities and entities None or empty, in any mix,
+        a layout's text is format 1's byte for byte -- the header the
+        default gives, every line, the digest -- so the worked digests
+        hold, unturned and turned. This pins this library's own text."""
+        north = worked_cells("north", (40, 70, -12))
+        for block_entities in (None, {}):
+            for entities in (None, (), []):
+                sections = {"block_entities": block_entities,
+                            "entities": entities}
+                with self.subTest(**sections):
+                    self.assertEqual(layout_format(**sections),
+                                     LAYOUT_FORMAT)
+                    for header in ({}, {"header": None}):
+                        self.assertEqual(layout_text(worked_cells(), **header,
+                                                     **sections), WORKED_TEXT)
+                    self.assertEqual(layout_digest(worked_cells(), **sections),
+                                     WORKED_DIGEST)
+                    self.assertEqual(layout_text(north, **sections),
+                                     TURNED_TEXT)
+                    self.assertEqual(layout_digest(north, **sections),
+                                     TURNED_DIGEST)
+        self.assertEqual(LAYOUT_HEADER, "heaton-voxel circuit layout 1")
+        self.assertTrue(WORKED_TEXT.startswith(LAYOUT_HEADER + "\n"))
+
+    def test_a_circuit_with_no_contents_gives_its_shipped_pin(self):
+        """Every pin the shipped verdict table holds for a rig's circuit or
+        a catalog rule's -- 56 of its 61; the bench's five are laid in the
+        probe's own code -- is the digest of that circuit's blocks with
+        its block entities and entities None or empty: a layout with no
+        contents is written in format 1, so no verdict the game gave
+        moves. A circuit holding contents is pinned with them, and is left
+        out here. The pins are this library's own digests, vendored with
+        the verdicts, so this pins this library's own text."""
+        from heaton_voxel.craft.build.machines import catalog, proven, rigs
+
+        pins: dict = {}
+        for pin, found in proven.VERDICTS.items():
+            for verdict in found:
+                pins.setdefault(verdict.rule, set()).add(pin)
+        made = [(case.id, case.circuit) for case in rigs.cases()]
+        for entry in catalog.RULES:
+            for sample in catalog.samples(entry):
+                made += [(case[0], case[1]) for case in sample.cases()]
+        held = []
+        for rule, c in made:
+            if (rule not in pins or getattr(c, "block_entities", None)
+                    or getattr(c, "occupants", None)):
+                continue
+            for block_entities in (None, {}):
+                for entities in (None, ()):
+                    self.assertIn(
+                        layout_digest(c.blocks, block_entities=block_entities,
+                                      entities=entities), pins[rule], rule)
+            held.append(rule)
+        self.assertGreaterEqual(len(held), 56, sorted(held))
+        self.assertLessEqual({"lamp_switch", "lamp_switch_twin"}, set(held))
+
+    def test_the_format_a_layout_is_written_in(self):
+        """``layout_format`` is 1 with both sections None or empty and 2
+        with either holding anything, judged by length alone, so a circuit
+        may ask with its own values; what has no length is refused rather
+        than read through. The default header names the format. This pins
+        this library's own text."""
+        self.assertEqual((LAYOUT_FORMAT, CONTENTS_FORMAT), (1, 2))
+        self.assertEqual(layout_format(), 1)
+        tail = "minecraft:chest {}"
+        for block_entities, entities in (
+                (None, None), ({}, None), (None, []), ({}, ()), ({}, [])):
+            self.assertEqual(layout_format(block_entities, entities), 1)
+        for block_entities, entities in (
+                ({(0, 1, 0): tail}, None), (None, [((0, 2, 0), tail)]),
+                ({(0, 1, 0): tail}, [((0, 2, 0), tail)]),
+                ({(0, 1, 0): object()}, None),
+                (None, {(0, 2, 0): object()})):
+            self.assertEqual(layout_format(block_entities, entities), 2)
+        for given in (iter(()), (cell for cell in ()), 5):
+            for sections in ({"block_entities": given}, {"entities": given}):
+                with self.subTest(**sections):
+                    with self.assertRaises(NBTError):
+                        layout_format(**sections)
+        heads = {layout_text(worked_cells(), **sections).splitlines()[0]
+                 for sections in ({"block_entities": {(0, 1, 0): tail}},
+                                  {"entities": [((0, 2, 0), tail)]})}
+        self.assertEqual(heads, {"heaton-voxel circuit layout 2"})
+
+    def test_the_worked_layout_with_a_block_entity_and_its_digest(self):
+        """The module docstring's format-2 example: a chest on smooth
+        stone, its block entity given the literal tail ``minecraft:chest
+        {}``; and the docstring gives both formats' worked digests. Which
+        block keeps a block entity is not the text's to judge, so one at
+        the stone's cell is written too. This pins this library's own
+        text."""
+        from heaton_voxel.craft.build.machines import layout
+
+        cells = {(5, 63, -2): BlockState("minecraft:smooth_stone"),
+                 (5, 64, -2): BlockState("minecraft:chest")}
+        given = {(5, 64, -2): "minecraft:chest {}"}
+        self.assertEqual(layout_text(cells, block_entities=given), CHEST_TEXT)
+        self.assertEqual(
+            hashlib.sha256(CHEST_TEXT.encode("utf-8")).hexdigest(),
+            CHEST_DIGEST)
+        self.assertEqual(layout_digest(cells, block_entities=given),
+                         CHEST_DIGEST)
+        self.assertEqual(layout_text(cells), CHEST_TEXT.replace(
+            "layout 2", "layout 1").replace(
+                "block_entity 0 1 0 minecraft:chest {}\n", ""))
+        stray = {(5, 63, -2): "minecraft:chest {}"}
+        self.assertEqual(layout_text(cells, block_entities=stray),
+                         CHEST_TEXT.replace("block_entity 0 1 0",
+                                            "block_entity 0 0 0"))
+        self.assertNotEqual(
+            layout_digest(cells, block_entities={
+                (5, 64, -2): "minecraft:chest {Lock:{}}"}), CHEST_DIGEST)
+        if layout.__doc__ is None:
+            self.skipTest("docstrings are stripped (-OO)")
+        for digest in (WORKED_DIGEST, TURNED_DIGEST, CHEST_DIGEST):
+            self.assertIn(f"{digest[:8]}...{digest[-8:]}", layout.__doc__)
+
+    def test_format_2_writes_its_tails_in_order(self):
+        """A layout holding a block entity or an entity is format 2: format
+        1's size and cell lines under its own header, then each block
+        entity at its cell, in the cells' ``(y, z, x)`` order, then each
+        entity at its anchor, in the anchors' ``(y, z, x)`` order and then
+        by tail, two alike two lines -- in whatever order each was given,
+        and wherever the whole stands. The tails are literal and written
+        as given, so this pins this library's own text."""
+        cells, block_entities, entities = store()
+        text = layout_text(cells, block_entities=block_entities,
+                           entities=entities)
+        self.assertEqual(text, STORE_TEXT)
+        self.assertEqual(
+            layout_digest(cells, block_entities=block_entities,
+                          entities=entities),
+            hashlib.sha256(STORE_TEXT.encode("utf-8")).hexdigest())
+        self.assertEqual(text.splitlines()[1:7],
+                         layout_text(cells).splitlines()[1:],
+                         "format 1's size and cell lines")
+        backward = dict(reversed(list(block_entities.items())))
+        self.assertEqual({layout_text(cells, block_entities=backward,
+                                      entities=order)
+                          for order in itertools.permutations(entities)},
+                         {STORE_TEXT})
+        self.assertEqual({layout_text(cells, block_entities=dict(order),
+                                      entities=tuple(entities))
+                          for order in itertools.permutations(
+                              block_entities.items())},
+                         {STORE_TEXT})
+        for shift in ((1, 0, 0), (-1000, 200, 33), (30, -128, -17)):
+            moved_cells, moved_block_entities, moved_entities = store(shift)
+            with self.subTest(shift=shift):
+                self.assertEqual(
+                    layout_text(moved_cells,
+                                block_entities=moved_block_entities,
+                                entities=moved_entities), STORE_TEXT)
+        cart = "entity 1 2 0 minecraft:minecart - {}\n"
+        self.assertEqual(
+            layout_text(cells, block_entities=block_entities,
+                        entities=entities[1:]),
+            STORE_TEXT.replace(cart + cart, cart), "one cart, one line")
+
+    def test_z_orders_before_x_and_x_before_the_tail(self):
+        """Every key of format 2's order decides where the others would
+        order otherwise: two block entities on one y run by z, though
+        their x and their tails run the other way, and two entities at one
+        ``(y, z)`` by x, though their tails run the other way -- in
+        whatever order each is given. This pins this library's own
+        text."""
+        cells = {(4, 70, -9): BlockState("minecraft:smooth_stone"),
+                 (5, 70, -9): BlockState("minecraft:hopper"),
+                 (4, 70, -8): BlockState("minecraft:chest")}
+        block_entities = {
+            (4, 70, -8): "minecraft:chest {}",
+            (5, 70, -9): "minecraft:hopper {TransferCooldown:0}"}
+        entities = [((5, 71, -9), "minecraft:chest_minecart - {}"),
+                    ((4, 71, -9), "minecraft:minecart - {}")]
+        expected = (
+            "heaton-voxel circuit layout 2\n"
+            "size 2 1 2\n"
+            "0 0 0 minecraft:smooth_stone\n"
+            "1 0 0 minecraft:hopper[enabled=true,facing=down]\n"
+            "0 0 1 minecraft:chest[facing=north,type=single,"
+            "waterlogged=false]\n"
+            "block_entity 1 0 0 minecraft:hopper {TransferCooldown:0}\n"
+            "block_entity 0 0 1 minecraft:chest {}\n"
+            "entity 0 1 0 minecraft:minecart - {}\n"
+            "entity 1 1 0 minecraft:chest_minecart - {}\n")
+        self.assertEqual({layout_text(cells, block_entities=dict(given),
+                                      entities=order)
+                          for given in itertools.permutations(
+                              block_entities.items())
+                          for order in itertools.permutations(entities)},
+                         {expected})
+        self.assertEqual(
+            layout_digest(cells, block_entities=block_entities,
+                          entities=entities),
+            hashlib.sha256(expected.encode("utf-8")).hexdigest())
+
+    def test_an_anchor_outside_the_box_is_counted_from_its_low_corner(self):
+        """``size`` is the cells' box alone and every offset is from its
+        low corner, so an entity anchored below, north and west of the box
+        has offsets below 0, one past its high side offsets past its size,
+        and the cells' lines stand as they do alone. The tails are
+        literal, so this pins this library's own text."""
+        expected = (WORKED_TEXT.replace("layout 1", "layout 2")
+                    + "entity -1 -2 -3 minecraft:minecart - {}\n"
+                    + "entity 0 1 -1 minecraft:item_frame south {}\n"
+                    + "entity 2 5 0 minecraft:minecart - {}\n")
+        cells = worked_cells(corner=(7, 2, -5))
+        entities = [((9, 7, -5), "minecraft:minecart - {}"),
+                    ((7, 3, -6), "minecraft:item_frame south {}"),
+                    ((6, 0, -8), "minecraft:minecart - {}")]
+        self.assertEqual(layout_text(cells, entities=entities), expected)
+        self.assertEqual(layout_digest(cells, entities=entities),
+                         hashlib.sha256(expected.encode("utf-8")).hexdigest())
+
+    def test_a_derived_text_keeps_its_tails_as_given(self):
+        """``header`` and ``text`` change the first line and each cell's
+        state part, as a class text asks, and leave every tail as given.
+        This pins this library's own text."""
+        cells = {(0, 0, 0): BlockState("minecraft:smooth_stone"),
+                 (0, 1, 0): BlockState("minecraft:chest")}
+        said = layout_text(cells, header="heaton-voxel circuit class 2",
+                           text=lambda cell, state: f"~{cell[1]}",
+                           block_entities={(0, 1, 0): "minecraft:chest {}"},
+                           entities=[((0, 2, 0), "minecraft:minecart - {}")])
+        self.assertEqual(said, (
+            "heaton-voxel circuit class 2\n"
+            "size 1 2 1\n"
+            "0 0 0 ~0\n"
+            "0 1 0 ~1\n"
+            "block_entity 0 1 0 minecraft:chest {}\n"
+            "entity 0 2 0 minecraft:minecart - {}\n"))
+
+    def test_a_block_entity_stands_in_a_cell_of_the_layout(self):
+        """A block entity is a block's, so one keyed by a cell the layout
+        does not hold -- outside its box, in a hole inside it, or by a
+        cell that is no three whole numbers, which no equal key may stand
+        in for -- is refused by the text and the digest alike, naming the
+        cell; and the block entities are a mapping, one a cell. This pins
+        this library's own text."""
+        cells = {(0, 0, 0): BlockState("minecraft:smooth_stone"),
+                 (1, 0, 0): BlockState("minecraft:smooth_stone"),
+                 (1, 1, 0): BlockState("minecraft:chest")}
+        tail = "minecraft:chest {}"
+        for cell in ((0, 1, 0), (5, 5, 5), (1, -1, 0), (1, 1, 1), (1, 1),
+                     (1, 1.0, 0), (1, True, 0), (True, 1, 0), "110", None):
+            for call in (layout_text, layout_digest):
+                with self.subTest(cell=cell, call=call.__name__):
+                    with self.assertRaises(NBTError) as caught:
+                        call(cells, block_entities={cell: tail})
+                    self.assertIn(repr(cell), str(caught.exception))
+        for given in ([((1, 1, 0), tail)], (((1, 1, 0), tail),), tail, 5):
+            for call in (layout_text, layout_digest):
+                with self.subTest(block_entities=given, call=call.__name__):
+                    with self.assertRaises(NBTError):
+                        call(cells, block_entities=given)
+        self.assertEqual(
+            layout_text(cells, block_entities={(1, 1, 0): tail}), (
+                "heaton-voxel circuit layout 2\n"
+                "size 2 2 1\n"
+                "0 0 0 minecraft:smooth_stone\n"
+                "1 0 0 minecraft:smooth_stone\n"
+                "1 1 0 minecraft:chest[facing=north,type=single,"
+                "waterlogged=false]\n"
+                "block_entity 1 1 0 minecraft:chest {}\n"))
+
+    def test_a_tail_is_one_line_of_text(self):
+        """A tail is written as given, so it is held to one line of text: a
+        string, not empty, no space at either end, and none of the
+        characters that end a line or are no text -- every control
+        character, the line and paragraph separators, a lone surrogate --
+        among which is each one ``str.splitlines`` breaks a line at. Any
+        other text is kept as given, the same under every Python: spaces
+        inside, a snowman, a no-break space, a joiner, an ideographic
+        space, and a character the oldest Python's Unicode tables do not
+        assign. This pins this library's own text."""
+        cells = {(0, 0, 0): BlockState("minecraft:smooth_stone"),
+                 (0, 1, 0): BlockState("minecraft:chest")}
+        tail = "minecraft:chest {}"
+        breaks = ("\n\r\x0b\x0c\x1c\x1d\x1e\x85"
+                  "\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}")
+        for ch in breaks:
+            self.assertEqual(len(f"a{ch}b".splitlines()), 2, repr(ch))
+        refused = [tail.replace(" ", ch) for ch in breaks]
+        refused += [tail + "\n", tail + "\r\n", "\n" + tail,
+                    f"{tail}\nentity 0 2 0 {tail}",
+                    tail.replace(" ", "\t"), tail.replace(" ", "\x00"),
+                    tail.replace(" ", "\x1b"), tail.replace(" ", "\x7f"),
+                    tail.replace(" ", "\x9f"), tail + "\ud800",
+                    "\udfff" + tail, chr(0xD83D) + chr(0xDE00) + tail,
+                    "", " ", " " + tail, tail + " ",
+                    None, tail.encode("utf-8"), 5, ("minecraft:chest", "{}")]
+        for given in refused:
+            for sections in ({"block_entities": {(0, 1, 0): given}},
+                             {"entities": [((0, 2, 0), given)]}):
+                for call in (layout_text, layout_digest):
+                    with self.subTest(tail=given, call=call.__name__,
+                                      sections=sorted(sections)):
+                        with self.assertRaises(NBTError) as caught:
+                            call(cells, **sections)
+                        self.assertIn(repr(given), str(caught.exception))
+        named = ('minecraft:chest {Items:[{Slot:0b,components:{'
+                 '"minecraft:custom_name":"a  b \N{SNOWMAN}\N{NO-BREAK SPACE}'
+                 '\N{ZERO WIDTH JOINER}\N{IDEOGRAPHIC SPACE}\U0001fae0"},'
+                 'count:1,id:"minecraft:stick"}]}')
+        sections = {"block_entities": {(0, 1, 0): named},
+                    "entities": [((0, 2, 0), named)]}
+        text = layout_text(cells, **sections)
+        self.assertEqual(text.splitlines()[-2:],
+                         [f"block_entity 0 1 0 {named}",
+                          f"entity 0 2 0 {named}"])
+        self.assertEqual(text.count("\n"), 6)
+        self.assertEqual(layout_digest(cells, **sections),
+                         hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+    def test_an_entity_is_an_anchor_and_a_tail(self):
+        """Entities are a sequence of ``(anchor, tail)`` pairs -- never a
+        mapping, since two may stand at one anchor -- each anchor three
+        whole numbers; anything else is refused by the text and the digest
+        alike. Any iterable of pairs is read once, so a tuple or an
+        iterator gives the list's text. This pins this library's own
+        text."""
+        tail = "minecraft:minecart - {}"
+        refused = [{(0, 2, 0): tail}, [((0, 2, 0), tail, tail)],
+                   [((0, 2, 0),)], [tail], [((0, 2), tail)],
+                   [((0, 2.0, 0), tail)], [((True, 2, 0), tail)],
+                   [(None, tail)], [("020", tail)], 5, tail]
+        for given in refused:
+            for call in (layout_text, layout_digest):
+                with self.subTest(entities=given, call=call.__name__):
+                    with self.assertRaises(NBTError):
+                        call(worked_cells(), entities=given)
+        expected = (WORKED_TEXT.replace("layout 1", "layout 2")
+                    + "entity 0 2 0 minecraft:minecart - {}\n")
+        for given in ([((0, 2, 0), tail)], (((0, 2, 0), tail),),
+                      iter([((0, 2, 0), tail)]),
+                      (pair for pair in [((0, 2, 0), tail)])):
+            with self.subTest(entities=given):
+                self.assertEqual(layout_text(worked_cells(), entities=given),
+                                 expected)
+
+    # -- a circuit holding contents and entities -----------------------------
+
+    def test_a_circuit_holding_contents_is_written_in_format_2(self):
+        """A circuit with block entities or entities writes its layout in
+        format 2: a line for each block entity, its type and the canonical
+        text of what it holds, and a line for each entity, its type, the
+        side of its cell a frame hangs on or ``-`` for a cart, and the
+        canonical text of the occupant -- in the rule's own cells and
+        terms, the same placed or unplaced; as placed, at the world's
+        cells, a frame's side turned with them. The class text is the same
+        under the class header of format 2. This pins this library's own
+        text: the canonical texts are the contents values' own."""
+        c = holding()
+        self.assertEqual(c.layout_text(), HOLDING_TEXT)
+        self.assertEqual(c.layout_digest(), hashlib.sha256(
+            HOLDING_TEXT.encode("utf-8")).hexdigest())
+        self.assertEqual((c.placed_text(), c.placed_digest()),
+                         (HOLDING_TEXT, c.layout_digest()))
+        west = c.turned(Frame((10, 60, 10), "west"))
+        self.assertEqual(west.placed_text(), HOLDING_WEST_TEXT)
+        self.assertEqual(west.placed_digest(), hashlib.sha256(
+            HOLDING_WEST_TEXT.encode("utf-8")).hexdigest())
+        self.assertEqual((west.layout_text(), west.layout_digest()),
+                         (HOLDING_TEXT, c.layout_digest()),
+                         "the rule's digest, the same placed or unplaced")
+        self.assertEqual(c.class_text(), HOLDING_TEXT.replace(
+            "circuit layout 2", "circuit class 2"))
+        cased = holding(parts=[stone((a, -1, 0), casing=True)
+                               for a in range(3)]
+                        + holding_parts(floor=False))
+        self.assertEqual(cased.layout_digest(), c.layout_digest())
+        self.assertEqual(cased.class_text().splitlines()[:5], [
+            "heaton-voxel circuit class 2", "size 3 2 1",
+            f"0 0 0 ~{STONE_CLASS}", f"1 0 0 ~{STONE_CLASS}",
+            f"2 0 0 ~{STONE_CLASS}"])
+        self.assertEqual(cased.class_text().splitlines()[5:],
+                         HOLDING_TEXT.splitlines()[5:])
+
+    def test_what_it_holds_moves_the_layout_digest(self):
+        """Every value a block entity or an entity holds is in the layout:
+        another count, another output, another turn of a frame's item, a
+        glow frame, another cart, a frame hung on another side of its cell
+        -- each moves the layout digest -- while a circuit holding none is
+        written in format 1 and its digest moves for none of them. The one
+        line written out pins this library's own text."""
+        base = holding()
+        swaps = {
+            "count": (3, Part.hopper((0, 0, 0), into="east",
+                                     items=[Stack(INGOT, 63)])),
+            "output": (5, Part.comparator((2, 0, 0), toward="east",
+                                          powered=True, output=2)),
+            "turns": (6, Part.frame((0, 0, 1), on="north", item=Stack(INGOT),
+                                    turns=4)),
+            "glow": (6, Part.frame((0, 0, 1), on="north", item=Stack(INGOT),
+                                   turns=3, glow=True)),
+            "cart": (8, Part.cart((0, 1, 0), kind="chest",
+                                  items=[Stack(INGOT, 5)])),
+        }
+        digests = {base.layout_digest()}
+        for what, (index, part) in swaps.items():
+            with self.subTest(what=what):
+                parts = holding_parts()
+                parts[index] = part
+                digests.add(holding(parts=parts).layout_digest())
+        self.assertEqual(len(digests), len(swaps) + 1)
+        sides = {on: Circuit([stone((0, 0, 0)), stone((1, -1, 0)),
+                              Part.frame((1, 0, 0), on=on)], name="hung")
+                 for on in ("west", "down")}
+        self.assertNotEqual(sides["west"].layout_digest(),
+                            sides["down"].layout_digest())
+        self.assertEqual(sides["west"].layout_text().splitlines()[-1],
+                         "entity 1 1 0 minecraft:item_frame west {}")
+        self.assertEqual(holding(name="other", ports=(), nets=())
+                         .layout_digest(), base.layout_digest(),
+                         "name, ports and nets are in no layout")
+        self.assertEqual(lamp_line().layout_format, 1)
+        self.assertTrue(lamp_line().layout_text().startswith(
+            "heaton-voxel circuit layout 1\n"))
+
 
 class ValueTests(unittest.TestCase):
     """A circuit is a value: equal, hashed, copied and pickled as one."""
@@ -2400,9 +4628,44 @@ class ValueTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             c.volume[(0, 1, -1)] = "access"
 
+    def test_what_it_holds_is_part_of_its_value(self):
+        """Two circuits alike but for what a block entity holds, or for an
+        entity, are two values; one holding contents and entities copies
+        as itself and pickles through its constructor, placed or not."""
+        c = holding()
+        self.assertEqual(c, holding())
+        self.assertEqual(hash(c), hash(holding()))
+        parts = holding_parts()
+        parts[4] = Part.chest((1, 0, 0), front="north")
+        others = [holding(parts=parts),
+                  holding(parts=holding_parts()[:-1]),
+                  holding(parts=holding_parts()[:-1] + [Part.cart(
+                      (0, 1, 0), kind="hopper", items=[Stack(INGOT, 6)])])]
+        for other in others:
+            with self.subTest(other=other.occupants):
+                self.assertEqual(dict(other.blocks), dict(c.blocks))
+                self.assertNotEqual(other, c)
+        self.assertIs(copy.copy(c), c)
+        for value in (c, c.turned(Frame((5, 60, -7), "west", mirrored=True))):
+            with self.subTest(value=value):
+                back = pickle.loads(pickle.dumps(value))
+                self.assertEqual(back, value)
+                self.assertEqual(dict(back.block_entities),
+                                 dict(value.block_entities))
+                self.assertEqual(dict(back.occupants), dict(value.occupants))
+                if value.frame is not None:
+                    self.assertEqual(back.world_entities(),
+                                     value.world_entities())
+                self.assertEqual(back.layout_digest(), value.layout_digest())
+
     def test_repr_counts_only(self):
         self.assertEqual(repr(worked()), "<Circuit 'd': 2 blocks, 0 ports, "
                                          "0 nets>")
+        self.assertEqual(repr(holding()), "<Circuit 'holding': 6 blocks, "
+                                          "1 port, 1 net, 3 entities>")
+        self.assertEqual(repr(holding().turned(Frame((5, 60, -7), "west"))),
+                         "<Circuit 'holding': 6 blocks, 1 port, 1 net, "
+                         "3 entities on Frame((5, 60, -7), 'west')>")
         self.assertEqual(repr(lamp_line()), "<Circuit 'lamp line': 6 blocks, "
                                             "1 port, 1 net>")
         self.assertEqual(repr(Circuit([stone((0, 0, 0))], name="one")),
@@ -2505,13 +4768,47 @@ class PlacingTests(unittest.TestCase):
             self.assertIn("circuit 'lamp line' is not placed yet: put it on "
                           "a floor with .at(x, y, z)", str(caught.exception))
 
-    def test_nothing_is_expected_or_carried_yet(self):
+    def test_blocks_alone_expect_and_carry_nothing(self):
         placed = lamp_line().at(0, 63, 0)
         self.assertEqual(placed.world_expects(), {})
         self.assertEqual(placed.world_block_entities(), {})
-        self.assertEqual(placed.world_entities(), ())
+        self.assertEqual(placed.world_entities(), {})
         self.assertEqual(placed.needs, ())
         self.assertIs(placed.destructive, False)
+
+    def test_where_its_entities_stand_is_the_circuits_own(self):
+        """A placed circuit holds its block entities and entities at their
+        world cells, each call a fresh dict, and its items net at its world
+        cells, an items net still; its claim takes the cells its entities
+        stand or hang in, and so do its box and its bounds with their
+        volume -- while the box of its cells alone, and the corner a hash
+        class is taken of, stay its blocks'."""
+        placed = holding().turned(self.WEST)
+        self.assertEqual(placed.world_block_entities(), {
+            (5, 61, -7): HELD[(0, 0, 0)], (5, 61, -6): HELD[(1, 0, 0)],
+            (5, 61, -5): HELD[(2, 0, 0)]})
+        self.assertEqual(placed.world_nets(), (
+            Net("carry", ((5, 61, -7),), ((5, 61, -6),), kind="items"),))
+        self.assertEqual(sorted(placed.world_entities()),
+                         [(4, 61, -7), (5, 62, -7), (5, 62, -6)])
+        found = placed.world_entities()
+        found.clear()
+        self.assertEqual(len(placed.world_entities()), 3)
+        found = placed.world_block_entities()
+        found.clear()
+        self.assertEqual(len(placed.world_block_entities()), 3)
+        self.assertEqual(placed.claim(), frozenset(
+            list(placed.world_cells())
+            + [(4, 61, -7), (5, 62, -7), (5, 62, -6)]))
+        self.assertEqual(placed.box(), ((4, 60, -7), (5, 62, -5)))
+        self.assertEqual(placed.box(volume=False),
+                         ((5, 60, -7), (5, 61, -5)))
+        self.assertEqual(placed.corner(), (5, 60, -7))
+        self.assertEqual(placed.footprint(),
+                         ((4, -7), (5, -7), (5, -6), (5, -5)))
+        self.assertEqual(holding().bounds(), ((0, -1, 0), (2, 1, 1)))
+        self.assertEqual(holding().bounds(volume=False),
+                         ((0, -1, 0), (2, 0, 0)))
 
     def test_bounds_are_local_placed_or_not(self):
         c = lamp_line()
@@ -2622,6 +4919,84 @@ class DescribeTests(unittest.TestCase):
                       "(2, 0, 0), at least 7", lines)
         self.assertNotIn("minecraft:", c.describe())
 
+    def test_what_it_holds_in_words(self):
+        """Each part holding contents and each entity part says itself
+        after the rest, with what it holds; a line counts the block
+        entities and entities, each count only where there are some; an
+        items net says it carries items; a furnace is said by the block it
+        is. This pins this library's own words."""
+        c = holding()
+        self.assertEqual(c.describe(), "\n".join([
+            "holding: 6 blocks, 3 across by 2 up by 1 out",
+            "  3 smooth_stone, 1 hopper, 1 chest, 1 comparator, 2 frames, "
+            "1 cart",
+            "  hopper at (0, 0, 0) into east, 64 iron_ingot in slot 0",
+            "  chest at (1, 0, 0) front north, 1 iron_ingot in slot 0",
+            "  comparator at (2, 0, 0) toward east, compare, powered, "
+            "output 1",
+            "  item frame at (0, 0, 1) on the block to its north, holding "
+            "1 iron_ingot, turned 3",
+            "  item frame at (1, 1, 0) on the block below it, empty",
+            "  hopper minecart at (0, 1, 0), holding 5 iron_ingot in slot 0",
+            "holds: 3 block entities, 3 entities",
+            "ports:",
+            "  in: item_in at (0, 0, 0), face west",
+            "nets:",
+            "  carry: items from hopper at (0, 0, 0) to chest at (1, 0, 0)",
+            "volume: none",
+            f"layout {c.layout_digest()[:12]}, class "
+            f"{c.class_digest()[:12]}",
+        ]))
+        self.assertNotIn("minecraft:", c.describe())
+        self.assertEqual(barred_words(c.describe()), [])
+        smoking = Circuit([stone((a, -1, 0)) for a in range(3)]
+                          + [Part.furnace((0, 0, 0), front="north",
+                                          kind="smoker"),
+                             Part.hopper((1, 0, 0), into="west"),
+                             Part.lever((2, 0, 0), on="down")], name="s",
+                          nets=[Net("fed", ((1, 0, 0),), ((1, 0, 0),),
+                                    kind="items"),
+                                Net("heat", ((2, 0, 0),), ((0, 0, 0),))])
+        lines = smoking.describe().splitlines()
+        self.assertEqual(lines[1:7], [
+            "  3 smooth_stone, 1 lever, 1 hopper, 1 furnace",
+            "  lever at (2, 0, 0) on the block below it, handle north, off",
+            "  hopper at (1, 0, 0) into west, empty",
+            "  smoker at (0, 0, 0) front north, empty",
+            "holds: 2 block entities",
+            "ports: none"])
+        self.assertEqual(lines[7:10], [
+            "nets:",
+            "  fed: items from hopper at (1, 0, 0) to hopper at (1, 0, 0)",
+            "  heat: lever at (2, 0, 0) to smoker at (0, 0, 0)"])
+        hung = Circuit([stone((0, 0, 0)), Part.frame((1, 0, 0), on="west")],
+                       name="h")
+        self.assertIn("holds: 1 entity", hung.describe().splitlines())
+        self.assertNotIn("holds:", lamp_line().describe())
+
+    def test_what_stands_in_it_is_drawn_with_it(self):
+        """The text view draws over the circuit's own block entities and
+        entities, as it draws a world holding them. :func:`holding`'s
+        comparator reads its chest, and the game asks whether a cat sits in
+        the cell above a chest before it reads one
+        (``ChestBlock.isChestBlockedAt``, ``isCatSittingOnChest``), which the
+        signal model leaves unjudged wherever an entity stands within a
+        block of that cell, as the frame lying on the chest does: so the
+        comparator is not judged, where the same blocks with no entity
+        among them are judged at rest. This pins this library's own
+        text."""
+        held = holding().text(0, mode="fault").splitlines()
+        self.assertEqual(held[2], "0 H c C?")
+        self.assertTrue(held[5].startswith(
+            "3 cells read, 2 judged, 0 would change, 1 not judged."),
+            held[5])
+        bare = holding(parts=holding_parts()[:6]).text(
+            0, mode="fault").splitlines()
+        self.assertEqual(bare[2], "0 H c C")
+        self.assertTrue(bare[4].startswith(
+            "3 cells read, 3 judged, 0 would change, 0 not judged."),
+            bare[4])
+
     def test_casing_a_later_earthwork_takes_is_named(self):
         line = ("  stone is natural ground, which a later grade, road or cut "
                 "takes without being told")
@@ -2677,27 +5052,40 @@ class VerifyTests(unittest.TestCase):
 
         standing.verify = verify
         placed = lamp_line().at(0, 63, 0)
+        tiles = {(0, 64, 0): TagCompound({"id": TagString("minecraft:chest")})}
+        stood = [TagCompound({"id": TagString("minecraft:minecart")})]
         with mock.patch.dict(sys.modules, {standing.__name__: standing}):
             found = placed.verify("the save", overlay={(0, 64, 0): "stone"},
                                   dimension="minecraft:the_nether",
                                   at_rest=True, signals=True)
             plain = placed.verify("the save")
+            placed.verify("the save", block_entities=tiles, entities=stood)
+            placed.verify("the save", entities=())
+            placed.verify("the save", block_entities={})
         self.assertEqual(found, ["a complaint"])
         self.assertEqual(plain, ["a complaint"])
+        bare = {"overlay": None, "dimension": None, "at_rest": False,
+                "signals": False}
         self.assertEqual(calls, [
             (placed, "the save", {"overlay": {(0, 64, 0): "stone"},
                                   "dimension": "minecraft:the_nether",
                                   "at_rest": True, "signals": True}),
-            (placed, "the save", {"overlay": None, "dimension": None,
-                                  "at_rest": False, "signals": False}),
-        ])
+            (placed, "the save", bare),
+            (placed, "the save", {**bare, "block_entities": tiles,
+                                  "entities": stood}),
+            (placed, "the save", {**bare, "entities": ()}),
+            (placed, "the save", {**bare, "block_entities": {}}),
+        ], "block_entities= and entities= go on only where given, so a "
+           "standing check that takes neither is called as it always was")
 
 
 def world_answers(p: Circuit) -> tuple:
     """What a placed circuit answers of the world: its cells, volume, ports
-    and nets, and the digest of its layout as placed."""
+    and nets, what its block entities hold and its entities, each by its
+    world cell, and the digest of its layout as placed."""
     return (p.world_cells(), p.world_volume(), p.world_ports(),
-            p.world_nets(), p.placed_digest())
+            p.world_nets(), p.world_block_entities(), p.world_entities(),
+            p.placed_digest())
 
 
 def turned_route(schematic, frame: Frame):
@@ -2745,6 +5133,12 @@ class FrameTests(MachineSceneCase):
                         "one that can fail")
 
     def test_a_stamp_places_what_the_frame_places_and_reads_back(self):
+        """A sample's unturned schematic, stamped turned and mirrored as each
+        frame lays it into a box of glass, sets exactly the cells the frame
+        places, air in its volume and in each cell an entity of it stands or
+        hangs in -- a schematic holds those as air -- and leaves the rest of
+        the box as it stood; read back, it is the sample as placed, what its
+        blocks hold and its entities with it."""
         glass = BlockState("minecraft:glass")
         for name, c in SAMPLES.items():
             _, save = self.scene()
@@ -2753,6 +5147,7 @@ class FrameTests(MachineSceneCase):
                 frame = Frame(origin, facing, mirrored=mirrored)
                 p = c.turned(frame)
                 cells, volume = p.world_cells(), p.world_volume()
+                standing = p.world_entities()
                 box = box_cells(*p.box())
                 for cell in box:
                     save.set_block(*cell, glass)
@@ -2763,12 +5158,14 @@ class FrameTests(MachineSceneCase):
                     wrong = []
                     for cell in box:
                         found = save.get_block(*cell).canonical()
-                        want = cells.get(cell) or (AIR if cell in volume
-                                                   else glass)
+                        want = cells.get(cell) or (
+                            AIR if cell in volume or cell in standing
+                            else glass)
                         if found != want:
                             wrong.append((cell, found, want))
                     self.assertEqual(wrong, [], "the box holds the cells, "
-                                     "air in the volume and nothing else")
+                                     "air in the volume and where an entity "
+                                     "stands, and nothing else")
                     for cell in box:
                         if cell not in cells and cell not in volume:
                             save.set_block(*cell, AIR)
@@ -2776,6 +5173,9 @@ class FrameTests(MachineSceneCase):
                     self.assertEqual(read.layout_digest(), c.layout_digest())
                     self.assertEqual(read.placed_digest(), p.placed_digest())
                     self.assertEqual(read.world_cells(), cells)
+                    self.assertEqual(read.world_block_entities(),
+                                     p.world_block_entities())
+                    self.assertEqual(read.world_entities(), standing)
                     again = Circuit.from_schematic(
                         p.to_schematic(5023), intent=False)
                     self.assertEqual(again.at(*frame.origin).world_cells(),
@@ -2792,6 +5192,72 @@ class FrameTests(MachineSceneCase):
                 with self.subTest(name=name, frame=frame):
                     self.assertEqual(world_answers(other.turned(frame)),
                                      world_answers(c.turned(toggled)))
+
+    def test_an_entity_turns_its_side_and_nothing_it_holds(self):
+        """Placed by any of the eight frames, each entity stands at the
+        world cell its own cell is laid at, a frame hung on the side the
+        frame heads its own to -- up and down as they were -- and nothing
+        else of it turned: what it holds, how far that is turned, a cart
+        and what the cart holds; and each block entity holds, at its
+        world cell, what it held. So the game turns a structure's entities:
+        ``HangingEntity.rotate`` and ``mirror`` turn a hanging entity's
+        direction alone, and ``ItemFrame`` overrides neither, so its
+        ``ItemRotation`` never turns (javap, 26.3)."""
+        for c, standing, held in (
+                (holding(), STANDING, HELD),
+                (handed_holding(), dict(handed_holding().occupants),
+                 dict(handed_holding().block_entities))):
+            for facing, mirrored in FRAMES:
+                frame = Frame((10, 60, 10), facing, mirrored=mirrored)
+                with self.subTest(circuit=c.name, frame=frame):
+                    p = c.turned(frame)
+                    found = p.world_entities()
+                    self.assertEqual(list(found), sorted(found))
+                    self.assertEqual(set(found), {p.world_cell(cell)
+                                                  for cell in standing})
+                    for cell, want in standing.items():
+                        there = found[p.world_cell(cell)]
+                        self.assertEqual(
+                            there.on, None if want.on is None
+                            else frame.heading(want.on))
+                        self.assertEqual(
+                            (there.kind, there.item, there.rotation,
+                             there.items, there.enabled, there.canonical()),
+                            (want.kind, want.item, want.rotation, want.items,
+                             want.enabled, want.canonical()))
+                    self.assertEqual(p.world_block_entities(), {
+                        p.world_cell(cell): value
+                        for cell, value in held.items()})
+                    self.assertEqual(dict(p.occupants), standing,
+                                     "the rule keeps its own terms")
+        west = holding().turned(Frame((10, 60, 10), "west"))
+        self.assertEqual(west.world_entities(), {
+            (9, 61, 10): Occupant.item_frame(Stack(INGOT), on="east",
+                                             rotation=3),
+            (10, 62, 10): Occupant.minecart("hopper", [Stack(INGOT, 5)]),
+            (10, 62, 11): Occupant.item_frame(on="down")})
+        flipped = handed_holding().turned(Frame((0, 63, 0), mirrored=True))
+        self.assertEqual({cell: there.on for cell, there
+                          in flipped.world_entities().items()},
+                         {(-2, 64, 0): "east", (1, 64, 0): "west",
+                          (0, 64, -1): "south", (0, 65, 0): None})
+
+    def test_the_other_hand_holds_and_hangs_as_the_frames_other_hand(self):
+        """A circuit holding contents and entities mirrored, then placed,
+        places what it placed with its frame's hand toggled: every block
+        entity, every entity, every frame's side, the layout as placed."""
+        c = handed_holding()
+        other = c.mirrored()
+        for facing, mirrored in FRAMES:
+            frame = Frame((3, 64, 5), facing, mirrored=mirrored)
+            toggled = Frame((3, 64, 5), facing, mirrored=not mirrored)
+            with self.subTest(frame=frame):
+                one, two = other.turned(frame), c.turned(toggled)
+                self.assertEqual(one.world_entities(), two.world_entities())
+                self.assertEqual(one.world_block_entities(),
+                                 two.world_block_entities())
+                self.assertEqual(one.placed_digest(), two.placed_digest())
+        self.assertNotEqual(other.layout_digest(), c.layout_digest())
 
     def test_ports_face_where_the_frame_heads_their_faces(self):
         for name, c in SAMPLES.items():
@@ -2819,6 +5285,15 @@ class FrameTests(MachineSceneCase):
                                      sorted(expected))
 
     def test_every_schematic_a_circuit_writes_digests_as_the_circuit(self):
+        """The identity of the layout text over every sample: the digest of
+        its schematic -- each block entity and entity read as the game reads
+        it, for the two samples that hold them -- is its layout digest
+        unplaced and its placed digest in each of the eight frames. Both
+        sides are this library's own texts, held to each other."""
+        self.assertEqual({name for name, c in SAMPLES.items()
+                          if c.layout_format == CONTENTS_FORMAT},
+                         {"containers", "frame and cart"},
+                         "the identity runs over block entities and entities")
         for name, c in SAMPLES.items():
             with self.subTest(name=name):
                 self.assertEqual(schematic_digest(c.to_schematic(5023)),
@@ -2835,11 +5310,109 @@ class FrameTests(MachineSceneCase):
                             SAMPLES["lamp line"].layout_digest(),
                             "one cell changed is another layout")
 
+    def test_a_circuit_holding_contents_digests_as_its_schematic(self):
+        """The identity of the layout text over what a circuit holds: the
+        digest of its schematic, each block entity and entity read as the
+        game reads it, is its layout digest unplaced and its placed digest
+        in each of the eight frames -- for circuits holding block entities
+        and entities, block entities alone and entities alone. Both sides
+        are this library's own texts, held to each other; a cart moved a
+        cell is another layout."""
+        for c in (holding(), hopper_line(), stocked(), frame_and_cart()):
+            with self.subTest(name=c.name):
+                self.assertEqual(schematic_digest(c.to_schematic(5023)),
+                                 c.layout_digest())
+            for facing, mirrored in FRAMES:
+                p = c.turned(Frame((-9, 70, 13), facing, mirrored=mirrored))
+                with self.subTest(name=c.name, frame=p.frame):
+                    self.assertEqual(schematic_digest(p.to_schematic(5023)),
+                                     p.placed_digest())
+                    self.assertEqual(p.layout_digest(), c.layout_digest())
+        moved = frame_and_cart().to_schematic(5023)
+        cart, = [tag for tag in moved.entities if "Items" in tag]
+        cart["Pos"] = TagList([TagDouble(float(cart["Pos"][0])),
+                               TagDouble(float(cart["Pos"][1])),
+                               TagDouble(float(cart["Pos"][2]) + 1)],
+                              TAG_DOUBLE)
+        self.assertNotEqual(schematic_digest(moved),
+                            frame_and_cart().layout_digest(),
+                            "a cart a cell south is another layout")
+
+    def test_the_two_routes_hold_and_hang_alike(self):
+        """In every frame, a turned circuit's schematic and its unturned
+        schematic flipped and rotated by the lower tier hold the same block
+        entities byte for byte -- no turn changes what one holds -- and the
+        same entities as ``Occupant.read`` reads them, each the frame's own
+        world entity, at the same cell; never byte for byte, since the lower
+        tier turns each entity's stored yaw and wraps it, where the game
+        sets a frame's yaw from its ``Facing`` on load
+        (``ItemFrame.readAdditionalSaveData``) and a cart's as it ticks
+        (``OldMinecartBehavior.tick``; javap, 26.3)."""
+        for c in (stocked(), handed_holding()):
+            route = c.to_schematic(5023)
+            stored_alike = []
+            for facing, mirrored in FRAMES:
+                frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+                with self.subTest(name=c.name, frame=frame):
+                    p = c.turned(frame)
+                    own = p.to_schematic(5023)
+                    turned = turned_route(route, frame)
+                    self.assertEqual(
+                        {cell: to_snbt(tag)
+                         for cell, tag in own.block_entities.items()},
+                        {cell: to_snbt(tag)
+                         for cell, tag in turned.block_entities.items()})
+                    read = occupants_read(own)
+                    self.assertEqual(read, occupants_read(turned))
+                    low = p.box()[0]
+                    self.assertEqual(read, {
+                        (x - low[0], y - low[1], z - low[2]): occupant
+                        for (x, y, z), occupant
+                        in p.world_entities().items()})
+                    self.assertFalse(any(found.raw for found in read.values()))
+
+                    def stored(schematic) -> list:
+                        return sorted(to_snbt(TagCompound(
+                            (key, value) for key, value in tag.items()
+                            if key != "UUID")) for tag in schematic.entities)
+
+                    stored_alike.append(stored(own) == stored(turned))
+            self.assertIn(False, stored_alike,
+                          "the stored entities differ in some frame, so it is "
+                          "the reading that holds them alike")
+
+
+def stored_holdings(save, placed) -> list:
+    """What ``save`` stores of the placed circuits ``placed``: each block
+    entity standing at a cell one of them holds one in, as
+    ``(cell, text)``, then each entity standing or hanging in a cell one
+    of them puts one in, as ``(cell, text)`` -- every text the whole
+    compound stored, its position and ``UUID`` with it, and a chunk whose
+    entities the world does not store holding none -- each list in cell
+    order."""
+    dim = save.dimension()
+    tiles = {cell for p in placed for cell in p.world_block_entities()}
+    standing = {cell for p in placed for cell in p.world_entities()}
+    found, stood = [], []
+    for cx, cz in sorted({(x >> 4, z >> 4) for x, _, z in tiles}):
+        for entry in dim.chunk(cx, cz).data["block_entities"]:
+            cell = (int(entry["x"]), int(entry["y"]), int(entry["z"]))
+            if cell in tiles:
+                found.append((cell, to_snbt(entry)))
+    for cx, cz in sorted({(x >> 4, z >> 4) for x, _, z in standing}):
+        storage = dim.entity_chunk(cx, cz)
+        for tag in [] if storage is None else storage.data["Entities"]:
+            cell = Occupant.read(tag, 5023).cell
+            if cell in standing:
+                stood.append((cell, to_snbt(tag)))
+    return sorted(found) + sorted(stood)
+
 
 class FinishTests(MachineSceneCase):
     """A circuit settles what its neighbors decide over itself alone, so
     ``finish()`` has nothing of its own to change: every sample stamped in
-    the eight frames comes through the aftercare as it went in."""
+    the eight frames comes through the aftercare as it went in, what its
+    blocks and entities hold with it."""
 
     def test_finish_changes_no_circuit_cell(self):
         for name, c in SAMPLES.items():
@@ -2849,6 +5422,10 @@ class FinishTests(MachineSceneCase):
                     p.world_cells().items() for p in placed.values()))
                 before = [(cell, save.get_block(*cell))
                           for cell, _ in expected]
+                holdings = stored_holdings(save, placed.values())
+                self.assertEqual(len(holdings), 8 * (len(c.block_entities)
+                                                     + len(c.occupants)),
+                                 "each block entity and entity stored once")
                 done = b.finish()
                 after = [(cell, save.get_block(*cell))
                          for cell, _ in expected]
@@ -2857,10 +5434,225 @@ class FinishTests(MachineSceneCase):
                 self.assertSequencesEqual(
                     [(cell, state.canonical()) for cell, state in after],
                     expected, "every state as placed, play properties too")
+                self.assertSequencesEqual(
+                    stored_holdings(save, placed.values()), holdings,
+                    "what a block entity or an entity holds, finish() "
+                    "changed")
                 self.assertEqual(done.connections.total_updated, 0)
                 self.assertTrue(done.connections.complete)
                 self.assertEqual(done.unsupported, [],
                                  "the game keeps every block of the sample")
+
+
+#: The case of ``fixtures/contents.json`` each block entity and entity a
+#: sample holds is, by sample and local cell: each of the containers' block
+#: entities its kind's empty one but the hopper's, which is the one every
+#: idle hopper holds once the game has ticked it; and the frame and the
+#: cart, the corpus's frame of one iron ingot turned three eighths, hung on
+#: the block to its south, and its hopper cart of 64 iron ingots. Written
+#: out, so a sample that comes to hold another value fails by name.
+SAMPLE_CASES = {
+    ("containers", (0, 0, 0)): "hopper.rest",
+    ("containers", (1, 0, 0)): "empty.chest",
+    ("containers", (2, 0, 0)): "empty.comparator",
+    ("containers", (0, 0, 1)): "empty.barrel",
+    ("containers", (1, 0, 1)): "empty.furnace",
+    ("containers", (2, 0, 1)): "empty.dropper",
+    ("containers", (3, 0, 1)): "empty.dispenser",
+    ("frame and cart", (0, 0, 0)): "frame.item",
+    ("frame and cart", (1, 0, 0)): "cart.hopper_items",
+}
+
+
+@functools.lru_cache(maxsize=None)
+def _saved_block_entity(text: str, version: int) -> tuple:
+    """``(kind, None, canonical)`` of a block entity the game saved as
+    ``text`` at ``version``, as ``Contents.read`` reads it there."""
+    value = Contents.read(parse_snbt(text), version)
+    return value.kind, None, value.canonical()
+
+
+@functools.lru_cache(maxsize=None)
+def _saved_entity(text: str, version: int) -> tuple:
+    """``(kind, on, canonical)`` of an entity the game saved as ``text`` at
+    ``version``, as ``Occupant.read`` reads it there."""
+    value = Occupant.read(parse_snbt(text), version).occupant
+    return value.kind, value.on, value.canonical()
+
+
+def corpus_cases(fixture) -> dict:
+    """``{(kind, on, canonical): case}`` over every case of ``fixture``, a
+    contents fixture as ``read_contents`` reads one: each block entity case
+    by the game's own save of it at every DataVersion it was asked at, read
+    back there -- its ``on`` None -- and taken where every version reads
+    as one value; each entity case by the game's own save of it in its test
+    server, read back at that DataVersion. A save read raw, which no case
+    reads, is left out; of two cases alike, the first in the fixture's
+    order is named. What a case holds is read off the game's text, never
+    off the value built to ask it."""
+    found: dict = {}
+    for name, answer in fixture.block_entities.items():
+        read = {_saved_block_entity(text, version)
+                for version, text in answer.game.items()}
+        if len(read) == 1:
+            key, = read
+            if not key[2].startswith("raw "):
+                found.setdefault(key, name)
+    if fixture.entities is not None:
+        version = fixture.entities.data_version
+        for name, answer in fixture.entities.cases.items():
+            key = _saved_entity(answer.game, version)
+            if not key[2].startswith("raw "):
+                found.setdefault(key, name)
+    return found
+
+
+#: How a fault of :func:`sample_contents` ends: this test's own words.
+NO_CASE = "and no case of fixtures/contents.json is one"
+
+
+def sample_contents(fixture) -> tuple:
+    """``(cases, faults)`` over every block entity and entity the samples
+    hold, against ``fixture``'s cases (:func:`corpus_cases`): ``{(sample,
+    cell): case}`` for each that is a case by its kind, the side a frame
+    hangs on and the canonical text of what it holds; and a fault for each
+    that is none, naming its sample, its cell and what it holds -- each
+    sample in its order, its block entities by cell, then its entities.
+    The faults' words are this test's own around what each holds, which
+    they say in this library's own texts, the value's ``describe()`` and
+    its ``canonical()``."""
+    known = corpus_cases(fixture)
+    cases: dict = {}
+    faults = []
+    for name, c in SAMPLES.items():
+        for cell, value in c.block_entities.items():
+            key = (value.kind, None, value.canonical())
+            if key in known:
+                cases[(name, cell)] = known[key]
+            else:
+                faults.append(f"sample {name!r} holds a {value.kind} block "
+                              f"entity at {cell}, {value.describe()} "
+                              f"({value.canonical()}), {NO_CASE}")
+        for cell, value in c.occupants.items():
+            key = (value.kind, value.on, value.canonical())
+            if key in known:
+                cases[(name, cell)] = known[key]
+            else:
+                faults.append(f"sample {name!r} puts a {value.kind} at "
+                              f"{cell}, {value.describe()} ({value.on or '-'} "
+                              f"{value.canonical()}), {NO_CASE}")
+    return cases, faults
+
+
+def patched_out(fixture, case: str):
+    """``fixture`` with the case ``case`` taken out of it, as if the game
+    had never been asked it."""
+    if case in fixture.block_entities:
+        return fixture._replace(block_entities=types.MappingProxyType({
+            name: answer for name, answer in fixture.block_entities.items()
+            if name != case}))
+    entities = fixture.entities
+    if entities is None or case not in entities.cases:
+        raise AssertionError(f"fixtures/contents.json holds no case {case!r}")
+    return fixture._replace(entities=entities._replace(
+        cases=types.MappingProxyType({
+            name: answer for name, answer in entities.cases.items()
+            if name != case})))
+
+
+class SampleContentsTests(unittest.TestCase):
+    """Every block entity and every entity a sample holds is a case the
+    game was asked about: by its kind, the side a frame hangs on and the
+    canonical text of what it holds, a case of ``fixtures/contents.json``,
+    read off the game's own save of that case -- the empty ones as much as
+    the filled, a hopper at rest among them, and each whether or not a rig
+    or a rule the game's test server runs places one alike -- so what a
+    sample's schematic, or a writer laying the sample, stores of each has
+    the game's text to be held to, never this code's rendering alone. A
+    case taken out of the fixture fails it, naming the sample, the cell and
+    what is held there."""
+
+    def test_every_sample_holds_only_what_the_game_was_asked(self):
+        cases, faults = sample_contents(read_contents())
+        self.assertEqual(faults, [])
+        self.assertEqual(cases, SAMPLE_CASES)
+
+    def test_a_case_patched_out_fails_by_name(self):
+        """Each case a sample holds, taken out of the fixture alone, is one
+        fault for each cell of a sample holding it, naming the sample and
+        the cell, and every other cell still finds its case. The faults'
+        words are this test's own around what each cell holds, which they
+        say in this library's own texts, the value's ``describe()`` and its
+        ``canonical()``, so the two faults written out pin those texts."""
+        fixture = read_contents()
+        for case in sorted(set(SAMPLE_CASES.values())):
+            with self.subTest(case=case):
+                cases, faults = sample_contents(patched_out(fixture, case))
+                lost = [key for key, name in SAMPLE_CASES.items()
+                        if name == case]
+                self.assertEqual(cases, {key: name for key, name
+                                         in SAMPLE_CASES.items()
+                                         if name != case})
+                self.assertEqual(len(faults), len(lost), faults)
+                for (sample, cell), fault in zip(lost, faults):
+                    self.assertTrue(fault.startswith(f"sample {sample!r} "),
+                                    fault)
+                    self.assertIn(f" at {cell}, ", fault)
+                    self.assertTrue(fault.endswith(NO_CASE), fault)
+        _, faults = sample_contents(patched_out(fixture, "hopper.rest"))
+        self.assertEqual(faults, [
+            "sample 'containers' holds a minecraft:hopper block entity at "
+            "(0, 0, 0), empty, cooldown 0 ({TransferCooldown:0}), and no "
+            "case of fixtures/contents.json is one"])
+        _, faults = sample_contents(patched_out(fixture, "frame.item"))
+        self.assertEqual(faults, [
+            "sample 'frame and cart' puts a minecraft:item_frame at (0, 0, "
+            "0), item frame hung on the block to its south, holding 1 "
+            "iron_ingot, turned 3 (south {Item:{count:1,id:"
+            "\"minecraft:iron_ingot\"},ItemRotation:3b}), and no case of "
+            "fixtures/contents.json is one"])
+        with self.assertRaises(AssertionError):
+            patched_out(fixture, "no.such_case")
+
+    def test_what_a_sample_stores_is_the_games_text_for_its_case(self):
+        """What each sample's schematic stores of each block entity is the
+        game's own text for its case at the schematic's DataVersion -- 26.3,
+        and 26.2 too for the containers, which hold no entity -- and of each
+        entity, its ``UUID`` left out and its positions counted from its
+        cell, the game's own text for its case; unplaced, and placed on a
+        floor block. Of that text, a frame's ``Pos`` and ``Rotation`` are
+        what the game computes as it loads the frame, while the cart's
+        ``Pos`` and ``OnGround`` are this library's placement, which the
+        game's load and save, with no tick, keep as given: for the cart it
+        shows only that the game loads it as given, never where the game
+        brings a cart to rest."""
+        holding = [name for name, c in SAMPLES.items()
+                   if c.block_entities or c.occupants]
+        self.assertEqual(holding, ["containers", "frame and cart"])
+        for name in holding:
+            c = SAMPLES[name]
+            versions = (5023,) if c.occupants else (5023, 4903)
+            for value in (c, c.at(30, 63, -7)):
+                there = schematic_cells(value)
+                for version in versions:
+                    with self.subTest(name=name, placed=value.frame,
+                                      version=version):
+                        s = value.to_schematic(version)
+                        self.assertEqual(
+                            {cell: to_snbt(tag)
+                             for cell, tag in s.block_entities.items()},
+                            {there(cell): vendored(SAMPLE_CASES[(name, cell)],
+                                                   version)
+                             for cell in c.block_entities})
+                        stored = {}
+                        for tag in s.entities:
+                            cell = Occupant.read(tag, version).cell
+                            stored[cell] = rebased(tag, cell)
+                        self.assertEqual(len(s.entities), len(c.occupants))
+                        self.assertEqual(stored, {
+                            there(cell): vendored_entity(
+                                SAMPLE_CASES[(name, cell)])
+                            for cell in c.occupants})
 
 
 class WordTests(unittest.TestCase):
@@ -2892,9 +5684,27 @@ class WordTests(unittest.TestCase):
         "switch and lamp": (
             "joined from 2 circuits: 'switch' and 'lamp'; a join is a layout "
             "of its own, and its members' verdicts are not its own",),
+        "containers": (
+            "containers: 16 blocks, 4 across by 2 up by 2 out",
+            "  hopper at (0, 0, 0) into east, empty",
+            "  chest at (1, 0, 0) front north, empty",
+            "  comparator at (2, 0, 0) toward east, compare, output 0",
+            "  furnace at (1, 0, 1) front south, empty",
+            "holds: 7 block entities",
+            "  in: item_in at (0, 0, 0), face up",
+            "  carry: items from hopper at (0, 0, 0) to chest at (1, 0, 0)"),
+        "frame and cart": (
+            "frame and cart: 5 blocks, 2 across by 2 up by 2 out",
+            "  4 stone (casing), 1 stone, 1 frame, 1 cart",
+            "  item frame at (0, 0, 0) on the block to its south, holding 1 "
+            "iron_ingot, turned 3",
+            "  hopper minecart at (1, 0, 0), holding 64 iron_ingot in slot 0",
+            "holds: 2 entities", "ports: none", "nets: none"),
     }
 
     def test_each_sample_says_itself(self):
+        """A few of each sample's lines, written out: this library's own
+        words."""
         self.assertEqual(sorted(self.PHRASES), sorted(SAMPLES))
         for name, c in SAMPLES.items():
             with self.subTest(name=name):
@@ -2908,14 +5718,16 @@ class WordTests(unittest.TestCase):
     def test_a_stone_casing_is_named_as_natural_ground(self):
         line = ("  stone is natural ground, which a later grade, road or cut "
                 "takes without being told")
-        self.assertEqual(
-            SAMPLES["dust shapes"].describe().splitlines().count(line), 1)
+        stone_cased = ("dust shapes", "frame and cart")
+        for name in stone_cased:
+            self.assertEqual(
+                SAMPLES[name].describe().splitlines().count(line), 1, name)
         for name in SAMPLES:
-            if name != "dust shapes":
+            if name not in stone_cased:
                 self.assertNotIn("natural ground", SAMPLES[name].describe(),
                                  name)
 
-    def test_the_lamp_lines_text_is_appendix_bs(self):
+    def test_the_lamp_lines_text_is_the_glyph_views_golden_text(self):
         line = SAMPLES["lamp line"]
         for mode in MACHINE_MODES:
             with self.subTest(mode=mode):
@@ -2925,11 +5737,11 @@ class WordTests(unittest.TestCase):
                                  GOLDEN[(mode, "west")])
         self.assertEqual(line.text(-1).splitlines()[2], "0 ##########")
 
-    def test_no_text_of_1c_says_what_only_a_verdict_may(self):
-        """Beside the scan every machine module is held to, 1c's own rule
-        (its spec, 1.3): no string of a module of its -- a message, a repr,
-        a legend, a docstring -- says works, working, verified, valid,
-        correct or passes."""
+    def test_no_circuit_text_says_what_only_a_verdict_may(self):
+        """Beside the scan every machine module is held to, a rule of the
+        circuit values' own: no string of the modules that make, lay and
+        draw them -- a message, a repr, a legend, a docstring -- says
+        works, working, verified, valid, correct or passes."""
         words = re.compile(r"(?<![\w./])(works|working|verified|valid|"
                            r"correct|passes)(?!\w)(?!\.[A-Za-z])",
                            re.IGNORECASE)
@@ -3055,6 +5867,36 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         shapes = Circuit.from_schematic(Schematic.load(schem))
         self.assertEqual(intent(shapes), intent(SAMPLES["dust shapes"]))
+
+    def test_a_sample_that_holds_is_written_with_what_it_holds(self):
+        """The containers and the frame and cart, each written as a
+        ``.schem`` and as a structure ``.nbt``, read back with what their
+        blocks hold and the entities standing in them: the ``.schem`` as
+        the sample, its intent with it, and the structure as its cells
+        alone, its layout the sample's."""
+        directory = self.folder()
+        schem = os.path.join(directory, "held.schem")
+        nbt = os.path.join(directory, "held.nbt")
+        for name in ("containers", "frame and cart"):
+            with self.subTest(name=name):
+                code, out, err = self.run_example(["--sample", name, "--schem",
+                                                   schem, "--nbt", nbt])
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(out.splitlines()[-2:], [
+                    f"wrote {name!r} to {schem} as a .schem, its intent "
+                    f"with it",
+                    f"wrote {name!r} to {nbt} as a structure .nbt, its cells "
+                    f"alone"])
+                c = SAMPLES[name]
+                back = Circuit.from_schematic(Schematic.load(schem))
+                self.assertEqual(intent(back), intent(c))
+                self.assertEqual(held(back), held(c))
+                self.assertEqual(back, c)
+                cells = Circuit.from_schematic(Schematic.load(nbt))
+                self.assertEqual(
+                    (len(cells.block_entities), len(cells.occupants)),
+                    (len(c.block_entities), len(c.occupants)))
+                self.assertEqual(cells.layout_digest(), c.layout_digest())
 
     def test_a_file_that_cannot_be_written_is_said_and_exits_1(self):
         path = os.path.join(self.folder(), "no such folder", "line.schem")

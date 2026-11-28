@@ -8,25 +8,32 @@ over a world (``StandingTests``).
 The writer's own classes, from ``ArgumentTests`` to ``ResultTests``, run
 every check of ``Builder.machine`` in its order over stone scenes, on
 verdict and play tables each test patches (``WriterCase``): never the
-shipped ``proven.py``, whose verdicts the game's runs vendor (CONTRACT
-R36); a layout no verdict covers is written with ``proof="static"`` said
-out loud. A block no part constructor admits -- a piston, a rail, TNT,
-lava, flowing water, an observer, a door -- is read into a circuit as a
-found part (``found_part``), and the writer's branches no phase-1 circuit
-can reach -- a block entity, an entity, a need -- by patching ``Circuit``
-for the one test (R43).
+shipped ``proven.py``, whose verdicts the game's runs vendor and which a
+new run moves; a layout no verdict covers is written with
+``proof="static"`` said out loud. A block no part constructor admits -- a
+piston, a rail, TNT, lava, flowing water, an observer, a door -- is read
+into a circuit as a found part (``found_part``), and the writer's branches
+no circuit can reach yet -- a need -- by patching ``Circuit`` for the one
+test. What a machine's blocks hold, the item frames and minecarts it
+stands, and the world its items meet, are
+``tests/test_machine_contents.py``'s; a cart refused in a world under the
+minecart experiment is ``FeatureTests``'.
 
 What the game answered is held apart, on the shipped tables and nothing
-patched (E9): ``ShippedTests`` -- the twin the game failed refused as
-failed whatever ``proof=`` says, a switch already running left as it
-stands under the shipped play table, and the stand-in verdicts the
-writer's tests patch in held to the shipped ones -- and the last two
-methods of ``PlayTableTests``: the shipped ``proven.PLAYED`` holding the
-slice's play, and no named choice it covers, which would be stale. The
-switch's own verdicts, measures and snapshots are
+patched: ``ShippedTests`` -- the twin the game failed refused as failed
+whatever ``proof=`` says, a switch already running left as it stands
+under the shipped play table, and the stand-in verdicts the writer's tests
+patch in held to the shipped ones -- and the last three methods of
+``PlayTableTests``: the shipped ``proven.PLAYED`` holding the slice's
+play; every play a choice ever named still played as the game's runs take
+choices over, a locked hopper and a triggered dropper standing by the
+shipped table alone; and no named choice it covers, which would be
+stale. The switch's own verdicts, measures and snapshots are
 ``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``.
 
-Every refusal is held to the region bytes of a fresh copy, through
+Every refusal is held to the region bytes and the entity bytes of a fresh
+copy -- every file under the world's ``entities`` folder, which a scene
+has only where ``old_entities=`` names a chunk -- through
 :meth:`tests.machine_scene.MachineSceneCase.assertNothingWritten`, never to
 a message alone. Every class here is defined once; a later task adds its
 methods to the class an earlier one made (``DefinedOnceTests``).
@@ -35,7 +42,10 @@ methods to the class an earlier one made (``DefinedOnceTests``).
 from __future__ import annotations
 
 import ast
+import importlib
 import os
+import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -101,11 +111,9 @@ from heaton_voxel.craft.survey import Leak, ReachMap, Unsupported  # noqa: E402
 from heaton_voxel.craft.worksite import Worksite  # noqa: E402
 from heaton_voxel.nbt import (  # noqa: E402
     TAG_COMPOUND,
-    TAG_DOUBLE,
     TAG_STRING,
     NBTError,
     TagCompound,
-    TagDouble,
     TagInt,
     TagList,
     TagString,
@@ -136,11 +144,13 @@ class SceneTests(MachineSceneCase):
     byte, and holds the chunks it says it holds: a memo held to what it
     stands in for."""
 
-    #: (version, older, newer): the four kinds of scene the writer's tests
-    #: build on -- 26.3, 26.2, a 26.3 world with a chunk left at 26.2, and a
-    #: 26.2 world with a chunk newer than it.
-    CASES = ((5023, (), ()), (4903, (), ()),
-             (5023, ((1, 0),), ()), (4903, (), ((1, 0),)))
+    #: (version, older, newer, old_entities): the five kinds of scene the
+    #: writer's tests build on -- 26.3, 26.2, a 26.3 world with a chunk left
+    #: at 26.2, a 26.2 world with a chunk newer than it, and a 26.3 world
+    #: with an entity chunk left at 26.2.
+    CASES = ((5023, (), (), ()), (4903, (), (), ()),
+             (5023, ((1, 0),), (), ()), (4903, (), ((1, 0),), ()),
+             (5023, (), (), ((1, 0),)))
 
     def assertSameListing(self, found, expected, msg):
         """Two listings, every directory and every file's name, mode and
@@ -157,15 +167,19 @@ class SceneTests(MachineSceneCase):
         what the first left remembered -- are a fresh build into an empty
         directory, file for file and byte for byte, and each is a directory
         of its own."""
-        for version, older, newer in self.CASES:
-            with self.subTest(version=version, older=older, newer=newer):
-                first, _ = self.scene(version, older=older, newer=newer)
-                second, _ = self.scene(version, older=older, newer=newer)
+        for version, older, newer, old_entities in self.CASES:
+            with self.subTest(version=version, older=older, newer=newer,
+                              old_entities=old_entities):
+                first, _ = self.scene(version, older=older, newer=newer,
+                                      old_entities=old_entities)
+                second, _ = self.scene(version, older=older, newer=newer,
+                                       old_entities=old_entities)
                 self.assertNotEqual(first, second)
                 fresh = tempfile.mkdtemp(prefix="machine-scene-fresh-")
                 self.addCleanup(shutil.rmtree, fresh, ignore_errors=True)
                 expected = machine_scene.build(fresh, version, older=older,
-                                               newer=newer)
+                                               newer=newer,
+                                               old_entities=old_entities)
                 self.assertSameListing(machine_scene._listing(fresh),
                                        expected, "what build returns")
                 for directory in (first, second):
@@ -175,8 +189,10 @@ class SceneTests(MachineSceneCase):
                 # twice over, is written from the memo, never built again.
                 with mock.patch.object(machine_scene, "build",
                                        side_effect=AssertionError("built")):
-                    third, _ = self.scene(version, older=list(older) * 2,
-                                          newer=list(reversed(newer)))
+                    third, _ = self.scene(
+                        version, older=list(older) * 2,
+                        newer=list(reversed(newer)),
+                        old_entities=list(old_entities) * 2)
                 self.assertSameListing(machine_scene._listing(third),
                                        expected, "from the memo")
 
@@ -185,11 +201,15 @@ class SceneTests(MachineSceneCase):
         standing on the floor in the overworld; every chunk of CHUNKS, and
         no other, finished at that version but those older= and newer=
         name; stone from y=56 to the floor at 63, air under and over it,
-        and the heightmaps standing on the floor."""
-        for version, older, newer in self.CASES:
-            with self.subTest(version=version, older=older, newer=newer):
+        and the heightmaps standing on the floor; and no entity storage
+        but an entity chunk at 4903 holding no entity in each chunk
+        old_entities= names, under a 5023 level.dat."""
+        for version, older, newer, old_entities in self.CASES:
+            with self.subTest(version=version, older=older, newer=newer,
+                              old_entities=old_entities):
                 directory, save = self.scene(version, older=older,
-                                             newer=newer)
+                                             newer=newer,
+                                             old_entities=old_entities)
                 self.assertEqual(int(save.level.root["Data"]["DataVersion"]),
                                  version)
                 self.assertEqual(save.player_dimension(), "minecraft:overworld")
@@ -219,6 +239,35 @@ class SceneTests(MachineSceneCase):
                     self.assertEqual(save.surface_y(x, z), FLOOR, (x, z))
                     self.assertEqual(save.surface_y(x, z, "WORLD_SURFACE"),
                                      FLOOR, (x, z))
+                stored = {chunk: dim.entity_chunk(*chunk) for chunk in CHUNKS}
+                self.assertEqual(
+                    sorted(chunk for chunk, held in stored.items()
+                           if held is not None), list(old_entities))
+                for chunk in old_entities:
+                    data = stored[chunk].data
+                    self.assertEqual(int(data["DataVersion"]), 4903, chunk)
+                    self.assertEqual(list(data["Entities"]), [], chunk)
+                self.assertEqual(sorted(machine_scene.entity_regions(
+                    directory)), ["r.0.0.mca"] if old_entities else [])
+
+    def test_an_old_entities_scene_holds_its_entity_chunk_at_4903(self):
+        """A 26.3 scene with old_entities=((1, 0),): chunk (1, 0)'s terrain
+        at 5023 like every other chunk, and its entity chunk at 4903,
+        holding no entity, in the one entity file the scene has; read
+        through the library as the writer reads one -- what stands there is
+        nothing, and the DataVersion it is stored at 26.2's."""
+        directory, save = self.scene(5023, old_entities=((1, 0),))
+        dim = save.dimension()
+        self.assertEqual(dim.blocks(1, 0).data_version, 5023)
+        self.assertEqual(int(dim.entity_chunk(1, 0).data["DataVersion"]),
+                         machine_scene.OLD_ENTITIES)
+        self.assertEqual(machine_scene.OLD_ENTITIES, 4903)
+        self.assertEqual(save.entities_in((16, 0, 0), (31, 319, 15)).entities,
+                         [])
+        files = machine_scene.entity_regions(directory)
+        self.assertEqual(sorted(files), ["r.0.0.mca"])
+        self.assertEqual(regions(directory).entities, files)
+        self.assertEqual(machine_scene.entity_regions(self.scene()[0]), {})
 
     def test_each_copy_is_its_own_and_goes_with_its_test(self):
         """A write saved into one copy is in no copy made after it, and a
@@ -245,6 +294,9 @@ class SceneTests(MachineSceneCase):
             "a float": dict(version=5023.0),
             "older under 4903": dict(version=4903, older=[(1, 0)]),
             "newer under 5023": dict(version=5023, newer=[(1, 0)]),
+            "old_entities under 4903": dict(version=4903,
+                                            old_entities=[(1, 0)]),
+            "an old entity chunk past the scene": dict(old_entities=[(0, 3)]),
             "a chunk past the scene": dict(older=[(3, 0)]),
             "a chunk not a pair": dict(older=[(1, 0, 0)]),
             "a chunk of floats": dict(older=[(1.0, 0)]),
@@ -263,7 +315,10 @@ class SceneTests(MachineSceneCase):
         rng, and a reservation -- so a refusal test that passes it is not
         passing it by default -- and on each it holds alone, the bytes on
         disk the same: a journal entry, a machine's claim, a machine's
-        record and an entity counted."""
+        record and an entity counted; and on the entity files, which it
+        holds byte for byte beside the region files: an entity file made,
+        and an entity written into one a scene holds, behind the Builder's
+        back. A ``before`` that carries no entity files is refused."""
         def session():
             directory, save = self.scene()
             b = Builder(save, seed=3)
@@ -301,6 +356,30 @@ class SceneTests(MachineSceneCase):
         b.rng.random()
         with self.assertRaises(AssertionError):
             self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+
+        # An entity file made behind the Builder's back -- every region
+        # file the bytes it was, nothing journaled and nothing counted --
+        # and an entity written into one a scene holds: each fails it.
+        directory, save, b, before, drawn = session()
+        save.dimension().entity_chunk(0, 0, create=True, data_version=5023)
+        with self.assertRaises(AssertionError) as caught:
+            self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+        self.assertIn("no entity file made or lost", str(caught.exception))
+        directory, save = self.scene(old_entities=((1, 0),))
+        b = Builder(save, seed=3)
+        before, drawn = regions(directory), b.rng.getstate()
+        self.assertTrue(save.spawn_entity("minecraft:pig", 20.5, 64.0, 4.5))
+        with self.assertRaises(AssertionError) as caught:
+            self.assertNothingWritten(directory, save, b, before=before,
+                                      drawn=drawn)
+        self.assertIn("entities r.0.0.mca differs", str(caught.exception))
+
+        # A reading that carries no entity files cannot hold them.
+        directory, save, b, before, drawn = session()
+        with self.assertRaises(TypeError):
+            self.assertNothingWritten(directory, save, b, before=dict(before),
                                       drawn=drawn)
 
         directory, save, b, before, drawn = session()
@@ -454,10 +533,11 @@ class PlayTableTests(unittest.TestCase):
             _same_standing(lit, unlit, "lit")
         self.assertIn("('lit',)", str(caught.exception))
 
-    # -- the play table's entries (E5) ---------------------------------------
+    # -- the play table's entries --------------------------------------------
 
     #: What the patched table says the game changed in play: what the slice's
-    #: traces are expected to show (CONTRACT 1.5), and a block they do not.
+    #: traces are expected to show of the lamp switch at work, and a block
+    #: they do not.
     TRACED = {
         "minecraft:lever": frozenset({"powered"}),
         "minecraft:redstone_lamp": frozenset({"lit"}),
@@ -478,15 +558,100 @@ class PlayTableTests(unittest.TestCase):
                 self.assertIsInstance(why, str)
                 self.assertTrue(why.strip())
 
-    def test_the_choices_are_the_slices_three(self):
-        """The three families of the model's slice whose play no phase-1
-        trace observes (CONTRACT R16): a torch's and a wall torch's lit,
-        and a repeater's lock. A choice the shipped table comes to cover
-        is stale, and goes (E9)."""
-        self.assertEqual(sorted(_PLAY_CHOICES),
-                         [("minecraft:redstone_torch", "lit"),
-                          ("minecraft:redstone_wall_torch", "lit"),
-                          ("minecraft:repeater", "locked")])
+    #: The play of the blocks that hold something, which no trace the game's
+    #: runs vendored has shown: each block, the property its play moves, and
+    #: the game's method that moves it (javap 26.3). No rig's trace sees
+    #: these cells change after its wake: each watches its control and what
+    #: its part acts on, and a furnace only as it is filled, before it
+    #: lights.
+    CONTAINER_CHOICES = {
+        ("minecraft:barrel", "open"): "BarrelBlockEntity.updateBlockState",
+        ("minecraft:blast_furnace", "lit"):
+            "AbstractFurnaceBlockEntity.serverTick",
+        ("minecraft:comparator", "powered"):
+            "ComparatorBlock.refreshOutputState",
+        ("minecraft:dispenser", "triggered"): "DispenserBlock.neighborChanged",
+        ("minecraft:furnace", "lit"): "AbstractFurnaceBlockEntity.serverTick",
+        ("minecraft:smoker", "lit"): "AbstractFurnaceBlockEntity.serverTick",
+    }
+
+    #: The play of the blocks that hold something which the game's runs of
+    #: the part rigs did show, a locked hopper unlocked and a dropper
+    #: triggered, each after its rig's wake: named among the choices until
+    #: those runs were vendored, and the shipped table's since, with the
+    #: game's method that moves it (javap 26.3).
+    CONTAINER_SHOWN = {
+        ("minecraft:dropper", "triggered"): "DispenserBlock.neighborChanged",
+        ("minecraft:hopper", "enabled"): "HopperBlock.checkPoweredState",
+    }
+
+    def test_the_choices_are_the_slices_three_and_the_containers_six(self):
+        """The three families of the model's slice whose play no vendored
+        trace observes -- a torch's and a wall torch's lit, and a
+        repeater's lock -- and the six of the blocks that hold something
+        whose play none observes (:attr:`CONTAINER_CHOICES`); never the
+        hopper's or the dropper's, which the game's runs showed
+        (:attr:`CONTAINER_SHOWN`). A choice the shipped table comes to
+        cover is stale, and goes once the game's runs show it."""
+        self.assertEqual(sorted(_PLAY_CHOICES), sorted(
+            [("minecraft:redstone_torch", "lit"),
+             ("minecraft:redstone_wall_torch", "lit"),
+             ("minecraft:repeater", "locked"), *self.CONTAINER_CHOICES]))
+        for shown in sorted(self.CONTAINER_SHOWN):
+            with self.subTest(shown=shown):
+                self.assertNotIn(shown, _PLAY_CHOICES)
+
+    def test_each_container_choice_names_the_method_that_plays_it(self):
+        """Each of the six is a property its block has, none of the
+        build's (``NEVER_PLAY``), a play its own block moves -- a dispenser
+        triggered, a comparator powered, a furnace of any kind lit while it
+        burns, a barrel opened -- and its reason names the game's method
+        that moves it."""
+        for (block, prop), method in sorted(self.CONTAINER_CHOICES.items()):
+            with self.subTest(block=block, prop=prop):
+                self.assertIn(block, BLOCK_IDS)
+                self.assertIn(prop, properties_of(block))
+                self.assertNotIn(prop, NEVER_PLAY)
+                self.assertIn(method, _PLAY_CHOICES[(block, prop)])
+
+    def test_a_container_choice_lets_its_play_stand_and_nothing_else(self):
+        """With nothing traced, a triggered dispenser stands as one at
+        rest, a lit smoker as an unlit one, a powered comparator as one
+        that is not and an open barrel as a shut one -- and a hopper turned
+        another way, or a barrel's lid on another side, is another block.
+        So is a hopper a lever locks, beside the hopper a rule laid
+        enabled, and a triggered dropper, beside one at rest: their play is
+        no choice now, and stands only where the table says the game
+        changed it, as the shipped table does
+        (:meth:`test_no_play_is_lost_as_the_runs_take_choices_over`)."""
+        pairs = (
+            ("minecraft:dispenser[facing=down,triggered=true]",
+             "minecraft:dispenser[facing=down,triggered=false]", True),
+            ("minecraft:smoker[facing=north,lit=true]",
+             "minecraft:smoker[facing=north,lit=false]", True),
+            ("minecraft:barrel[facing=up,open=true]",
+             "minecraft:barrel[facing=up,open=false]", True),
+            ("minecraft:comparator[facing=north,mode=compare,powered=true]",
+             "minecraft:comparator[facing=north,mode=compare,powered=false]",
+             True),
+            ("minecraft:hopper[enabled=true,facing=west]",
+             "minecraft:hopper[enabled=true,facing=east]", False),
+            ("minecraft:barrel[facing=down,open=false]",
+             "minecraft:barrel[facing=up,open=false]", False),
+            ("minecraft:hopper[enabled=false,facing=east]",
+             "minecraft:hopper[enabled=true,facing=east]", False),
+            ("minecraft:dropper[facing=up,triggered=true]",
+             "minecraft:dropper[facing=up,triggered=false]", False),
+        )
+        with mock.patch.object(proven, "PLAYED", {}):
+            for found, laid, stands in pairs:
+                with self.subTest(found=found):
+                    found = BlockState.parse(found)
+                    laid = BlockState.parse(laid)
+                    self.assertEqual(
+                        _same_standing(found, laid, played(laid.name)), stands)
+                    self.assertFalse(_same_crown(found, laid),
+                                     "at rest, play is no part of the rule")
 
     def test_played_is_the_traces_and_the_choices_together(self):
         """played(name) is what the table says the game changed of that
@@ -528,11 +693,11 @@ class PlayTableTests(unittest.TestCase):
                 with self.assertRaises(NBTError):
                     played(wrong)
 
-    # -- the play table the game's runs left (E9) ----------------------------
+    # -- the play table the game's runs left ---------------------------------
 
     def test_the_shipped_table_holds_the_play_of_the_slice(self):
         """The shipped ``proven.PLAYED``, composed from every vendored
-        family, holds the play of the slice's own traces (CONTRACT R16):
+        family, holds the play of the slice's own traces:
         the levers' ``powered``, from the states their pulls met, the
         lamps' ``lit``, from what was recorded of them, and the dust's
         ``power`` and the repeater's ``powered``, from ``on_off``'s
@@ -545,15 +710,54 @@ class PlayTableTests(unittest.TestCase):
                 self.assertLessEqual(props,
                                      proven.PLAYED.get(block, frozenset()))
 
+    def test_no_play_is_lost_as_the_runs_take_choices_over(self):
+        """Every play the choices named before the game's runs of the part
+        rigs were vendored -- the slice's three, the containers' six and
+        the two those runs showed (:attr:`CONTAINER_SHOWN`), eleven in
+        all -- is still played under the shipped table: the nine by the
+        choices that stand, and a hopper's ``enabled`` and a dropper's
+        ``triggered`` by the shipped ``proven.PLAYED`` alone, since no
+        choice names them now. So a hopper a lever locks stands as the
+        hopper a rule laid enabled, and a triggered dropper as one at
+        rest, wherever the writer or ``verify`` finds one played, while at
+        rest neither is the rule's. A choice taken out takes nothing out
+        of :func:`played` only where the shipped table holds it: shown on a
+        scratch copy, the dispenser's ``triggered`` taken out of the
+        choices fails this, naming it."""
+        named = [("minecraft:redstone_torch", "lit"),
+                 ("minecraft:redstone_wall_torch", "lit"),
+                 ("minecraft:repeater", "locked"),
+                 *self.CONTAINER_CHOICES, *self.CONTAINER_SHOWN]
+        self.assertEqual(len(set(named)), 11)
+        for block, prop in sorted(named):
+            with self.subTest(block=block, prop=prop):
+                self.assertIn(prop, played(block),
+                              f"lost: {block}'s {prop} is played by no "
+                              f"named choice and by no vendored trace")
+        for found, laid in (
+                ("minecraft:hopper[enabled=false,facing=east]",
+                 "minecraft:hopper[enabled=true,facing=east]"),
+                ("minecraft:dropper[facing=up,triggered=true]",
+                 "minecraft:dropper[facing=up,triggered=false]")):
+            with self.subTest(found=found):
+                found = BlockState.parse(found)
+                laid = BlockState.parse(laid)
+                self.assertTrue(
+                    _same_standing(found, laid, played(laid.name)))
+                self.assertFalse(_same_crown(found, laid),
+                                 "at rest, play is no part of the rule")
+
     def test_no_choice_is_play_the_shipped_table_holds(self):
         """A named choice stands only until a vendored trace shows the
         game changing it: one the shipped ``proven.PLAYED`` lists is
         stale, and fails here by name until it is taken out of
-        ``standing._PLAY_CHOICES`` (R16). The game's runs of the slice
-        show none of the three, so all three stand
-        (:meth:`test_the_choices_are_the_slices_three`). Shown on a scratch
-        copy: the repeater's ``locked`` added to the shipped table fails
-        it, naming that entry."""
+        ``standing._PLAY_CHOICES``. The game's runs of the part rigs,
+        vendored on 2026-11-28, showed two of the eleven named before
+        them, a hopper's ``enabled`` and a dropper's ``triggered``, which
+        were taken out; they show none of the nine that stand
+        (``test_the_choices_are_the_slices_three_and_the_containers_six``).
+        Shown on a scratch copy: the repeater's ``locked`` added to the
+        shipped table fails it, naming that entry."""
         for block, prop in sorted(_PLAY_CHOICES):
             with self.subTest(block=block, prop=prop):
                 self.assertNotIn(
@@ -565,7 +769,7 @@ class PlayTableTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
-# The proof lookup (E4), over patched verdict tables
+# The proof lookup, over patched verdict tables
 # --------------------------------------------------------------------------
 
 #: A layout digest no layout has -- what the tables below pin -- and the
@@ -606,10 +810,24 @@ def verdict(facing="south", mirrored=False, **fields):
     return proven.Verdict(**made)
 
 
+def bench_tool():
+    """``tools/bench_machine.py`` as a module, imported by its bare name --
+    as it imports its siblings when run as a script -- and the import path
+    put back as it was. Imported where a test asks for it, never at the top
+    of this module, so a fault in the tool reds that test alone."""
+    saved = list(sys.path)
+    sys.path.insert(0, os.path.join(_ROOT, "tools"))
+    try:
+        return importlib.import_module("bench_machine")
+    finally:
+        sys.path[:] = saved
+
+
 class ProofLookupTests(unittest.TestCase):
-    """``proof_of`` over patched verdict tables, step by step in CONTRACT
-    1.2's order: the first step that applies answers, every answer names
-    the game whose table it read, and a static one says why."""
+    """``proof_of`` over patched verdict tables, step by step in the order
+    ``proof.py``'s docstring lists: the first step that applies answers,
+    every answer names the game whose table it read, and a static one says
+    why."""
 
     def look(self, table, *, facing="south", mirrored=False, placed=PLACED,
              reference=None, world_version=None, **arguments) -> Proof:
@@ -670,7 +888,7 @@ class ProofLookupTests(unittest.TestCase):
     def test_3_a_verdict_for_another_turned_layout_says_nothing_of_this(self):
         """The game ran another turned layout at this turn and hand: craft's
         turn of a state has moved since, so its verdict, pass or fail, is
-        no verdict of this layout (R34)."""
+        no verdict of this layout."""
         rerun = (f"python tools/probe_machines.py --version "
                  f"{proven.GAME_VERSION} --rule lamp_switch")
         for outcome, failed in (("pass", None), ("fail", "on_off: dark")):
@@ -680,6 +898,84 @@ class ProofLookupTests(unittest.TestCase):
                                                     failed=failed),)})
                 self.assertStatic(proof, "d" * 12 + "...", "b" * 12 + "...",
                                   rerun)
+
+    def test_3_a_bench_verdict_is_run_again_by_the_bench(self):
+        """A verdict a bench file holds -- family ``"local"``, its rule the
+        bench's name -- for another turned layout names the bench as the
+        command that runs it again, never the shipped families' probe,
+        which knows no such rule: the layout's box read in the frame it was
+        written by, at the verdict's turn and hand, since read in the
+        bench's default frame, facing south, a box written facing another
+        way pins another layout; a file of the verdict's scenarios, since
+        the bench refuses to record its default ``idle``, which puts a
+        machine to no work; and the rule's name quoted as a shell reads it.
+        The words are this library's own, pinned."""
+        proof = self.look({DIGEST: (verdict(placed="d" * 64, rule="my_switch",
+                                            family="local"),)})
+        self.assertStatic(proof, "d" * 12 + "...", "b" * 12 + "...",
+                          "to run it again: python tools/bench_machine.py "
+                          "<world> --box <its box> --frame <its frame origin> "
+                          "south --scenario <a file holding its scenario "
+                          "on_off> --name my_switch --version "
+                          f"{proven.GAME_VERSION} --record <a verdict file>")
+        self.assertTrue(proof.why.endswith("--record <a verdict file>"),
+                        proof.why)
+        self.assertNotIn("probe_machines", proof.why)
+        turned = self.look(
+            {DIGEST: (verdict("west", True, placed="d" * 64, rule="my switch",
+                              family="local", scenarios=("carry", "on_off"),
+                              scenario_digests=("c" * 64, "e" * 64)),)},
+            facing="west", mirrored=True)
+        self.assertStatic(turned, "d" * 12 + "...", "b" * 12 + "...",
+                          "to run it again: python tools/bench_machine.py "
+                          "<world> --box <its box> --frame <its frame origin> "
+                          "west --mirrored --scenario <a file holding its "
+                          "scenarios carry and on_off> --name 'my switch' "
+                          f"--version {proven.GAME_VERSION} --record <a "
+                          "verdict file>", scenarios=("carry", "on_off"))
+        self.assertNotIn("probe_machines", turned.why)
+
+    def test_3_the_bench_command_is_one_the_bench_takes(self):
+        """The command a bench verdict names, its angle brackets filled in,
+        is one ``tools/bench_machine.py``'s own command line takes as it
+        is: a world box, read in a frame at the verdict's turn and hand --
+        the read frame, the one the bench runs by default -- a scenario
+        file, without which the bench refuses to record, and the verdict's
+        rule as the name, a name with a space in it read back whole. The
+        parser and its checks are the tool's own, so a flag it renames
+        fails here by name."""
+        bench = bench_tool()
+        filled = {"<world>": "World", "<its box>": "0 64 0 10 65 11",
+                  "<its frame origin>": "4 63 4",
+                  "<a verdict file>": "verdicts.json"}
+        for facing, mirrored, rule in (("south", False, "my_switch"),
+                                       ("west", True, "my switch")):
+            with self.subTest(facing=facing, mirrored=mirrored):
+                proof = self.look(
+                    {DIGEST: (verdict(facing, mirrored, placed="d" * 64,
+                                      rule=rule, family="local"),)},
+                    facing=facing, mirrored=mirrored)
+                command = proof.why.split("; to run it again: ", 1)[1]
+                command = re.sub(r"<a file holding [^>]*>", "on_off.json",
+                                 command)
+                for placeholder, value in filled.items():
+                    command = command.replace(placeholder, value)
+                self.assertNotIn("<", command)
+                words = shlex.split(command)
+                self.assertEqual(words[:2],
+                                 ["python", "tools/bench_machine.py"])
+                parser = bench._parser()
+                args = parser.parse_args(words[2:])
+                bench._check_arguments(args, parser)
+                frame = bench._frame_of(args, (0, 64, 0))
+                self.assertEqual((frame.origin, frame.facing, frame.mirrored),
+                                 ((4, 63, 4), facing, mirrored))
+                self.assertEqual((args.world, args.box, args.scenario,
+                                  args.frames),
+                                 ("World", [[0, 64, 0, 10, 65, 11]],
+                                  ["on_off.json"], "identity"))
+                self.assertEqual((args.name, args.version, args.record),
+                                 (rule, proven.GAME_VERSION, "verdicts.json"))
 
     def test_4_a_layout_the_game_failed_carries_its_failure(self):
         """A fail verdict at this turn and hand is static with the game's
@@ -878,7 +1174,7 @@ class ProofLookupTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
-# How a machine stands (E5): the signal check and verify, over a world
+# How a machine stands: the signal check and verify, over a world
 # --------------------------------------------------------------------------
 
 LAMP = "minecraft:redstone_lamp"
@@ -1308,9 +1604,12 @@ class StandingTests(MachineSceneCase):
                     f"{hearing} blocks with a signal of its own",))
 
     def test_rest_and_the_declared_nets(self):
-        """A lamp declared lit that nothing powers is a rest fault; the line
-        with its repeater reversed rests as written, and its lamp is a sink
-        the lever never reaches."""
+        """A lamp declared lit that nothing powers is a rest fault, and,
+        with nothing in it to drive a net, nothing is said of the nets it
+        does not declare; a lever beside it, no net declared, says what
+        reaches what is not judged. The line with its repeater reversed
+        rests as written, and its lamp is a sink the lever never
+        reaches."""
         _, save = self.scene()
         lit = Circuit([Part.block((0, -1, 0), STONE, casing=True),
                        Part.lamp((0, 0, 0), lit=True)], name="lit lamp")
@@ -1318,9 +1617,14 @@ class StandingTests(MachineSceneCase):
         self.assertEqual(len(found.faults), 1)
         self.assertIsInstance(found.faults[0], RestFault)
         self.assertEqual(found.faults[0].cell, (12, 64, 20))
-        self.assertEqual(found.unjudged, (
-            "declared nets: none, so what reaches what is not judged",))
+        self.assertEqual(found.unjudged, ())
         self.assertEqual(found.judged, ("surroundings", "rest"))
+        pulled = Circuit([Part.block((a, -1, 0), STONE, casing=True)
+                          for a in range(2)]
+                         + [Part.lever((0, 0, 0), on="down"),
+                            Part.lamp((1, 0, 0))], name="lever and lamp")
+        self.assertEqual(self.check(save, pulled.at(12, 63, 20)).unjudged, (
+            "declared nets: none, so what reaches what is not judged",))
 
         twin = self.check(save, lamp_line("west").at(4, 63, 20))
         self.assertEqual(len(twin.faults), 1, twin.faults)
@@ -1491,15 +1795,15 @@ class StandingTests(MachineSceneCase):
 
 
 # --------------------------------------------------------------------------
-# The writer (E7, E8): Builder.machine, over patched verdict tables
+# The writer: Builder.machine, over patched verdict tables
 # --------------------------------------------------------------------------
 
 #: The lamp switch on the scene's own stone: its casing stands already.
 SWITCH = LampSwitch(casing=STONE)
 
 #: The play a switch at work stands in, as the slice's traces are expected
-#: to show it (CONTRACT 1.5): what a test patches proven.PLAYED with to
-#: ask after a machine already standing and running.
+#: to show it: what a test patches proven.PLAYED with to ask after a
+#: machine already standing and running.
 LINE_PLAY = {
     "minecraft:lever": frozenset({"powered"}),
     "minecraft:redstone_lamp": frozenset({"lit"}),
@@ -1557,7 +1861,8 @@ def running(placed) -> dict:
 class WriterCase(MachineSceneCase):
     """A test of the writer, over verdict and play tables it patches: both
     empty unless the test fills ``self.verdicts`` or ``self.played``, so
-    the shipped ``proven.py`` is never what a test reads (CONTRACT R36)."""
+    the shipped ``proven.py``, which a new run of the game moves, is never
+    what a test reads."""
 
     def setUp(self):
         super().setUp()
@@ -1597,8 +1902,9 @@ class WriterCase(MachineSceneCase):
     def assertLeftAsItWas(self, b, directory, save, call, *pieces):
         """``call()`` refused, its message holding each of ``pieces``, from
         a session that has written already: the journal, the claims, the
-        records, the reservations, the rng and every region file, saved,
-        exactly as they were before it. Returns the refusal."""
+        records, the reservations, the rng, the entities counted and every
+        region file and entity file, saved, exactly as they were before it.
+        Returns the refusal."""
         save.save()
         before = regions(directory)
 
@@ -1619,6 +1925,10 @@ class WriterCase(MachineSceneCase):
         self.assertEqual(sorted(after), sorted(before))
         for name in after:
             self.assertTrue(after[name] == before[name], f"{name} differs")
+        self.assertEqual(sorted(after.entities), sorted(before.entities))
+        for name in after.entities:
+            self.assertTrue(after.entities[name] == before.entities[name],
+                            f"entities {name} differs")
         return caught.exception
 
 
@@ -1730,60 +2040,41 @@ class ArgumentTests(WriterCase):
 
 
 class DeferredTests(WriterCase):
-    """Check 2: what phase 1 does not write yet, refused by name off the
-    circuit and the generated facts, and nothing written."""
+    """Check 2: what nothing here writes yet, refused by name off the
+    circuit and the generated facts, and nothing written. A block that
+    holds a block entity is written with what its part declares, and an
+    item frame or a minecart with the entity pastes
+    (``tests/test_machine_contents.py``); a block no part writes is no
+    part of a circuit at all."""
 
-    def test_a_block_entity_is_refused_by_the_parts_and_by_the_writer(self):
-        with self.assertRaises(NBTError):
-            Part.block((0, 0, 0), "minecraft:chest")
-        schematic = Schematic.new(1, 2, 1, 5023)
-        schematic.set_block(0, 0, 0, STONE)
-        schematic.set_block(0, 1, 0, "minecraft:chest[facing=north,"
-                                     "type=single,waterlogged=false]")
-        schematic.set_block_entity(0, 1, 0, TagCompound(
-            {"id": TagString("minecraft:chest"),
-             "Items": TagList(element_type=TAG_COMPOUND)}))
-        with self.assertRaises(Refused):
-            Circuit.from_schematic(schematic, intent=False)
-        directory, save, b = self.session()
-        chest = TagCompound({"id": TagString("minecraft:chest")})
-        with mock.patch.object(Circuit, "world_block_entities",
-                               lambda self: {(5, 64, 5): chest}):
-            self.assertRefused(
-                b, directory, save,
-                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
-                                  proof="static"),
-                "machine 'lamp switch' cannot be written yet: it holds a "
-                "block entity -- the minecraft:chest at (5, 64, 5) -- and "
-                "nothing here writes what a block holds yet. Nothing was "
-                "written")
-        # A block that keeps one is named by its own name, each cell once.
-        comparator = BlockState.parse("minecraft:comparator[facing=north]")
-        with mock.patch.object(Circuit, "world_cells", lambda self: {
-                (5, 64, 5): comparator, (6, 64, 5): comparator}), \
-                mock.patch.object(Circuit, "world_block_entities",
-                                  lambda self: {(5, 64, 5): chest}):
-            self.assertRefused(
-                b, directory, save,
-                lambda: b.machine(SWITCH.at(*AT), walk=False,
-                                  proof="static"),
-                "it holds a block entity -- the minecraft:comparator at "
-                "(5, 64, 5) (and 1 more) --")
-
-    def test_an_entity_is_refused(self):
-        directory, save, b = self.session()
-        stand = TagCompound({
-            "id": TagString("minecraft:armor_stand"),
-            "Pos": TagList([TagDouble(5.5), TagDouble(64.0), TagDouble(5.5)],
-                           element_type=TAG_DOUBLE)})
-        with mock.patch.object(Circuit, "world_entities",
-                               lambda self: (stand, stand)):
-            self.assertRefused(
-                b, directory, save,
-                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
-                                  proof="static"),
-                "it holds an entity -- the minecraft:armor_stand at (5.5, 64, "
-                "5.5) (and 1 more) -- and nothing here writes an entity yet")
+    def test_a_block_no_part_writes_is_refused_by_the_parts(self):
+        """``Part.block`` takes a plain block, and names why each block that
+        keeps a block entity no part writes is none: a jukebox and a
+        lectern, which no part writes yet; a trapped chest, a signal source
+        while it is open, whose part comes later; and a moving piston, a
+        piston's stroke in progress, which no circuit holds -- named as the
+        stroke it is, never as a block entity. A block a part does write is
+        named by the part to use."""
+        plain = ("Part.block takes a plain block -- casing, a carrier, a "
+                 "floor, glass -- and ")
+        cases = (
+            ("minecraft:jukebox", "minecraft:jukebox is not one: it holds a "
+             "block entity, and no part writes one for it yet"),
+            ("minecraft:lectern", "minecraft:lectern is not one: it holds a "
+             "block entity, and no part writes one for it yet"),
+            ("minecraft:trapped_chest", "minecraft:trapped_chest is not one: "
+             "a trapped chest is a signal source while it is open: a part "
+             "for it comes with M4"),
+            ("minecraft:moving_piston", "minecraft:moving_piston is not one: "
+             "a moving piston is a piston's stroke in progress, never a block "
+             "a circuit holds: phase 3's motion"),
+            ("minecraft:chest", "minecraft:chest is not one: use Part.chest"),
+        )
+        for block, words in cases:
+            with self.subTest(block=block):
+                with self.assertRaises(NBTError) as caught:
+                    Part.block((0, 0, 0), block)
+                self.assertEqual(str(caught.exception), plain + words)
 
     def test_a_piston_a_rail_lava_and_flowing_water_are_refused(self):
         cases = (
@@ -1950,7 +2241,15 @@ class ProofTests(WriterCase):
 
 
 class FeatureTests(WriterCase):
-    """Check 4: the world runs what the verdict ran."""
+    """Check 4: the world runs by the rules the verdicts were given under."""
+
+    #: Check 4's words for a cart in a world under the minecart experiment:
+    #: this library's own, pinned.
+    CART_RULES = ("the world enables the minecart_improvements experiment, "
+                  "under which a minecart moves by other rules "
+                  "(AbstractMinecart.useExperimentalMovement), and the "
+                  "game's test server runs every verdict with it off "
+                  "(proven.DISABLED)")
 
     def test_a_world_with_the_experimental_redstone_is_refused(self):
         self.verdicts.update(switch_verdicts())
@@ -1962,6 +2261,61 @@ class FeatureTests(WriterCase):
             lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
             "the world enables the redstone_experiments pack, whose wire the "
             "game's test server does not run")
+
+    def test_a_cart_in_a_world_with_the_minecart_experiment_is_refused(self):
+        """A machine standing a minecart, in a world that turns on the
+        minecart_improvements experiment -- by its pack or by its feature
+        flag -- is refused with nothing written, entity files and all:
+        ``AbstractMinecart.useExperimentalMovement`` moves a cart by
+        ``NewMinecartBehavior`` there (javap 26.3), and the game's test
+        server ran every verdict with it off. A machine standing only an
+        item frame is written in that world, and the cart in a world that
+        turns on no experiment; a world turning on the experimental
+        redstone as well refuses the cart for both, in one refusal."""
+        self.assertIn("minecart_improvements", proven.DISABLED)
+        cart = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                        Part.cart((0, 0, 0), kind="plain")], name="cart")
+        frame = Circuit(
+            [Part.block((0, -1, o), STONE, casing=True) for o in (0, 1)]
+            + [Part.block((0, 0, 1), STONE), Part.frame((0, 0, 0), on="south")],
+            name="frame")
+
+        def pack(data):
+            data["DataPacks"]["Enabled"].append(
+                TagString("minecart_improvements"))
+
+        def feature(data):
+            data["enabled_features"] = TagList(
+                [TagString("minecraft:vanilla"),
+                 TagString("minecraft:minecart_improvements")],
+                element_type=TAG_STRING)
+
+        for name, turn_on in (("its pack", pack), ("its feature", feature)):
+            with self.subTest(name):
+                directory, save, b = self.session()
+                turn_on(save.level.root["Data"])
+                refused = self.assertRefused(
+                    b, directory, save,
+                    lambda: b.machine(cart.at(20, 63, 20), proof="static"),
+                    f"machine 'cart' cannot be written: {self.CART_RULES}. "
+                    f"Nothing was written")
+                self.assertEqual(refused.faults, [self.CART_RULES])
+                result = Builder(save).machine(frame.at(30, 63, 30),
+                                               proof="static")
+                self.assertEqual(result.entities, 1)
+        directory, save, b = self.session()
+        self.assertEqual(b.machine(cart.at(20, 63, 20),
+                                   proof="static").entities, 1)
+        directory, save, b = self.session()
+        pack(save.level.root["Data"])
+        save.level.root["Data"]["DataPacks"]["Enabled"].append(
+            TagString("redstone_experiments"))
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(cart.at(20, 63, 20), proof="static"),
+            "machine 'cart' cannot be written: 2 faults, first: the world "
+            "enables the redstone_experiments pack")
+        self.assertEqual(refused.faults[1], self.CART_RULES)
 
 
 class ReachTests(WriterCase):
@@ -2011,9 +2365,9 @@ class ReachTests(WriterCase):
 
 
 class VersionTests(WriterCase):
-    """Check 6: no chunk the machine writes in newer than level.dat, refused
-    before the first paste, which the lower tier would refuse only after
-    the pastes ahead of it had landed."""
+    """Check 6: no chunk the machine's cells stand in, written or not, newer
+    than level.dat, refused before the first paste, which the lower tier
+    would refuse only after the pastes ahead of it had landed."""
 
     def test_a_chunk_newer_than_the_world_is_refused_before_any_paste(self):
         directory, save, b = self.session(4903, newer=((1, 0),))
@@ -2027,6 +2381,36 @@ class VersionTests(WriterCase):
                 "level.dat (4903), and a paste into it would be refused after "
                 "the pastes before it had landed")
         self.assertEqual(len(refused.faults), 1)
+
+    def test_a_newer_chunk_is_refused_where_nothing_would_be_written(self):
+        """Every chunk the machine's cells stand in is asked, written or
+        not: with the lamp switch's cells in chunk (1, 0) standing as its
+        rule lays them, a 26.2 world gets one paste, into chunk (0, 0)
+        alone, and the same world holding chunk (1, 0) newer than it is
+        refused all the same, with nothing written."""
+        placed = SWITCH.at(10, 63, 4)
+        stood = {cell: state for cell, state in placed.world_cells().items()
+                 if cell[0] >> 4 == 1}
+        for newer in ((), ((1, 0),)):
+            with self.subTest(newer=newer):
+                directory, save, b = self.session(4903, newer=newer)
+                for cell, state in stood.items():
+                    save.set_block(*cell, state)
+                if newer:
+                    refused = self.assertRefused(
+                        b, directory, save,
+                        lambda: b.machine(placed, doorstep=(10, 63, 1),
+                                          proof="static"),
+                        "chunk (1, 0) is at DataVersion 5023, newer than "
+                        "the world's level.dat (4903)")
+                    self.assertEqual(len(refused.faults), 1)
+                    continue
+                with mock.patch.object(b, "_commit",
+                                       wraps=b._commit) as commit:
+                    b.machine(placed, doorstep=(10, 63, 1), proof="static")
+                (ops,), _ = commit.call_args
+                self.assertEqual([op[1].box for op in ops],
+                                 [(10, 64, 4, 15, 64, 15)])
 
     def test_a_paste_newer_than_the_world_is_refused_in_stamps_words(self):
         directory, save, b = self.session(4903)
@@ -2072,6 +2456,34 @@ class ClaimTests(WriterCase):
             "session claims: 44 cells, first: (4, 63, 4) is claimed by "
             "machine 'first', which this session wrote")
         self.assertEqual(len(refused.faults), 44)
+
+    def test_a_machine_claims_the_cell_its_entity_stands_in(self):
+        """A cart's cell is its machine's: the same cart written again by
+        the session is refused, naming that cell, and leaves the session,
+        the region files and the entity file the first write made exactly
+        as they were -- which ``assertLeftAsItWas`` holds byte for byte, as
+        an entity slipped into that file behind the Builder's back shows."""
+        cart = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                        Part.cart((0, 0, 0), kind="plain")], name="cart")
+        placed = cart.at(20, 63, 20)
+        directory, save, b = self.session()
+        b.machine(placed, proof="static", name="first")
+        self.assertEqual(b._machined, dict.fromkeys(placed.claim(), "first"))
+        refused = self.assertLeftAsItWas(
+            b, directory, save, lambda: b.machine(placed, proof="static"),
+            "(20, 63, 20) is claimed by machine 'first'")
+        self.assertIn("(20, 64, 20) is claimed by machine 'first', which "
+                      "this session wrote", refused.faults)
+        self.assertEqual(sorted(regions(directory).entities), ["r.0.0.mca"])
+
+        def slipped():
+            self.assertTrue(save.spawn_entity("minecraft:pig", 21.5, 64.0,
+                                              20.5))
+            raise Refused("refused after an entity slipped in")
+
+        with self.assertRaises(AssertionError) as caught:
+            self.assertLeftAsItWas(b, directory, save, slipped)
+        self.assertIn("entities r.0.0.mca differs", str(caught.exception))
 
 
 class OccupancyTests(WriterCase):
@@ -2355,19 +2767,24 @@ class SignalTests(WriterCase):
             f"reach of the machine, is not known" for z in (-1, 0, 1)])
 
     def test_every_fault_of_the_check_is_in_one_refusal(self):
-        """A world lever two blocks from a lit lamp nothing powers: the
-        surroundings rule's fault, the rest fault and what is not judged
-        below run, in one refusal, the surroundings first -- whoever moves
-        the lever learns of the lamp from the same refusal."""
-        lit = Circuit([Part.block((0, -1, 0), STONE, casing=True),
-                       Part.lamp((0, 0, 0), lit=True)], name="lit lamp")
+        """A world lever two blocks from a lit lamp nothing powers, beside a
+        dropper of the machine's: the surroundings rule's fault, the rest
+        fault and what is not judged below run, in one refusal, the
+        surroundings first -- whoever moves the lever learns of the lamp
+        from the same refusal."""
+        lit = Circuit([Part.block((a, -1, 0), STONE, casing=True)
+                       for a in range(2)]
+                      + [Part.lamp((0, 0, 0), lit=True),
+                         Part.dropper((1, 0, 0), firing="down")],
+                      name="lit lamp", ports=[Port("power", (1, 0, 0),
+                                                   "south", "power_in")])
         lever = "minecraft:lever[face=floor,facing=north,powered=false]"
         refused = self.refused(
-            lambda save: save.set_block(22, 64, 20, lever),
+            lambda save: save.set_block(23, 64, 20, lever),
             placed=lit.at(20, 63, 20))
-        beside = (f"{lever} at (22, 64, 20), a signal source or reader the "
-                  f"machine does not own, 2 blocks from its redstone lamp at "
-                  f"(20, 64, 20)")
+        beside = (f"{lever} at (23, 64, 20), a signal source or reader the "
+                  f"machine does not own, 2 blocks from its dropper at "
+                  f"(21, 64, 20)")
         unjudged = ("not judged, and the game has not run this layout: "
                     "declared nets: none, so what reaches what is not judged")
         self.assertEqual(len(refused.faults), 3)
@@ -2385,18 +2802,18 @@ class SignalTests(WriterCase):
             f"{refused.faults[1]}. Nothing was written"))
 
     def test_a_lit_lamp_nothing_powers_is_a_rest_fault(self):
+        """A lamp declared lit that nothing powers is the one fault: with
+        nothing in it to drive a net, a circuit is not held to declaring
+        one."""
         lit = Circuit([Part.block((0, -1, 0), STONE, casing=True),
                        Part.lamp((0, 0, 0), lit=True)], name="lit lamp")
         refused = self.refused(
             lambda save: None,
-            "machine 'lit lamp' would not be wired as its rule says -- 2 "
-            "faults, first: (20, 64, 20) minecraft:redstone_lamp[lit=true]: "
-            "would go dark", placed=lit.at(20, 63, 20))
+            "machine 'lit lamp' would not be wired as its rule says -- (20, "
+            "64, 20) minecraft:redstone_lamp[lit=true]: would go dark",
+            placed=lit.at(20, 63, 20))
+        self.assertEqual(len(refused.faults), 1)
         self.assertIsInstance(refused.faults[0], RestFault)
-        self.assertEqual(refused.faults[1],
-                         "not judged, and the game has not run this layout: "
-                         "declared nets: none, so what reaches what is not "
-                         "judged")
 
     def test_what_is_not_judged_is_refused_until_the_game_has_run_it(self):
         placed = button_line().at(20, 63, 30)
@@ -3056,7 +3473,7 @@ class ResultTests(WriterCase):
 
 
 # --------------------------------------------------------------------------
-# The writer over the shipped verdicts and play (E9), nothing patched
+# The writer over the shipped verdicts and play, nothing patched
 # --------------------------------------------------------------------------
 
 #: The fields of a verdict the writer's lookup reads: what the stand-in
@@ -3067,7 +3484,7 @@ LOOKED_UP = ("facing", "mirrored", "outcome", "failed", "classes",
 
 class ShippedTests(MachineSceneCase):
     """The writer over the shipped ``proven.py``, nothing patched -- the
-    writer's half of E9's shipped-table tests, whose other half is
+    writer's half of the shipped-table tests, whose other half is
     ``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``:
     the twin, which the game failed in every frame, refused as failed
     whatever ``proof=`` says; a switch already standing and running, its
@@ -3147,7 +3564,7 @@ class ShippedTests(MachineSceneCase):
 
     def test_the_writers_stand_in_verdicts_are_what_the_game_answered(self):
         """``switch_verdicts()``, the table the writer's other tests patch
-        ``proven.VERDICTS`` with (R36), is the shipped table's entry for
+        ``proven.VERDICTS`` with, is the shipped table's entry for
         the switch in every frame, on every field the lookup reads. (Their
         play, ``LINE_PLAY``, is held to the shipped ``PLAYED`` by
         ``PlayTableTests``.)"""

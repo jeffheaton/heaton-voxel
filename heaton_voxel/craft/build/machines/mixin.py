@@ -6,25 +6,46 @@ A machine is a :class:`~.circuit.Circuit` placed in the world -- a rule's
 :meth:`MachineMixin.machine` writes it the way every craft writer writes
 its rule: every check over the whole plan first, every fault named, and
 then one write, or none. What it checks, in order, is the plan's fourteen
-checks as phase 1 can make them (the method's docstring has each); what
-phase 1 cannot judge yet -- what a block holds, an entity, a piston, a
-rail, a machine that needs the sky or the dark -- it refuses by name rather
-than writes unjudged.
+checks as the program can make them yet (the method's docstring has each);
+what it cannot judge yet -- a piston, a rail, a machine that needs the sky
+or the dark -- it refuses by name rather than writes unjudged.
 
 It writes one paste a chunk, at that chunk's own DataVersion, through
 :meth:`~heaton_voxel.craft.build.Builder._paste_of` and
-:meth:`~heaton_voxel.craft.build.Builder._commit`, so a stale block entity
-under a machine cell goes with the block it belonged to, as a stamp's
-does. A cell already holding its block -- the casing course of a machine
-set on its own stone, the lamp of a machine already standing and lit -- is
-left as it stands.
+:meth:`~heaton_voxel.craft.build.Builder._commit`: each block entity the
+machine holds -- what a hopper, a chest or a furnace holds, the signal a
+comparator gives -- rendered in that version's form
+(:meth:`~heaton_voxel.craft.contents.Contents.nbt`), so a 26.2 chunk is
+given a 26.2 block entity and a 26.3 chunk a 26.3 one, and a stale block
+entity under a machine cell goes with the block it belonged to, as a
+stamp's does. Then one paste an entity chunk, a structure void in one cell
+carrying each item frame and minecart the machine stands in that chunk,
+rendered as that entity chunk stores one
+(:meth:`~heaton_voxel.craft.contents.Occupant.nbt`): a paste gives each a
+fresh identity, and journals no block for it. A cell already holding its
+block -- the casing course of a machine set on its own stone, the lamp of
+a machine already standing and lit, a hopper standing with the rule's
+contents -- is left as it stands; a machine block standing with other
+contents than its rule's is left too, and counted, unless
+``overwrite=True`` writes the rule's, and so is one whose block entity
+this library does not read at its chunk's DataVersion, counted apart,
+since what it holds is not known. An entity of the rule's standing in its
+cell already, as the rule stands it, is left whatever it holds, since
+nothing here removes an entity; and any other entity standing in the
+machine's cells refuses it, as does whatever would make the game drop an
+item frame of it -- a fence under it the next block update turns toward
+it, a painting of the world's beside it facing its way, the game dropping
+whichever of the two fails first, or the world border's collision just
+past its walls.
 
 Each machine a session writes is recorded (:class:`_MachineRecord`) and its
 cells claimed by its name, apart from the cells the flights and approaches
 claim until every writer that reads a claim has a machine branch (phase 4).
 :meth:`~heaton_voxel.craft.build.Builder.finish` checks every recorded
-machine again over the world as it then stands -- its cells, its volume
-and its signals -- and lists what it finds in ``BuildFinish.machines``.
+machine again over the world as it then stands -- its cells, the block
+entities and the entities it wrote, what else stands in its claim, its
+volume and its signals -- and lists what it finds in
+``BuildFinish.machines``.
 
 Nothing here imports the Builder or the build package: the Builder takes
 :class:`MachineMixin` among its bases, and the mixin reaches the Builder's
@@ -35,23 +56,32 @@ Part of :mod:`heaton_voxel.craft.build.machines`.
 
 from __future__ import annotations
 
+import math
 from typing import NamedTuple
 
 from ....blocks import BlockState
-from ....nbt import NBTError
+from ....nbt import NBTError, TagCompound
 from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
-from ..._plan import read_flags
+from ....snbt import to_snbt
+from ... import contents_facts, item_registry
+from ..._plan import PlanView, read_flags
 from ...block_facts import (block_entity_of, classes_of, holds_fluid,
                             holds_water)
+from ...contents import (FACINGS, MINECART_KINDS, Contents, Occupant,
+                         entity_version_fault, noun, version_fault)
 from ...errors import Refused
 from ...survey import StepSpace, reachable
-from .._common import (AIR, HEAD_ROOM, _empty, _fluid_unlaid, _same_crown,
-                       _same_standing, _spill, _state_matches, _takes)
-from .circuit import HAND, Circuit
+from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
+                       _same_crown, _same_standing, _spill, _state_matches,
+                       _takes)
+from . import proven
+from .circuit import _PLACEHOLDER, HAND, Circuit, _meets_frame, _shapes
 from .parts import _cell, _flag
-from .proof import PROOF_LEVELS, proof_of
-from .standing import played, signal_check
+from .proof import PROOF_LEVELS, _bench_held, proof_of
+from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
+                       _entity_word, _hung_in, _occupants_said, _rests,
+                       played, signal_check)
 
 __all__ = ["MachineMixin", "MachineResult"]
 
@@ -70,6 +100,19 @@ _ASPECT = ("what a control powers inside the machine beyond its declared "
            "nets: not judged until phase 4 (the surroundings rule judges the "
            "world beside it)")
 
+#: What a machine result names as not judged where the circuit holds a
+#: hopper, a dropper or a dispenser: the static checks follow the hoppers'
+#: routes of its declared item nets alone, and never when an item moves.
+_ITEMS_ASPECT = ("where items go outside the circuit's declared item nets, "
+                 "and when a hopper moves them: not judged until phase 4; "
+                 "the proof line says whether the game has run it")
+
+#: What a machine result names as not judged where the circuit holds an
+#: entity: what one does is the game's, and nothing here follows it.
+_ENTITIES_ASPECT = ("what its entities do once the game loads them -- a "
+                    "cart's own hopper, a frame a player turns: the proof "
+                    "line says whether the game has run it")
+
 #: What describe() always says it did not judge.
 _PLAY = ("what the machine does once a control is used: the proof line says "
          "whether the game has run it")
@@ -77,9 +120,126 @@ _PLAY = ("what the machine does once a control is used: the proof line says "
 #: The classes of the blocks that move other blocks.
 _MOVERS = ("PistonBaseBlock", "PistonHeadBlock", "MovingPistonBlock")
 
+#: The classes of the blocks that move items between containers: a hopper,
+#: and a dropper or a dispenser (a dropper's own chain holds
+#: ``DispenserBlock``).
+_MOVES_ITEMS = ("HopperBlock", "DispenserBlock")
+
+#: What a paste supplies of a stored block entity, which the rendering of
+#: its contents leaves out: its position.
+_POSITION = ("x", "y", "z", "keepPacked")
+
+#: The minecarts a machine stands, by their ids read off the values: an
+#: entity's id is spelled only where the item scan allows it.
+_CARTS = frozenset(Occupant.minecart(word).kind for word in MINECART_KINDS)
+
+#: The experiment under which a minecart moves by other rules, by its bare
+#: name, as ``read_flags`` names one.
+_CART_EXPERIMENT = "minecart_improvements"
+
+#: Why a world that turns that experiment on refuses a machine standing a
+#: cart (check 4): ``AbstractMinecart.useExperimentalMovement`` picks
+#: ``NewMinecartBehavior`` over ``OldMinecartBehavior`` by the feature
+#: flag (javap 26.3), and the verdicts were all given with it off.
+_CART_RULES = ("the world enables the minecart_improvements experiment, "
+               "under which a minecart moves by other rules "
+               "(AbstractMinecart.useExperimentalMovement), and the game's "
+               "test server runs every verdict with it off "
+               "(proven.DISABLED)")
+
+#: The cells round a block that what a block update derives of it hangs on,
+#: as steps from it: every cell within two steps in its own level -- the
+#: four beside it, whose joins it reads, and theirs, which a stair beside
+#: it reads its corner shape off -- and the one over it, which a wall reads
+#: (``connect._derived_state``).
+_NEAR = tuple((dx, 0, dz) for dx in range(-2, 3) for dz in range(-2, 3)
+              if abs(dx) + abs(dz) <= 2) + ((0, 1, 0),)
+
+#: A painting's id, read off the generated entity registry by its path, as
+#: ``standing`` reads a lying item's, since an entity's id is spelled only
+#: where the item scan allows it.
+_PAINTINGS = frozenset(name for name in item_registry.ids("entity")
+                       if name.partition(":")[2] == "painting")
+
+#: The ways a painting faces by its stored ``facing`` byte, south where it
+#: holds none (``Painting.readAdditionalSaveData``,
+#: ``Direction.LEGACY_ID_CODEC_2D`` and ``from2DDataValue``, javap 26.3).
+_FACING_2D = ("south", "west", "north", "east")
+
+#: The step toward a horizontal facing's counterclockwise side
+#: (``Direction.getCounterClockWise``), the side a painting's box is
+#: centered half a block toward where its variant's width is even
+#: (``Painting.calculateBoundingBox``, javap 26.3).
+_CCW_STEP = {"north": (-1, 0, 0), "west": (0, 0, 1), "south": (1, 0, 0),
+             "east": (0, 0, -1)}
+
+#: How far, in cells, a painting's box reaches from the cell its
+#: ``block_pos`` names: a variant is 1 to 16 blocks a side
+#: (``PaintingVariant``'s codec), and an even side is centered half a block
+#: counterclockwise or up of that cell (``Painting.calculateBoundingBox``,
+#: javap 26.3), so at the most from 7 cells clockwise and down of it to 8
+#: counterclockwise and up.
+_PAINTING_SPAN = (-7, 8)
+
+#: How far a painting's ``Pos`` stands from an item frame's cell its box
+#: may reach: the game writes its ``Pos`` at its box's center, which falls
+#: in the cell it hangs by or in the next one counterclockwise, over it, or
+#: both, so the cell its ``Pos`` falls in is within 8 cells, on each axis,
+#: of every cell of the span above.
+_HANGING_REACH = 8
+
+#: A block-attached entity hangs by its ``block_pos`` only within this many
+#: blocks of the cell its ``Pos`` falls in
+#: (``BlockAttachedEntity.readAdditionalSaveData``:
+#: ``BlockPos.closerThan(blockPosition(), 16.0)``, javap 26.3).
+_BLOCK_POS_REACH = 16
+
+#: The step from a cell toward each of its six sides, in the world, as the
+#: game's ``Direction`` steps one: north is -z, east +x, up +y.
+_TOWARD = {"down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1),
+           "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0)}
+
+#: An item frame's pop box, which the game asks a collision of: centered
+#: 0.46875 back from its cell's center, against the side it hangs on, a
+#: sixteenth deep along the way it faces and three quarters of a block
+#: square across it (``ItemFrame.getPopBox``: ``createBoundingBox`` with
+#: no map, ``AABB.ofSize``; javap 26.3). The frame's own position is that
+#: center, a map in it or none (``HangingEntity.recalculateBoundingBox``
+#: stands it at the center of its box, which a map widens and does not
+#: move).
+_POP_BACK = 0.46875
+_POP_DEPTH = 0.0625
+_POP_WIDTH = 0.75
+
+#: How far from the origin, on either axis, a world border's walls may
+#: stand: ``WorldBorder.absoluteMaxSize``, which the game sets from
+#: ``MinecraftServer.getAbsoluteMaxWorldSize`` (javap 26.3). A dedicated
+#: server takes it from ``max-world-size`` in its server.properties
+#: instead (``DedicatedServer.getAbsoluteMaxWorldSize``), a file no save
+#: holds, so a server that lowers it is not judged here.
+_BORDER_REACH = 29_999_984
+
+#: How far from the origin, on either axis, the game reads a world border's
+#: center. ``WorldBorder.Settings.CODEC`` reads ``center_x`` and
+#: ``center_z`` each through ``Codec.doubleRange(-2.9999984E7,
+#: 2.9999984E7)``, the figure ``WorldBorder.MAX_CENTER_COORDINATE`` holds,
+#: whose check (``Codec.checkRange``, by ``Comparable.compareTo``) takes
+#: both ends and refuses a value past either, an infinite one among them,
+#: and NaN, which ``Double.compareTo`` ranks above every number. A file it
+#: refuses is no border the game stands: ``SavedDataStorage.readSavedData``
+#: keeps only what the codec reads, which a refused figure leaves nothing
+#: of (``DataResult.error``), and ``computeIfAbsent`` then stands a border
+#: of ``WorldBorder.Settings.DEFAULT`` in its place (javap 26.3). The same
+#: figure as :data:`_BORDER_REACH`, by another rule of the game's.
+_BORDER_CENTER_REACH = 29_999_984
+
 
 def _yzx(cell) -> tuple:
     return (cell[1], cell[2], cell[0])
+
+
+def _chunk_of(cell) -> tuple:
+    return (cell[0] >> 4, cell[2] >> 4)
 
 
 def _first(faults, noun: str = "faults") -> str:
@@ -95,23 +255,86 @@ def _where(found) -> str:
     return f"the {name} at {cell}" + (f" (and {more} more)" if more else "")
 
 
-def _position(entity) -> str:
-    """Where an entity stands, as its ``Pos`` says, in words."""
-    pos = entity.get("Pos") if hasattr(entity, "get") else None
-    try:
-        x, y, z = (float(value) for value in pos)
-    except (TypeError, ValueError):
-        return "a place it does not say"
-    return f"({x:g}, {y:g}, {z:g})"
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _listed(words) -> str:
+    """``a``, ``a and b``, ``a, b and c``."""
+    words = list(words)
+    if len(words) < 2:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _tile_kind(tile) -> str:
+    """A stored block entity's ``id``, with the game's namespace where it
+    names none."""
+    found = str(tile.get("id", ""))
+    return found if ":" in found or not found else f"minecraft:{found}"
+
+
+def _carried(contents: dict, versions: dict) -> tuple:
+    """``((chunk, version, ((kind, carried), ...)), ...)``, in chunk order:
+    each chunk the machine's block entities stand in (``contents``, ``{cell:
+    Contents}``, whether the write stores them or finds them standing) at
+    another DataVersion than the game whose verdicts the lookup reads
+    (``proven.DATA_VERSION``, read now) -- a chunk step 7 of the lookup
+    takes for one nothing has shown the game's own fixer turns into the
+    case the game was given -- its DataVersion (``versions``, by chunk),
+    and each kind of block entity standing there, sorted, with whether the
+    newest game's own chunk fixer turned every case of that kind read at
+    that DataVersion into its own (``contents_facts.carried``). That is
+    what the fixer does with what a block entity holds, and says nothing
+    of the chunk's blocks, so it leaves the proof as it is."""
+    data_version = proven.DATA_VERSION
+    found: dict = {}
+    for cell, value in contents.items():
+        chunk = _chunk_of(cell)
+        version = versions[chunk]
+        if version != data_version:
+            found.setdefault((chunk, version), set()).add(value.kind)
+    return tuple(
+        (chunk, version, tuple((kind, contents_facts.carried(kind, version))
+                               for kind in sorted(kinds)))
+        for (chunk, version), kinds in sorted(found.items()))
+
+
+def _carried_words(chunk, version: int, kinds) -> str:
+    """One line of :meth:`MachineResult.describe` for an entry of
+    :func:`_carried`: which kinds of block entity standing in ``chunk`` the
+    newest game's own chunk fixer turned every case of, read at the chunk's
+    DataVersion, into its own, that nothing here shows it turning the rest
+    -- a kind not every case of which it turned, or one no case was read
+    of at that DataVersion -- and that this says nothing of the chunk's
+    blocks."""
+    newest = dict(contents_facts.GAMES).get(contents_facts.NEWEST)
+    fixer = (f"the {newest} game's own chunk fixer" if newest
+             else "the newest game's own chunk fixer")
+    turned = [kind for kind, carried in kinds if carried]
+    unshown = [kind for kind, carried in kinds if not carried]
+    if turned:
+        said = (f"{fixer} turned every case of {_listed(turned)} read at "
+                f"that version into its own")
+        if unshown:
+            said += f", and nothing here shows it turns {_listed(unshown)}"
+    else:
+        said = (f"nothing here shows {fixer} turns {_listed(unshown)} stored "
+                f"at that version into its own")
+    return (f"the machine's block entities in chunk {chunk}, at DataVersion "
+            f"{version}: {said} (contents_facts.carried); that says nothing "
+            f"of the chunk's blocks, so it leaves the proof as it is")
 
 
 class _MachineRecord(NamedTuple):
     """One machine a session wrote, as :meth:`MachineMixin.machine` keeps
     it for ``finish()`` to check again: its name, the placed circuit, the
-    world cells it wrote, those it found already standing, the volume cells
-    it cleared, its proof, and the cells its water and the world's may run
+    world cells it wrote, those it found already standing (and those of
+    them it kept with other contents than its rule's), the volume cells it
+    cleared, its proof, and the cells its water and the world's may run
     into -- the call's ``spill=`` and the volume it keeps for a flow, which
-    the write excused as well."""
+    the write excused as well -- then the cells whose block entities it
+    wrote, and the cells of the entities it wrote and found standing."""
 
     name: str
     placed: Circuit
@@ -120,6 +343,30 @@ class _MachineRecord(NamedTuple):
     cleared: frozenset
     proof: object
     spill: frozenset
+    contents_written: frozenset = frozenset()
+    occupants_written: frozenset = frozenset()
+    occupants_already: frozenset = frozenset()
+
+
+class _Occupied(NamedTuple):
+    """What check 9 found standing in a machine's cells, and so what the
+    write is: the cells to write with their states, the machine cells
+    written, those already holding their block, the volume cells written
+    air, what is taken, by block, the block entities written by cell, the
+    cells left with other contents than the rule's, the entities written
+    and found standing, by cell, and the cells left holding a block entity
+    this library does not read at its chunk's DataVersion."""
+
+    writes: dict
+    written: list
+    already: list
+    cleared: list
+    removed: dict
+    contents_written: dict
+    kept: list
+    occupants_written: dict
+    occupants_already: list
+    unread: list = ()
 
 
 class MachineResult:
@@ -132,25 +379,42 @@ class MachineResult:
     ``written`` counts the machine blocks written, ``already`` the cells
     that held their block and were left as they stand, ``cleared`` the
     volume cells written air, and ``removed`` what ``dig=`` or
-    ``overwrite=`` took, by block. ``proof`` is the
-    :class:`~.proof.Proof` it was written at. ``unjudged`` names, as
-    ``"<cell or aspect>: <why>"``, everything the static checks read and
-    did not judge -- always at least what a control powers beyond the
-    declared nets. ``reach`` is the walk to its controls and back, or None
-    where nothing was walked; ``pasted`` the lower tier's result of each
-    paste, in the order written.
+    ``overwrite=`` took, by block. ``block_entities`` counts the block
+    entities written, ``entities`` the entities written and
+    ``entities_already`` those found standing and left, ``kept`` the
+    machine blocks standing already whose other contents than their rule's
+    were kept, and ``unread`` those standing already, and left, whose
+    block entity this library does not read at its chunk's DataVersion --
+    what it holds is not known, so it is counted apart from ``kept``, and
+    neither is counted among the rule's. ``proof`` is the
+    :class:`~.proof.Proof` it was written at.
+    ``unjudged`` names, as ``"<cell or aspect>: <why>"``, everything the
+    static checks read and did not judge -- always at least what a control
+    powers beyond the declared nets. ``reach`` is the walk to its controls
+    and back, or None where nothing was walked; ``pasted`` the lower tier's
+    result of each paste, in the order written.
 
-    :meth:`describe` says it one fact a line. Nothing in it says a machine
-    does what its rule says: the proof line says what the game has run.
+    :meth:`describe` says it one fact a line, the verdict files the
+    session's Builder merged beside the proof line, and after them, for
+    each chunk the machine's block entities stand in at another DataVersion
+    than the game whose verdicts were read, whether the newest game's own
+    chunk fixer turned every case of their kinds read at that DataVersion
+    into its own (``contents_facts.carried``) -- which says nothing of the
+    chunk's blocks, so it leaves the proof as it is. Nothing in it says a
+    machine does what its rule says: the proof line says what the game has
+    run.
     """
 
     __slots__ = ("name", "circuit", "frame", "box", "ports", "claim",
                  "written", "already", "cleared", "removed", "proof",
-                 "unjudged", "reach", "pasted", "_checks")
+                 "unjudged", "reach", "pasted", "block_entities", "entities",
+                 "entities_already", "kept", "unread", "_checks",
+                 "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
                  removed=None, proof=None, unjudged=(), reach=None,
-                 pasted=(), checks=()):
+                 pasted=(), block_entities=0, entities=0, entities_already=0,
+                 kept=0, unread=0, checks=(), verdict_files=(), carried=()):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -165,20 +429,37 @@ class MachineResult:
         self.unjudged = tuple(unjudged)
         self.reach = reach
         self.pasted = list(pasted)
+        self.block_entities = block_entities
+        self.entities = entities
+        self.entities_already = entities_already
+        self.kept = kept
+        self.unread = unread
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
+        # The verdict files the Builder merged into the table the proof
+        # was read from, in the order merged: none for the shipped table.
+        self._verdict_files = tuple(verdict_files)
+        # For each chunk its block entities stand in at another DataVersion
+        # than the verdicts' game, whether the newest game's fixer carries
+        # their kinds (_carried), for describe().
+        self._carried = tuple(carried)
 
     def __repr__(self) -> str:
         proof = ("no proof" if self.proof is None
                  else f"{self.proof.level}, {self.proof.game}")
+        held = (f", {self.block_entities} block entities, {self.entities} "
+                f"entities" if self.block_entities or self.entities else "")
         return (f"<MachineResult {self.name!r}: {self.written} written, "
-                f"{self.already} already, {self.cleared} cleared; {proof}; "
-                f"{len(self.unjudged)} not judged>")
+                f"{self.already} already, {self.cleared} cleared{held}; "
+                f"{proof}; {len(self.unjudged)} not judged>")
 
     def describe(self) -> str:
         """The result one fact a line: what was written, left and cleared,
-        what was taken, the proof, the checks made, and what was not
-        judged, which is never nothing."""
+        what was taken, what its blocks hold and what stands in it, the
+        proof and the verdict files read for it, what the newest game's own
+        chunk fixer does with its block entities in each chunk at another
+        DataVersion than the verdicts' game, the checks made, and what was
+        not judged, which is never nothing."""
         low, high = self.box
         frame = self.frame
         hand = " mirrored" if frame.mirrored else ""
@@ -191,7 +472,26 @@ class MachineResult:
             lines.append(f"taken out of its way: {taken}")
         else:
             lines.append("taken out of its way: nothing")
+        circuit = self.circuit
+        if circuit.block_entities or circuit.occupants:
+            lines.append(f"block entities written: {self.block_entities}; "
+                         f"entities written: {self.entities} "
+                         f"({self.entities_already} already standing)")
+        if self.kept:
+            blocks = _count(self.kept, "machine block", "machine blocks")
+            lines.append(f"kept as they stood: {blocks} holding other "
+                         f"contents than its rule's (overwrite=True writes "
+                         f"the rule's)")
+        if self.unread:
+            blocks = _count(self.unread, "machine block", "machine blocks")
+            lines.append(f"kept as they stood: {blocks} holding a block "
+                         f"entity this library does not read at its chunk's "
+                         f"DataVersion, so what it holds is not known")
         lines.append(f"proof: {self.proof}")
+        if self._verdict_files:
+            lines.append(f"verdicts: the shipped table and "
+                         f"{_listed(self._verdict_files)}")
+        lines += [_carried_words(*entry) for entry in self._carried]
         lines.append(f"checks made: {', '.join(self._checks)}")
         lines.append(_PLAY)
         lines.append(f"not judged by the static checks "
@@ -215,8 +515,11 @@ class MachineMixin:
         ``placed`` is a :class:`~.circuit.Circuit` placed in the world -- a
         rule's ``.at(x, y, z)``, or ``circuit.turned(Frame(...))``, whose
         frame's origin is the floor block under the circuit's ``(0, 0,
-        0)``. Its every cell is written as the circuit settled it, its
-        volume kept empty, and nothing else touched.
+        0)``. Its every cell is written as the circuit settled it, each
+        block that keeps a block entity with the contents its part declares
+        (``world_block_entities()``), each item frame and minecart it holds
+        standing or hanging in its cell (``world_entities()``), its volume
+        kept empty, and nothing else touched.
 
         **The checks**, in the order they are made. Every refusal before the
         write names every fault of its check, and leaves the save, the
@@ -230,28 +533,52 @@ class MachineMixin:
            hand and ``walk`` is on; ``spill`` not world cells; ``proof`` not
            one of the five levels; ``name`` not a non-empty string, or one
            a pad or a reservation already has -- each an ``NBTError``;
-        2. what phase 1 does not write yet, read off the circuit and the
-           generated facts: a block that holds a block entity, an entity, a
-           rail, a piston, a machine that needs something of where it
-           stands -- one :class:`~heaton_voxel.craft.errors.Refused` naming
-           each; a machine that destroys what it reaches, an ``NBTError``
-           without ``allow_destruction=True`` and refused from a Builder no
+        2. what nothing here writes yet, read off the circuit and the
+           generated facts: a rail, a piston, a machine that needs
+           something of where it stands -- one
+           :class:`~heaton_voxel.craft.errors.Refused` naming each; a
+           machine that destroys what it reaches, an ``NBTError`` without
+           ``allow_destruction=True`` and refused from a Builder no
            worksite made, since only a worksite's ``restore()`` takes it
            back; and lava or flowing water among its cells, an
            ``NBTError``;
         3. the proof (:func:`~.proof.proof_of`): the layout looked up by
-           its digest, turn, hand and site in the generated verdict table,
-           against ``level.dat``. A layout the game failed is refused
-           whatever ``proof=`` says; one below ``proof=`` is refused,
-           saying why and how to earn it;
-        4. a world that enables the redstone_experiments pack, whose wire
-           the game's test server does not run: refused;
-        5. every state one the game has, every chunk it reaches generated
-           and finished, every height inside the world, as
-           ``_commit`` refuses them;
-        6. every chunk it writes in no newer than ``level.dat``: the lower
-           tier refuses such a paste only when its turn comes, after the
-           pastes before it have landed;
+           its digest, turn, hand and site in the verdict table -- the
+           shipped one, with any verdict file the Builder was handed merged
+           in (``Builder.verdicts``) -- against ``level.dat``. A layout the
+           game failed is refused whatever ``proof=`` says; one below
+           ``proof=`` is refused, saying why and how to earn it;
+        4. a world that runs other rules than the game's test server ran
+           its verdicts by, every fault in one refusal: one that enables
+           the redstone_experiments pack, whose wire the test server does
+           not run; and, for a machine standing a minecart, one that
+           enables the minecart_improvements experiment, under which a cart
+           moves by other rules (``AbstractMinecart.
+           useExperimentalMovement``) -- the server's flags have it off
+           (``proven.DISABLED``);
+        5. every state one the game has, every chunk it reaches -- an
+           entity's cell among them -- generated and finished, every height
+           inside the world, as ``_commit`` refuses them;
+        6. versions, every fault in one refusal, in this order: every chunk
+           its cells, its volume and its entities stand in, written or not,
+           and every entity chunk it writes an entity in, no newer than
+           ``level.dat`` -- the lower tier refuses such a paste only when
+           its turn comes, after the pastes before it have landed; every
+           block entity it writes stored in a chunk at a DataVersion its
+           contents were read from the game at
+           (``contents_facts.PROBED_VERSIONS``), since nothing here renders
+           one for any other; every entity it writes stored in an entity
+           chunk -- the one there, or the new one its paste makes at
+           ``level.dat``'s DataVersion -- at a DataVersion an entity was
+           read from the game's test server at
+           (``contents_facts.ENTITY_VERSIONS``), one that records none
+           named as such, and entity storage that cannot be read raising
+           its ``NBTError``; and every item a block entity or an entity it
+           writes holds one the game of that chunk's DataVersion has
+           (``Contents.missing``, ``Occupant.missing``). A block entity
+           left as it stands, and an entity of the rule's standing already,
+           is not written, so the last three clauses do not ask of it, and
+           the first asks only of the chunk it stands in;
         7. the proof again, with the DataVersion of each chunk it stands in;
         8. no cell of its claim claimed already: by a flight, an approach,
            or an earlier machine of the session, named;
@@ -259,40 +586,86 @@ class MachineMixin:
            left as it stands (a running machine's lamp stays lit), or air;
            ``dig=True`` takes what an earthwork writer takes -- natural
            ground, cover, a tree, an ore -- and ``overwrite=True`` anything
-           but water or lava, which no machine is written into;
+           but water or lava, which no machine is written into. A block
+           that keeps a block entity, standing already, is left where its
+           block entity holds the rule's contents (``Contents.read`` at its
+           chunk's DataVersion); kept and counted where it holds other
+           contents, or what this library does not read at that
+           DataVersion -- the two counted apart -- the rule's written over
+           either with ``overwrite=True``, where check 6 lets it; and
+           written, block and block entity, where none is stored or one of
+           another type. A cell an item frame or a minecart of it hangs or
+           stands in holds no block once it is written: air there is left,
+           and what ``dig=`` or ``overwrite=`` takes is written air. Its
+           entities, read once over its claim, each in the cell its
+           ``Pos`` falls in: one of the rule's id standing in its cell as
+           the rule stands it -- an item frame facing its way, hung there by
+           its ``block_pos`` -- is left whatever it holds, and where none
+           stands the rule's is written; any other entity in a cell of its
+           claim -- an item, a mob, a cart of nobody's, a frame hung
+           otherwise -- is refused, since nothing here removes an entity.
+           And what would make the game drop an item frame of it
+           (``ItemFrame.survives``) is refused: a fence, a wall or a shut
+           gate under the frame, the world's or the machine's own, whose
+           collision rises into the frame's cell and meets it as it stands,
+           or once the next block update beside it joins it to what stands
+           there with the plan laid; a painting or a frame of the world's
+           hung beside the claim, facing the frame's way, whose box reaches
+           the frame's -- a painting's as far as the largest the game
+           allows, since its variant's size is not read -- the game
+           dropping whichever of the two fails first for meeting the other
+           (``HangingEntity.canCoexist``); and the world border, where the
+           frame lies within a block past its walls, which is where the
+           game asks an entity of the border's collision, or where a border
+           moving once the world loads would pass so
+           (``HangingEntity.hasLevelCollision``) -- a border holding a
+           figure that is no number, or a center the game's own reading
+           refuses (past 29,999,984 either way, or infinite:
+           ``WorldBorder.Settings.CODEC``), raising an ``NBTError``;
         10. what the plan would leave that the game will not keep
             (``_audit_plan``);
         11. water the plan would let out (``_contain_plan``), but into the
             cells ``spill=`` names and the volume kept for a flow;
-        12. its signals (``standing.signal_check``): the surroundings rule
-            -- two blocks clear of every signal source and reader it does
-            not own, and clear of what its play would power past a
-            conductor, set off by the sound of a control, melt, wake or
-            drop -- then its rest, every cell of the model's five families
-            as its next update leaves it, and its declared nets, each sink
-            reached from its levers. A cell or a net the model cannot judge
-            is named in the result, and is a fault unless the game has run
-            the layout (``run`` or ``equivalent``). One refusal names every
-            fault of the check, the surroundings first;
+        12. its signals (``standing.signal_check``), each block entity and
+            each entity it writes laid as it will be stored: the
+            surroundings rule -- two blocks clear of every signal source
+            and reader it does not own, and clear of what its play would
+            power past a conductor, set off by the sound of a control,
+            melt, wake or drop, and of every container and entity of the
+            world's its items would reach -- then its rest, every cell of
+            the model's families and the
+            containers it judges as its next update leaves it, and its
+            declared nets, each signal net's sinks reached from its levers
+            and each items net's by the hoppers' routes. A cell or a net
+            the model cannot judge is named in the result, and is a fault
+            unless the game has run the layout (``run`` or
+            ``equivalent``). One refusal names every fault of the check,
+            the surroundings first;
         13. motion: nothing left, pistons being refused at 2;
         14. the walk from ``doorstep`` to the cell a player stands on to
             work each control it is worked by hand, and back, with the plan
             laid (``walk=False`` skips it, and says so);
         15. the write: one paste a chunk at that chunk's DataVersion, its
             box tight to the cells it writes and a structure void in every
-            other cell, so nothing else in the box is touched, written by
+            other cell, so nothing else in the box is touched, each block
+            entity it writes in that version's form; then one paste an
+            entity chunk, in chunk order, a structure void in the cell of
+            its first entity carrying each entity it writes there in that
+            entity chunk's form, each holding a placeholder ``UUID`` that
+            the paste replaces with a fresh one; all written by one
             ``_commit`` -- whose last check, a worksite's guard, may still
             refuse it whole.
 
         Then, written: the record kept and the claim taken under the
-        machine's name, every cell and its signals read back -- a cell that
-        does not stand as planned there is a fault in this writer, never a
-        judgment of the machine, so it raises an ``NBTError`` saying not to
-        save, and ``finish()`` lists the same faults -- and, with ``name``,
-        a reservation over its columns, which :meth:`road`,
-        :meth:`railway` and :meth:`approach` keep out of. No other writer
-        reads a machine's claim yet: ``finish()`` checks every machine the
-        session wrote again, and lists what a later write did to one.
+        machine's name, every cell, every block entity and entity it wrote
+        and its signals read back -- a cell that does not stand as planned
+        there is a fault in this writer, never a judgment of the machine,
+        so it raises an ``NBTError`` saying not to save, and ``finish()``
+        lists the same faults -- and, with ``name``, a reservation over its
+        columns, which :meth:`road`, :meth:`railway` and :meth:`approach`
+        keep out of. No other writer reads a machine's claim yet:
+        ``finish()`` checks every machine the session wrote again, and
+        lists what a later write did to one.
 
         ``doorstep`` is ``(x, y, z)``, the block a player stands on to come
         to the controls. ``spill`` is world cells the machine's own water
@@ -347,10 +720,12 @@ class MachineMixin:
                 f"on -- or pass walk=False")
         checks = ["arguments"]
 
-        # 2. What phase 1 does not write yet.
+        # 2. What nothing here writes yet.
         cells = placed.world_cells()
         volume = placed.world_volume()
         expects = placed.world_expects()
+        contents = placed.world_block_entities()
+        occupants = placed.world_entities()
         self._deferred(placed, cells, what, allow_destruction)
         checks.append("what it holds")
 
@@ -359,57 +734,72 @@ class MachineMixin:
         size = tuple(top - bottom + 1 for bottom, top in zip(low, high))
         world_version = self._world_version()
         frame = placed.frame
+        table = self._verdicts
 
         def looked_up(chunk_versions=None):
             return proof_of(placed.layout_digest(), facing=frame.facing,
                             mirrored=frame.mirrored,
                             placed=placed.placed_digest(), reference=low,
                             size=size, world_version=world_version,
-                            chunk_versions=chunk_versions)
+                            chunk_versions=chunk_versions, verdicts=table)
 
         found = looked_up()
-        self._proof_refused(found, proof, what)
+        self._proof_refused(found, proof, what, table)
         checks.append("proof")
 
-        # 4. The world runs what the verdict ran.
-        if read_flags(self.save).experimental:
-            fault = ("the world enables the redstone_experiments pack, whose "
-                     "wire the game's test server does not run and nothing "
-                     "here models")
-            raise Refused(f"{what} cannot be written: {fault}. Nothing was "
-                          f"written", faults=[fault])
+        # 4. The world runs by the rules the verdicts were given under.
+        flags = read_flags(self.save)
+        features = []
+        if flags.experimental:
+            features.append("the world enables the redstone_experiments "
+                            "pack, whose wire the game's test server does "
+                            "not run and nothing here models")
+        if (_CART_EXPERIMENT in flags.experiments
+                and any(occupant.kind in _CARTS
+                        for occupant in occupants.values())):
+            features.append(_CART_RULES)
+        if features:
+            raise Refused(f"{what} cannot be written: {_first(features)}. "
+                          f"Nothing was written", faults=features)
         checks.append("world features")
 
-        # 5. States, chunks and heights.
+        # 5. States, chunks and heights: an entity's cell, where no block
+        # is written, as much as any.
         ops = [("set", cell, cells[cell]) for cell in sorted(cells, key=_yzx)]
         ops += [("set", cell, _AIR) for cell in sorted(volume, key=_yzx)]
         self._vet_plan(ops, what=what)
-        if expects:
-            self._reach([("set", cell, None)
-                         for cell in sorted(expects, key=_yzx)], what=what)
+        reached = sorted(set(expects) | set(occupants), key=_yzx)
+        if reached:
+            self._reach([("set", cell, None) for cell in reached], what=what)
         checks.append("states, chunks and heights")
 
-        # 6. Versions: no chunk it writes in newer than level.dat.
+        # 6. Versions: no chunk its cells, volume and entities stand in,
+        # written or not, nor entity chunk it writes an entity in, newer
+        # than level.dat; every block entity it writes in a chunk whose
+        # game's contents were read and every entity in an entity chunk
+        # whose game's entities were, each holding nothing that game lacks.
+        # What stands in its claim is read here, once, and handed to check
+        # 9: an entity of the rule's standing already is not written, so
+        # its entity chunk is not asked.
         dim = self.save.dimension(self.dimension)
         versions = {chunk: dim.blocks(*chunk).data_version
-                    for chunk in sorted({(x >> 4, z >> 4)
-                                         for x, _, z in [*cells, *volume]})}
-        if world_version is not None:
-            newer = [f"chunk {chunk} is at DataVersion {stamped}, newer than "
-                     f"the world's level.dat ({world_version}), and a paste "
-                     f"into it would be refused after the pastes before it "
-                     f"had landed"
-                     for chunk, stamped in versions.items()
-                     if stamped is not None and stamped > world_version]
-            if newer:
-                raise Refused(f"{what} cannot be written: "
-                              f"{_first(newer, 'chunks')}. Nothing was "
-                              f"written", faults=newer)
+                    for chunk in sorted({_chunk_of(cell) for cell
+                                         in [*cells, *volume, *occupants]})}
+        stood = self._stood_contents(cells, contents) if contents else {}
+        view = PlanView.over(self.save, dimension=self.dimension)
+        beings = _beings(view, placed)
+        presence = _presence(occupants, beings)
+        bound = {cell: occupant for cell, occupant in occupants.items()
+                 if presence[cell] != "already"}
+        entity_chunks = self._entity_chunks(bound, world_version)
+        self._versions_refused(cells, contents, stood, versions,
+                               world_version, what, overwrite=overwrite,
+                               occupants=bound, entity_chunks=entity_chunks)
         checks.append("chunk versions")
 
         # 7. The proof again, with the chunks it stands in.
         found = looked_up(versions)
-        self._proof_refused(found, proof, what)
+        self._proof_refused(found, proof, what, table)
 
         # 8. Claims.
         claim = placed.claim()
@@ -429,9 +819,11 @@ class MachineMixin:
         checks.append("claims")
 
         # 9. What stands in its cells.
-        writes, written, already, cleared, removed = self._occupancy(
-            placed, cells, volume, expects, what, dig=dig,
-            overwrite=overwrite)
+        occupied = self._occupancy(cells, volume, expects, contents, stood,
+                                   what, dig=dig, overwrite=overwrite,
+                                   occupants=occupants, presence=presence,
+                                   beings=beings, view=view)
+        writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
                      for cell in sorted(writes, key=_yzx)]
@@ -449,9 +841,19 @@ class MachineMixin:
                                sealing=False, spilling="spill=")
             checks += ["footing", "water"]
 
-        # 12. Signals over the world with the plan laid.
+        # 12. Signals over the world with the plan laid: each block entity
+        # it writes as its chunk will store it, and each entity as its entity
+        # chunk will.
+        rendered = {cell: value.nbt(versions[_chunk_of(cell)])
+                    for cell, value in occupied.contents_written.items()}
+        planned = [occupant.nbt(entity_chunks[_chunk_of(cell)][0], cell=cell)
+                   for cell, occupant
+                   in sorted(occupied.occupants_written.items(),
+                             key=lambda item: _yzx(item[0]))]
         check = signal_check(placed, self.save, overlay=writes or None,
-                             dimension=self.dimension, spill=excused)
+                             block_entities=rendered or None,
+                             entities=planned, dimension=self.dimension,
+                             spill=excused)
         unjudged = self._signal_refused(check, found, what)
         checks += list(check.judged)
 
@@ -463,19 +865,27 @@ class MachineMixin:
             reach = self._machine_walk(placed, hands, doorstep, writes, what)
             checks.append("walk")
 
-        # 15. The write.
-        pasted = []
+        # 15. The write: its blocks a paste a chunk, then its entities a
+        # paste an entity chunk, in one commit.
+        pastes = []
         if writes:
-            pastes = self._machine_pastes(writes, versions, what)
-            for paste in pastes:
-                self._stamp_versions(paste, what=what)
-            pasted = self._commit([("paste", paste) for paste in pastes],
-                                  what=what)
+            pastes += self._machine_pastes(writes, versions,
+                                           occupied.contents_written, what)
+        if occupied.occupants_written:
+            pastes += self._entity_pastes(placed, occupied.occupants_written,
+                                          entity_chunks, what)
+        for paste in pastes:
+            self._stamp_versions(paste, what=what)
+        pasted = (self._commit([("paste", paste) for paste in pastes],
+                               what=what) if pastes else [])
 
         # 16. Written: the record and the claim kept, then read back.
-        record = _MachineRecord(label, placed, frozenset(written),
-                                frozenset(already), frozenset(cleared),
-                                found, excused)
+        record = _MachineRecord(
+            label, placed, frozenset(occupied.written),
+            frozenset(occupied.already), frozenset(occupied.cleared), found,
+            excused, frozenset(occupied.contents_written),
+            frozenset(occupied.occupants_written),
+            frozenset(occupied.occupants_already))
         for cell in claim:
             self._machined[cell] = label
         self._machines.append(record)
@@ -492,23 +902,37 @@ class MachineMixin:
             zs = [cell[2] for cell in claim]
             self.reserve(min(xs), min(zs), max(xs), max(zs), name=name)
         unjudged.append(_ASPECT)
-        return MachineResult(label, placed, written=len(written),
-                             already=len(already), cleared=len(cleared),
-                             removed=removed, proof=found, unjudged=unjudged,
-                             reach=reach, pasted=pasted, checks=checks)
+        if any(kind in classes_of(state.name) for state in cells.values()
+               for kind in _MOVES_ITEMS):
+            unjudged.append(_ITEMS_ASPECT)
+        if occupants:
+            unjudged.append(_ENTITIES_ASPECT)
+        return MachineResult(
+            label, placed, written=len(occupied.written),
+            already=len(occupied.already), cleared=len(occupied.cleared),
+            removed=occupied.removed, proof=found, unjudged=unjudged,
+            reach=reach, pasted=pasted,
+            block_entities=len(occupied.contents_written),
+            entities=len(occupied.occupants_written),
+            entities_already=len(occupied.occupants_already),
+            kept=len(occupied.kept), unread=len(occupied.unread),
+            checks=checks, verdict_files=self._verdict_files,
+            carried=_carried(contents, versions))
 
     # -- the checks -----------------------------------------------------------
 
     def _deferred(self, placed, cells: dict, what: str,
                   allow_destruction: bool) -> None:
-        """Refuse what phase 1 does not write yet (:meth:`machine`'s check
-        2), read off the circuit and the generated facts alone: a
-        destructive machine without ``allow_destruction=True`` and lava or
-        flowing water, each an ``NBTError``; then one
-        :class:`~heaton_voxel.craft.errors.Refused` naming what it holds
-        -- a block entity, an entity -- a destructive machine from a
-        Builder no worksite made, a rail, a piston, and what it needs of
-        where it stands."""
+        """Refuse what nothing here writes yet (:meth:`machine`'s check 2),
+        read off the circuit and the generated facts alone: a destructive
+        machine without ``allow_destruction=True`` and lava or flowing
+        water, each an ``NBTError``; then one
+        :class:`~heaton_voxel.craft.errors.Refused` naming a destructive
+        machine from a Builder no worksite made, a rail, a piston, and what
+        it needs of where it stands. A block that keeps a block entity is
+        written with it -- every one a circuit holds carries its part's
+        contents (``world_block_entities()``) -- and an item frame or a
+        minecart with the entity pastes (``world_entities()``)."""
         order = sorted(cells, key=_yzx)
         blasts = [(cells[cell].name, cell) for cell in order
                   if "TntBlock" in classes_of(cells[cell].name)]
@@ -524,27 +948,6 @@ class MachineMixin:
             if why is not None:
                 raise NBTError(f"{what} cannot be written: {why}")
         faults = []
-        # A block that keeps one, by its own name, and a block entity the
-        # circuit writes, by its id: each cell once.
-        keeps = {cell: cells[cell].name for cell in order
-                 if block_entity_of(cells[cell].name) is not None}
-        for cell, tile in placed.world_block_entities().items():
-            keeps.setdefault(cell, str(tile.get("id", "?"))
-                             if hasattr(tile, "get") else "?")
-        holding = [(keeps[cell], cell) for cell in sorted(keeps, key=_yzx)]
-        if holding:
-            faults.append(f"it holds a block entity -- {_where(holding)} -- "
-                          f"and nothing here writes what a block holds yet")
-        entities = list(placed.world_entities())
-        if entities:
-            first = entities[0]
-            identity = (first.get("id", "?") if hasattr(first, "get")
-                        else "?")
-            more = len(entities) - 1
-            faults.append(f"it holds an entity -- the {identity} at "
-                          f"{_position(first)}"
-                          + (f" (and {more} more)" if more else "")
-                          + " -- and nothing here writes an entity yet")
         if destructive and self.guard is None:
             faults.append("a destructive machine is built only from a "
                           "worksite's site.builder(), so restore() can take "
@@ -570,32 +973,198 @@ class MachineMixin:
                           f"Nothing was written", faults=faults)
 
     @staticmethod
-    def _proof_refused(found, level: str, what: str) -> None:
+    def _proof_refused(found, level: str, what: str, table=None) -> None:
         """Refuse a proof (:meth:`machine`'s checks 3 and 7): a layout the
-        game failed whatever ``level`` says, and one below ``level``."""
+        game failed whatever ``level`` says, and one below ``level`` --
+        each naming the tool that runs it again: ``tools/bench_machine.py``
+        where the verdict at its turn and hand in ``table`` (the Builder's,
+        the shipped one where None) is a bench file's, and
+        ``tools/probe_machines.py`` otherwise, with the bench beside it for
+        a layout the probe does not know."""
+        bench = _bench_held(found, table)
         if found.failed is not None:
+            tool = ("tools/bench_machine.py" if bench
+                    else "tools/probe_machines.py")
             raise Refused(
                 f"{what} failed in the game: {found.failed}. The layout does "
                 f"not do what its rule says, and proof= does not reach a "
-                f"layout the game has failed; tools/probe_machines.py runs "
-                f"it again. Nothing was written", faults=[found.failed])
+                f"layout the game has failed; {tool} runs it again. Nothing "
+                f"was written", faults=[found.failed])
         if not found.at_least(level):
+            if bench:
+                how = ("Run it with tools/bench_machine.py --record, its "
+                       "verdict file handed to Builder(verdicts=), or pass "
+                       "proof='static' to build it on the static checks "
+                       "alone")
+            else:
+                how = ("Run it with tools/probe_machines.py, or pass "
+                       "proof='static' to build it on the static checks "
+                       "alone; a layout the probe does not know -- a "
+                       "session's own, or a rule in another casing -- is run "
+                       "with tools/bench_machine.py --record, its verdict "
+                       "file handed to Builder(verdicts=)")
             raise Refused(
                 f"{what} has not been run in the game as it would stand here "
-                f"-- {found}. Run it with tools/probe_machines.py, or pass "
-                f"proof='static' to build it on the static checks alone. "
-                f"Nothing was written", faults=[str(found)])
+                f"-- {found}. {how}. Nothing was written", faults=[str(found)])
 
-    def _occupancy(self, placed, cells: dict, volume: dict, expects: dict,
-                   what: str, *, dig: bool, overwrite: bool):
-        """What stands in the machine's cells (:meth:`machine`'s check 9):
-        ``(writes, written, already, cleared, removed)`` -- the cells to
-        write with their states, the machine cells written, those already
-        holding their block, the volume cells written air, and what is
-        taken, by block -- or one refusal naming every cell taken."""
+    def _stood_contents(self, cells: dict, contents: dict) -> dict:
+        """What each block-entity cell of the machine holds already where
+        its block stands as the rule lays it (``_same_standing`` with
+        ``standing.played``), by :meth:`machine`'s check 9:
+        ``{cell: "already" | "kept" | "unread" | "write"}`` --
+        ``"already"`` where a block entity of its type is stored there
+        holding the rule's contents, read by ``Contents.read`` at the
+        DataVersion of the chunk it is stored in; ``"kept"`` where it holds
+        other contents, read that way; ``"unread"`` where this library does
+        not read what it holds at that DataVersion -- ``Contents.read``
+        gives it back raw, as it does for every block entity of a chunk at
+        a version no contents case was read at, or refuses it -- so whether
+        it holds the rule's contents is not known; ``"write"`` where none
+        is stored or one of another type, which the write replaces. A cell
+        whose block does not stand is not in it. Read once, at check 6,
+        which asks which block entities will be written, and handed to
+        check 9, so both judge one reading."""
+        view = PlanView.over(self.save, dimension=self.dimension)
+        found: dict = {}
+        for cell in sorted(contents, key=_yzx):
+            want = cells[cell]
+            if not _same_standing(self._read(cell), want, played(want.name)):
+                continue
+            keeps = block_entity_of(want.name)
+            tile = view.block_entity(cell)
+            if keeps is None or tile is None or _tile_kind(tile) != keeps[0]:
+                found[cell] = "write"
+                continue
+            try:
+                stored = Contents.read(tile, view.chunk_version(cell))
+            except (NBTError, TypeError):
+                stored = None
+            if stored is None or stored.raw:
+                found[cell] = "unread"
+            else:
+                found[cell] = ("already" if stored == contents[cell]
+                               else "kept")
+        return found
+
+    @staticmethod
+    def _versions_refused(cells: dict, contents: dict, stood: dict,
+                          versions: dict, world_version, what: str, *,
+                          overwrite: bool, occupants=None,
+                          entity_chunks=None) -> None:
+        """Refuse what :meth:`machine`'s check 6 finds, every fault in one
+        :class:`~heaton_voxel.craft.errors.Refused`, in this order: each
+        chunk ``versions`` holds -- every chunk the machine's cells, volume
+        and entities stand in, written or not -- newer than ``level.dat``,
+        then each entity chunk it writes an entity in newer too; each block
+        entity it writes (``stood`` says which stand already and are left:
+        those holding the rule's contents, and without ``overwrite`` those
+        it holds other contents in or does not read) stored in a chunk at a
+        DataVersion no contents case was read from the game at; each entity
+        it writes (``occupants``, ``{cell: Occupant}``: none of the rule's
+        standing already) stored in an entity chunk at a DataVersion no
+        entity was read from the game's test server at, or one that records
+        none -- the entity chunk there, or the new one its paste makes, as
+        ``entity_chunks`` (:meth:`_entity_chunks`) says; and each item such
+        a block entity, then such an entity, holds that the game of its
+        chunk's DataVersion lacks, in the item checks' words
+        (``Contents.missing``, ``Occupant.missing``). None suggests loading
+        a chunk in the game, which converts it one way."""
+        occupants = occupants or {}
+        entity_chunks = entity_chunks or {}
+        faults = []
+        if world_version is not None:
+            faults += [f"chunk {chunk} is at DataVersion {stamped}, newer "
+                       f"than the world's level.dat ({world_version}), and a "
+                       f"paste into it would be refused after the pastes "
+                       f"before it had landed"
+                       for chunk, stamped in versions.items()
+                       if stamped is not None and stamped > world_version]
+            faults += [f"the entity chunk {chunk} is at DataVersion "
+                       f"{stamped}, newer than the world's level.dat "
+                       f"({world_version}), and a paste into it would be "
+                       f"refused after the pastes before it had landed"
+                       for chunk, (stamped, _) in sorted(entity_chunks.items())
+                       if stamped is not None and stamped > world_version]
+        newer = len(faults)
+        lacking = []
+        for cell in sorted(contents, key=_yzx):
+            standing = stood.get(cell)
+            if standing == "already" or (standing in ("kept", "unread")
+                                         and not overwrite):
+                continue
+            chunk = _chunk_of(cell)
+            version = versions[chunk]
+            value = contents[cell]
+            block = cells[cell].name
+            unread = version_fault(version, noun(value.kind))
+            if unread is not None:
+                stamped = (f"at DataVersion {version}" if version is not None
+                           else "which records no DataVersion")
+                faults.append(f"the {block} at {cell} would be stored in "
+                              f"chunk {chunk}, {stamped}, and {unread}")
+                continue
+            lacking += [f"the {block} at {cell} in chunk {chunk}: {fault}"
+                        for fault in value.missing(version)]
+        held = []
+        for cell in sorted(occupants, key=_yzx):
+            occupant = occupants[cell]
+            chunk = _chunk_of(cell)
+            version, where = entity_chunks[chunk]
+            unread = entity_version_fault(version, noun(occupant.kind))
+            if unread is not None:
+                faults.append(f"the {occupant.kind} at {cell} would be stored "
+                              f"in {where}, and {unread}")
+                continue
+            held += [f"the {occupant.kind} at {cell} in the entity chunk "
+                     f"{chunk}: {fault}"
+                     for fault in occupant.missing(version)]
+        faults += lacking + held
+        if faults:
+            kind = "chunks" if len(faults) == newer else "faults"
+            raise Refused(f"{what} cannot be written: {_first(faults, kind)}. "
+                          f"Nothing was written", faults=faults)
+
+    def _occupancy(self, cells: dict, volume: dict, expects: dict,
+                   contents: dict, stood: dict, what: str, *, dig: bool,
+                   overwrite: bool, occupants=None, presence=None,
+                   beings=None, view=None) -> _Occupied:
+        """What stands in the machine's cells (:meth:`machine`'s check 9),
+        as an :class:`_Occupied`, or one refusal naming every cell taken.
+
+        A cell holding its block already is left as it stands -- but a
+        block that keeps a block entity by what ``stood`` read of it: left
+        where it holds the rule's contents; kept and counted where it holds
+        other contents, or holds what this library does not read at its
+        chunk's DataVersion -- each counted apart -- or written over them,
+        contents taken, with ``overwrite=True``; and written, block and
+        block entity, where none is stored or one of another type, nothing
+        taken. Any other cell is written where it is empty, or holds what
+        ``dig=True`` or ``overwrite=True`` takes, and refused otherwise;
+        water and lava never are written over.
+
+        A cell an entity of the machine stands or hangs in
+        (``occupants``, ``{cell: Occupant}``) holds no block once written:
+        air there is left, what ``dig=True`` or ``overwrite=True`` takes is
+        written air and counted cleared, and water, lava and anything else
+        are refused. An item frame the game would drop is refused: one
+        whose cell a fence, wall or shut gate under it rises into and
+        meets, as it stands or as the next block update beside it leaves
+        it, read through ``view`` with the writes laid over it
+        (:func:`_frames_met`); one a painting or a frame of the world's
+        hung beside the claim would meet, the game dropping whichever fails
+        first (:func:`_crowded`); and one the world border's collision would
+        meet, where it stands or where it moves (:meth:`_border_met`). What
+        stands in the claim (``beings``,
+        :func:`~.standing._beings`) was read at check 6, and ``presence``
+        (:func:`_presence`) says of each entity's cell what it found: an
+        entity of the rule's standing as the rule stands it is left
+        whatever it holds, and where none of its id stands it is written;
+        every other entity in the claim is refused, naming where it stands,
+        since nothing here removes an entity."""
         writes: dict = {}
-        written, already, cleared = [], [], []
+        written, already, cleared, kept, unread = [], [], [], [], []
         removed: dict = {}
+        contents_written: dict = {}
         faults = []
 
         def taken(found) -> None:
@@ -612,14 +1181,30 @@ class MachineMixin:
         for cell in sorted(cells):
             want = cells[cell]
             found = self._read(cell)
+            holds = contents.get(cell)
             if _same_standing(found, want, played(want.name)):
-                already.append(cell)
+                standing = "already" if holds is None else stood.get(cell,
+                                                                     "write")
+                if standing == "already":
+                    already.append(cell)
+                    continue
+                if standing in ("kept", "unread"):
+                    if not overwrite:
+                        already.append(cell)
+                        (kept if standing == "kept" else unread).append(cell)
+                        continue
+                    taken(found)
+                writes[cell] = want
+                written.append(cell)
+                contents_written[cell] = holds
             elif holds_fluid(found.name, found.properties):
                 faults.append(wet(cell, found))
             elif (_empty(found) or (dig and _takes(found)) or overwrite):
                 taken(found)
                 writes[cell] = want
                 written.append(cell)
+                if holds is not None:
+                    contents_written[cell] = holds
             else:
                 advice = ("pass dig=True to set it into the ground"
                           if _takes(found) else
@@ -644,22 +1229,113 @@ class MachineMixin:
             if not _state_matches(found, expects[cell]):
                 faults.append(f"{cell} holds {found}, where the machine "
                               f"expects {expects[cell]}")
+        occupants = occupants or {}
+        presence = presence or {}
+        for cell in sorted(occupants):
+            occupant = occupants[cell]
+            found = self._read(cell)
+            if _empty(found):
+                continue
+            if holds_fluid(found.name, found.properties):
+                faults.append(wet(cell, found))
+            elif (dig and _takes(found)) or overwrite:
+                taken(found)
+                writes[cell] = _AIR
+                cleared.append(cell)
+            else:
+                advice = ("pass dig=True to take it"
+                          if _takes(found) else
+                          "pass overwrite=True to take it")
+                faults.append(f"{cell} holds {found}, where the machine's "
+                              f"{_entity_word(occupant)} {_rests(occupant)}: "
+                              f"{advice}")
+        claim = set(cells) | set(volume) | set(occupants)
+        if view is not None:
+            laid = view.with_cells(writes) if writes else view
+            faults += [f"{fault} -- move it, or move the machine"
+                       for fault in _frames_met(occupants, laid)]
+            faults += _crowded(occupants, claim, view)
+        faults += self._border_met(occupants)
+        for cell in sorted(beings or {}):
+            occupant = occupants.get(cell)
+            for being in beings[cell]:
+                if (occupant is not None and presence.get(cell) == "already"
+                        and being.ident == occupant.kind):
+                    continue
+                puts = (f", where the machine puts its {occupant.describe()}"
+                        if occupant is not None else "")
+                faults.append(f"{_called(being.ident)} stands at "
+                              f"{_at(*being.where)}, in the machine's claim"
+                              f"{puts}: nothing here removes an entity, and "
+                              f"what it would do to the machine is not judged "
+                              f"-- move it, or move the machine")
         if faults:
             taken_cells = _first(faults, "cells are taken")
             raise Refused(f"{what} cannot be written: {taken_cells}. Nothing "
                           f"was written", faults=faults)
-        return writes, written, already, cleared, removed
+        written_entities = {cell: occupants[cell]
+                            for cell in sorted(occupants, key=_yzx)
+                            if presence.get(cell, "write") == "write"}
+        already_entities = [cell for cell in sorted(occupants)
+                            if presence.get(cell) == "already"]
+        return _Occupied(writes, written, already, cleared, removed,
+                         contents_written, kept, written_entities,
+                         already_entities, unread)
+
+    def _border_met(self, occupants: dict) -> list:
+        """:func:`_bordered` over ``occupants`` (``{cell: Occupant}``) and
+        the world border of the dimension this Builder writes, as the lower
+        tier reads it (``save.world_border``: the dimension's own file, what
+        ``level.dat`` keeps of one in an older save, and the game's default
+        border where neither holds one), read only where one of them is an
+        item frame. A figure of the border the judgment needs that is no
+        number -- its center, its size, and where it moves the size it
+        moves to -- is an ``NBTError`` naming it, since where its walls
+        stand cannot be said; so is a center the game's own reading refuses,
+        one past :data:`_BORDER_CENTER_REACH` either way or infinite, since
+        the game stands no border of a file holding one: it stands its
+        default border instead, and a file the game would set aside for
+        another border is refused here, never read as that other border;
+        and so is a border the lower tier cannot read. The figures are
+        asked in the order the game's codec reads them, and the first that
+        fails is named."""
+        if not any(occupant.hangs for occupant in occupants.values()):
+            return []
+        name = self.save.dimension(self.dimension).name
+        border = self.save.world_border(name)
+        centers = {"center_x": border.center_x, "center_z": border.center_z}
+        figures = dict(centers, size=border.size)
+        if border.lerp_time > 0:
+            figures["lerp_target"] = border.lerp_target
+        reach = _BORDER_CENTER_REACH
+        for figure, value in figures.items():
+            if math.isnan(value):
+                raise NBTError(
+                    f"the world border of {name} holds {figure} {value}, "
+                    f"which is no number, so where its walls stand -- and "
+                    f"whether its collision meets an item frame of the "
+                    f"machine -- cannot be said")
+            if figure in centers and not -reach <= value <= reach:
+                raise NBTError(
+                    f"the world border of {name} holds {figure} {value}, "
+                    f"which the game's own reading refuses -- it reads a "
+                    f"center only from -{reach} to {reach} "
+                    f"(WorldBorder.Settings.CODEC) -- so the game does not "
+                    f"stand this border, and whether a border's collision "
+                    f"meets an item frame of the machine cannot be said "
+                    f"from it")
+        return _bordered(occupants, border)
 
     @staticmethod
     def _signal_refused(check, found, what: str) -> list:
         """Refuse what the signal check found (:meth:`machine`'s check 12),
         every fault of it in one refusal: the surroundings rule's, then the
-        model's -- a cell its next update would change, a declared sink no
-        lever reaches -- and every entry the model did not judge, a fault
-        unless the game has run the layout. The message is the
-        surroundings rule's where it found anything, naming the wiring's
-        faults after it, and the wiring's otherwise. Returns the entries not
-        judged, for the result."""
+        model's -- a cell its next update would change, a declared sink not
+        reached, items let out of the machine or taken into it -- and every
+        entry the model did not judge, a fault unless the game has run the
+        layout. The message is the surroundings rule's where it found
+        anything, naming the wiring's faults after it, and the wiring's
+        otherwise. Returns the entries not judged, for the result."""
         around = [fault for fault in check.faults if isinstance(fault, str)]
         wired = [fault for fault in check.faults if not isinstance(fault, str)]
         if found.level not in _TRUSTED:
@@ -727,16 +1403,21 @@ class MachineMixin:
                           faults=faults)
         return walked
 
-    def _machine_pastes(self, writes: dict, versions: dict, what: str) -> list:
+    def _machine_pastes(self, writes: dict, versions: dict, contents: dict,
+                        what: str) -> list:
         """The write (:meth:`machine`'s check 15): one paste a chunk, in
         chunk order, each at its chunk's DataVersion, its box tight to the
         cells written there and a structure void in every other cell, its
-        cells set in ``(y, z, x)`` order -- then held to the plan, every
-        cell the pastes write being one the plan writes, with its state,
-        and no other, or an ``NBTError``: a bug here, before any write."""
+        cells set in ``(y, z, x)`` order, each cell of ``contents`` given
+        its block entity rendered at that version (``Contents.nbt``) --
+        then held to the plan, every cell the pastes write being one the
+        plan writes, with its state, and no other; every block entity they
+        hold being one the plan writes, at its cell, rendered at its
+        chunk's version, and every written block that keeps one holding
+        one; or an ``NBTError``: a bug here, before any write."""
         by_chunk: dict = {}
         for cell, state in writes.items():
-            by_chunk.setdefault((cell[0] >> 4, cell[2] >> 4), {})[cell] = state
+            by_chunk.setdefault(_chunk_of(cell), {})[cell] = state
         pastes = []
         for chunk in sorted(by_chunk):
             part = by_chunk[chunk]
@@ -746,11 +1427,15 @@ class MachineMixin:
                                    for bottom, top in zip(low, high)),
                                  versions[chunk], fill=STRUCTURE_VOID)
             for cell in sorted(part, key=_yzx):
-                made.set_block(cell[0] - low[0], cell[1] - low[1],
-                               cell[2] - low[2], part[cell])
+                local = (cell[0] - low[0], cell[1] - low[1], cell[2] - low[2])
+                made.set_block(*local, part[cell])
+                held = contents.get(cell)
+                if held is not None:
+                    made.set_block_entity(*local, held.nbt(versions[chunk]))
             pastes.append(self._paste_of(made, low, paste_air=True,
                                          entities=False))
         held: dict = {}
+        tiles: dict = {}
         count = 0
         for paste in pastes:
             made = paste.schematic
@@ -766,6 +1451,8 @@ class MachineMixin:
                             continue
                         count += 1
                         held[(x0 + x, y0 + y, z0 + z)] = state
+            for (x, y, z), tag in made.block_entities.items():
+                tiles[(x0 + x, y0 + y, z0 + z)] = (tag, made.data_version)
         astray = sorted(cell for cell in set(held) | set(writes)
                         if held.get(cell) != writes.get(cell))
         if count != len(writes) or astray:
@@ -776,6 +1463,100 @@ class MachineMixin:
             raise NBTError(f"{what}: its pastes write {count} cells and its "
                            f"plan {len(writes)}, {where} -- a bug here; "
                            f"nothing was written")
+        keeping = {cell for cell, state in writes.items()
+                   if block_entity_of(state.name) is not None}
+        stray = []
+        for cell in sorted(set(tiles) | set(contents) | keeping):
+            value = contents.get(cell)
+            keeps = block_entity_of(writes[cell].name) if cell in writes \
+                else None
+            if (value is None or cell not in tiles or keeps is None
+                    or keeps[0] != value.kind):
+                stray.append(cell)
+                continue
+            tag, version = tiles[cell]
+            if (version != versions[_chunk_of(cell)]
+                    or to_snbt(tag) != to_snbt(value.nbt(version))):
+                stray.append(cell)
+        if stray:
+            raise NBTError(f"{what}: its pastes hold the block entity at "
+                           f"{stray[0]} otherwise than its plan writes it -- "
+                           f"a bug here; nothing was written")
+        return pastes
+
+    def _entity_chunks(self, bound: dict, world_version) -> dict:
+        """``{chunk: (DataVersion, where)}``: for each chunk an entity of
+        ``bound`` (``{cell: Occupant}``, the entities the write stands)
+        stands in, the DataVersion its entity is stored at and, in check
+        6's words, where -- the entity chunk there, at the DataVersion it
+        records (None where it records none), or a new entity chunk, which
+        the paste makes at ``level.dat``'s (``schem/copy.py``). Entity
+        storage that exists and cannot be read raises its ``NBTError``:
+        what is stored there is not known."""
+        dim = self.save.dimension(self.dimension)
+        found: dict = {}
+        for chunk in sorted({_chunk_of(cell) for cell in bound}):
+            storage = dim.entity_chunk(*chunk)
+            if storage is None:
+                stamped = (f"at the world's DataVersion {world_version}"
+                           if world_version is not None else
+                           "which the world's level.dat gives no DataVersion")
+                found[chunk] = (world_version,
+                                f"a new entity chunk {chunk}, {stamped}")
+                continue
+            if storage.data is None:
+                raise NBTError(f"entity storage for chunk {chunk} exists but "
+                               f"cannot be read: {storage.parse_error}")
+            stamp = storage.data.get("DataVersion")
+            version = (int(stamp) if isinstance(stamp, int)
+                       and not isinstance(stamp, bool) else None)
+            stamped = (f"at DataVersion {version}" if version is not None
+                       else "which records no DataVersion")
+            found[chunk] = (version, f"the entity chunk {chunk}, {stamped}")
+        return found
+
+    def _entity_pastes(self, placed, written: dict, entity_chunks: dict,
+                       what: str) -> list:
+        """The entities of the write (:meth:`machine`'s check 15), after its
+        blocks: one paste an entity chunk, in chunk order, each a structure
+        void in the cell of its first entity in ``(y, z, x)`` order -- the
+        one cell of the claim a worksite admits as its block write, and
+        nothing between two entities -- stamped with the DataVersion the
+        entity chunk there is at, or a new one is made at
+        (``entity_chunks``), and carrying each entity of ``written``
+        (``{cell: Occupant}``) standing in that chunk, in ``(y, z, x)``
+        order, rendered at that version at its cell less the paste's corner
+        (``Occupant.nbt``) and holding the placeholder ``UUID`` its
+        circuit's schematic gives it: its place among the machine's
+        entities in that order, counted from 1, so no two share one and the
+        paste mints each a fresh identity. Then held to the plan, every
+        entity the pastes carry landing in a cell the plan stands one in,
+        each once; or an ``NBTError``: a bug here, before any write."""
+        places = {cell: k for k, cell
+                  in enumerate(sorted(placed.world_entities(), key=_yzx), 1)}
+        by_chunk: dict = {}
+        for cell in sorted(written, key=_yzx):
+            by_chunk.setdefault(_chunk_of(cell), []).append(cell)
+        pastes = []
+        for chunk in sorted(by_chunk):
+            here = by_chunk[chunk]
+            corner = here[0]
+            version = entity_chunks[chunk][0]
+            made = Schematic.new(1, 1, 1, version, fill=STRUCTURE_VOID)
+            for cell in here:
+                local = (cell[0] - corner[0], cell[1] - corner[1],
+                         cell[2] - corner[2])
+                made.entities.append(written[cell].nbt(
+                    version, cell=local, uuid=(*_PLACEHOLDER, places[cell])))
+            pastes.append(self._paste_of(made, corner, paste_air=True,
+                                         entities=True))
+        landed = sorted(cell for paste in pastes
+                        for cell in paste.entity_cells)
+        if landed != sorted(written):
+            astray = sorted(set(landed) ^ set(written)) or landed
+            raise NBTError(f"{what}: its entity pastes stand an entity at "
+                           f"{astray[0]} otherwise than its plan writes them "
+                           f"-- a bug here; nothing was written")
         return pastes
 
     # -- what finish() asks ---------------------------------------------------
@@ -789,17 +1570,44 @@ class MachineMixin:
         ``exact`` (right after the write, which nothing has touched), and
         otherwise but for what a block update derives (``_same_crown``);
         cells that stood already, as they may stand in play
-        (``_same_standing`` with ``standing.played``); the volume empty;
-        the expects as expected; and its signals by ``standing.
-        signal_check`` with the cells the write excused (the record's
-        ``spill``: the call's ``spill=`` and the volume kept for a flow).
-        An entry the signal check
-        did not judge is a fault where the record's proof is below
-        ``equivalent``, and is returned as not judged otherwise -- never
-        dropped. Reads only."""
+        (``_same_standing`` with ``standing.played``); every cell whose
+        block keeps a block entity to holding one of its type, and each
+        block entity the machine wrote to its contents -- with ``exact``
+        its stored text, less the position a paste supplies, equal to its
+        rendering at its chunk's DataVersion, and otherwise
+        ``Contents.read`` of it equal to the rule's value; the volume
+        empty; the expects as expected; every cell an entity of it stands
+        or hangs in holding no block, and exactly one entity of the rule's
+        id standing there -- an item frame facing its way, hung there by its
+        ``block_pos`` -- each the machine wrote holding what it wrote: with
+        ``exact`` its stored compound, less the ``UUID`` a paste mints, its
+        rendering at the DataVersion of the entity chunk storing it, and
+        otherwise ``Occupant.read`` of it equal to the rule's occupant, a
+        frame's ``Rotation`` and a cart's play state read as the game
+        rewrites them; nothing the game would drop an item frame of it for:
+        no block under the frame rising into its cell to meet it, as it
+        stands or as the next block update beside it leaves it
+        (:func:`_frames_met`), no painting or frame of the world's hung
+        beside the claim meeting it, the game dropping whichever fails first
+        (:func:`_crowded`), and no world border whose collision meets it
+        (:meth:`_border_met`); no entity standing in its claim that its rule
+        does not hold; and its signals by ``standing.signal_check`` with the
+        cells the write excused (the record's ``spill``: the call's
+        ``spill=`` and the volume kept for a flow). What a block entity
+        standing already holds is not asked, nor
+        an entity standing already: each was left as it stood. An entry the
+        signal check did not judge is a fault where the record's proof is
+        below ``equivalent``, and is returned as not judged otherwise --
+        never dropped. Reads only; entity storage that cannot be read, in
+        the claim's box or round its frames, raises its ``NBTError``, as
+        does a world border that cannot be read, holds a figure that is no
+        number or holds a center the game's own reading refuses, round a
+        machine with a frame."""
         placed = record.placed
         faults = []
         cells = placed.world_cells()
+        contents = placed.world_block_entities()
+        view = None
         for cell in sorted(cells):
             want = cells[cell]
             found = self._peek(cell)
@@ -815,6 +1623,20 @@ class MachineMixin:
             if not same:
                 faults.append(f"{cell} holds {found}, where the machine has "
                               f"{want}")
+                continue
+            keeps = block_entity_of(want.name)
+            if keeps is None:
+                continue
+            if view is None:
+                view = PlanView.over(self.save, dimension=self.dimension)
+            tile = view.block_entity(cell)
+            if tile is None or _tile_kind(tile) != keeps[0]:
+                faults.append(f"{cell}: {found} holds no {keeps[0]} block "
+                              f"entity, which the machine keeps there")
+            elif cell in record.contents_written and cell in contents:
+                faults += _contents_written(cell, want, tile, contents[cell],
+                                            view.chunk_version(cell),
+                                            exact=exact)
         for cell in sorted(set(record.cleared) | set(placed.world_volume())):
             found = self._peek(cell)
             if found is None:
@@ -831,6 +1653,27 @@ class MachineMixin:
             elif not _state_matches(found, want):
                 faults.append(f"{cell} holds {found}, where the machine "
                               f"expects {want}")
+        occupants = placed.world_entities()
+        for cell in sorted(occupants):
+            occupant = occupants[cell]
+            stands = (f"the machine's {_entity_word(occupant)} "
+                      f"{_rests(occupant)}")
+            found = self._peek(cell)
+            if found is None:
+                faults.append(f"{cell}: nothing to read there, where "
+                              f"{stands}")
+            elif not _empty(found):
+                faults.append(f"{cell} holds {found}, where {stands}")
+        if view is None:
+            view = PlanView.over(self.save, dimension=self.dimension)
+        faults += _frames_met(occupants, view)
+        faults += _crowded(occupants, placed.claim(), view)
+        faults += self._border_met(occupants)
+        held = dict.fromkeys(record.occupants_written,
+                             "exact" if exact else "typed")
+        faults += _occupants_said(placed, _beings(view, placed), self.save,
+                                  self.dimension, held=held, strangers=True,
+                                  rule="the machine")
         try:
             check = signal_check(placed, self.save, dimension=self.dimension,
                                  spill=record.spill)
@@ -870,3 +1713,388 @@ class MachineMixin:
             unjudged += [f"machine {record.name!r}: not judged: {note}"
                          for note in notes]
         return machines, unjudged
+
+
+def _settled(view, cell):
+    """The block at ``cell`` as the lower tier's connection rule settles it
+    over the cells round it (:data:`_NEAR`), each read through ``view`` as
+    the game loads it: what a block update beside it derives -- a fence's
+    or a wall's arms, a gate's ``in_wall`` -- and what ``finish()``'s
+    connect pass writes, by the rule a circuit settles its own cells by
+    (``circuit._shapes``: ``connect_blocks``' order, again until a pass
+    changes nothing). A cell nothing can be read at is left out, which the
+    rule reads as nothing to join, as it reads an unloaded neighbor. None
+    where nothing can be read at ``cell`` itself."""
+    near = {}
+    for dx, dy, dz in _NEAR:
+        at = (cell[0] + dx, cell[1] + dy, cell[2] + dz)
+        state = view.state(at)
+        if state is not None:
+            near[at] = state
+    if cell not in near:
+        return None
+    return _shapes(near)[cell]
+
+
+def _frames_met(occupants: dict, view) -> list:
+    """The faults, in cell order, of each item frame of ``occupants``
+    (``{cell: Occupant}``) whose cell under it holds a block that rises
+    half a block into the frame's cell and meets the frame where it lies:
+    a fence or a wall with an arm toward the side the frame hangs on, or a
+    fence gate shut across it (``circuit._meets_frame``), read through
+    ``view`` -- the plan laid over the world -- as the game loads it.
+    ``ItemFrame.survives`` asks first ``hasLevelCollision`` of the frame's
+    pop box -- whether any block's collision meets it there, or the world
+    border's, which is :func:`_bordered`'s to judge -- and the game drops a
+    frame one does (javap 26.3); what it asks last, ``canCoexist(true)``,
+    whether another hanging entity facing the frame's way meets that box,
+    is :func:`_crowded`'s to judge, both ways.
+
+    The block is judged twice: as it stands, which it does until a block
+    update beside it; and as that update leaves it (:func:`_settled`) --
+    a fence's or a wall's arms are what its neighbors decide, so one the
+    machine writes beside it, or one of the world's beside a machine fence,
+    gives it an arm the game adds at the next update there and
+    ``finish()``'s connect pass writes. The cell is the world's or the
+    machine's alike: a circuit settles its own fences over itself alone,
+    and the world beside one may join it. A frame lying on the floor of its
+    cell stands on the machine's own block, which the circuit holds to the
+    rule, and one under a ceiling lies at the top of its cell, which none
+    of them reaches. A stair beside the block whose corner shape no update
+    has settled yet can leave one connect pass's reading between the two,
+    the block read before the stair is; ``finish()`` checks every machine
+    again after its connect pass, and lists that."""
+    faults = []
+    for cell in sorted(occupants):
+        occupant = occupants[cell]
+        if not occupant.hangs:
+            continue
+        under = (cell[0], cell[1] - 1, cell[2])
+        state = view.state(under)
+        if state is None:
+            continue
+        meets = (f"whose collision rises half a block into {cell} and meets "
+                 f"the machine's {_entity_word(occupant)} hung there: the "
+                 f"game drops an item frame a block's collision meets")
+        if _meets_frame(state, occupant.on):
+            faults.append(f"{under} holds {state}, {meets}")
+            continue
+        if not _derived(state.name):
+            continue
+        settled = _settled(view, under)
+        if settled is not None and _meets_frame(settled, occupant.on):
+            faults.append(f"{under} holds {state}, which the next block "
+                          f"update beside it -- finish()'s connect pass "
+                          f"makes one -- turns to {settled}, {meets}")
+    return faults
+
+
+def _hangs_by(tag, stands) -> tuple:
+    """The cell a stored hanging entity hangs by once the game loads it:
+    the cell its ``block_pos`` names, where that lies within
+    :data:`_BLOCK_POS_REACH` blocks of ``stands`` -- the cell its ``Pos``
+    falls in -- and ``stands`` otherwise
+    (``BlockAttachedEntity.readAdditionalSaveData``, javap 26.3)."""
+    named = _hung_in(tag)
+    if named is not None and sum((a - b) ** 2 for a, b in zip(named, stands)) \
+            < _BLOCK_POS_REACH ** 2:
+        return named
+    return stands
+
+
+def _hanging_faces(ident: str, tag) -> str:
+    """The way a stored painting or item frame faces, as the game reads
+    it: a painting by its ``facing`` byte, south where it holds none, and a
+    frame by its ``Facing`` byte, down where it holds none, each value
+    wrapped as ``Direction.from2DDataValue`` and ``from3DDataValue`` wrap
+    one (javap 26.3)."""
+    if ident in _PAINTINGS:
+        found = tag.get("facing") if hasattr(tag, "get") else None
+        if isinstance(found, int) and not isinstance(found, bool):
+            return _FACING_2D[abs(int(found)) % len(_FACING_2D)]
+        return "south"
+    found = tag.get("Facing") if hasattr(tag, "get") else None
+    if isinstance(found, int) and not isinstance(found, bool):
+        return FACINGS[abs(int(found)) % len(FACINGS)]
+    return "down"
+
+
+def _crowded(occupants: dict, claim, view) -> list:
+    """The faults, frame by frame in cell order, of each hanging entity of
+    the world's that an item frame of ``occupants`` (``{cell: Occupant}``)
+    would meet, judged both ways (javap 26.3). ``ItemFrame.survives`` asks,
+    last, ``canCoexist(true)`` -- that no other hanging entity facing the
+    frame's way has a box reaching into the frame's pop box
+    (``HangingEntity.canCoexist``, ``Level.hasEntities``) -- and the game
+    drops the frame where one does. The world's entity asks it back of the
+    frame's own box: a frame of the world's by its own
+    ``canCoexist(true)``, unless it is fixed, which ``ItemFrame.survives``
+    keeps anywhere; and a painting by ``HangingEntity.survives``, which
+    ``Painting`` does not override, and which ends in ``canCoexist(false)``
+    over its pop box, its whole box (``HangingEntity.getPopBox``),
+    counting any other painting and any hanging entity facing its way --
+    the machine's frame among them. Each asks on a count of its own ticks,
+    which no save holds, and one that fails is discarded there and then,
+    so the other's next ask no longer finds it (``BlockAttachedEntity.tick``,
+    ``Entity.setRemoved``): where the two meet the game drops whichever
+    fails first, the world's entity or the machine's frame. Either way
+    something is lost, so a frame that would meet one is refused as a frame
+    that would fall is: refuse rather than damage, both ways. The same
+    cells answer both: a frame's boxes -- its pop box, and the box it
+    is given, a whole block square round a map rather than three quarters
+    (``ItemFrame.createBoundingBox``) -- lie inside its own cell, a
+    sixteenth deep against the side it hangs on, and a painting's box
+    covers whole cells of the face it hangs on, a sixteenth deep against
+    it (``Painting.calculateBoundingBox``), so a frame and a painting
+    facing one way meet, either way, where the painting covers the frame's
+    cell, and two frames facing one way where they hang in one cell
+    (``AABB.intersects`` is strict); facing other ways, neither counts the
+    other.
+
+    One standing in the machine's ``claim``, by the cell its ``Pos`` falls
+    in, is what stands in its cells, judged there; the world's beside it
+    are read here, through ``view``, where their ``Pos`` falls within
+    :data:`_HANGING_REACH` of the claim -- each a painting, an item frame
+    or a glow item frame (the game's ``HangingEntity`` classes are
+    ``Painting`` and ``ItemFrame``, ``GlowItemFrame`` among it, javap
+    26.3), hung where the game hangs it (:func:`_hangs_by`) and facing as
+    it reads it (:func:`_hanging_faces`). A painting's box is as large as
+    its variant, which nothing here reads: one facing the frame's way
+    against the face the frame hangs on meets it where it hangs by the
+    frame's own cell, and may reach it from as far as
+    :data:`_PAINTING_SPAN` -- refused too, since what it does there is not
+    known. Entity storage that cannot be read raises its ``NBTError``."""
+    frames = sorted(cell for cell, occupant in occupants.items()
+                    if occupant.hangs)
+    if not frames:
+        return []
+    low = tuple(min(cell[i] for cell in claim) - _HANGING_REACH
+                for i in range(3))
+    high = tuple(max(cell[i] for cell in claim) + _HANGING_REACH
+                 for i in range(3))
+    hanging = []
+    for ident, x, y, z, tag in view.entities(low, high):
+        if ident not in _PAINTINGS and ident not in _FRAMES:
+            continue
+        stands = (math.floor(x), math.floor(y), math.floor(z))
+        if stands in claim:
+            continue
+        hanging.append((ident, (x, y, z), _hangs_by(tag, stands),
+                        _hanging_faces(ident, tag)))
+    faults = []
+    for cell in frames:
+        occupant = occupants[cell]
+        facing = occupant.facing
+        puts = f"where the machine puts its {occupant.describe()}"
+        for ident, where, anchor, faces in hanging:
+            if faces != facing:
+                continue
+            if ident not in _PAINTINGS:
+                if anchor != cell:
+                    continue
+                over = f"hung in {cell}, {puts}"
+                drops = ("the game drops an item frame another hanging "
+                         "entity facing its way meets (ItemFrame.survives)")
+            else:
+                axis = 0 if facing in ("east", "west") else 2
+                if anchor[axis] != cell[axis]:
+                    continue
+                across = sum((c - a) * step for c, a, step
+                             in zip(cell, anchor, _CCW_STEP[facing]))
+                up = cell[1] - anchor[1]
+                low_span, high_span = _PAINTING_SPAN
+                if across == 0 and up == 0:
+                    over = f"hung by {cell}, {puts}"
+                elif (low_span <= across <= high_span
+                      and low_span <= up <= high_span):
+                    over = (f"hung by {anchor} against the face the "
+                            f"machine's {_entity_word(occupant)} in {cell} "
+                            f"hangs on, and may reach over it -- a painting "
+                            f"is as large as its variant, up to 16 blocks a "
+                            f"side, which nothing here reads")
+                else:
+                    continue
+                drops = (f"where the two meet the game drops whichever "
+                         f"asks first, the painting or the machine's "
+                         f"{_entity_word(occupant)}, each for another "
+                         f"hanging entity facing its way "
+                         f"(HangingEntity.survives, ItemFrame.survives)")
+            faults.append(f"{_called(ident)} hangs at {_at(*where)}, facing "
+                          f"{faces}, {over}: {drops}, and nothing here "
+                          f"removes an entity -- move it, or move the "
+                          f"machine")
+    return faults
+
+
+def _border_walls(border, size: float) -> tuple:
+    """``(min_x, max_x, min_z, max_z)``: where the world border ``border``
+    -- the lower tier's ``WorldBorder`` -- stands at ``size`` blocks
+    across, each wall half of that from its center and none further from
+    the origin than :data:`_BORDER_REACH` (``StaticBorderExtent.updateBox``,
+    ``MovingBorderExtent.getMinX`` and its kin, ``Mth.clamp``; javap
+    26.3)."""
+    reach = float(_BORDER_REACH)
+
+    def clamped(value: float) -> float:
+        return -reach if value < -reach else min(value, reach)
+
+    return (clamped(border.center_x - size / 2),
+            clamped(border.center_x + size / 2),
+            clamped(border.center_z - size / 2),
+            clamped(border.center_z + size / 2))
+
+
+def _figure(value: float) -> str:
+    """A coordinate of a border's wall in words: a whole one without its
+    point."""
+    return str(int(value)) if value.is_integer() else repr(value)
+
+
+def _walls_said(walls) -> str:
+    """Where a border's walls stand (:func:`_border_walls`), in words."""
+    x0, x1, z0, z1 = walls
+    return (f"x {_figure(x0)} to {_figure(x1)} and z {_figure(z0)} to "
+            f"{_figure(z1)}")
+
+
+def _bordered(occupants: dict, border) -> list:
+    """The faults, in cell order, of each item frame of ``occupants``
+    (``{cell: Occupant}``) that the world border ``border`` would meet --
+    the lower tier's ``WorldBorder`` of the dimension the machine stands
+    in, no figure of it NaN and its center one the game reads, as
+    :meth:`MachineMixin._border_met` holds it (a NaN figure, or an infinite
+    center under an infinite size, would stand a wall at NaN, which no
+    whole block holds). ``ItemFrame.survives`` asks first
+    ``hasLevelCollision`` of the frame's pop box, which is whether a
+    block's collision meets it (:func:`_frames_met`) or the border's
+    (``Level.noBorderCollision``), and the game drops a frame either one
+    meets (javap 26.3).
+
+    The border's collision is everything past the whole blocks its walls
+    stand in, each low wall floored and each high one ceiled
+    (``StaticBorderExtent.updateBox``), and the game asks it of an entity
+    near the walls alone: one whose position is within a margin past them
+    -- the wider of the box's sides along x and z, or a block, whichever is
+    more -- and nearer the nearest wall than twice that
+    (``WorldBorder.isInsideCloseToBorder``, ``isWithinBounds``,
+    ``getDistanceToBorder``). A frame's pop box lies in its own cell, its
+    margin is a block, and its position is the box's center
+    (:data:`_POP_BACK`), so the border meets a frame whose cell is past
+    those whole blocks while its position is within a block past the
+    walls. A frame further out is never asked, and the game keeps it as
+    far as the border goes; and a wall running through a frame's own block
+    meets nothing, its collision being whole blocks.
+
+    A border standing still is judged where it stands. One stored moving
+    -- a lerp time above 0, toward another size -- runs from its stored
+    size to that target once the world loads
+    (``WorldBorder.applyInitialSettings``, ``MovingBorderExtent``), its
+    walls passing through every place between, and at some size on the
+    way it meets a frame just where the frame is past the walls at the
+    smaller of the two sizes and within a block past them at the larger: a
+    larger border holds more, so being past it holds of a frame up to some
+    size and being within a block past it from some size on, and on each
+    side the second begins a little short of where the first ends -- a
+    frame comes within a block of a wall before the wall's whole block
+    comes over its cell. Whether the game asks the frame while the two
+    meet is a matter of timing, so a frame the moving border would meet is
+    refused. A machine's frame is never fixed -- a part refuses one --
+    which the game would keep anywhere."""
+    frames = sorted(cell for cell, occupant in occupants.items()
+                    if occupant.hangs)
+    if not frames:
+        return []
+    moving = border.lerp_time > 0 and border.lerp_target != border.size
+    sizes = (border.size, border.lerp_target) if moving else (border.size,)
+    small = _border_walls(border, min(sizes))
+    large = _border_walls(border, max(sizes))
+    if moving:
+        stands = (f"the world border moves from "
+                  f"{_walls_said(_border_walls(border, border.size))} to "
+                  f"{_walls_said(_border_walls(border, border.lerp_target))} "
+                  f"once the world loads, and at some size on the way")
+        then = (" if it asks while the border passes, which nothing here can "
+                "say -- move the machine clear of where the border moves")
+    else:
+        stands = f"the world border stands at {_walls_said(small)}, and"
+        then = " -- move the machine inside the border"
+    faults = []
+    for cell in frames:
+        occupant = occupants[cell]
+        step = _TOWARD[occupant.facing]
+        center = tuple(axis + 0.5 + toward * -_POP_BACK
+                       for axis, toward in zip(cell, step))
+        span = tuple(_POP_DEPTH if toward else _POP_WIDTH for toward in step)
+        low = tuple(mid - side / 2 for mid, side in zip(center, span))
+        high = tuple(mid + side / 2 for mid, side in zip(center, span))
+        x, z = center[0], center[2]
+        margin = max(abs(high[0] - low[0]), abs(high[2] - low[2]), 1.0)
+        x0, x1, z0, z1 = small
+        past = (low[0] < math.floor(x0) or high[0] > math.ceil(x1)
+                or low[2] < math.floor(z0) or high[2] > math.ceil(z1))
+        near = min(x - x0, x1 - x, z - z0, z1 - z) < margin * 2
+        x0, x1, z0, z1 = large
+        asked = (x0 - margin <= x < x1 + margin
+                 and z0 - margin <= z < z1 + margin)
+        if past and near and asked:
+            faults.append(f"{stands} the machine's {_entity_word(occupant)} "
+                          f"hung in {cell} lies within a block past it, "
+                          f"where the game asks an entity of the border's "
+                          f"collision (WorldBorder.isInsideCloseToBorder): "
+                          f"the game drops an item frame that collision "
+                          f"meets (HangingEntity.hasLevelCollision){then}")
+    return faults
+
+
+def _presence(occupants: dict, beings: dict) -> dict:
+    """``{cell: "already" | "write" | "taken"}``: what :meth:`MachineMixin.
+    machine`'s check 6 finds in the cell of each entity of the machine
+    (``occupants``, ``{cell: Occupant}``) among what stands in its claim
+    (``beings``, :func:`~.standing._beings`) -- ``"already"`` where exactly
+    one entity of its id stands there as the rule stands it, an item frame
+    facing its way and hung there by its ``block_pos``, whatever it holds;
+    ``"write"`` where none of its id stands there; and ``"taken"``
+    otherwise, which check 9 refuses, since nothing here removes an
+    entity."""
+    found: dict = {}
+    for cell, occupant in occupants.items():
+        mine = [being for being in beings.get(cell, ())
+                if being.ident == occupant.kind]
+        if not mine:
+            found[cell] = "write"
+        elif len(mine) == 1 and _as_ruled(mine[0], occupant):
+            found[cell] = "already"
+        else:
+            found[cell] = "taken"
+    return found
+
+
+def _contents_written(cell, want, tile, value, version, *,
+                      exact: bool) -> list:
+    """The faults, if any, of the block entity ``tile`` stored at ``cell``
+    -- under ``want``, of its type -- that the machine wrote holding
+    ``value``, its chunk at ``version``: with ``exact``, its stored text,
+    less the position a paste supplies, against ``value`` rendered at that
+    version, as the write left it; otherwise ``Contents.read`` of it
+    against ``value``, as play may leave it but for what it holds."""
+    if exact:
+        stored = TagCompound((key, held) for key, held in tile.items()
+                             if key not in _POSITION)
+        try:
+            rendered = value.nbt(version)
+        except (NBTError, TypeError) as error:
+            return [f"{cell}: its {want.name} holds what nothing here renders "
+                    f"at DataVersion {version}: {error}"]
+        if to_snbt(stored) == to_snbt(rendered):
+            return []
+        return [f"{cell}: its {want.name} holds {to_snbt(stored)}, where the "
+                f"machine wrote {to_snbt(rendered)}"]
+    try:
+        found = Contents.read(tile, version)
+    except (NBTError, TypeError) as error:
+        return [f"{cell}: its block entity holds what this library does not "
+                f"read at DataVersion {version}: {error}"]
+    if found == value:
+        return []
+    return [f"{cell}: its {want.name} holds {found.describe()}, where the "
+            f"machine has {value.describe()}"]

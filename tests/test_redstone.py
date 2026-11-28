@@ -1,23 +1,39 @@
 """The static signal model, held to the game's own rules with no game.
 
-``craft.redstone`` ports the game's signal code for five families. What is
-held here: :class:`Unknown`, a value that refuses to be read as a number;
-the compass and the families; local power (``SignalGetter``'s defaults,
-which ``Level`` overrides none of); and the wire (``RedstoneWireBlock``'s
-connection rule and its default evaluator's power rule), the one rule dust
-settles by.
+``craft.redstone`` ports the game's signal code for nine families, and the
+rest rules of five containers beside them. What is held here:
+:class:`Unknown`, a value that refuses to be read as a number; the compass
+and the families; local power (``SignalGetter``'s defaults, which
+``Level`` overrides none of); the wire (``RedstoneWireBlock``'s connection
+rule and its default evaluator's power rule), the one rule dust settles
+by; what a comparator reads of a container and of the block behind it, and
+the comparator's, the hopper's, the dispenser's and the containers' rest
+rules, each read off the jar's bytecode and held to the values the game
+gave where it was asked (``ComparatorTests``, ``HopperTests``,
+``DispenserTests``, ``ContainerRestTests``); where they settle with the
+other families, a comparator's output carried as it settles and contents
+a hopper or a firing moves read as unknown (``SettleItemTests``); and
+where a declared item net's items go by the hoppers' routes
+(``ItemRouteTests``).
 
 The answers the game gave when the cases were run against it (26.3, the
-1d spec's Appendix A.3) are asserted here as numbers, case by case, each
-beside the twin that must come out the other way. ``tools/probe_redstone.py``
-holds the whole rule to the game over generated sweeps, and vendors a
-sample of them with the game's answers, ``fixtures/redstone.json``, read
-here once (``_committed``): ``CommittedSampleTests`` holds every committed
-case to the game's answers token for token, and the sample to the sweeps
-it was drawn from; ``HandTests`` says each hand case in words, as the game
-answered it; ``PerturbationTests`` holds the rest rule from the other
-side, every play property it constrains moved off what the game found at
-rest.
+hand cases of ``tools/probe_redstone.py``, whose answers
+``fixtures/redstone.json`` holds) are asserted here as numbers, case by
+case, each beside the twin that must come out the other way.
+``tools/probe_redstone.py`` holds the whole rule to the game over
+generated sweeps, and vendors a sample of them with the game's answers,
+``fixtures/redstone.json``, read here once (``_committed``):
+``CommittedSampleTests`` holds every committed case to the game's answers
+token for token, and the sample to the sweeps it was drawn from;
+``HandTests`` says each hand case in words, as the game answered it;
+``PerturbationTests`` holds the rest rule from the other side, every play
+property it constrains moved off what the game found at rest. A case that
+holds block entities carries the tag of each (its tiles), which the game
+loaded before each question and every test reads it with. What a
+container holds is held to the game's contents probe as well
+(``fixtures/contents.json``): the values of ``craft.contents`` read each
+container the sample holds as the model does, or raw, and every block a
+route of items runs through takes and gives any item by any slot.
 
 Every class is defined once: a later task adds methods to the class that
 holds its subject, and ``DefinedOnceTests`` fails if a second class of one
@@ -35,6 +51,7 @@ import importlib.util
 import inspect
 import io
 import itertools
+import math
 import os
 import pickle
 import random
@@ -43,22 +60,52 @@ import shutil
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from types import MappingProxyType
 from typing import NamedTuple
 
-from fixtures import MODERN_LEVEL_DAT, MODERN_REGION, machine_facts, redstone_cases
+from fixtures import (
+    MODERN_LEVEL_DAT,
+    MODERN_REGION,
+    contents_cases,
+    machine_facts,
+    redstone_cases,
+)
 from heaton_voxel.blocks import AIR_BLOCKS, BlockState
-from heaton_voxel.nbt import TAG_STRING, NBTError, TagList, TagString
+from heaton_voxel.nbt import (
+    TAG_COMPOUND,
+    TAG_DOUBLE,
+    TAG_STRING,
+    NBTError,
+    TagByte,
+    TagCompound,
+    TagDouble,
+    TagInt,
+    TagList,
+    TagLong,
+    TagShort,
+    TagString,
+)
+from heaton_voxel.snbt import parse_snbt, to_snbt
 from heaton_voxel.world import OVERWORLD, MinecraftSave
-from heaton_voxel.craft import redstone
-from heaton_voxel.craft._plan import VANILLA_FLAGS, PlanView, WorldFlags, loads_as
+from heaton_voxel.craft import contents, redstone
+from heaton_voxel.craft._plan import (
+    VANILLA_FLAGS,
+    PlanView,
+    WorldFlags,
+    loads_as,
+    stored_items,
+)
 from heaton_voxel.craft.block_facts import (
     DATA_VERSION,
     FACES,
     GAME_VERSION,
     WIRE_SIDES,
+    WORLD,
+    analog_of,
     block_entity_of,
     classes_of,
+    facts,
     family_of,
     footing,
     mechanics,
@@ -66,19 +113,25 @@ from heaton_voxel.craft.block_facts import (
 from heaton_voxel.craft.block_registry import BLOCK_IDS, properties_of
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.redstone import (
+    ANALOG_RULES,
     CLOCKWISE,
+    CONTAINER_RESTS,
     FAMILIES,
     HORIZONTAL,
     OPPOSITE,
+    ROUTED_CONTAINERS,
     SIDES,
     STEP,
     WIRE,
     Driver,
     Finding,
+    ItemContainer,
+    ItemRoute,
     Reach,
     ReachReport,
     RestFault,
     RestReport,
+    RouteReport,
     Settled,
     Trial,
     Unjudged,
@@ -92,12 +145,20 @@ from heaton_voxel.craft.redstone import (
     _text,
     _top,
     alternate,
+    analog_signal,
+    comparator_output,
+    comparator_reads,
+    comparator_tick,
     considered,
+    container_strength,
     control_input,
     diode_input,
     emission,
     incoming_wire,
+    item_container,
+    item_routes,
     known,
+    least_count,
     locked,
     next_update,
     output_sides,
@@ -106,16 +167,21 @@ from heaton_voxel.craft.redstone import (
     powered,
     prioritized,
     reach,
+    rest_outputs,
     rest_state,
     rest_states,
     settle,
     settle_wires,
     signal,
+    stored_output,
     strong,
     strong_into,
     survives,
+    ticker,
     torch_fed,
+    turns_on,
     unreached,
+    unreached_items,
     wire_side,
     wire_sides,
     wire_target,
@@ -133,17 +199,24 @@ LAMP = "minecraft:redstone_lamp[lit=false]"
 LAMP_LIT = "minecraft:redstone_lamp[lit=true]"
 BLOCK = "minecraft:redstone_block"
 LEVER_ON = "minecraft:lever[face=floor,facing=north,powered=true]"
-#: The lever each spine of the settle grammar starts with (the 1d spec,
-#: 6.3), at rest.
+#: The lever each spine of the settle grammar starts with (the ``settle``
+#: sweep of ``tools/probe_redstone.py``), at rest.
 LEVER_OFF = "minecraft:lever[face=floor,facing=east,powered=false]"
 TORCH = "minecraft:redstone_torch[lit=true]"
 #: A lit wall torch facing east: it hangs on the block west of it.
 WALL_TORCH_EAST = "minecraft:redstone_wall_torch[facing=east,lit=true]"
 
-#: The six blocks of the five families.
+#: The six blocks of the five families phase 1 judged.
 FAMILY_IDS = ("minecraft:redstone_wire", "minecraft:repeater",
               "minecraft:redstone_torch", "minecraft:redstone_wall_torch",
               "minecraft:redstone_lamp", "minecraft:lever")
+
+#: The four blocks of the families that read and hold items.
+ITEM_FAMILY_IDS = ("minecraft:comparator", "minecraft:hopper",
+                   "minecraft:dispenser", "minecraft:dropper")
+
+HOPPER = "minecraft:hopper[enabled=true,facing=down]"
+CHEST = "minecraft:chest[facing=north,type=single,waterlogged=false]"
 
 #: A world that runs the experimental redstone, as level.dat would say it.
 EXPERIMENTAL = WorldFlags(VANILLA_FLAGS.features,
@@ -168,6 +241,63 @@ def repeater(facing, *, delay=1, locked=False, powered=False):
             f"locked={_text(locked)},powered={_text(powered)}]")
 
 
+def comparator(facing="north", *, mode="compare", powered=False):
+    """A comparator facing ``facing``: its input side, the block it reads
+    standing there (it gives out of the opposite side)."""
+    return (f"minecraft:comparator[facing={facing},mode={mode},"
+            f"powered={_text(powered)}]")
+
+
+def hopper_into(into="down", *, enabled=True):
+    """A hopper facing ``into``, the side it pushes into: enabled unless
+    told otherwise."""
+    return f"minecraft:hopper[enabled={_text(enabled)},facing={into}]"
+
+
+def held(kind, *stacks) -> TagCompound:
+    """A block entity of ``kind`` (a bare type) holding ``stacks``, each
+    ``(slot, item, count)`` or ``(slot, item, count, size)`` -- a size given
+    by a ``max_stack_size`` component -- as a chunk stores one."""
+    entries = []
+    for slot, item, count, *size in stacks:
+        entry = f'{{Slot:{slot}b,id:"minecraft:{item}",count:{count}'
+        if size:
+            entry += f',components:{{"minecraft:max_stack_size":{size[0]}}}'
+        entries.append(entry + "}")
+    return parse_snbt(f'{{id:"minecraft:{kind}",Items:[{",".join(entries)}]}}')
+
+
+def output(value) -> TagCompound:
+    """A comparator's block entity storing ``value`` as its output."""
+    return parse_snbt(f'{{id:"minecraft:comparator",OutputSignal:{value}}}')
+
+
+def bare(kind) -> TagCompound:
+    """A block entity of ``kind`` (a bare type) holding nothing but its
+    type, which the game's loader fills with its defaults."""
+    return parse_snbt(f'{{id:"minecraft:{kind}"}}')
+
+
+def chest(facing="north", kind="single", *, block="chest"):
+    """A dry chest of ``block`` facing ``facing``, ``single`` or the
+    ``left`` or ``right`` half of a double chest."""
+    return f"minecraft:{block}[facing={facing},type={kind},waterlogged=false]"
+
+
+def standing(kind, x, y, z) -> TagCompound:
+    """An entity of ``kind`` (a bare id) standing at ``(x, y, z)``, as
+    entity storage holds one: its id and its position."""
+    return TagCompound({"id": TagString(f"minecraft:{kind}"),
+                        "Pos": TagList([TagDouble(x), TagDouble(y), TagDouble(z)],
+                                       element_type=TAG_DOUBLE)})
+
+
+#: A trapped chest: its signal is how many players have it open, which
+#: reads its block entity (``block_facts``' ``WORLD``), so whatever reads
+#: its signal is unknown.
+TRAPPED = "minecraft:trapped_chest[facing=north,type=single,waterlogged=false]"
+
+
 def floored(cells):
     """``cells`` with stone under every cell at ``y = 0`` that has nothing
     under it: the hand cases' "floor"."""
@@ -180,6 +310,14 @@ def floored(cells):
 
 def view_of(cells, **kwargs) -> PlanView:
     return PlanView.of(cells, **kwargs)
+
+
+def _view(case) -> PlanView:
+    """A committed case, or one the probe made, as the game's grid level
+    held it: its cells with air round them, and its tiles as the block
+    entities the game loaded before each question (none for a case that
+    holds none)."""
+    return PlanView.of(case.cells, block_entities=case.tiles)
 
 
 _TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -216,6 +354,18 @@ class _Spy:
 
     def why(self, cell):
         return self.view.why(cell)
+
+
+class _Seeing:
+    """A view that keeps a ``seen`` list, as the probe's dispatcher's does:
+    every place the model asks it for entities, as ``(kind, cell)``."""
+
+    def __init__(self, view):
+        self.view = view
+        self.seen: list = []
+
+    def __getattr__(self, name):
+        return getattr(self.view, name)
 
 
 class DefinedOnceTests(unittest.TestCase):
@@ -268,7 +418,8 @@ class ConstantTests(unittest.TestCase):
                 self.assertEqual(turned, side)
 
     def test_the_tables_cannot_be_changed(self):
-        for table in (STEP, OPPOSITE, CLOCKWISE, FAMILIES):
+        for table in (STEP, OPPOSITE, CLOCKWISE, FAMILIES, CONTAINER_RESTS,
+                      ANALOG_RULES):
             self.assertIsInstance(table, MappingProxyType)
             with self.assertRaises(TypeError):
                 table["north"] = "south"
@@ -285,9 +436,12 @@ class ConstantTests(unittest.TestCase):
 
 
 class FamilyTests(unittest.TestCase):
-    """The five families, by their block's own class."""
+    """The nine families, and the five containers judged at rest beside
+    them, each by its block's own class."""
 
     def test_each_family_class_makes_exactly_one_block(self):
+        """Read off ``block_facts.classes_of``: the dropper's chain holds
+        ``DispenserBlock`` too, whose family its own class shadows."""
         found = {}
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -300,7 +454,12 @@ class FamilyTests(unittest.TestCase):
             "RedstoneWallTorchBlock": ["minecraft:redstone_wall_torch"],
             "RedstoneLampBlock": ["minecraft:redstone_lamp"],
             "LeverBlock": ["minecraft:lever"],
+            "ComparatorBlock": ["minecraft:comparator"],
+            "HopperBlock": ["minecraft:hopper"],
+            "DispenserBlock": ["minecraft:dispenser"],
+            "DropperBlock": ["minecraft:dropper"],
         })
+        self.assertIn("DispenserBlock", classes_of("minecraft:dropper"))
 
     def test_no_other_block_is_made_by_a_family_class(self):
         """A block whose classes hold a family's, its own class being none
@@ -313,21 +472,67 @@ class FamilyTests(unittest.TestCase):
             and set(classes_of(name)) & set(FAMILIES))
         self.assertEqual(strays, [])
 
-    def test_none_of_the_six_ticks_at_random_or_holds_a_block_entity(self):
-        """So nothing but an update changes them (D6's exception list has
-        nothing to except among them)."""
-        for name in FAMILY_IDS:
+    def test_each_container_rest_class_makes_exactly_one_block(self):
+        found = {}
+        for name in sorted(BLOCK_IDS):
+            chain = classes_of(name)
+            if chain and chain[0] in CONTAINER_RESTS:
+                found.setdefault(chain[0], []).append(name)
+        self.assertEqual(found, {
+            "ChestBlock": ["minecraft:chest"],
+            "BarrelBlock": ["minecraft:barrel"],
+            "FurnaceBlock": ["minecraft:furnace"],
+            "SmokerBlock": ["minecraft:smoker"],
+            "BlastFurnaceBlock": ["minecraft:blast_furnace"],
+        })
+        # A table of their own: no class and no word is in both.
+        self.assertEqual(set(CONTAINER_RESTS) & set(FAMILIES), set())
+        self.assertEqual(set(CONTAINER_RESTS.values()) & set(FAMILIES.values()),
+                         set())
+
+    def test_a_block_whose_chain_holds_a_container_rest_class_is_not_judged_as_one(self):
+        """The trapped chest and the copper chests hold ``ChestBlock`` among
+        their classes without it being their own: each stays unjudged,
+        naming phase 4, rather than being judged as a chest. A game update
+        that adds another fails here by name."""
+        strays = sorted(
+            name for name in BLOCK_IDS
+            if classes_of(name) and classes_of(name)[0] not in CONTAINER_RESTS
+            and set(classes_of(name)) & set(CONTAINER_RESTS))
+        self.assertEqual(strays, sorted(
+            ["minecraft:trapped_chest"]
+            + [f"minecraft:{waxed}{age}copper_chest" for waxed in ("", "waxed_")
+               for age in ("", "exposed_", "weathered_", "oxidized_")]))
+        for name in strays:
+            with self.subTest(block=name):
+                state = f"{name}[facing=north,type=single,waterlogged=false]"
+                found = next_update(view_of(floored({O: state})), O)
+                self.assertIsInstance(found, Unjudged)
+                self.assertEqual(_phases(found.reason), {"4"})
+
+    def test_the_five_phase_1_families_hold_no_block_entity_and_none_of_the_nine_ticks_at_random(self):
+        """So nothing but an update changes them, and the four that hold a
+        block entity hold the type and the slots the generated facts give
+        it (``block_entity_of``): a comparator its output alone, a hopper 5
+        slots, a dispenser and a dropper 9."""
+        for name in FAMILY_IDS + ITEM_FAMILY_IDS:
             for props in _states_of(name):
                 with self.subTest(block=name, props=props):
                     record = mechanics(name, props)
                     self.assertFalse(record.random_ticks)
-                    self.assertFalse(record.block_entity)
-            self.assertIsNone(block_entity_of(name))
-
-    def test_every_footing_of_the_six_is_one_the_model_reads(self):
-        """``survives`` reads four kinds, and a game update that gives one
-        of the six another kind fails here by name."""
+                    self.assertEqual(record.block_entity, name in ITEM_FAMILY_IDS)
         for name in FAMILY_IDS:
+            self.assertIsNone(block_entity_of(name))
+        self.assertEqual([block_entity_of(name) for name in ITEM_FAMILY_IDS], [
+            ("minecraft:comparator", -1), ("minecraft:hopper", 5),
+            ("minecraft:dispenser", 9), ("minecraft:dropper", 9)])
+
+    def test_every_footing_of_the_nine_is_one_the_model_reads(self):
+        """``survives`` reads four kinds, and a game update that gives one
+        of the nine another kind fails here by name: the comparator stands
+        on a rigid top as the repeater does, and the hopper, the dispenser
+        and the dropper anywhere."""
+        for name in FAMILY_IDS + ITEM_FAMILY_IDS:
             for props in _states_of(name):
                 rule = footing(name, props)
                 with self.subTest(block=name, props=props, rule=rule):
@@ -337,6 +542,21 @@ class FamilyTests(unittest.TestCase):
                         self.assertIn(kind, ("dust", "rigid", "center", "full"))
                         if kind in ("dust", "rigid"):
                             self.assertEqual(side, "down")
+        self.assertEqual({footing("minecraft:comparator", props)
+                          for props in _states_of("minecraft:comparator")},
+                         {(("down", "rigid"),)})
+        for name in ITEM_FAMILY_IDS[1:]:
+            self.assertEqual({footing(name, props) for props in _states_of(name)},
+                             {()}, name)
+        # Read as survives reads them: a comparator on glass stands, on a
+        # bottom slab it does not; a hopper, a dispenser and a dropper over
+        # air stand.
+        self.assertIs(survives(view_of({O: comparator(), (0, -1, 0): GLASS}), O), True)
+        self.assertIs(survives(view_of({O: comparator(), (0, -1, 0):
+                                        "minecraft:smooth_stone_slab[type=bottom]"}), O),
+                      False)
+        for name in ITEM_FAMILY_IDS[1:]:
+            self.assertIs(survives(view_of({O: name}), O), True, name)
 
     def test_survival_agrees_with_surveys_footing_verdict(self):
         """``survives`` and ``survey.unsupported``'s footing check judge the
@@ -362,9 +582,9 @@ class FamilyTests(unittest.TestCase):
         self.assertIs(survives(view_of({O: LAMP}), O), True)
 
     def test_survival_agrees_with_survey_over_the_hand_and_update_cases(self):
-        """The same two verdicts over every cell of the five families in
-        the hand cases (the 1d spec, 6.4), and over the center of each of
-        the update sweep's first 512 cases as the probe draws them -- its
+        """The same two verdicts over every cell of the families in the
+        probe's hand cases, and over the center of each of the update
+        sweep's first 512 cases as the probe draws them -- its
         neighbors drawn from the side, signal and footing pools. The
         committed cases, where the game's own answer joins them, are the
         next test's."""
@@ -376,7 +596,7 @@ class FamilyTests(unittest.TestCase):
                   (probe.update_case(index, pools) for index in range(512))]
         checked = 0
         for made, cells in asked:
-            view = view_of(made.cells)
+            view = _view(made)
             for cell in cells:
                 state = view.state(cell)
                 if _family(state) is None:
@@ -389,22 +609,25 @@ class FamilyTests(unittest.TestCase):
         self.assertGreater(checked, 550)
 
     def test_survival_agrees_with_survey_and_the_game_over_the_committed_cases(self):
-        """Over the committed sample: every cell of the five families in
-        each hand case, and the center of each update case, which the game
-        was asked about -- there the game's answer to ``survives``, the
-        model's and survey's footing verdict (no ``"no footing"`` fault)
-        are one answer, and elsewhere the model's and survey's."""
+        """Over the committed sample: every cell of the families in each
+        hand case of either hand sweep, and the center of each update case
+        of the families -- the items' among them -- which the game was asked
+        about: there the game's answer to ``survives``, the model's and
+        survey's footing verdict (no ``"no footing"`` fault) are one
+        answer, and elsewhere the model's and survey's."""
         survey = importlib.import_module("heaton_voxel.craft.survey")
-        checked = asked = 0
-        for case in _sweep("hand") + _sweep("update"):
-            view = view_of(case.cells)
+        checked = asked = centers = 0
+        for case in (_sweep("hand") + _sweep("update") + _sweep("hand_items")
+                     + _sweep("item_update")):
+            view = _view(case)
             game = {}
             for token, said in zip(case.asks, case.game):
                 ask = redstone_cases.parse_ask(token)
                 if ask.kind == "survives":
                     game[ask.cell or case.center] = said
-            if case.sweep == "update":
-                cells = [case.center]
+            if case.sweep in ("update", "item_update"):
+                cells = [case.center] if _family(case.cells[case.center]) else []
+                centers += len(cells)
             else:
                 cells = [cell for cell, state in _ordered_items(case.cells)
                          if _family(state) is not None]
@@ -418,8 +641,1599 @@ class FamilyTests(unittest.TestCase):
                         self.assertEqual(game[cell], "1" if held else "0", _shown(case))
                 checked += 1
                 asked += cell in game
-        self.assertGreaterEqual(asked, len(_sweep("update")))
+        self.assertGreaterEqual(asked, centers)
+        self.assertGreater(centers, len(_sweep("update")))
         self.assertGreater(checked, asked)
+
+
+def _fill(count: int, stack: int) -> list:
+    """``count`` items of one kind, slot by slot, ``stack`` to a slot, as the
+    ``(count, size)`` pairs ``container_strength`` reads."""
+    full, left = divmod(count, stack)
+    return [(stack, stack)] * full + ([(left, stack)] if left else [])
+
+
+def _exact(stacks, slots: int) -> int:
+    """The container formula in exact rational arithmetic, which is not the
+    game's: what a fill would read with no float32 rounding."""
+    total = sum(Fraction(count, size) for count, size in stacks) / slots
+    return math.floor(total * 14) + (1 if total > 0 else 0)
+
+
+def _chest_read(cells: dict, cell) -> tuple:
+    """The cells whose slots a comparator reads of the chest at ``cell``,
+    its first half first, found as ``ChestBlock.combine`` finds them
+    (javap, 26.3) and not by the model. A half pairs with the cell on its
+    connected side -- its facing turned clockwise for a left half,
+    counterclockwise for a right one (``ChestBlock.getConnectedDirection``
+    0-35) -- where that holds a chest of its own block, the other half,
+    facing alike (``DoubleBlockCombiner.combineWithNeigbour`` 128-181, the
+    game's spelling), and the two are one container, the right half's
+    slots first (``ChestBlock.getBlockType`` 0-36: the right half is the
+    first; ``CompoundContainer.getItem`` 0-44). A single chest, and a half
+    that pairs with nothing, is its own cell alone (84-98, 259-268).
+    Whether one is blocked is :func:`_conducts_over`'s."""
+    state = cells[cell]
+    half, facing = state.properties["type"], state.properties["facing"]
+    if half == "single":
+        return (cell,)
+    side = CLOCKWISE[facing] if half == "left" else OPPOSITE[CLOCKWISE[facing]]
+    partner = tuple(at + step for at, step in zip(cell, STEP[side]))
+    other = cells.get(partner)
+    if (other is None or other.name != state.name
+            or other.properties["type"] in ("single", half)
+            or other.properties["facing"] != facing):
+        return (cell,)
+    return (cell, partner) if half == "right" else (partner, cell)
+
+
+def _conducts_over(cells: dict, cell) -> bool:
+    """Whether a block that conducts stands over ``cell``, which blocks a
+    chest there (``ChestBlock.isBlockedChestByBlock`` 0-17, javap, 26.3):
+    a comparator reads 0 of it, and of the half that pairs with it
+    (``DoubleBlockCombiner.combineWithNeigbour`` 21-40 for the chest read,
+    184-203 for the half it pairs with)."""
+    over = cells.get((cell[0], cell[1] + 1, cell[2]))
+    return over is not None and facts(over.name, over.properties).conductor
+
+
+class ContainerStrengthTests(unittest.TestCase):
+    """What a comparator reads of a container, and the fewest items that
+    read a level: the game's ``AbstractContainerMenu
+    .getRedstoneSignalFromContainer`` and ``Mth.lerpDiscrete`` (javap,
+    26.3) -- each filled slot's count over its stack's size, summed in slot
+    order, over the slots, stepped by ``lerpDiscrete`` (0 to 15 unless a
+    stack holds more than its size) -- every operation float32, the slot
+    count's conversion among them. The hand values are the game's: every
+    fill of :attr:`ANSWERED` and :attr:`PARTED`, and a double chest's two
+    orders, was answered by the game's own method in the 26.3 jar on
+    2026-11-23, over containers ``BlockEntity.loadStatic`` made from stored
+    tags and over ``SimpleContainer`` and ``CompoundContainer`` values; the
+    hopper's least counts, and the fills that tell apart the roundings no
+    answered fill parts, follow from that bytecode by hand, each worked in
+    its docstring."""
+
+    #: Fills the game answered, as ``(stacks, slots, reading)``: each stack
+    #: ``(count, size)``, its size its item's or its ``max_stack_size``
+    #: component's.
+    ANSWERED = (
+        # a hopper: 41 of a 64-stack and four singles read 2, 42 read 3
+        ([(41, 64)] + [(1, 64)] * 4, 5, 2),
+        ([(42, 64)] + [(1, 64)] * 4, 5, 3),
+        # 64 ender pearls, a stack of 16, kept in one slot of a chest: 4.0
+        ([(64, 16)], 27, 3),
+        # one ender pearl, stored with no count
+        ([(1, 16)], 27, 1),
+        # five stone given a size of 5, and five whose size component is
+        # removed, a size of 1
+        ([(5, 5)], 27, 1),
+        ([(5, 1)], 27, 3),
+        # a chest of one stone stored at a count of 120, which the bytecode
+        # loads as 1 (``_plan.stored_items``): the game's 1 there shows the
+        # entry kept, not its count, since in that chest any count kept from
+        # 1 to 123 reads 1 and a dropped entry 0; and a chest of 9 dirt
+        ([(1, 64)], 27, 1),
+        ([(9, 64)], 27, 1),
+        # a copper chest of 64 stone, a barrel of one sword, a dropper of 64
+        # stone, a furnace of 64 iron, a brewing stand of 64 blaze powder
+        ([(64, 64)], 27, 1),
+        ([(1, 1)], 27, 1),
+        ([(64, 64)], 9, 2),
+        ([(64, 64)], 3, 5),
+        ([(64, 64)], 5, 3),
+        # a hopper of five swords given a size of 64
+        ([(5, 64)], 5, 1),
+        # a chest left with nothing it can hold
+        ([], 27, 0),
+    )
+
+    #: Fills of stone given sizes by a ``max_stack_size`` component, where
+    #: float32 and exact arithmetic part: the game read each a level under
+    #: what exact arithmetic gives. Three of the game's roundings are told
+    #: apart among them: every row reads otherwise with the sum left
+    #: unrounded, the first five with the division by the slots left
+    #: unrounded, and the last with each slot's share left unrounded. No
+    #: fill the game answered parts the other two, the product's and the
+    #: slot count's; fills worked by hand from the bytecode do, below.
+    PARTED = (
+        ([(4, 7), (32, 64)], 3, 5),
+        ([(4, 7), (32, 64)], 5, 3),
+        ([(1, 7), (6, 12)], 9, 1),
+        ([(2, 7), (3, 3)], 9, 2),
+        ([(1, 7), (10, 10), (10, 10)], 3, 10),
+        ([(6, 12), (7, 12), (5, 12)], 3, 7),
+    )
+
+    #: The containers and sizes every least count is held over (a decorated
+    #: pot's 1 to a double chest's 54; the three sizes the game's items
+    #: have).
+    SLOTS = (1, 3, 5, 9, 27, 54)
+    SIZES = (1, 16, 64)
+    #: Two sizes only a ``max_stack_size`` component gives, whose shares are
+    #: no binary fractions: the fill worked without listing its full slots
+    #: is held over them too.
+    COMPONENT_SIZES = (7, 14)
+
+    def refused(self, function, *args, **kwargs) -> str:
+        with self.assertRaises(NBTError) as caught:
+            function(*args, **kwargs)
+        return str(caught.exception)
+
+    def test_a_hopper_of_64_stacks_reads_2_3_4_and_15_at_23_46_69_and_320(self):
+        """By hand from the bytecode: a hopper's 5 slots of 64-stacks hold
+        320 items, and ``n`` of them read ``floor(14 n / 320) + 1``. So 2
+        needs ``14 n >= 320``, 23 items; 3 needs ``14 n >= 640``, 46; 4
+        needs ``14 n >= 960``, 69; and 15 every slot full. Float32 moves
+        none of them across a step: the nearest, 23, comes to 1.00625
+        before the floor, and 320 is 5.0 over 5 slots, which float32 holds
+        exactly."""
+        for level, count in ((2, 23), (3, 46), (4, 69), (15, 320)):
+            with self.subTest(level=level):
+                self.assertEqual(least_count(level, slots=5), count)
+                self.assertEqual(least_count(level, slots=5, stack=64), count)
+                self.assertEqual(container_strength(_fill(count, 64), 5), level)
+                self.assertEqual(container_strength(_fill(count - 1, 64), 5),
+                                 level - 1)
+
+    def test_the_reading_is_the_games_on_every_fill_it_answered(self):
+        for stacks, slots, reading in self.ANSWERED:
+            with self.subTest(stacks=stacks, slots=slots):
+                self.assertEqual(container_strength(stacks, slots), reading)
+                self.assertEqual(container_strength(iter(stacks), slots), reading)
+
+    def test_every_committed_container_reads_by_the_formula_as_the_game_read_it(self):
+        """Over the committed analog sweep: every analog signal the game gave
+        of a container a comparator reads by the container formula -- a
+        block of a ``"container"`` rule of ``ANALOG_RULES``, or a chest of
+        the ``"chest"`` rule -- is ``container_strength`` over its tile as
+        the game loads it (``_plan.stored_items``), past 15 where a stack
+        holds more than its size: the arithmetic held to the game apart from
+        the comparator that reads it. A chest is read as
+        ``ChestBlock.getAnalogOutputSignal`` combines it (javap, 26.3),
+        its halves found from that bytecode and not by the model
+        (:func:`_chest_read`): a half and the half it pairs with as one
+        container of 54 slots, the right half's first, and 0 where a block
+        that conducts stands over either (:func:`_conducts_over`; a cat
+        sitting on one, the other thing that blocks a chest, is an entity,
+        and the probe's grid holds none). No double chest of the sweep reads
+        otherwise with its left half first: the two orders the game read
+        apart are held by
+        ``test_float32_reads_a_level_under_exact_arithmetic_where_the_game_does``.
+        The probe's gate 3 holds the same of every block of a
+        ``"container"`` rule and every single chest nothing blocks before it
+        writes (``probe.arithmetic_faults``)."""
+        checked, paired = 0, 0
+        for case in _sweep("analog"):
+            for token, said in zip(case.asks, case.game):
+                ask = redstone_cases.parse_ask(token)
+                if ask.kind != "analog":
+                    continue
+                state = case.cells[ask.cell]
+                rules = {ANALOG_RULES[name] for name in classes_of(state.name)
+                         if name in ANALOG_RULES}
+                if rules == {"container"}:
+                    read = (ask.cell,)
+                elif rules == {"chest"}:
+                    read = _chest_read(case.cells, ask.cell)
+                else:
+                    continue
+                with self.subTest(case=case.index, ask=token):
+                    if rules == {"chest"} and any(_conducts_over(case.cells, cell)
+                                                  for cell in read):
+                        self.assertEqual(_unseen(said), "0", _shown(case))
+                    else:
+                        held = [stored_items((case.tiles or {}).get(cell),
+                                             slots=block_entity_of(case.cells[cell].name)[1])
+                                for cell in read]
+                        self.assertEqual([each.unread for each in held], [()] * len(read),
+                                         _shown(case))
+                        self.assertEqual(str(container_strength(
+                            [(stack.count, stack.size) for each in held
+                             for stack in each.stacks], sum(each.slots for each in held))),
+                            _unseen(said), _shown(case))
+                checked += 1
+                paired += len(read) == 2
+        self.assertGreater(checked, 10)
+        self.assertGreater(paired, 0)
+        self.assertEqual(_probe().arithmetic_faults(_sweep("analog")), [])
+
+    def test_float32_reads_a_level_under_exact_arithmetic_where_the_game_does(self):
+        """Every operation is rounded to float32, in slot order: exact
+        arithmetic reads each fill of :attr:`PARTED` a level higher than
+        the game did, and reads a double chest's halves alike in either
+        order, where the game read its right half first as 1 and its left
+        half first as 2 (stone of size 5 and 7, a ``CompoundContainer`` of
+        two 27-slot halves)."""
+        for stacks, slots, reading in self.PARTED:
+            with self.subTest(stacks=stacks, slots=slots):
+                self.assertEqual(container_strength(stacks, slots), reading)
+                self.assertEqual(_exact(stacks, slots), reading + 1)
+        right, left = [(4, 5), (6, 7), (4, 5)], [(3, 5), (4, 5)]
+        self.assertEqual(container_strength(right + left, 54), 1)
+        self.assertEqual(container_strength(left + right, 54), 2)
+        self.assertEqual(_exact(right + left, 54), 2)
+        self.assertEqual(_exact(left + right, 54), 2)
+
+    def test_the_product_is_rounded_to_float32_before_the_floor(self):
+        """``Mth.lerpDiscrete`` multiplies in float32 (its ``fmul``) before
+        ``Mth.floor``, and that rounding decides a reading. Worked by hand
+        from the bytecode: a hopper of 45 stone of size 14 holds three full
+        slots and 3. Float32 rounds the share 3/14 up to 0.21428572 and the
+        sum 3 + 3/14 down to 3.2142856, which over 5 slots is 0.64285713,
+        under 9/14; 14 times that is 8.99999988, 2**-23 under 9, and the
+        float32 nearest it is 9.0, since float32's neighbors of 9 lie
+        2**-20 away. So the product floors to 9 and the hopper reads 10,
+        and 45 is the least count for 10, where 44 floors to 8 and reads 9.
+        Left unrounded, the product would floor to 8 and read 9, and the
+        least count for 10 would be 46."""
+        hopper = [(14, 14)] * 3 + [(3, 14)]
+        self.assertEqual(container_strength(hopper, 5), 10)
+        self.assertEqual(container_strength(hopper[:3] + [(2, 14)], 5), 9)
+        self.assertEqual(least_count(10, slots=5, stack=14), 45)
+
+    def test_a_fill_slot_by_slot_sums_its_partial_slot_last(self):
+        """A container filled slot by slot holds its full slots first and
+        its partial slot last, and the game sums its slots in slot order,
+        which decides a reading where a share is no binary fraction. Worked
+        by hand from the bytecode: 45 stone of size 7 in 9 slots are six
+        full slots and 3. Float32 rounds the share 3/7 up to 0.42857143 and
+        the sum 6 + 3/7 down to 6.4285712, under 45/7, which over 9 slots
+        is 0.71428567 and 14 times that 9.9999994, held by float32 as
+        10 - 2**-20: it floors to 9 and reads 10, so the least count for 11
+        is 46. Summed with the partial slot first, the same 45 come to
+        6.4285717, over 45/7, and read 11 -- as exact arithmetic, which is
+        not the game's, would."""
+        fill = [(7, 7)] * 6 + [(3, 7)]
+        self.assertEqual(container_strength(fill, 9), 10)
+        self.assertEqual(container_strength(fill[-1:] + fill[:-1], 9), 11)
+        self.assertEqual(_exact(fill, 9), 11)
+        self.assertEqual(least_count(11, slots=9, stack=7), 46)
+
+    def test_the_slot_count_is_rounded_to_float32_too(self):
+        """``(float) getContainerSize()`` is an ``i2f``, which rounds to the
+        nearest float32 like every other step: 2**24 + 1 slots divide as
+        2**24, a tie, to even. So 2**24 unstackable items, one slot short of
+        full, come to 1.0 and read 15. Divided by 2**24 + 1 they would come
+        to 1 - 2**-24 and read 14, and since a sum of full slots stands at
+        2**24 in float32, no count would read 15."""
+        self.assertEqual(least_count(15, slots=2 ** 24 + 1, stack=1), 2 ** 24)
+
+    def test_an_empty_slot_adds_nothing(self):
+        """``ItemStack.isEmpty``: a count of 0 or less is no stack."""
+        self.assertEqual(container_strength([(0, 64), (-5, 64)], 5), 0)
+        self.assertEqual(container_strength([(0, 64), (64, 64), (-1, 16)], 5),
+                         container_strength([(64, 64)], 5))
+
+    def test_container_strength_refuses_what_no_container_holds(self):
+        for slots in (0, -1, True, 2.5, "27", None):
+            with self.subTest(slots=slots):
+                self.assertEqual(self.refused(container_strength, [], slots),
+                                 f"a container has at least one slot, not "
+                                 f"{slots!r}")
+        self.assertEqual(self.refused(container_strength, [], 2 ** 31),
+                         "a container's size is the game's int, at most "
+                         "2147483647 slots, not 2147483648")
+        for stacks in (None, 5):
+            with self.subTest(stacks=stacks):
+                self.assertEqual(self.refused(container_strength, stacks, 5),
+                                 f"the stacks are (count, size) pairs in slot "
+                                 f"order, not {stacks!r}")
+        self.assertEqual(self.refused(container_strength, [(1, 64)] * 6, 5),
+                         "more than 5 stacks for 5 slots: a slot holds one stack")
+        for stack in ((1,), (1, 64, 0), "ab", {1: 64}, 7):
+            with self.subTest(stack=stack):
+                self.assertEqual(self.refused(container_strength, [stack], 5),
+                                 f"a stack is a (count, size) pair, not "
+                                 f"{stack!r}")
+        for count in (1.5, True, "1", None):
+            with self.subTest(count=count):
+                self.assertEqual(self.refused(container_strength, [(count, 64)], 5),
+                                 f"a stack's count is a whole number of items, "
+                                 f"not {count!r}")
+        self.assertEqual(self.refused(container_strength, [(100, 99)], 5),
+                         "a stack holds 1 to 99 items, not 100")
+        for size in (0, 100, True, 1.5, None):
+            with self.subTest(size=size):
+                self.assertEqual(self.refused(container_strength, [(1, size)], 5),
+                                 f"a stack holds 1 to 99 items, not {size!r}")
+
+    def test_least_count_is_the_fewest_items_that_read_a_level(self):
+        """For every level 1 to 15, slots 1, 3, 5, 9, 27 and 54 and stacks of
+        1, 16 and 64, filled slot by slot: the least count reads the level
+        and one fewer reads less. Where the whole container holds 14 items
+        or fewer, its first item alone reads ``floor(14 / items) + 1``, 2
+        or more, so some levels no count reads; the refusal says so and
+        names exactly the levels the counts read."""
+        refused = set()
+        for slots in self.SLOTS:
+            for stack in self.SIZES:
+                readings = None
+                for level in range(1, 16):
+                    with self.subTest(slots=slots, stack=stack, level=level):
+                        try:
+                            count = least_count(level, slots=slots, stack=stack)
+                        except NBTError as caught:
+                            refused.add((slots, stack))
+                            if readings is None:
+                                readings = sorted({
+                                    container_strength(_fill(n, stack), slots)
+                                    for n in range(slots * stack + 1)})
+                            self.assertNotIn(level, readings)
+                            self.assertEqual(
+                                str(caught),
+                                f"{slots} slots of {stack}-stacks never read "
+                                f"{level}: they read "
+                                f"{', '.join(map(str, readings[:-1]))} and "
+                                f"{readings[-1]}")
+                            continue
+                        self.assertEqual(
+                            container_strength(_fill(count, stack), slots), level)
+                        self.assertLess(
+                            container_strength(_fill(count - 1, stack), slots), level)
+        self.assertEqual(refused, {(1, 1), (3, 1), (5, 1), (9, 1)})
+
+    def test_least_count_refuses_what_no_comparator_reads_in_order(self):
+        """The four refusals, each in its own words, in this order: the
+        level, the slots, the stack, and a level no count reads, which
+        names the levels every count does."""
+        for level in (-1, 16, True, 2.0, "3", None):
+            with self.subTest(level=level):
+                self.assertEqual(self.refused(least_count, level, slots=5),
+                                 f"a comparator reads 0..15, not {level!r}")
+        for slots in (0, -2, True, 2.5, "5", None):
+            with self.subTest(slots=slots):
+                self.assertEqual(self.refused(least_count, 3, slots=slots),
+                                 f"a container has at least one slot, not "
+                                 f"{slots!r}")
+        for stack in (0, 100, True, 1.5, "64", None):
+            with self.subTest(stack=stack):
+                self.assertEqual(self.refused(least_count, 3, slots=5, stack=stack),
+                                 f"a stack holds 1 to 99 items, not {stack!r}")
+        self.assertEqual(self.refused(least_count, 1, slots=5, stack=1),
+                         "5 slots of 1-stacks never read 1: they read 0, 3, 6, "
+                         "9, 12 and 15")
+        self.assertEqual(self.refused(least_count, 1, slots=9, stack=1),
+                         "9 slots of 1-stacks never read 1: they read 0, 2, 4, "
+                         "5, 7, 8, 10, 11, 13 and 15")
+        self.assertEqual(self.refused(least_count, 4, slots=3, stack=1),
+                         "3 slots of 1-stacks never read 4: they read 0, 5, 10 "
+                         "and 15")
+        self.assertEqual(self.refused(least_count, 7, slots=1, stack=1),
+                         "1 slots of 1-stacks never read 7: they read 0 and 15")
+        self.assertEqual(self.refused(least_count, 16, slots=0, stack=0),
+                         "a comparator reads 0..15, not 16")
+        self.assertEqual(self.refused(least_count, 1, slots=0, stack=0),
+                         "a container has at least one slot, not 0")
+        self.assertEqual(self.refused(least_count, 1, slots=5, stack=0),
+                         "a stack holds 1 to 99 items, not 0")
+        self.assertEqual(self.refused(least_count, 1, slots=2 ** 31),
+                         "a container's size is the game's int, at most "
+                         "2147483647 slots, not 2147483648")
+        for slots, stack in ((1, 1), (5, 64), (54, 16)):
+            self.assertEqual(least_count(0, slots=slots, stack=stack), 0)
+        with self.assertRaises(TypeError):
+            least_count(3, 5)                       # slots is named
+
+    def test_a_fill_of_one_kind_is_read_without_listing_its_full_slots(self):
+        """``least_count`` reads a slot-by-slot fill as ``redstone._filled``
+        works it, without listing the full slots: each adds exactly 1.0,
+        and float32 counts whole numbers exactly up to ``2 ** 24``, where
+        one more rounds back (ties to even). The premise is held to float32
+        itself; the reading to ``container_strength`` over the listed fill
+        at every slot's edge and every least count of the grid; and it
+        never falls as items are added, which the search for a least count
+        stands on -- over the sizes items have and two a component gives.
+        Its one partial share is rounded before it is added, as the listed
+        fill's is: no container the game has tells that apart, but other
+        slot counts, which ``least_count`` takes as readily, do -- 13 or
+        19, where the share 5/7 added unrounded reads a level under the
+        listed fill -- so there it is held at every count. Past ``2 ** 24``
+        full slots the sum stands, so a container of ``2 ** 25``
+        unstackable slots reads 8 at most."""
+        total = float(2 ** 24 - 2)
+        sums = []
+        for _ in range(4):
+            total = redstone._f32(total + redstone._f32(64 / 64))
+            sums.append(total)
+        self.assertEqual(sums, [2.0 ** 24 - 1, 2.0 ** 24, 2.0 ** 24, 2.0 ** 24])
+        for slots in self.SLOTS:
+            for stack in self.SIZES + self.COMPONENT_SIZES:
+                with self.subTest(slots=slots, stack=stack):
+                    most = slots * stack
+                    reads = [redstone._filled(n, slots, stack)
+                             for n in range(most + 1)]
+                    drops = [n for n in range(1, most + 1)
+                             if reads[n] < reads[n - 1]]
+                    self.assertEqual(drops, [])
+                    edges = {min(most, max(0, k * stack + step))
+                             for k in range(slots + 1) for step in (-1, 0, 1)}
+                    edges.update(reads.index(level) for level in set(reads))
+                    for n in sorted(edges):
+                        self.assertEqual(reads[n],
+                                         container_strength(_fill(n, stack), slots))
+        for slots in (13, 19):
+            for stack in self.COMPONENT_SIZES:
+                with self.subTest(slots=slots, stack=stack, every_count=True):
+                    parted = [n for n in range(slots * stack + 1)
+                              if redstone._filled(n, slots, stack)
+                              != container_strength(_fill(n, stack), slots)]
+                    self.assertEqual(parted, [])
+        self.assertEqual(self.refused(least_count, 15, slots=2 ** 25, stack=1),
+                         "33554432 slots of 1-stacks never read 15: they read "
+                         "0, 1, 2, 3, 4, 5, 6, 7 and 8")
+
+
+class _SceneCase(unittest.TestCase):
+    """A flat save of chunk (0, 0), all air, made fresh for every test:
+    what a test writes into it stays in memory."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="redstone-items-")
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        make_save(self.dir, [(0, 0)])
+        self.save = MinecraftSave.load(self.dir)
+        self.dim = self.save.dimension(OVERWORLD)
+
+
+class AnalogRuleTests(unittest.TestCase):
+    """Which blocks a comparator reads by a rule here, held to the generated
+    facts (``block_facts``, read off the jar by
+    ``tools/probe_block_shapes.py``): every block whose analog reading
+    reads the world is ruled or named with the phase that brings a rule,
+    and each rule's classes are the jar's (javap, 26.3, each
+    ``getAnalogOutputSignal``)."""
+
+    @staticmethod
+    def world_readers() -> list:
+        """Every block one of whose states a comparator reads by reading
+        the world (``analog_of`` is ``WORLD``), sorted."""
+        found = []
+        for name in sorted(BLOCK_IDS):
+            if any(analog_of(name, props) == WORLD for props in _states_of(name)):
+                found.append(name)
+        return found
+
+    def test_every_block_whose_reading_reads_the_world_has_a_rule_or_a_phase(self):
+        """A game update that gives another block a reading that reads the
+        world fails here by name, until it is ruled or named with its
+        phase; and an unruled block reads as an unknown naming the phase
+        every other message names for it."""
+        ruled, unruled, strays = [], [], []
+        for name in self.world_readers():
+            chain = classes_of(name)
+            if set(chain) & set(ANALOG_RULES):
+                ruled.append(name)
+            elif set(chain) & set(redstone._ANALOG_UNRULED):
+                unruled.append(name)
+            else:
+                strays.append(name)
+        self.assertEqual(strays, [])
+        self.assertIn("minecraft:lectern", unruled)
+        self.assertIn("minecraft:decorated_pot", unruled)
+        self.assertIn("minecraft:trapped_chest", ruled)
+        self.assertIn("minecraft:waxed_copper_bulb", ruled)
+        for name in unruled:
+            props = next(props for props in _states_of(name)
+                         if analog_of(name, props) == WORLD)
+            state = BlockState(name, props)
+            phase = next(redstone._ANALOG_UNRULED[simple] for simple in classes_of(name)
+                         if simple in redstone._ANALOG_UNRULED)
+            with self.subTest(block=str(state)):
+                self.assertEqual(redstone._phase_of(state), phase)
+                answer = analog_signal(view_of({O: state}), O, "south")
+                self.assertIsInstance(answer, Unknown)
+                self.assertEqual(_phases(answer.reason), {str(phase)})
+                self.assertIn("for what a comparator reads of it", answer.reason)
+        # Every class named is a class some block has: a stale name fails.
+        every = {simple for name in BLOCK_IDS for simple in classes_of(name)}
+        self.assertEqual(sorted(set(ANALOG_RULES) - every), [])
+        self.assertEqual(sorted(set(redstone._ANALOG_UNRULED) - every), [])
+
+    def test_each_container_rule_reads_a_container(self):
+        """A block read by the container formula or the chest rule holds a
+        block entity whose slots the generated facts count; a bulb holds
+        none, and reads its own light. The classes a hopper's route runs
+        through are among them."""
+        for name in sorted(BLOCK_IDS):
+            rule = next((ANALOG_RULES[simple] for simple in classes_of(name)
+                         if simple in ANALOG_RULES), None)
+            if rule is None:
+                continue
+            with self.subTest(block=name, rule=rule):
+                holds = block_entity_of(name)
+                if rule == "bulb":
+                    self.assertIsNone(holds)
+                else:
+                    self.assertIsNotNone(holds)
+                    self.assertGreaterEqual(holds[1], 1)
+        self.assertLessEqual(set(ROUTED_CONTAINERS), set(ANALOG_RULES))
+        self.assertEqual({ANALOG_RULES[simple] for simple in ROUTED_CONTAINERS},
+                         {"container", "chest"})
+
+    def test_every_rule_is_among_the_probes_premises(self):
+        """Each ruled class's ``getAnalogOutputSignal`` is digested among
+        the probe's premises, so a change to its bytecode is printed at the
+        probe's next run."""
+        probe = _probe()
+        owners = {owner.rpartition(".")[2] for owner, _methods in probe.PREMISES}
+        if "ComparatorBlock" not in owners:
+            self.skipTest("the probe asks none of the comparator's methods yet, so "
+                          "its premises digest none of the analog rules")
+        named = {f"{owner.rpartition('.')[2]}.{method}"
+                 for owner, methods in probe.PREMISES for method in methods}
+        self.assertEqual(sorted(f"{simple}.getAnalogOutputSignal" for simple in ANALOG_RULES
+                                if f"{simple}.getAnalogOutputSignal" not in named), [])
+
+    def test_a_reading_the_state_alone_says_is_the_generated_number(self):
+        """Where the game's reading needs no world (``analog_of`` a number),
+        that number: a cake's bites, a composter's level, a lectern with no
+        book."""
+        for name in ("minecraft:cake", "minecraft:composter", "minecraft:lectern",
+                     "minecraft:respawn_anchor", "minecraft:end_portal_frame"):
+            for props in _states_of(name):
+                number = analog_of(name, props)
+                if number == WORLD:
+                    continue
+                with self.subTest(block=name, props=props):
+                    self.assertEqual(analog_signal(view_of({O: BlockState(name, props)}),
+                                                   O, "north"), number)
+
+    def test_a_copper_bulb_reads_its_own_light(self):
+        """``a_copper_bulb_reads_its_light``: ``CopperBulbBlock
+        .getAnalogOutputSignal`` (javap, 26.3, 0-26) reads its own cell, 15
+        where it is lit, every bulb alike."""
+        bulbs = [name for name in sorted(BLOCK_IDS)
+                 if "CopperBulbBlock" in classes_of(name)]
+        self.assertEqual(len(bulbs), 8)
+        for name in bulbs:
+            for lit, reading in (("true", 15), ("false", 0)):
+                state = BlockState(name, {"lit": lit, "powered": "false"})
+                with self.subTest(block=name, lit=lit):
+                    self.assertEqual(analog_signal(view_of({O: state}), O, "up"), reading)
+        cells = floored({O: comparator("north"),
+                         (0, 0, -1): "minecraft:waxed_copper_bulb[lit=true,powered=false]"})
+        self.assertEqual(diode_input(view_of(cells), O), 15)
+
+    def test_a_container_reads_by_the_formula_over_what_the_game_loads(self):
+        """``a_furnace_reads_by_the_formula`` (run: 64 iron in a furnace's
+        input slot read 5) and its twin, 32 iron, 3; then the formula over
+        what the game loads (a count stored at 120 as 1, which the bytecode
+        gives, as ``_plan.stored_items`` reads it, and a stack held past its
+        size, 64 ender pearls in one slot, whole, as runs said): a hopper of
+        four stacks of 64 iron and that 120, 12, as with a count of 1,
+        though the four would read 12 with that entry dropped as well; the
+        pearls in a hopper, 12; four stone of size 7 and six of size 12, 3,
+        and with seven of size 12, 4. Every reading but the furnace's 5 is
+        worked from the formula (``container_strength``, ported from
+        ``AbstractContainerMenu.getRedstoneSignalFromContainer``), not
+        given by the game, which the probe's hand cases ask for each. Each
+        kind of container the formula reads, read through its block entity,
+        the fresh one's 0 where none is stored."""
+        furnace = "minecraft:furnace[facing=north,lit=false]"
+        for count, reading in ((64, 5), (32, 3)):
+            view = view_of({O: furnace}, block_entities={
+                O: held("furnace", (0, "iron_ingot", count))})
+            self.assertEqual(analog_signal(view, O, "south"), reading)
+        lenient = held("hopper", *((k, "iron_ingot", 64) for k in range(4)))
+        lenient["Items"].append(parse_snbt('{Slot:4b,id:"minecraft:iron_ingot",count:120}'))
+        cases = ((lenient, 12),
+                 (held("hopper", (0, "ender_pearl", 64)), 12),
+                 (held("hopper", (0, "stone", 4, 7), (1, "stone", 6, 12)), 3),
+                 (held("hopper", (0, "stone", 4, 7), (1, "stone", 7, 12)), 4))
+        for tile, reading in cases:
+            with self.subTest(tile=tile):
+                self.assertEqual(analog_signal(view_of({O: HOPPER},
+                                                       block_entities={O: tile}),
+                                               O, "south"), reading)
+        for name in ("minecraft:hopper", "minecraft:dropper", "minecraft:barrel",
+                     "minecraft:shulker_box", "minecraft:smoker",
+                     "minecraft:brewing_stand", "minecraft:chest"):
+            with self.subTest(block=name):
+                self.assertEqual(analog_signal(view_of({O: name}), O, "north"), 0)
+
+
+class ComparatorTests(unittest.TestCase):
+    """The comparator, read off the jar (javap, 26.3, ``ComparatorBlock``
+    and ``DiodeBlock``): its input -- what it reads of the block behind
+    it, or past a conductor there -- its side input, its output and when it
+    turns on, the output its block entity stores and gives, and its rest
+    rule. The values are the probe's hand cases, each worked from that
+    bytecode (and the readings of containers the game gave, where marked
+    run), each beside its twin; the words a fault or an unknown says them
+    in are this library's own text."""
+
+    REAR, BEYOND = (0, 0, -1), (0, 0, -2)
+
+    def scene(self, cells, tiles=None, **kwargs) -> PlanView:
+        """A comparator facing north at O on stone, ``cells`` round it."""
+        return view_of(floored({O: comparator("north"), **cells}),
+                       block_entities=tiles, **kwargs)
+
+    def test_it_reads_a_hopper_by_the_formula(self):
+        """``a_comparator_reads_a_hopper_by_the_formula`` (run: 41 iron and
+        four stone read 2), and its twin, 42 iron, 3."""
+        for iron, reading in ((41, 2), (42, 3)):
+            tile = held("hopper", (0, "iron_ingot", iron), *((k, "stone", 1) for k in range(1, 5)))
+            view = self.scene({self.REAR: HOPPER}, {self.REAR: tile})
+            with self.subTest(iron=iron):
+                self.assertEqual(diode_input(view, O), reading)
+                self.assertEqual(comparator_output(view, O), reading)
+                self.assertIs(turns_on(view, O), True)
+
+    def test_an_analog_rear_replaces_the_signal_it_gives(self):
+        """``getInputSignal`` 37-60: where the block behind is analog, its
+        reading is the input, whatever signal it gives -- a powered lectern
+        with no book gives 15 and reads 0 -- and the repeater's input is
+        never read, so a trapped chest's signal, which reads its block
+        entity, leaves no unknown in it."""
+        lectern = "minecraft:lectern[facing=north,has_book=false,powered=true]"
+        self.assertEqual(emission(view_of({O: lectern}), O, "south"), 15)
+        self.assertEqual(diode_input(self.scene({self.REAR: lectern}), O), 0)
+        self.assertEqual(diode_input(self.scene({self.REAR: "minecraft:composter[level=3]"}),
+                                     O), 3)
+        trapped = "minecraft:trapped_chest[facing=north,type=single,waterlogged=false]"
+        self.assertIsInstance(emission(view_of({O: trapped}), O, "south"), Unknown)
+        view = self.scene({self.REAR: trapped, (0, 1, -1): STONE})
+        self.assertEqual(diode_input(view, O), 0)
+        view = self.scene({self.REAR: trapped},
+                          {self.REAR: held("trapped_chest", (0, "stone", 64))})
+        self.assertEqual(diode_input(view, O), 1)
+
+    def test_a_conductor_reads_the_block_past_it(self):
+        """``a_comparator_reads_a_chest_through_a_block``: stone behind it
+        and a chest of 64 stone past that read 1; glass behind it reads
+        nothing past it. Under 15 the reading past a conductor replaces
+        its signal even where it is less (``getInputSignal`` 155-164); at 15
+        the conductor's own stands; with nothing analog past it, the
+        repeater's input stands."""
+        chest = {self.BEYOND: CHEST}
+        tiles = {self.BEYOND: held("chest", (0, "stone", 64))}
+        self.assertEqual(diode_input(self.scene({self.REAR: STONE, **chest}, tiles), O), 1)
+        self.assertEqual(diode_input(self.scene({self.REAR: GLASS, **chest}, tiles), O), 0)
+        # Dust powered 5 pointing into the stone powers it strongly 5; the
+        # chest past it, reading 1, is the input.
+        powering = {self.REAR: STONE, (1, 0, -1): dust(5, north="none", south="none"),
+                    (2, 0, -1): STONE}
+        self.assertEqual(diode_input(self.scene({**powering}), O), 5)
+        self.assertEqual(diode_input(self.scene({**powering, **chest}, tiles), O), 1)
+        # A lever on the stone gives it 15, which no reading past replaces.
+        lever = {self.REAR: STONE, (0, 1, -1): LEVER_ON}
+        self.assertEqual(diode_input(self.scene({**lever, **chest}, tiles), O), 15)
+        self.assertEqual(comparator_reads(self.scene({**lever, **chest}, tiles), O),
+                         (self.REAR,))
+        self.assertEqual(comparator_reads(self.scene({self.REAR: STONE, **chest}, tiles), O),
+                         ((0, 0, -2), (0, 0, -1), (0, 1, -2)))
+        self.assertEqual(comparator_reads(self.scene({self.REAR: GLASS, **chest}, tiles), O),
+                         (self.REAR,))
+
+    def test_an_entity_where_the_game_looks_for_a_frame_is_unknown(self):
+        """``getItemFrame`` (0-81) asks the level for item frames in the
+        box of the cell past the conductor: any entity within a block of it
+        is a frame nobody can say (``Unknown``, up to the 8 a frame gives,
+        ``ItemFrame.getAnalogOutput`` 0-21, or more where the block there
+        reads more), and one elsewhere changes nothing. The model asks for
+        entities exactly where the game does, telling a view that keeps a
+        ``seen`` list."""
+        def entity(x, y, z) -> TagCompound:
+            return TagCompound({"id": TagString("minecraft:item_frame"),
+                                "Pos": TagList([TagDouble(x), TagDouble(y), TagDouble(z)],
+                                               element_type=TAG_DOUBLE)})
+
+        near = self.scene({self.REAR: STONE}, entities=[entity(0.5, 0.5, -1.97)])
+        answer = diode_input(near, O)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual((answer.low, answer.high, answer.cells), (0, 8, (self.BEYOND,)))
+        self.assertIn("where the game looks for an item frame", answer.reason)
+        self.assertEqual(diode_input(self.scene({self.REAR: STONE},
+                                                entities=[entity(6.5, 0.5, 6.5)]), O), 0)
+        # An entity's box reaches the cell the game asks from within a block
+        # of it, so one standing in a cell beside it, or across its corner,
+        # is as unknown; two blocks off, it is nothing.
+        for x, y, z in ((1.5, 0.5, -1.5), (-0.5, 1.5, -2.5), (0.5, -0.5, -2.5)):
+            answer = diode_input(self.scene({self.REAR: STONE},
+                                            entities=[entity(x, y, z)]), O)
+            with self.subTest(at=(x, y, z)):
+                self.assertIsInstance(answer, Unknown)
+                self.assertEqual((answer.low, answer.high), (0, 8))
+        for x, y, z in ((2.5, 0.5, -1.5), (0.5, 2.5, -1.5), (0.5, 0.5, -3.5)):
+            with self.subTest(at=(x, y, z)):
+                self.assertEqual(diode_input(self.scene({self.REAR: STONE},
+                                                        entities=[entity(x, y, z)]), O), 0)
+        # Four stacks of 64 iron in a hopper read 12 (4.0 over 5 slots is
+        # 0.8, and 14 times that floors to 11); a frame there gives 8 at
+        # most, so 12 stands.
+        twelve = held("hopper", *((k, "iron_ingot", 64) for k in range(4)))
+        self.assertEqual(analog_signal(view_of({O: HOPPER}, block_entities={O: twelve}),
+                                       O, "south"), 12)
+        view = self.scene({self.REAR: STONE, self.BEYOND: HOPPER}, {self.BEYOND: twelve},
+                          entities=[entity(0.5, 0.5, -1.5)])
+        self.assertEqual(diode_input(view, O), 12)
+        # Under 8 the block there is no bound on what a frame adds: the game
+        # takes the larger of the two (``Math.max``, ``getInputSignal``
+        # 150), so a hopper of 46 iron, which reads 3, with an unknown frame
+        # beside it reads from 3 to 8.
+        three = held("hopper", (0, "iron_ingot", 46))
+        view = self.scene({self.REAR: STONE, self.BEYOND: HOPPER}, {self.BEYOND: three},
+                          entities=[entity(0.5, 0.5, -1.5)])
+        answer = diode_input(view, O)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual((answer.low, answer.high), (3, 8))
+        self.assertIn("where the game looks for an item frame", answer.reason)
+        self.assertEqual(diode_input(self.scene({self.REAR: STONE, self.BEYOND: HOPPER},
+                                                {self.BEYOND: three}), O), 3)
+        # What the model asked, as the probe's hand case says the game asked.
+        seeing = _Seeing(self.scene({self.REAR: STONE, self.BEYOND: CHEST},
+                                    {self.BEYOND: held("chest", (0, "stone", 64))}))
+        self.assertEqual(diode_input(seeing, O), 1)
+        self.assertEqual(sorted(set(seeing.seen)),
+                         [("Cat", (0, 1, -2)), ("ItemFrame", (0, 0, -2))])
+
+    def test_a_blocked_chest_reads_nothing_and_asks_for_no_cat(self):
+        """``a_blocked_chest_reads_nothing``: a chest of 27 stacks of 64
+        stone under stone reads 0 -- the block above conducts, and the
+        game's ``||`` asks for no cat (``isChestBlockedAt`` 0-21) -- and
+        under glass it reads 15, asking for cats in the cell above it. Any
+        entity within a block of that cell is a cat nobody can say, and a
+        blocked chest reads 0 whatever block entity it stores."""
+        full = held("chest", *((k, "stone", 64) for k in range(27)))
+        for above, reading, asked in ((STONE, 0, []), (GLASS, 15, [("Cat", (0, 1, -1))])):
+            seeing = _Seeing(self.scene({self.REAR: CHEST, (0, 1, -1): above},
+                                        {self.REAR: full}))
+            with self.subTest(above=above):
+                self.assertEqual(analog_signal(seeing, self.REAR, "south"), reading)
+                self.assertEqual(diode_input(seeing, O), reading)
+                self.assertEqual(sorted(set(seeing.seen)), asked)
+        # A cat sitting there is no cat this model can tell from any entity,
+        # nor is one in a cell beside it, whose box reaches the cell above
+        # the chest from within a block; two blocks off it changes nothing.
+        def cat_at(x) -> TagCompound:
+            return TagCompound({"id": TagString("minecraft:cat"),
+                                "Pos": TagList([TagDouble(x), TagDouble(1.0),
+                                                TagDouble(-0.5)], element_type=TAG_DOUBLE)})
+
+        for x in (0.5, 1.5, -0.5):
+            view = self.scene({self.REAR: CHEST}, {self.REAR: full}, entities=[cat_at(x)])
+            answer = analog_signal(view, self.REAR, "south")
+            with self.subTest(x=x):
+                self.assertIsInstance(answer, Unknown)
+                self.assertIn("where the game looks for a sitting cat", answer.reason)
+        view = self.scene({self.REAR: CHEST}, {self.REAR: full}, entities=[cat_at(2.5)])
+        self.assertEqual(analog_signal(view, self.REAR, "south"), 15)
+        # Blocked, it reads 0 whatever block entity it stores: the combiner
+        # first asks for the chest's own (``combineWithNeigbour`` 0-8, by
+        # ``BlockEntityType.getBlockEntity`` 0-23, none for one of another
+        # type), and none reads 0 as a blocked chest does (10-40). Open, one
+        # of another type is not judged.
+        stray = {self.REAR: held("hopper", (0, "stone", 64))}
+        seeing = _Seeing(self.scene({self.REAR: CHEST, (0, 1, -1): STONE}, stray))
+        self.assertEqual(analog_signal(seeing, self.REAR, "south"), 0)
+        self.assertEqual(seeing.seen, [])
+        answer = analog_signal(self.scene({self.REAR: CHEST, (0, 1, -1): GLASS}, stray),
+                               self.REAR, "south")
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual(answer.reasons, (
+            "the block entity at (0, 0, -1) is a minecraft:hopper, and a minecraft:chest "
+            "holds a minecraft:chest: what the game makes of that is not judged before "
+            "phase 4",))
+        # Under a cat nobody can say, both are why.
+        answer = analog_signal(self.scene({self.REAR: CHEST}, stray, entities=[cat_at(0.5)]),
+                               self.REAR, "south")
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual(sorted(("sitting cat" in why, "is a minecraft:hopper" in why)
+                                for why in answer.reasons), [(False, True), (True, False)])
+
+    def test_a_double_chest_reads_both_halves_its_right_half_first(self):
+        """``a_double_chest_reads_both_halves``: a right half facing east of
+        27 stacks of 64 and its empty left half north of it read 8, and
+        with no left half 15; ``a_double_chest_sums_its_right_half_first``
+        (run: the two halves' ``CompoundContainer`` read 1 right half first
+        and 2 left half first): the right half is summed first whichever
+        cell it stands in."""
+        right = "minecraft:chest[facing=east,type=right,waterlogged=false]"
+        left = "minecraft:chest[facing=east,type=left,waterlogged=false]"
+        full = held("chest", *((k, "stone", 64) for k in range(27)))
+        seeing = _Seeing(self.scene({self.REAR: right, self.BEYOND: left},
+                                    {self.REAR: full}))
+        self.assertEqual(diode_input(seeing, O), 8)
+        self.assertEqual(sorted(set(seeing.seen)),
+                         [("Cat", (0, 1, -2)), ("Cat", (0, 1, -1))])
+        self.assertEqual(diode_input(self.scene({self.REAR: right}, {self.REAR: full}), O),
+                         15)
+        first = held("chest", (0, "stone", 4, 5), (1, "stone", 6, 7), (2, "stone", 4, 5))
+        second = held("chest", (0, "stone", 3, 5), (1, "stone", 4, 5))
+        view = self.scene({self.REAR: right, self.BEYOND: left},
+                          {self.REAR: first, self.BEYOND: second})
+        self.assertEqual(diode_input(view, O), 1)
+        view = self.scene({self.REAR: right, self.BEYOND: left},
+                          {self.REAR: second, self.BEYOND: first})
+        self.assertEqual(diode_input(view, O), 2)
+        # Turned round, the right half standing past the left: still first.
+        view = self.scene({self.REAR: "minecraft:chest[facing=west,type=left,"
+                                      "waterlogged=false]",
+                           self.BEYOND: "minecraft:chest[facing=west,type=right,"
+                                        "waterlogged=false]"},
+                          {self.REAR: second, self.BEYOND: first})
+        self.assertEqual(diode_input(view, O), 1)
+        # Its partner blocked -- stone over the left half -- the whole chest
+        # reads nothing (``combineWithNeigbour`` 184-203), though its own
+        # half is open.
+        view = self.scene({self.REAR: right, self.BEYOND: left, (0, 1, -2): STONE},
+                          {self.REAR: full})
+        self.assertEqual(diode_input(view, O), 0)
+        # The game asks for no block entity past a blocked partner, so even
+        # one of another type there leaves it 0, where open it is unknown.
+        stray = {self.REAR: full, self.BEYOND: held("hopper", (0, "stone", 1))}
+        view = self.scene({self.REAR: right, self.BEYOND: left, (0, 1, -2): STONE}, stray)
+        self.assertEqual(diode_input(view, O), 0)
+        view = self.scene({self.REAR: right, self.BEYOND: left}, stray)
+        self.assertIsInstance(diode_input(view, O), Unknown)
+        # A partner of another block, or facing otherwise, is no partner.
+        for beyond in (left.replace("chest", "trapped_chest"),
+                       left.replace("east", "west")):
+            view = self.scene({self.REAR: right, self.BEYOND: beyond}, {self.REAR: full})
+            with self.subTest(beyond=beyond):
+                self.assertEqual(diode_input(view, O), 15)
+        self.assertEqual(comparator_reads(self.scene({self.REAR: right, self.BEYOND: left}),
+                                          O),
+                         ((0, 0, -2), (0, 0, -1), (0, 1, -2), (0, 1, -1)))
+
+    def test_its_side_input_subtracts_or_shuts_it_off(self):
+        """``a_comparator_subtracts_its_side`` (a hopper of 46 iron reads 3;
+        dust of power 2 beside it: subtract 1, compare 3) and
+        ``a_side_above_the_rear_turns_it_off`` (a block of redstone beside
+        it gives 15: 0 and off; dust of power 3 in compare mode: 3 and
+        on). A comparator's side input takes dust and a block of redstone,
+        which a repeater's does not (``DiodeBlock.sideInputDiodesOnly``)."""
+        hopper = {self.REAR: HOPPER}
+        tile = {self.REAR: held("hopper", (0, "iron_ingot", 46))}
+        rows = ((dust(2), "subtract", 2, 1, True), (dust(2), "compare", 2, 3, True),
+                (BLOCK, "compare", 15, 0, False), (dust(3), "compare", 3, 3, True),
+                (dust(3), "subtract", 3, 0, False))
+        for side, mode, alt, out, on in rows:
+            view = view_of(floored({O: comparator("north", mode=mode), **hopper,
+                                    (1, 0, 0): side}), block_entities=tile)
+            with self.subTest(side=side, mode=mode):
+                self.assertEqual(alternate(view, O), alt)
+                self.assertEqual(comparator_output(view, O), out)
+                self.assertIs(turns_on(view, O), on)
+                self.assertIs(locked(view, O), False)
+        view = view_of(floored({O: repeater("north"), (1, 0, 0): dust(9)}))
+        self.assertEqual(alternate(view, O), 0)
+
+    def test_it_gives_what_its_block_entity_stores(self):
+        """``a_comparator_gives_what_its_block_entity_stores``: powered and
+        storing 9, it gives 9 out of the side it faces away from; unpowered,
+        nothing. ``ComparatorBlockEntity.loadAdditional`` (0-18) reads
+        ``OutputSignal`` with ``getIntOr`` and never clamps it: none stored
+        is 0, as the fresh block entity's is; a value outside 0 to 15, one
+        that is no int, and a block entity of another type are not judged,
+        and say so."""
+        powered_ = comparator("north", powered=True)
+        self.assertEqual(emission(view_of({O: powered_}, block_entities={O: output(9)}),
+                                  O, "south"), 9)
+        self.assertEqual(emission(view_of({O: comparator("north")},
+                                          block_entities={O: output(9)}), O, "south"), 0)
+        self.assertEqual(stored_output(view_of({O: powered_}), O), 0)
+        self.assertEqual(stored_output(view_of({O: powered_}, block_entities={
+            O: parse_snbt('{id:"minecraft:comparator"}')}), O), 0)
+        self.assertEqual(stored_output(view_of({O: powered_}, block_entities={
+            O: parse_snbt('{id:"comparator",OutputSignal:4}')}), O), 4)
+        cases = (
+            (output(20), "the comparator at (0, 0, 0) stores OutputSignal 20, outside "
+                         "0 to 15: what reads it is not judged"),
+            (parse_snbt('{id:"minecraft:comparator",OutputSignal:5b}'),
+             "the comparator at (0, 0, 0) stores OutputSignal as a TAG_Byte, not a "
+             "TAG_Int: what reads it is not judged"),
+            (parse_snbt('{id:"minecraft:hopper",OutputSignal:5}'),
+             "the block entity at (0, 0, 0) is a minecraft:hopper, and a "
+             "minecraft:comparator holds a minecraft:comparator: what the game makes "
+             "of that is not judged before phase 4"),
+        )
+        for tile, words in cases:
+            view = view_of({O: powered_}, block_entities={O: tile})
+            with self.subTest(tile=tile):
+                answer = stored_output(view, O)
+                self.assertIsInstance(answer, Unknown)
+                self.assertEqual(answer.reason, words)
+                self.assertEqual(emission(view, O, "south"), answer)
+
+    def test_a_block_entity_in_a_chunk_not_read_is_not_taken_for_none(self):
+        """A plan written by a set (``paste=False``) keeps the world's block
+        entity under its comparator, so where the chunk there is not
+        generated what it stores is not read: unknown, in the words the
+        view's ``block_entity_why`` gives, and what it gives with it, never
+        the fresh one's 0 -- through the view a settle reads by as much. A
+        paste clears the world's block entity wherever it writes, so a
+        pasted comparator there holds the fresh one, at 0, wherever it
+        stands. In a chunk that was read, none stored is the fresh 0, a set
+        keeps the world's own, and a paste clears it."""
+        folder = tempfile.mkdtemp(prefix="redstone-comparator-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        powered_ = comparator("north", powered=True)
+        far = (17, 64, 5)
+        set_far = PlanView.over(save, overlay={far: powered_}, paste=False)
+        why = set_far.block_entity_why(far)
+        self.assertIn("chunk (1, 0) is not generated", why)
+        answer = stored_output(set_far, far)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual((answer.reasons, answer.cells), ((why,), (far,)))
+        self.assertEqual(emission(set_far, far, "south"), answer)
+        # And so through the view a settle reads by, which forwards the
+        # view's reason as it is.
+        unsure = redstone._Unsure(set_far, {})
+        self.assertEqual(unsure.block_entity_why(far), why)
+        self.assertEqual(stored_output(unsure, far), answer)
+        pasted_far = PlanView.over(save, overlay={far: powered_})
+        self.assertIsNone(pasted_far.block_entity_why(far))
+        self.assertEqual(stored_output(pasted_far, far), 0)
+        self.assertEqual(stored_output(redstone._Unsure(pasted_far, {}), far), 0)
+        self.assertEqual(emission(pasted_far, far, "south"), 0)
+        near = (3, 64, 3)
+        self.assertEqual(stored_output(PlanView.over(save, overlay={near: powered_},
+                                                     paste=False), near), 0)
+        tag = output(7)
+        tag.update({"x": TagInt(3), "y": TagInt(64), "z": TagInt(3)})
+        save.dimension(OVERWORLD).chunk(0, 0).data["block_entities"] = TagList(
+            [tag], element_type=TAG_COMPOUND)
+        kept = PlanView.over(save, overlay={near: powered_}, paste=False)
+        self.assertEqual(stored_output(kept, near), 7)
+        self.assertEqual(emission(kept, near, "south"), 7)
+        self.assertEqual(stored_output(PlanView.over(save, overlay={near: powered_}),
+                                       near), 0)
+
+    def test_a_stale_comparator_ticks_to_its_reading(self):
+        """``a_stale_comparator_ticks_to_its_reading``: a hopper of 320 iron
+        reads 15, so a comparator unpowered and storing 0 schedules a tick
+        of 2 at ``NORMAL`` (``checkTickOnNeighbor`` 0-117) that powers it
+        and stores 15 (``refreshOutputState`` 0-164); powered and storing 15
+        it is at rest, and its tick would change nothing."""
+        tile = held("hopper", *((k, "iron_ingot", 64) for k in range(5)))
+        view = self.scene({self.REAR: HOPPER}, {self.REAR: tile, O: output(0)})
+        found = next_update(view, O)
+        on = BlockState.parse(comparator("north", powered=True))
+        self.assertEqual(found, Update(O, BlockState.parse(comparator("north")), (),
+                                       ("tick", 2, "NORMAL"), on, (),
+                                       (("OutputSignal", 15),)))
+        self.assertFalse(found.at_rest)
+        self.assertEqual(comparator_tick(view, O), (on, 15))
+        fault = rest_state(view, [O]).faults[0]
+        self.assertEqual((fault.kind, fault.props, fault.by, fault.delay, fault.block_entity),
+                         ("stale", ("powered",), "neighbor", 2, ("OutputSignal",)))
+        self.assertEqual(fault.reason, "would set its output to 15 (it stores 0) 2 ticks "
+                         "after its next neighbor update; would turn on 2 ticks after "
+                         "its next neighbor update: its input is 15, its side 0, in "
+                         "compare mode")
+        view = view_of(floored({O: on, self.REAR: HOPPER}),
+                       block_entities={self.REAR: tile, O: output(15)})
+        found = next_update(view, O)
+        self.assertEqual((found.shape, found.neighbor, found.block_entity), ((), (), ()))
+        self.assertTrue(found.at_rest)
+        self.assertEqual(comparator_tick(view, O), (on, 15))
+        # Storing its reading but unpowered, in compare mode: its tick
+        # powers it, the output unmoved (``refreshOutputState`` 55-65 sets
+        # ``powered`` in compare mode whatever the output did).
+        view = self.scene({self.REAR: HOPPER}, {self.REAR: tile, O: output(15)})
+        found = next_update(view, O)
+        self.assertEqual((found.neighbor, found.after, found.block_entity),
+                         (("tick", 2, "NORMAL"), on, ()))
+        self.assertFalse(found.at_rest)
+        self.assertEqual(comparator_tick(view, O), (on, 15))
+
+    def test_a_subtract_comparator_keeps_a_powered_nobody_reads(self):
+        """``a_subtract_comparator_keeps_a_powered_nobody_reads``: in
+        subtract mode, a hopper of 46 iron (3) against dust of power 3, it
+        works out 0 and stores 0, but stands powered where its inputs say
+        off, so every neighbor update schedules a tick -- and the tick
+        changes nothing, since ``refreshOutputState`` sets ``powered`` only
+        where the output moved or the mode is compare (48-65). The game's
+        wake finds it at rest, and so does the model. In compare mode the
+        same comparator works out 3, and its tick stores it."""
+        tile = {self.REAR: held("hopper", (0, "iron_ingot", 46)), O: output(0)}
+        cells = {self.REAR: HOPPER, (1, 0, 0): dust(3)}
+        quirk = comparator("north", mode="subtract", powered=True)
+        view = view_of(floored({O: quirk, **cells}), block_entities=tile)
+        found = next_update(view, O)
+        self.assertEqual((found.neighbor, found.after, found.block_entity),
+                         (("tick", 2, "NORMAL"), BlockState.parse(quirk), ()))
+        self.assertTrue(found.at_rest)
+        self.assertEqual(comparator_tick(view, O), (BlockState.parse(quirk), 0))
+        self.assertEqual(rest_state(view, [O]).faults, ())
+        twin = comparator("north", mode="compare", powered=True)
+        view = view_of(floored({O: twin, **cells}), block_entities=tile)
+        found = next_update(view, O)
+        self.assertEqual((found.neighbor, found.after, found.block_entity),
+                         (("tick", 2, "NORMAL"), BlockState.parse(twin),
+                          (("OutputSignal", 3),)))
+        self.assertFalse(found.at_rest)
+        self.assertEqual(comparator_tick(view, O), (BlockState.parse(twin), 3))
+        fault = rest_state(view, [O]).faults[0]
+        self.assertEqual((fault.props, fault.block_entity, fault.derived),
+                         ((), ("OutputSignal",), BlockState.parse(twin)))
+        self.assertEqual(fault.reason, "would set its output to 3 (it stores 0) 2 "
+                         "ticks after its next neighbor update")
+        # Whether a subtract tick sets ``powered`` turns on the output it
+        # stores, so where that is not read -- an OutputSignal past 15 -- a
+        # tick that would turn the comparator is unknown, and one that
+        # leaves it as it stands either way is known.
+        past = {self.REAR: held("hopper", (0, "iron_ingot", 46)), O: output(20)}
+        off = comparator("north", mode="subtract")
+        answer = comparator_tick(view_of(floored({O: off, self.REAR: HOPPER}),
+                                         block_entities=past), O)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual(answer.reasons, ("the comparator at (0, 0, 0) stores OutputSignal "
+                                          "20, outside 0 to 15: what reads it is not "
+                                          "judged",))
+        on = comparator("north", mode="subtract", powered=True)
+        self.assertEqual(comparator_tick(view_of(floored({O: on, self.REAR: HOPPER}),
+                                                 block_entities=past), O),
+                         (BlockState.parse(on), 3))
+
+    def test_its_tick_goes_first_ahead_of_a_diode_and_it_breaks_off_a_rigid_top(self):
+        """``shouldPrioritize`` (``DiodeBlock`` 0-55) gives the tick ``HIGH``
+        where it gives into a diode that does not face back at it; and
+        ``ComparatorBlock.updateShape`` (0-44) breaks it from below where
+        the block under it has no rigid top."""
+        tile = {self.REAR: held("hopper", (0, "iron_ingot", 46))}
+        view = self.scene({self.REAR: HOPPER, (0, 0, 1): repeater("north")}, tile)
+        self.assertEqual(next_update(view, O).neighbor, ("tick", 2, "HIGH"))
+        view = self.scene({self.REAR: HOPPER, (0, 0, 1): repeater("south")}, tile)
+        self.assertEqual(next_update(view, O).neighbor, ("tick", 2, "NORMAL"))
+        view = view_of({O: comparator("north"), (0, -1, 0):
+                        "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]"})
+        found = next_update(view, O)
+        self.assertEqual((found.shape, found.neighbor, found.after),
+                         ((("down", None),), ("remove",), None))
+        self.assertEqual(rest_state(view, [O]).faults[0].reason, "would break at a "
+                         "shape update from down: a comparator needs a rigid top there")
+        self.assertIs(ticker(view, O), False)
+
+    def test_an_over_full_container_reads_past_15(self):
+        """A stack held past its size counts whole
+        (``a_stack_over_its_size_counts_whole``, run: 64 ender pearls kept
+        in one slot as 4.0), so five of them in a hopper read past 15,
+        and a comparator's input and output with it: the game's own ints,
+        unclamped (``getRedstoneSignalFromContainer``, ``calculateOutputSignal``),
+        the block entity storing that output."""
+        tile = held("hopper", *((k, "ender_pearl", 64) for k in range(5)))
+        view = self.scene({self.REAR: HOPPER}, {self.REAR: tile})
+        self.assertEqual(diode_input(view, O), 57)
+        self.assertEqual(comparator_output(view, O), 57)
+        self.assertEqual(next_update(view, O).block_entity, (("OutputSignal", 57),))
+
+    def test_at_rest_is_where_it_comes_to_rest(self):
+        """Over drawn neighborhoods of a comparator -- a container, a chest
+        or a conductor with a container past it behind it, dust and
+        sources round it, any output stored or none: a comparator is at
+        rest exactly when its ``after`` is what it stores and its block
+        entity is left as it is, and laid at its ``after``, its output
+        stored, it is at rest -- its own state and output feed none of its
+        inputs. The subtract case of ``refreshOutputState`` is among the
+        draws."""
+        rng = random.Random(0xC0)
+        unrested = quirks = 0
+        for _ in range(300):
+            cells, tiles, cell = _comparator_scene(rng)
+            view = view_of(cells, block_entities=tiles)
+            found = next_update(view, cell)
+            if not isinstance(found, Update):
+                self.fail(f"{found}: every cell here can be read")
+            with self.subTest(cells=cells, tiles=tiles, cell=cell):
+                self.assertEqual(found.at_rest, found.after == found.stored
+                                 and found.block_entity == ())
+                if found.after is not None:
+                    laid = dict(tiles)
+                    if found.block_entity:
+                        laid[cell] = output(dict(found.block_entity)["OutputSignal"])
+                    again = next_update(view_of({**cells, cell: found.after},
+                                                block_entities=laid), cell)
+                    self.assertTrue(again.at_rest, again)
+            unrested += not found.at_rest
+            quirks += found.at_rest and bool(found.neighbor)
+        self.assertGreater(unrested, 50)
+        self.assertGreater(quirks, 0)
+
+
+class HopperTests(unittest.TestCase):
+    """The hopper's rest rule, read off the jar (javap, 26.3:
+    ``HopperBlock.neighborChanged`` 0-7 and ``checkPoweredState`` 0-55, no
+    ``updateShape`` and no footing): ``enabled`` is whether nothing powers
+    it. Its block entity ticks by itself, and what it moves is not judged.
+    The values are the probe's hand cases, worked from that bytecode, each
+    beside its twin; the words a fault says are this library's own text."""
+
+    def test_a_hopper_locks_where_something_powers_it(self):
+        """``a_hopper_locks_where_something_powers_it``, and its twin with
+        the lever off."""
+        view = view_of(floored({O: HOPPER, (1, 0, 0): LEVER_ON}))
+        self.assertIs(powered(view, O), True)
+        locked_ = BlockState.parse("minecraft:hopper[enabled=false,facing=down]")
+        self.assertEqual(next_update(view, O),
+                         Update(O, BlockState.parse(HOPPER), (), ("set", locked_), locked_))
+        fault = rest_state(view, [O]).faults[0]
+        self.assertEqual((fault.kind, fault.props, fault.by, fault.delay, fault.block_entity),
+                         ("stale", ("enabled",), "neighbor", 0, ()))
+        self.assertEqual(fault.reason, "would lock at its next neighbor update: "
+                         "something powers it")
+        view = view_of(floored({O: HOPPER, (1, 0, 0): LEVER_OFF}))
+        self.assertIs(powered(view, O), False)
+        self.assertTrue(next_update(view, O).at_rest)
+
+    def test_a_locked_hopper_unlocks_when_nothing_powers_it(self):
+        """``a_locked_hopper_unlocks_when_nothing_powers_it``, and its twin
+        beside a block of redstone."""
+        hopper = "minecraft:hopper[enabled=false,facing=down]"
+        found = next_update(view_of(floored({O: hopper})), O)
+        self.assertEqual(found.neighbor, ("set", BlockState.parse(HOPPER)))
+        self.assertEqual(rest_state(view_of(floored({O: hopper}))).faults[0].reason,
+                         "would unlock at its next neighbor update: nothing powers it")
+        self.assertTrue(next_update(view_of(floored({O: hopper, (1, 0, 0): BLOCK})),
+                                    O).at_rest)
+
+    def test_a_hopper_ticks_on_its_own(self):
+        """``a_hopper_ticks_on_its_own``: ``HopperBlock.getTicker`` (0-23)
+        gives a server ticker whatever its ``enabled`` says; the
+        comparator, its twin, declares none. A report that reads hoppers
+        says that what they move is not judged, the exception to rest."""
+        for state in (HOPPER, "minecraft:hopper[enabled=false,facing=east]"):
+            self.assertIs(ticker(view_of({O: state}), O), True)
+        self.assertIs(ticker(view_of({O: comparator("north")}), O), False)
+        self.assertIn("1 hopper moves items on its own; what it moves is not "
+                      "judged.", rest_state(view_of({O: HOPPER})).text())
+
+    def test_no_shape_update_moves_it_and_it_stands_anywhere(self):
+        """No ``updateShape`` and no footing: over air, beside anything, a
+        hopper is changed by its neighbor update alone."""
+        for facing in ("down", "north", "south", "west", "east"):
+            for enabled in ("true", "false"):
+                state = f"minecraft:hopper[enabled={enabled},facing={facing}]"
+                view = view_of({O: state, (1, 0, 0): LEVER_ON})
+                with self.subTest(state=state):
+                    found = next_update(view, O)
+                    self.assertEqual(found.shape, ())
+                    self.assertIs(survives(view, O), True)
+                    self.assertEqual(found.after.properties["enabled"], "false")
+
+    def test_at_rest_is_where_it_comes_to_rest(self):
+        """Over drawn neighborhoods: a hopper is at rest exactly when its
+        ``after`` is what it stores, and laid at its ``after`` it is at
+        rest -- its own ``enabled`` feeds nothing it reads."""
+        rng = random.Random(0x40)
+        unrested = 0
+        for _ in range(200):
+            cells = _network(rng)
+            cell = (rng.randrange(9), rng.randrange(2), rng.randrange(3))
+            cells[cell] = (f"minecraft:hopper[enabled={_text(rng.random() < 0.5)},"
+                           f"facing={rng.choice(('down',) + HORIZONTAL)}]")
+            view = view_of(cells)
+            found = next_update(view, cell)
+            with self.subTest(cells=cells, cell=cell):
+                self.assertIsInstance(found, Update)
+                self.assertEqual(found.at_rest, found.after == found.stored)
+                again = next_update(view.with_cells({cell: found.after}), cell)
+                self.assertTrue(again.at_rest, again)
+            unrested += not found.at_rest
+        self.assertGreater(unrested, 30)
+
+
+class DispenserTests(unittest.TestCase):
+    """The dispenser's and the dropper's rest rule, read off the jar (javap,
+    26.3: ``DispenserBlock.neighborChanged`` 0-113, which ``DropperBlock``
+    does not override; no ``updateShape``, no footing): powered at its own
+    cell or the cell above it and not triggered, it schedules a tick of 4
+    and is set triggered at once; not powered and triggered, it is set
+    untriggered. What it fires is not followed. The values are the probe's
+    hand cases, worked from that bytecode, each beside its twin; the words
+    a fault says are this library's own text."""
+
+    def test_a_dropper_fires_on_the_rising_edge(self):
+        """``a_dropper_fires_on_the_rising_edge``: a tick, then a set,
+        ``delay`` 4; and its twin, triggered already, at rest."""
+        view = view_of(floored({O: "minecraft:dropper[facing=up,triggered=false]",
+                                (1, 0, 0): LEVER_ON}))
+        fired = BlockState.parse("minecraft:dropper[facing=up,triggered=true]")
+        found = next_update(view, O)
+        self.assertEqual((found.shape, found.neighbor, found.more, found.after,
+                          found.block_entity),
+                         ((), ("tick", 4, "NORMAL"), (("set", fired),), fired, ()))
+        self.assertFalse(found.at_rest)
+        fault = rest_state(view, [O]).faults[0]
+        self.assertEqual((fault.kind, fault.props, fault.by, fault.delay),
+                         ("stale", ("triggered",), "neighbor", 4))
+        self.assertEqual(fault.reason, "would fire 4 ticks after its next neighbor "
+                         "update: it is powered; what it fires is not followed")
+        view = view_of(floored({O: str(fired), (1, 0, 0): LEVER_ON}))
+        self.assertTrue(next_update(view, O).at_rest)
+        self.assertIs(ticker(view, O), False)
+
+    def test_a_dispenser_answers_power_at_the_cell_above(self):
+        """``a_dispenser_answers_power_at_the_cell_above``: a powered wall
+        lever on stone beside the cell above powers that cell and not the
+        dispenser's, and the dispenser fires; one block higher it powers
+        neither."""
+        lever = "minecraft:lever[face=wall,facing=west,powered=true]"
+        dispenser = "minecraft:dispenser[facing=north,triggered=false]"
+        view = view_of(floored({O: dispenser, (2, 1, 0): STONE, (1, 1, 0): lever}))
+        self.assertIs(powered(view, O), False)
+        self.assertIs(powered(view, (0, 1, 0)), True)
+        found = next_update(view, O)
+        self.assertEqual(found.neighbor, ("tick", 4, "NORMAL"))
+        self.assertEqual(rest_state(view, [O]).faults[0].reason,
+                         "would fire 4 ticks after its next neighbor update: it is "
+                         "powered, at the cell above it; what it fires is not followed")
+        view = view_of(floored({O: dispenser, (2, 2, 0): STONE, (1, 2, 0): lever}))
+        self.assertIs(powered(view, (0, 1, 0)), False)
+        self.assertTrue(next_update(view, O).at_rest)
+
+    def test_a_dropper_resets_when_nothing_powers_it(self):
+        """``a_dropper_resets_when_nothing_powers_it``, and its twin with a
+        powered lever beside it."""
+        dropper = "minecraft:dropper[facing=up,triggered=true]"
+        view = view_of(floored({O: dropper}))
+        reset = BlockState.parse("minecraft:dropper[facing=up,triggered=false]")
+        self.assertEqual(next_update(view, O),
+                         Update(O, BlockState.parse(dropper), (), ("set", reset), reset))
+        self.assertEqual(rest_state(view, [O]).faults[0].reason, "would reset at its "
+                         "next neighbor update: nothing powers it or the cell above it")
+        self.assertTrue(next_update(view_of(floored({O: dropper, (1, 0, 0): LEVER_ON})),
+                                    O).at_rest)
+
+    def test_the_cell_above_is_read_only_where_its_own_is_not_known_powered(self):
+        """The game's ``||`` reads the cell above only where the dispenser's
+        own is not powered: with nothing round the cell above read, a
+        lever beside the dispenser decides it, and with none the answer
+        waits on the cells round the cell above."""
+        cells = {O: "minecraft:dispenser[facing=north,triggered=false]",
+                 (0, -1, 0): STONE, (1, 0, 0): LEVER_ON, (-1, 0, 0): AIR,
+                 (0, 0, 1): AIR, (0, 0, -1): AIR, (0, 1, 0): AIR}
+        found = next_update(view_of(cells, elsewhere=None), O)
+        self.assertIsInstance(found, Update)
+        self.assertEqual(found.neighbor, ("tick", 4, "NORMAL"))
+        cells[(1, 0, 0)] = LEVER_OFF
+        found = next_update(view_of(cells, elsewhere=None), O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertIn("not in the plan", found.reason)
+
+    def test_at_rest_is_where_it_comes_to_rest(self):
+        """Over drawn neighborhoods of a dispenser and a dropper: each is at
+        rest exactly when its ``after`` is what it stores, and laid at its
+        ``after`` it is at rest."""
+        rng = random.Random(0xD15)
+        unrested = 0
+        seen = {"dispenser": 0, "dropper": 0}
+        for _ in range(200):
+            cells = _network(rng)
+            cell = (rng.randrange(9), rng.randrange(2), rng.randrange(3))
+            name = rng.choice(("dispenser", "dropper"))
+            cells[cell] = (f"minecraft:{name}[facing={rng.choice(SIDES)},"
+                           f"triggered={_text(rng.random() < 0.5)}]")
+            view = view_of(cells)
+            found = next_update(view, cell)
+            with self.subTest(cells=cells, cell=cell):
+                self.assertIsInstance(found, Update)
+                self.assertEqual(found.at_rest, found.after == found.stored)
+                again = next_update(view.with_cells({cell: found.after}), cell)
+                self.assertTrue(again.at_rest, again)
+            unrested += not found.at_rest
+            seen[name] += 1
+        self.assertGreater(unrested, 30)
+        self.assertTrue(all(seen.values()), seen)
+
+
+class ContainerRestTests(unittest.TestCase):
+    """The five containers judged at rest (``redstone.CONTAINER_RESTS``),
+    read off the jar (javap, 26.3): a dry single chest pairs, at a shape
+    update, with a half beside it that points back at it
+    (``ChestBlock.updateShape`` 0-178), and nothing else changes it; a
+    barrel nothing changes; a furnace, a smoker or a blast furnace unlit,
+    with its input or its fuel slot empty, its block entity's ticker
+    leaves as it is (``AbstractFurnaceBlockEntity.serverTick`` 102-114).
+    The words a fault or an unjudged cell says are this library's own
+    text."""
+
+    def chest(self, facing="north", kind="single", name="minecraft:chest"):
+        return f"{name}[facing={facing},type={kind},waterlogged=false]"
+
+    def test_a_single_chest_pairs_with_a_half_pointing_back_at_it(self):
+        """For every facing and every horizontal side: a half of the chest's
+        own block on that side, facing its way, whose connected side
+        (``getConnectedDirection`` 0-35: a left half's clockwise of its
+        facing, else counterclockwise) points back across it, pairs it --
+        the chest becoming the other half, by a shape update from that
+        side, in the words the fault says it in."""
+        paired = 0
+        for facing in HORIZONTAL:
+            for side in HORIZONTAL:
+                for kind in ("left", "right"):
+                    half = self.chest(facing, kind)
+                    connected = (CLOCKWISE[facing] if kind == "left"
+                                 else OPPOSITE[CLOCKWISE[facing]])
+                    view = view_of(floored({O: self.chest(facing), STEP[side]: half}))
+                    found = next_update(view, O)
+                    with self.subTest(facing=facing, side=side, kind=kind):
+                        if connected != OPPOSITE[side]:
+                            self.assertTrue(found.at_rest)
+                            continue
+                        other = "right" if kind == "left" else "left"
+                        after = BlockState.parse(self.chest(facing, other))
+                        self.assertEqual((found.shape, found.neighbor, found.after),
+                                         (((side, after),), (), after))
+                        fault = rest_state(view, [O]).faults[0]
+                        self.assertEqual((fault.props, fault.by, fault.delay),
+                                         (("type",), f"shape:{side}", 0))
+                        self.assertEqual(fault.reason, f"would pair with the chest at "
+                                         f"{STEP[side]} at its next shape update")
+                        paired += 1
+        self.assertEqual(paired, 8)
+
+    def test_a_near_miss_leaves_it_as_it_is(self):
+        """The pairing's twins, each breaking one condition alone: the half
+        of another block (a trapped chest), a single chest, a half facing
+        otherwise (a left half facing south, whose connected side, west,
+        still points back across), a half whose connected side points away;
+        and nothing pairs from above or below."""
+        pairing = {O: self.chest("north"), (1, 0, 0): self.chest("north", "right")}
+        self.assertFalse(next_update(view_of(floored(pairing)), O).at_rest)
+        for beside in (self.chest("north", "right", "minecraft:trapped_chest"),
+                       self.chest("north"), self.chest("south", "left"),
+                       self.chest("north", "left")):
+            view = view_of(floored({O: self.chest("north"), (1, 0, 0): beside}))
+            with self.subTest(beside=beside):
+                self.assertTrue(next_update(view, O).at_rest)
+        for above in ((0, 1, 0), (0, -1, 0)):
+            view = view_of({O: self.chest("north"), above: self.chest("north", "right")})
+            self.assertTrue(next_update(view, O).at_rest)
+
+    def test_a_double_or_a_waterlogged_chest_is_not_judged(self):
+        for state, words in (
+                (self.chest("north", "left"), "no rest rule for a double chest before "
+                                              "phase 4"),
+                ("minecraft:chest[facing=north,type=single,waterlogged=true]",
+                 "no rest rule for a waterlogged chest before phase 4")):
+            found = next_update(view_of(floored({O: state})), O)
+            with self.subTest(state=state):
+                self.assertEqual(found, Unjudged(O, BlockState.parse(state), words))
+        self.assertIs(ticker(view_of({O: CHEST}), O), False)
+
+    def test_a_barrel_is_at_rest_open_or_shut(self):
+        """``BarrelBlock`` declares neither ``updateShape`` nor
+        ``neighborChanged``; its ``tick`` runs only once a player opened
+        it. So whatever powers or stands round it, it is at rest."""
+        for facing in SIDES:
+            for open_ in ("true", "false"):
+                state = f"minecraft:barrel[facing={facing},open={open_}]"
+                for cells in ({O: state}, {O: state, (1, 0, 0): LEVER_ON,
+                                           (0, 1, 0): CHEST}):
+                    found = next_update(view_of(cells), O)
+                    with self.subTest(state=state, cells=cells):
+                        self.assertEqual(found, Update(O, BlockState.parse(state), (),
+                                                       (), BlockState.parse(state)))
+        self.assertIs(ticker(view_of({O: "minecraft:barrel"}), O), False)
+
+    def test_a_furnace_unlit_with_an_empty_slot_is_at_rest(self):
+        """Unlit, empty; unlit with fuel alone; unlit with input alone: at
+        rest -- the burn branch of ``serverTick`` runs only where it is lit
+        or holds both (102-114). With both, or lit, or a lit time or a
+        cooking time stored to count down (0-37, 411-433), it is not judged
+        before phase 4. Each of the three furnaces alike; their block
+        entities tick (``createFurnaceTicker``, ``instanceof
+        ServerLevel``)."""
+        burns = "what its block entity's ticker burns is not followed before phase 4"
+        for kind in ("furnace", "smoker", "blast_furnace"):
+            unlit = f"minecraft:{kind}[facing=north,lit=false]"
+            lit = f"minecraft:{kind}[facing=north,lit=true]"
+            rows = (
+                (unlit, None, True),
+                (unlit, held(kind), True),
+                (unlit, held(kind, (1, "coal", 8)), True),
+                (unlit, held(kind, (0, "raw_iron", 8)), True),
+                (unlit, held(kind, (2, "iron_ingot", 8)), True),
+                (unlit, held(kind, (0, "raw_iron", 8), (1, "coal", 8)), False),
+                (lit, None, False),
+                (lit, held(kind, (0, "raw_iron", 8)), False),
+            )
+            for state, tile, at_rest in rows:
+                tiles = {O: tile} if tile is not None else None
+                found = next_update(view_of({O: state}, block_entities=tiles), O)
+                with self.subTest(state=state, tile=tile):
+                    if at_rest:
+                        self.assertIsInstance(found, Update)
+                        self.assertTrue(found.at_rest)
+                    else:
+                        self.assertEqual(found, Unjudged(O, BlockState.parse(state), burns))
+            for key in ("lit_time_remaining", "cooking_time_spent"):
+                tile = held(kind, (0, "raw_iron", 8))
+                tile[key] = TagInt(40)
+                found = next_update(view_of({O: unlit}, block_entities={O: tile}), O)
+                with self.subTest(kind=kind, key=key):
+                    self.assertIsInstance(found, Unjudged)
+                tile[key] = TagInt(0)
+                self.assertTrue(next_update(view_of({O: unlit}, block_entities={O: tile}),
+                                            O).at_rest)
+            self.assertIs(ticker(view_of({O: unlit}), O), True)
+
+    def test_a_furnace_time_is_read_as_either_game_reads_it(self):
+        """26.2 stores a furnace's times as shorts and reads them with
+        ``getShortOr`` (javap, 26.2, ``AbstractFurnaceBlockEntity
+        .saveAdditional`` 5-52, ``loadAdditional`` 27-63); 26.3 stores them
+        as ints and reads them with ``getIntOr`` (javap, 26.3, 27-63). Both
+        read the number any numeric tag holds (``TagValueInput
+        .getNumericTag``), narrowed to their width: ``IntTag.shortValue``
+        keeps the low 16 bits, so an int of -32769 is 32767 to 26.2 and one
+        of -65535 is 1, and ``LongTag.intValue`` keeps the low 32, so a long
+        of -4294967295 is 1 to 26.3 (javap, both). So a furnace as 26.2
+        saves one, cold and empty, every time a short 0, is at rest as
+        26.3's is -- in a chunk 26.2 wrote too; a time of 40 counts down
+        either way, and is not judged; and a whole number past a short's
+        range, which one game or the other reads as a time above 0, is not
+        taken for spent. The two empty block entities are test input,
+        shaped as each game's ``saveAdditional`` writes one."""
+        burns = "what its block entity's ticker burns is not followed before phase 4"
+        shorts = ('{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,'
+                  'cooking_total_time:0s,id:"minecraft:%s",lit_time_remaining:0s,'
+                  'lit_total_time:0s}')
+        ints = ('{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,'
+                'cooking_total_time:0,id:"minecraft:%s",lit_time_remaining:0,'
+                'lit_total_time:0,speed_multiplier:1.0f}')
+        times = ((TagShort(0), True), (TagShort(-1), True), (TagShort(-32768), True),
+                 (TagByte(0), True), (TagInt(0), True), (TagLong(0), True),
+                 (TagShort(40), False), (TagInt(40), False), (TagInt(-32769), False),
+                 (TagInt(-65535), False), (TagLong(-4294967295), False))
+        for kind in ("furnace", "smoker", "blast_furnace"):
+            unlit = f"minecraft:{kind}[facing=north,lit=false]"
+            rest = Update(O, BlockState.parse(unlit), (), (), BlockState.parse(unlit))
+            for template in (shorts, ints):
+                tile = parse_snbt(template % kind)
+                with self.subTest(kind=kind, tile=tile):
+                    self.assertEqual(next_update(view_of({O: unlit},
+                                                         block_entities={O: tile}), O),
+                                     rest)
+            for key in ("lit_time_remaining", "cooking_time_spent"):
+                for value, spent in times:
+                    tile = parse_snbt(shorts % kind)
+                    tile[key] = value
+                    found = next_update(view_of({O: unlit}, block_entities={O: tile}), O)
+                    with self.subTest(kind=kind, key=key, value=(type(value).__name__,
+                                                                 int(value))):
+                        self.assertEqual(found, rest if spent else
+                                         Unjudged(O, BlockState.parse(unlit), burns))
+        # In a chunk 26.2 wrote (DataVersion 4903), laid as the writer lays
+        # a block entity there, at that chunk's own version.
+        folder = tempfile.mkdtemp(prefix="redstone-furnace-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        cell, unlit = (3, 64, 3), "minecraft:furnace[facing=north,lit=false]"
+        for tile, spent in ((parse_snbt(shorts % "furnace"), True),
+                            (held("furnace", (0, "raw_iron", 8)), True),
+                            (held("furnace", (0, "raw_iron", 8), (1, "coal", 8)), False)):
+            view = PlanView.over(save, overlay={cell: unlit}, block_entities={cell: tile})
+            with self.subTest(tile=tile):
+                self.assertEqual(view.chunk_version(cell), 4903)
+                found = next_update(view, cell)
+                self.assertEqual(found, Update(cell, BlockState.parse(unlit), (), (),
+                                               BlockState.parse(unlit))
+                                 if spent else Unjudged(cell, BlockState.parse(unlit), burns))
+
+    def test_a_trapped_or_copper_chest_is_named_with_its_phase(self):
+        """Whose own class is no key of the table: unjudged, phase 4."""
+        for name in ("minecraft:trapped_chest", "minecraft:copper_chest",
+                     "minecraft:waxed_oxidized_copper_chest"):
+            report = rest_state(view_of({O: self.chest(name=name)}))
+            with self.subTest(block=name):
+                self.assertEqual(report.judged, 0)
+                self.assertEqual(_phases(report.unjudged[0].reason), {"4"})
+            with self.assertRaises(NBTError):
+                ticker(view_of({O: self.chest(name=name)}), O)
+
+    def test_a_settle_holds_a_container_and_names_what_its_rule_says(self):
+        """A settle changes no container: one its rule judges at rest goes
+        unnamed, one it cannot judge or finds would change is named, as it
+        stands."""
+        cells = {O: CHEST, (2, 0, 0): self.chest("north", "left"),
+                 (4, 0, 0): CHEST, (5, 0, 0): self.chest("north", "right")}
+        found = settle(view_of(floored(cells)), sorted(cells))
+        self.assertEqual(found.changed, ())
+        self.assertEqual([(each.cell, each.reason) for each in found.unjudged], [
+            ((2, 0, 0), "no rest rule for a double chest before phase 4"),
+            ((4, 0, 0), "would pair with the chest at (5, 0, 0) at its next shape "
+                        "update, which settling does not follow"),
+            ((5, 0, 0), "no rest rule for a double chest before phase 4")])
+
+
+class StoredItemsUseTests(_SceneCase):
+    """What a comparator reads of a container whose contents the model
+    cannot read: an unknown carrying the words ``_plan.stored_items``
+    (``tests/test_plan_view.py``) says why in, all the way to the rest
+    rule, never a guess. These words are this library's own text."""
+
+    def comparator_over(self, tile, *, block=HOPPER):
+        """A comparator at (3, 64, 3) facing north, reading ``block`` at
+        (3, 64, 2), which stores ``tile``, in chunk (0, 0) of the scene."""
+        self.save.set_block(3, 63, 3, STONE)
+        self.save.set_block(3, 64, 3, comparator("north"))
+        self.save.set_block(3, 64, 2, block)
+        tag = TagCompound(tile)
+        tag.update({"x": TagInt(3), "y": TagInt(64), "z": TagInt(2)})
+        self.dim.chunk(0, 0).data["block_entities"] = TagList([tag],
+                                                              element_type=TAG_COMPOUND)
+        return PlanView.over(self.save)
+
+    def assertReadsUnknown(self, view, words):
+        answer = analog_signal(view, (3, 64, 2), "south")
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual(answer.reasons, (words,))
+        self.assertEqual(diode_input(view, (3, 64, 3)), answer)
+        found = next_update(view, (3, 64, 3))
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, words)
+
+    def test_a_stack_stored_before_item_components(self):
+        tile = parse_snbt('{id:"minecraft:hopper",Items:[{Slot:0b,'
+                          'id:"minecraft:stone",Count:5b}]}')
+        self.assertReadsUnknown(self.comparator_over(tile), (
+            "entry 0 is an item stack stored as before 1.20.5 (Count, tag), which "
+            "the game's own fixer reads, not this model"))
+
+    def test_a_loot_table(self):
+        tile = parse_snbt('{id:"minecraft:hopper",'
+                          'LootTable:"minecraft:chests/simple_dungeon"}')
+        self.assertReadsUnknown(self.comparator_over(tile), (
+            "it rolls its items from the loot table minecraft:chests/simple_dungeon "
+            "the first time anything reads it in the game, which no rule here follows"))
+
+    def test_a_block_entity_of_another_type(self):
+        self.assertReadsUnknown(self.comparator_over(held("chest", (0, "stone", 64))), (
+            "the block entity at (3, 64, 2) is a minecraft:chest, and a "
+            "minecraft:hopper holds a minecraft:hopper: what the game makes of that "
+            "is not judged before phase 4"))
+
+    def test_a_chunk_at_a_version_no_item_registry_was_read_at(self):
+        """The chunk restamped before anything reads it, the hopper there
+        storing iron: what it holds is not read at that version."""
+        self.dim.chunk(0, 0).data["DataVersion"] = TagInt(4671)
+        view = self.comparator_over(held("hopper", (0, "iron_ingot", 64)))
+        self.assertEqual(view.chunk_version((3, 64, 2)), 4671)
+        self.assertReadsUnknown(view, (
+            "a container in a chunk at DataVersion 4671: stored items are read only "
+            "at 4903 (26.2), 5023 (26.3)"))
+
+    def test_the_same_container_read_at_its_own_version(self):
+        """The twin of each: the hopper read where its chunk's version is one
+        the registry was read at, storing iron, reads by the formula."""
+        view = self.comparator_over(held("hopper", (0, "iron_ingot", 64)))
+        self.assertEqual(view.chunk_version((3, 64, 2)), 4903)
+        self.assertEqual(analog_signal(view, (3, 64, 2), "south"), 3)
+        self.assertEqual(diode_input(view, (3, 64, 3)), 3)
+
+    def test_a_furnace_whose_contents_cannot_be_read_is_not_judged(self):
+        tile = parse_snbt('{id:"minecraft:furnace",Items:[{Slot:0b,'
+                          'id:"minecraft:raw_iron",Count:5b}]}')
+        view = self.comparator_over(tile, block="minecraft:furnace[facing=north,lit=false]")
+        found = next_update(view, (3, 64, 2))
+        self.assertIsInstance(found, Unjudged)
+        self.assertIn("as before 1.20.5", found.reason)
 
 
 class UnknownTests(unittest.TestCase):
@@ -561,25 +2375,41 @@ class UnknownTests(unittest.TestCase):
         unsure = Unknown("u", low=0, high=1)
         self.assertEqual(_not(unsure), unsure)
 
-    def test_a_lamp_beside_a_comparator_is_not_judged_unless_a_lever_decides(self):
-        """A comparator's signal reads its block entity, so a lamp it points
-        at has no rest here; a powered lever beside the lamp lights it
-        whatever the comparator gives, and the lamp is judged."""
-        comparator = "minecraft:comparator[facing=south,mode=compare,powered=true]"
-        cells = floored({O: LAMP, (0, 0, 1): comparator})
-        found = next_update(view_of(cells), O)
-        self.assertIsInstance(found, Unjudged)
-        self.assertIn("a comparator", found.reason)
-        report = rest_state(view_of(cells))
-        self.assertEqual([each.cell for each in report.unjudged], [O, (0, 0, 1)])
-        self.assertIn("a comparator reads its block entity", report.unjudged[0].reason)
-        cells = floored({**cells, (1, 0, 0): LEVER_ON})
+    def test_a_lamp_beside_a_comparator_is_judged_by_what_it_stores(self):
+        """A powered comparator gives what its block entity stores (javap,
+        26.3: ``DiodeBlock.ownSignal`` 0-27 over ``ComparatorBlock
+        .getOutputSignal`` 0-31): with none stored, the fresh one's 0, so a
+        lamp it points at is dark at rest; storing 2 -- what it reads of a
+        hopper of 41 iron and four stone, as the game read that hopper --
+        it lights the lamp, and both stand at rest lit. A comparator in a
+        chunk nobody generated cannot be read, and neither can the lamp's
+        light."""
+        cells = floored({O: LAMP, (0, 0, 1): comparator("south", powered=True)})
         found = next_update(view_of(cells), O)
         self.assertIsInstance(found, Update)
+        self.assertTrue(found.at_rest)
+        self.assertEqual(emission(view_of(cells), (0, 0, 1), "north"), 0)
+        hopper = held("hopper", (0, "iron_ingot", 41), *((k, "stone", 1) for k in range(1, 5)))
+        cells = floored({**cells, (0, 0, 2): HOPPER})
+        view = view_of(cells, block_entities={(0, 0, 1): output(2), (0, 0, 2): hopper})
+        self.assertEqual(emission(view, (0, 0, 1), "north"), 2)
+        found = next_update(view, O)
         self.assertEqual(found.neighbor, ("set", BlockState.parse(LAMP_LIT)))
-        report = rest_state(view_of(cells))
+        report = rest_state(view)
         self.assertEqual([each.cell for each in report.faults], [O])
-        self.assertEqual([each.cell for each in report.unjudged], [(0, 0, 1)])
+        self.assertEqual(report.unjudged, ())
+        lit = view.with_cells({O: LAMP_LIT})
+        self.assertEqual(rest_state(lit).faults, ())
+        # The comparator east of the lamp, in a chunk never generated.
+        folder = tempfile.mkdtemp(prefix="redstone-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        save.set_block(15, 63, 5, STONE)
+        view = PlanView.over(save, overlay={(15, 64, 5): LAMP})
+        found = next_update(view, (15, 64, 5))
+        self.assertIsInstance(found, Unjudged)
+        self.assertIn("chunk (1, 0) is not generated", found.reason)
 
     def test_dust_beside_a_chunk_not_generated_is_not_judged_saying_why(self):
         folder = tempfile.mkdtemp(prefix="redstone-")
@@ -799,13 +2629,13 @@ class LocalPowerTests(unittest.TestCase):
         self.assertEqual(control_input(view, (1, 0, 0), "west", diodes_only=False), 0)
 
     def test_a_signal_that_reads_the_world_is_unknown_naming_the_block(self):
-        """In 26.3: a powered comparator, a trapped chest, a jukebox and the
-        test block read their block entity for a signal. Each is named with
-        the phase the plan brings a rule for it in: the comparator's with
-        its rest rule in phase 2, the other three's in phase 4."""
+        """In 26.3: a trapped chest, a jukebox and the test block read their
+        block entity for a signal, and each is named with the phase that
+        brings a rule for it (``redstone._RULE_PHASES``), phase 4. The
+        comparator's one signal that reads the world, a powered one's
+        toward the side it faces away from, is a rule now: what its block
+        entity stores (``ComparatorTests``)."""
         cases = (
-            ("minecraft:comparator[facing=north,mode=compare,powered=true]",
-             "south", "a comparator", 2),
             ("minecraft:trapped_chest[facing=north,type=single]", "north",
              "a trapped chest", 4),
             ("minecraft:jukebox[has_record=true]", "up", "a jukebox", 4),
@@ -818,25 +2648,31 @@ class LocalPowerTests(unittest.TestCase):
                 self.assertEqual(answer.cells, (O,))
                 self.assertEqual(answer.reason, f"{noun} reads its block entity "
                                  f"for its signal; no rule for it before phase {phase}")
-        # Where the record is a number, it is given: an unpowered
-        # comparator gives nothing.
-        view = view_of({O: "minecraft:comparator[facing=north,mode=compare,"
-                           "powered=false]"})
+        # A powered comparator facing north gives the cell south of it what
+        # it stores, 0 where nothing is stored, and nothing to any other
+        # side; an unpowered one gives nothing.
+        powered_ = comparator("north", powered=True)
+        self.assertEqual(emission(view_of({O: powered_}), O, "south"), 0)
+        view = view_of({O: powered_}, block_entities={O: output(7)})
+        self.assertEqual([emission(view, O, side) for side in SIDES], [0, 0, 0, 7, 0, 0])
+        self.assertEqual([strong(view, O, side) for side in SIDES], [0, 0, 0, 7, 0, 0])
+        view = view_of({O: comparator("north")}, block_entities={O: output(7)})
         self.assertEqual(emission(view, O, "south"), 0)
-        # A lamp a comparator points at is undecided, and a lever beside it
-        # decides it. (A diode's facing is its input side: facing south it
-        # gives out of its north side.)
-        cells = floored({O: LAMP, (0, 0, 1): "minecraft:comparator[facing=south,"
-                         "mode=compare,powered=true]"})
-        verdict = powered(view_of(cells), O)
-        self.assertIsInstance(verdict, Unknown)
-        self.assertIn("a comparator", verdict.reason)
-        cells[(1, 0, 0)] = LEVER_ON
-        self.assertIs(powered(view_of(cells), O), True)
-        # Facing north, it gives the lamp nothing.
-        cells = floored({O: LAMP, (0, 0, 1): "minecraft:comparator[facing=north,"
-                         "mode=compare,powered=true]"})
+        # A lamp a powered comparator points at is lit by what it stores,
+        # and a lever beside the lamp decides it whatever that is.
+        cells = floored({O: LAMP, (0, 0, 1): comparator("south", powered=True)})
         self.assertIs(powered(view_of(cells), O), False)
+        self.assertIs(powered(view_of(cells, block_entities={(0, 0, 1): output(3)}), O),
+                      True)
+        stale = view_of(cells, block_entities={(0, 0, 1): output(20)})
+        self.assertIsInstance(powered(stale, O), Unknown)
+        cells[(1, 0, 0)] = LEVER_ON
+        self.assertIs(powered(view_of(cells, block_entities={(0, 0, 1): output(20)}), O),
+                      True)
+        # Facing north, it gives the lamp nothing.
+        cells = floored({O: LAMP, (0, 0, 1): comparator("north", powered=True)})
+        self.assertIs(powered(view_of(cells, block_entities={(0, 0, 1): output(9)}), O),
+                      False)
 
     def test_a_cell_not_read_is_unknown_saying_why(self):
         view = view_of({O: STONE}, elsewhere=None)
@@ -1219,10 +3055,10 @@ class SettleWiresTests(unittest.TestCase):
                     else:
                         self.assertEqual(answer, truth[cell])
 
-    def test_a_circuit_settles_its_dust_as_the_contract_writes_it(self):
-        """The recipe a circuit settles its dust by (the phase 1 contract,
-        1.8.3), over a plan alone: the sides first, then the power, every
-        other part as declared."""
+    def test_a_circuit_settles_its_dust_sides_first_then_power(self):
+        """The recipe a circuit settles its dust by (``Circuit``'s, in
+        ``circuit._settle_dust``), over a plan alone: the sides first, then
+        the power, every other part as declared."""
         cells = {(x, -1, 0): BlockState.parse(STONE) for x in range(5)}
         cells[O] = BlockState.parse(LEVER_ON)
         cells.update({(x, 0, 0): BlockState.parse(dust(0)) for x in (1, 2, 3)})
@@ -1251,7 +3087,8 @@ class SettleWiresTests(unittest.TestCase):
 class FamilyInputTests(unittest.TestCase):
     """What each family reads: a repeater's input, side input and priority,
     a torch's block, and every family's footing -- the hand cases the game
-    answered (the 1d spec's Appendix A.3), each beside its twin."""
+    answered (the probe's, whose answers ``fixtures/redstone.json`` holds),
+    each beside its twin."""
 
     def test_a_repeater_takes_its_input_at_its_facing(self):
         """``a_repeater_takes_its_input_at_its_facing``, run: facing west it
@@ -1264,10 +3101,12 @@ class FamilyInputTests(unittest.TestCase):
         self.assertEqual(diode_input(view_of(cells), O), 0)
 
     def test_dust_at_the_input_gives_its_power_by_identity(self):
-        """A.2: ``getInputSignal`` 3 from a dot of 3 -- which the repeater
-        joins, so it points at it. The game then reads the dust's power by
-        identity, which decides the input where its signal cannot be said:
-        the dust's other sides wait on cells not read, its power does not."""
+        """``DiodeBlock.getInputSignal``, asked of the game over a grid
+        level as the probe's is (``tools/probe_redstone.py``; 26.3,
+        2026-11-23), gave 3 from a dot of 3 -- which the repeater joins, so
+        it points at it. The game then reads the dust's power by identity,
+        which decides the input where its signal cannot be said: the dust's
+        other sides wait on cells not read, its power does not."""
         cells = floored({(-1, 0, 0): dot(3), O: repeater("west")})
         view = view_of(cells)
         self.assertEqual(emission(view, (-1, 0, 0), "east"), 3)
@@ -1359,11 +3198,13 @@ class FamilyInputTests(unittest.TestCase):
 
 
 class UpdateTests(unittest.TestCase):
-    """One round of updates: the game's answers on its grid level (the 1d
-    spec's Appendix A.2), the hand cases, and what ``after`` means."""
+    """One round of updates: the game's answers on the probe's grid level
+    (``tools/probe_redstone.py``), the hand cases, and what ``after``
+    means."""
 
     def test_the_grid_levels_answers(self):
-        """A.2, row by row: ``(cells, cell, shape sides, neighbor)``."""
+        """The grid level's answers, row by row: ``(cells, cell, shape
+        sides, neighbor)``."""
         cross = "minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]"
         lever_off = "minecraft:lever[face=floor,facing=north,powered=false]"
         rows = (
@@ -1392,6 +3233,31 @@ class UpdateTests(unittest.TestCase):
                     for side, text in shape))
                 self.assertEqual(found.neighbor, neighbor)
                 self.assertEqual(found.at_rest, not shape and not neighbor)
+
+    def test_at_rest_is_that_nothing_changes(self):
+        """``Update.at_rest``, this library's own definition, held on records
+        made by hand: no shape update changes the cell, and the neighbor
+        update does nothing, or schedules one lone tick whose run leaves
+        the state and the block entity as they are -- what the harness's
+        wake counts at rest, a comparator in subtract mode keeping a
+        ``powered`` nobody reads among them. A further action beside the
+        tick, a state the tick moves or a block entity it changes is not
+        at rest, whatever else holds."""
+        stored = BlockState.parse(comparator("north", mode="subtract", powered=True))
+        other = BlockState.parse(comparator("north", mode="subtract"))
+        tick = ("tick", 2, "NORMAL")
+        rows = (
+            (Update(O, stored, (), (), stored), True),
+            (Update(O, stored, (), tick, stored), True),
+            (Update(O, stored, (("down", None),), (), stored), False),
+            (Update(O, stored, (), ("set", other), other), False),
+            (Update(O, stored, (), tick, other), False),
+            (Update(O, stored, (), tick, stored, (("set", other),)), False),
+            (Update(O, stored, (), tick, stored, (), (("OutputSignal", 3),)), False),
+        )
+        for update, at_rest in rows:
+            with self.subTest(update=update):
+                self.assertIs(update.at_rest, at_rest)
 
     def test_a_repeater_ticks_by_its_delay_with_the_games_priority(self):
         """``checkTickOnNeighbor``: two game ticks a delay, ``HIGH`` turning
@@ -1502,11 +3368,14 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(found.shape, (("up", joined), ("east", joined)))
 
     def test_after_is_where_the_cell_comes_to_rest(self):
-        """Over drawn neighborhoods: a cell is at rest exactly when its
-        ``after`` is what it stores, and laid at its ``after`` it is at
-        rest -- its own play properties feed none of its inputs."""
+        """Over drawn neighborhoods of the five phase 1 families, which
+        ``_CENTERS`` draws (the probe's ``PHASE1_FAMILIES``; the four the
+        model gained since are held so by ``ComparatorTests``,
+        ``HopperTests`` and ``DispenserTests``): a cell is at rest exactly
+        when its ``after`` is what it stores, and laid at its ``after`` it
+        is at rest -- its own play properties feed none of its inputs."""
         rng = random.Random(0x1D4)
-        seen = dict.fromkeys(FAMILIES.values(), 0)
+        seen = dict.fromkeys(_probe().PHASE1_FAMILIES.values(), 0)
         unrested = 0
         for _ in range(300):
             cells = _network(rng)
@@ -1527,15 +3396,14 @@ class UpdateTests(unittest.TestCase):
         self.assertGreater(unrested, 50)
 
     def test_any_other_block_is_not_judged_and_says_why(self):
-        cells = floored({O: STONE, (1, 0, 0): "minecraft:comparator[facing=north,"
-                         "mode=compare,powered=false]", (2, 0, 0):
-                         "minecraft:hopper[enabled=true,facing=down]",
+        """Stone and an observer are no block a rule here judges; the
+        comparator and the hopper beside them are, and stand at rest."""
+        cells = floored({O: STONE, (1, 0, 0): comparator("north"),
+                         (2, 0, 0): HOPPER,
                          (3, 0, 0): "minecraft:observer[facing=north,powered=false]"})
         view = view_of(cells)
         reasons = {
             O: "no rule here says what an update does to a stone",
-            (1, 0, 0): "no rest rule for a comparator before phase 2",
-            (2, 0, 0): "no rest rule for a hopper before phase 2",
             (3, 0, 0): "no rest rule for an observer before phase 4",
         }
         for cell, words in reasons.items():
@@ -1543,6 +3411,14 @@ class UpdateTests(unittest.TestCase):
             self.assertIsInstance(found, Unjudged)
             self.assertEqual((found.cell, found.block), (cell, view.state(cell)))
             self.assertIn(words, found.reason)
+        self.assertIn("only to dust, a repeater, a redstone torch, a lamp, a lever, "
+                      "a comparator, a hopper, a dispenser, a dropper, a chest, a "
+                      "barrel, a furnace, a smoker or a blast furnace",
+                      next_update(view, O).reason)
+        for cell in ((1, 0, 0), (2, 0, 0)):
+            found = next_update(view, cell)
+            self.assertIsInstance(found, Update)
+            self.assertTrue(found.at_rest)
         view = view_of({}, elsewhere=None)
         found = next_update(view, O)
         self.assertEqual(found, Unjudged(O, None, view.why(O)))
@@ -1556,8 +3432,9 @@ class RestReportTests(unittest.TestCase):
     def scene(self):
         """A floor lever with a lamp and a dust stored dark beside it, the
         dust beyond (at rest: it reads the near dust's stored 0), a torch
-        on a block a wall lever powers, a comparator, an observer, a
-        hopper, stone and air."""
+        on a block a wall lever powers, a comparator reading air and a
+        hopper nothing powers (both at rest), an observer, stone and
+        air."""
         return floored({
             O: LEVER_ON, (1, 0, 0): dust(0, north="none", south="none"),
             (2, 0, 0): dust(0, north="none", south="none"), (-1, 0, 0): LAMP,
@@ -1612,46 +3489,53 @@ class RestReportTests(unittest.TestCase):
         cells = self.scene()
         report = rest_state(view_of(cells))
         self.assertEqual(report.read, len(cells))
-        self.assertEqual(report.judged, 6)
-        self.assertEqual([each.cell for each in report.unjudged],
-                         [(4, 0, 0), (5, 0, 0), (6, 0, 0)])
+        self.assertEqual(report.judged, 8)
+        self.assertEqual([each.cell for each in report.unjudged], [(5, 0, 0)])
         self.assertEqual([each.reason for each in report.unjudged], [
-            "no rest rule for a comparator before phase 2",
-            "no rest rule for an observer before phase 4",
-            "no rest rule for a hopper before phase 2"])
+            "no rest rule for an observer before phase 4"])
         # Stone and air are read, and nothing else.
         report = rest_state(view_of(cells), [(0, 0, 2), (7, 0, 0), (0, -1, 0)])
         self.assertEqual((report.read, report.judged, report.faults,
                           report.intended, report.unjudged), (3, 0, (), (), ()))
 
     def test_each_block_not_judged_is_named_with_the_phase_that_judges_it(self):
-        """The phase each rest rule comes in is the plan's: the comparator,
-        hopper, dispenser and dropper in phase 2, the piston and the sticky
-        piston in phase 3 (its "Motion" row), every other reader in phase
-        4. A block a comparator reads (``Mechanics.analog``: a composter, a
-        chest, a cake) is named though it gives no signal and reads none;
-        and a cell not judged is printed with the block it holds."""
-        comparator = "minecraft:comparator[facing=north,mode=compare,powered=false]"
+        """The phase each rest rule comes in is ``redstone._RULE_PHASES``':
+        the piston and the sticky piston in phase 3, every other block no
+        rule here judges in phase 4 -- a composter, a double or a
+        waterlogged chest, a trapped chest, a lit furnace among them. The
+        comparator, the dropper and a single dry chest are judged, and sit
+        at rest here. A block a comparator reads (``Mechanics.analog``: a
+        composter, a chest, a cake) is named though it gives no signal and
+        reads none; and a cell not judged is printed with the block it
+        holds."""
+        composter = "minecraft:composter[level=3]"
         cells = floored({
             O: "minecraft:piston[extended=false,facing=up]",
             (1, 0, 0): "minecraft:sticky_piston[extended=false,facing=north]",
-            (2, 0, 0): "minecraft:composter[level=3]",
-            (3, 0, 0): "minecraft:chest[facing=north,type=single,waterlogged=false]",
-            (4, 0, 0): comparator,
+            (2, 0, 0): composter,
+            (3, 0, 0): CHEST,
+            (4, 0, 0): comparator("north"),
             (5, 0, 0): "minecraft:dropper[facing=up,triggered=false]",
             (6, 0, 0): STONE,
+            (8, 0, 0): "minecraft:chest[facing=north,type=left,waterlogged=false]",
+            (10, 0, 0): "minecraft:chest[facing=north,type=single,waterlogged=true]",
+            (12, 0, 0): "minecraft:trapped_chest[facing=north,type=single,"
+                        "waterlogged=false]",
+            (14, 0, 0): "minecraft:furnace[facing=north,lit=true]",
         })
         report = rest_state(view_of(cells), sorted(c for c in cells if c[1] == 0))
         self.assertEqual([(each.cell, each.reason) for each in report.unjudged], [
             (O, "no rest rule for a piston before phase 3"),
             ((1, 0, 0), "no rest rule for a sticky piston before phase 3"),
             ((2, 0, 0), "no rest rule for a composter before phase 4"),
-            ((3, 0, 0), "no rest rule for a chest before phase 4"),
-            ((4, 0, 0), "no rest rule for a comparator before phase 2"),
-            ((5, 0, 0), "no rest rule for a dropper before phase 2")])
-        self.assertEqual((report.read, report.judged, report.faults), (7, 0, ()))
-        self.assertEqual(str(report.unjudged[4]), f"(4, 0, 0) {comparator}: not "
-                         f"judged: no rest rule for a comparator before phase 2")
+            ((8, 0, 0), "no rest rule for a double chest before phase 4"),
+            ((10, 0, 0), "no rest rule for a waterlogged chest before phase 4"),
+            ((12, 0, 0), "no rest rule for a trapped chest before phase 4"),
+            ((14, 0, 0), "what its block entity's ticker burns is not followed "
+                         "before phase 4")])
+        self.assertEqual((report.read, report.judged, report.faults), (11, 3, ()))
+        self.assertEqual(str(report.unjudged[2]), f"(2, 0, 0) {composter}: not "
+                         f"judged: no rest rule for a composter before phase 4")
         for name in ("minecraft:composter", "minecraft:chest", "minecraft:cake"):
             with self.subTest(block=name):
                 self.assertFalse(mechanics(name, {}).source)
@@ -1664,17 +3548,28 @@ class RestReportTests(unittest.TestCase):
     def test_one_block_is_named_with_one_phase_in_every_message(self):
         """A block whose signal reads the world is named by a cell that
         reads its signal as well as by its own cell, and each names the
-        phase the plan's rows bring its rules in: the comparator's in
-        phase 2, its rest rule with ``analog.py``, and the trapped chest's,
-        the jukebox's and the test block's in phase 4. So a rest report or
-        a reach report with a lamp beside one names one phase for it.
-        Every state of each is asked toward every side, weak and strong;
-        the blocks are the fixture's ``world_signal`` less dust, so a game
-        that adds one fails here by name."""
-        phases = {"minecraft:comparator": "2", "minecraft:jukebox": "4",
-                  "minecraft:test_block": "4", "minecraft:trapped_chest": "4"}
-        self.assertEqual(sorted(machine_facts().world_signal - {WIRE}),
+        phase that brings its rules (``redstone._RULE_PHASES``): the
+        trapped chest's, the jukebox's and the test block's in phase 4. So
+        a rest report or a reach report with a lamp beside one names one
+        phase for it. Every state of each is asked toward every side, weak
+        and strong; the blocks are the fixture's ``world_signal`` less dust
+        and the comparator, whose one signal that reads the world is its
+        block entity's (``ComparatorTests``) -- judged in every state, it
+        gives a number toward every side and no message names a phase for
+        it -- so a game that adds one fails here by name."""
+        phases = {"minecraft:jukebox": "4", "minecraft:test_block": "4",
+                  "minecraft:trapped_chest": "4"}
+        self.assertEqual(sorted(machine_facts().world_signal
+                                - {WIRE, "minecraft:comparator"}),
                          sorted(phases))
+        for props in _states_of("minecraft:comparator"):
+            state = BlockState("minecraft:comparator", props)
+            view = view_of({O: state})
+            with self.subTest(state=str(state)):
+                self.assertIsInstance(next_update(view, O), Update)
+                for toward in SIDES:
+                    self.assertIs(type(emission(view, O, toward)), int)
+                    self.assertIs(type(strong(view, O, toward)), int)
         for name, phase in sorted(phases.items()):
             beside = []
             for props in _states_of(name):
@@ -1712,12 +3607,12 @@ class RestReportTests(unittest.TestCase):
                 self.assertEqual(_phases(str(found[0])), {phase})
 
     def test_no_message_over_the_hand_cases_says_a_word_only_a_verdict_may_say(self):
-        """D7 over the hand cases (the 1d spec, 6.4): each case's rest
+        """D7 over the probe's hand cases: each case's rest
         report, its repr, every line it lists, and every answer the model
         gives to the case's questions."""
         texts = []
-        for made in _probe().hand_cases():
-            view = view_of(made.cells)
+        for made in _probe().hand_cases() + _probe().hand_item_cases():
+            view = _view(made)
             report = rest_state(view)
             texts += [report.text(), repr(report)]
             texts += [str(each) for each in report.faults + report.unjudged]
@@ -1731,30 +3626,31 @@ class RestReportTests(unittest.TestCase):
         asked it -- its rest report, the repr, every line the report lists
         and every answer the model gives its questions -- the report on
         each update case's center, which holds every kind of change the
-        sweep found for every family, and each settle twin's, which names
-        its lamp."""
+        sweep found for every family it draws (the five phase 1 families,
+        the probe's ``PHASE1_FAMILIES``), and each settle twin's, which
+        names its lamp."""
         texts, reasons = [], set()
         for case in _sweep("hand"):
-            view = view_of(case.cells)
+            view = _view(case)
             report = rest_state(view)
             texts += [report.text(), repr(report)]
             texts += [str(each) for each in report.faults + report.unjudged]
             texts += redstone_cases.answers(view, case.asks, case.center)
         for case in _sweep("update"):
-            report = rest_state(view_of(case.cells), [case.center])
+            report = rest_state(_view(case), [case.center])
             texts += [report.text(), repr(report)]
             texts += [str(each) for each in report.faults + report.unjudged]
             reasons.update((fault.kind, fault.by.split(":")[0], _family(fault.block))
                            for fault in report.faults)
         for case in _sweep("settle"):
             if case.kind == "twin":
-                texts.append(rest_state(view_of(case.cells)).text())
-        # What the reports say is no handful of lines: every family changes
-        # at an update center, and both kinds of change are there, a block
-        # that would break and one that would go stale, by a shape update
-        # and by a neighbor update.
+                texts.append(rest_state(_view(case)).text())
+        # What the reports say is no handful of lines: every family the
+        # update sweep draws changes at an update center, and both kinds of
+        # change are there, a block that would break and one that would go
+        # stale, by a shape update and by a neighbor update.
         self.assertEqual(sorted({family for _kind, _by, family in reasons}),
-                         sorted(redstone.FAMILIES.values()))
+                         sorted(_probe().PHASE1_FAMILIES.values()))
         self.assertEqual(sorted({kind for kind, _by, _block in reasons}),
                          ["breaks", "stale"])
         self.assertEqual(sorted({by for _kind, by, _block in reasons}),
@@ -1779,23 +3675,39 @@ class RestReportTests(unittest.TestCase):
 
     def test_the_text_says_what_it_read_and_ends_with_the_sentence(self):
         text = rest_state(view_of(self.scene())).text().splitlines()
-        self.assertEqual(text[0], "read 21 cells: 2 dust, 1 torch, 1 lamp, 2 levers; "
-                         "15 others")
-        self.assertEqual(text[1], "3 would change:")
+        self.assertEqual(text[0], "read 21 cells: 2 dust, 1 torch, 1 lamp, 2 levers, "
+                         "1 comparator, 1 hopper; 13 others")
+        self.assertEqual(text[1], "1 hopper moves items on its own; what it "
+                         "moves is not judged.")
+        self.assertEqual(text[2], "3 would change:")
         self.assertIn("0 declared not at rest", text)
-        self.assertIn("3 not judged:", text)
+        self.assertIn("1 not judged:", text)
         self.assertEqual(text[-1], "This says it sits as written. Nothing here has run it.")
         quiet = rest_state(view_of({O: STONE})).text().splitlines()
         self.assertEqual(quiet, ["read 1 cell: no dust, repeater, redstone torch, "
-                                 "lamp or lever; 1 other", "0 would change",
+                                 "lamp, lever, comparator, hopper, dispenser, "
+                                 "dropper, chest, barrel, furnace, smoker or blast "
+                                 "furnace; 1 other", "0 would change",
                                  "0 declared not at rest", "0 not judged",
                                  "This says it sits as written. Nothing here has run it."])
+        # Two hoppers, and every kind a rule here judges counted by its own
+        # word, the containers' among them.
+        cells = floored({O: HOPPER, (2, 0, 0): HOPPER, (4, 0, 0): CHEST,
+                         (6, 0, 0): "minecraft:barrel[facing=up,open=false]",
+                         (8, 0, 0): "minecraft:blast_furnace[facing=north,lit=false]",
+                         (10, 0, 0): "minecraft:dropper[facing=up,triggered=false]"})
+        text = rest_state(view_of(cells)).text().splitlines()
+        self.assertEqual(text[:2], [
+            "read 12 cells: 2 hoppers, 1 dropper, 1 chest, 1 barrel, 1 blast "
+            "furnace; 6 others",
+            "2 hoppers move items on their own; what they move is not "
+            "judged."])
 
     def test_the_repr_is_counts_alone(self):
         report = rest_state(view_of(self.scene()))
         self.assertIsInstance(report, RestReport)
-        self.assertEqual(repr(report), "<RestReport 6 judged, 3 would change, "
-                         "3 not judged>")
+        self.assertEqual(repr(report), "<RestReport 8 judged, 3 would change, "
+                         "1 not judged>")
         self.assertFalse(hasattr(report, "at_rest"))
         self.assertEqual(report, rest_state(view_of(self.scene())))
 
@@ -1817,7 +3729,7 @@ class RestReportTests(unittest.TestCase):
 
 
 class PowerViewTests(unittest.TestCase):
-    """The number a power view prints for a cell (the contract's R6), and
+    """The number a power view prints for a cell (``power_level``), and
     the sides a block could give a signal toward."""
 
     def test_each_kind_of_block_shows_its_own_number(self):
@@ -1848,9 +3760,17 @@ class PowerViewTests(unittest.TestCase):
         self.assertEqual(shown[(10, 0, 0)], 0)
         self.assertIsNone(shown[(16, 0, 0)])
         self.assertIsNone(shown[(14, 0, 0)], "every air of the game's is blank")
-        comparator = power_level(view, (12, 0, 0))
-        self.assertIsInstance(comparator, Unknown)
-        self.assertIn("a comparator", comparator.reason)
+        # A powered comparator shows what its block entity stores, the
+        # fresh one's 0 where none is stored; a hopper shows what reaches
+        # it -- each a source and a reader, by the generated facts, with no
+        # rule of this function's own.
+        self.assertEqual(power_level(view, (12, 0, 0)), 0)
+        view = view_of({**cells, (13, 0, 0): HOPPER},
+                       block_entities={(12, 0, 0): output(6)})
+        self.assertEqual(power_level(view, (12, 0, 0)), 6)
+        self.assertEqual(power_level(view, (13, 0, 0)), 0)
+        view = view_of({**cells, (13, 0, 0): HOPPER, (13, 0, 1): LEVER_ON})
+        self.assertEqual(power_level(view, (13, 0, 0)), 15)
 
     def test_dust_shows_its_stored_power_or_where_it_is_going(self):
         cells = floored({O: dot(0), (1, 0, 0): LEVER_ON})
@@ -1976,7 +3896,7 @@ class SettleTests(unittest.TestCase):
         """A wall lever on the block the latch's dust already powers: thrown,
         it moves no cell of the loop, since that block was powered before,
         but it reaches the loop, and where a latch settles once it is
-        reached is a matter of timing (the 1d spec, 5.6)."""
+        reached is a matter of timing, which this model does not follow."""
         lever = (4, 0, 0)
         cells = floored({**_latch(),
                          lever: "minecraft:lever[face=wall,facing=east,powered=false]"})
@@ -2107,6 +4027,481 @@ class SettleTests(unittest.TestCase):
                                                   if each.cell == cell))
 
 
+class SettleItemTests(unittest.TestCase):
+    """Where the four families that read and hold items come to rest with
+    the others (``settle``): a comparator's output carried from round to
+    round as its block entity holds it, so what reads it reads what it
+    settled at (``Settled.outputs``, ``rest_outputs``); and contents that
+    move as a circuit settles -- a hopper's push or pull, by its block
+    entity's own ticker, a dispenser's or a dropper's firing -- which a
+    comparator reading them cannot be said to settle on. Each reading of a
+    container here is the container formula's (``container_strength``,
+    which ``ContainerStrengthTests`` holds to the game), each comparator's
+    output and whether it turns on are its block's own rules (javap, 26.3,
+    ``ComparatorBlock.calculateOutputSignal`` and ``shouldTurnOn``), and
+    each dust's power is the wire rule's; the words an unknown says are
+    this library's own text."""
+
+    LINE = tuple((x, 0, 0) for x in (1, 2, 3))
+
+    def chain(self, iron: int):
+        """A comparator facing west at O, reading a hopper of ``iron`` iron
+        ingots behind it, its output running east through three dust to a
+        lamp, all written as if nothing were powered."""
+        cells = floored({O: comparator("west"), (-1, 0, 0): HOPPER,
+                         **{cell: dust(0, north="none", south="none")
+                            for cell in self.LINE},
+                         (4, 0, 0): LAMP})
+        return view_of(cells, block_entities={
+            (-1, 0, 0): held("hopper", (0, "iron_ingot", iron))}), cells
+
+    def pair(self):
+        """Comparator A at O facing west, reading a hopper of 46 iron (3);
+        comparator B east of it facing north in subtract mode, reading a
+        hopper of 92 iron (5), A on its west side. Both written unpowered,
+        storing nothing."""
+        cells = floored({O: comparator("west"), (-1, 0, 0): HOPPER,
+                         (1, 0, 0): comparator("north", mode="subtract"),
+                         (1, 0, -1): HOPPER})
+        return view_of(cells, block_entities={
+            (-1, 0, 0): held("hopper", (0, "iron_ingot", 46)),
+            (1, 0, -1): held("hopper", (0, "iron_ingot", 64), (1, "iron_ingot", 28))}), cells
+
+    def fed(self, around, *, rear=(0, 0, -1)):
+        """A comparator facing north at O reading a single chest of 64
+        stone at ``rear`` (behind it, or past stone behind it), with
+        ``around`` laid round them."""
+        cells = {O: comparator("north"), rear: CHEST}
+        if rear != (0, 0, -1):
+            cells[(0, 0, -1)] = STONE
+        cells = floored({**cells, **around})
+        return view_of(cells, block_entities={rear: held("chest", (0, "stone", 64))}), cells
+
+    def test_a_comparators_output_is_carried_to_the_dust_it_powers(self):
+        """46 iron in a hopper reads 3 and 45 reads 2 (``least_count``), so
+        the comparator, written unpowered and storing nothing, settles
+        powered at that output, and the dust it powers takes 3, 2 and 1
+        and lights the lamp -- or 2, 1 and 0 and leaves it dark: the dust
+        reads the output the comparator settled at, not the one it was
+        written with. Written as it settles, nothing moves."""
+        self.assertEqual((least_count(3, slots=5), least_count(2, slots=5)), (46, 23))
+        for iron, powers, lit in ((46, ("3", "2", "1"), True), (45, ("2", "1", "0"), False)):
+            view, cells = self.chain(iron)
+            found = settle(view, list(cells))
+            with self.subTest(iron=iron):
+                self.assertEqual(found.outputs, ((O, int(powers[0])),))
+                self.assertEqual(found.states[O].properties["powered"], "true")
+                self.assertEqual(tuple(found.states[cell].properties["power"]
+                                       for cell in self.LINE), powers)
+                self.assertIs(_lit(found.states[(4, 0, 0)]), lit)
+                self.assertEqual((found.unjudged, found.outside), ((), ()))
+                self.assertEqual(rest_outputs(view, list(cells)), {O: int(powers[0])})
+                settled = view_of({**cells, **found.states}, block_entities={
+                    (-1, 0, 0): held("hopper", (0, "iron_ingot", iron)),
+                    O: output(int(powers[0]))})
+                again = settle(settled, list(cells))
+                self.assertEqual((again.changed, again.rounds), ((), 0))
+                self.assertEqual(again.outputs, found.outputs)
+                self.assertEqual(rest_state(settled).faults, ())
+
+    def test_one_comparator_reads_another_as_its_output_settles(self):
+        """B, in subtract mode, reads 5 behind it and A's 3 beside it: 2.
+        Written with A storing nothing, B reads A's 0 at first, and would
+        rest at 5 if it went on reading what A stores; it rests at 2 on the
+        output A settles at, carried from round to round."""
+        view, cells = self.pair()
+        found = settle(view, list(cells))
+        self.assertEqual(found.outputs, ((O, 3), ((1, 0, 0), 2)))
+        self.assertEqual({cell: found.states[cell].properties["powered"]
+                          for cell in (O, (1, 0, 0))}, {O: "true", (1, 0, 0): "true"})
+        self.assertEqual(alternate(view.with_cells(found.states), (1, 0, 0)), 0,
+                         "as written, A gives B nothing: its output is carried, "
+                         "not stored")
+        self.assertEqual(rest_outputs(view, list(cells)), {O: 3, (1, 0, 0): 2})
+
+    def test_rest_outputs_refuses_an_output_it_cannot_name(self):
+        """The outputs a rule declares are written as they settle, or not
+        at all: a comparator reading a chest a hopper feeds has none this
+        model can name, and the refusal names it with why."""
+        view, cells = self.fed({(0, 1, -1): HOPPER})
+        with self.assertRaises(Refused) as caught:
+            rest_outputs(view, list(cells))
+        self.assertIn("no output this model can name", str(caught.exception))
+        self.assertEqual([(each.cell, each.block) for each in caught.exception.faults],
+                         [(O, BlockState.parse(comparator("north")))])
+        self.assertIn("moves items into (0, 0, -1)", caught.exception.faults[0].reason)
+
+    def test_a_comparator_reading_contents_a_hopper_moves_is_unknown_naming_it(self):
+        """An enabled hopper pushing into the chest, or pulling out of it
+        from below, moves what the comparator reads as the circuit
+        settles, by its block entity's own ticker, whatever it holds:
+        unknown for the rest of the settle, naming the hopper -- through a
+        conductor as much as directly. A hopper above facing away, or
+        written locked by a block of redstone, moves nothing the comparator
+        reads, and the reading is the chest's 1. One update still judges
+        the comparator against the contents as they stand, the ticker
+        excepted from rest."""
+        cases = (
+            ({(0, 1, -1): HOPPER}, (0, 0, -1),
+             "the hopper at (0, 1, -1) moves items into (0, 0, -1) on its own: "
+             "what a comparator reads there changes with time, which this model "
+             "does not follow"),
+            ({(0, -1, -1): hopper_into("east"), (1, -1, -1): STONE}, (0, 0, -1),
+             "the hopper at (0, -1, -1) moves items out of (0, 0, -1) on its own: "
+             "what a comparator reads there changes with time, which this model "
+             "does not follow"),
+            ({(0, 1, -2): HOPPER}, (0, 0, -2),
+             "the hopper at (0, 1, -2) moves items into (0, 0, -2) on its own: "
+             "what a comparator reads there changes with time, which this model "
+             "does not follow"),
+        )
+        for around, rear, words in cases:
+            view, cells = self.fed(around, rear=rear)
+            found = settle(view, list(cells))
+            with self.subTest(around=around):
+                unknown = found.states[O]
+                self.assertIsInstance(unknown, Unknown)
+                self.assertEqual(unknown.reasons, (words,))
+                self.assertIn(rear, unknown.cells)
+                self.assertEqual(found.outputs, ((O, Unknown(words, cells=unknown.cells)),))
+                self.assertEqual([(each.cell, each.reason) for each in found.unjudged],
+                                 [(O, words)])
+                self.assertIsInstance(next_update(view, O), Update)
+        for around in ({}, {(0, 1, -1): hopper_into("east")},
+                       {(0, 1, -1): hopper_into("down", enabled=False), (0, 2, -1): BLOCK}):
+            view, cells = self.fed(around)
+            found = settle(view, list(cells))
+            with self.subTest(around=around):
+                self.assertEqual(found.outputs, ((O, 1),))
+                self.assertEqual(found.states[O].properties["powered"], "true")
+
+    def test_a_dropper_that_fires_as_the_circuit_settles_is_named(self):
+        """A dropper written untriggered beside a powered lever fires as
+        the circuit settles (its ``triggered`` rises against the view):
+        its state is known, its firing named as not followed, and a
+        comparator reading the chest it faces cannot be said to settle.
+        Written triggered, it fired before it was written, and the
+        comparator reads the chest's 1. A dispenser alike."""
+        for name in ("dropper", "dispenser"):
+            for triggered in (False, True):
+                cells = floored({O: f"minecraft:{name}[facing=east,triggered={_text(triggered)}]",
+                                 (0, 0, 1): LEVER_ON, (1, 0, 0): CHEST,
+                                 (2, 0, 0): comparator("west")})
+                view = view_of(cells, block_entities={(1, 0, 0): held("chest", (0, "stone", 64))})
+                found = settle(view, list(cells))
+                with self.subTest(block=name, triggered=triggered):
+                    self.assertEqual(found.states[O],
+                                     BlockState.parse(f"minecraft:{name}[facing=east,"
+                                                      f"triggered=true]"))
+                    if triggered:
+                        self.assertEqual((found.unjudged, found.outputs),
+                                         ((), (((2, 0, 0), 1),)))
+                        continue
+                    words = (f"the {name} at (0, 0, 0) fires as the circuit settles: "
+                             f"what it fires is not followed before M3")
+                    self.assertEqual(found.unjudged, (
+                        Unjudged(O, BlockState.parse(cells[O]), words),
+                        Unjudged((2, 0, 0), BlockState.parse(comparator("west")), words)))
+                    self.assertIsInstance(found.states[(2, 0, 0)], Unknown)
+
+    def test_a_loop_through_a_comparator_is_named(self):
+        """A comparator in subtract mode reads 15 behind it and its own
+        output, two dust on, beside it: 15 less what it gives, which no
+        output equals -- a clock. Its loop, disturbed as it settles, is
+        unknown, and so are its output and the rest of its states; laid
+        already at rest in compare mode the loop holds still."""
+        loop = (O, (0, 0, 1), (1, 0, 0), (1, 0, 1))
+        cells = floored({O: comparator("west", mode="subtract"), (-1, 0, 0): BLOCK,
+                         (1, 0, 0): dust(0, north="none", east="none"),
+                         (1, 0, 1): dust(0, south="none", east="none"),
+                         (0, 0, 1): dust(0, south="none", west="none")})
+        view = view_of(cells)
+        found = settle(view, list(cells))
+        self.assertEqual(found.loops, (loop,))
+        for cell in loop:
+            with self.subTest(cell=cell):
+                self.assertIsInstance(found.states[cell], Unknown)
+                self.assertIn("a loop through (0, 0, 0)", found.states[cell].reason)
+                self.assertIn("a clock or a latch", found.states[cell].reason)
+        (cell, value), = found.outputs
+        self.assertEqual((cell, value.low, value.high), (O, 0, 15))
+        for function in (rest_states, rest_outputs):
+            with self.subTest(function=function.__name__):
+                with self.assertRaises(Refused):
+                    function(view, list(cells))
+        # Compare mode, written as it rests: 15 behind, 13 beside, 15 out.
+        cells.update({O: comparator("west", powered=True),
+                      (1, 0, 0): dust(15, north="none", east="none"),
+                      (1, 0, 1): dust(14, south="none", east="none"),
+                      (0, 0, 1): dust(13, south="none", west="none")})
+        found = settle(view_of(cells, block_entities={O: output(15)}), list(cells))
+        self.assertEqual(found.loops, (loop,))
+        self.assertEqual((found.changed, found.outputs), ((), ((O, 15),)))
+        # The block of redstone is a source no rest rule here judges.
+        self.assertEqual([each.cell for each in found.unjudged], [(-1, 0, 0)])
+
+    def test_an_output_the_view_cannot_read_is_unknown_and_a_held_one_stands(self):
+        """A comparator storing ``OutputSignal`` 20, outside 0 to 15, has an
+        output nobody can say, as anything at all; a comparator held at a
+        state is held with the output it stores."""
+        view = view_of(floored({O: comparator("west"), (-1, 0, 0): HOPPER}),
+                       block_entities={O: output(20)})
+        found = settle(view, [O, (-1, 0, 0)])
+        (cell, value), = found.outputs
+        self.assertIsInstance(value, Unknown)
+        self.assertEqual((cell, value.low, value.high), (O, 0, 15))
+        self.assertIn("stores OutputSignal 20", value.reason)
+        held_view = view_of(floored({O: comparator("west")}), block_entities={O: output(9)})
+        found = settle(held_view, [O], forced={O: comparator("west", powered=True)})
+        self.assertEqual(found.outputs, ((O, 9),))
+
+    #: What a comparator reading the hopper at (-1, 0, 0) reads of its 46
+    #: iron ingots with nothing moving them: the container formula's 3.
+    IRON = MappingProxyType({(-1, 0, 0): held("hopper", (0, "iron_ingot", 46))})
+
+    def test_a_comparator_reading_a_hopper_that_moves_items_is_unknown_naming_it(self):
+        """A hopper's own contents move with whatever it moves: its
+        block entity's ticker pushes out of it into the container it faces
+        and pulls into it out of the container above it
+        (``HopperBlockEntity.tryMoveItems``, javap, 26.3, 0-89). So a
+        comparator reading a hopper that faces a chest, or stands under
+        one, is unknown, naming the hopper, and no rest output is written;
+        one reading a hopper that faces stone with air above it reads its
+        46 iron's 3 (``least_count``, held to the game by
+        ``ContainerStrengthTests``)."""
+        self.assertEqual(least_count(3, slots=5), 46)
+        tail = ("on its own: what a comparator reads there changes with "
+                "time, which this model does not follow")
+        cases = (
+            ({(-1, 0, 0): hopper_into("west"), (-2, 0, 0): CHEST},
+             f"the hopper at (-1, 0, 0) moves items into (-2, 0, 0) {tail}"),
+            ({(-1, 0, 0): HOPPER, (-1, 1, 0): CHEST},
+             f"the hopper at (-1, 0, 0) moves items out of (-1, 1, 0) {tail}"),
+        )
+        for around, words in cases:
+            cells = floored({O: comparator("west"), **around})
+            view = view_of(cells, block_entities=dict(self.IRON))
+            found = settle(view, list(cells))
+            with self.subTest(around=around):
+                unknown = found.states[O]
+                self.assertIsInstance(unknown, Unknown)
+                self.assertEqual(unknown.reasons, (words,))
+                self.assertIn((-1, 0, 0), unknown.cells)
+                self.assertEqual([(cell, value.reasons) for cell, value in found.outputs],
+                                 [(O, (words,))])
+                with self.assertRaises(Refused):
+                    rest_outputs(view, list(cells))
+        cells = floored({O: comparator("west"), (-1, 0, 0): HOPPER})
+        view = view_of(cells, block_entities=dict(self.IRON))
+        self.assertEqual(rest_outputs(view, list(cells)), {O: 3})
+
+    def test_a_comparator_reading_a_composter_a_hopper_feeds_is_unknown(self):
+        """A composter is a container by itself, the one block a hopper
+        finds one in that way (``WorldlyContainerHolder``,
+        ``HopperBlockEntity.getBlockContainer`` 0-94, javap, 26.3), and
+        what a comparator reads of it is its level (``block_facts``'
+        ``analog_of``, from the jar): a hopper pushing into it moves that,
+        so the comparator reading it is unknown, naming the hopper; with no
+        hopper over it, it reads its level, 3."""
+        composter = "minecraft:composter[level=3]"
+        self.assertEqual(analog_of("minecraft:composter", {"level": "3"}), 3)
+        cells = floored({O: comparator("west"), (-1, 0, 0): composter})
+        self.assertEqual(settle(view_of(cells), list(cells)).outputs, ((O, 3),))
+        cells[(-1, 1, 0)] = HOPPER
+        found = settle(view_of(cells), list(cells))
+        self.assertEqual(found.states[O].reasons, (
+            "the hopper at (-1, 1, 0) moves items into (-1, 0, 0) on its own: "
+            "what a comparator reads there changes with time, which this model does "
+            "not follow",))
+
+    def test_a_hopper_by_an_entity_or_a_cell_not_read_may_move_its_own_contents(self):
+        """Where no block ahead of an enabled hopper or above it holds a
+        container, the game looks in that cell's box for a container
+        entity -- a minecart with a chest or a hopper -- and, with none
+        above, takes the items lying in its reach there
+        (``HopperBlockEntity.getContainerAt`` 0-37 over
+        ``getEntityContainer`` 0-90; ``suckInItems`` 103-191 over
+        ``getItemsAtAndAbove``, javap, 26.3). An entity standing within a
+        block of either cell may be one, and a cell not read may hold one,
+        so what the hopper holds may move: a comparator reading it is
+        unknown, naming the hopper and why, and no rest output is written,
+        where with nothing there it reads its 46 iron's 3. A view that
+        keeps a ``seen`` list is told the two boxes the settle looked in.
+        The words are this library's own text."""
+        cells = {O: comparator("west"), (0, -1, 0): STONE, (-1, 0, 0): HOPPER}
+        below, above = (-1, -1, 0), (-1, 1, 0)
+        near = ("an entity stands within a block of {cell}, where the game looks "
+                "for a container entity: what it is is not judged before phase 4")
+        moved = ("the hopper at (-1, 0, 0) may move items {word} {cell} on its own: "
+                 "what it finds there cannot be said ({why}), and what a "
+                 "comparator reads of the hopper changes with time, which this "
+                 "model does not follow")
+        cases = (
+            ("a chest minecart above it", standing("chest_minecart", -0.5, 1.0, 0.5),
+             "out of", above),
+            ("an item lying on it", standing("item", -0.5, 1.0, 0.5), "out of", above),
+            ("a hopper minecart under it", standing("hopper_minecart", -0.5, -1.0, 0.5),
+             "into", below),
+        )
+        for label, entity, word, cell in cases:
+            view = _Seeing(view_of(cells, block_entities=dict(self.IRON),
+                                   entities=[entity]))
+            found = settle(view, list(cells))
+            words = moved.format(word=word, cell=cell, why=near.format(cell=cell))
+            with self.subTest(label):
+                self.assertEqual(found.states[O].reasons, (words,))
+                self.assertEqual([(each.cell, each.reason) for each in found.unjudged],
+                                 [(O, words)])
+                self.assertEqual(set(view.seen), {("Entity", below), ("Entity", above)})
+                with self.assertRaises(Refused) as caught:
+                    rest_outputs(view, list(cells))
+                self.assertEqual([(each.cell, each.reason)
+                                  for each in caught.exception.faults], [(O, words)])
+        view = _Seeing(view_of(cells, block_entities=dict(self.IRON)))
+        self.assertEqual(settle(view, list(cells)).outputs, ((O, 3),))
+        self.assertEqual(set(view.seen), {("Entity", below), ("Entity", above)})
+        # Every cell round them read but the one the hopper faces.
+        box = {(x, y, z): STONE if y < 0 else AIR
+               for x in range(-3, 3) for y in range(-2, 3) for z in range(-2, 3)}
+        box.update({O: comparator("west"), (-1, 0, 0): hopper_into("west")})
+        del box[(-2, 0, 0)]
+        view = view_of(box, block_entities=dict(self.IRON), elsewhere=None)
+        found = settle(view, [O, (-1, 0, 0)])
+        why = "(-2, 0, 0) is not in the plan, and a view of a plan alone reads nothing else"
+        self.assertEqual(found.states[O].reasons,
+                         (moved.format(word="into", cell=(-2, 0, 0), why=why),))
+        with self.assertRaises(Refused):
+            rest_outputs(view, [O, (-1, 0, 0)])
+
+    def test_a_comparator_by_a_change_outside_the_cells_reading_a_fed_chest_is_named(self):
+        """A settle judges the families outside its cells within two of a
+        cell that changed, against what its cells leave: a comparator there
+        reading a chest a hopper of the cells feeds reads contents that
+        move, so it is named not judged, naming the hopper, and never
+        taken for at rest on the chest's 1. With no hopper over the chest
+        it sits at rest. The lamp a lever lights is the change."""
+        cells = floored({(0, 1, -1): HOPPER, (0, 0, -1): CHEST,
+                         (0, 0, 3): LEVER_ON, (0, 0, 2): LAMP})
+        world = {O: comparator("north", powered=True), (0, -1, 0): STONE}
+        tiles = {(0, 0, -1): held("chest", (0, "stone", 64)), O: output(1)}
+        found = settle(view_of({**cells, **world}, block_entities=tiles), list(cells))
+        self.assertIn((0, 0, 2), found.changed)
+        words = ("the hopper at (0, 1, -1) moves items into (0, 0, -1) on its own: "
+                 "what a comparator reads there changes with time, which this "
+                 "model does not follow")
+        self.assertEqual([(each.cell, each.reason) for each in found.unjudged],
+                         [(O, words)])
+        self.assertEqual(found.outside, ())
+        del cells[(0, 1, -1)]
+        found = settle(view_of({**cells, **world}, block_entities=tiles), list(cells))
+        self.assertIn((0, 0, 2), found.changed)
+        self.assertEqual((found.unjudged, found.outside), ((), ()))
+
+    def test_a_hopper_or_a_dropper_whose_state_cannot_be_said_may_move_contents(self):
+        """A hopper written locked whose lock cannot be said -- a trapped
+        chest beside it gives a signal that reads its block entity -- may
+        be enabled, and so may push into the chest under it; and a dropper
+        written untriggered whose power cannot be said may fire into the
+        chest it faces. Either way the comparator reading that chest
+        is unknown, naming what may move what it reads. Locked by a block
+        of redstone, the hopper moves nothing; with stone beside it, the
+        dropper stays untriggered; and the comparator reads the chest's
+        1."""
+        tiles = {(0, 0, -1): held("chest", (0, "stone", 64))}
+        base = floored({O: comparator("north"), (0, 0, -1): CHEST})
+        hopper = {(0, 1, -1): hopper_into("down", enabled=False)}
+        dropper = {(1, 0, -1): "minecraft:dropper[facing=west,triggered=false]"}
+        for around, beside, words in (
+                (hopper, (1, 1, -1), ("the hopper at (0, 1, -1) may move items into "
+                                      "(0, 0, -1) on its own: what a comparator "
+                                      "reads there changes with time, which this "
+                                      "model does not follow")),
+                (dropper, (2, 0, -1), "whether the dropper at (1, 0, -1) fires as the "
+                                      "circuit settles cannot be said (")):
+            for there, said in ((TRAPPED, False),
+                                (BLOCK if around is hopper else STONE, True)):
+                cells = floored({**base, **around, beside: there})
+                found = settle(view_of(cells, block_entities=tiles), list(cells))
+                with self.subTest(around=around, beside=there):
+                    if said:
+                        self.assertEqual(found.outputs, ((O, 1),))
+                        continue
+                    (reason,) = found.states[O].reasons
+                    self.assertTrue(reason.startswith(words), reason)
+                    self.assertTrue(reason.endswith(
+                        "what it fires is not followed before M3" if around is dropper
+                        else "which this model does not follow"), reason)
+
+    def test_a_hopper_or_a_dispenser_past_a_circuit_still_changing_is_unknown(self):
+        """A settle stopped with its circuit still changing names every cell
+        that would change again and every cell reading one: a hopper reads
+        power at its six sides (``HopperBlock.checkPoweredState``, javap,
+        26.3, 0-55), and a dispenser at those of its own cell and of the
+        cell above it (``DispenserBlock.neighborChanged`` 0-113), so a
+        hopper beside a repeater a thrown lever has just reached, or a
+        dispenser under the cell that repeater powers, is unknown after
+        no rounds, never the state it was written in. Settled, the hopper
+        locks and the dispenser is triggered."""
+        for load, at, after in (
+                (HOPPER, (3, 0, 0), "minecraft:hopper[enabled=false,facing=down]"),
+                ("minecraft:dispenser[facing=down,triggered=false]", (3, -1, 0),
+                 "minecraft:dispenser[facing=down,triggered=true]")):
+            cells = floored({O: LEVER_OFF, (1, 0, 0): dust(0, north="none", south="none"),
+                             (2, 0, 0): repeater("west"), at: load})
+            view = view_of(cells)
+            with self.subTest(load=load):
+                stopped = settle(view, list(cells), forced={O: LEVER_ON}, rounds=0)
+                self.assertIsInstance(stopped.states[at], Unknown)
+                self.assertEqual(stopped.states[at].reason, (
+                    "does not settle in 0 rounds: a clock, or a chain longer than "
+                    "that"))
+                settled = settle(view, list(cells), forced={O: LEVER_ON})
+                self.assertEqual(settled.states[at], BlockState.parse(after))
+
+    def test_rest_outputs_refuses_an_output_past_15(self):
+        """Five stacks of 64 ender pearls, whose stack holds 16, fill a
+        hopper four times over, and the container formula reads 57
+        (``container_strength``, held to the game by
+        ``ContainerStrengthTests``; the game loads a stack past its size
+        whole). A comparator reading it settles at 57, as
+        ``Settled.outputs`` says; but written so, its ``OutputSignal`` is
+        one ``stored_output`` does not judge, so ``rest_outputs`` refuses
+        it, saying why in this library's own words."""
+        self.assertEqual(container_strength([(64, 16)] * 5, 5), 57)
+        tiles = {(-1, 0, 0): held("hopper", *[(slot, "ender_pearl", 64)
+                                              for slot in range(5)])}
+        cells = floored({O: comparator("west"), (-1, 0, 0): HOPPER})
+        view = view_of(cells, block_entities=tiles)
+        self.assertEqual(settle(view, list(cells)).outputs, ((O, 57),))
+        with self.assertRaises(Refused) as caught:
+            rest_outputs(view, list(cells))
+        self.assertEqual([(each.cell, each.reason) for each in caught.exception.faults],
+                         [(O, "the comparator at (0, 0, 0) would store OutputSignal 57 "
+                              "at rest, outside 0 to 15: what reads it is not judged")])
+        written = view_of({**cells, O: comparator("west", powered=True)},
+                          block_entities={**tiles, O: output(57)})
+        self.assertIsInstance(stored_output(written, O), Unknown)
+
+    def test_a_view_that_keeps_a_seen_list_is_told_where_a_settle_asked(self):
+        """A comparator reading a chest asks, as the game's chest rule
+        does, whether a cat sits on it (``ChestBlock.isCatSittingOnChest``,
+        the box above the chest, javap, 26.3). A settle asks it through the
+        views it lays its cells with, and the view it was given -- keeping
+        a ``seen`` list, as the probe's dispatcher's does -- is told, as it
+        is when the comparator is asked alone, forced cells or none."""
+        cells = floored({O: comparator("north"), (0, 0, -1): CHEST, (2, 0, 0): LEVER_ON})
+        tiles = {(0, 0, -1): held("chest", (0, "stone", 64))}
+        alone = _Seeing(view_of(cells, block_entities=tiles))
+        self.assertEqual(comparator_output(alone, O), 1)
+        self.assertEqual(set(alone.seen), {("Cat", (0, 1, -1))})
+        for forced in (None, {(2, 0, 0): LEVER_OFF}):
+            view = _Seeing(view_of(cells, block_entities=tiles))
+            with self.subTest(forced=forced):
+                self.assertEqual(settle(view, list(cells), forced=forced).outputs,
+                                 ((O, 1),))
+                self.assertEqual(set(view.seen), set(alone.seen))
+
+
 class ReachTests(unittest.TestCase):
     """Whether a lever reaches its loads, and the twins that must not."""
 
@@ -2124,7 +4519,9 @@ class ReachTests(unittest.TestCase):
 
     def test_the_repeater_reversed_reaches_nothing(self):
         """LampSwitch's twin: a repeater facing away from the dust takes no
-        input (run: the 1d spec's Appendix A.3, H8)."""
+        input (the game's answer to the hand case
+        ``a_repeater_takes_its_input_at_its_facing``, in
+        ``fixtures/redstone.json``)."""
         report, lamp = self.report([("dust", 3), ("reversed",), ("dust", 2)])
         self.assertIsInstance(report, ReachReport)
         self.assertEqual(report.findings, (Finding("unreached", "switch", lamp,
@@ -2224,6 +4621,534 @@ class ReachTests(unittest.TestCase):
         for line in text + [repr(report)] + [str(each) for each in report.findings]:
             self.assertEqual(barred_words(line), [], line)
 
+    def test_a_lever_locking_a_hopper_reaches_it(self):
+        """A hopper is read as locked or unlocked (``enabled``): written
+        unlocked beside the lever, it locks once the lever is thrown
+        (``HopperBlock.checkPoweredState``, javap, 26.3, 0-55)."""
+        cells = floored({O: LEVER_OFF, (1, 0, 0): HOPPER})
+        trial = Trial("lock", (Driver(O, _worked_lever()),), ((1, 0, 0),))
+        report = reach(view_of(cells), list(cells), [trial])
+        self.assertEqual(report.reaches, (Reach("lock", O, (1, 0, 0), True, "unlocked",
+                                                "locked"),))
+        self.assertEqual(report.findings, ())
+        self.assertEqual(unreached(view_of(cells), [("lock", [O], [(1, 0, 0)])],
+                                   cells=list(cells)), [])
+
+    def test_a_reversed_comparator_reaches_nothing(self):
+        """A comparator facing the dust reads it (its facing is its input
+        side) and lights the lamp past it at the output it settles at; turned
+        round it reads the lamp, which gives it nothing, and neither it nor
+        the lamp changes -- unreached, as the reversed repeater is. A
+        comparator is read as powered or not."""
+        for facing, reached, rest, active in (("west", True, ("unpowered", "dark"),
+                                               ("powered", "lit")),
+                                              ("east", False, ("unpowered", "dark"),
+                                               ("unpowered", "dark"))):
+            cells = floored({O: LEVER_OFF, (1, 0, 0): dust(0, north="none", south="none"),
+                             (2, 0, 0): dust(0, north="none", south="none"),
+                             (3, 0, 0): comparator(facing), (4, 0, 0): LAMP})
+            trial = Trial("lamp", (Driver(O, _worked_lever()),), ((3, 0, 0), (4, 0, 0)))
+            report = reach(view_of(cells), list(cells), [trial])
+            with self.subTest(facing=facing):
+                self.assertEqual([each[3:] for each in report.reaches],
+                                 [(reached, rest[0], active[0]), (reached, rest[1], active[1])])
+                found = unreached(view_of(cells), [("lamp", [O], [(3, 0, 0), (4, 0, 0)])],
+                                  cells=list(cells))
+                self.assertEqual([(each.kind, each.cell) for each in found],
+                                 [] if reached else [("unreached", (3, 0, 0)),
+                                                     ("unreached", (4, 0, 0))])
+        self.assertEqual(found[0].reason, "with the lever at (0, 0, 0) thrown the "
+                         "comparator at (3, 0, 0) stays unpowered, as it is at rest")
+
+    def test_a_dropper_is_read_as_triggered_and_its_firing_is_named(self):
+        """A dropper or a dispenser is read as triggered or not: thrown, the
+        lever fires it, and what it fires is named as not followed."""
+        for name in ("dropper", "dispenser"):
+            cells = floored({O: LEVER_OFF,
+                             (1, 0, 0): f"minecraft:{name}[facing=up,triggered=false]"})
+            trial = Trial("fire", (Driver(O, _worked_lever()),), ((1, 0, 0),))
+            report = reach(view_of(cells), list(cells), [trial])
+            with self.subTest(block=name):
+                self.assertEqual(report.reaches[0][3:], (True, "untriggered", "triggered"))
+                self.assertEqual(report.findings, ())
+                self.assertEqual([(each.cell, each.reason) for each in report.unjudged], [(
+                    (1, 0, 0), f"the {name} at (1, 0, 0) fires as the circuit settles: "
+                               f"what it fires is not followed before M3")])
+
+
+class ItemRouteTests(unittest.TestCase):
+    """Where a declared item net's items go (``item_routes``,
+    ``unreached_items``): the hoppers at rest, each enabled one pushing
+    into the container it faces and pulling from the one above it
+    (``HopperBlockEntity.tryMoveItems``, javap, 26.3, 0-89), between the
+    containers ``item_container`` finds (``getContainerAt``, 0-37). The
+    circuits are built here, a line shaped as ``HopperRun`` is among them;
+    which way each hopper carries is the bytecode's, and the words each
+    finding says are this library's own text."""
+
+    INTAKE, CORNER, CHEST = (0, 0, 0), (0, 0, 3), (2, 0, 3)
+    NET = ("items", [INTAKE], [CHEST])
+    SOURCE, HOP, SINK = (0, 0, 0), (1, 0, 0), (2, 0, 0)
+    LINE = ("items", [SOURCE], [SINK])
+
+    def run_cells(self, corner="east") -> dict:
+        """The line ``HopperRun`` lays, facing south: five hoppers on a
+        stone casing, three south from the intake and two east from the
+        corner, into a chest."""
+        cells = {(0, -1, o): STONE for o in range(4)}
+        cells.update({(a, -1, 3): STONE for a in (1, 2)})
+        cells.update({(0, 0, o): hopper_into("south") for o in range(3)})
+        cells[self.CORNER] = hopper_into(corner)
+        cells[(1, 0, 3)] = hopper_into("east")
+        cells[self.CHEST] = CHEST
+        return cells
+
+    def line(self, more=None) -> dict:
+        """A hopper pushing east into a hopper pushing east into a chest,
+        with ``more`` laid round them."""
+        return {self.SOURCE: hopper_into("east"), self.HOP: hopper_into("east"),
+                self.SINK: CHEST, **(more or {})}
+
+    @staticmethod
+    def cart(x, y, z) -> TagCompound:
+        return TagCompound({"id": TagString("minecraft:chest_minecart"),
+                            "Pos": TagList([TagDouble(x), TagDouble(y), TagDouble(z)],
+                                           element_type=TAG_DOUBLE)})
+
+    def found(self, cells, net, *, inside=None, **kwargs) -> list:
+        """``unreached_items`` over ``cells`` -- or ``inside`` of them, the
+        rest standing in the world -- as ``(kind, cell)``, and the
+        findings."""
+        view = view_of(cells, **kwargs)
+        findings = unreached_items(view, [net], cells=list(inside or cells))
+        return [(each.kind, each.cell) for each in findings], findings
+
+    def test_a_hopper_run_carries_its_items_to_its_chest(self):
+        """One route, through every hopper in order, and nothing found."""
+        cells = self.run_cells()
+        report = item_routes(view_of(cells), list(cells), [self.NET])
+        self.assertEqual(report.routes, (ItemRoute(
+            "items", self.INTAKE, self.CHEST, True,
+            (self.INTAKE, (0, 0, 1), (0, 0, 2), self.CORNER, (1, 0, 3), self.CHEST)),))
+        self.assertEqual((report.findings, report.unjudged), ((), ()))
+        self.assertEqual(self.found(cells, self.NET)[0], [])
+        self.assertEqual(repr(report), "<RouteReport 1 net, 1 route, 0 unreached, "
+                         "0 escapes, 0 joins, 0 stranded, 0 not judged>")
+
+    def test_its_corner_turned_away_is_unreached_naming_it_and_strands_the_rest(self):
+        """``HopperRun``'s twin: the corner faces west, where it finds no
+        container, so the chest is reached from nowhere, and the four
+        hoppers the items do reach hold them, leading neither to a sink nor
+        out of the machine."""
+        kinds, findings = self.found(self.run_cells("west"), self.NET)
+        self.assertEqual(kinds, [("stranded", self.INTAKE), ("stranded", (0, 0, 1)),
+                                 ("stranded", (0, 0, 2)), ("stranded", self.CORNER),
+                                 ("unreached", self.CHEST)])
+        self.assertEqual(findings[-1].reason, (
+            "items from (0, 0, 0) reach (0, 0, 0), (0, 0, 1), (0, 0, 2), (0, 0, 3) "
+            "and never the chest at (2, 0, 3): the hopper at (0, 0, 3) faces "
+            "(-1, 0, 3), where it finds no container"))
+        self.assertEqual(findings[3].reason, (
+            "the net's items reach the hopper at (0, 0, 3) and can go on from there "
+            "neither to a sink nor out of the machine"))
+        report = item_routes(view_of(self.run_cells("west")), list(self.run_cells("west")),
+                             [self.NET])
+        self.assertEqual(report.routes, (ItemRoute("items", self.INTAKE, self.CHEST,
+                                                   False, ()),))
+
+    def test_a_lever_locking_a_hopper_of_the_line_is_named(self):
+        """A powered lever beside the second hopper locks it at rest: items
+        are still pushed into it, and go no further. Off, it locks
+        nothing."""
+        cells = {**self.run_cells(), (1, 0, 1): LEVER_ON, (1, -1, 1): STONE}
+        kinds, findings = self.found(cells, self.NET)
+        self.assertEqual(kinds, [("stranded", self.INTAKE), ("stranded", (0, 0, 1)),
+                                 ("unreached", self.CHEST)])
+        self.assertTrue(findings[-1].reason.endswith(
+            "the hopper at (0, 0, 1) would carry items on, but something powers it "
+            "at rest"), findings[-1].reason)
+        cells[(1, 0, 1)] = "minecraft:lever[face=floor,facing=north,powered=false]"
+        self.assertEqual(self.found(cells, self.NET)[0], [])
+
+    def test_items_pushed_out_of_the_machine_escape(self):
+        """A hopper under the line's second hopper pulls from it and pushes
+        into a chest that is not the machine's: the items leave there."""
+        cells = self.line({(1, -1, 0): hopper_into("south"), (1, -1, 1): CHEST})
+        kinds, findings = self.found(cells, self.LINE, inside=[
+            cell for cell in cells if cell != (1, -1, 1)])
+        self.assertEqual(kinds, [("escapes", (1, -1, 0))])
+        self.assertEqual(findings[0].reason, (
+            "the hopper at (1, -1, 0) pushes the net's items into the chest at "
+            "(1, -1, 1), which is not among the machine's cells: they leave the "
+            "machine there"))
+
+    def test_items_pulled_into_the_net_from_outside_join(self):
+        """The line's second hopper pulls from a chest above it that is not
+        the machine's: what it holds joins the net."""
+        cells = self.line({(1, 1, 0): CHEST})
+        kinds, findings = self.found(cells, self.LINE, inside=[
+            cell for cell in cells if cell != (1, 1, 0)])
+        self.assertEqual(kinds, [("joins", self.HOP)])
+        self.assertIn("pulls items out of the chest at (1, 1, 0) above it, which is "
+                      "not among the machine's cells", findings[0].reason)
+
+    def test_a_branch_into_a_chest_of_the_machine_that_leads_nowhere_strands(self):
+        """The same branch into a chest of the machine's own: the items that
+        take it are held there for good, and the line still reaches its
+        sink."""
+        cells = self.line({(1, -1, 0): hopper_into("south"), (1, -1, 1): CHEST})
+        report = item_routes(view_of(cells), list(cells), [self.LINE])
+        self.assertEqual(report.routes[0].reached, True)
+        self.assertEqual([(each.kind, each.cell) for each in report.findings],
+                         [("stranded", (1, -1, 0)), ("stranded", (1, -1, 1))])
+
+    def test_a_furnace_a_composter_and_an_entity_are_not_judged(self):
+        """An edge into or out of a container whose slots take items by
+        side, or past an entity where the game looks for a container
+        entity, is not judged, and a sink only such an edge might reach is
+        unjudged, never unreached -- nothing here is a fault."""
+        for block, noun in (("minecraft:furnace[facing=north,lit=false]", "a furnace"),
+                            ("minecraft:composter[level=3]", "a composter")):
+            cells = {(0, 0, 0): hopper_into("east"), (1, 0, 0): block,
+                     (1, -1, 0): hopper_into("east"), (2, -1, 0): CHEST}
+            kinds, findings = self.found(cells, ("items", [(0, 0, 0)], [(2, -1, 0)]))
+            with self.subTest(block=block):
+                self.assertEqual(kinds, [("unjudged", (0, 0, 0)), ("unjudged", (1, -1, 0)),
+                                         ("unjudged", (2, -1, 0))])
+                self.assertEqual(findings[0].reason, (
+                    f"the hopper at (0, 0, 0) pushes items into {noun} at (1, 0, 0), "
+                    f"whose slots a route here does not follow before M3"))
+                self.assertEqual(findings[1].reason, (
+                    f"the hopper at (1, -1, 0) pulls items out of {noun} at (1, 0, 0) "
+                    f"above it, whose slots a route here does not follow before M3"))
+                self.assertTrue(findings[2].reason.startswith(
+                    "whether items from (0, 0, 0) reach the chest at (2, -1, 0) cannot "
+                    "be said: "), findings[2].reason)
+        cells = {(0, 0, 0): HOPPER, (0, -2, 0): hopper_into("east"), (1, -2, 0): CHEST}
+        kinds, findings = self.found(cells, ("items", [(0, 0, 0)], [(1, -2, 0)]),
+                                     entities=[self.cart(0.5, -1.0, 0.5)])
+        self.assertEqual(kinds, [("unjudged", (0, -2, 0)), ("unjudged", (0, 0, 0)),
+                                 ("unjudged", (1, -2, 0))])
+        self.assertIn("where the hopper at (0, 0, 0) pushes items cannot be said: an "
+                      "entity stands within a block of (0, -1, 0), where the game looks "
+                      "for a container entity", findings[1].reason)
+
+    def test_a_double_chest_is_one_container(self):
+        """Pushed into one half and pulled out of the other, a double chest
+        carries items on, as one container (``ChestBlock.getContainer``
+        with no blocked test); its halves facing two ways are two chests,
+        and the one the items reach holds them."""
+        right = "minecraft:chest[facing=south,type=right,waterlogged=false]"
+        left = "minecraft:chest[facing=south,type=left,waterlogged=false]"
+        cells = {(0, 0, 0): hopper_into("east"), (1, 0, 0): right, (2, 0, 0): left,
+                 (2, -1, 0): hopper_into("east"), (3, -1, 0): CHEST}
+        net = ("items", [(0, 0, 0)], [(3, -1, 0)])
+        report = item_routes(view_of(cells), list(cells), [net])
+        self.assertEqual(report.findings, ())
+        self.assertEqual([each.path for each in report.routes],
+                         [((0, 0, 0), (1, 0, 0), (2, -1, 0), (3, -1, 0))])
+        self.assertEqual(item_container(view_of(cells), (2, 0, 0)),
+                         ItemContainer("double", ((1, 0, 0), (2, 0, 0)), "minecraft:chest"))
+        # A net whose sink is the half the hopper does not push into.
+        alone = {cell: cells[cell] for cell in ((0, 0, 0), (1, 0, 0), (2, 0, 0))}
+        report = item_routes(view_of(alone), list(alone), [("half", [(0, 0, 0)],
+                                                            [(2, 0, 0)])])
+        self.assertEqual((report.findings, [each.path for each in report.routes]),
+                         ((), [((0, 0, 0), (2, 0, 0))]))
+        cells[(2, 0, 0)] = "minecraft:chest[facing=north,type=left,waterlogged=false]"
+        self.assertEqual(self.found(cells, net)[0],
+                         [("stranded", (0, 0, 0)), ("stranded", (1, 0, 0)),
+                          ("unreached", (3, -1, 0))])
+
+    def test_what_a_hopper_finds_is_the_container_the_game_finds(self):
+        """``a_hopper_pushes_into_the_container_it_faces``, worked from the
+        bytecode (``getBlockContainer`` 0-94, ``getEntityContainer`` 0-90):
+        a chest is a block's container, a composter is one by itself, air
+        is none once the game has looked for a container entity in its
+        box, and a double chest's right half comes first. A half pairs
+        only with a half of its own block, of the other kind, facing its
+        way; a block entity of another type, an entity there and a cell
+        not read are unknown."""
+        hopper = hopper_into("east")
+        cases = (
+            ({(1, 0, 0): CHEST}, ItemContainer("block", ((1, 0, 0),), "minecraft:chest")),
+            ({(1, 0, 0): "minecraft:composter[level=3]"},
+             ItemContainer("worldly", ((1, 0, 0),), "minecraft:composter")),
+            ({(1, 0, 0): "minecraft:furnace[facing=north,lit=false]"},
+             ItemContainer("block", ((1, 0, 0),), "minecraft:furnace")),
+            ({(1, 0, 0): AIR}, ItemContainer("none", (), None)),
+            ({(1, 0, 0): comparator("north")}, ItemContainer("none", (), None)),
+            ({(1, 0, 0): "minecraft:chest[facing=east,type=right,waterlogged=false]",
+              (1, 0, -1): "minecraft:chest[facing=east,type=left,waterlogged=false]"},
+             ItemContainer("double", ((1, 0, 0), (1, 0, -1)), "minecraft:chest")),
+        )
+        for cells, answer in cases:
+            view = _Seeing(view_of({O: hopper, **cells}))
+            with self.subTest(cells=cells):
+                self.assertEqual(item_container(view, (1, 0, 0)), answer)
+                self.assertEqual(view.seen, [("Entity", (1, 0, 0))]
+                                 if answer.kind == "none" else [])
+        right = "minecraft:chest[facing=east,type=right,waterlogged=false]"
+        misses = ("minecraft:trapped_chest[facing=east,type=left,waterlogged=false]",
+                  "minecraft:chest[facing=east,type=single,waterlogged=false]",
+                  "minecraft:chest[facing=west,type=left,waterlogged=false]",
+                  "minecraft:chest[facing=east,type=right,waterlogged=false]")
+        for partner in misses:
+            with self.subTest(partner=partner):
+                self.assertEqual(item_container(view_of({(1, 0, 0): right,
+                                                         (1, 0, -1): partner}), (1, 0, 0)),
+                                 ItemContainer("block", ((1, 0, 0),), "minecraft:chest"))
+        foreign = item_container(view_of({(1, 0, 0): CHEST}, block_entities={
+            (1, 0, 0): held("hopper")}), (1, 0, 0))
+        self.assertIsInstance(foreign, Unknown)
+        self.assertIn("is a minecraft:hopper", foreign.reason)
+        near = item_container(view_of({(1, 0, 0): AIR}, entities=[self.cart(1.5, 0.0, 0.5)]),
+                              (1, 0, 0))
+        self.assertIsInstance(near, Unknown)
+        self.assertIn("where the game looks for a container entity", near.reason)
+        self.assertIsInstance(item_container(view_of({}, elsewhere=None), (1, 0, 0)), Unknown)
+
+    def test_a_block_entity_in_a_chunk_not_read_is_not_taken_for_a_fresh_one(self):
+        """A plan written by a set (``paste=False``) keeps the world's block
+        entity under a container it lays, so where the chunk there is not
+        generated what is stored there is not read: what a hopper finds is
+        unknown, in the words the view's ``block_entity_why`` gives (this
+        library's own text), never the fresh, empty one the game makes where
+        none is stored -- and so is a double chest whose other half stands
+        so, since the game reads that half's block entity as the chest's own
+        (``ChestBlock.getContainer``, javap, 26.3, 0-27). A paste clears the
+        world's block entity wherever it writes, so the same chests pasted
+        hold fresh ones wherever they stand, and are the containers they
+        are: a chest alone, and two halves, the ``RIGHT`` one first."""
+        folder = tempfile.mkdtemp(prefix="redstone-routes-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        far = (17, 64, 5)
+        set_far = PlanView.over(save, overlay={far: CHEST}, paste=False)
+        why = set_far.block_entity_why(far)
+        self.assertIn("chunk (1, 0) is not generated", why)
+        found = item_container(set_far, far)
+        self.assertIsInstance(found, Unknown)
+        self.assertEqual((found.reasons, found.cells), ((why,), (far,)))
+        self.assertEqual(item_container(PlanView.over(save, overlay={far: CHEST}), far),
+                         ItemContainer("block", (far,), "minecraft:chest"))
+        # Two halves across the chunk border: the left one in the chunk that
+        # was read, the right one -- which comes first -- in the one that
+        # was not.
+        left, right = (15, 64, 5), (16, 64, 5)
+        halves = {left: "minecraft:chest[facing=north,type=left,waterlogged=false]",
+                  right: "minecraft:chest[facing=north,type=right,waterlogged=false]"}
+        set_both = PlanView.over(save, overlay=halves, paste=False)
+        self.assertIsNone(set_both.block_entity_why(left))
+        unread = set_both.block_entity_why(right)
+        self.assertIn("chunk (1, 0) is not generated", unread)
+        pasted_both = PlanView.over(save, overlay=halves)
+        for cell in (left, right):
+            with self.subTest(cell=cell):
+                found = item_container(set_both, cell)
+                self.assertIsInstance(found, Unknown)
+                self.assertEqual((found.reasons, found.cells), ((unread,), (right,)))
+                self.assertEqual(item_container(pasted_both, cell),
+                                 ItemContainer("double", (right, left), "minecraft:chest"))
+
+    def test_a_source_or_a_sink_holding_no_container_a_route_runs_through(self):
+        """A furnace's slots are sided and stone holds nothing: a net from
+        or to either is unreached, saying what it holds."""
+        cells = {(0, 0, 0): "minecraft:furnace[facing=north,lit=false]",
+                 (0, -1, 0): hopper_into("east"), (1, -1, 0): STONE}
+        kinds, findings = self.found(cells, ("items", [(0, 0, 0)], [(1, -1, 0)]))
+        self.assertEqual(kinds, [("unreached", (0, 0, 0)), ("unreached", (1, -1, 0))])
+        self.assertEqual(findings[0].reason, (
+            "the source at (0, 0, 0) holds a furnace, and a route here runs through "
+            "a hopper, a chest, a barrel, a dispenser or a dropper alone"))
+        self.assertIn("the sink at (1, -1, 0) holds a stone", findings[1].reason)
+        cells = {(0, 0, 0): "minecraft:furnace[facing=north,lit=false]", (1, 0, 0): CHEST}
+        kinds, findings = self.found(cells, ("items", [(0, 0, 0)], [(1, 0, 0)]))
+        self.assertEqual(kinds, [("unreached", (0, 0, 0)), ("unreached", (1, 0, 0))])
+        self.assertIn("no source of the net holds a container a route here runs from",
+                      findings[1].reason)
+
+    def test_a_net_is_named_triples_among_the_cells(self):
+        cells = self.line()
+        view = view_of(cells)
+        outside = "(9, 9, 9) is not among the cells"
+        for nets, words in (([("n", [(9, 9, 9)], [self.SINK])], outside),
+                            ([("n", [self.SOURCE], [(9, 9, 9)])], outside),
+                            ([("n", [self.SOURCE])], "is not a net"),
+                            ([("n", [self.SOURCE], [self.SINK]), ("n", [self.SOURCE], [])],
+                             "two nets are named 'n'")):
+            for function in (lambda: item_routes(view, list(cells), nets),
+                             lambda: unreached_items(view, nets, cells=list(cells))):
+                with self.subTest(nets=nets):
+                    with self.assertRaises(NBTError) as caught:
+                        function()
+                    self.assertIn(words, str(caught.exception))
+        with self.assertRaises(NBTError):
+            item_container(view, (0, 0))
+
+    def test_a_net_with_no_source_or_no_sink_is_named_not_judged(self):
+        """With no sink, where the items go is not judged -- nothing is
+        called stranded for want of a sink nobody declared; with no
+        source, whether any reach the sink is not judged."""
+        cells = self.line()
+        self.assertEqual(self.found(cells, ("n", [self.SOURCE], []))[0],
+                         [("unjudged", self.SOURCE)])
+        kinds, findings = self.found(cells, ("n", [], [self.SINK]))
+        self.assertEqual(kinds, [("unjudged", self.SINK)])
+        self.assertIn("the net has no source", findings[0].reason)
+
+    def test_the_report_says_what_it_found_and_ends_with_the_sentence(self):
+        cells = self.run_cells("west")
+        report = item_routes(view_of(cells), list(cells), [self.NET])
+        self.assertIsInstance(report, RouteReport)
+        text = report.text().splitlines()
+        self.assertEqual(text[:2], ["1 net, 1 source, 1 sink",
+                                    "  net items: from (0, 0, 0) to (2, 0, 3): not reached"])
+        for line in ("1 unreached:", "0 escapes", "0 joins", "4 stranded:", "0 not judged"):
+            self.assertIn(line, text)
+        self.assertEqual(text[-1], "This says it sits as written. Nothing here has run it.")
+        self.assertEqual(repr(report), "<RouteReport 1 net, 1 route, 1 unreached, 0 escapes, "
+                         "0 joins, 4 stranded, 0 not judged>")
+        reached = item_routes(view_of(self.run_cells()), list(self.run_cells()), [self.NET])
+        for line in (text + reached.text().splitlines() + [repr(report)]
+                     + [str(each) for each in report.findings]):
+            self.assertEqual(barred_words(line), [], line)
+
+    def test_a_hopper_off_the_net_neither_escapes_nor_joins(self):
+        """Only a hopper the net's items reach carries them out of the
+        machine, and only one on the net -- reached, or leading to a sink
+        -- lets items into it. Two hoppers of the machine beside the line,
+        one pushing into a chest that is not the machine's and one pulling
+        out of one above it, are nothing to the line; to a net that starts
+        at each, the one escapes and the other joins."""
+        cells = self.line({(5, 0, 0): hopper_into("east"), (6, 0, 0): CHEST,
+                           (5, 0, 3): HOPPER, (5, 1, 3): CHEST})
+        inside = [cell for cell in cells if cell not in ((6, 0, 0), (5, 1, 3))]
+        nets = [self.LINE, ("out", [(5, 0, 0)], [self.SINK]),
+                ("in", [(5, 0, 3)], [self.SINK])]
+        findings = unreached_items(view_of(cells), nets, cells=inside)
+        self.assertEqual([(each.net, each.kind, each.cell) for each in findings], [
+            ("in", "unreached", self.SINK), ("in", "joins", (5, 0, 3)),
+            ("in", "stranded", (5, 0, 3)),
+            ("out", "unreached", self.SINK), ("out", "escapes", (5, 0, 0))])
+
+    def test_a_locked_hopper_under_a_container_the_items_reach_is_named(self):
+        """Items in the source chest go no further: the hopper under it,
+        which would pull them out and push them into the sink, is locked by
+        a lever beside it, and the sink's finding names it though the items
+        never reach the hopper itself. With the lever off, they reach the
+        sink."""
+        cells = floored({(0, 1, 0): CHEST, O: hopper_into("east"), (1, 0, 0): CHEST,
+                         (-1, 0, 0): LEVER_ON})
+        net = ("items", [(0, 1, 0)], [(1, 0, 0)])
+        kinds, findings = self.found(cells, net)
+        self.assertEqual(kinds, [("stranded", (0, 1, 0)), ("unreached", (1, 0, 0))])
+        self.assertEqual(findings[-1].reason, (
+            "items from (0, 1, 0) reach (0, 1, 0) and never the chest at (1, 0, 0): "
+            "the hopper at (0, 0, 0) would carry items on, but something powers it "
+            "at rest"))
+        cells[(-1, 0, 0)] = "minecraft:lever[face=floor,facing=north,powered=false]"
+        self.assertEqual(self.found(cells, net)[0], [])
+
+    def test_an_edge_not_judged_out_of_a_container_the_items_reach_is_named(self):
+        """A hopper under the line's chest whose lock cannot be said -- a
+        trapped chest beside it gives a signal that reads its block entity
+        -- may pull the net's items out of that chest, though no edge
+        judged brings them to the hopper: it is named not judged, and the
+        line still reaches its sink."""
+        cells = self.line({(2, -1, 0): HOPPER, (3, -1, 0): TRAPPED})
+        report = item_routes(view_of(cells), list(cells), [self.LINE])
+        self.assertIs(report.routes[0].reached, True)
+        self.assertEqual([(each.kind, each.cell) for each in report.findings],
+                         [("unjudged", (2, -1, 0))])
+        self.assertTrue(report.findings[0].reason.startswith(
+            "whether the hopper at (2, -1, 0) is locked at rest cannot be said: "),
+            report.findings[0].reason)
+
+    def test_a_sink_only_a_source_not_read_could_reach_is_not_judged(self):
+        """Where the one source cannot be read, whether its items reach the
+        sink cannot be said either: the sink is named not judged, never
+        unreached."""
+        view = view_of({self.SINK: CHEST}, elsewhere=None)
+        findings = unreached_items(view, [self.LINE], cells=[self.SOURCE, self.SINK])
+        self.assertEqual([(each.kind, each.cell) for each in findings],
+                         [("unjudged", self.SOURCE), ("unjudged", self.SINK)])
+        self.assertEqual(findings[1].reason, (
+            "no source of the net holds a container a route here runs from, so no "
+            "items reach the chest at (2, 0, 0)"))
+
+    def test_every_source_against_every_sink_is_a_route(self):
+        """The report lists a route for every source against every sink, so
+        a net it counts is never one it says nothing of: not reached where
+        either holds no container a route runs through, and unknown where
+        either cannot be read."""
+        cells = {(0, 0, 0): "minecraft:furnace[facing=north,lit=false]",
+                 (0, -1, 0): hopper_into("east"), (1, -1, 0): CHEST}
+        report = item_routes(view_of(cells), list(cells), [("n", [(0, 0, 0)], [(1, -1, 0)])])
+        self.assertEqual(report.routes, (ItemRoute("n", (0, 0, 0), (1, -1, 0), False, ()),))
+        self.assertEqual(report.text().splitlines()[:2], [
+            "1 net, 1 source, 1 sink", "  net n: from (0, 0, 0) to (1, -1, 0): not reached"])
+        # A source not read and one holding stone, against a chest and a sink
+        # not read.
+        view = view_of({(2, 0, 0): CHEST, (5, 0, 0): STONE}, elsewhere=None)
+        net = ("n", [(0, 0, 0), (5, 0, 0)], [(2, 0, 0), (7, 0, 0)])
+        report = item_routes(view, [(0, 0, 0), (2, 0, 0), (5, 0, 0), (7, 0, 0)], [net])
+        source, sink = (
+            "what the source at (0, 0, 0) holds cannot be said: (0, 0, 0) is not in the "
+            "plan, and a view of a plan alone reads nothing else",
+            "what the sink at (7, 0, 0) holds cannot be said: (7, 0, 0) is not in the "
+            "plan, and a view of a plan alone reads nothing else")
+        self.assertEqual([(each.source, each.sink, each.reached if each.reached is False
+                           else each.reached.reasons) for each in report.routes], [
+            ((0, 0, 0), (2, 0, 0), (source,)), ((0, 0, 0), (7, 0, 0), (sink, source)),
+            ((5, 0, 0), (2, 0, 0), False), ((5, 0, 0), (7, 0, 0), False)])
+        self.assertEqual({(each.reached.low, each.reached.high) for each in report.routes
+                          if each.reached is not False}, {(0, 1)})
+        self.assertTrue(repr(report).startswith("<RouteReport 1 net, 4 routes, "))
+
+    def test_every_block_a_route_runs_through_takes_and_gives_any_item_by_any_slot(self):
+        """A route runs through a container with no slot rule only where its
+        every slot takes any item a hopper pushes and gives any item a
+        hopper pulls (``ROUTED_CONTAINERS``). So the block entity of every
+        block whose classes hold one of those is held to what the game made
+        of it, as the contents probe read it at every DataVersion
+        (``fixtures/contents.json``, its kind's ``routed``): no
+        ``WorldlyContainer``, and every slot taking (``canPlaceItem``) and
+        giving (``canTakeItem``) each item it was asked of -- an answer the
+        game could not give with no level, null, counting as neither. A
+        block the game adds under one of those classes whose block entity
+        is otherwise, or one the contents probe never read, fails here by
+        name: routed on its classes alone, it would let a static proof call
+        a broken route reached."""
+        fixture = contents_cases.read_contents()
+        routed, held, wrong = [], set(), []
+        for name in sorted(BLOCK_IDS):
+            classes = set(classes_of(name)) & set(ROUTED_CONTAINERS)
+            if not classes:
+                continue
+            routed.append(name)
+            held |= classes
+            kind = (block_entity_of(name) or (None,))[0]
+            answer = fixture.kinds.get(kind)
+            if answer is None:
+                wrong.append(f"{name}: its block entity, {kind}, is none the contents "
+                             f"probe read")
+                continue
+            if name not in answer.blocks[max(answer.blocks)]:
+                wrong.append(f"{name}: the contents probe read {kind} on other blocks")
+            if not answer.routed:
+                wrong.append(f"{name}: the contents probe read no route of {kind}")
+            for version, facts in sorted(answer.routed.items()):
+                if facts.worldly is not False or facts.takes is not True \
+                        or facts.gives is not True:
+                    wrong.append(f"{name} at DataVersion {version}: {facts}")
+        self.assertEqual(wrong, [])
+        self.assertEqual(sorted(held), sorted(ROUTED_CONTAINERS),
+                         "a routed class no block of the game holds")
+        self.assertLessEqual({"minecraft:hopper", "minecraft:chest", "minecraft:barrel",
+                              "minecraft:dispenser", "minecraft:dropper"}, set(routed))
+
 
 class ExampleTests(unittest.TestCase):
     """``examples/redstone_rest.py``, run over a world written to disk."""
@@ -2285,6 +5210,87 @@ class ExampleTests(unittest.TestCase):
         code, out, _err = self.run_example([world, "--box", "15", "64", "0", "16", "64", "0"])
         self.assertEqual(code, 0)
         self.assertIn("(16, 64, 0): not judged: chunk (1, 0) is not generated", out)
+
+    def hopper_world(self, *, enabled: bool) -> str:
+        """A powered lever on a stone floor and a hopper beside it facing
+        down into the floor, written ``enabled`` as given: on disk."""
+        folder = tempfile.mkdtemp(prefix="redstone-rest-hopper-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        for x in (4, 5):
+            save.set_block(x, 63, 4, STONE)
+        save.set_block(4, 64, 4, LEVER_ON)
+        save.set_block(5, 64, 4, hopper_into("down", enabled=enabled))
+        save.save()
+        return folder
+
+    def test_a_hopper_a_lever_locks_is_judged_and_the_report_says_what_rest_excepts(self):
+        """Written unlocked beside a powered lever, the hopper would lock at
+        its next neighbor update (``HopperBlock.checkPoweredState``,
+        javap, 26.3, 0-55); written locked, it sits at rest. Either way the
+        report counts it, says what rest excepts -- what it moves, which is
+        not judged -- and the example's docstring names hoppers among what
+        it judges."""
+        for enabled, fault in ((True, "would lock at its next neighbor update: "
+                                      "something powers it"), (False, None)):
+            code, out, err = self.run_example([self.hopper_world(enabled=enabled),
+                                               "--box", "4", "63", "4", "5", "64", "4"])
+            lines = out.splitlines()
+            with self.subTest(enabled=enabled):
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(lines[1], "read 4 cells: 1 lever, 1 hopper; 2 others")
+                self.assertEqual(lines[2], "1 hopper moves items on its own; what it "
+                                           "moves is not judged.")
+                if fault is None:
+                    self.assertIn("0 would change", lines)
+                else:
+                    self.assertIn(f"  (5, 64, 4) minecraft:hopper[enabled=true,"
+                                  f"facing=down]: {fault}", lines)
+                self.assertIn("0 not judged", lines)
+                self.assertEqual(barred_words(out), [])
+        self.assertIn("hoppers", self.judged())
+
+    def judged(self) -> list:
+        """The blocks the example's docstring says it judges by the game's
+        rules, as it names them: its sentence that lists them, word by
+        word."""
+        doc = " ".join(self.example.__doc__.split())
+        listed = doc.partition("``craft.redstone.rest_state``. ")[2].partition(
+            " are judged by the game's own rules")[0]
+        return [word.strip() for word in re.split(r",|\band\b", listed) if word.strip()]
+
+    def test_its_docstring_names_every_family_the_model_judges(self):
+        """The docstring keeps up with the model: every family
+        ``redstone.FAMILIES`` judges is named among what the example
+        judges, each container ``CONTAINER_RESTS`` judges is named, with
+        the one update that changes one of them -- the shape update that
+        pairs a single chest with a half of its own block, facing its way,
+        that points back at it (``ChestBlock.updateShape``, javap, 26.3,
+        0-178), where a half pointing away leaves it as it is -- and the
+        exception to rest, what a hopper moves, is said."""
+        named = [word.lower() for word in self.judged()]
+        plurals = {"dust": "dust", "repeater": "repeaters", "torch": "redstone torches",
+                   "wall torch": "redstone torches", "lamp": "lamps", "lever": "levers",
+                   "comparator": "comparators", "hopper": "hoppers",
+                   "dispenser": "dispensers", "dropper": "droppers"}
+        self.assertEqual(sorted(set(FAMILIES.values())), sorted(plurals))
+        for family, plural in plurals.items():
+            with self.subTest(family=family):
+                self.assertIn(plural, named)
+        doc = " ".join(self.example.__doc__.split())
+        too = next(sentence for sentence in doc.split(". ") if "are judged too" in sentence)
+        for word in CONTAINER_RESTS.values():
+            with self.subTest(container=word):
+                self.assertRegex(too, rf"\b{word}\b")
+        self.assertIn("shape update that pairs a single chest", too)
+        half = "minecraft:chest[facing=north,type={},waterlogged=false]"
+        for kind, at_rest in (("right", False), ("left", True)):
+            with self.subTest(half=kind):
+                view = view_of(floored({O: CHEST, (1, 0, 0): half.format(kind)}))
+                self.assertIs(next_update(view, O).at_rest, at_rest)
+        self.assertIn("a hopper's block entity moves items on its own, and what "
+                      "it moves is not judged", doc)
 
     def test_an_experimental_world_is_refused(self):
         code, out, err = self.run_example([self.world(experimental=True), "--box",
@@ -2380,27 +5386,47 @@ class RefusalTests(unittest.TestCase):
         self.assertIsInstance(wire_target(view, O), Unknown)
 
     def test_each_familys_rule_is_asked_of_its_own_blocks(self):
-        view = view_of(floored({O: STONE, (1, 0, 0): LAMP, (2, 0, 0): dust(0)}))
-        cases = ((alternate, O, "not a repeater"), (locked, (1, 0, 0), "not a repeater"),
-                 (diode_input, (2, 0, 0), "not a repeater"),
-                 (prioritized, O, "not a repeater"),
+        view = view_of(floored({O: STONE, (1, 0, 0): LAMP, (2, 0, 0): dust(0),
+                                (3, 0, 0): repeater("north"), (4, 0, 0): CHEST}))
+        diodes = "not a repeater or a comparator"
+        cases = ((alternate, O, diodes), (locked, (1, 0, 0), diodes),
+                 (diode_input, (2, 0, 0), diodes),
+                 (prioritized, O, diodes), (turns_on, (4, 0, 0), diodes),
                  (torch_fed, (1, 0, 0), "not a redstone torch"),
-                 (survives, O, "not dust, a repeater, a redstone torch, a lamp or a lever"))
+                 (survives, O, "not dust, a repeater, a redstone torch, a lamp, a "
+                               "lever, a comparator, a hopper, a dispenser or a "
+                               "dropper"),
+                 (survives, (4, 0, 0), "not dust"),
+                 (comparator_output, (3, 0, 0), "not a comparator"),
+                 (stored_output, (3, 0, 0), "not a comparator"),
+                 (comparator_tick, (3, 0, 0), "not a comparator"),
+                 (comparator_reads, (3, 0, 0), "not a comparator"),
+                 (ticker, (3, 0, 0), "not a comparator, a hopper, a dispenser, a "
+                                     "dropper, a chest, a barrel, a furnace, a smoker "
+                                     "or a blast furnace"))
         for function, cell, words in cases:
-            with self.subTest(function=function.__name__):
+            with self.subTest(function=function.__name__, cell=cell):
                 with self.assertRaises(NBTError) as caught:
                     function(view, cell)
                 self.assertIn(str(cell), str(caught.exception))
                 self.assertIn(str(view.state(cell)), str(caught.exception))
                 self.assertIn(words, str(caught.exception))
+        # What a comparator reads is asked of a block it reads something of.
+        with self.assertRaises(NBTError) as caught:
+            analog_signal(view, O, "north")
+        self.assertIn("of which a comparator reads nothing", str(caught.exception))
+        with self.assertRaises(NBTError):
+            analog_signal(view, (4, 0, 0), "up!")
         # A cell nothing could be read at is unknown, a yes or no where the
         # rule answers one.
         view = view_of({}, elsewhere=None)
-        for function in (locked, prioritized, torch_fed, survives):
+        for function in (locked, prioritized, torch_fed, survives, turns_on, ticker):
             answer = function(view, O)
             self.assertEqual((answer.low, answer.high, answer.cells), (0, 1, (O,)))
-        for function in (alternate, diode_input):
+        for function in (alternate, diode_input, comparator_output, stored_output,
+                         comparator_tick, comparator_reads):
             self.assertEqual(function(view, O).high, 15)
+        self.assertEqual(analog_signal(view, O, "north").cells, (O,))
 
     def test_a_mix_is_refused_wherever_a_state_is_given(self):
         mix = Mix([("minecraft:stone", 1), ("minecraft:andesite", 1)])
@@ -2467,19 +5493,23 @@ class RefusalTests(unittest.TestCase):
 
 class CommittedSampleTests(unittest.TestCase):
     """``fixtures/redstone.json``: the sample ``tools/probe_redstone.py``
-    vendored once the model agreed with the game on the whole of its five
+    vendored once the model agreed with the game on the whole of its ten
     sweeps, held here with no game. What it says it is; every answer of
     every committed case, which the model gives token for token as the game
-    gave it; every stratum of each sweep in it, kept by the probe's rule;
-    each case made again from its sweep and index; each settle configuration
-    settled again from what it was settled from; and its text the probe's
-    own composition of it."""
+    gave it, each case read with the block entities the game loaded from
+    its tiles; every stratum of each sweep in it, kept by the probe's rule;
+    each case made again from its sweep and index; each settle
+    configuration settled again from what it was settled from, every
+    comparator's output with it; each family of the items changing at an
+    update center the game was asked about; each container the sample
+    holds read by the contents values as the model reads it, or not at
+    all; and its text the probe's own composition of it."""
 
     def assertSameInputs(self, case, again):
         """``again``, a case the probe made, is the committed ``case``: its
-        center, cells and questions, a hand case's name and stated answers,
-        a settle case's circuit, kind, lever, circuit as written and lamp
-        readings."""
+        center, cells, questions and tiles, a hand case's name and stated
+        answers, a settle case's circuit, kind, lever, circuit as written
+        and load readings."""
         where = f"{case.sweep} {case.index}"
         self.assertIsNotNone(again, f"{where}: the probe makes no such case")
         self.assertEqual((again.sweep, again.index, tuple(again.center)),
@@ -2487,6 +5517,8 @@ class CommittedSampleTests(unittest.TestCase):
         _assert_same(self, _ordered_items(again.cells), _ordered_items(case.cells),
                      f"{where}: cells")
         _assert_same(self, again.asks, case.asks, f"{where}: questions")
+        _assert_same(self, _tile_texts(again.tiles), _tile_texts(case.tiles),
+                     f"{where}: tiles")
         self.assertEqual((again.name, again.expect, again.circuit, again.kind,
                           again.driver),
                          (case.name, case.expect, case.circuit, case.kind,
@@ -2499,16 +5531,29 @@ class CommittedSampleTests(unittest.TestCase):
                 _assert_same(self, _ordered_items(one), _ordered_items(other),
                              f"{where}: {field}")
 
-    def assertSettled(self, found, start, case, what):
-        """``found``, a :func:`settle` from the cells ``start``, names every
-        cell's state, finds no loop, nothing outside the cells it settled
-        and nothing it could not judge, and comes to ``case``'s cells."""
+    def assertSettled(self, found, start, case, what, tiles=None):
+        """``found``, a :func:`settle` from the cells ``start`` holding the
+        block entities ``tiles``, names every cell's state and every
+        comparator's output, finds no loop and nothing outside the cells it
+        settled, judges every cell but a dispenser or a dropper that fires
+        as the circuit settles -- what it fires is not followed -- and
+        comes to ``case``'s cells, each comparator's output in ``case``'s
+        tiles and every other tile as it was."""
         unknown = {cell: value for cell, value in found.states.items()
                    if isinstance(value, Unknown)}
+        unknown.update((cell, value) for cell, value in found.outputs
+                       if isinstance(value, Unknown))
         self.assertEqual(unknown, {}, what)
-        self.assertEqual((found.loops, found.outside, found.unjudged), ((), (), ()), what)
-        _assert_same(self, _ordered_items({**start, **found.states}),
-                     _ordered_items(case.cells), what)
+        self.assertEqual((found.loops, found.outside), ((), ()), what)
+        settled = {**start, **found.states}
+        fired = sorted(cell for cell, state in start.items()
+                       if _family(state) in ("dispenser", "dropper")
+                       and state.properties["triggered"] == "false"
+                       and settled[cell].properties["triggered"] == "true")
+        self.assertEqual([each.cell for each in found.unjudged], fired, what)
+        _assert_same(self, _ordered_items(settled), _ordered_items(case.cells), what)
+        laid = {**(tiles or {}), **{cell: output(value) for cell, value in found.outputs}}
+        _assert_same(self, _tile_texts(laid), _tile_texts(case.tiles), f"{what}: tiles")
 
     def test_the_memo_is_the_file_and_the_file_the_probes_composition(self):
         """The module reads the fixture once (``_committed``), as the
@@ -2531,20 +5576,26 @@ class CommittedSampleTests(unittest.TestCase):
     def test_it_names_the_game_it_asked_and_the_stages_that_ran(self):
         """It was asked of the game the generated facts are, and says how:
         the getter stage ran over the grid level -- a ``Level`` that answers
-        blocks and nothing else, with no server -- and says so with its why,
-        the probe's own words, which name the phase that asks its update
-        sweep again inside the test server; the level stage did not run, and
-        says what waits for it."""
+        a case's blocks, the block entities the game's own loader made from
+        its tiles and every entity query with none, with no server -- and
+        says so in the probe's own words, its why naming the phase that asks
+        the update, item_update and analog sweeps again inside the test
+        server; the level stage did not run, and says what waits for it."""
         document = _committed().document
         probe = _probe()
         self.assertEqual((document.game, document.data_version, document.facts_game),
                          (GAME_VERSION, DATA_VERSION, GAME_VERSION))
         self.assertEqual(sorted(document.stages), ["getter", "level"])
         getter, level = document.stages["getter"], document.stages["level"]
-        self.assertEqual(getter, {"ran": True, "level": "grid", "why": probe.GETTER_WHY})
+        self.assertEqual(getter, {"ran": True, "level": "grid",
+                                  "block_entities": probe.BLOCK_ENTITIES_WHY,
+                                  "entities": probe.ENTITIES_WHY,
+                                  "why": probe.GETTER_WHY})
         self.assertEqual(level, {"ran": False, "why": probe.LEVEL_WHY})
-        self.assertIn("phase 3", getter["why"])
-        self.assertIn("update sweep", getter["why"])
+        self.assertIn("Phase 3 re-asks a sample of the update, item_update and analog "
+                      "sweeps inside the test server", getter["why"])
+        self.assertIn("BlockEntity.loadStatic", getter["block_entities"])
+        self.assertIn("recorded where it was asked", getter["entities"])
         self.assertIn("phase 3", level["why"])
 
     def test_the_premises_digest_every_method_the_model_ports(self):
@@ -2560,15 +5611,17 @@ class CommittedSampleTests(unittest.TestCase):
 
     def test_every_committed_case_answers_as_the_game_did(self):
         """The model's answer to every question of every committed case is
-        the game's, token for token, through the one dispatcher the probe
-        asked it through (``fixtures.redstone_cases.answers``), each case
-        over its own cells with air round them, as the game's grid level
-        held it. A failure names the first question that parts, its case and
-        the case's cells, and how many more part."""
+        the game's, token for token -- the entity queries an answer ends
+        with among them -- through the one dispatcher the probe asked it
+        through (``fixtures.redstone_cases.answers``), each case over its
+        own cells with air round them and its tiles as their block entities,
+        as the game's grid level held it. A failure names the first question
+        that parts, its case and the case's cells, and how many more
+        part."""
         parted, first, asked = 0, None, 0
         cases = _committed().document.cases
         for case in cases:
-            found = redstone_cases.answers(view_of(case.cells), case.asks, case.center)
+            found = redstone_cases.answers(_view(case), case.asks, case.center)
             asked += len(case.asks)
             for token, game, model in itertools.zip_longest(case.asks, case.game, found):
                 if game != model:
@@ -2576,6 +5629,8 @@ class CommittedSampleTests(unittest.TestCase):
                     first = first or (case, token, game, model)
         self.assertEqual(sorted({case.sweep for case in cases}),
                          sorted(redstone_cases.SWEEPS))
+        self.assertGreater(sum("+saw:" in answer for case in cases for answer in case.game),
+                           0)
         if first is not None:
             case, token, game, model = first
             self.fail(f"{parted} of {asked} answers part from the game's; the first, "
@@ -2585,44 +5640,62 @@ class CommittedSampleTests(unittest.TestCase):
         """Each sweep records every stratum its whole run had -- a case's
         read off the game's answers (``probe.stratum``), a settle circuit's
         off its stage kinds, its spines and whether a thrown lever left a
-        lamp of its own as it was (``probe.settle_features``) -- and the
+        load of its own as it was (``probe.settle_features``) -- and the
         committed cases hold every one: no stratum the game was asked about
-        is left out of CI. The settle strata are the grammar's whole: every
-        stage kind, one spine and two, and a load left unreached."""
+        is left out of CI. The settle strata are each grammar's whole: every
+        stage kind, a lamp tapped beside a line and one at the end of a
+        spur, one spine and two, a load left unreached, and in the items'
+        grammar a dropper ending a spine."""
         probe = _probe()
         document = _committed().document
-        for sweep in ("wire_shape", "signal", "update"):
+        for sweep in _DRAWN_SWEEPS:
             recorded = document.sweeps[sweep]["strata"]
             found = {probe.stratum(case, case.game) for case in _sweep(sweep)}
             with self.subTest(sweep=sweep):
                 self.assertEqual(len(set(recorded)), len(recorded))
                 self.assertEqual(sorted(found), sorted(recorded))
-        found = set()
-        for cases in _circuits().values():
-            found.update(probe.settle_features(cases))
-        recorded = document.sweeps["settle"]["strata"]
-        self.assertEqual(sorted(found), sorted(recorded))
-        self.assertEqual(sorted(recorded), sorted(
-            {f"stage {kind}" for kind, _weight in probe.STAGES}
-            | {"stage tap", "stage branch", "spines 1", "spines 2", "unreached"}))
-        self.assertEqual(document.sweeps["hand"]["strata"], [])
+        grammars = {"settle": (probe.STAGES, ()),
+                    "item_settle": (probe.ITEM_STAGES, ("stage dropper_end",))}
+        self.assertEqual(sorted(grammars), sorted(redstone_cases.SETTLE_SWEEPS))
+        for sweep, (stages, more) in grammars.items():
+            found = set()
+            for cases in _circuits(sweep).values():
+                found.update(probe.settle_features(cases))
+            recorded = document.sweeps[sweep]["strata"]
+            with self.subTest(sweep=sweep):
+                self.assertEqual(sorted(found), sorted(recorded))
+                self.assertEqual(sorted(recorded), sorted(
+                    {f"stage {kind}" for kind, _weight in stages}
+                    | {"stage tap", "stage branch", "spines 1", "spines 2", "unreached",
+                       *more}))
+        for sweep in redstone_cases.HAND_SWEEPS:
+            self.assertEqual(document.sweeps[sweep]["strata"], [], sweep)
 
     def test_the_sample_is_each_stratums_first_case_then_index_order(self):
-        """The probe keeps the hand sweep whole, and of each drawn sweep the
+        """The probe keeps each hand sweep whole; of each drawn sweep the
         lowest-index case of every stratum, then cases in index order up to
-        its cap (for settle, whole circuits): so every committed case past
-        the unbroken run from index 0 is the first of a stratum no earlier
-        committed case holds. Each sweep's record counts what it drew and
-        what it kept, and every circuit kept has all its configurations: at
-        rest, then each spine's lever thrown and its twin."""
+        its cap; of each settle sweep the lowest-numbered circuit holding
+        each feature no circuit kept holds already, then circuits in number
+        order up to its cap -- whole circuits, the cap raised as far as
+        ``probe.COVER_MOST`` lets it where the features need more. So every
+        committed case past the unbroken run from index 0 is the first of a
+        stratum no earlier committed case holds, and every circuit past it
+        -- every circuit, where the cap was raised -- holds a feature of its
+        own. Each sweep's record counts what it drew and what it kept, and
+        every circuit kept has all its configurations: at rest, then each
+        spine's lever thrown and its twin."""
         probe = _probe()
         document = _committed().document
-        hand = _sweep("hand")
-        self.assertEqual([case.index for case in hand], list(range(len(probe.hand_cases()))))
-        record = document.sweeps["hand"]
-        self.assertEqual((record["seed"], record["count"], record["sample"]),
-                         (None, len(hand), len(hand)))
-        for sweep in ("wire_shape", "signal", "update"):
+        made = {"hand": probe.hand_cases(), "hand_items": probe.hand_item_cases()}
+        self.assertEqual(sorted(made), sorted(redstone_cases.HAND_SWEEPS))
+        for sweep, cases in made.items():
+            committed = _sweep(sweep)
+            record = document.sweeps[sweep]
+            with self.subTest(sweep=sweep):
+                self.assertEqual([case.index for case in committed], list(range(len(cases))))
+                self.assertEqual((record["seed"], record["count"], record["sample"]),
+                                 (None, len(committed), len(committed)))
+        for sweep in _DRAWN_SWEEPS:
             cases = _sweep(sweep)
             indices = [case.index for case in cases]
             record = document.sweeps[sweep]
@@ -2639,160 +5712,331 @@ class CommittedSampleTests(unittest.TestCase):
                         self.assertNotIn(stratum, earlier, f"{sweep} {case.index}, past "
                                          f"the run from 0 to {run - 1}")
                     earlier.add(stratum)
-        circuits = _circuits()
-        record = document.sweeps["settle"]
-        self.assertEqual(len(circuits), probe.CAPS["settle"])
-        self.assertEqual((record["seed"], record["count"], record["sample"]),
-                         (probe.SWEEP_IDS["settle"], probe.COUNTS["settle"], len(circuits)))
-        self.assertGreaterEqual(record["configurations"], len(_sweep("settle")))
-        run = next(n for n in itertools.count() if n not in circuits)
-        earlier = set()
-        for number, cases in circuits.items():
-            features = set(probe.settle_features(cases))
-            if number >= run:
-                self.assertTrue(features - earlier, f"circuit {number}, past the run "
-                                f"from 0 to {run - 1}, holds no feature of its own")
-            earlier |= features
-            first = probe.SETTLE_SLOTS * number
-            expected = [(first, "rest")]
-            for spine in range(len(probe.circuit(number).spines)):
-                expected += [(first + 1 + 2 * spine, "worked"), (first + 2 + 2 * spine, "twin")]
-            self.assertEqual([(case.index, case.kind) for case in cases], expected,
-                             f"circuit {number}")
+        for sweep in redstone_cases.SETTLE_SWEEPS:
+            circuits = _circuits(sweep)
+            record = document.sweeps[sweep]
+            cap = probe.CAPS[sweep]
+            with self.subTest(sweep=sweep):
+                self.assertLessEqual(cap, len(circuits))
+                self.assertLessEqual(len(circuits), probe.COVER_MOST.get(sweep, cap))
+                self.assertEqual((record["seed"], record["count"], record["sample"]),
+                                 (probe.SWEEP_IDS[sweep], probe.COUNTS[sweep],
+                                  len(circuits)))
+                self.assertGreaterEqual(record["configurations"], len(_sweep(sweep)))
+                run = next(n for n in itertools.count() if n not in circuits)
+                earlier = set()
+                for number, cases in circuits.items():
+                    features = set(probe.settle_features(cases))
+                    if number >= run or len(circuits) > cap:
+                        self.assertTrue(features - earlier, f"{sweep} circuit {number}, "
+                                        f"past the run from 0 to {run - 1} or the cap of "
+                                        f"{cap}, holds no feature of its own")
+                    earlier |= features
+                    first = probe.SETTLE_SLOTS * number
+                    expected = [(first, "rest")]
+                    for spine in range(len(_circuit_of(sweep, number).spines)):
+                        expected += [(first + 1 + 2 * spine, "worked"),
+                                     (first + 2 + 2 * spine, "twin")]
+                    self.assertEqual([(case.index, case.kind) for case in cases], expected,
+                                     f"{sweep} circuit {number}")
 
     def test_each_committed_case_is_made_again_from_its_sweep_and_index(self):
-        """Each committed case's inputs come out of the probe again from its
-        sweep, its index and the pools the fixture stores (a settle case's
-        from its circuit, ``index // 5``, the model settling it as it did),
-        and the pools stored are the pools the probe draws from the
-        generated facts today: so the sample is the sweeps' own, case for
-        case, and a case edited in the fixture, or a draw moved in the
-        probe, fails here by name."""
+        """Each committed case's inputs -- its tiles among them -- come out
+        of the probe again from its sweep, its index and the pools the
+        fixture stores (a settle case's from its circuit, ``index // 5``,
+        the model settling it as it did), and the pools stored, the items'
+        three among them, are the pools the probe draws from the generated
+        facts and the item registry today: so the sample is the sweeps' own,
+        case for case, and a case edited in the fixture, or a draw moved in
+        the probe, fails here by name."""
         probe = _probe()
         document = _committed().document
         stored, drawn = document.pools, probe.pools_json(probe.make_pools())
         self.assertEqual(sorted(stored), sorted(drawn))
         self.assertEqual(sorted(stored["footing"]), sorted(drawn["footing"]))
+        self.assertLessEqual(set(probe.ITEM_POOLS), set(stored))
         for name, one, other in (("side", stored["side"], drawn["side"]),
                                  ("signal", stored["signal"], drawn["signal"]),
                                  *((f"{kind} footing", stored["footing"][kind],
-                                    drawn["footing"][kind]) for kind in sorted(drawn["footing"]))):
+                                    drawn["footing"][kind]) for kind in sorted(drawn["footing"])),
+                                 *((name, stored[name], drawn[name])
+                                   for name in probe.ITEM_POOLS)):
             _assert_same(self, one, other, f"the {name} pool stored, against today's")
         pools = probe.pools_from_json(stored)
         for case in document.cases:
-            if case.sweep != "settle":
+            if case.sweep not in redstone_cases.SETTLE_SWEEPS:
                 self.assertSameInputs(case, probe.case(case.sweep, case.index, pools))
-        for number, cases in _circuits().items():
-            made = {each.index: each for each in probe.settle_cases(number)}
-            self.assertEqual(sorted(made), [case.index for case in cases], f"circuit {number}")
-            for case in cases:
-                self.assertSameInputs(case, made[case.index])
+        configurations = {"settle": probe.settle_cases,
+                          "item_settle": probe.item_settle_cases}
+        self.assertEqual(sorted(configurations), sorted(redstone_cases.SETTLE_SWEEPS))
+        for sweep, configured in configurations.items():
+            for number, cases in _circuits(sweep).items():
+                made = {each.index: each for each in configured(number)}
+                self.assertEqual(sorted(made), [case.index for case in cases],
+                                 f"{sweep} circuit {number}")
+                for case in cases:
+                    self.assertSameInputs(case, made[case.index])
 
-    def test_the_hand_sweep_committed_whole_is_its_own_digests(self):
-        """The hand sweep is committed whole, so its record's digests -- of
-        every case's inputs, and of every answer as the probe took it from
-        the game -- are taken again over the committed cases: a hand case or
-        a game answer edited in the fixture parts from them."""
-        hand = sorted(_sweep("hand"), key=lambda case: case.index)
-        record = _committed().document.sweeps["hand"]
-        self.assertEqual(redstone_cases.digest(
-            redstone_cases.inputs_line(case.sweep, case.index, case.center, case.cells,
-                                       case.asks) for case in hand), record["inputs"])
-        self.assertEqual(redstone_cases.digest(
-            redstone_cases.answers_line(case.sweep, case.index, case.game)
-            for case in hand), record["answers"])
+    def test_each_hand_sweep_committed_whole_is_its_own_digests(self):
+        """Each hand sweep is committed whole, so its record's digests -- of
+        every case's inputs, tiles and all, and of every answer as the probe
+        took it from the game -- are taken again over the committed cases:
+        a hand case or a game answer edited in the fixture parts from
+        them."""
+        for sweep in redstone_cases.HAND_SWEEPS:
+            hand = sorted(_sweep(sweep), key=lambda case: case.index)
+            record = _committed().document.sweeps[sweep]
+            with self.subTest(sweep=sweep):
+                self.assertEqual(redstone_cases.digest(
+                    redstone_cases.inputs_line(case.sweep, case.index, case.center,
+                                               case.cells, case.asks, case.tiles)
+                    for case in hand), record["inputs"])
+                self.assertEqual(redstone_cases.digest(
+                    redstone_cases.answers_line(case.sweep, case.index, case.game)
+                    for case in hand), record["answers"])
 
     def test_a_circuit_as_written_settles_to_its_committed_rest(self):
-        """``settle`` over each circuit as the grammar wrote it, every cell
-        of it settled, comes to the configuration the game found at rest."""
-        for number, cases in _circuits().items():
-            rest = cases[0]
-            self.assertEqual(rest.kind, "rest", f"circuit {number}")
-            found = settle(view_of(rest.written), sorted(rest.written))
-            self.assertSettled(found, rest.written, rest, f"circuit {number} at rest")
+        """``settle`` over each circuit as its grammar wrote it, every cell
+        of it settled, comes to the configuration the game found at rest --
+        an items circuit's comparators written at an output of 0, as its
+        grammar writes them, settling to the outputs its tiles hold."""
+        for sweep in redstone_cases.SETTLE_SWEEPS:
+            for number, cases in _circuits(sweep).items():
+                rest = cases[0]
+                where = f"{sweep} circuit {number}"
+                self.assertEqual(rest.kind, "rest", where)
+                tiles = {cell: (output(0) if rest.cells[cell].name == "minecraft:comparator"
+                                else tile) for cell, tile in (rest.tiles or {}).items()}
+                found = settle(view_of(rest.written, block_entities=tiles),
+                               sorted(rest.written))
+                self.assertSettled(found, rest.written, rest, f"{where} at rest", tiles)
 
     def test_a_thrown_lever_settles_to_its_committed_configuration(self):
         """``settle`` from the rest configuration with a spine's lever forced
         thrown comes to the configuration the game found at rest with it
-        thrown."""
-        thrown = 0
-        for number, cases in _circuits().items():
-            rest = cases[0]
-            for case in cases:
-                if case.kind != "worked":
-                    continue
-                lever = rest.cells[case.driver]
-                self.assertEqual(_family(lever), "lever")
-                self.assertEqual(case.cells[case.driver], worked(lever))
-                found = settle(view_of(rest.cells), sorted(rest.cells),
-                               forced={case.driver: worked(lever)})
-                self.assertSettled(found, rest.cells, case, f"circuit {number}, the "
-                                   f"lever at {case.driver} thrown")
-                thrown += 1
-        self.assertGreater(thrown, len(_circuits()))
+        thrown, its comparators' outputs with it."""
+        for sweep in redstone_cases.SETTLE_SWEEPS:
+            thrown = 0
+            circuits = _circuits(sweep)
+            for number, cases in circuits.items():
+                rest = cases[0]
+                for case in cases:
+                    if case.kind != "worked":
+                        continue
+                    lever = rest.cells[case.driver]
+                    self.assertEqual(_family(lever), "lever")
+                    self.assertEqual(case.cells[case.driver], worked(lever))
+                    found = settle(_view(rest), sorted(rest.cells),
+                                   forced={case.driver: worked(lever)})
+                    self.assertSettled(found, rest.cells, case, f"{sweep} circuit "
+                                       f"{number}, the lever at {case.driver} thrown",
+                                       rest.tiles)
+                    thrown += 1
+            self.assertGreater(thrown, len(circuits), sweep)
 
-    def test_a_twin_is_its_thrown_configuration_with_the_end_lamp_flipped(self):
+    def test_a_twin_is_its_thrown_configuration_with_the_end_load_flipped(self):
         """Each twin is the configuration before it -- its lever thrown --
-        with that spine's end lamp alone flipped, its readings with it, and
-        ``rest_state`` names that lamp and nothing else, where over the
-        thrown configuration it names nothing."""
-        probe = _probe()
-        twins = 0
-        for number, cases in _circuits().items():
-            spines = probe.circuit(number).spines
-            by_index = {case.index: case for case in cases}
-            for case in cases:
-                if case.kind != "twin":
-                    continue
-                active = by_index[case.index - 1]
-                self.assertEqual((active.kind, active.driver), ("worked", case.driver))
-                lamp = next(spine.end for spine in spines if spine.lever == case.driver)
-                where = f"circuit {number}, the lever at {case.driver} thrown"
-                self.assertEqual(_parted(case.cells, active.cells), [lamp], where)
-                was = active.cells[lamp]
-                self.assertEqual(case.cells[lamp], was.with_properties(lit=_text(not _lit(was))),
-                                 where)
-                self.assertEqual(_parted(case.loads, active.loads), [lamp], where)
-                faults = rest_state(view_of(case.cells)).faults
-                self.assertEqual([(fault.cell, fault.props) for fault in faults],
-                                 [(lamp, ("lit",))], where)
-                self.assertEqual(rest_state(view_of(active.cells)).faults, (), where)
-                twins += 1
-        self.assertEqual(twins, sum(case.kind == "worked" for case in _sweep("settle")))
+        with that spine's end load alone flipped -- a lamp's light, or a
+        dropper's ``triggered`` -- its reading with it and its tiles as they
+        were, and ``rest_state`` names that load and nothing else, where
+        over the thrown configuration it names nothing."""
+        for sweep in redstone_cases.SETTLE_SWEEPS:
+            twins = 0
+            for number, cases in _circuits(sweep).items():
+                spines = _circuit_of(sweep, number).spines
+                by_index = {case.index: case for case in cases}
+                for case in cases:
+                    if case.kind != "twin":
+                        continue
+                    active = by_index[case.index - 1]
+                    self.assertEqual((active.kind, active.driver), ("worked", case.driver))
+                    end = next(spine.end for spine in spines if spine.lever == case.driver)
+                    where = f"{sweep} circuit {number}, the lever at {case.driver} thrown"
+                    self.assertEqual(_parted(case.cells, active.cells), [end], where)
+                    was = active.cells[end]
+                    self.assertEqual(case.cells[end], _flipped_load(was), where)
+                    self.assertEqual(_parted(case.loads, active.loads), [end], where)
+                    _assert_same(self, _tile_texts(case.tiles), _tile_texts(active.tiles),
+                                 f"{where}: tiles")
+                    faults = rest_state(_view(case)).faults
+                    self.assertEqual([(fault.cell, fault.props) for fault in faults],
+                                     [(end, (_load_key(was),))], where)
+                    self.assertEqual(rest_state(_view(active)).faults, (), where)
+                    twins += 1
+            self.assertEqual(twins, sum(case.kind == "worked" for case in _sweep(sweep)),
+                             sweep)
 
-    def test_the_game_found_each_configuration_at_rest_and_each_twins_lamp_not(self):
+    def test_the_game_found_each_configuration_at_rest_and_each_twins_load_not(self):
         """What the probe required of the game beyond agreeing with the
-        model, as the committed answers keep it: every cell of the five
-        families asked of, and in a rest or thrown configuration every one
-        at rest (each shape update ``same``, the neighbor update ``none``);
-        in a twin every one but its flipped lamp, which is not -- or the
-        twin would show nothing."""
-        for number, cases in _circuits().items():
-            by_index = {case.index: case for case in cases}
-            for case in cases:
-                where = f"circuit {number} ({case.kind}, index {case.index})"
-                asked = {_asked_at(token, case.center) for token in case.asks}
-                self.assertEqual(sorted(asked), sorted(cell for cell, state in case.cells.items()
-                                                       if _family(state) is not None), where)
-                restless = sorted({_asked_at(token, case.center)
-                                   for token, said in zip(case.asks, case.game)
-                                   if not _said_at_rest(token, said)})
-                if case.kind == "twin":
-                    self.assertEqual(restless, _parted(case.cells,
-                                                       by_index[case.index - 1].cells), where)
-                else:
-                    self.assertEqual(restless, [], where)
+        model, as the committed answers keep it: every cell the model judges
+        at rest asked of -- the families, and in an items circuit the
+        containers judged at rest beside them -- and in a rest or thrown
+        configuration every one at rest (each shape update ``same``, the
+        neighbor update ``none``, or for a comparator one lone tick whose run
+        changes nothing); in a twin every one but its flipped load, which is
+        not -- or the twin would show nothing."""
+        for sweep in redstone_cases.SETTLE_SWEEPS:
+            for number, cases in _circuits(sweep).items():
+                by_index = {case.index: case for case in cases}
+                for case in cases:
+                    where = f"{sweep} circuit {number} ({case.kind}, index {case.index})"
+                    answers = _game_answers(case)
+                    self.assertEqual(sorted(answers), sorted(cell for cell, state
+                                                             in case.cells.items()
+                                                             if _judged(state)), where)
+                    restless = sorted(cell for cell, said in answers.items()
+                                      if not _game_rests(said))
+                    if case.kind == "twin":
+                        self.assertEqual(restless, _parted(case.cells,
+                                                           by_index[case.index - 1].cells),
+                                         where)
+                    else:
+                        self.assertEqual(restless, [], where)
+
+    def test_each_family_of_the_items_changes_at_an_update_center_in_words_d7_allows(self):
+        """Over the committed item_update sweep, the report on each center
+        holds each family of the items changing -- the comparator, the
+        hopper, the dispenser and the dropper -- the sweep's strata keeping
+        every kind of change the game showed: a comparator that would break
+        at a shape update from below, and each family going stale at its
+        neighbor update. And D7 over every report the items' sweeps make --
+        each hand case's, beside every answer the model gives its
+        questions, each update center's and each analog comparator's, and
+        each item settle configuration's: no message says a word only a
+        verdict may say."""
+        items = {"comparator", "hopper", "dispenser", "dropper"}
+        self.assertLessEqual(items, set(FAMILIES.values()))
+        texts, reasons = [], set()
+        for case in _sweep("hand_items"):
+            view = _view(case)
+            report = rest_state(view)
+            texts += [report.text(), repr(report)]
+            texts += [str(each) for each in report.faults + report.unjudged]
+            texts += redstone_cases.answers(view, case.asks, case.center)
+        for case in _sweep("item_update") + _sweep("analog"):
+            report = rest_state(_view(case), [case.center])
+            texts += [report.text(), repr(report)]
+            texts += [str(each) for each in report.faults + report.unjudged]
+            if case.sweep == "item_update":
+                reasons.update((fault.kind, fault.by.split(":")[0], _family(fault.block))
+                               for fault in report.faults)
+        for case in _sweep("item_settle"):
+            report = rest_state(_view(case))
+            texts += [report.text(), repr(report)]
+            texts += [str(each) for each in report.faults + report.unjudged]
+        changed = {family for _kind, _by, family in reasons}
+        self.assertEqual(sorted(items - changed), [], "a family of the items no committed "
+                         "update center changes")
+        self.assertIn(("breaks", "shape", "comparator"), reasons)
+        for family in sorted(items):
+            self.assertIn(("stale", "neighbor", family), reasons, family)
+        for text in texts:
+            self.assertEqual(barred_words(text), [], text)
+
+    def test_the_values_read_each_committed_container_as_the_model_does_or_not_at_all(self):
+        """The values of ``craft.contents`` and the model read one container
+        alike, so the writer and the model never see two contents in one
+        cell. Every tile of a container in the committed sample, laid over
+        the game's own empty block entity of its kind at each DataVersion
+        the contents probe read (``fixtures/contents.json``), as the game
+        would save it, is read by ``Contents.read`` either raw -- kept as
+        stored, no stack claimed -- or as the stacks ``stored_items`` reads,
+        by slot, item and count, nothing dropped and nothing unread. The
+        hand cases the two read otherwise on purpose read raw: a count past
+        99, which the bytecode loads as 1, and an entry a later one at its
+        slot replaces -- where the formula over what ``stored_items`` reads
+        gives what the game's comparator read (its ``input``).
+
+        The second case leaves its first entry's ``Slot`` out, which
+        ``Contents.read`` refuses before it reaches the entry after it. So
+        it is read again with that slot written out as 0, where the game
+        loads an entry that names none (the codec's default, as
+        ``_plan.stored_items`` says): two entries naming one slot, which
+        read raw, and which ``stored_items`` reads as it reads the case
+        committed, the first dropped -- while the same two entries at slots
+        0 and 1 read as the stacks ``stored_items`` reads, so it is the one
+        slot named twice that reads raw."""
+        fixture = contents_cases.read_contents()
+        # Each tile is read once a DataVersion: the sample repeats many.
+        read, raw = {}, set()
+        for case in _committed().document.cases:
+            for cell, tile in _ordered_items(case.tiles or {}):
+                kind = str(tile["id"])
+                if kind not in contents.CONTAINERS:
+                    continue
+                text = to_snbt(tile)
+                for version, empty in fixture.kinds[kind].empty.items():
+                    if (version, text) not in read:
+                        laid = parse_snbt(empty)
+                        laid.update(tile)
+                        value = contents.Contents.read(laid, version)
+                        read[(version, text)] = value.raw
+                        if not value.raw:
+                            held = stored_items(laid, slots=fixture.kinds[kind].slots,
+                                                data_version=version)
+                            where = (f"{case.sweep} {case.index} at {cell}, DataVersion "
+                                     f"{version}")
+                            self.assertEqual((held.dropped, held.unread), ((), ()), where)
+                            self.assertEqual([(slot, stack.item, stack.count)
+                                              for slot, stack in value.items],
+                                             [(stack.slot, stack.item, stack.count)
+                                              for stack in held.stacks], where)
+                    if read[(version, text)]:
+                        raw.add((case.sweep, case.index, cell))
+        self.assertGreater(sum(not each for each in read.values()), 50)
+        rear = (0, 0, -1)
+        for name, dropped in (("the_game_loads_a_lenient_count", 0),
+                              ("a_later_entry_at_one_slot_replaces_the_first", 1)):
+            case = next(each for each in _sweep("hand_items") if each.name == name)
+            with self.subTest(case=name):
+                self.assertIn(("hand_items", case.index, rear), raw)
+                held = stored_items(case.tiles[rear], slots=5)
+                self.assertEqual((len(held.dropped), held.unread), (dropped, ()))
+                self.assertEqual(str(container_strength(
+                    [(stack.count, stack.size) for stack in held.stacks], held.slots)),
+                    case.game[case.asks.index("input")])
+        tile = next(each for each in _sweep("hand_items")
+                    if each.name == "a_later_entry_at_one_slot_replaces_the_first").tiles[rear]
+        self.assertNotIn("Slot", tile["Items"][0])
+        slotted = parse_snbt(to_snbt(tile))
+        slotted["Items"][0]["Slot"] = TagByte(0)
+        apart = parse_snbt(to_snbt(slotted))
+        apart["Items"][1]["Slot"] = TagByte(1)
+        hopper = fixture.kinds[str(tile["id"])]
+        for version, empty in hopper.empty.items():
+            committed, twice, once = (parse_snbt(empty) for _ in range(3))
+            committed.update(tile)
+            twice.update(slotted)
+            once.update(apart)
+            with self.subTest(version=version):
+                self.assertTrue(contents.Contents.read(twice, version).raw)
+                held = stored_items(twice, slots=hopper.slots, data_version=version)
+                self.assertEqual(held, stored_items(committed, slots=hopper.slots,
+                                                    data_version=version))
+                self.assertEqual([text.partition(":")[0] for text in held.dropped],
+                                 ["entry 0"])
+                value = contents.Contents.read(once, version)
+                kept = stored_items(once, slots=hopper.slots, data_version=version)
+                self.assertFalse(value.raw)
+                self.assertEqual((kept.dropped, kept.unread), ((), ()))
+                self.assertEqual([(slot, stack.item, stack.count)
+                                  for slot, stack in value.items],
+                                 [(stack.slot, stack.item, stack.count)
+                                  for stack in kept.stacks])
+                self.assertEqual(len(kept.stacks), 2)
 
 
 class HandTests(unittest.TestCase):
-    """The hand cases (the 1d spec, 6.4) as the game answered them in the
-    committed sample, one test a case, named for it. Each says in words the
-    cells that make the case (``holds``), what the game answered there and
-    the model answers through the probe's dispatcher, the value written out
-    (``says``), and each twin as the case with the cells it names changed
-    (``twin``), answering the other way. The last test holds the class to
-    the fixture: every hand case named here, every answer a person stated
-    for one written out."""
+    """The probe's hand cases as the game answered them in the
+    committed sample, one test a case, named for it: the hand sweep's,
+    and the items', whose cases carry the block entities the game loaded
+    (their tiles). Each says in words the cells that make the case and
+    its tiles (``holds``), what the game answered there and the model
+    answers through the probe's dispatcher, the value written out
+    (``says``), and each twin as the case with the cells and the tiles it
+    names changed (``twin``), answering the other way. The last test holds
+    the class to the fixture: every hand case of either sweep named here,
+    every answer a person stated for one written out."""
 
     #: The floor lever the hand cases throw.
     THROWN = "minecraft:lever[face=floor,facing=east,powered=true]"
@@ -2803,17 +6047,28 @@ class HandTests(unittest.TestCase):
     TOP_SLAB = "minecraft:smooth_stone_slab[type=top,waterlogged=false]"
     TRAPDOOR = ("minecraft:oak_trapdoor[facing=north,half=bottom,open=false,"
                 "powered=false,waterlogged=false]")
+    #: The cells round the comparator of the items' hand cases, which faces
+    #: north from ``O``: the cell it reads behind it, the one past that,
+    #: and the cell east of it, one of its sides.
+    REAR, PAST, EAST = (0, 0, -1), (0, 0, -2), (1, 0, 0)
+    #: A dropper facing up, as it rests unpowered and as it is once fired.
+    DROPPER = "minecraft:dropper[facing=up,triggered=false]"
+    TRIGGERED = "minecraft:dropper[facing=up,triggered=true]"
+    #: A wall lever, thrown, hung on the block east of it.
+    HUNG_WEST = "minecraft:lever[face=wall,facing=west,powered=true]"
 
     def case(self, name):
-        """The committed hand case called ``name``."""
-        for case in _sweep("hand"):
+        """The committed hand case called ``name``, of either hand sweep."""
+        for case in _hand_cases():
             if case.name == name:
                 return case
         self.fail(f"no committed hand case is called {name}")
 
-    def holds(self, name, cells):
+    def holds(self, name, cells, tiles=None):
         """The committed case ``name`` holds each of ``cells`` as the game
-        loads it, air meaning that nothing is listed there."""
+        loads it, air meaning that nothing is listed there, and ``tiles``
+        (``{cell: tag or SNBT}``) are its block entities, every one, as the
+        game was given them: none where none are given."""
         found = self.case(name).cells
         for cell, text in cells.items():
             state = loads_as(text)
@@ -2821,10 +6076,15 @@ class HandTests(unittest.TestCase):
                 self.assertNotIn(cell, found, f"{name}: {cell}")
             else:
                 self.assertEqual(found.get(cell), state, f"{name}: {cell}")
+        _assert_same(self, _tile_texts(self.case(name).tiles),
+                     _tile_texts({cell: _tag(tag) for cell, tag in (tiles or {}).items()}),
+                     f"{name}: tiles")
 
-    def twin(self, name, of, changed):
+    def twin(self, name, of, changed, tiles=None):
         """The committed case ``name`` is the case ``of`` with ``changed``
-        laid over it, and nothing else (air: the cell left empty)."""
+        laid over it, and nothing else (air: the cell left empty), its tiles
+        ``of``'s with ``tiles`` laid over them (None: the cell's taken
+        away)."""
         laid = dict(self.case(of).cells)
         for cell, text in changed.items():
             state = loads_as(text)
@@ -2834,18 +6094,26 @@ class HandTests(unittest.TestCase):
                 laid[cell] = state
         _assert_same(self, _ordered_items(self.case(name).cells), _ordered_items(laid),
                      f"{name}, against {of} changed at {sorted(changed)}")
+        laid_tiles = dict(self.case(of).tiles or {})
+        for cell, tag in (tiles or {}).items():
+            if tag is None:
+                laid_tiles.pop(cell, None)
+            else:
+                laid_tiles[cell] = _tag(tag)
+        _assert_same(self, _tile_texts(self.case(name).tiles), _tile_texts(laid_tiles),
+                     f"{name}'s tiles, against {of}'s changed at {sorted(tiles or {})}")
 
     def says(self, name, token, value):
         """In the committed case ``name`` the game answered ``token`` with
         ``value``, a person's statement of it (``expect``) where there is
         one says the same, and the model answers ``value`` over the case's
-        cells."""
+        cells and tiles."""
         case = self.case(name)
         self.assertIn(token, case.asks, f"{name} does not ask {token}")
         self.assertEqual(case.game[case.asks.index(token)], value, f"the game: {name}, {token}")
         if token in case.expect:
             self.assertEqual(case.expect[token], value, f"the statement: {name}, {token}")
-        self.assertEqual(redstone_cases.answer(view_of(case.cells), token, case.center),
+        self.assertEqual(redstone_cases.answer(_view(case), token, case.center),
                          value, f"the model: {name}, {token}")
 
     def test_dot_gives_nothing_sideways(self):
@@ -3118,11 +6386,599 @@ class HandTests(unittest.TestCase):
                   "set:minecraft:redstone_wire[east=none,north=none,power=15,south=none,"
                   "west=none]")
 
+    # -- The hand cases of the items ------------------------------------------
+
+    def test_a_hopper_locks_where_something_powers_it(self):
+        """A hopper a thrown lever beside it powers locks at its next
+        neighbor update, ``enabled`` being that nothing powers it
+        (``HopperBlock.checkPoweredState``, javap, 26.3); with the lever
+        off nothing does, and the update does nothing."""
+        self.holds("a_hopper_locks_where_something_powers_it",
+                   {O: HOPPER, self.EAST: self.THROWN}, {O: bare("hopper")})
+        self.says("a_hopper_locks_where_something_powers_it", "has", "1")
+        self.says("a_hopper_locks_where_something_powers_it", "neighbor",
+                  "set:minecraft:hopper[enabled=false,facing=down]")
+        self.twin("a_hopper_locks_where_something_powers_it_twin",
+                  "a_hopper_locks_where_something_powers_it", {self.EAST: LEVER_OFF})
+        self.says("a_hopper_locks_where_something_powers_it_twin", "has", "0")
+        self.says("a_hopper_locks_where_something_powers_it_twin", "neighbor", "none")
+
+    def test_a_locked_hopper_unlocks_when_nothing_powers_it(self):
+        """A locked hopper nothing powers unlocks at its next neighbor
+        update; a block of redstone beside it keeps it locked."""
+        self.holds("a_locked_hopper_unlocks_when_nothing_powers_it",
+                   {O: hopper_into(enabled=False)}, {O: bare("hopper")})
+        self.says("a_locked_hopper_unlocks_when_nothing_powers_it", "neighbor",
+                  "set:minecraft:hopper[enabled=true,facing=down]")
+        self.twin("a_locked_hopper_unlocks_when_nothing_powers_it_twin",
+                  "a_locked_hopper_unlocks_when_nothing_powers_it",
+                  {self.EAST: BLOCK, (1, -1, 0): STONE})
+        self.says("a_locked_hopper_unlocks_when_nothing_powers_it_twin", "neighbor", "none")
+
+    def test_a_hopper_ticks_on_its_own(self):
+        """A hopper's block entity ticks on its own, moving items with no
+        update to set it off (``HopperBlock.getTicker``); a comparator's
+        does not."""
+        self.holds("a_hopper_ticks_on_its_own", {O: HOPPER}, {O: bare("hopper")})
+        self.says("a_hopper_ticks_on_its_own", "ticks", "1")
+        self.twin("a_hopper_ticks_on_its_own_twin", "a_hopper_ticks_on_its_own",
+                  {O: comparator()}, {O: output(0)})
+        self.says("a_hopper_ticks_on_its_own_twin", "ticks", "0")
+
+    def test_a_dropper_fires_on_the_rising_edge(self):
+        """A dropper a thrown lever powers fires four ticks after its next
+        neighbor update, triggered at once (``DispenserBlock.neighborChanged``,
+        javap, 26.3: the tick, then the state); triggered already, the
+        update does nothing."""
+        self.holds("a_dropper_fires_on_the_rising_edge",
+                   {O: self.DROPPER, self.EAST: self.THROWN}, {O: bare("dropper")})
+        self.says("a_dropper_fires_on_the_rising_edge", "neighbor",
+                  "tick:4:NORMAL+set:minecraft:dropper[facing=up,triggered=true]")
+        self.twin("a_dropper_fires_on_the_rising_edge_twin",
+                  "a_dropper_fires_on_the_rising_edge", {O: self.TRIGGERED})
+        self.says("a_dropper_fires_on_the_rising_edge_twin", "neighbor", "none")
+
+    def test_a_dispenser_answers_power_at_the_cell_above(self):
+        """A dispenser fires where the cell above it is powered, though
+        nothing powers its own: a thrown lever hung on the stone beside that
+        cell. Hung one block higher, the lever powers nothing the dispenser
+        reads, and the update does nothing."""
+        self.holds("a_dispenser_answers_power_at_the_cell_above",
+                   {O: "minecraft:dispenser[facing=north,triggered=false]",
+                    (1, 1, 0): self.HUNG_WEST, (2, 1, 0): STONE}, {O: bare("dispenser")})
+        self.says("a_dispenser_answers_power_at_the_cell_above", "has", "0")
+        self.says("a_dispenser_answers_power_at_the_cell_above", "has@0,1,0", "1")
+        self.says("a_dispenser_answers_power_at_the_cell_above", "neighbor",
+                  "tick:4:NORMAL+set:minecraft:dispenser[facing=north,triggered=true]")
+        self.twin("a_dispenser_answers_power_at_the_cell_above_twin",
+                  "a_dispenser_answers_power_at_the_cell_above",
+                  {(1, 1, 0): AIR, (2, 1, 0): AIR, (1, 2, 0): self.HUNG_WEST,
+                   (2, 2, 0): STONE})
+        self.says("a_dispenser_answers_power_at_the_cell_above_twin", "has", "0")
+        self.says("a_dispenser_answers_power_at_the_cell_above_twin", "has@0,1,0", "0")
+        self.says("a_dispenser_answers_power_at_the_cell_above_twin", "neighbor", "none")
+
+    def test_a_dropper_resets_when_nothing_powers_it(self):
+        """A triggered dropper nothing powers resets at its next neighbor
+        update; a thrown lever beside it keeps it triggered."""
+        self.holds("a_dropper_resets_when_nothing_powers_it", {O: self.TRIGGERED},
+                   {O: bare("dropper")})
+        self.says("a_dropper_resets_when_nothing_powers_it", "neighbor",
+                  "set:minecraft:dropper[facing=up,triggered=false]")
+        self.twin("a_dropper_resets_when_nothing_powers_it_twin",
+                  "a_dropper_resets_when_nothing_powers_it",
+                  {self.EAST: self.THROWN, (1, -1, 0): STONE})
+        self.says("a_dropper_resets_when_nothing_powers_it_twin", "neighbor", "none")
+
+    def test_a_comparator_reads_a_hopper_by_the_formula(self):
+        """A comparator reads the hopper behind it by the container formula
+        (``AbstractContainerMenu.getRedstoneSignalFromContainer``): 41 iron
+        ingots and four single stones are 2, which it would give and turn
+        on at; 42 ingots are 3."""
+        singles = [(slot, "stone", 1) for slot in range(1, 5)]
+        self.holds("a_comparator_reads_a_hopper_by_the_formula",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0),
+                    self.REAR: held("hopper", (0, "iron_ingot", 41), *singles)})
+        self.says("a_comparator_reads_a_hopper_by_the_formula", "input", "2")
+        self.says("a_comparator_reads_a_hopper_by_the_formula", "cout", "2")
+        self.says("a_comparator_reads_a_hopper_by_the_formula", "con", "1")
+        self.twin("a_comparator_reads_a_hopper_by_the_formula_twin",
+                  "a_comparator_reads_a_hopper_by_the_formula", {},
+                  {self.REAR: held("hopper", (0, "iron_ingot", 42), *singles)})
+        self.says("a_comparator_reads_a_hopper_by_the_formula_twin", "input", "3")
+        self.says("a_comparator_reads_a_hopper_by_the_formula_twin", "cout", "3")
+        self.says("a_comparator_reads_a_hopper_by_the_formula_twin", "con", "1")
+
+    def test_a_comparator_reads_a_chest_through_a_block(self):
+        """Past a block that conducts, a comparator reads the chest beyond
+        it, a stack of stone in 27 slots being 1, and the game looks there
+        for a cat sitting on the chest and an item frame in its cell, and
+        finds none; past glass, which conducts nothing, it reads the glass,
+        0, and looks for nothing."""
+        self.holds("a_comparator_reads_a_chest_through_a_block",
+                   {O: comparator(), self.REAR: STONE, self.PAST: CHEST},
+                   {O: output(0), self.PAST: held("chest", (0, "stone", 64))})
+        self.says("a_comparator_reads_a_chest_through_a_block", "input",
+                  "1+saw:Cat@0,1,-2+saw:ItemFrame@0,0,-2")
+        self.twin("a_comparator_reads_a_chest_through_a_block_twin",
+                  "a_comparator_reads_a_chest_through_a_block", {self.REAR: GLASS})
+        self.says("a_comparator_reads_a_chest_through_a_block_twin", "input", "0")
+
+    def test_a_comparator_subtracts_its_side(self):
+        """In subtract mode a comparator gives its rear less its side: a
+        hopper of 46 ingots, 3, less dust at 2 beside it, is 1, and it turns
+        on; in compare mode it gives the 3 its side does not pass."""
+        self.holds("a_comparator_subtracts_its_side",
+                   {O: comparator(mode="subtract"), self.REAR: HOPPER, self.EAST: dust(2)},
+                   {O: output(0), self.REAR: held("hopper", (0, "iron_ingot", 46))})
+        self.says("a_comparator_subtracts_its_side", "alt", "2")
+        self.says("a_comparator_subtracts_its_side", "cout", "1")
+        self.says("a_comparator_subtracts_its_side", "con", "1")
+        self.twin("a_comparator_subtracts_its_side_twin", "a_comparator_subtracts_its_side",
+                  {O: comparator()})
+        self.says("a_comparator_subtracts_its_side_twin", "alt", "2")
+        self.says("a_comparator_subtracts_its_side_twin", "cout", "3")
+        self.says("a_comparator_subtracts_its_side_twin", "con", "1")
+
+    def test_a_side_above_the_rear_turns_it_off(self):
+        """A side above the rear shuts a comparator off: a block of redstone
+        at 15 beside it against a rear of 3 gives 0, and it stays off; dust
+        at 3 beside it, the rear's own, passes the 3 in compare mode, and it
+        turns on (``ComparatorBlock.shouldTurnOn``)."""
+        self.holds("a_side_above_the_rear_turns_it_off",
+                   {O: comparator(), self.REAR: HOPPER, self.EAST: BLOCK},
+                   {O: output(0), self.REAR: held("hopper", (0, "iron_ingot", 46))})
+        self.says("a_side_above_the_rear_turns_it_off", "cout", "0")
+        self.says("a_side_above_the_rear_turns_it_off", "con", "0")
+        self.twin("a_side_above_the_rear_turns_it_off_twin",
+                  "a_side_above_the_rear_turns_it_off", {self.EAST: dust(3)})
+        self.says("a_side_above_the_rear_turns_it_off_twin", "cout", "3")
+        self.says("a_side_above_the_rear_turns_it_off_twin", "con", "1")
+
+    def test_a_blocked_chest_reads_nothing(self):
+        """A chest under a block that conducts reads 0, full or not, and the
+        game looks for no cat on it (``ChestBlock.isChestBlockedAt``: the
+        block first); under glass it reads its 27 stacks of stone, 15, and
+        the game looks for a cat sitting on it."""
+        full = held("chest", *((slot, "stone", 64) for slot in range(27)))
+        self.holds("a_blocked_chest_reads_nothing",
+                   {O: comparator(), self.REAR: CHEST, (0, 1, -1): STONE},
+                   {O: output(0), self.REAR: full})
+        self.says("a_blocked_chest_reads_nothing", "analog:south@0,0,-1", "0")
+        self.says("a_blocked_chest_reads_nothing", "input", "0")
+        self.twin("a_blocked_chest_reads_nothing_twin", "a_blocked_chest_reads_nothing",
+                  {(0, 1, -1): GLASS})
+        self.says("a_blocked_chest_reads_nothing_twin", "analog:south@0,0,-1",
+                  "15+saw:Cat@0,1,-1")
+        self.says("a_blocked_chest_reads_nothing_twin", "input", "15+saw:Cat@0,1,-1")
+
+    def test_a_double_chest_reads_both_halves(self):
+        """A chest half beside its other half reads the two as one container
+        of 54 slots: 27 full stacks against an empty half are 8, and the
+        game looks for a cat on each half; the half alone, its other half
+        gone, reads its own 27 slots, 15."""
+        full = held("chest", *((slot, "stone", 64) for slot in range(27)))
+        self.holds("a_double_chest_reads_both_halves",
+                   {O: comparator(), self.REAR: chest("east", "right"),
+                    self.PAST: chest("east", "left")},
+                   {O: output(0), self.REAR: full, self.PAST: bare("chest")})
+        self.says("a_double_chest_reads_both_halves", "input",
+                  "8+saw:Cat@0,1,-2+saw:Cat@0,1,-1")
+        self.twin("a_double_chest_reads_both_halves_twin",
+                  "a_double_chest_reads_both_halves",
+                  {self.PAST: AIR, (0, -1, -2): AIR}, {self.PAST: None})
+        self.says("a_double_chest_reads_both_halves_twin", "input", "15+saw:Cat@0,1,-1")
+
+    def test_a_double_chest_sums_its_right_half_first(self):
+        """A double chest sums its slots right half first, in float32
+        (``CompoundContainer``, its first container the right half): the
+        same two halves read 1 holding these stacks and 2 with the halves'
+        contents swapped."""
+        right = held("chest", (0, "stone", 4, 5), (1, "stone", 6, 7), (2, "stone", 4, 5))
+        left = held("chest", (0, "stone", 3, 5), (1, "stone", 4, 5))
+        self.holds("a_double_chest_sums_its_right_half_first",
+                   {O: comparator(), self.REAR: chest("east", "right"),
+                    self.PAST: chest("east", "left")},
+                   {O: output(0), self.REAR: right, self.PAST: left})
+        self.says("a_double_chest_sums_its_right_half_first", "input",
+                  "1+saw:Cat@0,1,-2+saw:Cat@0,1,-1")
+        self.twin("a_double_chest_sums_its_right_half_first_twin",
+                  "a_double_chest_sums_its_right_half_first", {},
+                  {self.REAR: left, self.PAST: right})
+        self.says("a_double_chest_sums_its_right_half_first_twin", "input",
+                  "2+saw:Cat@0,1,-2+saw:Cat@0,1,-1")
+
+    def test_a_stale_comparator_ticks_to_its_reading(self):
+        """A comparator off, storing 0, behind it a full hopper of ingots,
+        schedules a tick two ticks after its next neighbor update, and the
+        tick turns it on and stores 15 (``refreshOutputState``); on and
+        storing 15 already, the update does nothing and its tick
+        nothing."""
+        iron = held("hopper", *((slot, "iron_ingot", 64) for slot in range(5)))
+        self.holds("a_stale_comparator_ticks_to_its_reading",
+                   {O: comparator(), self.REAR: HOPPER}, {O: output(0), self.REAR: iron})
+        self.says("a_stale_comparator_ticks_to_its_reading", "neighbor", "tick:2:NORMAL")
+        self.says("a_stale_comparator_ticks_to_its_reading", "tick",
+                  "set:minecraft:comparator[facing=north,mode=compare,powered=true]+out:15")
+        self.twin("a_stale_comparator_ticks_to_its_reading_twin",
+                  "a_stale_comparator_ticks_to_its_reading", {O: comparator(powered=True)},
+                  {O: output(15)})
+        self.says("a_stale_comparator_ticks_to_its_reading_twin", "neighbor", "none")
+        self.says("a_stale_comparator_ticks_to_its_reading_twin", "tick", "same")
+
+    def test_a_subtract_comparator_keeps_a_powered_nobody_reads(self):
+        """In subtract mode with its inputs equal -- a rear of 3 and dust at
+        3 beside it -- a comparator stored on and at 0 schedules a tick at
+        its next neighbor update whose run changes nothing: its output does
+        not move, and in subtract mode its tick sets ``powered`` only where
+        it does (``refreshOutputState``, javap, 26.3, 48-65). In compare mode
+        the same comparator's tick stores the 3 it now gives."""
+        self.holds("a_subtract_comparator_keeps_a_powered_nobody_reads",
+                   {O: comparator(mode="subtract", powered=True), self.REAR: HOPPER,
+                    self.EAST: dust(3)},
+                   {O: output(0), self.REAR: held("hopper", (0, "iron_ingot", 46))})
+        self.says("a_subtract_comparator_keeps_a_powered_nobody_reads", "neighbor",
+                  "tick:2:NORMAL")
+        self.says("a_subtract_comparator_keeps_a_powered_nobody_reads", "tick", "same")
+        self.twin("a_subtract_comparator_keeps_a_powered_nobody_reads_twin",
+                  "a_subtract_comparator_keeps_a_powered_nobody_reads",
+                  {O: comparator(powered=True)})
+        self.says("a_subtract_comparator_keeps_a_powered_nobody_reads_twin", "neighbor",
+                  "tick:2:NORMAL")
+        self.says("a_subtract_comparator_keeps_a_powered_nobody_reads_twin", "tick", "out:3")
+
+    def test_a_comparator_gives_what_its_block_entity_stores(self):
+        """A comparator that is on gives the output its block entity stores,
+        9, whatever it reads; off, it gives nothing."""
+        self.holds("a_comparator_gives_what_its_block_entity_stores",
+                   {O: comparator(powered=True)}, {O: output(9)})
+        self.says("a_comparator_gives_what_its_block_entity_stores", "own:north", "9")
+        self.twin("a_comparator_gives_what_its_block_entity_stores_twin",
+                  "a_comparator_gives_what_its_block_entity_stores", {O: comparator()})
+        self.says("a_comparator_gives_what_its_block_entity_stores_twin", "own:north", "0")
+
+    def test_the_game_loads_a_lenient_count(self):
+        """The bytecode loads a count past 99 as 1, as ``_plan.stored_items``
+        reads it and says why. The game's answer is consistent with that but
+        does not single 1 out: four stacks of 64 ingots and one of 120 read
+        12, as with a count of 1, but would read 12 with that entry dropped
+        as well; five of 64 read 15."""
+        self.holds("the_game_loads_a_lenient_count",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: held(
+                       "hopper", *((slot, "iron_ingot", 64) for slot in range(4)),
+                       (4, "iron_ingot", 120))})
+        self.says("the_game_loads_a_lenient_count", "input", "12")
+        self.twin("the_game_loads_a_lenient_count_twin", "the_game_loads_a_lenient_count",
+                  {}, {self.REAR: held("hopper", *((slot, "iron_ingot", 64)
+                                                    for slot in range(5)))})
+        self.says("the_game_loads_a_lenient_count_twin", "input", "15")
+
+    def test_a_later_entry_at_one_slot_replaces_the_first(self):
+        """An entry with no ``Slot`` stands in slot 0, and a later entry at
+        that slot replaces it: 64 ingots then one stone at slot 0 read 1;
+        the stone at slot 1, beside the ingots, 3."""
+        self.holds("a_later_entry_at_one_slot_replaces_the_first",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: '{id:"minecraft:hopper",Items:[{id:'
+                    '"minecraft:iron_ingot",count:64},{Slot:0b,id:"minecraft:stone",'
+                    'count:1}]}'})
+        self.says("a_later_entry_at_one_slot_replaces_the_first", "input", "1")
+        self.twin("a_later_entry_at_one_slot_replaces_the_first_twin",
+                  "a_later_entry_at_one_slot_replaces_the_first", {},
+                  {self.REAR: '{id:"minecraft:hopper",Items:[{id:"minecraft:iron_ingot",'
+                   'count:64},{Slot:1b,id:"minecraft:stone",count:1}]}'})
+        self.says("a_later_entry_at_one_slot_replaces_the_first_twin", "input", "3")
+
+    def test_an_unknown_item_and_a_slot_past_the_container_are_dropped(self):
+        """An item the game lacks, and a stack in a slot past the hopper's
+        five, are left out as the game loads them: 0; a stack of stone in
+        the first slot instead reads 3."""
+        self.holds("an_unknown_item_and_a_slot_past_the_container_are_dropped",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: held("hopper", (0, "no_such_item", 64),
+                                                  (9, "iron_ingot", 64))})
+        self.says("an_unknown_item_and_a_slot_past_the_container_are_dropped", "input", "0")
+        self.twin("an_unknown_item_and_a_slot_past_the_container_are_dropped_twin",
+                  "an_unknown_item_and_a_slot_past_the_container_are_dropped", {},
+                  {self.REAR: held("hopper", (0, "stone", 64), (9, "iron_ingot", 64))})
+        self.says("an_unknown_item_and_a_slot_past_the_container_are_dropped_twin",
+                  "input", "3")
+
+    def test_a_stack_over_its_size_counts_whole(self):
+        """64 ender pearls, which stack to 16, are kept in one slot and count
+        whole: four slots' worth, 12; 16 of them read 3."""
+        self.holds("a_stack_over_its_size_counts_whole",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: held("hopper", (0, "ender_pearl", 64))})
+        self.says("a_stack_over_its_size_counts_whole", "input", "12")
+        self.twin("a_stack_over_its_size_counts_whole_twin",
+                  "a_stack_over_its_size_counts_whole", {},
+                  {self.REAR: held("hopper", (0, "ender_pearl", 16))})
+        self.says("a_stack_over_its_size_counts_whole_twin", "input", "3")
+
+    def test_the_stack_size_component_rounds_as_float32(self):
+        """A stack's own size counts, and the sum is rounded in float32 at
+        every step: 4 stone of size 7 and 6 of size 12 read 3, which exact
+        arithmetic would read 4; 7 of size 12 read 4."""
+        self.holds("the_stack_size_component_rounds_as_float32",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: held("hopper", (0, "stone", 4, 7),
+                                                  (1, "stone", 6, 12))})
+        self.says("the_stack_size_component_rounds_as_float32", "input", "3")
+        self.twin("the_stack_size_component_rounds_as_float32_twin",
+                  "the_stack_size_component_rounds_as_float32", {},
+                  {self.REAR: held("hopper", (0, "stone", 4, 7), (1, "stone", 7, 12))})
+        self.says("the_stack_size_component_rounds_as_float32_twin", "input", "4")
+
+    def test_a_removed_stack_size_is_one(self):
+        """A stack whose ``max_stack_size`` component is removed holds 1: 5
+        stone are five times full, 15; with no component, 5 of 64 read
+        1."""
+        self.holds("a_removed_stack_size_is_one",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: '{id:"minecraft:hopper",Items:[{Slot:0b,'
+                    'id:"minecraft:stone",count:5,components:{"!minecraft:max_stack_size":'
+                    '{}}}]}'})
+        self.says("a_removed_stack_size_is_one", "input", "15")
+        self.twin("a_removed_stack_size_is_one_twin", "a_removed_stack_size_is_one", {},
+                  {self.REAR: held("hopper", (0, "stone", 5))})
+        self.says("a_removed_stack_size_is_one_twin", "input", "1")
+
+    def test_a_copper_bulb_reads_its_light(self):
+        """A comparator reads a copper bulb by its light: 15 lit, 0 unlit
+        (``CopperBulbBlock.getAnalogOutputSignal``)."""
+        self.holds("a_copper_bulb_reads_its_light",
+                   {O: comparator(),
+                    self.REAR: "minecraft:waxed_copper_bulb[lit=true,powered=false]"},
+                   {O: output(0)})
+        self.says("a_copper_bulb_reads_its_light", "input", "15")
+        self.twin("a_copper_bulb_reads_its_light_twin", "a_copper_bulb_reads_its_light",
+                  {self.REAR: "minecraft:waxed_copper_bulb[lit=false,powered=false]"})
+        self.says("a_copper_bulb_reads_its_light_twin", "input", "0")
+
+    def test_a_furnace_reads_by_the_formula(self):
+        """A furnace reads by the container formula over its three slots: a
+        stack of 64 ingots is 5, 32 of them 3."""
+        self.holds("a_furnace_reads_by_the_formula",
+                   {O: comparator(), self.REAR: "minecraft:furnace[facing=north,lit=false]"},
+                   {O: output(0), self.REAR: held("furnace", (0, "iron_ingot", 64))})
+        self.says("a_furnace_reads_by_the_formula", "input", "5")
+        self.twin("a_furnace_reads_by_the_formula_twin", "a_furnace_reads_by_the_formula",
+                  {}, {self.REAR: held("furnace", (0, "iron_ingot", 32))})
+        self.says("a_furnace_reads_by_the_formula_twin", "input", "3")
+
+    def test_a_hopper_pushes_into_the_container_it_faces(self):
+        """The container a hopper facing east finds east of it
+        (``HopperBlockEntity.getContainerAt``): a chest's own block entity; a
+        composter, a container of itself, at level 3 the one taking what it
+        composts; no block, where the game looks for a container entity in
+        the cell and finds none; and a chest half beside its other half, the
+        two as one, the right half first."""
+        self.holds("a_hopper_pushes_into_the_container_it_faces",
+                   {O: hopper_into("east"), self.EAST: CHEST},
+                   {O: bare("hopper"), self.EAST: bare("chest")})
+        self.says("a_hopper_pushes_into_the_container_it_faces", "cont@1,0,0",
+                  "block:1,0,0")
+        self.twin("a_hopper_pushes_into_the_container_it_faces_composter",
+                  "a_hopper_pushes_into_the_container_it_faces",
+                  {self.EAST: "minecraft:composter[level=3]"}, {self.EAST: None})
+        self.says("a_hopper_pushes_into_the_container_it_faces_composter", "cont@1,0,0",
+                  "worldly:InputContainer")
+        self.twin("a_hopper_pushes_into_the_container_it_faces_air",
+                  "a_hopper_pushes_into_the_container_it_faces",
+                  {self.EAST: AIR, (1, -1, 0): AIR}, {self.EAST: None})
+        self.says("a_hopper_pushes_into_the_container_it_faces_air", "cont@1,0,0",
+                  "none+saw:Entity@1,0,0")
+        self.twin("a_hopper_pushes_into_the_container_it_faces_double_chest",
+                  "a_hopper_pushes_into_the_container_it_faces",
+                  {self.EAST: chest("east", "right"), (1, 0, -1): chest("east", "left"),
+                   (1, -1, -1): STONE}, {(1, 0, -1): bare("chest")})
+        self.says("a_hopper_pushes_into_the_container_it_faces_double_chest", "cont@1,0,0",
+                  "double:1,0,0;1,0,-1")
+
+    def test_the_product_rounds_to_a_float_before_it_is_floored(self):
+        """The fill times 14 is rounded to a float before it is floored
+        (``Mth.lerpDiscrete``): three full stacks of size 14 and 3 more read
+        10, and with 2 more, 9."""
+        full = [(slot, "stone", 14, 14) for slot in range(3)]
+        self.holds("the_product_rounds_to_a_float_before_it_is_floored",
+                   {O: comparator(), self.REAR: HOPPER},
+                   {O: output(0), self.REAR: held("hopper", *full, (3, "stone", 3, 14))})
+        self.says("the_product_rounds_to_a_float_before_it_is_floored", "input", "10")
+        self.twin("the_product_rounds_to_a_float_before_it_is_floored_twin",
+                  "the_product_rounds_to_a_float_before_it_is_floored", {},
+                  {self.REAR: held("hopper", *full, (3, "stone", 2, 14))})
+        self.says("the_product_rounds_to_a_float_before_it_is_floored_twin", "input", "9")
+
+    def test_a_furnace_reads_past_15_where_its_stack_overfills(self):
+        """A stack past its own size reads past 15: 27 stone of size 7 in a
+        furnace's slot read 19, 26 of them 18."""
+        furnace = "minecraft:furnace[facing=north,lit=false]"
+        self.holds("a_furnace_reads_past_15_where_its_stack_overfills",
+                   {O: comparator(), self.REAR: furnace},
+                   {O: output(0), self.REAR: held("furnace", (0, "stone", 27, 7))})
+        self.says("a_furnace_reads_past_15_where_its_stack_overfills", "input", "19")
+        self.twin("a_furnace_reads_past_15_where_its_stack_overfills_twin",
+                  "a_furnace_reads_past_15_where_its_stack_overfills", {},
+                  {self.REAR: held("furnace", (0, "stone", 26, 7))})
+        self.says("a_furnace_reads_past_15_where_its_stack_overfills_twin", "input", "18")
+
+    def test_a_single_chest_pairs_with_a_half_pointing_at_it_facing_north(self):
+        """A single chest facing north pairs, at a shape update from the
+        east, with the chest east of it that is a half of its block facing
+        north whose other half's side points back west at it: it becomes
+        that half's other half, the left (``ChestBlock.updateShape``, javap,
+        26.3). Each near miss breaks one condition alone and leaves it as it
+        is: a trapped chest's half, a single chest, a half facing south, a
+        half whose other half's side points away."""
+        self.holds("a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                   {O: chest("north"), (1, 0, 0): chest("north", "right")},
+                   {O: bare("chest"), (1, 0, 0): bare("chest")})
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                  "shape:east", "minecraft:chest[facing=north,type=left,waterlogged=false]")
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_north_keeps_beside_a_trapped_half",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                  {(1, 0, 0): chest("north", "right", block="trapped_chest")},
+                  {(1, 0, 0): bare("trapped_chest")})
+        self.says("a_single_chest_facing_north_keeps_beside_a_trapped_half", "shape:east",
+                  "same")
+        self.says("a_single_chest_facing_north_keeps_beside_a_trapped_half", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_north_keeps_beside_a_single_chest",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                  {(1, 0, 0): chest("north")})
+        self.says("a_single_chest_facing_north_keeps_beside_a_single_chest", "shape:east",
+                  "same")
+        self.says("a_single_chest_facing_north_keeps_beside_a_single_chest", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_north_keeps_beside_a_half_facing_otherwise",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                  {(1, 0, 0): chest("south", "left")})
+        self.says("a_single_chest_facing_north_keeps_beside_a_half_facing_otherwise",
+                  "shape:east", "same")
+        self.says("a_single_chest_facing_north_keeps_beside_a_half_facing_otherwise",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_north_keeps_beside_a_half_pointing_away",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_north",
+                  {(1, 0, 0): chest("north", "left")})
+        self.says("a_single_chest_facing_north_keeps_beside_a_half_pointing_away",
+                  "shape:east", "same")
+        self.says("a_single_chest_facing_north_keeps_beside_a_half_pointing_away",
+                  "neighbor", "none")
+
+    def test_a_single_chest_pairs_with_a_half_pointing_at_it_facing_south(self):
+        """Facing south, the half west of it pairs with it, and the near
+        misses there leave it: a trapped chest's half, a single chest, a
+        half facing north, a half pointing away."""
+        self.holds("a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                   {O: chest("south"), (-1, 0, 0): chest("south", "right")},
+                   {O: bare("chest"), (-1, 0, 0): bare("chest")})
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                  "shape:west", "minecraft:chest[facing=south,type=left,waterlogged=false]")
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_south_keeps_beside_a_trapped_half",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                  {(-1, 0, 0): chest("south", "right", block="trapped_chest")},
+                  {(-1, 0, 0): bare("trapped_chest")})
+        self.says("a_single_chest_facing_south_keeps_beside_a_trapped_half", "shape:west",
+                  "same")
+        self.says("a_single_chest_facing_south_keeps_beside_a_trapped_half", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_south_keeps_beside_a_single_chest",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                  {(-1, 0, 0): chest("south")})
+        self.says("a_single_chest_facing_south_keeps_beside_a_single_chest", "shape:west",
+                  "same")
+        self.says("a_single_chest_facing_south_keeps_beside_a_single_chest", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_south_keeps_beside_a_half_facing_otherwise",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                  {(-1, 0, 0): chest("north", "left")})
+        self.says("a_single_chest_facing_south_keeps_beside_a_half_facing_otherwise",
+                  "shape:west", "same")
+        self.says("a_single_chest_facing_south_keeps_beside_a_half_facing_otherwise",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_south_keeps_beside_a_half_pointing_away",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_south",
+                  {(-1, 0, 0): chest("south", "left")})
+        self.says("a_single_chest_facing_south_keeps_beside_a_half_pointing_away",
+                  "shape:west", "same")
+        self.says("a_single_chest_facing_south_keeps_beside_a_half_pointing_away",
+                  "neighbor", "none")
+
+    def test_a_single_chest_pairs_with_a_half_pointing_at_it_facing_west(self):
+        """Facing west, the half north of it pairs with it, and the near
+        misses there leave it: a trapped chest's half, a single chest, a
+        half facing east, a half pointing away."""
+        self.holds("a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                   {O: chest("west"), (0, 0, -1): chest("west", "right")},
+                   {O: bare("chest"), (0, 0, -1): bare("chest")})
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                  "shape:north", "minecraft:chest[facing=west,type=left,waterlogged=false]")
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_west_keeps_beside_a_trapped_half",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                  {(0, 0, -1): chest("west", "right", block="trapped_chest")},
+                  {(0, 0, -1): bare("trapped_chest")})
+        self.says("a_single_chest_facing_west_keeps_beside_a_trapped_half", "shape:north",
+                  "same")
+        self.says("a_single_chest_facing_west_keeps_beside_a_trapped_half", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_west_keeps_beside_a_single_chest",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                  {(0, 0, -1): chest("west")})
+        self.says("a_single_chest_facing_west_keeps_beside_a_single_chest", "shape:north",
+                  "same")
+        self.says("a_single_chest_facing_west_keeps_beside_a_single_chest", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_west_keeps_beside_a_half_facing_otherwise",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                  {(0, 0, -1): chest("east", "left")})
+        self.says("a_single_chest_facing_west_keeps_beside_a_half_facing_otherwise",
+                  "shape:north", "same")
+        self.says("a_single_chest_facing_west_keeps_beside_a_half_facing_otherwise",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_west_keeps_beside_a_half_pointing_away",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_west",
+                  {(0, 0, -1): chest("west", "left")})
+        self.says("a_single_chest_facing_west_keeps_beside_a_half_pointing_away",
+                  "shape:north", "same")
+        self.says("a_single_chest_facing_west_keeps_beside_a_half_pointing_away",
+                  "neighbor", "none")
+
+    def test_a_single_chest_pairs_with_a_half_pointing_at_it_facing_east(self):
+        """Facing east, the half south of it pairs with it, and the near
+        misses there leave it: a trapped chest's half, a single chest, a
+        half facing west, a half pointing away."""
+        self.holds("a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                   {O: chest("east"), (0, 0, 1): chest("east", "right")},
+                   {O: bare("chest"), (0, 0, 1): bare("chest")})
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                  "shape:south", "minecraft:chest[facing=east,type=left,waterlogged=false]")
+        self.says("a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_east_keeps_beside_a_trapped_half",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                  {(0, 0, 1): chest("east", "right", block="trapped_chest")},
+                  {(0, 0, 1): bare("trapped_chest")})
+        self.says("a_single_chest_facing_east_keeps_beside_a_trapped_half", "shape:south",
+                  "same")
+        self.says("a_single_chest_facing_east_keeps_beside_a_trapped_half", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_east_keeps_beside_a_single_chest",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                  {(0, 0, 1): chest("east")})
+        self.says("a_single_chest_facing_east_keeps_beside_a_single_chest", "shape:south",
+                  "same")
+        self.says("a_single_chest_facing_east_keeps_beside_a_single_chest", "neighbor",
+                  "none")
+        self.twin("a_single_chest_facing_east_keeps_beside_a_half_facing_otherwise",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                  {(0, 0, 1): chest("west", "left")})
+        self.says("a_single_chest_facing_east_keeps_beside_a_half_facing_otherwise",
+                  "shape:south", "same")
+        self.says("a_single_chest_facing_east_keeps_beside_a_half_facing_otherwise",
+                  "neighbor", "none")
+        self.twin("a_single_chest_facing_east_keeps_beside_a_half_pointing_away",
+                  "a_single_chest_pairs_with_a_half_pointing_at_it_facing_east",
+                  {(0, 0, 1): chest("east", "left")})
+        self.says("a_single_chest_facing_east_keeps_beside_a_half_pointing_away",
+                  "shape:south", "same")
+        self.says("a_single_chest_facing_east_keeps_beside_a_half_pointing_away",
+                  "neighbor", "none")
+
     def test_every_hand_case_is_held_here_in_words(self):
-        """The class against the fixture: every committed hand case is named
-        by a test here, every question one asks is asserted with the game's
-        answer written out, every answer a person stated among them, and
-        every test is named for a committed case, once."""
+        """The class against the fixture: every committed hand case, of
+        either hand sweep, is named by a test here, every question one asks
+        is asserted with the game's answer written out, every answer a
+        person stated among them, and every test is named for a committed
+        case, once."""
         with open(__file__, encoding="utf-8") as handle:
             tree = ast.parse(handle.read())
         body = next(node for node in tree.body
@@ -3141,7 +6997,8 @@ class HandTests(unittest.TestCase):
         self.assertNotIn(None, named, "a case named by its name written out")
         self.assertEqual([each for each in said if None in each], [],
                          "a question and its answer written out")
-        cases = {case.name: case for case in _sweep("hand")}
+        cases = {case.name: case for case in _hand_cases()}
+        self.assertEqual(len(cases), len(_hand_cases()), "two hand cases of one name")
         self.assertEqual(sorted(named), sorted(cases))
         answered = sorted((name, token, game) for name, case in cases.items()
                           for token, game in zip(case.asks, case.game))
@@ -3158,10 +7015,10 @@ class HandTests(unittest.TestCase):
 
 
 class PerturbationTests(unittest.TestCase):
-    """The rest rule from the other side, over the committed sample (the 1d
-    spec, 7.1 and 7.4): what the game found at rest stops being at rest
-    once the one play property its family's rule constrains is moved, and
-    the update that would follow puts it back. So the model's agreement with
+    """The rest rule from the other side, over the committed sample: what
+    the game found at rest stops being at rest once the one play property
+    its family's rule constrains is moved, and the update that would
+    follow puts it back. So the model's agreement with
     the game over the sample is not a model that finds everything at rest."""
 
     def test_an_update_case_at_rest_is_not_once_its_play_property_moves(self):
@@ -3178,7 +7035,7 @@ class PerturbationTests(unittest.TestCase):
                 continue
             state = case.cells[case.center]
             family = _family(state)
-            view = view_of(case.cells)
+            view = _view(case)
             found = next_update(view, case.center)
             with self.subTest(case=case.index):
                 self.assertTrue(isinstance(found, Update) and found.at_rest, _shown(case))
@@ -3204,7 +7061,7 @@ class PerturbationTests(unittest.TestCase):
         flipped = 0
         for number, cases in _circuits().items():
             rest = cases[0]
-            view = view_of(rest.cells)
+            view = _view(rest)
             for cell, state in _ordered_items(rest.cells):
                 if _family(state) != "lamp":
                     continue
@@ -3221,7 +7078,7 @@ class PerturbationTests(unittest.TestCase):
         flipped = 0
         for number, cases in _circuits().items():
             rest = cases[0]
-            view = view_of(rest.cells)
+            view = _view(rest)
             for cell, state in _ordered_items(rest.cells):
                 if _family(state) not in ("torch", "wall torch"):
                     continue
@@ -3242,7 +7099,7 @@ class PerturbationTests(unittest.TestCase):
             for case in cases:
                 if case.kind == "twin":
                     continue
-                view = view_of(case.cells)
+                view = _view(case)
                 for cell, state in _ordered_items(case.cells):
                     family = _family(state)
                     if family in (None, "lever"):
@@ -3255,6 +7112,131 @@ class PerturbationTests(unittest.TestCase):
                     moved[family] = moved.get(family, 0) + 1
         self.assertGreater(moved.get("dust", 0), 100)
         self.assertLessEqual({"dust", "repeater", "wall torch", "lamp"}, set(moved))
+
+    def test_an_item_update_case_at_rest_is_not_once_its_play_property_moves(self):
+        """Each committed item_update case the game found at rest -- every
+        shape update ``same`` and its neighbor update ``none``, or a
+        comparator's one lone tick whose run changes nothing -- with the one
+        play property its family's rule constrains moved: a hopper's
+        ``enabled``, a dispenser's or a dropper's ``triggered``, a
+        comparator's ``powered``, and a comparator's ``OutputSignal`` by
+        one. ``next_update`` is then no longer at rest: it puts the state
+        back as committed, and a moved output back to the output committed.
+        One move stays at rest by the game's own rule: a comparator in
+        subtract mode whose stored output is the one it works out keeps
+        whatever ``powered`` it is given, since its tick sets ``powered``
+        only where its output moved or it is in compare mode
+        (``ComparatorBlock.refreshOutputState``, javap, 26.3, 48-65) -- so
+        its output is what is moved there. A barrel's ``open`` is free, no
+        rule of a barrel reading it, so a barrel opened or shut is at rest
+        still. A furnace's, a smoker's or a blast furnace's ``lit`` is play
+        too (``machines.standing.played``), and lit, one is no longer
+        judged: what its block entity's ticker burns is not followed before
+        phase 4, so it is left unjudged, naming that phase. A chest holds no
+        property of play."""
+        moved, free, unjudged = {}, 0, 0
+        keys = {"hopper": "enabled", "dispenser": "triggered", "dropper": "triggered",
+                "comparator": "powered"}
+        burns = "what its block entity's ticker burns is not followed before phase 4"
+        for case in _sweep("item_update"):
+            center = case.center
+            if not _game_rests(_game_answers(case)[center]):
+                continue
+            state = case.cells[center]
+            family = _family(state)
+            view = _view(case)
+            with self.subTest(case=case.index):
+                found = next_update(view, center)
+                self.assertTrue(isinstance(found, Update) and found.at_rest, _shown(case))
+                if family is None:
+                    rest = CONTAINER_RESTS.get(classes_of(state.name)[0])
+                    if rest == "barrel":
+                        opened = state.with_properties(
+                            open=_text(state.properties["open"] != "true"))
+                        self.assertTrue(next_update(view.with_cells({center: opened}),
+                                                    center).at_rest, _shown(case))
+                        free += 1
+                    elif rest in ("furnace", "smoker", "blast furnace"):
+                        lit = state.with_properties(
+                            lit=_text(state.properties["lit"] != "true"))
+                        self.assertEqual(next_update(view.with_cells({center: lit}), center),
+                                         Unjudged(center, lit, burns), _shown(case))
+                        unjudged += 1
+                    continue
+                keeps = False
+                if family == "comparator":
+                    stored = stored_output(view, center)
+                    retiled = TagCompound(case.tiles[center])
+                    retiled["OutputSignal"] = TagInt(stored + 1 if stored < 15
+                                                     else stored - 1)
+                    found = next_update(view_of(case.cells, block_entities={
+                        **case.tiles, center: retiled}), center)
+                    self.assertIsInstance(found, Update, _shown(case))
+                    self.assertFalse(found.at_rest, _shown(case))
+                    self.assertEqual(found.block_entity, (("OutputSignal", stored),),
+                                     _shown(case))
+                    moved[family] = moved.get(family, 0) + 1
+                    keeps = (state.properties["mode"] == "subtract"
+                             and comparator_output(view, center) == stored)
+                key = keys[family]
+                changed = state.with_properties(
+                    **{key: _text(state.properties[key] != "true")})
+                found = next_update(view.with_cells({center: changed}), center)
+                self.assertIsInstance(found, Update, _shown(case))
+                if keeps:
+                    self.assertTrue(found.at_rest, f"{changed}, in {_shown(case)}")
+                    self.assertEqual(found.after, changed, _shown(case))
+                    continue
+                self.assertFalse(found.at_rest, f"{changed}, in {_shown(case)}")
+                self.assertEqual(found.after, state, _shown(case))
+                moved[family] = moved.get(family, 0) + 1
+        self.assertLessEqual(set(keys), set(moved))
+        self.assertGreater(free, 0)
+        self.assertGreater(unjudged, 0)
+
+    def test_every_play_property_of_a_settled_items_configuration_is_held(self):
+        """Every cell of every committed item settle configuration, at rest
+        or thrown, whose rule holds a property of play, each alone: a dust's
+        power moved by one, a repeater's lock, a torch's or a lamp's light,
+        a hopper's ``enabled``, a dropper's ``triggered``, and a
+        comparator's ``OutputSignal`` by one -- and its next update is no
+        longer at rest and puts it back as it was settled."""
+        moved = {}
+        for number, cases in _circuits("item_settle").items():
+            for case in cases:
+                if case.kind == "twin":
+                    continue
+                view = _view(case)
+                for cell, state in _ordered_items(case.cells):
+                    family = _family(state)
+                    where = f"item settle circuit {number} ({case.kind}), {state} at {cell}"
+                    if family == "comparator":
+                        stored = stored_output(view, cell)
+                        retiled = TagCompound(case.tiles[cell])
+                        retiled["OutputSignal"] = TagInt(stored + 1 if stored < 15
+                                                         else stored - 1)
+                        found = next_update(view_of(case.cells, block_entities={
+                            **case.tiles, cell: retiled}), cell)
+                        self.assertIsInstance(found, Update, where)
+                        self.assertFalse(found.at_rest, where)
+                        self.assertEqual(found.block_entity, (("OutputSignal", stored),),
+                                         where)
+                    elif family in ("hopper", "dropper"):
+                        key = "enabled" if family == "hopper" else "triggered"
+                        found = next_update(view.with_cells({cell: state.with_properties(
+                            **{key: _text(state.properties[key] != "true")})}), cell)
+                        self.assertIsInstance(found, Update, where)
+                        self.assertFalse(found.at_rest, where)
+                        self.assertEqual(found.after, state, where)
+                    elif family not in (None, "lever"):
+                        found = next_update(view.with_cells({cell: _moved(state)}), cell)
+                        self.assertIsInstance(found, Update, where)
+                        self.assertFalse(found.at_rest, where)
+                        self.assertEqual(found.after, state, where)
+                    else:
+                        continue
+                    moved[family] = moved.get(family, 0) + 1
+        self.assertLessEqual({"dust", "lamp", "comparator", "hopper", "dropper"}, set(moved))
 
 
 # --------------------------------------------------------------------------
@@ -3282,19 +7264,119 @@ def _committed() -> _Sample:
     return _Sample(text, redstone_cases.read_redstone(text=text))
 
 
+@functools.lru_cache(maxsize=None)
 def _sweep(name: str) -> tuple:
-    """The committed cases of one sweep, in the fixture's order."""
+    """The committed cases of one sweep, in the fixture's order (gathered
+    once a module)."""
     return tuple(case for case in _committed().document.cases if case.sweep == name)
 
 
-def _circuits() -> dict:
-    """The committed settle cases by circuit, in circuit order, each
-    circuit's in index order: its rest case first."""
+def _circuits(sweep: str = "settle") -> dict:
+    """The committed cases of a settle sweep (``settle``, or the items'
+    ``item_settle``) by circuit, in circuit order, each circuit's in index
+    order: its rest case first."""
     found: dict = {}
-    for case in _sweep("settle"):
+    for case in _sweep(sweep):
         found.setdefault(case.circuit, []).append(case)
     return {number: sorted(found[number], key=lambda case: case.index)
             for number in sorted(found)}
+
+
+def _circuit_of(sweep: str, number: int):
+    """Circuit ``number`` of a settle sweep as the probe's grammar lays it:
+    ``probe.circuit``, or for the items ``probe.item_circuit``."""
+    probe = _probe()
+    return (probe.item_circuit if sweep == "item_settle" else probe.circuit)(number)
+
+
+#: The sweeps whose cases are drawn one by one: every sweep a fixture holds
+#: but the hand sweeps and the settle sweeps.
+_DRAWN_SWEEPS = tuple(sweep for sweep in redstone_cases.SWEEPS
+                      if sweep not in redstone_cases.HAND_SWEEPS
+                      and sweep not in redstone_cases.SETTLE_SWEEPS)
+
+
+@functools.lru_cache(maxsize=None)
+def _hand_cases() -> tuple:
+    """The committed cases of both hand sweeps, each in the fixture's
+    order (gathered once a module)."""
+    return tuple(case for sweep in redstone_cases.HAND_SWEEPS for case in _sweep(sweep))
+
+
+def _tag(value) -> TagCompound:
+    """A block entity given as a tag or as SNBT, as a tag."""
+    return parse_snbt(value) if isinstance(value, str) else value
+
+
+def _tile_texts(tiles) -> list:
+    """A case's tiles (``{cell: TagCompound}``, or None) as ``(cell,
+    SNBT)`` pairs in ``(y, z, x)`` order, each tag as the game writes it
+    (``to_snbt``): empty for none."""
+    return [(cell, to_snbt(tag)) for cell, tag in _ordered_items(tiles or {})]
+
+
+def _unseen(said: str) -> str:
+    """A game answer without the entity queries it ends with
+    (``+saw:...``), which say where the game looked and change nothing."""
+    return "+".join(part for part in said.split("+") if not part.startswith("saw:"))
+
+
+def _game_answers(case) -> dict:
+    """The game's answers to a committed case by the cell each question was
+    asked at, ``{cell: {question: answer}}``: each question without its
+    cell, each answer without the entity queries it ends with."""
+    found: dict = {}
+    for token, answer in zip(case.asks, case.game):
+        question, _at, where = token.partition("@")
+        cell = (tuple(int(part) for part in where.split(",")) if where
+                else tuple(case.center))
+        found.setdefault(cell, {})[question] = _unseen(answer)
+    return found
+
+
+def _game_rests(said: dict) -> bool:
+    """Whether the game found a cell at rest by its answers there
+    (:func:`_game_answers`): every shape update ``same``, and its neighbor
+    update ``none`` -- or, for a comparator, one lone tick whose run, the
+    game's ``tick`` answer, changes nothing (``same``). A comparator
+    schedules a tick at a neighbor update only where the output it works
+    out is not the one it stores, or its ``powered`` is not what
+    ``shouldTurnOn`` gives (``ComparatorBlock.checkTickOnNeighbor``, javap,
+    26.3, 57-114), and its tick sets ``powered`` only where its output
+    moved or it is in compare mode (``refreshOutputState``, 48-65). In
+    subtract mode it turns on just where its output is above 0
+    (``shouldTurnOn`` 0-59, ``calculateOutputSignal`` 0-55). So one in
+    subtract mode that stores the output it works out, but is powered
+    otherwise than that output -- on at 0, as over two equal inputs, or off
+    above it -- schedules one tick, which leaves it as it is."""
+    if any(answer != "same" for question, answer in said.items()
+           if question.startswith("shape:")):
+        return False
+    neighbor = said.get("neighbor")
+    if neighbor == "none":
+        return True
+    return (neighbor is not None and re.fullmatch(r"tick:\d+:[A-Z_]+", neighbor) is not None
+            and said.get("tick") == "same")
+
+
+def _judged(state) -> bool:
+    """Whether the model judges ``state`` at rest, by its block's own class:
+    one of the families, or a container judged at rest beside them
+    (``CONTAINER_RESTS``)."""
+    chain = classes_of(state.name)
+    return _family(state) is not None or (bool(chain) and chain[0] in CONTAINER_RESTS)
+
+
+def _load_key(state) -> str:
+    """What a load of a settle circuit reads by: a lamp its ``lit``, a
+    dropper its ``triggered``."""
+    return "lit" if "lit" in state.properties else "triggered"
+
+
+def _flipped_load(state) -> BlockState:
+    """A load with what it reads by flipped."""
+    key = _load_key(state)
+    return state.with_properties(**{key: _text(state.properties[key] != "true")})
 
 
 def _ordered_items(cells: dict) -> list:
@@ -3335,11 +7417,6 @@ def _said_at_rest(token: str, said: str) -> bool:
     return said == ("none" if token.startswith("neighbor") else "same")
 
 
-def _asked_at(token: str, center) -> tuple:
-    """The cell a question is asked at: the one it names, or the center."""
-    return redstone_cases.parse_ask(token).cell or tuple(center)
-
-
 def _moved(state) -> BlockState:
     """``state`` with the one play property its family's rest rule
     constrains moved: a dust's power by one (down from 15), a repeater's
@@ -3365,7 +7442,7 @@ def _states_of(name: str) -> list:
 
 
 def _phases(text: str) -> set:
-    """Every phase a message names, "before phase 2", as it spells it."""
+    """Every phase a message names, "before phase 4", as it spells it."""
     return set(re.findall(r"before phase (\w+)", text))
 
 
@@ -3442,9 +7519,9 @@ def _lit(state) -> bool:
 
 
 def _spine(stages, z: int = 0):
-    """A spine of the settle grammar (the 1d spec, 6.3) at ``z``: a floor
-    lever at ``x = 0``, then each stage in its own run of ``x``, then a
-    lamp, all on a stone floor. ``(cells, [the lamp's cell])``."""
+    """A spine of the settle grammar (the probe's ``settle`` sweep) at
+    ``z``: a floor lever at ``x = 0``, then each stage in its own run of
+    ``x``, then a lamp, all on a stone floor. ``(cells, [the lamp's cell])``."""
     cells = {(0, 0, z): LEVER_OFF}
     x = 1
     for stage in stages:
@@ -3571,6 +7648,56 @@ def _network(rng: random.Random) -> dict:
                             f"{rng.choice(HORIZONTAL)},powered=true]")
                 cells[(x, y, z)] = name
     return cells
+
+
+#: The items a drawn fill holds, each with its stack size: no stack is
+#: drawn past its size, so a comparator never reads one past 15.
+_DRAWN_ITEMS = (("iron_ingot", 64), ("stone", 64), ("ender_pearl", 16),
+                ("iron_sword", 1))
+
+
+def _drawn_fill(rng: random.Random, kind: str, slots: int) -> TagCompound:
+    """A container of ``kind`` with ``slots`` slots, each empty or holding a
+    drawn stack."""
+    stacks = []
+    for slot in range(slots):
+        if rng.random() < 0.55:
+            continue
+        item, size = rng.choice(_DRAWN_ITEMS)
+        stacks.append((slot, item, rng.randrange(1, size + 1)))
+    return held(kind, *stacks)
+
+
+def _comparator_scene(rng: random.Random):
+    """A comparator drawn into a drawn network (:func:`_network`), on its
+    stone floor, any mode and ``powered``, an output stored or none, and
+    behind it a hopper or a chest of a drawn fill, a conductor with a
+    hopper past it, or whatever the network holds there. ``(cells, tiles,
+    cell)``."""
+    cells = _network(rng)
+    tiles: dict = {}
+    facing = rng.choice(HORIZONTAL)
+    cell = (rng.randrange(1, 8), 0, 1)
+    cells[cell] = comparator(facing, mode=rng.choice(("compare", "subtract")),
+                             powered=rng.random() < 0.5)
+    if rng.random() < 0.8:
+        tiles[cell] = output(rng.randrange(16))
+    dx, _dy, dz = STEP[facing]
+    rear = (cell[0] + dx, 0, cell[2] + dz)
+    beyond = (rear[0] + dx, 0, rear[2] + dz)
+    roll = rng.random()
+    if roll < 0.35:
+        cells[rear] = (f"minecraft:hopper[enabled={_text(rng.random() < 0.5)},"
+                       f"facing={rng.choice(('down',) + HORIZONTAL)}]")
+        tiles[rear] = _drawn_fill(rng, "hopper", 5)
+    elif roll < 0.55:
+        cells[rear] = CHEST
+        tiles[rear] = _drawn_fill(rng, "chest", 27)
+    elif roll < 0.7:
+        cells[rear] = STONE
+        cells[beyond] = HOPPER
+        tiles[beyond] = _drawn_fill(rng, "hopper", 5)
+    return cells, tiles, cell
 
 
 def _iterate(test, view, wires, start: int) -> dict:

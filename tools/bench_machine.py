@@ -1,0 +1,2107 @@
+#!/usr/bin/env python3
+"""Run a box of a world, or a schematic, in the game's own test server beside
+the static model's reading of it, and record a session's own verdicts.
+
+The shipped verdict table (``craft.build.machines.proven``) holds the layouts
+``tools/probe_machines.py`` vendored. A session that lays a layout the table
+lacks -- another casing, a machine of its own -- earns ``run`` for it here:
+the bench reads the box (or the schematic) as a circuit, hands the layout to
+the game's test server through the same planner, driver and judge the probe
+uses, sets the model's reading of the box beside what the game did in the
+wake, and with ``--record`` writes a bench file, a family fixture whose
+family is ``"local"``, that ``Builder(verdicts=)`` reads beside the shipped
+table (``scenario.read_local_verdicts``, ``proof.merged_verdicts``).
+
+**Reading** (nothing is written to the world). Refused before anything is
+run (:func:`box_faults`): the world open in the game, since a read may tear;
+a box chunk never generated, or not finished; a chunk older than 26.2's
+4903, the oldest game whose block entities and items this library read from
+the game, or newer than the running game; a block entity or an entity in a
+chunk not at the running game's DataVersion, which the game's fixer would
+upgrade as it loads it, so the run would judge another layout than the one
+standing; a block entity stored where no read here can place it, and
+entity storage that cannot be read; a structure void standing in the box;
+and whatever ``Circuit.read`` refuses. ``--frame X Y Z FACING [--mirrored]`` reads the
+box in the frame it was written by, so its pin is the unturned layout a
+later ``Builder.machine`` looks up; with none, ``Frame((x0, y0 - 1, z0))``
+facing south. Every non-air cell of the box is the layout: a box holding
+terrain pins a layout with terrain. The bench prints the pin, which names
+every circuit a recorded file then serves (``layout_digest()`` equal).
+``--schematic FILE`` reads a schematic instead
+(``Circuit.from_schematic(intent=True)``), its ports kept.
+
+**Scenarios.** Each ``--scenario`` file holds one scenario's JSON
+(``Scenario.to_json``) or a list of them, in the circuit's own local cells,
+a port name resolved against the circuit's ports -- a schematic's that
+carries them; a box read from a world has none. With none given the bench
+runs :func:`idle`: at rest through its wake and two hundred ticks after,
+block entities and all.
+
+**Running** (:func:`bench_cases`). The cases are compiled as
+``probe_machines.compile_circuit_cases`` compiles a catalog rule's, family
+``"local"``, expecting a pass, at ``--frames identity`` (the read frame, the
+default) or ``all`` (the eight), at the shipped table's DataVersion. A case
+the protocol cannot run is refused before any launch
+(``probe_machines.runnable_faults``: a piston until phase 3, hoppers acting
+on one container in block-entity ticker order, an entity no contents value
+reads). Where the read frame's case is positional -- it holds dust or a
+piston, whose updates go in an order a site's position fixes -- and the
+site it will stand at is seamed, the planner stands one more copy an
+execution at that site's residue (``plan_launch(residues=)``), so a verdict
+recorded covers it: the site is ``--site X Y Z``, the frame origin it will
+stand at, and for a world box with none, where it stands. Then every
+launch, gates 1 and 2, the judge and the expectations as the probe holds
+them; a harness fault refuses the run.
+
+**Comparing** (:func:`compare`), over the box alone, as the test server
+places it in air: per trace group of the read frame's case, the cells the
+first wake moved -- states, and the block entities the game counts -- each
+against the model's reading of the layout
+(``redstone.rest_state``, :func:`model_reading`). A model fault at a cell
+the game left standing, no neighbor of it moved: ``model_moves``. A cell
+the game moved that the model judged at rest, no neighbor moved:
+``game_moves``. A moved cell the model does not judge: ``not_judged``. A
+disagreement whose neighbor moved: ``not_compared``. Every disagreement is
+a model fault, printed with a reproduction directory (:func:`write_repro`,
+``--repro DIR``, else a new temporary directory). For a world box the
+model's reading over the world as it stands round the box is printed
+beside it (:func:`world_reading`): what the world round the box changes in
+the model's answer is named, and was not given to the game.
+
+**Recording** (``--record OUT.json``, :func:`compose_local`). Only a run of
+two launches, five repeats and sixteen seams writes one, as for every
+vendored fixture, and never a scenario that puts the machine to no work --
+the default ``idle`` among them, whose pass says nothing the machine does:
+a scenario recorded holds a stimulus followed by an observation. A case is
+written only where the game's verdict is a pass whose copies left one
+trace; any other is reported and never written, and where the file already
+holds a pass of that layout, frame and scenario, that earlier pass stands
+as it is and the run says so. The file names the game,
+DataVersion, feature flags and ``Bench.java`` digest the shipped table
+names -- a bench file is read beside that table, so a run of another driver
+is refused before it is launched -- and a ``source``: what was read, the
+frame, the chunks' DataVersions, the site and the command, every path as
+its last part, so no directory of the user's is written. Cases are merged
+over a bench file already at the path whose header names the same game,
+digest and flags, a case of the same layout, frame and scenario replaced;
+any other file there is refused. The composed text is read back through
+``scenario.read_local_verdicts`` before it is written. What ``proof_of``
+grants from the file is what its steps grant from a shipped verdict:
+``run`` at a covered site, in the file's game, at its frames and placed
+layouts -- never ``equivalent``, ``tiled`` or ``model``.
+
+**Seeded** (``--seeded``): a world copy -- the region, entity and POI files
+holding each ``--box`` -- seeded into the test world and run in place by
+protocol 1, as ``tools/game_harness.py`` reads one back
+(:func:`seeded_steps`): every box's chunks forced, a mock player stood
+beside them, the chunks awaited until they tick, a snapshot and an entity
+read of every box; each ``--put``; ``--wait`` ticks; then a snapshot and an
+entity read again. :func:`seeded_faults` holds it: every stored block
+entity of each box typed-equal (``Contents.read``) to the game's first
+snapshot, taken before any put; every stored entity found by id in its cell
+with an equal ``Occupant.read`` in the first entity read and in the last,
+which follows every tick of the run, and none extra; each ``--holds`` count
+in the last snapshot, of a container there. The boxes are read, seeded, run
+and judged in one dimension: the one ``--dimension`` names, else the one
+the save's player stands in, else the overworld. ``--vendor PATH`` writes
+the result less its timings and the corner the test server drew for its own
+test, once nothing is found.
+
+Usage::
+
+    python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
+        [--frame X Y Z FACING [--mirrored]]
+    python tools/bench_machine.py --schematic FILE
+        [--scenario FILE ...] [--frames identity|all] [--site X Y Z]
+        [--name NAME] [--dimension DIM] [--record OUT.json] [--repro DIR]
+        [--version 26.3] [--quick] [--dry-run] [--keep]
+    python tools/bench_machine.py <world> --seeded --box ... [--box ...]
+        [--put X Y Z ITEM COUNT [SLOT] ...] [--wait TICKS]
+        [--holds X Y Z ITEM COUNT ...] [--vendor PATH]
+
+Exit 0: every scenario held in every copy and the model agrees with the game
+where it judges (seeded: nothing found); 1: a disagreement (its reproduction
+written), a scenario that did not hold, or one ``--record`` could not write
+(seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
+nothing judged.
+
+Development tooling, as the probes beside it: it needs the game installed,
+and nothing in the test suite or the package runs it; ``--quick`` (one
+launch, one repeat, the diagonal's sixteen classes) and ``--dry-run`` write
+nothing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import shlex
+import shutil
+import sys
+import tempfile
+from collections.abc import Mapping
+from types import SimpleNamespace
+from typing import NamedTuple
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+
+import game_harness  # noqa: E402
+import probe_machines as pm  # noqa: E402
+
+from heaton_voxel import nbt  # noqa: E402
+from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.craft import contents_facts, iteminfo, redstone  # noqa: E402
+from heaton_voxel.craft._plan import PlanView  # noqa: E402
+from heaton_voxel.craft.block_facts import classes_of  # noqa: E402
+from heaton_voxel.craft.build.machines import proven  # noqa: E402
+from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
+from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
+from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    FACINGS, FRAMES, LOCAL_FAMILY, Scenario, Snapshot, Unchanged, Wait, Wake,
+    hash_class, layout_cells, read_local_verdicts)
+from heaton_voxel.craft.contents import Contents, Occupant, kind_of  # noqa: E402
+from heaton_voxel.craft.errors import Refused  # noqa: E402
+from heaton_voxel.craft.geometry import Frame  # noqa: E402
+from heaton_voxel.nbt import NBTError, TagCompound, TagString  # noqa: E402
+from heaton_voxel.schem import Schematic  # noqa: E402
+from heaton_voxel.schem.structure import STRUCTURE_VOID  # noqa: E402
+from heaton_voxel.snbt import parse_snbt, to_snbt  # noqa: E402
+from heaton_voxel.world import MinecraftSave  # noqa: E402
+
+#: The rule a case is named by when no ``--name`` is given.
+DEFAULT_NAME = "bench"
+#: The oldest DataVersion a box may stand in: 26.2's, the oldest game whose
+#: block entities and items this library read from the game
+#: (``contents_facts.PROBED_VERSIONS``, ``item_registry.VERSIONS``).
+OLDEST = 4903
+#: The ticks :func:`idle` holds a box at rest after its wake.
+IDLE_WAIT = 200
+#: What ``--record`` says of a run that would not vendor.
+_NOT_VENDORING = ("--record writes only after two launches of five repeats and "
+                  "sixteen seams, as every vendored verdict: drop --quick")
+#: The id of the seeded run's protocol-1 case, its test environment, and the
+#: token structure the test server places and fences for it.
+SEEDED_ID = "seeded"
+SEEDED_ENVIRONMENT = f"{game_harness.NAMESPACE}:seeded"
+TOKEN = (3, 3, 3)
+#: Ticks a seeded box's chunks may take to tick, each: a seeded region took
+#: 648 and 532 in the runs ``CLAUDE.md`` records, and a protocol-1 wait is
+#: bounded in ticks.
+AWAIT_TICKS = 6000
+#: Ticks a seeded run waits after its puts when ``--wait`` names none.
+SEEDED_WAIT = 20
+#: How far outside the boxes, west and north, the seeded run's mock player
+#: stands, one block over their top.
+STAND_OFF = 3
+#: The result keys a vendored seeded result leaves out: the corner the test
+#: server drew for its own token test, which it draws anew each launch.
+_DRAWN = ("origin",)
+#: The event and snapshot keys a vendored seeded result leaves out: when
+#: each happened, and how long a wait waited.
+_TIMINGS = ("tick", "waited")
+#: A cell's six neighbors.
+_SIDES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+
+
+# --------------------------------------------------------------------------
+# Small helpers
+# --------------------------------------------------------------------------
+
+
+def _yzx(cell) -> tuple:
+    return (cell[1], cell[2], cell[0])
+
+
+def _box(corner1, corner2) -> tuple:
+    """``(low, high)`` of two corners, any order, each three ints."""
+    try:
+        a = tuple(int(v) for v in corner1)
+        b = tuple(int(v) for v in corner2)
+    except (TypeError, ValueError):
+        raise NBTError(f"a box is two corners of three whole numbers each, not "
+                       f"{corner1!r} and {corner2!r}") from None
+    if len(a) != 3 or len(b) != 3:
+        raise NBTError(f"a box is two corners of three whole numbers each, not "
+                       f"{corner1!r} and {corner2!r}")
+    return (tuple(min(p, q) for p, q in zip(a, b)),
+            tuple(max(p, q) for p, q in zip(a, b)))
+
+
+def _inside(cell, low, high) -> bool:
+    return all(bottom <= value <= top for bottom, value, top in zip(low, cell, high))
+
+
+def _chunks(low, high) -> list:
+    """The chunks a box touches, sorted."""
+    return [(cx, cz) for cx in range(low[0] >> 4, (high[0] >> 4) + 1)
+            for cz in range(low[2] >> 4, (high[2] >> 4) + 1)]
+
+
+def _game_of(data_version: int) -> str:
+    """The game a DataVersion is, by the games this library read; the
+    DataVersion itself in words for any other."""
+    games = dict(contents_facts.GAMES)
+    games.setdefault(proven.DATA_VERSION, proven.GAME_VERSION)
+    return games.get(data_version, f"DataVersion {data_version}")
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _section(title: str, lines) -> list:
+    """``N title:`` and its lines, or ``0 title``."""
+    lines = list(lines)
+    if not lines:
+        return [f"0 {title}"]
+    return [f"{len(lines)} {title}:"] + [f"  {line}" for line in lines]
+
+
+def _frame_words(facing: str, mirrored: bool) -> str:
+    return f"facing {facing}{', mirrored' if mirrored else ''}"
+
+
+def _floor_cell(position):
+    """The cell a position falls in, or None where it is no list of three
+    finite numbers: a number written as text, a truth value, or a position
+    that is no list names no cell, since nothing here coerces one."""
+    if not isinstance(position, list) or len(position) != 3 \
+            or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                       for v in position):
+        return None
+    values = [float(v) for v in position]
+    if not all(math.isfinite(v) for v in values):
+        return None
+    return tuple(math.floor(v) for v in values)
+
+
+def _floor_of(tag):
+    """The cell an entity's ``Pos`` falls in, read as :func:`_floor_cell`
+    reads a position, or None where it names none."""
+    return _floor_cell(tag.get("Pos") if isinstance(tag, dict) else None)
+
+
+#: The bounds of a Java ``int``, the values a block entity's stored ``x``,
+#: ``y`` and ``z`` are read in.
+_INT_LOW, _INT_HIGH = -2 ** 31, 2 ** 31
+
+
+def _whole_tag(value) -> bool:
+    """Whether ``value`` is a whole-number tag in an ``int``'s range. A tag
+    is an ``int`` subclass, so the bounds are compared, never searched as a
+    ``range``, which walks its values for any value but a plain ``int``."""
+    return isinstance(value, int) and not isinstance(value, bool) \
+        and _INT_LOW <= value < _INT_HIGH
+
+
+def level_version(save) -> int | None:
+    """The DataVersion ``level.dat`` records, or None where it records
+    none, read as ``Builder._world_version`` reads it."""
+    level = getattr(save, "level", None)
+    if level is None:
+        return None
+    stamp = level.root["Data"].get("DataVersion")
+    return None if stamp is None else int(stamp)
+
+
+def _entity_cell(tag, data_version):
+    """The cell a stored entity stands in, as ``Occupant.read`` reads one --
+    a frame's ``block_pos``, otherwise the floor of its ``Pos`` -- or the
+    floor of its ``Pos`` where it reads no occupant; None where it stands
+    nowhere."""
+    try:
+        return tuple(Occupant.read(tag, data_version).cell)
+    except (NBTError, TypeError, ValueError):
+        return _floor_of(tag)
+
+
+# --------------------------------------------------------------------------
+# Reading
+# --------------------------------------------------------------------------
+
+
+def box_versions(save, low, high, dimension=None) -> dict:
+    """``{(cx, cz): DataVersion}`` of every chunk the box ``low``..``high``
+    touches, in sorted order, None for a chunk never generated. A chunk that
+    exists and cannot be read raises the lower tier's ``NBTError``, which
+    never reads as a chunk with nothing in it."""
+    low, high = _box(low, high)
+    dim = save.dimension(dimension)
+    found = {}
+    for chunk in _chunks(low, high):
+        accessor = dim.blocks(*chunk)
+        found[chunk] = None if accessor is None else accessor.data_version
+    return found
+
+
+def _stored_block_entities(dim, chunk, low, high) -> tuple:
+    """``([(cell, tag), ...], faults)``: the block entities ``chunk`` stores
+    inside the box, in ``(y, z, x)`` order, and, each naming the chunk, why
+    any it stores cannot be placed by a read here, which never reads as a
+    box with no block entity in it.
+
+    The game places a stored block entity at its ``x``, ``y`` and ``z`` as
+    ``CompoundTag.getIntOr`` reads them -- a number as its ``intValue``,
+    and 0 for one written as text or left out -- and moves one whose ``x``
+    and ``z`` lie outside the chunk storing it into that chunk
+    (``BlockEntity.getPosFromTag``, javap, 26.3). So an entry whose three
+    are not whole-number tags in an ``int``'s range, or whose cell lies
+    outside its own chunk, is a fault, never read in a way of this code's
+    own; so is a chunk that cannot be read, a store that is no list, and an
+    entry that is no compound."""
+    stored = dim.chunk(*chunk)
+    if stored is None:
+        return [], []
+    if stored.data is None:
+        return [], [f"chunk {chunk} cannot be read ({stored.parse_error}): the "
+                    f"block entities it stores are not read"]
+    held = stored.data.get("block_entities")
+    if held is None:
+        return [], []
+    if not isinstance(held, list):
+        return [], [f"chunk {chunk} stores its block entities as a "
+                    f"{type(held).__name__}, not a list: what they hold is not read"]
+    found, faults = [], []
+    for entry in held:
+        if not isinstance(entry, TagCompound):
+            faults.append(f"chunk {chunk} stores a {type(entry).__name__} among its "
+                          f"block entities, not a block entity's compound: what it "
+                          f"holds is not read")
+            continue
+        where = tuple(entry.get(key) for key in ("x", "y", "z"))
+        if not all(_whole_tag(value) for value in where):
+            said = ", ".join(f"{key} {'left out' if value is None else to_snbt(value)}"
+                             for key, value in zip("xyz", where))
+            faults.append(f"chunk {chunk} stores a block entity ({entry.get('id')}) "
+                          f"whose {said} are no three whole numbers, which the game "
+                          f"reads its own way: what it holds is not read")
+            continue
+        cell = tuple(int(value) for value in where)
+        if (cell[0] >> 4, cell[2] >> 4) != tuple(chunk):
+            faults.append(f"chunk {chunk} stores a block entity ({entry.get('id')}) "
+                          f"at {cell}, outside it: the game moves it into the chunk "
+                          f"as it loads it, so what it holds is not read")
+            continue
+        if _inside(cell, low, high):
+            found.append((cell, entry))
+    return sorted(found, key=lambda pair: _yzx(pair[0])), faults
+
+
+def _stored_entities(dim, chunk, low, high) -> tuple:
+    """``(version, [(cell, tag), ...], fault)``: the entities the entity
+    chunk ``chunk`` stores whose ``Pos`` falls inside the box, in the order
+    stored, with the entity chunk's DataVersion (None where it records
+    none); ``fault`` says why storage that exists cannot be read -- an
+    entity in it whose ``Pos`` names no cell among the reasons -- which
+    never reads as a box with nobody in it."""
+    storage = dim.entity_chunk(*chunk)
+    if storage is None:
+        return None, [], None
+    if storage.data is None:
+        return None, [], (f"entity storage for chunk {chunk} cannot be read "
+                          f"({storage.parse_error}); entities may be standing "
+                          f"there")
+    listed = storage.data.get("Entities")
+    if listed is None:
+        listed = ()
+    elif not isinstance(listed, list):
+        return None, [], (f"entity storage for chunk {chunk} cannot be read (its "
+                          f"Entities is a {type(listed).__name__}, not a list); "
+                          f"entities may be standing there")
+    stamp = storage.data.get("DataVersion")
+    version = int(stamp) if isinstance(stamp, int) and not isinstance(stamp, bool) \
+        else None
+    found = []
+    for tag in listed:
+        if not isinstance(tag, TagCompound):
+            return version, [], (f"entity storage for chunk {chunk} cannot be read "
+                                 f"(its Entities holds a {type(tag).__name__}, not "
+                                 f"an entity's compound); entities may be standing "
+                                 f"there")
+        spot = _floor_of(tag)
+        if spot is None:
+            return version, [], (f"entity storage for chunk {chunk} holds an entity "
+                                 f"({tag.get('id')}) whose Pos is no three finite "
+                                 f"numbers, so the cell it stands in cannot be read; "
+                                 f"entities may be standing there")
+        if _inside(spot, low, high):
+            found.append((spot, tag))
+    return version, found, None
+
+
+def box_faults(save, low, high, dimension, versions, *, data_version=None,
+               game=None) -> list:
+    """Why the box ``low``..``high`` of ``save`` cannot be benched as it
+    stands, each in words, before anything is read as a machine: the world
+    open in the game (alone, since nothing else is read then); each chunk
+    of ``versions`` (:func:`box_versions`) never generated, not finished,
+    older than :data:`OLDEST` or newer than the running game; a block
+    entity or an entity stored in a chunk at another DataVersion than the
+    running game's, which its fixer would upgrade as it loads the chunk, so
+    the run would judge another layout; a block entity a chunk stores that
+    no read here can place (:func:`_stored_block_entities`), and entity
+    storage that cannot be read, an entity whose ``Pos`` names no cell
+    among it (:func:`_stored_entities`); and every structure void standing
+    in the box. ``data_version`` and
+    ``game`` are the running game's, the shipped table's where not given.
+    Empty where the box can be read."""
+    low, high = _box(low, high)
+    version = proven.DATA_VERSION if data_version is None else data_version
+    game = _game_of(version) if game is None else game
+    world = os.path.basename(os.path.normpath(save.path)) or save.path
+    if nbt.world_is_open(save.path):
+        return [f"{world} is open in Minecraft: a read may tear, and the layout "
+                f"pinned would be one the world never held; quit to the title "
+                f"screen, or bench a copy"]
+    dim = save.dimension(dimension)
+    faults = []
+    for chunk, stamp in sorted(versions.items()):
+        accessor = None if stamp is None else dim.blocks(*chunk)
+        if accessor is None:
+            faults.append(f"chunk {chunk} of the box {low}..{high} was never "
+                          f"generated: no machine stands there to read")
+            continue
+        if not accessor.finished:
+            faults.append(f"chunk {chunk} is one the game has not finished "
+                          f"generating (its status is {accessor.status}), whose "
+                          f"blocks are no machine")
+            continue
+        if stamp < OLDEST:
+            faults.append(f"chunk {chunk} is at DataVersion {stamp}, older than "
+                          f"26.2's {OLDEST}, the oldest game whose block entities "
+                          f"and items this library read: copy the box into a "
+                          f"{game} world")
+            continue
+        if stamp > version:
+            faults.append(f"chunk {chunk} is at DataVersion {stamp}, newer than "
+                          f"the {game} game's {version}, which cannot load it "
+                          f"as it stands")
+            continue
+        held, unplaced = _stored_block_entities(dim, chunk, low, high)
+        faults += unplaced
+        if stamp != version and held:
+            faults.append(f"chunk {chunk} is at DataVersion {stamp} and holds "
+                          f"a {held[0][1].get('id')} block entity, which the "
+                          f"{game} game would upgrade before running: copy "
+                          f"the box into a {game} world")
+        entity_version, standing, unread = _stored_entities(dim, chunk, low, high)
+        if unread is not None:
+            faults.append(unread)
+        elif standing and entity_version != version:
+            stamped = (f"is at DataVersion {entity_version}"
+                       if entity_version is not None else "records no DataVersion")
+            faults.append(f"entity chunk {chunk} {stamped} and holds a "
+                          f"{standing[0][1].get('id')}, which the {game} game "
+                          f"would upgrade before running: copy the box into a "
+                          f"{game} world")
+    # The search passes over a chunk never generated, which is named above.
+    voids = save.find_blocks(low, high, STRUCTURE_VOID, dimension=dimension,
+                             keep_loaded=True)
+    for x, y, z, _ in sorted(voids.matches, key=lambda m: _yzx(m[:3])):
+        faults.append(f"a structure void stands at {(x, y, z)}: the bench reads "
+                      f"every cell of the box as the machine, and a void is a "
+                      f"paste's hole, never a block of one")
+    return faults
+
+
+def read_box(save, low, high, *, frame=None, name=None, dimension=None) -> Circuit:
+    """The machine standing in the world box ``low``..``high`` as a circuit,
+    unplaced: ``Circuit.read`` in ``frame`` (by default ``Frame((x0, y0 - 1,
+    z0))``, facing south), each block entity read at its own chunk's
+    DataVersion and each entity at its entity chunk's, then
+    :meth:`~Circuit.unplaced`. Raises what ``Circuit.read`` raises."""
+    low, high = _box(low, high)
+    return Circuit.read(save, low, high, frame=frame, name=name,
+                        dimension=dimension).unplaced()
+
+
+def read_schematic(path, *, name=None) -> Circuit:
+    """The circuit a schematic file holds, unplaced, its intent -- ports,
+    nets, casing and volume -- given back where ``Circuit.to_schematic``
+    wrote it: ``Circuit.from_schematic(Schematic.load(path),
+    intent=True)``."""
+    return Circuit.from_schematic(Schematic.load(path), name=name, intent=True)
+
+
+def idle() -> Scenario:
+    """The bench's default scenario: the box at rest through its wake, block
+    entities and all, and still so :data:`IDLE_WAIT` ticks later. It puts
+    the machine to no work, so its pass says only that the box stands as
+    written, and ``--record`` never records it."""
+    return Scenario("idle", (
+        Snapshot("rest"), Wake(), Unchanged("rest", block_entities=True),
+        Wait(IDLE_WAIT), Unchanged("rest", block_entities=True)))
+
+
+def load_scenarios(paths, circuit) -> tuple:
+    """The scenarios of the files ``paths``, each file one scenario's JSON
+    (``Scenario.to_json``) or a list of them, in order, every port name
+    resolved against ``circuit``'s ports; :func:`idle` alone where none is
+    given. Raises ``NBTError`` naming the file for one that does not read,
+    is no scenario, names a port ``circuit`` lacks -- a box read from a
+    world has no ports -- or a scenario name given twice."""
+    if not paths:
+        return (idle(),)
+    found = []
+    names = set()
+    for path in paths:
+        shown = os.path.basename(path)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except OSError as error:
+            raise NBTError(f"{shown}: the scenario file does not open: "
+                           f"{error.strerror or error}") from None
+        except ValueError as error:
+            raise NBTError(f"{shown}: a scenario file is JSON, and this does "
+                           f"not read: {error}") from None
+        entries = data if isinstance(data, list) else [data]
+        if not entries:
+            raise NBTError(f"{shown}: a scenario file holds one scenario or a "
+                           f"list of them, and this list is empty")
+        for entry in entries:
+            try:
+                scenario = Scenario.from_json(entry)
+            except (NBTError, TypeError) as error:
+                raise NBTError(f"{shown}: {error}") from None
+            if scenario.ports():
+                try:
+                    scenario = scenario.resolved(circuit.ports.values())
+                except NBTError as error:
+                    hint = ("" if circuit.ports else
+                            ": a box read from a world has no ports, so name "
+                            "its cells")
+                    raise NBTError(f"{shown}: {error}{hint}") from None
+            if scenario.name in names:
+                raise NBTError(f"{shown}: two scenarios are named "
+                               f"{scenario.name!r}, and a case is told apart "
+                               f"by its scenario's name")
+            names.add(scenario.name)
+            found.append(scenario)
+    return tuple(found)
+
+
+def puts_to_work(scenario) -> bool:
+    """Whether ``scenario``'s steps, as the driver is handed them, hold a
+    stimulus followed by an observation -- what
+    ``scenario.read_local_verdicts`` asks of every trace a bench file
+    vendors, since a pass of rest alone says nothing a machine does."""
+    stimulated = False
+    for step in pm.protocol_steps(scenario):
+        if step["op"] in sc._STIMULUS_OPS:
+            stimulated = True
+        elif stimulated and step["op"] in sc._OBSERVATION_OPS:
+            return True
+    return False
+
+
+def bench_cases(circuit, scenarios, *, name, frames) -> tuple:
+    """The cases the bench runs: ``probe_machines.compile_circuit_cases``
+    over ``circuit`` (unplaced) and ``scenarios``, rule ``name``, family
+    ``"local"``, each expecting a pass, at ``frames`` -- ``(facing,
+    mirrored)`` pairs -- built at the shipped table's DataVersion."""
+    return pm.compile_circuit_cases(name, LOCAL_FAMILY, circuit, scenarios,
+                                    expect="pass", frames=frames,
+                                    data_version=proven.DATA_VERSION)
+
+
+def at_layout(circuit, facing: str, mirrored: bool) -> Circuit:
+    """``circuit`` (unplaced) placed by the turn ``facing`` and hand
+    ``mirrored`` so that its world cells are the cells of the case that
+    frame compiles to: the low corner of its box, volume and entities
+    included, at ``(0, 0, 0)``."""
+    unplaced = circuit.unplaced() if circuit.frame is not None else circuit
+    low = unplaced.turned(Frame((0, 0, 0), facing, mirrored=mirrored)).box()[0]
+    return unplaced.turned(Frame((-low[0], -low[1], -low[2]), facing,
+                                 mirrored=mirrored))
+
+
+def _view_of(circuit) -> tuple:
+    """``(view, cells)``: ``circuit`` alone as a plan with no world under
+    it, air elsewhere, as the test server places a copy, and its cells --
+    placed, its world cells, else its local ones. Its block entities are
+    laid as their contents' version-free tags (``Contents.tag``) and its
+    entities rendered at the shipped table's DataVersion."""
+    if circuit.frame is not None:
+        cells = circuit.world_cells()
+        contents = circuit.world_block_entities()
+        occupants = circuit.world_entities()
+    else:
+        cells = dict(circuit.blocks)
+        contents = dict(circuit.block_entities)
+        occupants = dict(circuit.occupants)
+    block_entities = {cell: held.tag() for cell, held in contents.items()}
+    entities = [occupant.nbt(proven.DATA_VERSION, cell=cell)
+                for cell, occupant in sorted(occupants.items(),
+                                             key=lambda item: _yzx(item[0]))]
+    return PlanView.of(cells, block_entities=block_entities,
+                       entities=entities), cells
+
+
+def model_reading(circuit) -> redstone.RestReport:
+    """The static model's reading of ``circuit`` over the box alone:
+    ``redstone.rest_state`` of its cells, with nothing but air round them
+    (:func:`_view_of`) -- placed, at its world cells; unplaced, at its local
+    ones."""
+    view, cells = _view_of(circuit)
+    return redstone.rest_state(view, list(cells))
+
+
+def world_reading(save, placed, dimension=None) -> redstone.RestReport:
+    """The same reading over the world as it stands round the placed
+    circuit ``placed``: ``redstone.rest_state`` of its world cells over
+    ``save`` with nothing laid. Raises what ``PlanView.over`` and
+    ``rest_state`` raise (a world that enables ``redstone_experiments``)."""
+    view = PlanView.over(save, dimension=dimension)
+    return redstone.rest_state(view, list(placed.world_cells()))
+
+
+# --------------------------------------------------------------------------
+# Comparing
+# --------------------------------------------------------------------------
+
+
+class Disagreement(NamedTuple):
+    """One cell where the model and the game's wake part ways."""
+
+    #: ``"model_moves"``: the model says the cell changes, and the game left
+    #: it standing; ``"game_moves"``: the game moved a cell the model judged
+    #: at rest.
+    kind: str
+    #: The cell, local to the scenario as written.
+    cell: tuple
+    #: The model's fault, or ``"judged at rest"``.
+    model: str
+    #: ``"stood through the wake"``, or ``"<was> to <now> at tick <t>"``.
+    game: str
+    #: The trace group's hash classes and residues.
+    sites: str
+
+
+class Comparison(NamedTuple):
+    """The model's reading of a layout over the box alone, set beside what
+    the game's first wake did with it, trace group by trace group of one
+    case: ``compared`` cells counted once a group, ``agree`` of them where
+    the two say the same, a :class:`Disagreement` for each other, and the
+    cells set aside -- ``not_judged``, a moved cell the model does not
+    judge, and ``not_compared``, a disagreement whose neighbor moved in the
+    wake -- each ``(cell, why)``, in cell order."""
+
+    compared: int
+    agree: int
+    disagreements: tuple
+    not_judged: tuple
+    not_compared: tuple
+
+    def text(self) -> str:
+        """The counts first, then each disagreement, the cells not judged and
+        the cells not compared, and last the sentence every static reading
+        ends with."""
+        held = len(self.disagreements)
+        lines = [f"compared at {self.compared} cells: the model and the game "
+                 f"agree at {self.agree}; {held} "
+                 f"{'disagreement' if held == 1 else 'disagreements'}"]
+        for found in self.disagreements:
+            lines.append(f"  {found.kind} at {found.cell}: the model, "
+                         f"{found.model}; the game, {found.game} ({found.sites})")
+        lines += _section("not judged", [f"{cell}: {why}"
+                                         for cell, why in self.not_judged])
+        lines += _section("not compared", [f"{cell}: {why}"
+                                           for cell, why in self.not_compared])
+        lines.append(redstone._D7)
+        return "\n".join(lines)
+
+
+def _together(comparisons) -> Comparison:
+    """Several scenarios' comparisons as one: the counts summed, each list
+    the lists joined in order, a cell set aside once."""
+    comparisons = list(comparisons)
+    not_judged: dict = {}
+    not_compared: dict = {}
+    for comparison in comparisons:
+        for cell, why in comparison.not_judged:
+            not_judged.setdefault(cell, why)
+        for cell, why in comparison.not_compared:
+            not_compared.setdefault(cell, why)
+    return Comparison(sum(c.compared for c in comparisons),
+                      sum(c.agree for c in comparisons),
+                      tuple(d for c in comparisons for d in c.disagreements),
+                      tuple(sorted(not_judged.items(), key=lambda item: _yzx(item[0]))),
+                      tuple(sorted(not_compared.items(), key=lambda item: _yzx(item[0]))))
+
+
+def _rule_kind(state) -> str | None:
+    """The rest rule the model judges ``state``'s block by, by its own
+    class: a family of ``redstone.FAMILIES`` or a container of
+    ``redstone.CONTAINER_RESTS``, or None."""
+    chain = classes_of(state.name)
+    if not chain:
+        return None
+    return redstone.FAMILIES.get(chain[0]) or redstone.CONTAINER_RESTS.get(chain[0])
+
+
+def wake_moves(trace):
+    """``{cell: (was, now, tick)}``: every cell the first wake of a
+    normalized trace moved -- a state it changed, at once or in its settle,
+    its first ``was`` and last ``now``, and a block entity the game counted
+    (a cell whose state also moved is the state's) -- or None where the
+    trace holds no wake. Cells are the layout's."""
+    for tick, op, payload in trace["events"]:
+        if op != "wake":
+            continue
+        moved: dict = {}
+        for change in list(payload.get("immediate") or ()) + list(payload.get("settle") or ()):
+            cell = tuple(change["at"])
+            if cell in moved:
+                moved[cell][1] = change["now"]
+            else:
+                moved[cell] = [change["was"], change["now"], change.get("tick", tick)]
+        for change in payload.get("contents") or ():
+            cell = tuple(change["at"])
+            if change.get("counted") and cell not in moved:
+                moved[cell] = [f"a block entity {change['was']}",
+                               f"a block entity {change['now']}", tick]
+        return {cell: tuple(values) for cell, values in moved.items()}
+    return None
+
+
+def _sites(group) -> str:
+    return (f"classes {sc._ranges(sorted(group.classes))} and residues "
+            f"{sc._residues(sorted(group.seams))}")
+
+
+def compare(report, judgment, case) -> Comparison:
+    """``report`` -- the model's reading of ``case``'s layout over the box
+    alone, its cells the layout's own (:func:`model_reading` of
+    :func:`at_layout`) -- against ``judgment``, the game's judgment of
+    ``case``, over each of its trace groups (``judgment.groups``, each
+    trace in ``judgment.traces``): the cells the first wake moved
+    (:func:`wake_moves`), each cell with its six neighbors.
+
+    A cell the model faults that the game moved, and one it judged at rest
+    that the game left standing, agree; a fault the game left standing is
+    ``model_moves`` and a cell judged at rest that the game moved is
+    ``game_moves`` -- each ``not_compared`` instead where a neighbor of it
+    moved, since that move may be what the cell answered; a moved cell no
+    rule of the model judged -- unjudged, no family's, or no block of the
+    layout -- is ``not_judged``. A group whose trace holds no wake compares
+    nothing. Every cell is given local to the scenario as written
+    (``probe_machines.local_cell``)."""
+    states = layout_cells(case.layout)
+    faults = {fault.cell: fault for fault in report.faults}
+    unjudged = {entry.cell: entry for entry in report.unjudged}
+    rested = {cell for cell, state in states.items()
+              if _rule_kind(state) is not None and cell not in faults
+              and cell not in unjudged}
+    compared = agree = 0
+    disagreements = []
+    not_judged: dict = {}
+    not_compared: dict = {}
+
+    def local(cell) -> tuple:
+        return tuple(pm.local_cell(case, cell))
+
+    for group in judgment.groups:
+        trace = judgment.traces.get(group.trace)
+        moved = None if trace is None else wake_moves(trace)
+        if moved is None:
+            continue
+        sites = _sites(group)
+        for cell in sorted(set(faults) | rested | set(moved), key=_yzx):
+            near = [tuple(c + d for c, d in zip(cell, side)) for side in _SIDES]
+            beside = sorted((n for n in near if n in moved), key=_yzx)
+            if cell in faults:
+                if cell in moved:
+                    compared += 1
+                    agree += 1
+                elif beside:
+                    not_compared.setdefault(local(cell), (
+                        f"the model says it changes, and the game left it while "
+                        f"its neighbor {local(beside[0])} moved in the wake"))
+                else:
+                    compared += 1
+                    disagreements.append(Disagreement(
+                        "model_moves", local(cell), faults[cell].reason,
+                        "stood through the wake", sites))
+            elif cell in rested:
+                if cell not in moved:
+                    compared += 1
+                    agree += 1
+                elif beside:
+                    not_compared.setdefault(local(cell), (
+                        f"the model judged it at rest, and the game moved it "
+                        f"after its neighbor {local(beside[0])} moved in the "
+                        f"wake"))
+                else:
+                    compared += 1
+                    was, now, tick = moved[cell]
+                    disagreements.append(Disagreement(
+                        "game_moves", local(cell), "judged at rest",
+                        f"{was} to {now} at tick {tick}", sites))
+            else:
+                if cell in unjudged:
+                    why = unjudged[cell].reason
+                elif cell in states:
+                    why = f"no rest rule reads {states[cell]}"
+                else:
+                    why = "the layout holds no block there"
+                not_judged.setdefault(local(cell), why)
+    disagreements.sort(key=lambda found: (_yzx(found.cell), found.kind, found.sites))
+    return Comparison(compared, agree, tuple(disagreements),
+                      tuple(sorted(not_judged.items(), key=lambda item: _yzx(item[0]))),
+                      tuple(sorted(not_compared.items(),
+                                   key=lambda item: _yzx(item[0]))))
+
+
+# --------------------------------------------------------------------------
+# Recording
+# --------------------------------------------------------------------------
+
+
+def _header_of(data) -> dict:
+    return {key: data.get(key) for key in pm._HEADER_KEYS}
+
+
+def _same_header(one, other) -> bool:
+    """Whether two headers name one game, DataVersion, set of flags,
+    driver and protocol."""
+    def said(header):
+        return (header.get("game"), header.get("data_version"),
+                sorted(header.get("features") or ()),
+                sorted(header.get("disabled") or ()),
+                header.get("bench"), header.get("protocol"))
+    return said(one) == said(other)
+
+
+def recordable(judgment) -> str | None:
+    """Why ``judgment`` is not written into a bench file, or None: a bench
+    file holds passes alone, each of copies that left one trace, which the
+    file vendors -- a verdict other than a pass, or a pass whose copies
+    split by chance, is reported and never written."""
+    case = judgment.case
+    name = case.local.name
+    if judgment.verdict == "fail":
+        first = judgment.failures[0] if judgment.failures else None
+        said = f"; first, {first['expect']}" if first else ""
+        return (f"{name}: the game's verdict is fail, held in {judgment.held} "
+                f"of {judgment.copies} copies{said}")
+    if judgment.verdict != "pass":
+        return (f"{name}: the game's verdict is {judgment.verdict}: every copy "
+                f"held, and their traces split by site into "
+                f"{len(judgment.groups)} groups")
+    if judgment.trace is None:
+        return (f"{name}: every copy held, and their traces split into "
+                f"{len(judgment.groups)} groups, which a case that may differ by "
+                f"chance may do; a bench file records a pass whose copies give "
+                f"one trace")
+    return None
+
+
+def compose_local(judgments, header, source, existing=None) -> str:
+    """The text of a bench file: a family fixture (format 1) whose family is
+    ``"local"``, its header -- the game, DataVersion, feature flags,
+    ``Bench.java`` digest and protocol -- and ``source``, the cases of
+    ``judgments`` merged over ``existing`` (a bench file's parsed JSON, or
+    None): every case of ``existing`` but one of the same layout, frame and
+    scenario name as a judgment's, and but one at a frame where this run
+    placed the layout otherwise, which no longer stands for it.
+
+    Refused (``NBTError``): a judgment of another family, or one
+    :func:`recordable` names; an ``existing`` that is no bench file or names
+    another game, DataVersion, set of flags, driver or protocol; and
+    whatever ``probe_machines.compose_family`` refuses."""
+    judgments = list(judgments)
+    for judgment in judgments:
+        case = judgment.case
+        if case.family != LOCAL_FAMILY:
+            raise NBTError(f"case {case.rule} is of the family {case.family!r}, "
+                           f"and a bench file holds the family "
+                           f"{LOCAL_FAMILY!r} alone")
+        why = recordable(judgment)
+        if why is not None:
+            raise NBTError(f"case {case.rule} ({_frame_words(case.facing, case.mirrored)}) "
+                           f"is not written: {why}")
+    kept = []
+    if existing is not None:
+        if not isinstance(existing, Mapping) or existing.get("family") != LOCAL_FAMILY \
+                or not isinstance(existing.get("cases"), list) \
+                or not isinstance(existing.get("traces"), Mapping):
+            raise NBTError("the file there holds no bench file's verdicts")
+        if not _same_header(_header_of(existing), header):
+            raise NBTError("the file there holds the verdicts of another bench: "
+                           "another game, DataVersion, set of feature flags, "
+                           "driver or protocol")
+        replaced = {(j.case.pin, j.case.facing, j.case.mirrored, j.case.local.name)
+                    for j in judgments}
+        placed = {(j.case.pin, j.case.facing, j.case.mirrored): j.case.placed
+                  for j in judgments}
+        traces = existing["traces"]
+        for record in existing["cases"]:
+            frame = (record["pin"], record["facing"], record["mirrored"])
+            if (*frame, record["scenario_name"]) in replaced:
+                continue
+            if frame in placed and placed[frame] != record["placed"]:
+                continue
+            kept.append((record, {digest: traces[digest]
+                                  for digest in pm._traces_of(record)
+                                  if digest in traces}))
+    return pm.compose_family(LOCAL_FAMILY, {**header, "source": source},
+                             judgments, kept)
+
+
+def _read_existing(path):
+    """``(data, why)`` for the file at ``path``: its parsed JSON where it is
+    a bench file, else ``why`` it is not one; ``(None, None)`` where no
+    file is there."""
+    if not os.path.exists(path):
+        return None, None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        sc.fixture_verdicts(data, source=os.path.basename(path))
+    except (OSError, ValueError, NBTError, KeyError, TypeError):
+        return None, "is no verdict file"
+    if data.get("family") != LOCAL_FAMILY:
+        return None, "is no bench file"
+    return data, None
+
+
+def _another_bench(path) -> str:
+    return (f"{os.path.basename(path)} holds verdicts of another bench (or is no "
+            f"verdict file): name another path")
+
+
+def _read_back(text: str):
+    """``scenario.read_local_verdicts`` of ``text``, written to a temporary
+    file: what a Builder handed the file will read."""
+    handle, path = tempfile.mkstemp(prefix="heaton-voxel-bench-", suffix=".json")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as out:
+            out.write(text)
+        return read_local_verdicts(path)
+    finally:
+        os.unlink(path)
+
+
+def _command(args) -> str:
+    """The command that records again what ``args`` recorded, every path as
+    its last part, so no directory of the user's is written."""
+    parts = ["python", "tools/bench_machine.py"]
+    if args.schematic:
+        parts += ["--schematic", os.path.basename(args.schematic)]
+    else:
+        parts.append(os.path.basename(os.path.normpath(args.world)))
+        parts += ["--box", *(str(v) for v in args.box[0])]
+        if args.frame:
+            parts += ["--frame", *(str(v) for v in args.frame)]
+            if args.mirrored:
+                parts.append("--mirrored")
+    for path in args.scenario or ():
+        parts += ["--scenario", os.path.basename(path)]
+    if args.frames != "identity":
+        parts += ["--frames", args.frames]
+    if args.site:
+        parts += ["--site", *(str(v) for v in args.site)]
+    if args.name:
+        parts += ["--name", args.name]
+    if args.dimension:
+        parts += ["--dimension", args.dimension]
+    parts += ["--version", args.version]
+    if args.record:
+        parts += ["--record", os.path.basename(args.record)]
+    return shlex.join(parts)
+
+
+def source_of(args, *, frame, chunks, level_dat, site) -> dict:
+    """A bench file's ``source``: what was read -- ``"world"`` or
+    ``"schematic"`` and its folder's or file's name -- the box, the frame it
+    was read in (a schematic's own, facing south at its origin, where
+    ``frame`` is None), each chunk's DataVersion, ``level.dat``'s, the site
+    a residue was named for, and the command (:func:`_command`)."""
+    if args.schematic:
+        read, name, box = "schematic", os.path.basename(args.schematic), None
+    else:
+        low, high = _box(args.box[0][:3], args.box[0][3:])
+        read = "world"
+        name = os.path.basename(os.path.normpath(args.world))
+        box = [list(low), list(high)]
+    frame = Frame((0, 0, 0)) if frame is None else frame
+    return {"read": read, "name": name, "box": box,
+            "frame": {"origin": list(frame.origin), "facing": frame.facing,
+                      "mirrored": frame.mirrored},
+            "chunks": {f"{cx},{cz}": version
+                       for (cx, cz), version in sorted(chunks.items())},
+            "level_dat": level_dat, "site": None if site is None else list(site),
+            "command": _command(args)}
+
+
+# --------------------------------------------------------------------------
+# Reproducing
+# --------------------------------------------------------------------------
+
+
+def _fault_entry(cell, block, reason) -> dict:
+    return {"cell": list(cell), "block": None if block is None else str(block),
+            "reason": reason}
+
+
+def write_repro(directory, circuit, scenarios, comparison, judgments) -> str:
+    """Write the reproduction of a disagreement into ``directory`` (made where
+    it is not there) and return it: ``layout.schem``, the read frame's
+    case's layout (``Schematic.save``); ``scenario-<name>.json`` for each of
+    ``scenarios``, as written; and ``report.json`` -- the layout's digest
+    as it ran, the frame it was read in (``circuit``'s, placed; facing
+    south at the origin for a circuit not placed), the model's reading of
+    the layout over the box alone (its cells local), the game's verdict for
+    each of ``judgments`` -- the read frame's, one a scenario -- with each
+    trace group's sites and the cells its first wake moved, and the
+    disagreements of ``comparison``."""
+    judgments = list(judgments)
+    if not judgments:
+        raise NBTError("a reproduction is of a case the game judged, and none "
+                       "is given")
+    case = judgments[0].case
+    os.makedirs(directory, exist_ok=True)
+    case.layout.save(os.path.join(directory, "layout.schem"))
+    for scenario in scenarios:
+        with open(os.path.join(directory, f"scenario-{scenario.name}.json"), "w",
+                  encoding="utf-8", newline="\n") as out:
+            json.dump(scenario.to_json(), out, indent=1, sort_keys=True)
+            out.write("\n")
+    frame = circuit.frame if circuit.frame is not None else Frame((0, 0, 0))
+    report = model_reading(at_layout(circuit, case.facing, case.mirrored))
+
+    def local(cell) -> list:
+        return list(pm.local_cell(case, cell))
+
+    game = []
+    for judgment in judgments:
+        groups = []
+        for group in judgment.groups:
+            trace = judgment.traces.get(group.trace)
+            moved = None if trace is None else wake_moves(trace)
+            groups.append({
+                "trace": group.trace, "copies": group.copies, "sites": _sites(group),
+                "moved": None if moved is None else [
+                    {"cell": local(cell), "was": was, "now": now, "tick": tick}
+                    for cell, (was, now, tick) in sorted(moved.items(),
+                                                         key=lambda item: _yzx(item[0]))]})
+        game.append({"scenario": judgment.case.local.name,
+                     "verdict": judgment.verdict, "held": judgment.held,
+                     "copies": judgment.copies, "groups": groups})
+    data = {
+        "layout": case.placed, "pin": case.pin,
+        "frame": {"origin": list(frame.origin), "facing": frame.facing,
+                  "mirrored": frame.mirrored},
+        "model": {"read": report.read, "judged": report.judged,
+                  "faults": [_fault_entry(local(f.cell), f.block, f.reason)
+                             for f in report.faults],
+                  "unjudged": [_fault_entry(local(u.cell), u.block, u.reason)
+                               for u in report.unjudged]},
+        "game": game,
+        "disagreements": [{"kind": d.kind, "cell": list(d.cell), "model": d.model,
+                           "game": d.game, "sites": d.sites}
+                          for d in comparison.disagreements]}
+    with open(os.path.join(directory, "report.json"), "w", encoding="utf-8",
+              newline="\n") as out:
+        json.dump(data, out, indent=1, sort_keys=True)
+        out.write("\n")
+    return directory
+
+
+# --------------------------------------------------------------------------
+# Seeded: a world this library wrote, run in place
+# --------------------------------------------------------------------------
+
+
+def seed_files(save, boxes, dimension=None) -> list:
+    """The files a seeded run copies into the test world, each relative to
+    the world's folder, sorted: the region, entity and POI files of every
+    region a box's chunks fall in, where the world holds one."""
+    dim = save.dimension(dimension)
+    regions = sorted({(cx >> 5, cz >> 5) for low, high in boxes
+                      for cx, cz in _chunks(low, high)})
+    found = set()
+    for region in regions:
+        for table in (dim.available, dim.entity_available, dim.poi_available):
+            path = table.get(region)
+            if path is not None:
+                found.add(os.path.relpath(path, save.path))
+    return sorted(found)
+
+
+def stand_of(boxes) -> tuple:
+    """Where a seeded run's mock player stands: :data:`STAND_OFF` blocks west
+    and north of every box, one block over the highest of them."""
+    return (min(low[0] for low, _ in boxes) - STAND_OFF,
+            max(high[1] for _, high in boxes) + 1,
+            min(low[2] for low, _ in boxes) - STAND_OFF)
+
+
+def seeded_steps(boxes, *, puts=(), wait=SEEDED_WAIT, player=None) -> list:
+    """The protocol-1 steps of a seeded run, every cell absolute: each box's
+    chunks forced (``force_abs``), a mock player stood at ``player``
+    (:func:`stand_of` where None, ``player_abs``), each box awaited until its
+    chunks tick (``await_ticking``, :data:`AWAIT_TICKS`), a snapshot
+    ``first_<i>`` of each box and an entity read of each (``snapshot_abs``,
+    ``entities_abs``); each of ``puts``, ``(at, item, count, slot)``
+    (``put_abs``); ``wait`` ticks; then a snapshot ``last_<i>`` and an
+    entity read of each box again."""
+    boxes = [_box(low, high) for low, high in boxes]
+    steps = [{"op": "force_abs", "from": list(low), "to": list(high)}
+             for low, high in boxes]
+    steps.append({"op": "player_abs",
+                  "at": list(stand_of(boxes) if player is None else player)})
+    steps += [{"op": "await_ticking", "from": list(low), "to": list(high),
+               "timeout": AWAIT_TICKS} for low, high in boxes]
+
+    def reads(word):
+        return ([{"op": "snapshot_abs", "name": f"{word}_{index}", "from": list(low),
+                  "to": list(high)} for index, (low, high) in enumerate(boxes)]
+                + [{"op": "entities_abs", "from": list(low), "to": list(high)}
+                   for low, high in boxes])
+
+    steps += reads("first")
+    steps += [{"op": "put_abs", "at": list(at), "item": item, "count": count,
+               "slot": slot} for at, item, count, slot in puts]
+    if wait:
+        steps.append({"op": "wait", "ticks": wait})
+    steps += reads("last")
+    return steps
+
+
+def seeded_case(boxes, *, puts=(), wait=SEEDED_WAIT, dimension=None,
+                data_version=None) -> game_harness.Case:
+    """The protocol-1 case of a seeded run: a token structure of air the
+    test server places and fences wherever it draws, the bench's test
+    environment, and :func:`seeded_steps`, its ticks bounded by every
+    await, the wait and two hundred more. It runs in ``dimension``, and in
+    the overworld where that is None, as the test server reads a test that
+    names none -- so a run names the dimension its boxes are read in."""
+    version = proven.DATA_VERSION if data_version is None else data_version
+    steps = seeded_steps(boxes, puts=puts, wait=wait)
+    return game_harness.Case(
+        SEEDED_ID, Schematic.new(*TOKEN, version), steps,
+        max_ticks=AWAIT_TICKS * len(boxes) + wait + 200,
+        dimension=dimension, environment=SEEDED_ENVIRONMENT)
+
+
+def _snapshot_cells(snapshot) -> dict:
+    """``{cell: state text}`` of a protocol-1 box snapshot, its cells
+    absolute, in ``(y, z, x)`` order."""
+    low = tuple(snapshot["from"])
+    high = tuple(snapshot["to"])
+    palette = snapshot["palette"]
+    cells = snapshot["cells"]
+    found = {}
+    index = 0
+    for y in range(low[1], high[1] + 1):
+        for z in range(low[2], high[2] + 1):
+            for x in range(low[0], high[0] + 1):
+                found[(x, y, z)] = palette[cells[index]]
+                index += 1
+    return found
+
+
+def _entity_reads(result, boxes) -> tuple:
+    """``(first, last, faults)``: the entity reads of a seeded result, each
+    a list of one read a box in box order, every read ``[(id, spot, tag,
+    error), ...]``, one an entity the driver recorded, in its order.
+    ``tag`` is the entity's text, read; None where the driver records no
+    text, its encoding of an entity the game would not save, and None too
+    where the text does not read, ``error`` then saying why -- so a text
+    this code cannot read is never taken for an entity the game would not
+    save (``probe_machines`` gate 2 keeps the two apart alike). ``spot`` is
+    the cell the text's ``Pos`` falls in, else the cell the driver's
+    ``pos`` falls in, each read only as three finite numbers
+    (:func:`_floor_cell`); None where neither names one."""
+    reads = [event for event in result.get("events") or ()
+             if event.get("op") == "entities_abs"]
+    count = len(boxes)
+    if len(reads) != 2 * count:
+        return [], [], [f"the run made {len(reads)} entity reads, and a seeded "
+                        f"run makes {2 * count}, two a box"]
+    faults = []
+
+    def entries(event, low, high):
+        if [list(low), list(high)] != [list(event.get("from") or ()),
+                                       list(event.get("to") or ())]:
+            faults.append(f"an entity read of {event.get('from')}..{event.get('to')} "
+                          f"stands where the box {low}..{high} was asked")
+        found = []
+        for entry in event.get("entities") or ():
+            ident = entry.get("id")
+            text = entry.get("nbt")
+            tag = error = None
+            if isinstance(text, str):
+                try:
+                    tag = parse_snbt(text)
+                except NBTError as caught:
+                    error = str(caught)
+            spot = None if tag is None else _floor_of(tag)
+            if spot is None:
+                spot = _floor_cell(entry.get("pos"))
+            found.append((ident, spot, tag, error))
+        return found
+
+    first = [entries(event, low, high) for event, (low, high) in zip(reads[:count], boxes)]
+    last = [entries(event, low, high) for event, (low, high) in zip(reads[count:], boxes)]
+    return first, last, faults
+
+
+def _game_cell(tag, spot, data_version):
+    """Where an entity the game saved stands, as a stored one is read."""
+    if tag is None:
+        return spot
+    found = _entity_cell(tag, data_version)
+    return spot if found is None else found
+
+
+def _entities_version(standing) -> int:
+    """The DataVersion the game's own entities in a box are read at: the
+    entity chunk's of the first entity the world stores there -- the
+    running game's, which a seeded run requires -- or the shipped table's
+    where it stores none."""
+    for _, version in standing:
+        if version is not None:
+            return version
+    return proven.DATA_VERSION
+
+
+def seeded_faults(result, save, boxes, *, holds=(), dimension=None) -> list:
+    """What a seeded run's protocol-1 ``result`` shows standing otherwise
+    than ``save`` stores it, each in words; empty where nothing differs.
+
+    ``boxes`` are ``(low, high)`` pairs in the order the run read them;
+    ``holds`` ``(cell, item, count)`` triples, ``item`` None for every item
+    together. Each is read at the DataVersion of the chunk that stores it,
+    the running game's, which the run required.
+
+    * a step the driver could not perform (an ``error`` event), and a put
+      the game would not take from a player;
+    * a box with no ``first_<i>`` or ``last_<i>`` snapshot;
+    * every block entity stored in a box, against the game's first
+      snapshot, taken before any put: one the game holds none of at its
+      cell, and one whose contents ``Contents.read`` reads otherwise --
+      typed, so what the game rewrites as it loads is read as it reads it;
+      and a block entity the game holds where the world stores none; and
+      what a chunk the box touches stores that no read here can place
+      (:func:`_stored_block_entities`), or entity storage that cannot be
+      read (:func:`_stored_entities`);
+    * every entity stored in a box, found by its id in its cell, with an
+      equal ``Occupant.read``, in the first entity read and in the last,
+      which follows every tick of the run -- so a cart's play state and a
+      frame's stored ``Rotation``, which the game rewrites, are read as it
+      reads them; one there the game would not save, and one there whose
+      text does not read, each said as what it is (:func:`_entity_reads`);
+      an entity the game holds in a box that the world does not store, in
+      either read; and one an entity read holds that neither its text nor
+      the driver's ``pos`` places in a cell, which never drops out unsaid;
+    * each of ``holds`` counted in the game's last snapshot: a cell in no
+      box; one holding no container -- no block entity there, or one of a
+      block that holds no container (``block_facts``' slots, one or more,
+      as ``probe_machines`` tells a container), so a comparator's or any
+      other block entity with no ``Items`` is never read as a container
+      holding nothing -- and a count other than the one asked;
+    * where the result keeps the corner the test server drew for its own
+      token test, a token that meets a box, since its fence would stand
+      in the machine."""
+    boxes = [_box(low, high) for low, high in boxes]
+    dim = save.dimension(dimension)
+    faults = []
+    events = list(result.get("events") or ())
+    for event in events:
+        if event.get("op") == "error":
+            faults.append(f"the driver could not perform a step: "
+                          f"{event.get('error')} ({event.get('step', 'await_ticking')})")
+        elif event.get("op") == "put_abs" and not event.get("done"):
+            faults.append(f"the put at {tuple(event.get('at') or ())} found "
+                          f"{event.get('found')}: {event.get('why')}")
+    origin = result.get("origin")
+    if isinstance(origin, list) and len(origin) == 3:
+        fence = (tuple(int(v) - 1 for v in origin),
+                 tuple(int(v) + size for v, size in zip(origin, TOKEN)))
+        for low, high in boxes:
+            if all(fence[0][i] <= high[i] and low[i] <= fence[1][i] for i in range(3)):
+                faults.append(f"the test server stood its own test at "
+                              f"{tuple(origin)}, whose fence meets the box "
+                              f"{low}..{high}")
+    snapshots = result.get("snapshots") or {}
+    first_reads, last_reads, read_faults = _entity_reads(result, boxes)
+    faults += read_faults
+    for index, (low, high) in enumerate(boxes):
+        shots = [snapshots.get(f"{word}_{index}") for word in ("first", "last")]
+        if None in shots:
+            faults.append(f"the run took no {'first' if shots[0] is None else 'last'} "
+                          f"snapshot of the box {low}..{high}")
+            continue
+        first, _ = shots
+        states = _snapshot_cells(first)
+        held = dict(first.get("block_entities") or {})
+        stored = {}
+        for chunk in _chunks(low, high):
+            accessor = dim.blocks(*chunk)
+            version = accessor.data_version if accessor is not None else None
+            placed, unplaced = _stored_block_entities(dim, chunk, low, high)
+            faults += unplaced
+            for cell, tag in placed:
+                stored[cell] = (tag, version)
+        for cell in sorted(stored, key=_yzx):
+            tag, version = stored[cell]
+            key = ",".join(str(c) for c in cell)
+            text = held.pop(key, None)
+            kind = tag.get("id")
+            if text is None:
+                faults.append(f"{cell}: the world stores a {kind} block entity "
+                              f"there, and the game's first snapshot holds none")
+                continue
+            try:
+                game_tag = parse_snbt(text)
+                game_kind = kind_of(BlockState.parse(states[cell]).name)
+                if game_kind is None:
+                    raise NBTError(f"the game holds {states[cell]} there, which "
+                                   f"keeps no block entity")
+                game_tag = TagCompound([("id", TagString(game_kind)),
+                                        *((k, v) for k, v in game_tag.items()
+                                          if k != "id")])
+                written = Contents.read(tag, version)
+                found = Contents.read(game_tag, version)
+            except (NBTError, TypeError, ValueError, KeyError) as error:
+                faults.append(f"{cell}: what the game holds there does not read "
+                              f"beside what the world stores: {error}")
+                continue
+            if written != found:
+                faults.append(f"{cell}: the world stores a {kind} holding "
+                              f"{written.describe()}, and the game's first snapshot "
+                              f"holds {found.describe()}")
+        for key in sorted(held, key=lambda k: _yzx(tuple(int(c) for c in k.split(",")))):
+            faults.append(f"({key.replace(',', ', ')}): the game holds a block "
+                          f"entity there, {held[key]}, and the world stores none")
+        standing = []
+        for chunk in _chunks(low, high):
+            version, found, unread = _stored_entities(dim, chunk, low, high)
+            if unread is not None:
+                faults.append(unread)
+                continue
+            for _, tag in found:
+                standing.append((tag, version))
+        for word, reads in (("first", first_reads), ("last", last_reads)):
+            if index >= len(reads):
+                continue
+            read_version = _entities_version(standing)
+            seen = []
+            for ident, spot, tag, unparsed in reads[index]:
+                at = _game_cell(tag, spot, read_version)
+                if at is None:
+                    why = "" if unparsed is None else f" (its text does not read: {unparsed})"
+                    faults.append(f"the game's {word} entity read of the box "
+                                  f"{low}..{high} holds a {ident} that neither its "
+                                  f"text nor its pos places in a cell{why}")
+                elif _inside(at, low, high):
+                    seen.append((ident, at, tag, unparsed))
+            for tag, version in standing:
+                ident = tag.get("id")
+                cell = _entity_cell(tag, version)
+                match = next((i for i, (other, at, _, _) in enumerate(seen)
+                              if other == ident and at == cell), None)
+                if match is None:
+                    faults.append(f"{cell}: the world stores a {ident} there, and "
+                                  f"the game's {word} entity read holds none there")
+                    continue
+                _, _, game_tag, unparsed = seen.pop(match)
+                if unparsed is not None:
+                    faults.append(f"{cell}: the game's {word} entity read holds a "
+                                  f"{ident} there whose text does not read: {unparsed}")
+                    continue
+                if game_tag is None:
+                    faults.append(f"{cell}: the game would not save the {ident} "
+                                  f"there in its {word} entity read")
+                    continue
+                try:
+                    written = Occupant.read(tag, version).occupant
+                    found = Occupant.read(game_tag, version).occupant
+                except (NBTError, TypeError, ValueError) as error:
+                    faults.append(f"{cell}: the {ident} there does not read beside "
+                                  f"what the world stores: {error}")
+                    continue
+                if written != found:
+                    faults.append(f"{cell}: the world stores {written.describe()}, "
+                                  f"and the game's {word} entity read holds "
+                                  f"{found.describe()}")
+            for ident, cell, _, _ in seen:
+                faults.append(f"{cell}: the game's {word} entity read holds a "
+                              f"{ident} there, which the world does not store")
+    last_states = {}
+    for cell, item, count in holds:
+        cell = tuple(cell)
+        where = next((index for index, (low, high) in enumerate(boxes)
+                      if _inside(cell, low, high)), None)
+        if where is None:
+            faults.append(f"{cell}: a count is asked of a cell in no box")
+            continue
+        last = snapshots.get(f"last_{where}")
+        if last is None:
+            continue
+        text = (last.get("block_entities") or {}).get(",".join(str(c) for c in cell))
+        asked = f"{count} {'of any item' if item is None else item}"
+        try:
+            if where not in last_states:
+                last_states[where] = _snapshot_cells(last)
+            state = BlockState.parse(last_states[where][cell])
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
+            faults.append(f"{cell}: what the game holds there does not read: {error}")
+            continue
+        # A count is of a container: a block whose block entity has slots,
+        # as the probe tells one. Any other block entity -- a comparator's,
+        # which keeps no Items -- is no container, never one holding nothing.
+        if text is None or not pm._has_slots(state):
+            faults.append(f"{cell}: {asked} was asked, and the game's last "
+                          f"snapshot holds no container there")
+            continue
+        try:
+            stacks = parse_snbt(text).get("Items") or []
+            total = sum(int(stack.get("count", 1)) for stack in stacks
+                        if item is None or str(stack.get("id")) == item)
+        except (NBTError, TypeError, ValueError, AttributeError) as error:
+            faults.append(f"{cell}: what the game holds there does not read: {error}")
+            continue
+        if total != count:
+            faults.append(f"{cell}: {asked} was asked, and the game's last snapshot "
+                          f"holds {total}")
+    return faults
+
+
+def seeded_record(result) -> dict:
+    """A seeded result as ``--vendor`` writes it: the driver's own, less its
+    timings -- each event's and each snapshot's ``tick`` and a wait's
+    ``waited`` -- and less the corner the test server drew for its own
+    token test, so two runs of one world that did the same write one
+    file."""
+    record = {key: value for key, value in result.items() if key not in _DRAWN}
+    record["events"] = [{key: value for key, value in event.items()
+                         if key not in _TIMINGS}
+                        for event in result.get("events") or ()]
+    record["snapshots"] = {name: {key: value for key, value in shot.items()
+                                  if key not in _TIMINGS}
+                           for name, shot in sorted((result.get("snapshots") or {}).items())}
+    return record
+
+
+# --------------------------------------------------------------------------
+# The command line
+# --------------------------------------------------------------------------
+#
+# tests/test_machine.py holds the command ``proof_of`` prints to run a bench
+# file's verdict again to this command line: it parses that command with
+# ``_parser``, checks it with ``_check_arguments`` and reads its frame with
+# ``_frame_of``, each by name, so a rename of any of the three, or a change
+# to what one takes or gives, goes together with that test.
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("world", nargs="?", help="a world folder (a copy)")
+    parser.add_argument("--box", nargs=6, type=int, action="append",
+                        metavar=("X0", "Y0", "Z0", "X1", "Y1", "Z1"),
+                        help="the box to read; with --seeded, each box to read")
+    parser.add_argument("--frame", nargs=4, metavar=("X", "Y", "Z", "FACING"),
+                        help="the frame the box was written by")
+    parser.add_argument("--mirrored", action="store_true",
+                        help="with --frame: the frame is mirrored")
+    parser.add_argument("--schematic", help="a schematic file to bench in place "
+                                            "of a world box")
+    parser.add_argument("--scenario", nargs="+", action="extend", default=[],
+                        metavar="FILE", help="scenario files (default: idle)")
+    parser.add_argument("--frames", choices=("identity", "all"), default="identity",
+                        help="the read frame alone, or all eight")
+    parser.add_argument("--site", nargs=3, type=int, metavar=("X", "Y", "Z"),
+                        help="the frame origin the layout will stand at")
+    parser.add_argument("--name", help=f"the rule its cases are named by "
+                                       f"(default {DEFAULT_NAME})")
+    parser.add_argument("--dimension", help="the dimension the box stands in")
+    parser.add_argument("--record", metavar="OUT", help="write a bench file of "
+                                                        "the passes")
+    parser.add_argument("--repro", metavar="DIR",
+                        help="where to write a disagreement's reproduction")
+    parser.add_argument("--version", default=proven.GAME_VERSION,
+                        help="an installed game version")
+    parser.add_argument("--quick", action="store_true",
+                        help="one launch, one repeat, sixteen classes; records "
+                             "nothing")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="read and plan, run nothing, write nothing")
+    parser.add_argument("--keep", action="store_true",
+                        help="keep the harness's work directories")
+    parser.add_argument("--seeded", action="store_true",
+                        help="seed the world's files into the test world and "
+                             "read every --box back in place")
+    parser.add_argument("--put", nargs="+", action="append", default=[],
+                        metavar="X Y Z ITEM COUNT [SLOT]",
+                        help="with --seeded: a player's put, after the first reads")
+    parser.add_argument("--wait", type=int, default=None,
+                        help=f"with --seeded: ticks after the puts "
+                             f"(default {SEEDED_WAIT})")
+    parser.add_argument("--holds", nargs=5, action="append", default=[],
+                        metavar=("X", "Y", "Z", "ITEM", "COUNT"),
+                        help="with --seeded: a container's count in the last "
+                             "snapshot, ITEM 'any' for every item")
+    parser.add_argument("--vendor", metavar="PATH",
+                        help="with --seeded: write the result less its timings")
+    return parser
+
+
+def _refused(lines) -> int:
+    for line in lines:
+        print(f"refused: {line}")
+    print("nothing run, nothing written")
+    return 2
+
+
+def _frame_of(args, low) -> Frame:
+    """The frame the box is read in: ``--frame``'s, else ``Frame((x0, y0 -
+    1, z0))`` facing south."""
+    if args.frame is None:
+        return Frame((low[0], low[1] - 1, low[2]))
+    x, y, z, facing = args.frame
+    try:
+        origin = (int(x), int(y), int(z))
+    except ValueError:
+        raise NBTError(f"--frame takes X Y Z FACING, three whole numbers and a "
+                       f"facing, not {' '.join(args.frame)}") from None
+    if facing not in FACINGS:
+        raise NBTError(f"--frame's facing is one of {', '.join(FACINGS)}, not "
+                       f"{facing!r}")
+    return Frame(origin, facing, mirrored=args.mirrored)
+
+
+def _checked_item(text: str, what: str):
+    if text == "any":
+        return None
+    return iteminfo.check_item(text)
+
+
+def _whole_number(text: str, what: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        raise NBTError(f"{what} is a whole number, not {text!r}") from None
+
+
+def _puts(values) -> list:
+    found = []
+    for given in values:
+        if len(given) not in (5, 6):
+            raise NBTError(f"--put takes X Y Z ITEM COUNT [SLOT], not "
+                           f"{' '.join(given)}")
+        cell = tuple(_whole_number(v, "--put's cell") for v in given[:3])
+        item = iteminfo.check_item(given[3])
+        count = _whole_number(given[4], "--put's count")
+        slot = _whole_number(given[5], "--put's slot") if len(given) == 6 else 0
+        if not 1 <= count <= iteminfo.stack_size(item):
+            raise NBTError(f"--put: count is 1 to {iteminfo.stack_size(item)} for "
+                           f"{item}, a stack of it holding that many, not {count}")
+        if not 0 <= slot <= 255:
+            raise NBTError(f"--put: slot is 0 to 255, not {slot}")
+        found.append((cell, item, count, slot))
+    return found
+
+
+def _holds(values) -> list:
+    found = []
+    for given in values:
+        cell = tuple(_whole_number(v, "--holds' cell") for v in given[:3])
+        item = _checked_item(given[3], "--holds")
+        count = _whole_number(given[4], "--holds' count")
+        if count < 0:
+            raise NBTError(f"--holds: a count is 0 or more, not {count}")
+        found.append((cell, item, count))
+    return found
+
+
+def run_seeded(args, parser) -> int:
+    """``--seeded``: the world's files seeded into the test world, every box
+    read back in place (:func:`seeded_case`), and the result held by
+    :func:`seeded_faults`; ``--vendor`` writes it, less its timings, only
+    where nothing is found. Every box is read, seeded, run and judged in
+    one dimension, worked out once: the one ``--dimension`` names, else the
+    one the save's player stands in, else the overworld, as every read of a
+    save chooses (``MinecraftSave.dimension``)."""
+    if not args.world:
+        parser.error("--seeded reads a world: name its folder")
+    if not args.box:
+        parser.error("--seeded reads each --box back: name at least one")
+    for flag in ("schematic", "frame", "site", "record", "repro", "name"):
+        if getattr(args, flag):
+            parser.error(f"--{flag} does not go with --seeded")
+    if args.scenario or args.mirrored or args.quick or args.frames != "identity":
+        parser.error("--scenario, --mirrored, --quick and --frames do not go "
+                     "with --seeded")
+    wait = SEEDED_WAIT if args.wait is None else args.wait
+    if wait < 0:
+        parser.error("--wait is 0 or more ticks")
+    try:
+        boxes = [_box(box[:3], box[3:]) for box in args.box]
+        puts = _puts(args.put)
+        holds = _holds(args.holds)
+    except (NBTError, Refused) as error:
+        return _refused([str(error)])
+    for cell, *_ in puts:
+        if not any(_inside(cell, low, high) for low, high in boxes):
+            return _refused([f"--put at {cell}: the cell lies in no box"])
+    version_info = pm.read_version(args.version)
+    game, data_version = str(version_info["id"]), int(version_info["world_version"])
+    try:
+        save = MinecraftSave.load(args.world)
+        if save.layout != "current":
+            return _refused([f"{os.path.basename(os.path.normpath(args.world))} is "
+                             f"in the save layout before 26.1, which the test "
+                             f"world is not: seed a copy the game has opened since"])
+        # One dimension for the reads, the seed, the test and the judgment,
+        # and the case names it outright: a test that names none runs in the
+        # overworld (TestData.CODEC's default, javap 26.3) wherever the
+        # save's player stands, so a save whose player stands elsewhere
+        # would be seeded into one dimension and read back from another.
+        dimension = save.dimension(args.dimension).name
+        faults = []
+        for low, high in boxes:
+            versions = box_versions(save, low, high, dimension)
+            faults += box_faults(save, low, high, dimension, versions,
+                                 data_version=data_version, game=game)
+    except NBTError as error:
+        return _refused([str(error)])
+    if faults:
+        return _refused(faults)
+    case = seeded_case(boxes, puts=puts, wait=wait, dimension=dimension,
+                       data_version=data_version)
+    files = seed_files(save, boxes, dimension)
+    print(f"seeded: {_count(len(boxes), 'box', 'boxes')} in {dimension}, "
+          f"{_count(len(files), 'file', 'files')} seeded, "
+          f"{_count(len(puts), 'put', 'puts')}, a wait of {wait} ticks")
+    if args.dry_run:
+        for step in case.steps:
+            print(f"  {json.dumps(step, sort_keys=True)}")
+        print("a dry run: nothing run, nothing written")
+        return 0
+    seed = tempfile.mkdtemp(prefix="heaton-voxel-seed-")
+    try:
+        for relative in files:
+            target = os.path.join(seed, relative)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(os.path.join(save.path, relative), target)
+        harness = game_harness.run([case], args.version, seed=seed, keep=args.keep)
+    finally:
+        shutil.rmtree(seed, ignore_errors=True)
+    print(f"  {harness.seconds:.1f} s, server exit {harness.returncode}"
+          + (f", work directory {harness.workdir}" if args.keep else ""))
+    faults = list(harness.faults)
+    results = harness.results.get(case.id) or []
+    if len(results) != 1:
+        faults.append(f"{len(results)} results came back, and a seeded run "
+                      f"writes one")
+    else:
+        faults += seeded_faults(results[0], save, boxes, holds=holds,
+                                dimension=dimension)
+    if faults:
+        for fault in faults:
+            print(f"  found: {fault}")
+        print(f"{_count(len(faults), 'thing', 'things')} found: nothing vendored")
+        return 1
+    print("every block entity and entity of each box stands as the world stores "
+          "it, and every count asked is held")
+    if args.vendor:
+        text = json.dumps(seeded_record(results[0]), indent=1, sort_keys=True) + "\n"
+        pm.write_files([(args.vendor, text)])
+        print(f"wrote {args.vendor}")
+    return 0
+
+
+def _check_arguments(args, parser) -> None:
+    if args.schematic and args.world:
+        parser.error("name a world with --box, or --schematic, not both")
+    if not args.schematic and not args.world:
+        parser.error("name a world folder and --box, or --schematic FILE")
+    if args.world and (not args.box or len(args.box) != 1):
+        parser.error("a world is read in one --box X0 Y0 Z0 X1 Y1 Z1")
+    if args.schematic and (args.box or args.frame):
+        parser.error("--box and --frame read a world; a schematic carries its "
+                     "own frame")
+    if args.mirrored and not args.frame:
+        parser.error("--mirrored goes with --frame")
+    for flag in ("put", "holds"):
+        if getattr(args, flag):
+            parser.error(f"--{flag} goes with --seeded")
+    if args.wait is not None or args.vendor:
+        parser.error("--wait and --vendor go with --seeded")
+
+
+def _record_faults(args, scenarios, game: str, data_version: int, bench: str) -> list:
+    """Why ``--record`` cannot write what this run would make, before
+    anything is launched: a run that would not vendor; a scenario that puts
+    the machine to no work, the default idle among them; a shipped table of
+    another game or driver, beside which no Builder reads the file; and a
+    file at the path that is no bench file of this game and driver."""
+    faults = []
+    if args.quick:
+        faults.append(_NOT_VENDORING)
+    if not args.scenario:
+        faults.append("--record with no --scenario records the default scenario "
+                      "idle, which puts the machine to no work -- it holds no "
+                      "stimulus followed by an observation -- so its pass says "
+                      "nothing the machine does: name a --scenario that puts it "
+                      "to work")
+    else:
+        for scenario in scenarios:
+            if not puts_to_work(scenario):
+                faults.append(f"its scenario {scenario.name} puts the machine to "
+                              f"no work -- it holds no stimulus followed by an "
+                              f"observation -- so its pass says nothing the "
+                              f"machine does: record a scenario that puts it to "
+                              f"work")
+    if (game, data_version, bench) != (proven.GAME_VERSION, proven.DATA_VERSION,
+                                       proven.BENCH):
+        faults.append(f"a bench file is read beside the shipped table, whose "
+                      f"verdicts are of {proven.GAME_VERSION} "
+                      f"({proven.DATA_VERSION}) and Bench.java "
+                      f"{proven.BENCH[:12]}..., and this run would be of {game} "
+                      f"({data_version}) and Bench.java {bench[:12]}...: vendor the "
+                      f"table again first (python tools/probe_machines.py "
+                      f"--version {game} --all)")
+    existing, why = _read_existing(args.record)
+    if why is not None:
+        faults.append(_another_bench(args.record))
+    elif existing is not None:
+        if (existing.get("game"), existing.get("data_version"), existing.get("bench"),
+                existing.get("protocol")) != (game, data_version, bench, pm.PROTOCOL):
+            faults.append(_another_bench(args.record))
+    return faults
+
+
+def _rule_faults(existing, cases, path) -> list:
+    """A layout at a frame the file at ``path`` already holds under another
+    rule: one layout at one frame is one rule's in a fixture."""
+    if not existing:
+        return []
+    held = {(record["pin"], record["facing"], record["mirrored"]): record["rule"]
+            for record in existing.get("cases") or ()}
+    faults = []
+    for case in cases:
+        rule = held.get((case.pin, case.facing, case.mirrored))
+        if rule is not None and rule != case.rule:
+            faults.append(f"{os.path.basename(path)} holds the layout "
+                          f"{case.pin[:12]}... {_frame_words(case.facing, case.mirrored)} "
+                          f"under the rule {rule}, and this run names it "
+                          f"{case.rule}: pass --name {rule}")
+    return sorted(set(faults))
+
+
+def _classes_words(classes) -> str:
+    if len(classes) == 256:
+        return "all 256 hash classes"
+    return _count(len(classes), "hash class", "hash classes")
+
+
+def main(argv=None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.seeded:
+        return run_seeded(args, parser)
+    _check_arguments(args, parser)
+    name = args.name or DEFAULT_NAME
+    version_info = pm.read_version(args.version)
+    game = str(version_info["id"])
+    data_version = int(version_info["world_version"])
+    bench = pm.bench_digest()
+
+    # Reading.
+    save = None
+    try:
+        if args.schematic:
+            circuit = read_schematic(args.schematic, name=None)
+            frame = None
+            chunks, level_dat = {}, None
+        else:
+            low, high = _box(args.box[0][:3], args.box[0][3:])
+            save = MinecraftSave.load(args.world)
+            chunks = box_versions(save, low, high, args.dimension)
+            faults = box_faults(save, low, high, args.dimension, chunks,
+                                data_version=data_version, game=game)
+            if faults:
+                return _refused(faults)
+            frame = _frame_of(args, low)
+            circuit = read_box(save, low, high, frame=frame, dimension=args.dimension)
+            level_dat = level_version(save)
+        scenarios = load_scenarios(args.scenario, circuit)
+    except (NBTError, Refused, OSError) as error:
+        return _refused([str(error)])
+    pin = circuit.layout_digest()
+    facing, mirrored = ("south", False) if frame is None else (frame.facing, frame.mirrored)
+    frames = ((facing, mirrored),) if args.frames == "identity" else FRAMES
+    print(f"the layout: {pin} -- every cell of the box that holds a block, terrain "
+          f"included; a verdict recorded of it serves a circuit whose "
+          f"layout_digest() is that, at the frames it is recorded at")
+    if args.record:
+        faults = _record_faults(args, scenarios, game, data_version, bench)
+        if faults:
+            return _refused(faults)
+    try:
+        cases = bench_cases(circuit, scenarios, name=name, frames=frames)
+    except (NBTError, Refused) as error:
+        return _refused([str(error)])
+    refusals = [fault for case in cases
+                for fault in pm.runnable_faults(case, data_version)]
+    existing = None
+    if args.record:
+        existing, _ = _read_existing(args.record)
+        refusals += _rule_faults(existing, cases, args.record)
+    if refusals:
+        return _refused(refusals)
+    read_cases = [case for case in cases if (case.facing, case.mirrored) == (facing, mirrored)]
+
+    # Where it will stand, and the residue named for it.
+    site_origin = None
+    if args.site:
+        site_origin = tuple(args.site)
+    elif frame is not None:
+        site_origin = frame.origin
+    residues = {}
+    site = None
+    if site_origin is not None:
+        placed = circuit.turned(Frame(site_origin, facing, mirrored=mirrored))
+        low_cell, high_cell = placed.box(volume=False)
+        size = tuple(top - bottom + 1 for bottom, top in zip(low_cell, high_cell))
+        site = hash_class(low_cell, size)
+        if not site.interior:
+            residues = {case.id: (site.residue,) for case in read_cases
+                        if case.positional}
+        print(f"the site: the frame origin {site_origin}, {site}"
+              + ("" if site.interior or not residues else
+                 ", a residue every execution stands one more copy at"))
+
+    # The model's reading, over the box alone and over the world round it.
+    model = model_reading(at_layout(circuit, facing, mirrored))
+    print("the model, over the box alone: " + model.text().replace("\n", "\n  "))
+    if save is not None:
+        _print_world(save, circuit, frame, model, args.dimension)
+
+    # Running.
+    launches = 1 if args.quick else pm.LAUNCHES
+    repeats = 1 if args.quick else pm.REPEATS
+    classes = pm.DIAGONAL if args.quick else None
+    reach = pm.PLAYER_REACH
+    try:
+        plans = [pm.plan_launch(cases, launch, repeats=repeats, reach=reach,
+                                classes=classes, seams=pm.SEAMS, residues=residues)
+                 for launch in range(1, launches + 1)]
+    except NBTError as error:
+        return _refused([str(error)])
+    if args.dry_run:
+        for launch, (tests, plan) in enumerate(plans, 1):
+            print(f"launch {launch}: {_count(len(tests), 'case', 'cases')}, "
+                  f"{plan['chunks']} chunks, {plan['players']} players")
+            for planned in plan["cases"].values():
+                print(f"  {pm._what(planned.case)} {planned.case.local.name}: "
+                      f"{len(planned.runs[0])} copies an execution")
+        print("a dry run: nothing run, nothing written")
+        return 0
+    ran = pm.run_launches(cases, SimpleNamespace(version=args.version), version_info,
+                          reach, launches=launches, repeats=repeats, classes=classes,
+                          seams=pm.SEAMS, keep=args.keep, plans=plans)
+    faults = list(ran["faults"])
+    header, header_faults = pm.run_header(ran["results"], version_info, bench)
+    faults += header_faults
+    judgments = {}
+    findings = []
+    for case in cases:
+        judging = ran["judges"][case.id]
+        if not judging.observed:
+            faults.append(f"{pm._what(case)}: no copy came back")
+            continue
+        judgment = judging.judgment()
+        judgments[case.id] = judgment
+        faults += pm.count_faults(judgment, ran["planned"][case.id], launches, repeats)
+        _, found = pm.expectation_faults(judgment)
+        findings += found
+    if faults:
+        for fault in faults:
+            print(f"  fault: {fault}")
+        print(f"refused: {_count(len(faults), 'fault', 'faults')} of the harness, so "
+              f"nothing is judged and nothing written")
+        return 2
+
+    # What the game did.
+    status = 0
+    for case in cases:
+        judgment = judgments[case.id]
+        if (case.facing, case.mirrored) == (facing, mirrored) and case is read_cases[0]:
+            named = residues.get(case.id, ())
+            here = ""
+            if site is not None and named:
+                among = "among them" if named[0] in judgment.seams else "not among them"
+                here = f" (this site's 0x{named[0]:05x} {among})"
+            elif site is not None and site.interior and case.positional:
+                among = ("among them" if site.index in judgment.classes
+                         else "not among them")
+                here = f" (this site's class {site.index} {among})"
+            where = (f"{_classes_words(judgment.classes)} and "
+                     f"{_count(len(judgment.seams), 'residue', 'residues')}{here}"
+                     if case.positional else
+                     "every site alike, since it holds no dust and no piston")
+            print(f"the game: {_count(judgment.launches, 'launch', 'launches')} of "
+                  f"{_count(judgment.repeats, 'repeat', 'repeats')}, "
+                  f"{_count(judgment.copies, 'copy', 'copies')}, at {where}")
+        measures = ", ".join(f"{key} {value}" for key, value in sorted(judgment.measures.items()))
+        print(f"{case.local.name} ({_frame_words(case.facing, case.mirrored)}): "
+              f"{judgment.verdict} in {judgment.held} of {judgment.copies} copies"
+              + (f"; measures {measures}" if measures else ""))
+        if judgment.verdict != "pass":
+            status = 1
+    for finding in findings:
+        print(f"  finding: {finding}")
+
+    # The model beside the game.
+    comparisons = []
+    for case in read_cases:
+        comparison = compare(model, judgments[case.id], case)
+        comparisons.append(comparison)
+        print(f"{case.local.name}: " + comparison.text().replace("\n", "\n  "))
+    if any(comparison.disagreements for comparison in comparisons):
+        status = 1
+        directory = args.repro or tempfile.mkdtemp(prefix="heaton-voxel-repro-")
+        placed_read = circuit if frame is None else circuit.turned(frame)
+        write_repro(directory, placed_read, scenarios, _together(comparisons),
+                    [judgments[c.id] for c in read_cases])
+        print(f"a model fault: its reproduction is in {directory}")
+
+    # Recording.
+    if args.record:
+        status = max(status, _record(args, cases, judgments, header, existing,
+                                     frame=frame, chunks=chunks, level_dat=level_dat,
+                                     site=site_origin if residues else None))
+    return status
+
+
+def _print_world(save, circuit, frame, alone, dimension) -> None:
+    """The model's reading over the world as it stands round the box, and
+    every cell where the world round it changes the model's answer, local:
+    printed, never given to the game."""
+    placed = circuit.turned(frame)
+    try:
+        world = world_reading(save, placed, dimension)
+    except NBTError as error:
+        print(f"the model, over the world round the box: not read: {error}")
+        return
+    low = placed.box()[0]
+    alone_faults = {tuple(c + l for c, l in zip(f.cell, low)) for f in alone.faults}
+    alone_unjudged = {tuple(c + l for c, l in zip(u.cell, low)) for u in alone.unjudged}
+    world_faults = {f.cell: f for f in world.faults}
+    world_unjudged = {u.cell: u for u in world.unjudged}
+
+    def local(cell) -> tuple:
+        return frame.local(cell[0], cell[1] - 1, cell[2])
+
+    lines = []
+    for cell in sorted(set(world_faults) | alone_faults | set(world_unjudged)
+                       | alone_unjudged, key=_yzx):
+        if (cell in world_faults) != (cell in alone_faults):
+            if cell in world_faults:
+                lines.append(f"{local(cell)}: in the world round it, "
+                             f"{world_faults[cell].reason}; alone, at rest")
+            else:
+                lines.append(f"{local(cell)}: alone it would change; in the "
+                             f"world round it, at rest")
+        elif (cell in world_unjudged) != (cell in alone_unjudged):
+            if cell in world_unjudged:
+                lines.append(f"{local(cell)}: in the world round it, not judged: "
+                             f"{world_unjudged[cell].reason}")
+            else:
+                lines.append(f"{local(cell)}: alone, not judged; in the world "
+                             f"round it, judged")
+    if not lines:
+        print("the model, over the world round the box: the world round it "
+              "changes nothing in its answer")
+        return
+    print("the model, over the world round the box -- given to no game, which "
+          "has the box alone:")
+    for line in lines:
+        print(f"  {line}")
+
+
+def _record(args, cases, judgments, header, existing, *, frame, chunks, level_dat,
+            site) -> int:
+    """Write the passes of this run into the bench file ``--record`` names,
+    merged over the file there; report every case not written, and each of
+    them the file already holds a pass of -- the same layout, frame and
+    scenario -- since that earlier pass stands as it is, granting ``run``
+    where it covers, though the game failed the case in this run or its
+    copies' traces split. 0 where every case was written, 1 where one was
+    not, 2 where nothing could be."""
+    path = args.record
+    if not _same_header(header, {**header, "features": list(proven.FEATURES),
+                                 "disabled": list(proven.DISABLED)}):
+        print(f"refused: the test server held {', '.join(header['features'])} "
+              f"on and {', '.join(header['disabled'])} off, and the shipped table's "
+              f"verdicts are of one holding {', '.join(proven.FEATURES)} on and "
+              f"{', '.join(proven.DISABLED)} off: nothing written")
+        return 2
+    if existing is not None and not _same_header(_header_of(existing), header):
+        print(f"refused: {_another_bench(path)}; nothing written")
+        return 2
+    shown = os.path.basename(path)
+    # A pass the file holds of a case this run judged, at the placing this
+    # run made: one at another placing stands for no layout ``proof_of``
+    # would grant it for, and is dropped when a pass at the frame is written.
+    held = {(record["pin"], record["facing"], record["mirrored"], record["scenario_name"],
+             record["placed"]) for record in (existing or {}).get("cases") or ()}
+    written, skipped, standing = [], [], []
+    for case in cases:
+        judgment = judgments[case.id]
+        why = recordable(judgment)
+        if why is None:
+            written.append(judgment)
+            continue
+        skipped.append(f"{pm._what(case)}: {why}")
+        if (case.pin, case.facing, case.mirrored, case.local.name, case.placed) in held:
+            said = ("the game failed it in this run" if judgment.verdict == "fail"
+                    else "its copies held in this run, and their traces split")
+            standing.append(f"{shown} still holds an earlier pass of {pm._what(case)} "
+                            f"{case.local.name}, and {said}: that pass stands, "
+                            f"granting run at the sites it covers, until a pass of "
+                            f"this case replaces it")
+    for line in skipped:
+        print(f"  not recorded: {line}")
+    for line in standing:
+        print(f"  still recorded: {line}")
+    if not written:
+        print(f"nothing recorded: no case of this run is a pass whose copies give "
+              f"one trace; {os.path.basename(path)} left as it stands")
+        return 1
+    try:
+        text = compose_local(written, header, source_of(
+            args, frame=frame, chunks=chunks, level_dat=level_dat, site=site),
+            existing)
+        _read_back(text)
+    except NBTError as error:
+        print(f"refused: the bench file would not read back: {error}; nothing "
+              f"written")
+        return 2
+    try:
+        with open(path, encoding="utf-8") as handle:
+            same = handle.read() == text
+    except OSError:
+        same = False
+    if same:
+        print(f"{os.path.basename(path)} already holds every case as composed: "
+              f"nothing written")
+    else:
+        pm.write_files([(path, text)])
+        print(f"wrote {_count(len(written), 'case', 'cases')} to "
+              f"{os.path.basename(path)}")
+    return 1 if skipped else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

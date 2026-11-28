@@ -14,10 +14,11 @@
 A :class:`~heaton_voxel.craft.build.machines.circuit.Circuit` is a
 machine's parts -- each named by what it does, never by the game's facing
 -- with the ports it is met by, the nets its signal must reach and the
-space it keeps clear. ``heaton_voxel.craft`` ships no circuit of its own
-beyond its catalog's rules; these six are samples, each drawn to hold one
-thing a circuit settles or says, and together the corpus every frame, file
-and read of a circuit is held to:
+space it keeps clear, with what its blocks hold and the entities that
+stand in it. ``heaton_voxel.craft`` ships no circuit of its own beyond its
+catalog's rules; these eight are samples, each drawn to hold one thing a
+circuit settles or says, and together the corpus every frame, file and read
+of a circuit is held to:
 
 * ``"lamp line"`` -- a floor lever, two dust and a repeater lighting a lamp
   at the end of a smooth stone course, worked by hand from the north;
@@ -35,7 +36,21 @@ and read of a circuit is held to:
 * ``"repeater chain"`` -- a dust and a repeater, tiled three times, each
   copy's out port meeting the next one's in port;
 * ``"switch and lamp"`` -- a floor lever's dust joined to a corner of dust
-  that lights a lamp, the two met by their ports, their nets one.
+  that lights a lamp, the two met by their ports, their nets one;
+* ``"containers"`` -- what a block holds: on a smooth stone casing, a
+  hopper sending items into a chest, a comparator reading the chest into
+  a lamp, and beside them a barrel, a furnace, and a dropper and a
+  dispenser firing up, every one empty and at rest; items go in at the
+  hopper from above, and an items net says they must come to the chest;
+* ``"frame and cart"`` -- what stands in a circuit and writes no block of
+  its own: an item frame hung on a stone block, holding an iron ingot
+  turned three eighths, and a hopper minecart of 64 iron ingots resting
+  on the stone casing beside it, nothing there giving or reading a signal.
+
+What the last two hold, block entity by block entity and entity by
+entity, is a case the game was asked about in ``fixtures/contents.json``,
+so what a schematic or a writer stores of each has the game's own text to
+be held to.
 
 Each is unplaced: local ``(across, up, out)``, ``up=0`` the cell the
 machine's feet stand in and ``up=-1`` its floor course; ``.at(x, y, z)``
@@ -47,8 +62,9 @@ Run, it prints every sample -- or the one ``--sample`` names -- in words
 ``fault``, with what each character means under ``--legend``. ``--schem
 PATH`` writes the sample as a Sponge schematic, its ports, nets, casing and
 volume with it, and ``--nbt PATH`` as a vanilla structure, its cells alone
--- the lamp line where no sample is named. It writes nothing else, and
-reads no world.
+with no intent; either holds what the sample's blocks hold and the
+entities that stand in it -- the lamp line where no sample is named. It
+writes nothing else, and reads no world.
 
 Exit codes: 0, the samples printed and any file written; 1, a file could
 not be written.
@@ -71,6 +87,8 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     Port,
 )
 from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
+from heaton_voxel.craft.build.machines.stock import CARGO  # noqa: E402
+from heaton_voxel.craft.contents import Stack  # noqa: E402
 from heaton_voxel.craft.render import MACHINE_MODES  # noqa: E402
 from heaton_voxel.nbt import NBTError  # noqa: E402
 
@@ -206,11 +224,52 @@ def switch_and_lamp() -> Circuit:
     return switch.joined(lamp, connect={"out": "in"}, name="switch and lamp")
 
 
-#: The six samples by name, in the order the docstring gives them; the
+def containers() -> Circuit:
+    """What a block holds, on a smooth stone casing course: every block
+    part that keeps a block entity, each empty and at rest. A hopper sends
+    items east into a chest whose front faces north, and a comparator reads
+    the chest into a lamp, its output 0 and the lamp unlit while the chest
+    is empty; beside them stand a barrel, its lid up, a furnace whose front
+    faces south, and a dropper and a dispenser firing up. Items go in at the
+    hopper from above, its ``item_in`` port, and the items net says they
+    must come to the chest."""
+    return Circuit(
+        _course([(a, -1, o) for a in range(4) for o in range(2)], casing=True)
+        + [Part.hopper((0, 0, 0), into="east"),
+           Part.chest((1, 0, 0), front="north"),
+           Part.comparator((2, 0, 0), toward="east"),
+           Part.lamp((3, 0, 0)),
+           Part.barrel((0, 0, 1), lid="up"),
+           Part.furnace((1, 0, 1), front="south"),
+           Part.dropper((2, 0, 1), firing="up"),
+           Part.dispenser((3, 0, 1), firing="up")],
+        name="containers",
+        ports=[Port("in", (0, 0, 0), "up", "item_in")],
+        nets=[Net("carry", ((0, 0, 0),), ((1, 0, 0),), kind="items")])
+
+
+def frame_and_cart() -> Circuit:
+    """What stands in a circuit and writes no block of its own, on a stone
+    casing course, nothing there giving or reading a signal: an item frame
+    hung on the stone block to its south, holding one iron ingot turned
+    three eighths, and a hopper minecart of 64 iron ingots resting on the
+    casing east of it. Each is one the game was asked about, the cases
+    ``frame.item`` and ``cart.hopper_items`` of ``fixtures/contents.json``.
+    The course is stone, natural ground."""
+    return Circuit(
+        _course([(a, -1, o) for a in range(2) for o in range(2)],
+                "minecraft:stone", casing=True)
+        + [Part.block((0, 0, 1), "minecraft:stone"),
+           Part.frame((0, 0, 0), on="south", item=Stack(CARGO), turns=3),
+           Part.cart((1, 0, 0), kind="hopper", items=[Stack(CARGO, 64)])],
+        name="frame and cart")
+
+
+#: The eight samples by name, in the order the docstring gives them; the
 #: lamp line first.
 SAMPLES = MappingProxyType({circuit.name: circuit for circuit in (
     lamp_line(), dust_shapes(), garden_corner(), torch_inverter(),
-    repeater_chain(), switch_and_lamp())})
+    repeater_chain(), switch_and_lamp(), containers(), frame_and_cart())})
 
 
 def show(circuit: Circuit, *, mode: str = "kind",
@@ -227,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--sample", choices=list(SAMPLES), default=None,
-        help="print and write this sample alone (default: print all six, "
+        help="print and write this sample alone (default: print all eight, "
              "and write the lamp line)")
     parser.add_argument(
         "--mode", choices=MACHINE_MODES, default="kind",

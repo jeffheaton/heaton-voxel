@@ -1,24 +1,26 @@
 """Parts: the cells a machine is made of, each named by what it does.
 
-A machine is built of parts -- a lever, dust, a repeater, a lamp, and the
-plain blocks they stand on -- and a :class:`Part` is one of them: one cell
-in the circuit's own coordinates, holding one complete canonical state
+A machine is built of parts -- a lever, dust, a repeater, a lamp, a hopper,
+the plain blocks they stand on -- and a :class:`Part` is one of them: one
+cell in the circuit's own coordinates, holding one complete canonical state
 (every property its block has, defaults filled, in name order, as
-:meth:`~heaton_voxel.blocks.BlockState.canonical` writes it), and the
-intent it was named by. :class:`~.circuit.Circuit` gathers parts into a
-machine, settles what its neighbors decide -- a dust's sides and power, a
-fence's or a stair's shape -- and places it.
+:meth:`~heaton_voxel.blocks.BlockState.canonical` writes it), what its block
+entity holds where its block keeps one, and the intent it was named by; or
+one entity, an item frame or a minecart, standing or hanging in a cell.
+:class:`~.circuit.Circuit` gathers parts into a machine, settles what its
+neighbors decide -- a dust's sides and power, a fence's or a stair's shape
+-- and places it.
 
 **No part takes a raw facing.** A wrong facing is invisible in every
 render, and the game's word for a direction is not always the word a
-builder means: a repeater's ``facing`` is its *input* side
-(``DiodeBlock.getInputSignal`` reads ``pos.relative(FACING)``, javap 26.3),
-and a wall torch, a wall lever and a wall button each face *away* from the
-block they hang on. So each constructor takes its direction by intent, and
-a raw property keyword (``facing=``, ``face=``, ``axis=``, ``rotation=``,
-``orientation=``, ``shape=``, ``half=``, ``hinge=``, ``type=``,
-``attachment=``, ``north=`` to ``down=``) is a ``TypeError`` naming the
-intent argument to use:
+builder means: a repeater's and a comparator's ``facing`` is its *input*
+side (``DiodeBlock.getInputSignal`` reads ``pos.relative(FACING)``, javap
+26.3), and a wall torch, a wall lever, a wall button and an item frame each
+face *away* from the block they hang on. So each constructor takes its
+direction by intent, and a raw property keyword (``facing=``, ``face=``,
+``axis=``, ``rotation=``, ``orientation=``, ``shape=``, ``half=``,
+``hinge=``, ``type=``, ``attachment=``, ``north=`` to ``down=``) is a
+``TypeError`` naming the intent argument to use:
 
 * ``Part.block(at, block, casing=False)``: ``block``, every property it
   does not name at its default -- casing, a carrier, a floor, glass;
@@ -37,7 +39,32 @@ intent argument to use:
 * ``Part.button(at, on=x, block=b, handle=None)``: the button ``b``, hung
   as the lever, unpressed;
 * ``Part.plate(at, block=b)``: the pressure plate ``b``, unpressed;
-* ``Part.lamp(at, lit=False)``: ``minecraft:redstone_lamp``.
+* ``Part.lamp(at, lit=False)``: ``minecraft:redstone_lamp``;
+* ``Part.hopper(at, into=d, items=(), enabled=True)``:
+  ``minecraft:hopper`` facing ``d``, the side it sends items to -- down or
+  one of the four sides, never up, a facing the game's hopper does not
+  have (``HopperBlock.FACING`` is ``FACING_HOPPER``, javap 26.3);
+* ``Part.dropper(at, firing=d, items=(), triggered=False)`` and
+  ``Part.dispenser(...)`` alike: ``minecraft:dropper`` or
+  ``minecraft:dispenser`` facing ``d``, the side it fires out of, any of
+  the six;
+* ``Part.chest(at, front=d, items=())``: a single, dry
+  ``minecraft:chest`` whose front faces ``d``;
+* ``Part.barrel(at, lid=d, items=())``: a closed ``minecraft:barrel``, its
+  lid on its side ``d``, any of the six;
+* ``Part.furnace(at, front=d, kind="furnace", items=())``: an unlit
+  ``minecraft:furnace``, ``minecraft:smoker`` or
+  ``minecraft:blast_furnace`` (``kind``) whose front faces ``d``;
+* ``Part.comparator(at, toward=d, mode="compare", powered=False,
+  output=0)``: ``minecraft:comparator`` whose ``facing`` is the side
+  opposite ``d``, as a repeater's, its block entity holding ``output``,
+  the signal it gives;
+* ``Part.frame(at, on=x, item=None, turns=0, glow=False)``: an item frame,
+  a glow item frame with ``glow``, hung on the block to its side ``x`` and
+  facing away from it, holding ``item`` turned ``turns`` eighths;
+* ``Part.cart(at, kind=k, items=())``: a minecart -- ``"plain"``,
+  ``"chest"`` or ``"hopper"`` -- standing in ``at``, a chest or a hopper
+  cart holding ``items``.
 
 ``on=`` is the block a part stands or hangs on. ``handle=`` is which way a
 lever or a button on a floor or ceiling lies, the four compass words,
@@ -48,25 +75,60 @@ decides no signal and no footing, only the shape
 part could not be turned and stay a part. On a wall the facing follows
 from ``on=`` and ``handle=`` is refused.
 
-``powered``, ``locked`` and ``lit`` are the part's **rest values**: play
-properties a rule declares, which the circuit keeps as given and the
-writer's rest check judges. A button and a plate are written unpressed,
-always: a pressed one with no scheduled tick never releases, and a machine
-is written with none. Dust power is the one play value the circuit
+``powered``, ``locked``, ``lit``, ``enabled``, ``triggered`` and a
+comparator's ``output`` are the part's **rest values**: play properties a
+rule declares, which the circuit keeps as given and the writer's rest
+check judges. A button and a plate are written unpressed, always: a
+pressed one with no scheduled tick never releases, and a machine is
+written with none. A barrel is written closed, a furnace unlit and a chest
+single and dry, always: no argument names a barrel's ``open``, a furnace's
+``lit`` or a chest's ``type``. Dust power is the one play value the circuit
 settles itself, since no rule can be asked to spell it cell by cell.
+
+**What a block holds, and what stands in a cell.** A block part whose block
+keeps a block entity holds its contents (:attr:`Part.contents`), a
+:class:`~heaton_voxel.craft.contents.Contents`: a container's ``items`` --
+:class:`~heaton_voxel.craft.contents.Stack` values in a list, slot k the
+k-th and None an empty slot, or a mapping ``{slot: Stack}``, as
+``Contents.container`` takes them -- and a comparator's ``output``. A
+hopper is written at ``TransferCooldown`` 0, what every idle hopper holds
+once the game has ticked it: ``HopperBlockEntity.pushItemsTick`` sets 0
+wherever the hopper is not counting down (javap, 26.3), so a written
+machine holds still at rest. An entity part writes no block: its ``cells``
+are empty, its :attr:`Part.occupant` is an
+:class:`~heaton_voxel.craft.contents.Occupant`, and ``at`` is the cell it
+stands or hangs in, which a circuit keeps clear. ``Part.cart`` takes no
+facing, though a cart's yaw decides two things under
+``OldMinecartBehavior``, the rules a world's carts follow unless it
+enables ``minecart_improvements``
+(``AbstractMinecart.useExperimentalMovement``; javap, 26.3). One is
+whether it and another cart push each other. Each cart's tick, on rails
+or off, finds the carts in its box grown by 0.2 each way in x and z
+(``OldMinecartBehavior.pushAndPickupEntities``), which takes in a cart
+written in any of the eight cells round its own on its level, a minecart
+being 0.98 wide (``EntityTypes``); and the two push each other only where
+the line between them lies within about 37 degrees of the found cart's
+yaw line, (cos yaw, 0, sin yaw): an absolute dot product of at least 0.8
+(``AbstractMinecart.pushOtherMinecart``). So either one's yaw can set
+both moving. The other is where a rider gets off
+(``AbstractMinecart.getDismountLocationForPassenger``, through
+``getMotionDirection``). With no other cart in reach and no rider, a
+cart's yaw decides nothing under those rules.
 
 **What ``Part.block`` takes** is a plain block. The first of these that
 applies to a block is why it is not one (:func:`_plain`): any of the
 game's airs (a cell kept empty is volume); ``minecraft:structure_void``; a
-block that holds a block entity (phase 2's, a comparator among them); one
-that holds fluid, a waterlogged state included; a block a part here
-writes; any other block that reads a signal -- a piston, a door, TNT, a
-rail, a note block -- which is a part with a rest rule of its own when its
-phase brings one; a signal source the game aims (an observer, a lightning
-rod, a tripwire hook); a target holding the power a hit leaves it, which
-only a scheduled tick takes away again, so a target is written at power 0
-as a button is written unpressed; slime and honey; a piston arm; and a
-block naming a property a block update derives -- a fence's sides, a
+block that keeps a block entity (a moving piston, a piston's stroke in
+progress; a block one of the parts above writes, named by that part; a
+trapped chest, whose part comes with M4; or any other, which no part
+writes yet); one that holds fluid, a waterlogged state included; a block a
+part here writes; any other block that reads a signal -- a piston, a door,
+TNT, a rail, a note block -- which is a part with a rest rule of its own
+when its phase brings one; a signal source the game aims (an observer, a
+lightning rod, a tripwire hook); a target holding the power a hit leaves
+it, which only a scheduled tick takes away again, so a target is written at
+power 0 as a button is written unpressed; slime and honey; a piston arm;
+and a block naming a property a block update derives -- a fence's sides, a
 stair's shape -- which the circuit settles from its neighbors.
 
 Each mapping is held three ways: to the generated facts of
@@ -75,16 +137,19 @@ way, what it stands on, what dust joins), to every frame a circuit is
 placed by, and to the game itself, by a rig per heading run in its test
 server with a twin built to fail (:mod:`.rigs`).
 
-A part read off a world or a schematic is the part its state is
-(:func:`_inferred`); a legal state no constructor names -- a pressed
-button, a door, an observer -- is kept **as found** (:func:`_found`), a
-part no session types.
+A part read off a world or a schematic is the part its state is, with its
+contents where its block keeps a block entity (:func:`_inferred`), and an
+entity read back is the entity part it is (:func:`_entity_part`); a legal
+state no constructor names -- a pressed button, a door, an observer -- is
+kept **as found** (:func:`_found`), a part no session types, which never
+holds a block entity.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
 
 from ....blocks import BlockState
@@ -95,6 +160,8 @@ from ...block_facts import (block_entity_of, classes_of, family_of,
                             holds_fluid, mechanics)
 from ...block_registry import properties_of
 from ...blockinfo import check_state
+from ...contents import (MINECART_KINDS, Contents, Occupant, Stack, kind_of,
+                         noun)
 from ...geometry import COMPASS, OPPOSITE
 from ...style import FROM_PALETTE
 from .._common import _derived, _empty
@@ -104,13 +171,35 @@ __all__ = ["PART_KINDS", "Part"]
 #: Every kind of part, in the order :meth:`Circuit.describe` counts them.
 #: Append-only: a later phase adds a kind at the end.
 PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
-              "plate", "lamp", "found")
+              "plate", "lamp", "found",
+              "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
+              "comparator", "frame", "cart")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
 
-#: What a lever or a button hangs on: any of the six.
+#: What a lever, a button or an item frame hangs on: any of the six.
 _HUNG_ON = ("down", "up", "north", "south", "east", "west")
+
+#: The six sides, in the order a refusal names them: where a dropper or a
+#: dispenser fires and where a barrel's lid is.
+_SIX = _HUNG_ON
+
+#: The four sides, in the order a refusal names them: where a chest's or a
+#: furnace's front faces.
+_FOUR = ("north", "south", "east", "west")
+
+#: Where a hopper sends items: down, or one of the four sides. The game's
+#: hopper has no facing up (``HopperBlock.FACING`` is
+#: ``BlockStateProperties.FACING_HOPPER``, javap 26.3).
+_HOPPER_INTO = ("down", "north", "south", "east", "west")
+
+#: What ``Part.furnace``'s kind= names: the three blocks of the furnace
+#: family, by their ids without the namespace.
+_FURNACE_KINDS = ("furnace", "smoker", "blast_furnace")
+
+#: A comparator's two modes, as its block's ``mode`` names them.
+_MODES = ("compare", "subtract")
 
 #: The game's own properties a part sets from its intent, refused as
 #: keywords so that no direction is ever given in the game's words.
@@ -164,10 +253,57 @@ _TAKES = {
         "lit=, its rest value",
         "a lamp has no side to aim",
         "lit="),
+    "hopper": (
+        "into=, the side it sends items to",
+        "a hopper's facing is the side it sends items to, which into= "
+        "names, and never up",
+        "into=, items= and enabled="),
+    "dropper": (
+        "firing=, the side it fires out of",
+        "a dropper's facing is the side it fires out of, which firing= "
+        "names",
+        "firing=, items= and triggered="),
+    "dispenser": (
+        "firing=, the side it fires out of",
+        "a dispenser's facing is the side it fires out of, which firing= "
+        "names",
+        "firing=, items= and triggered="),
+    "chest": (
+        "front=, the side its front faces",
+        "a chest's facing is the side its front faces, which front= names, "
+        "and a part writes a single chest, dry",
+        "front= and items="),
+    "barrel": (
+        "lid=, the side its lid is on",
+        "a barrel's facing is the side its lid is on, which lid= names, and "
+        "a part writes it closed",
+        "lid= and items="),
+    "furnace": (
+        "front=, the side its front faces, and kind=",
+        "a furnace's facing is the side its front faces, which front= "
+        "names, and a part writes it unlit",
+        "front=, kind= and items="),
+    "comparator": (
+        "toward=, the side its signal leaves by",
+        "a comparator's facing is its input side in the game, which a "
+        "facing given by hand gets backwards",
+        "toward=, mode=, powered= and output="),
+    "frame": (
+        "on=, the block it hangs on, and turns=, the eighth turns of what "
+        "it holds",
+        "an item frame faces away from the block it hangs on, which a "
+        "facing given by hand gets backwards, and what it holds is turned "
+        "by turns=",
+        "on=, item=, turns= and glow="),
+    "cart": (
+        "kind=, which minecart it is",
+        "a minecart off a rail faces nothing a part names",
+        "kind= and items="),
 }
 
-#: The rest values each constructor takes as a flag, at their defaults:
-#: what a part's repr leaves out.
+#: Each intent argument at the default a part's repr leaves out: the rest
+#: values each constructor takes as a flag, a container's empty items, and
+#: the furnace's, the comparator's and the frame's other defaults.
 _REST = {
     ("block", "casing"): False,
     ("dust", "dot"): False,
@@ -176,10 +312,32 @@ _REST = {
     ("torch", "lit"): True,
     ("lever", "powered"): False,
     ("lamp", "lit"): False,
+    ("hopper", "items"): (),
+    ("hopper", "enabled"): True,
+    ("dropper", "items"): (),
+    ("dropper", "triggered"): False,
+    ("dispenser", "items"): (),
+    ("dispenser", "triggered"): False,
+    ("chest", "items"): (),
+    ("barrel", "items"): (),
+    ("furnace", "kind"): "furnace",
+    ("furnace", "items"): (),
+    ("comparator", "mode"): "compare",
+    ("comparator", "powered"): False,
+    ("comparator", "output"): 0,
+    ("frame", "item"): None,
+    ("frame", "turns"): 0,
+    ("frame", "glow"): False,
+    ("cart", "items"): (),
 }
 
+#: The default of an intent argument :data:`_REST` names none for: equal
+#: to no value, so a part's repr always shows that argument.
+_NO_DEFAULT = object()
+
 #: The classes whose blocks a part here writes, each to the part that
-#: writes it: what Part.block sends to that part instead.
+#: writes it: what Part.block sends to that part instead. A class anywhere
+#: in a block's chain: every button's and every plate's.
 _PART_CLASSES = MappingProxyType({
     "RedstoneWireBlock": "dust",
     "RepeaterBlock": "repeater",
@@ -191,9 +349,32 @@ _PART_CLASSES = MappingProxyType({
     "RedstoneLampBlock": "lamp",
 })
 
-#: The comparator's class: a signal reader holding a block entity, whose
-#: part comes in phase 2 with the block entity.
-_COMPARATOR = "ComparatorBlock"
+#: The blocks that keep a block entity and that a part here writes, by the
+#: block's own class (the first of ``classes_of``), each to the part that
+#: writes it: what Part.block sends to that part instead. By the own class,
+#: so a dropper, whose chain holds ``DispenserBlock`` too, is the
+#: dropper's, and a copper chest, whose chain holds ``ChestBlock``, is no
+#: chest part's: Part.chest writes ``minecraft:chest`` alone.
+_CONTENTS_CLASSES = MappingProxyType({
+    "HopperBlock": "hopper",
+    "DropperBlock": "dropper",
+    "DispenserBlock": "dispenser",
+    "ChestBlock": "chest",
+    "BarrelBlock": "barrel",
+    "FurnaceBlock": "furnace",
+    "SmokerBlock": "furnace",
+    "BlastFurnaceBlock": "furnace",
+    "ComparatorBlock": "comparator",
+})
+
+#: A moving piston's class: a piston's stroke in progress, which no circuit
+#: holds as a block. Its block entity comes only with the stroke that
+#: places it, holding the block the stroke sets down there.
+_MOVING_PISTON = "MovingPistonBlock"
+
+#: A trapped chest's own class: a signal source while it is open, whose
+#: part comes with M4.
+_TRAPPED_CHEST = "TrappedChestBlock"
 
 #: A piston's arm, which stands only with its piston.
 _PISTON_HEAD = "PistonHeadBlock"
@@ -229,6 +410,13 @@ _AIMED = frozenset(("facing", "face", "axis", "rotation", "orientation"))
 #: 0. It is the one plain signal source with a state that gives another
 #: signal than its block does at rest.
 _TARGET = "TargetBlock"
+
+#: The glow item frame's entity type and each minecart's word by its entity
+#: type, read off the contents values themselves, so that no entity id is
+#: spelled here.
+_GLOW_FRAME = Occupant.item_frame(on="down", glow=True).kind
+_CART_WORDS = MappingProxyType({Occupant.minecart(word).kind: word
+                                for word in MINECART_KINDS})
 
 
 class _Needed:
@@ -305,6 +493,15 @@ def _toward(value, kind: str) -> str:
     return value
 
 
+def _side(value, kind: str, argument: str, sides, what: str) -> str:
+    """``value`` if it is one of ``sides``, else the refusal naming them
+    and what the argument says."""
+    if not isinstance(value, str) or value not in sides:
+        raise NBTError(f"Part.{kind}'s {argument} is one of "
+                       f"{', '.join(sides)} -- {what} -- not {value!r}")
+    return value
+
+
 def _hung(on, handle, noun: str) -> tuple[str, str, str | None]:
     """``(face, facing, handle)`` for a lever or a button hung ``on`` a
     block: ``handle`` the way it lies on a floor or ceiling (north if left
@@ -369,6 +566,32 @@ def _without_derived(state: BlockState) -> BlockState:
                                    if key not in skip})
 
 
+def _keeper(name: str, classes) -> str | None:
+    """Why a block that keeps a block entity is no plain block -- rule 3
+    of :func:`_plain`, in whose words :func:`_found` and :func:`_inferred`
+    refuse one too -- or None for a block that keeps none:
+
+    a. a moving piston: a piston's stroke in progress;
+    b. a trapped chest, a signal source while it is open, whose part comes
+       with M4;
+    c. a block a part here writes, by its own class
+       (:data:`_CONTENTS_CLASSES`), named by the part to use;
+    d. any other, which no part writes yet."""
+    if _MOVING_PISTON in classes:
+        return ("a moving piston is a piston's stroke in progress, never a "
+                "block a circuit holds: phase 3's motion")
+    if block_entity_of(name) is None:
+        return None
+    own = classes[0] if classes else None
+    if own == _TRAPPED_CHEST:
+        return ("a trapped chest is a signal source while it is open: a part "
+                "for it comes with M4")
+    part = _CONTENTS_CLASSES.get(own)
+    if part is not None:
+        return f"use Part.{part}"
+    return "it holds a block entity, and no part writes one for it yet"
+
+
 def _plain(state) -> str | None:
     """Why :meth:`Part.block` refuses ``state``, or None for a plain block
     it takes: the first of these that applies, read off the generated
@@ -376,9 +599,12 @@ def _plain(state) -> str | None:
 
     1. any of the game's airs: a cell kept empty is volume;
     2. ``minecraft:structure_void``;
-    3. a block that holds a block entity, which a circuit carries from
-       phase 2 -- for the comparator, which holds one, named as
-       ``Part.comparator``, its own part in that phase;
+    3. a block that keeps a block entity (:func:`_keeper`): a moving
+       piston, a piston's stroke in progress; a trapped chest, whose part
+       comes with M4; a block a part here writes -- a hopper, a dropper, a
+       dispenser, a chest, a barrel, a furnace, a smoker, a blast furnace,
+       a comparator -- named by the part to use; and any other, which no
+       part writes yet;
     4. a state that holds fluid, a waterlogged one included;
     5. a block a part here writes, named by the part to use;
     6. any other block that reads a signal (``family_of``), with the part
@@ -406,11 +632,9 @@ def _plain(state) -> str | None:
         return ("a circuit leaves no cell to the world: a cell kept empty "
                 "is volume, and one the world must hold waits for expects")
     classes = classes_of(name)
-    if _COMPARATOR in classes:
-        return ("use Part.comparator, phase 2: it holds a block entity, "
-                "which a circuit carries from phase 2")
-    if block_entity_of(name) is not None:
-        return "it holds a block entity, which a circuit carries from phase 2"
+    kept = _keeper(name, classes)
+    if kept is not None:
+        return kept
     if holds_fluid(name, state.properties):
         return ("water a circuit holds is captured from the game (phase 5, "
                 "M3); lava, never")
@@ -447,41 +671,90 @@ def _plain(state) -> str | None:
     return None
 
 
+def _holds_any(items) -> bool:
+    """Whether ``items``, as a container takes them, names a stack: a
+    mapping with an entry, or a list or tuple with an entry that is not
+    None. Anything else is no stack here, and the contents value refuses
+    its type."""
+    if isinstance(items, Mapping):
+        return bool(items)
+    if isinstance(items, (list, tuple)):
+        return any(stack is not None for stack in items)
+    return False
+
+
+def _items_shown(pairs) -> str:
+    """``(slot, Stack)`` pairs as a constructor call spells them, a mapping
+    ``{slot: Stack(...)}``."""
+    return "{" + ", ".join(f"{slot}: {stack!r}" for slot, stack in pairs) + "}"
+
+
+def _stacks_said(pairs) -> str:
+    """``(slot, Stack)`` pairs in words, as a container's contents say
+    them: ``"64 iron_ingot in slot 0"``."""
+    return ", ".join(f"{stack.describe()} in slot {slot}"
+                     for slot, stack in pairs)
+
+
+def _defaulted(kind: str, key: str, value) -> bool:
+    """Whether intent ``key`` of a ``kind`` part is at the default its
+    repr leaves out: equal to it, and of its type, so a 0 never stands
+    for a False."""
+    default = _REST.get((kind, key), _NO_DEFAULT)
+    return type(default) is type(value) and default == value
+
+
 class Part:
     """One cell of a machine, named by what it does.
 
     Made by its constructors -- :meth:`block`, :meth:`dust`,
     :meth:`repeater`, :meth:`torch`, :meth:`lever`, :meth:`button`,
-    :meth:`plate`, :meth:`lamp` -- each writing exactly one cell, ``at``, a
-    local ``(across, up, out)`` of the circuit, with one complete canonical
-    state; the module docstring has what each writes. ``at`` is
-    positional and every intent argument keyword-only. A cell that is not
-    three whole numbers is an ``NBTError``; a raw property keyword, any
-    other keyword, and an intent argument left out are a ``TypeError``
-    naming the intent argument to use; a word, a delay or a flag a part
-    does not take is an ``NBTError`` naming the ones it does; a block the
-    game lacks, or a property or value its block does not take, is an
-    :class:`~heaton_voxel.craft.errors.IllegalBlock`.
+    :meth:`plate`, :meth:`lamp`, :meth:`hopper`, :meth:`dropper`,
+    :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
+    :meth:`comparator`, :meth:`frame` and :meth:`cart` -- each writing
+    exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
+    with one complete canonical state, or, for :meth:`frame` and
+    :meth:`cart`, putting one entity in that cell and writing no block; the
+    module docstring has what each writes. ``at`` is positional and every
+    intent argument keyword-only. A cell that is not three whole numbers is
+    an ``NBTError``; a raw property keyword, any other keyword, and an
+    intent argument left out are a ``TypeError`` naming the intent argument
+    to use; a word, a number or a flag a part does not take -- a delay, a
+    comparator's output, a frame's turns -- is an ``NBTError`` naming the
+    ones it does; a block the game lacks, or a
+    property or value its block does not take, is an
+    :class:`~heaton_voxel.craft.errors.IllegalBlock`; what a contents value
+    refuses -- items that are no :class:`~heaton_voxel.craft.contents.
+    Stack` values, a slot past the container -- it refuses in its own
+    words.
 
     ``kind`` is one of :data:`PART_KINDS`; ``cells`` maps ``at`` to the
-    state written, read-only; ``casing`` marks a plain block as the casing
-    a rule may swap for another of its class; ``intent`` is the intent
-    arguments, as given and defaulted, read-only -- ``handle`` only for a
-    lever or a button on a floor or ceiling, and a plain block's ``block``
-    as the state it writes, less the properties the circuit derives, so
-    two spellings of one block are one part.
+    state written, read-only, and is empty for an entity part; ``casing``
+    marks a plain block as the casing a rule may swap for another of its
+    class; ``contents`` is what its block entity holds and ``occupant`` the
+    entity it puts in its cell, each None where it has none; ``intent`` is
+    the intent arguments, as given and defaulted, read-only -- ``handle``
+    only for a lever or a button on a floor or ceiling, a plain block's
+    ``block`` as the state it writes, less the properties the circuit
+    derives, and a container's or a cart's ``items`` as the ``(slot,
+    Stack)`` pairs its contents keep, in slot order, so two spellings of
+    one block or one contents are one part.
 
-    Immutable and hashable: two parts are equal when their kind, cells,
-    casing and intent are. A copy is the part itself, and a pickle
+    Immutable and hashable: two parts are equal when their kind, cell,
+    cells, casing and intent are. A copy is the part itself, and a pickle
     rebuilds it through its constructor.
     """
 
-    __slots__ = ("_kind", "_at", "_cells", "_casing", "_intent")
+    __slots__ = ("_kind", "_at", "_cells", "_casing", "_intent", "_contents",
+                 "_occupant")
 
     def __init__(self, *args, **kwargs):
         raise TypeError("a part is made by what it does: Part.block, "
                         "Part.dust, Part.repeater, Part.torch, Part.lever, "
-                        "Part.button, Part.plate or Part.lamp")
+                        "Part.button, Part.plate, Part.lamp, Part.hopper, "
+                        "Part.dropper, Part.dispenser, Part.chest, "
+                        "Part.barrel, Part.furnace, Part.comparator, "
+                        "Part.frame or Part.cart")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -509,13 +782,15 @@ class Part:
 
     @property
     def at(self) -> tuple[int, int, int]:
-        """The cell it was made at, local to its circuit."""
+        """The cell it was made at, local to its circuit: the cell it
+        writes, or the one its entity stands or hangs in."""
         return self._at
 
     @property
     def cells(self):
         """``{local cell: BlockState}``: the one cell it writes, with its
-        complete canonical state. Read-only."""
+        complete canonical state; empty for an entity part, which writes
+        no block. Read-only."""
         return self._cells
 
     @property
@@ -530,11 +805,28 @@ class Part:
         Read-only."""
         return self._intent
 
+    @property
+    def contents(self) -> Contents | None:
+        """What its block entity holds, a
+        :class:`~heaton_voxel.craft.contents.Contents`: a container's
+        items, a hopper's at ``TransferCooldown`` 0, a comparator's output.
+        None for a part whose block keeps no block entity, and for an
+        entity part."""
+        return self._contents
+
+    @property
+    def occupant(self) -> Occupant | None:
+        """The entity an entity part puts in its cell, an
+        :class:`~heaton_voxel.craft.contents.Occupant`: an item frame
+        hanging there, or a minecart standing there. None for a block
+        part."""
+        return self._occupant
+
     # -- comparing -----------------------------------------------------------
 
     def _key(self) -> tuple:
-        return (self._kind, tuple(self._cells.items()), self._casing,
-                tuple(sorted(self._intent.items())))
+        return (self._kind, self._at, tuple(self._cells.items()),
+                self._casing, tuple(sorted(self._intent.items())))
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Part):
@@ -548,7 +840,8 @@ class Part:
 
     def describe(self) -> str:
         """The part in words, its block without the ``minecraft:``
-        namespace: ``"repeater at (3, 0, 0) toward east, delay 1"``."""
+        namespace: ``"repeater at (3, 0, 0) toward east, delay 1"``,
+        ``"chest at (2, 0, 3) front north, 64 iron_ingot in slot 0"``."""
         at, intent, kind = self._at, self._intent, self._kind
         if kind == "block":
             text = f"{_bare(intent['block'])} at {at}"
@@ -581,6 +874,50 @@ class Part:
             return f"{_bare(intent['block'])} at {at}"
         if kind == "lamp":
             return f"lamp at {at}, lit" if intent["lit"] else f"lamp at {at}"
+        if kind == "hopper":
+            # Every part's hopper rests at TransferCooldown 0, so its items
+            # are said alone, in the contents value's own words.
+            text = f"hopper at {at} into {intent['into']}"
+            if not intent["enabled"]:
+                text += ", disabled"
+            held = Contents.hopper(dict(intent["items"])).describe()
+            return f"{text}, {held}"
+        if kind in ("dropper", "dispenser"):
+            text = f"{kind} at {at} firing {intent['firing']}"
+            if intent["triggered"]:
+                text += ", triggered"
+            return f"{text}, {self._contents.describe()}"
+        if kind == "chest":
+            return (f"chest at {at} front {intent['front']}, "
+                    f"{self._contents.describe()}")
+        if kind == "barrel":
+            return (f"barrel at {at} lid {intent['lid']}, "
+                    f"{self._contents.describe()}")
+        if kind == "furnace":
+            return (f"{intent['kind']} at {at} front {intent['front']}, "
+                    f"{self._contents.describe()}")
+        if kind == "comparator":
+            text = (f"comparator at {at} toward {intent['toward']}, "
+                    f"{intent['mode']}")
+            if intent["powered"]:
+                text += ", powered"
+            return f"{text}, {self._contents.describe()}"
+        if kind == "frame":
+            glow = "glow " if intent["glow"] else ""
+            text = f"{glow}item frame at {at} {_resting(intent['on'])}"
+            item = intent["item"]
+            text += (f", holding {item.describe()}" if item is not None
+                     else ", empty")
+            if intent["turns"]:
+                text += f", turned {intent['turns']}"
+            return text
+        if kind == "cart":
+            word = intent["kind"]
+            text = (f"minecart at {at}" if word == "plain"
+                    else f"{word} minecart at {at}")
+            if intent["items"]:
+                return f"{text}, holding {_stacks_said(intent['items'])}"
+            return text if word == "plain" else f"{text}, empty"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -588,10 +925,12 @@ class Part:
             return f"<Part as found at {self._at}: {self._intent['state']}>"
         shown = [repr(self._at)]
         for key, value in self._intent.items():
-            if _REST.get((self._kind, key), None) is value:
+            if _defaulted(self._kind, key, value):
                 continue
             if self._kind == "block" and key == "block":
                 shown.append(repr(value))
+            elif key == "items":
+                shown.append(f"items={_items_shown(value)}")
             else:
                 shown.append(f"{key}={value!r}")
         return f"Part.{self._kind}({', '.join(shown)})"
@@ -767,6 +1106,217 @@ class Part:
         state = BlockState("minecraft:redstone_lamp", {"lit": _text(lit)})
         return _made("lamp", cell, state.canonical(), {"lit": lit})
 
+    @classmethod
+    def hopper(cls, at, *, into=_NEEDED, items=(), enabled: bool = True,
+               **raw) -> "Part":
+        """A hopper at ``at`` sending items ``into`` -- down, or one of the
+        four sides, never up -- holding ``items``, a list of
+        :class:`~heaton_voxel.craft.contents.Stack` values (slot k the
+        k-th, None an empty slot) or a mapping ``{slot: Stack}``, in its
+        five slots. Its block entity is written at ``TransferCooldown`` 0,
+        what every idle hopper holds once the game has ticked it.
+        ``enabled`` is its rest value: a powered hopper is locked, and
+        written ``enabled=False``."""
+        _refuse_raw("hopper", raw)
+        _needed(into, "hopper", "into", "the side it sends items to")
+        cell = _cell(at, "a part's cell")
+        if into == "up":
+            raise NBTError(f"a hopper sends items down or to one side -- "
+                           f"into= is down, north, south, east or west -- "
+                           f"and never up: the game's hopper has no facing "
+                           f"up, and a dropper firing up lifts items, not "
+                           f"{into!r}")
+        into = _side(into, "hopper", "into", _HOPPER_INTO,
+                     "the side it sends items to")
+        enabled = _flag(enabled, "enabled")
+        contents = Contents.hopper(items, cooldown=0)
+        state = BlockState("minecraft:hopper", {
+            "enabled": _text(enabled), "facing": into}).canonical()
+        return _made("hopper", cell, state,
+                     {"into": into, "items": contents.items,
+                      "enabled": enabled}, contents=contents)
+
+    @classmethod
+    def dropper(cls, at, *, firing=_NEEDED, items=(),
+                triggered: bool = False, **raw) -> "Part":
+        """A dropper at ``at`` firing out of its side ``firing``, any of
+        the six, holding ``items`` as :meth:`hopper` takes them, in its
+        nine slots. ``triggered`` is its rest value."""
+        return _firing("dropper", raw, at, firing, items, triggered)
+
+    @classmethod
+    def dispenser(cls, at, *, firing=_NEEDED, items=(),
+                  triggered: bool = False, **raw) -> "Part":
+        """A dispenser at ``at`` firing out of its side ``firing``, any of
+        the six, holding ``items`` as :meth:`hopper` takes them, in its
+        nine slots. ``triggered`` is its rest value."""
+        return _firing("dispenser", raw, at, firing, items, triggered)
+
+    @classmethod
+    def chest(cls, at, *, front=_NEEDED, items=(), **raw) -> "Part":
+        """A single, dry chest at ``at`` whose front faces ``front``, one
+        of the four compass words, holding ``items`` as :meth:`hopper`
+        takes them, in its 27 slots. A double chest pairs by its
+        neighbors, and its part comes with M4."""
+        _refuse_raw("chest", raw)
+        _needed(front, "chest", "front", "the side its front faces")
+        cell = _cell(at, "a part's cell")
+        front = _side(front, "chest", "front", _FOUR,
+                      "the side its front faces")
+        contents = Contents.container("minecraft:chest", items)
+        state = BlockState("minecraft:chest", {
+            "facing": front, "type": "single",
+            "waterlogged": "false"}).canonical()
+        return _made("chest", cell, state,
+                     {"front": front, "items": contents.items},
+                     contents=contents)
+
+    @classmethod
+    def barrel(cls, at, *, lid=_NEEDED, items=(), **raw) -> "Part":
+        """A closed barrel at ``at``, its lid on its side ``lid``, any of
+        the six, holding ``items`` as :meth:`hopper` takes them, in its 27
+        slots."""
+        _refuse_raw("barrel", raw)
+        _needed(lid, "barrel", "lid", "the side its lid is on")
+        cell = _cell(at, "a part's cell")
+        lid = _side(lid, "barrel", "lid", _SIX, "the side its lid is on")
+        contents = Contents.container("minecraft:barrel", items)
+        state = BlockState("minecraft:barrel", {
+            "facing": lid, "open": "false"}).canonical()
+        return _made("barrel", cell, state,
+                     {"lid": lid, "items": contents.items},
+                     contents=contents)
+
+    @classmethod
+    def furnace(cls, at, *, front=_NEEDED, kind: str = "furnace", items=(),
+                **raw) -> "Part":
+        """An unlit furnace at ``at`` whose front faces ``front``, one of
+        the four compass words: ``kind`` ``"furnace"``, ``"smoker"`` or
+        ``"blast_furnace"``, the block it is, holding ``items`` as
+        :meth:`hopper` takes them -- slot 0 what it smelts, slot 1 its
+        fuel, slot 2 what came out."""
+        _refuse_raw("furnace", raw)
+        _needed(front, "furnace", "front", "the side its front faces")
+        cell = _cell(at, "a part's cell")
+        front = _side(front, "furnace", "front", _FOUR,
+                      "the side its front faces")
+        if not isinstance(kind, str) or kind not in _FURNACE_KINDS:
+            raise NBTError(f"Part.furnace's kind is furnace, smoker or "
+                           f"blast_furnace, not {kind!r}")
+        block = f"minecraft:{kind}"
+        contents = Contents.container(block, items)
+        state = BlockState(block, {"facing": front,
+                                   "lit": "false"}).canonical()
+        return _made("furnace", cell, state,
+                     {"front": front, "kind": kind, "items": contents.items},
+                     contents=contents)
+
+    @classmethod
+    def comparator(cls, at, *, toward=_NEEDED, mode: str = "compare",
+                   powered: bool = False, output: int = 0,
+                   **raw) -> "Part":
+        """A comparator at ``at`` whose signal leaves by ``toward``, one of
+        the four compass words: its ``facing`` is the side opposite, since
+        the game's ``facing`` is a comparator's input side
+        (``ComparatorBlock.getInputSignal`` reads ``pos.relative(FACING)``,
+        javap 26.3). ``mode`` is ``"compare"`` or ``"subtract"``;
+        ``powered`` and ``output``, the signal its block entity holds, 0 to
+        15, are rest values, kept as given."""
+        _refuse_raw("comparator", raw)
+        _needed(toward, "comparator", "toward",
+                "the side its signal leaves by")
+        cell = _cell(at, "a part's cell")
+        toward = _toward(toward, "comparator")
+        if not isinstance(mode, str) or mode not in _MODES:
+            raise NBTError(f"a comparator's mode is compare or subtract, not "
+                           f"{mode!r}")
+        powered = _flag(powered, "powered")
+        if isinstance(output, bool) or not isinstance(output, int) \
+                or not 0 <= output <= 15:
+            raise NBTError(f"a comparator's output is its rest signal, 0 to "
+                           f"15, not {output!r}")
+        contents = Contents.comparator(output)
+        state = BlockState("minecraft:comparator", {
+            "facing": OPPOSITE[toward], "mode": mode,
+            "powered": _text(powered)}).canonical()
+        return _made("comparator", cell, state,
+                     {"toward": toward, "mode": mode, "powered": powered,
+                      "output": output}, contents=contents)
+
+    @classmethod
+    def frame(cls, at, *, on=_NEEDED, item=None, turns: int = 0,
+              glow: bool = False, **raw) -> "Part":
+        """An item frame hanging in ``at`` on the block to its side ``on``,
+        any of the six, facing away from it (``ItemFrame.survives`` reads
+        the block behind its direction, javap 26.3): a glow item frame
+        with ``glow``, holding ``item``, a
+        :class:`~heaton_voxel.craft.contents.Stack` of one or None, turned
+        ``turns`` eighths, 0 to 7 (the game's ``ItemRotation``). It writes
+        no block: ``at`` is the cell it hangs in, which a circuit keeps
+        clear."""
+        _refuse_raw("frame", raw)
+        _needed(on, "frame", "on", "the block it hangs on")
+        cell = _cell(at, "a part's cell")
+        if not isinstance(on, str) or on not in _HUNG_ON:
+            raise NBTError(f"an item frame hangs on the block below it, above "
+                           f"it or beside it, so on= is down, up, north, "
+                           f"south, east or west, not {on!r}")
+        if item is not None and not isinstance(item, Stack):
+            if isinstance(item, str):
+                raise TypeError(f"Part.frame's item is a Stack or None, not "
+                                f"{item!r}: pass Stack({item!r})")
+            raise TypeError(f"Part.frame's item is a Stack or None, not "
+                            f"{item!r}")
+        if isinstance(turns, bool) or not isinstance(turns, int) \
+                or not 0 <= turns <= 7:
+            raise NBTError(f"an item frame's turns are 0 to 7, eighth turns "
+                           f"of what it holds, not {turns!r}")
+        glow = _flag(glow, "glow")
+        occupant = Occupant.item_frame(item, on=on, rotation=turns, glow=glow)
+        return _made("frame", cell, None,
+                     {"on": on, "item": item, "turns": turns, "glow": glow},
+                     occupant=occupant)
+
+    @classmethod
+    def cart(cls, at, *, kind=_NEEDED, items=(), **raw) -> "Part":
+        """A minecart standing in ``at``, on the block below it: ``kind``
+        ``"plain"``, ``"chest"`` or ``"hopper"``, a chest or a hopper cart
+        holding ``items`` as :meth:`hopper` takes them. It writes no block
+        and faces nothing: ``at`` is the cell it stands in, which a circuit
+        keeps clear."""
+        _refuse_raw("cart", raw)
+        _needed(kind, "cart", "kind",
+                "which minecart it is: plain, chest or hopper")
+        cell = _cell(at, "a part's cell")
+        if not isinstance(kind, str) or kind not in MINECART_KINDS:
+            raise NBTError(f"Part.cart's kind is plain, chest or hopper, not "
+                           f"{kind!r}: a TNT cart is a bomber's (phase M6), "
+                           f"a furnace cart moves itself (M4)")
+        if kind == "plain" and _holds_any(items):
+            raise NBTError("a plain minecart holds nothing: items= is for a "
+                           "chest or a hopper cart")
+        occupant = Occupant.minecart(kind, items)
+        return _made("cart", cell, None,
+                     {"kind": kind, "items": occupant.items},
+                     occupant=occupant)
+
+
+def _firing(kind: str, raw: dict, at, firing, items, triggered) -> Part:
+    """A dropper or a dispenser (``kind``): the one constructor both
+    share, firing out of its side ``firing``."""
+    _refuse_raw(kind, raw)
+    _needed(firing, kind, "firing", "the side it fires out of")
+    cell = _cell(at, "a part's cell")
+    firing = _side(firing, kind, "firing", _SIX, "the side it fires out of")
+    triggered = _flag(triggered, "triggered")
+    block = f"minecraft:{kind}"
+    contents = Contents.container(block, items)
+    state = BlockState(block, {"facing": firing,
+                               "triggered": _text(triggered)}).canonical()
+    return _made(kind, cell, state,
+                 {"firing": firing, "items": contents.items,
+                  "triggered": triggered}, contents=contents)
+
 
 def _resting(on: str) -> str:
     """Where a part stands or hangs, in words."""
@@ -777,25 +1327,36 @@ def _resting(on: str) -> str:
     return f"on the block to its {on}"
 
 
-def _made(kind: str, cell, state: BlockState, intent: dict, *,
-          casing: bool = False) -> Part:
-    """A part, its slots set past the immutability guard."""
+def _made(kind: str, cell, state: BlockState | None, intent: dict, *,
+          casing: bool = False, contents: Contents | None = None,
+          occupant: Occupant | None = None) -> Part:
+    """A part, its slots set past the immutability guard: a block part
+    writing ``state`` at ``cell``, or, with ``state`` None, an entity part
+    writing no block."""
     part = object.__new__(Part)
     set_ = object.__setattr__
     set_(part, "_kind", kind)
     set_(part, "_at", cell)
-    set_(part, "_cells", MappingProxyType({cell: state}))
+    set_(part, "_cells", MappingProxyType({} if state is None
+                                          else {cell: state}))
     set_(part, "_casing", casing)
     set_(part, "_intent", MappingProxyType(dict(intent)))
+    set_(part, "_contents", contents)
+    set_(part, "_occupant", occupant)
     return part
 
 
 def _rebuilt_part(kind: str, at, intent) -> Part:
     """A part rebuilt through the constructor named by ``kind``, which is
-    how one unpickles: a found part through :func:`_found`."""
+    how one unpickles: a found part through :func:`_found`, and a
+    container's or a cart's ``items`` -- kept as ``(slot, Stack)`` pairs
+    -- given back as the mapping ``{slot: Stack}`` its constructor
+    takes."""
     intent = dict(intent)
     if kind == "found":
         return _found(at, intent["state"])
+    if "items" in intent:
+        intent["items"] = dict(intent["items"])
     return getattr(Part, kind)(at, **intent)
 
 
@@ -808,9 +1369,10 @@ def _found(at, state) -> Part:
 
     Not a constructor a session types: the rule against raw facings
     stands. Refused: an id the game lacks, or a property or value its
-    block does not take (IllegalBlock); any of the game's airs, a
-    structure void and a block that holds a block entity (``NBTError``),
-    none of which a phase-1 circuit holds."""
+    block does not take (IllegalBlock); any of the game's airs and a
+    structure void (``NBTError``); and a block that keeps a block entity
+    (``NBTError``, in :func:`_plain`'s words for it): a part as found never
+    holds one."""
     cell = _cell(at, "a part's cell")
     state = check_state(state).canonical()
     if _empty(state):
@@ -819,9 +1381,10 @@ def _found(at, state) -> Part:
     if state.name == STRUCTURE_VOID:
         raise NBTError(f"{cell} holds {state.name}, which is no part: a "
                        f"circuit leaves no cell to the world")
-    if block_entity_of(state.name) is not None:
-        raise NBTError(f"{cell} holds {state}, which holds a block entity: "
-                       f"a circuit carries one from phase 2")
+    kept = _keeper(state.name, classes_of(state.name))
+    if kept is not None:
+        raise NBTError(f"{cell} holds {state}, and a part as found holds no "
+                       f"block entity: {kept}")
     return _made("found", cell, state, {"state": str(state)})
 
 
@@ -866,26 +1429,149 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     return None
 
 
-def _inferred(at, state) -> Part:
-    """The part ``state`` is, at ``at``: the first of these that applies.
+def _unwritten(part: str, properties) -> str | None:
+    """Why a state of a contents part's block is none that part writes --
+    a double chest, a waterlogged one, an open barrel, a lit furnace -- or
+    None for one it does."""
+    if part == "chest":
+        if properties.get("type") != "single":
+            return "a double chest: a part for one comes with M4"
+        if properties.get("waterlogged") == "true":
+            return ("a waterlogged chest: water a circuit holds is captured "
+                    "from the game (phase 5, M3)")
+    if part == "barrel" and properties.get("open") == "true":
+        return ("an open barrel: a barrel stands open while a player has it "
+                "open, and a part writes one closed")
+    if part == "furnace" and properties.get("lit") == "true":
+        return ("a lit furnace: what it burns is play, and a part writes one "
+                "unlit")
+    return None
 
-    1. dust: :meth:`Part.dust`, a dot where all four of its sides are
+
+def _rested(cell, contents: Contents) -> None:
+    """Refuse a hopper read with any ``TransferCooldown`` but 0: the value
+    every idle hopper holds once the game has ticked it, since
+    ``HopperBlockEntity.pushItemsTick`` counts the cooldown down and sets
+    0 wherever it is not above 0 (javap, 26.3), and the one a part
+    writes."""
+    held = contents.cooldown
+    if held == 0:
+        return
+    if held is None:
+        held = -1
+    if held < 0:
+        raise NBTError(f"the hopper at {cell} holds TransferCooldown {held}: "
+                       f"the game has not ticked it since it was written, and "
+                       f"its first tick sets 0 "
+                       f"(HopperBlockEntity.pushItemsTick); a part writes 0")
+    raise NBTError(f"the hopper at {cell} holds TransferCooldown {held}: it "
+                   f"is counting down after an item moved through it "
+                   f"(HopperBlockEntity.tryMoveItems and tryMoveInItem), "
+                   f"which is play, and an idle hopper holds 0; a part "
+                   f"writes 0")
+
+
+def _read_back(part: str, cell, state: BlockState,
+               contents: Contents) -> Part:
+    """The ``part`` that ``state`` (canonical) and ``contents`` name at
+    ``cell``, its intent read off the state and its items or output off
+    the contents."""
+    p = state.properties
+    items = dict(contents.items)
+    if part == "hopper":
+        return Part.hopper(cell, into=p["facing"], items=items,
+                           enabled=p["enabled"] == "true")
+    if part in ("dropper", "dispenser"):
+        return getattr(Part, part)(cell, firing=p["facing"], items=items,
+                                   triggered=p["triggered"] == "true")
+    if part == "chest":
+        return Part.chest(cell, front=p["facing"], items=items)
+    if part == "barrel":
+        return Part.barrel(cell, lid=p["facing"], items=items)
+    if part == "furnace":
+        return Part.furnace(cell, front=p["facing"], kind=_bare(state.name),
+                            items=items)
+    return Part.comparator(cell, toward=OPPOSITE[p["facing"]],
+                           mode=p["mode"], powered=p["powered"] == "true",
+                           output=contents.output)
+
+
+def _kept(cell, state: BlockState, classes, contents) -> Part:
+    """The contents part ``state`` (canonical) is at ``cell``, read with
+    ``contents``, or the refusal of it: :func:`_inferred`'s first rule."""
+    part = (None if _MOVING_PISTON in classes
+            else _CONTENTS_CLASSES.get(classes[0] if classes else None))
+    if part is None:
+        raise NBTError(f"{cell} holds {state}, which is no part: "
+                       f"{_keeper(state.name, classes)}")
+    if contents is None:
+        raise NBTError(f"{cell} holds {state}, whose block keeps a block "
+                       f"entity, and nothing was read with it: a part for it "
+                       f"is read with what it holds")
+    if contents.raw:
+        raise NBTError(f"{cell} holds {state} with {contents.describe()}: a "
+                       f"part holds only what a contents case reads")
+    kind = kind_of(state.name)
+    if contents.kind != kind:
+        raise NBTError(f"{cell} holds {state}, which keeps {noun(kind)} block "
+                       f"entity, and what was read with it is "
+                       f"{noun(contents.kind)}'s")
+    why = _unwritten(part, state.properties)
+    if why is not None:
+        raise NBTError(f"{cell} holds {state}, which is no part: {why}")
+    if part == "hopper":
+        _rested(cell, contents)
+    made = _read_back(part, cell, state, contents)
+    if made.cells.get(cell) != state or made.contents != contents:
+        raise NBTError(f"{cell} holds {state} with {contents.describe()}, "
+                       f"which Part.{part} does not write as it stands")
+    return made
+
+
+def _inferred(at, state, contents=None) -> Part:
+    """The part ``state`` is, at ``at``, with ``contents`` -- the
+    :class:`~heaton_voxel.craft.contents.Contents` read with it, where its
+    block keeps a block entity: the first of these that applies.
+
+    1. a block that keeps a block entity: the part that writes its block
+       (a hopper, a dropper, a dispenser, a single dry chest, a closed
+       barrel, an unlit furnace, smoker or blast furnace, a comparator),
+       its intent read off the state and its items or output off
+       ``contents``, taken only where that part writes ``state`` and
+       ``contents`` exactly -- and refused otherwise, never kept as found:
+       a double chest, a waterlogged one, an open barrel and a lit furnace
+       are no part's; a hopper is read only at ``TransferCooldown`` 0, the
+       value a part writes and the game's first tick sets; nothing read
+       with it, a raw value and another kind's block entity are refused;
+       and a block no part writes -- a moving piston, a trapped chest, a
+       jukebox -- is refused in :func:`_plain`'s words for it;
+    2. dust: :meth:`Part.dust`, a dot where all four of its sides are
        ``none``. Its sides and power are the circuit's to settle.
-    2. to 8. a repeater, a wall torch, a standing torch, a lever, an
+    3. to 9. a repeater, a wall torch, a standing torch, a lever, an
        unpressed button, an unpressed plate or a lamp: the constructor that
        writes it, its intent read off the state -- taken only when what the
        constructor writes is ``state`` exactly, so a state no constructor
        writes is kept as found, never forced.
-    9. a plain block (:func:`_plain`), once the properties a block update
-       derives are left to the circuit: :meth:`Part.block`.
-    10. anything else: :func:`_found`.
+    10. a plain block (:func:`_plain`), once the properties a block update
+        derives are left to the circuit: :meth:`Part.block`.
+    11. anything else: :func:`_found`.
 
-    ``state`` is held to the game's registry first (IllegalBlock), and an
-    air, a structure void or a block entity is the ``NBTError`` of
-    :func:`_found`."""
+    ``state`` is held to the game's registry first (IllegalBlock); an air
+    or a structure void is the ``NBTError`` of :func:`_found`; contents
+    given with a block that keeps no block entity are an ``NBTError``, and
+    contents that are no ``Contents`` a ``TypeError``."""
     cell = _cell(at, "a part's cell")
     state = check_state(state).canonical()
+    if contents is not None and not isinstance(contents, Contents):
+        raise TypeError(f"what is read with a part is a Contents value, not "
+                        f"{contents!r}")
     classes = classes_of(state.name)
+    if _MOVING_PISTON in classes or block_entity_of(state.name) is not None:
+        return _kept(cell, state, classes, contents)
+    if contents is not None:
+        raise NBTError(f"{cell} holds {state}, whose block keeps no block "
+                       f"entity, and {noun(contents.kind)} block entity was "
+                       f"read with it ({contents.describe()})")
     if "RedstoneWireBlock" in classes:
         properties = state.properties
         return Part.dust(cell, dot=all(properties[side] == "none"
@@ -900,3 +1586,48 @@ def _inferred(at, state) -> Part:
     if _plain(reset) is None:
         return Part.block(cell, reset)
     return _found(cell, state)
+
+
+def _entity_part(at, occupant) -> Part:
+    """The entity part ``occupant`` -- an
+    :class:`~heaton_voxel.craft.contents.Occupant`, as read back -- is at
+    ``at``: :meth:`Part.frame` hung on its ``on`` side, holding its item
+    turned as it is, a glow frame where it is one; or :meth:`Part.cart` of
+    its kind, holding its items -- taken only where that part puts
+    ``occupant`` in ``at`` exactly, as :func:`_inferred` takes a contents
+    part only where it writes what was read.
+
+    Refused (``NBTError``): a raw occupant, which no case here reads; a
+    frame fixed or invisible, and a hopper cart disabled, which no part
+    writes; an occupant the part would put there otherwise, never made
+    into the part's; and an occupant that is no ``Occupant``
+    (``TypeError``)."""
+    cell = _cell(at, "a part's cell")
+    if not isinstance(occupant, Occupant):
+        raise TypeError(f"what stands in a part's cell is an Occupant value, "
+                        f"not {occupant!r}")
+    if occupant.raw:
+        raise NBTError(f"{cell} holds {occupant.describe()}: an entity part "
+                       f"holds only what a contents case reads")
+    if occupant.hangs:
+        if occupant.fixed or occupant.invisible:
+            raise NBTError(f"{cell} holds {noun(occupant.kind)} no part "
+                           f"writes ({occupant.describe()}): Part.frame hangs "
+                           f"a frame neither fixed nor invisible")
+        part = "frame"
+        made = Part.frame(cell, on=occupant.on, item=occupant.item,
+                          turns=occupant.rotation,
+                          glow=occupant.kind == _GLOW_FRAME)
+    else:
+        if occupant.enabled is False:
+            raise NBTError(f"{cell} holds {noun(occupant.kind)} no part "
+                           f"writes ({occupant.describe()}): Part.cart stands "
+                           f"a hopper cart enabled")
+        part = "cart"
+        made = Part.cart(cell, kind=_CART_WORDS[occupant.kind],
+                         items=dict(occupant.items))
+    if made.at != cell or made.occupant != occupant:
+        raise NBTError(f"{cell} holds {noun(occupant.kind)} "
+                       f"({occupant.describe()}), which Part.{part} does not "
+                       f"write as it stands")
+    return made

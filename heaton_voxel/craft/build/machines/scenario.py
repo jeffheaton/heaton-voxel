@@ -1,54 +1,71 @@
 """Scenarios: what the game is asked about a machine, and how its answers
 are looked up.
 
-The game's own test server is the oracle for whether a machine behaves
-(the plan's D2): ``tools/probe_machines.py`` places a layout, gives it the
-steps of a :class:`Scenario` and vendors what the game did as a verdict.
-This module is that loop's vocabulary, with no game and no world in it:
+The game's own test server is the oracle for whether a machine behaves:
+``tools/probe_machines.py`` places a layout, gives it the steps of a
+:class:`Scenario` and vendors what the game did as a verdict. This module
+is that loop's vocabulary, with no game and no world in it:
 
 * **steps and scenarios** -- the stimuli (:class:`Use`, :class:`Press`,
-  :class:`Pulse`, :class:`Drop`, :class:`SetTime`), the holds
+  :class:`Pulse`, :class:`Drop`, :class:`SetTime`, :class:`Put`), the holds
   (:class:`Wait`, :class:`Wake`) and the observations (:class:`Snapshot`,
   :class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`, :class:`Delay`,
-  :class:`Sample`), as immutable values that write themselves as JSON and
-  digest to the same hex on every platform;
+  :class:`Sample`, :class:`Holds`, :class:`Lying`), as immutable values
+  that write themselves as JSON and digest to the same hex on every
+  platform, and a rig's neutral steps compiled into them
+  (:func:`compile_rig_steps`);
 * **cases** -- a layout and its scenarios turned through the eight turns
   and hands (:data:`FRAMES`), one :class:`Case` a frame and scenario, each
   pinned to the digest of the unturned layout (:func:`schematic_digest`,
-  the one layout text ``layout.py`` writes);
+  the one layout text ``layout.py`` writes), its blocks and what its block
+  entities and entities hold;
 * **hash classes** -- the default wire evaluator meets its neighbors in a
   ``HashSet<BlockPos>``'s order, which a site's position fixes, so a
   verdict says which sites it covers (:func:`hash_class`, :func:`covers`);
+* **ticker order** -- a hopper acts when the game ticks its block entity,
+  in an order a world sets as it loads a chunk and no site's hash fixes,
+  so a layout where that order decides what happens is named
+  (:func:`ticker_ordered`);
 * **verdicts** -- what the game answered, looked up by pin and frame in the
   generated ``proven.py`` (:func:`verdict_for`) or read from a family
   fixture under ``fixtures/machines/`` (:func:`read_verdicts`,
-  :func:`read_cases`);
+  :func:`read_cases`), or from a bench file a session recorded for its own
+  layout (:func:`read_local_verdicts`);
 * :data:`NEVER_PLAY`, the properties that are the build, never play.
 
 **Steps.** Each step is a value: equal and hashable by its fields, its
 cells ``(x, y, z)`` tuples of whole numbers. Before :meth:`Scenario.resolved`
 a port's name -- ``[a-z][a-z0-9_]*`` -- may stand for a cell.
-``to_json()`` writes ``[op, params]``, and a parameter at its format-1
-default is left out (``Wake()`` is ``["wake", {}]``), so a later format can
-add a defaulted parameter without moving any digest; a format-1 default
-never changes. The ops ``put`` (phase 2), ``spawn`` (4), ``player`` (5) and
-``random_tick`` (MC) are reserved, and refused naming their phase.
+``to_json()`` writes ``[op, params]``, and a parameter at its default is
+left out (``Wake()`` is ``["wake", {}]``), so a later format can add a step
+or a defaulted parameter without moving any digest; a default, once
+written, never changes. Format 2 is format 1's steps and three more:
+:class:`Put`, :class:`Holds` and :class:`Lying`. Every item a step names
+is held by the item checks (``craft.iteminfo``) and kept as the whole id
+they give back, a bare name being minecraft's. The ops ``spawn`` (phase 4),
+``player`` (5) and ``random_tick`` (MC) are reserved, and refused naming
+their phase.
 
 ===============  ============  ============================================
 step             op            what it does
 ===============  ============  ============================================
 ``Use``          use           pull the lever at ``at``; a stimulus
 ``Press``        press         press the button at ``at``; a stimulus
-``Drop``         drop          ``count`` of ``item`` at rest at the cell's
-                               center; a stimulus, and the case is judged
-                               on its expectations alone
+``Drop``         drop          ``count`` of ``item``, a stack at most, at
+                               rest at the cell's center; a stimulus, and
+                               the case is judged on its expectations alone
 ``Pulse``        pulse         a redstone block at ``at`` for ``ticks``,
                                then what stood there put back; a stimulus
 ``SetTime``      time          the overworld clock set; a stimulus
+``Put``          put           ``count`` of ``item`` into slot ``slot`` of
+                               the container at ``at``, as a player puts
+                               them; a stimulus
 ``Wait``         wait          hold the steps ``ticks`` ticks
 ``Wake``         wake          one update for every cell of the box, then
                                ``settle`` ticks watched; holds when exactly
-                               ``changes`` cells changed
+                               ``changes`` cells changed, a cell counting
+                               for its state or for a block entity neither
+                               a container nor ticked by its block
 ``Snapshot``     snapshot      every state and block entity of the box
 ``Expect``       expect        the cell holds ``block`` and ``props`` now,
                                or by ``within`` ticks after the last
@@ -63,22 +80,48 @@ step             op            what it does
                                first holds; named, a measure
 ``Sample``       sample        those cells recorded every ``every`` ticks,
                                in the background
+``Holds``        holds         the container at ``at`` holds exactly
+                               ``count`` of ``item`` (of every item, for
+                               None) now, or by ``within`` ticks after the
+                               last stimulus; named, a measure
+``Lying``        lying         the item entities in a box of cells hold
+                               exactly ``count`` of ``item``, as ``Holds``
+                               asks of a container; named, a measure
 ===============  ============  ============================================
 
 **A scenario's digest** is the hex sha256 of ``b"heaton-voxel scenario
 1\\n"`` and the canonical JSON of ``{"steps": [...]}`` (keys sorted, no
 spaces, ASCII): the scenario's own name is not in it, so renaming one
-reruns nothing, while a step's name is, since it names an observation.
+reruns nothing, while a step's name is, since it names an observation. The
+header has said ``scenario 1`` since format 1, and format 2 only adds
+steps, so no scenario written in format 1's steps digests otherwise.
 
 **Cases.** :func:`compile_cases` turns a layout schematic and its
 scenarios through each frame -- the layout flipped along x when mirrored,
 then rotated a quarter turn clockwise per quarter of the facing (south 0,
 west 1, north 2, east 3), the lower tier's flip-then-rotate, which
-``geometry.Frame`` holds equal to a frame's turn -- and maps every cell
-and every property mapping the scenarios name with it
-(:meth:`Scenario.mapped`). A circuit is turned through its own
-``turned`` by the probe instead (``probe_machines.compile_circuit_cases``),
-which maps the scenarios through the same :meth:`Scenario.mapped`.
+``geometry.Frame`` holds equal to a frame's turn, its block entities and
+entities turning with it -- and maps every cell and every property
+mapping the scenarios name with it (:meth:`Scenario.mapped`). A circuit is
+turned through its own ``turned`` by the probe instead
+(``probe_machines.compile_circuit_cases``), which maps the scenarios
+through the same :meth:`Scenario.mapped`. A put or a count is made of a
+container of the layout, so a case refuses one at any other cell.
+
+**Contents.** A layout's block entities and entities are pinned by what
+they hold, read as the game reads them (``craft.contents``:
+``Contents.read`` and ``Occupant.read`` at the schematic's DataVersion):
+each line of the layout text a block entity's kind and canonical text, or
+an entity's kind, the side a frame hangs on and its canonical text. So a
+pin says what a layout is meant to hold, never the bytes one game version
+renders from it -- a verdict names the game that ran it -- and what the
+game was handed is a digest of its own (:func:`rendering_digest`), which a
+family fixture records for each case whose layout holds either. A block
+entity or an entity that reads raw, or one stored at a DataVersion nothing
+was read from the game at, is refused: no layout pins what nothing here
+reads. So is a block that keeps a block entity with none stored, since
+the game makes it a fresh one as it places the layout, which no pin
+would say -- but a moving piston, which it makes none.
 
 **Hash classes.** ``Vec3i.hashCode`` is ``(y + 31 z) 31 + x`` as a Java
 int, and a 16-bucket ``HashMap`` puts a position in bucket ``(h ^ h >>>
@@ -100,9 +143,9 @@ in it. ``proven.VERDICTS``
 is read when :func:`verdicts` or :func:`verdict_for` is called, never bound
 at import, so a test may patch it.
 
-Nothing here reads a world, and nothing imports the Builder, its world
-checks or the signal model: the probe and the proof lookup read this module
-without them.
+Nothing here reads a world, and this module itself imports neither the
+Builder, its world checks nor the signal model: the probe and the proof
+lookup read it without them.
 """
 
 from __future__ import annotations
@@ -114,30 +157,45 @@ from collections.abc import Mapping
 from typing import NamedTuple
 
 from ....blocks import AIR_BLOCKS, BlockState
-from ....nbt import NBTError
+from ....nbt import (NBTError, TagByteArray, TagCompound, TagIntArray, TagList,
+                     TagLongArray)
 from ....schem import (Schematic, directional_leftovers, properties_mirrored,
                        properties_rotated_cw)
 from ....schem.structure import STRUCTURE_VOID
+from ....snbt import to_snbt
+from ...block_facts import block_entity_of, classes_of
+from ...contents import (Contents, Occupant, entity_version_fault, kind_of, noun,
+                         version_fault)
+from ...errors import IllegalItem
+from ...geometry import COMPASS, turn
+from ...iteminfo import check_item, stack_size
 from . import proven
 from .layout import cells_box, layout_digest
 
 __all__ = [
     "Case", "CaseRecord", "Delay", "Drop", "Expect", "FACINGS", "FIXTURE_FORMAT",
-    "FOOTPRINT_LOW", "FRAMES", "HashClass", "INTERIOR_CLASSES", "NEVER_PLAY",
-    "POSITIONAL_BLOCKS", "Press", "Pulse", "SCENARIO_FORMAT", "Sample", "Scenario",
-    "SetTime", "Snapshot", "Step", "STIMULI", "Unchanged", "Use", "Wait",
-    "WaitUntil", "Wake", "bucket", "compile_cases", "compile_rig_steps", "covers",
+    "FOOTPRINT_LOW", "FRAMES", "HashClass", "Holds", "INTERIOR_CLASSES",
+    "LOCAL_FAMILY", "Lying", "NEVER_PLAY", "POSITIONAL_BLOCKS", "Press", "Pulse",
+    "Put", "SCENARIO_FORMAT", "Sample", "Scenario", "SetTime", "Snapshot", "Step",
+    "STIMULI", "Unchanged", "Use", "Wait", "WaitUntil", "Wake", "bucket",
+    "compile_cases", "compile_rig_steps", "covers",
     "failed_text", "fixture_cases", "fixture_verdicts", "hash_class",
-    "layout_cells", "nearest_interior", "pin_message", "position_hash",
-    "read_cases", "read_verdicts", "schematic_digest", "seamed_fraction",
-    "site_class", "verdict_for", "verdicts", "wire_set_order",
+    "layout_block_entities", "layout_cells", "layout_entities",
+    "nearest_interior", "pin_message", "position_hash", "read_cases",
+    "read_local_verdicts", "read_verdicts", "rendering_digest",
+    "schematic_digest", "seamed_fraction", "site_class", "ticker_ordered",
+    "verdict_for", "verdicts", "wire_set_order",
 ]
 
-#: The scenario format this module writes and reads. A change to what a
-#: step means is a new format, and every verdict pinned to the old one
-#: reruns.
-SCENARIO_FORMAT = 1
+#: The scenario format this module writes and reads: format 1's steps, and
+#: :class:`Put`, :class:`Holds` and :class:`Lying`. A format that only adds
+#: steps or defaulted parameters moves no digest, since the digest's header
+#: stays format 1's; a change to what a step already means is a new format,
+#: and every verdict pinned to the old one reruns.
+SCENARIO_FORMAT = 2
 
+#: What a scenario's digest is taken after: fixed since format 1, so a
+#: format that adds a step moves no digest.
 _DIGEST_HEADER = b"heaton-voxel scenario 1\n"
 
 #: A scenario's, a snapshot's, a measure's and a port's name.
@@ -151,6 +209,16 @@ _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 #: The longest any step holds the steps: an hour at 20 ticks a second,
 #: three of the game's days.
 _MAX_TICKS = 72000
+
+#: The slots a :class:`Put` may name: the most any one block's container
+#: has, a chest's, a barrel's or a shulker box's 27 (``block_facts``'
+#: ``block_entity_of``, read off the jar).
+_SLOTS = 27
+
+#: The most items a :class:`Holds` or a :class:`Lying` counts: the bound the
+#: bench's driver (``tools/gametest/Bench.java``) holds a ``holds`` or
+#: ``loose`` condition's count to.
+_MOST_ITEMS = 100000
 
 
 def _whole(value) -> bool:
@@ -209,6 +277,34 @@ def _an_id(value, what: str) -> str:
     return value
 
 
+def _item(value, what: str) -> str:
+    """``value`` held by the item checks (``iteminfo.check_item``) as the
+    whole id of an item a stack can hold: a bare name is minecraft's, and
+    what comes back is the whole id, which the step keeps and writes.
+
+    Refused in the checks' own words, an
+    :class:`~heaton_voxel.craft.errors.IllegalItem` with their kind and
+    suggestions, its message naming the step and field first; a value that
+    is no text, an NBTError."""
+    if not isinstance(value, str):
+        raise NBTError(f"{what} is an item's id, not {value!r}")
+    try:
+        return check_item(value)
+    except IllegalItem as refused:
+        raise IllegalItem(f"{what}: {refused}", refused.faults, kind=refused.kind,
+                          suggestions=refused.suggestions) from None
+
+
+def _stacked(count, item: str, what: str) -> int:
+    """``count`` of ``item``: a whole number from 1 to as many as one stack
+    of it holds (``iteminfo.stack_size``), or an NBTError naming the stack."""
+    size = stack_size(item)
+    if not _whole(count) or not 1 <= count <= size:
+        raise NBTError(f"{what} is 1 to {size} for {item}, a stack of it "
+                       f"holding {size}, not {count!r}")
+    return count
+
+
 def _props(value, what: str) -> tuple:
     """A props mapping as sorted ``(name, value)`` pairs, from a mapping or
     from pairs, every name and value a non-empty str and no name twice."""
@@ -242,8 +338,8 @@ def _json_place(place):
 
 
 def _params(data, op: str, allowed: tuple, required: tuple) -> dict:
-    """A step's params read from ``[op, params]``, refusing a name format 1
-    does not have and one it needs that is missing."""
+    """A step's params read from ``[op, params]``, refusing a name the
+    step does not take in this format and one it needs that is missing."""
     params = data[1]
     if not isinstance(params, Mapping):
         raise NBTError(f"step {op!r}: its params are a JSON object, not {params!r}")
@@ -267,9 +363,9 @@ class Step:
     """One step of a :class:`Scenario`: an immutable value, equal and
     hashable by its fields.
 
-    ``to_json()`` writes ``[op, params]``, a parameter at its format-1
-    default left out; :meth:`from_json` reads one back, as this class or,
-    called on :class:`Step` itself, as whichever step its op names.
+    ``to_json()`` writes ``[op, params]``, a parameter at its default left
+    out; :meth:`from_json` reads one back, as this class or, called on
+    :class:`Step` itself, as whichever step its op names.
     :attr:`stimulus` is true of the steps a machine is worked by.
     """
 
@@ -320,8 +416,8 @@ class Step:
         return [repr(value) for value in self._values()]
 
     def to_json(self) -> list:
-        """``[op, params]``, the parameters at their format-1 defaults left
-        out and the keys sorted."""
+        """``[op, params]``, the parameters at their defaults left out and
+        the keys sorted."""
         return [self.op, dict(sorted(self._params().items()))]
 
     def _params(self) -> dict:
@@ -330,10 +426,10 @@ class Step:
     @classmethod
     def from_json(cls, data) -> "Step":
         """The step ``[op, params]`` describes. Raises :class:`NBTError` for
-        a reserved op (naming the phase that brings it), an op format 1 does
-        not have, a parameter it does not take, a missing one, and any value
-        the step's constructor refuses -- and, called on a subclass, for
-        data describing another kind of step."""
+        a reserved op (naming the phase that brings it), an op this format
+        does not have, a parameter it does not take, a missing one, and any
+        value the step's constructor refuses -- and, called on a subclass,
+        for data describing another kind of step."""
         step = _step_from_json(data)
         if cls is not Step and not isinstance(step, cls):
             raise NBTError(f"{data!r} describes a {type(step).__name__}, "
@@ -414,9 +510,13 @@ class Press(_AtStep):
 
 class Drop(Step):
     """An item entity of ``count`` x ``item`` at rest at the center of
-    ``at``. A stimulus: an item the game lacks is a harness fault naming
-    it, and a case that drops anything is judged on its expectations alone,
-    never on identical traces."""
+    ``at``. A stimulus, and a case that drops anything is judged on its
+    expectations alone, never on identical traces.
+
+    ``item`` is held by the item checks (``iteminfo.check_item``), which
+    refuse an item the game lacks before the game is asked, and kept as the
+    whole id they give back, a bare name being minecraft's; ``count`` is 1
+    to as many as one stack of it holds (``iteminfo.stack_size``)."""
 
     __slots__ = ("_at", "_item", "_count")
     op = "drop"
@@ -424,13 +524,13 @@ class Drop(Step):
     _fields = ("at", "item", "count")
 
     def __init__(self, at, item, count=1):
-        self._set(at=_place(at, "Drop: at"),
-                  item=_an_id(item, "Drop: item"),
-                  count=_ranged(count, 1, 64, "Drop: count"))
+        at = _place(at, "Drop: at")
+        item = _item(item, "Drop: item")
+        self._set(at=at, item=item, count=_stacked(count, item, "Drop: count"))
 
     at = property(lambda self: self._at, doc="The cell, or a port's name.")
-    item = property(lambda self: self._item, doc="The item's id.")
-    count = property(lambda self: self._count, doc="How many, 1 to 64.")
+    item = property(lambda self: self._item, doc="The item's whole id.")
+    count = property(lambda self: self._count, doc="How many, 1 to a stack of it.")
 
     def _repr_parts(self) -> list:
         parts = [repr(self._at), repr(self._item)]
@@ -457,6 +557,70 @@ class Drop(Step):
 
     def _resolved(self, lookup):
         return Drop(lookup(self._at), self._item, self._count)
+
+
+class Put(Step):
+    """A player's put: ``count`` of ``item`` into slot ``slot`` of the
+    container at ``at``, made as ``Slot.set`` makes one -- the container's
+    ``setItem``, then its ``setChanged``, which is what tells a comparator
+    beside it (javap, 26.3). A stimulus.
+
+    ``item`` is held by the item checks and kept as the whole id, as
+    :class:`Drop`'s is; ``count`` is 1 to as many as one stack of it holds;
+    ``slot`` is 0 to 26, the 27 slots of a chest, a barrel or a shulker box
+    being the most any one block's container has (``block_facts``). The
+    slot must be empty, or hold the same item with room for ``count`` more:
+    a put the game cannot make -- no container there, a slot past its
+    size, another item in it, more than it takes, an item it refuses --
+    changes nothing and is the case's failure, never the harness's."""
+
+    __slots__ = ("_at", "_item", "_count", "_slot")
+    op = "put"
+    stimulus = True
+    _fields = ("at", "item", "count", "slot")
+
+    def __init__(self, at, item, count=1, *, slot=0):
+        at = _place(at, "Put: at")
+        item = _item(item, "Put: item")
+        self._set(at=at, item=item, count=_stacked(count, item, "Put: count"),
+                  slot=_ranged(slot, 0, _SLOTS - 1, "Put: slot"))
+
+    at = property(lambda self: self._at,
+                  doc="The container's cell, or a port's name.")
+    item = property(lambda self: self._item, doc="The item's whole id.")
+    count = property(lambda self: self._count, doc="How many, 1 to a stack of it.")
+    slot = property(lambda self: self._slot, doc="The slot, 0 to 26.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._at), repr(self._item)]
+        if self._count != 1:
+            parts.append(repr(self._count))
+        if self._slot:
+            parts.append(f"slot={self._slot!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params = {"at": _json_place(self._at), "item": self._item}
+        if self._count != 1:
+            params["count"] = self._count
+        if self._slot:
+            params["slot"] = self._slot
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "count", "item", "slot"), ("at", "item"))
+        return cls(params["at"], params["item"], params.get("count", 1),
+                   slot=params.get("slot", 0))
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        return Put(cell(self._at), self._item, self._count, slot=self._slot)
+
+    def _resolved(self, lookup):
+        return Put(lookup(self._at), self._item, self._count, slot=self._slot)
 
 
 class Pulse(Step):
@@ -548,7 +712,16 @@ class Wake(Step):
     1200) watched. It holds when exactly ``changes`` distinct cells changed,
     in the passes or the settle, and no scheduled tick is still pending: 0
     for a machine at rest. ``changes=None`` records without judging, for the
-    harness's own self-tests only. Not a stimulus."""
+    harness's own self-tests only. Not a stimulus.
+
+    A cell counts when its state changed, or when its block entity's saved
+    data changed and that block entity is neither a container nor ticked by
+    its block -- which the driver decides in the game, by the game's own
+    ``Container`` and the block's ticker -- so a comparator stored with
+    another output than its inputs give counts, while a container's contents
+    moving at rest, a hopper's into a chest, do not; a cell whose state
+    changed counts once, whatever its block entity did. A layout holding no
+    block entity is judged as it always was."""
 
     __slots__ = ("_settle", "_changes")
     op = "wake"
@@ -723,9 +896,12 @@ class Expect(_StateCheck):
 
 class Unchanged(Step):
     """An assertion: every state of the box -- and every block entity's
-    SNBT, with ``block_entities=True`` -- equals snapshot ``since``, which an
-    earlier :class:`Snapshot` of the scenario took. Written as an
-    ``expect`` with ``unchanged_since``."""
+    SNBT, its whole text, with ``block_entities=True`` -- equals snapshot
+    ``since``, which an earlier :class:`Snapshot` of the scenario took: a
+    container's contents, and a hopper's ``TransferCooldown``, are in that
+    text. Written as an ``expect`` with ``unchanged_since``. A rig's
+    ``("unchanged", since)`` compiles to one comparing block entities
+    (:func:`compile_rig_steps`)."""
 
     __slots__ = ("_since", "_block_entities", "_name")
     op = "expect"
@@ -932,7 +1108,7 @@ class Delay(Step):
 class Sample(Step):
     """Those cells' states recorded every ``every`` ticks (1 to 1200) for
     ``ticks`` ticks (1 to 72000), in the background: the next step runs at
-    once. For clocks; never an assertion in format 1."""
+    once. For clocks; never an assertion."""
 
     __slots__ = ("_cells", "_every", "_ticks", "_name")
     op = "sample"
@@ -986,14 +1162,173 @@ class Sample(Step):
         return (0, self._ticks)
 
 
+def _counted(item, count, within, name, what: str) -> dict:
+    """What :class:`Holds` and :class:`Lying` share, held: an item held by
+    the item checks or None for every item together, a count of 0 to
+    100000, a window of 0 to 72000 ticks and an optional name."""
+    return {"item": None if item is None else _item(item, f"{what}: item"),
+            "count": _ranged(count, 0, _MOST_ITEMS, f"{what}: count"),
+            "within": _ranged(within, 0, _MAX_TICKS, f"{what}: within"),
+            "name": _maybe_named(name, f"{what}: name")}
+
+
+class _CountStep(Step):
+    """What :class:`Holds` and :class:`Lying` share: an item or None, a
+    count, a window and a name, and how their JSON and their reprs write
+    the four."""
+
+    __slots__ = ()
+
+    item = property(lambda self: self._item,
+                    doc="The item's whole id, or None for every item together.")
+    count = property(lambda self: self._count, doc="How many, exactly.")
+    within = property(lambda self: self._within,
+                      doc="Ticks after the last stimulus it may take.")
+    name = property(lambda self: self._name, doc="Its measure's name, or None.")
+
+    @property
+    def measure(self):
+        return self._name
+
+    def _counted_repr(self) -> list:
+        parts = [repr(self._item), repr(self._count)]
+        if self._within:
+            parts.append(f"within={self._within!r}")
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _counted_params(self) -> dict:
+        params: dict = {"count": self._count}
+        if self._item is not None:
+            params["item"] = self._item
+        if self._within:
+            params["within"] = self._within
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    def _span(self):
+        return (self._within, 0)
+
+
+class Holds(_CountStep):
+    """An assertion: the container at ``at`` holds exactly ``count`` (0 to
+    100000) of ``item``, summed over its slots -- or of every item together
+    where ``item`` is None -- at once (``within=0``) or by the tick
+    ``within`` (0 to 72000) after the last stimulus before this step, as
+    :class:`Expect` counts. Items are counted by their ids, whatever
+    components a stack carries, and ``item`` is held by the item checks and
+    kept as the whole id, as :class:`Put`'s is. No container at ``at`` is
+    the case's failure. Named, its count of ticks from that stimulus is a
+    measure."""
+
+    __slots__ = ("_at", "_item", "_count", "_within", "_name")
+    op = "holds"
+    _fields = ("at", "item", "count", "within", "name")
+
+    def __init__(self, at, item, count, *, within=0, name=None):
+        at = _place(at, "Holds: at")
+        self._set(at=at, **_counted(item, count, within, name, "Holds"))
+
+    at = property(lambda self: self._at,
+                  doc="The container's cell, or a port's name.")
+
+    def _repr_parts(self) -> list:
+        return [repr(self._at)] + self._counted_repr()
+
+    def _params(self) -> dict:
+        return {"at": _json_place(self._at), **self._counted_params()}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "count", "item", "name", "within"),
+                         ("at", "count"))
+        return cls(params["at"], params.get("item"), params["count"],
+                   within=params.get("within", 0), name=params.get("name"))
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        return Holds(cell(self._at), self._item, self._count, within=self._within,
+                     name=self._name)
+
+    def _resolved(self, lookup):
+        return Holds(lookup(self._at), self._item, self._count, within=self._within,
+                     name=self._name)
+
+
+class Lying(_CountStep):
+    """An assertion: the live item entities whose boxes meet the box of
+    cells between two corners hold exactly ``count`` (0 to 100000) of
+    ``item`` together -- or of every item where ``item`` is None -- at once
+    or by the tick ``within`` after the last stimulus, as :class:`Holds`
+    asks of a container. Named, a measure.
+
+    The corners are any two cells, kept as the box's ``low`` and ``high``,
+    so ``Lying(a, b, ...)`` and ``Lying(b, a, ...)`` are one step and a
+    turned box stays a box; while either is a port's name the two are kept
+    as given, and taken low and high once the scenario is resolved. Written
+    with ``from`` the low corner and ``to`` the high."""
+
+    __slots__ = ("_low", "_high", "_item", "_count", "_within", "_name")
+    op = "lying"
+    _fields = ("low", "high", "item", "count", "within", "name")
+
+    def __init__(self, corner1, corner2, item, count, *, within=0, name=None):
+        low = _place(corner1, "Lying: corner1")
+        high = _place(corner2, "Lying: corner2")
+        if not isinstance(low, str) and not isinstance(high, str):
+            low, high = tuple(map(min, low, high)), tuple(map(max, low, high))
+        self._set(low=low, high=high, **_counted(item, count, within, name, "Lying"))
+
+    low = property(lambda self: self._low,
+                   doc="The box's low corner, or a port's name until resolved.")
+    high = property(lambda self: self._high,
+                    doc="The box's high corner, or a port's name until resolved.")
+
+    def _repr_parts(self) -> list:
+        return [repr(self._low), repr(self._high)] + self._counted_repr()
+
+    def _params(self) -> dict:
+        return {"from": _json_place(self._low), "to": _json_place(self._high),
+                **self._counted_params()}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("count", "from", "item", "name", "to", "within"),
+                         ("count", "from", "to"))
+        return cls(params["from"], params["to"], params.get("item"), params["count"],
+                   within=params.get("within", 0), name=params.get("name"))
+
+    def cells(self) -> tuple:
+        return (self._low, self._high)
+
+    def _mapped(self, cell, props):
+        return Lying(cell(self._low), cell(self._high), self._item, self._count,
+                     within=self._within, name=self._name)
+
+    def _resolved(self, lookup):
+        return Lying(lookup(self._low), lookup(self._high), self._item, self._count,
+                     within=self._within, name=self._name)
+
+
 #: The steps that work a machine. A window counts from the last of them.
-STIMULI = (Use, Press, Pulse, Drop, SetTime)
+STIMULI = (Use, Press, Pulse, Drop, SetTime, Put)
 
 #: Ops later phases bring, refused by name until then.
-_RESERVED = {"put": "2", "spawn": "4", "player": "5", "random_tick": "MC"}
+_RESERVED = {"spawn": "4", "player": "5", "random_tick": "MC"}
 
 _BY_OP = {step.op: step for step in (Use, Press, Drop, Pulse, SetTime, Wait, Wake,
-                                     Snapshot, WaitUntil, Delay, Sample)}
+                                     Snapshot, WaitUntil, Delay, Sample, Put, Holds,
+                                     Lying)}
+
+#: The observations a step's name tells apart, so a scenario names each once.
+_OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying)
+
+#: What the steps share, which no scenario holds as a step.
+_ABSTRACT = (Step, _AtStep, _StateCheck, _CountStep)
 
 
 def _step_from_json(data) -> Step:
@@ -1030,9 +1365,9 @@ class Scenario:
     that is not a step (a TypeError); two snapshots of one name; an
     :class:`Unchanged` naming no earlier snapshot; two named observations
     (:class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`,
-    :class:`Delay`) of one name, since a failure is told apart by its
-    step's name; two samples of one name. Equal and hashable by name and
-    steps.
+    :class:`Delay`, :class:`Holds`, :class:`Lying`) of one name, since a
+    failure is told apart by its step's name; two samples of one name.
+    Equal and hashable by name and steps.
     """
 
     __slots__ = ("_name", "_steps")
@@ -1049,7 +1384,7 @@ class Scenario:
         observed: set = set()
         samples: set = set()
         for index, step in enumerate(steps):
-            if not isinstance(step, Step) or type(step) in (Step, _AtStep, _StateCheck):
+            if not isinstance(step, Step) or type(step) in _ABSTRACT:
                 raise TypeError(f"scenario {name!r}: step {index} is not a "
                                 f"step value: {step!r}")
             if isinstance(step, Snapshot):
@@ -1066,8 +1401,7 @@ class Scenario:
                     raise NBTError(f"scenario {name!r} takes two samples "
                                    f"named {step.name!r}")
                 samples.add(step.name)
-            label = getattr(step, "name", None) if isinstance(
-                step, (Expect, Unchanged, WaitUntil, Delay)) else None
+            label = step.name if isinstance(step, _OBSERVATIONS) else None
             if label is not None:
                 if label in observed:
                     raise NBTError(f"scenario {name!r} names two observations "
@@ -1150,9 +1484,13 @@ class Scenario:
         mapping through ``props(p, block)``: an :class:`Expect`'s and a
         :class:`WaitUntil`'s, ``block`` the step's own, and both halves of a
         :class:`Delay`'s, ``block`` None. A props mapping goes in as a new
-        dict and must come back a mapping of str to str. Both of a case's
-        compile paths turn their props here. Raises :class:`NBTError` for a
-        scenario whose ports are not yet resolved."""
+        dict and must come back a mapping of str to str. A :class:`Put`'s
+        and a :class:`Holds`' cell go through ``cell`` as every cell does,
+        and both corners of a :class:`Lying`, taken low and high again
+        after, so a turned box stays a box; none of the three has props.
+        Both of a case's compile paths turn their props here. Raises
+        :class:`NBTError` for a scenario whose ports are not yet
+        resolved."""
         names = self.ports()
         if names:
             raise NBTError(f"scenario {self._name!r} still names the ports "
@@ -1216,30 +1554,58 @@ class Scenario:
 # A rig's verbs
 # --------------------------------------------------------------------------
 
-#: 1c's rig verbs and the length of each verb's tuple.
-_RIG_VERBS = {"wake": 2, "use": 2, "press": 2, "drop": 4, "expect": 4, "delay": 6}
+#: A rig's verbs, in the order ``rigs.STEP_VERBS`` lists them, each with the
+#: lengths its tuple may have: a verb that may name its measure is one
+#: longer with the name, written last.
+_RIG_VERBS = {"wake": (2,), "use": (2,), "press": (2,), "drop": (4,), "delay": (6,),
+              "expect": (4, 5), "put": (5,), "holds": (5, 6), "block": (4, 5),
+              "lies": (6, 7), "wait": (2,), "snapshot": (2,), "unchanged": (2,)}
 
 
 def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
     """A rig's neutral steps (``craft.build.machines.rigs``) as a
     :class:`Scenario` named ``name``.
 
-    ============================================  ==============================
-    rig step                                      step
-    ============================================  ==============================
-    ``("wake", n)``                               ``Wake(changes=n)``
-    ``("use", c)``                                ``Use(c)``
-    ``("press", c)``                              ``Press(c)``
-    ``("drop", c, item, n)``                      ``Drop(c, item, n)``
-    ``("expect", c, props, w)``                   ``Expect(c, props, within=w)``
-    ``("delay", a, pa, b, pb, t)``                ``Delay((a, pa), (b, pb), t,
-                                                  timeout=t + 40,
-                                                  name=f"delay_{i}")``
-    ============================================  ==============================
+    ==================================================  ===========================
+    rig step                                            step
+    ==================================================  ===========================
+    ``("wake", n)``                                     ``Wake(changes=n)``
+    ``("use", c)``                                      ``Use(c)``
+    ``("press", c)``                                    ``Press(c)``
+    ``("drop", c, item, n)``                            ``Drop(c, item, n)``
+    ``("delay", a, pa, b, pb, t)``                      ``Delay((a, pa), (b, pb),
+                                                        t, timeout=t + 40,
+                                                        name=f"delay_{i}")``
+    ``("expect", c, props, w)``, or with ``name``       ``Expect(c, props,
+                                                        within=w, name=name)``
+    ``("put", c, item, n, slot)``                       ``Put(c, item, n,
+                                                        slot=slot)``
+    ``("holds", c, item, n, w)``, or with ``name``      ``Holds(c, item, n,
+                                                        within=w, name=name)``
+    ``("block", c, block, w)``, or with ``name``        ``Expect(c, block=block,
+                                                        within=w, name=name)``
+    ``("lies", c1, c2, item, n, w)``, or with ``name``  ``Lying(c1, c2, item, n,
+                                                        within=w, name=name)``
+    ``("wait", t)``                                     ``Wait(t)``
+    ``("snapshot", name)``                              ``Snapshot(name)``
+    ``("unchanged", since)``                            ``Unchanged(since,
+                                                        block_entities=True)``
+    ==================================================  ===========================
 
-    ``i`` counts the rig's delay steps from 1, so each delay is a recorded
-    measure: a rig's first is ``delay_1``. Raises :class:`NBTError` naming a
-    verb it does not have, or a step of the wrong length.
+    Each verb's tuple is exactly one of its lengths: the four that may name
+    their measure take the name last, one longer, and a name given that way
+    is a name, never None. ``i`` counts the rig's delay steps from 1, so
+    each delay is a recorded measure: a rig's first is ``delay_1``. An
+    ``unchanged`` compares every block entity's whole text as well as every
+    state, a hopper's ``TransferCooldown`` among it: a machine's hopper is
+    written at 0, which is what an idle hopper's ticker sets it to whenever
+    it is not cooling down (``HopperBlockEntity.pushItemsTick``, javap,
+    26.3), so it holds still through a wake. The six verbs the rigs first
+    spoke compile to the steps they always did, so no verdict pinned to a
+    rig's scenario moves; ``rigs.STEP_VERBS`` lists the thirteen in this
+    table's order. Raises :class:`NBTError` naming a verb it does not have,
+    a step of none of its verb's lengths, and anything the step it compiles
+    to refuses.
     """
     out = []
     delays = 0
@@ -1252,9 +1618,14 @@ def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
         if verb not in _RIG_VERBS:
             raise NBTError(f"rig step {index} names the verb {verb!r}, and a "
                            f"rig's verbs are {', '.join(_RIG_VERBS)}")
-        if len(step) != _RIG_VERBS[verb]:
-            raise NBTError(f"rig step {index}, {verb!r}, is {_RIG_VERBS[verb]} "
-                           f"long, not {len(step)}: {step!r}")
+        lengths = _RIG_VERBS[verb]
+        if len(step) not in lengths:
+            raise NBTError(f"rig step {index}, {verb!r}, is "
+                           f"{' or '.join(map(str, lengths))} long, not "
+                           f"{len(step)}: {step!r}")
+        # The long form of a verb that may name its measure: its last item.
+        label = (_named(step[-1], f"rig step {index}: name")
+                 if len(step) > lengths[0] else None)
         if verb == "wake":
             out.append(Wake(changes=step[1]))
         elif verb == "use":
@@ -1263,14 +1634,29 @@ def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
             out.append(Press(step[1]))
         elif verb == "drop":
             out.append(Drop(step[1], step[2], step[3]))
-        elif verb == "expect":
-            out.append(Expect(step[1], step[2], within=step[3]))
-        else:
+        elif verb == "delay":
             delays += 1
             _, first, first_props, then, then_props, ticks = step
             ticks = _ranged(ticks, 0, _MAX_TICKS - 40, f"rig step {index}: ticks")
             out.append(Delay((first, first_props), (then, then_props), ticks,
                              timeout=ticks + 40, name=f"delay_{delays}"))
+        elif verb == "expect":
+            out.append(Expect(step[1], step[2], within=step[3], name=label))
+        elif verb == "put":
+            out.append(Put(step[1], step[2], step[3], slot=step[4]))
+        elif verb == "holds":
+            out.append(Holds(step[1], step[2], step[3], within=step[4], name=label))
+        elif verb == "block":
+            out.append(Expect(step[1], block=step[2], within=step[3], name=label))
+        elif verb == "lies":
+            out.append(Lying(step[1], step[2], step[3], step[4], within=step[5],
+                             name=label))
+        elif verb == "wait":
+            out.append(Wait(step[1]))
+        elif verb == "snapshot":
+            out.append(Snapshot(step[1]))
+        else:
+            out.append(Unchanged(step[1], block_entities=True))
     return Scenario(name, out)
 
 
@@ -1296,25 +1682,42 @@ POSITIONAL_BLOCKS = frozenset({"minecraft:redstone_wire", "minecraft:piston",
 _VERDICT_WORDS = ("pass", "fail", "varies")
 
 
+def _yzx(cell) -> tuple:
+    """A cell's place in ``(y, z, x)`` order, the one order a layout keeps."""
+    return (cell[1], cell[2], cell[0])
+
+
+def _a_layout(schematic) -> Schematic:
+    """``schematic`` if it is a Schematic, else a TypeError naming it."""
+    if not isinstance(schematic, Schematic):
+        raise TypeError(f"a layout is a Schematic, not {schematic!r}")
+    return schematic
+
+
+def _copied_tag(tag):
+    """A copy of ``tag`` that shares nothing a caller can change, every tag
+    of its own type: a list keeps its element type and an array its
+    typecode, which ``copy.deepcopy`` does not keep."""
+    if isinstance(tag, TagCompound):
+        return TagCompound((key, _copied_tag(value)) for key, value in tag.items())
+    if isinstance(tag, TagList):
+        return TagList([_copied_tag(item) for item in tag], tag.element_type)
+    if isinstance(tag, (TagByteArray, TagIntArray, TagLongArray)):
+        return type(tag)(tag)
+    return tag
+
+
 def layout_cells(schematic) -> dict:
     """``{(x, y, z): BlockState}``: every cell of ``schematic`` holding
     neither one of the game's airs nor ``minecraft:structure_void``, keyed by
-    the schematic's own coordinates, in ``(y, z, x)`` order.
+    the schematic's own coordinates, in ``(y, z, x)`` order. What its block
+    entities and entities hold is :func:`layout_block_entities`' and
+    :func:`layout_entities`', and :func:`schematic_digest` reads both.
 
-    Raises :class:`NBTError` for a schematic holding a block entity or an
-    entity (format 1 of the layout text has no line for either), or no cell
-    at all; ``TypeError`` for anything but a
+    Raises :class:`NBTError` for a schematic holding no cell at all;
+    ``TypeError`` for anything but a
     :class:`~heaton_voxel.schem.Schematic`."""
-    if not isinstance(schematic, Schematic):
-        raise TypeError(f"a layout is a Schematic, not {schematic!r}")
-    if schematic.block_entities:
-        first = sorted(schematic.block_entities)[0]
-        raise NBTError(f"a layout holds no block entity in format 1, and this "
-                       f"one holds {len(schematic.block_entities)}, the first "
-                       f"at {first}")
-    if schematic.entities:
-        raise NBTError(f"a layout holds no entity in format 1, and this one "
-                       f"holds {len(schematic.entities)}")
+    _a_layout(schematic)
     palette = schematic.palette
     keep = [state.name not in AIR_BLOCKS and state.name != STRUCTURE_VOID
             for state in palette]
@@ -1336,30 +1739,208 @@ def layout_cells(schematic) -> dict:
     return cells
 
 
+def layout_block_entities(schematic) -> dict:
+    """``{(x, y, z): TagCompound}``: every block entity ``schematic`` holds,
+    keyed by its own cell in the schematic's coordinates, in ``(y, z, x)``
+    order, each a copy, so nothing done to one moves the layout.
+    ``TypeError`` for anything but a
+    :class:`~heaton_voxel.schem.Schematic`."""
+    held = _a_layout(schematic).block_entities
+    return {cell: _copied_tag(held[cell]) for cell in sorted(held, key=_yzx)}
+
+
+def layout_entities(schematic) -> list:
+    """Every entity ``schematic`` holds, each a copy, in the schematic's own
+    order: its ``Pos``, and a frame's ``block_pos``, in the schematic's
+    coordinates, as the schematic keeps them. ``TypeError`` for anything
+    but a :class:`~heaton_voxel.schem.Schematic`."""
+    return [_copied_tag(tag) for tag in _a_layout(schematic).entities]
+
+
+#: The moving piston's class, whose block entity the game never makes where
+#: none is stored: ``MovingPistonBlock.newBlockEntity`` gives none (javap,
+#: 26.3).
+_MOVING_PISTON = "MovingPistonBlock"
+
+
+def _keepers_without(schematic, cells) -> list:
+    """A fault for each cell of ``cells`` whose block keeps a block entity
+    (``block_facts.block_entity_of``) and that ``schematic`` stores none
+    for, in ``(y, z, x)`` order.
+
+    The game places a layout through ``StructureTemplate.placeInWorld``,
+    which sets such a block with no block entity data, and
+    ``LevelChunk.setBlockState`` then makes it a fresh one through its
+    block's ``newBlockEntity`` (javap, 26.3) -- a hopper at its fresh
+    ``TransferCooldown`` of -1 -- which no line of the layout would say: a
+    hopper stored bare and one stored as ``Contents.hopper()`` writes would
+    place alike and digest apart. A moving piston (:data:`_MOVING_PISTON`)
+    is the exception: the game makes it none, so placed it holds none, as
+    its layout says."""
+    stored = schematic.block_entities
+    faults = []
+    for cell, state in cells.items():
+        if cell in stored or block_entity_of(state.name) is None \
+                or _MOVING_PISTON in classes_of(state.name):
+            continue
+        faults.append(f"{cell} holds {state}, whose block keeps a block entity, and "
+                      f"none is stored: placing the layout makes it a fresh one, and "
+                      f"no pin would say what that holds")
+    return faults
+
+
+def _read_contents(schematic, cells) -> tuple:
+    """``(block_entities, entities)``: the tails ``layout.layout_digest``
+    takes for ``schematic``'s block entities, ``{cell: "<kind>
+    <canonical>"}``, and for its entities, ``[(anchor, "<kind> <on>
+    <canonical>")]``, a cart's ``on`` written ``-`` -- each read as the
+    game reads it, by ``Contents.read`` and ``Occupant.read`` at the
+    schematic's DataVersion, an entity anchored at the cell it is read to
+    stand in. ``cells`` is the schematic's :func:`layout_cells`. Raises
+    :class:`NBTError` naming every one no layout can pin, and every block
+    that keeps a block entity with none stored (:func:`_keepers_without`):
+    :func:`schematic_digest` lists them."""
+    version = schematic.data_version
+    faults = []
+    block_entities = {}
+    for cell in sorted(schematic.block_entities, key=_yzx):
+        where = f"the block entity at {cell}"
+        state = cells.get(cell)
+        if state is None:
+            faults.append(f"{where} stands in a cell the layout holds no block "
+                          f"in, and a block entity is a block's")
+            continue
+        try:
+            held = Contents.read(schematic.block_entities[cell], version)
+        except NBTError as error:
+            faults.append(f"{where} does not read: {error}")
+            continue
+        unread = version_fault(version, noun(held.kind))
+        own = kind_of(state.name)
+        if unread is not None:
+            faults.append(f"{where} is {noun(held.kind)} stored at DataVersion "
+                          f"{version}, and {unread}")
+        elif held.raw:
+            faults.append(f"{where} is {held.describe()}")
+        elif own != held.kind:
+            faults.append(f"{where} is {noun(held.kind)}, and the {state.name} "
+                          f"there holds "
+                          f"{'no block entity' if own is None else noun(own)}: "
+                          f"a block entity is the one its block holds")
+        else:
+            block_entities[cell] = f"{held.kind} {held.canonical()}"
+    faults += _keepers_without(schematic, cells)
+    entities = []
+    for index, tag in enumerate(schematic.entities):
+        try:
+            placed = Occupant.read(tag, version)
+        except NBTError as error:
+            faults.append(f"entity {index} does not read: {error}")
+            continue
+        occupant = placed.occupant
+        where = f"the entity at {placed.cell}"
+        unread = entity_version_fault(version, noun(occupant.kind))
+        if unread is not None:
+            faults.append(f"{where} is {noun(occupant.kind)} stored at "
+                          f"DataVersion {version}, and {unread}")
+        elif occupant.raw:
+            faults.append(f"{where} is {occupant.describe()}")
+        else:
+            entities.append((placed.cell, f"{occupant.kind} {occupant.on or '-'} "
+                                          f"{occupant.canonical()}"))
+    if faults:
+        raise NBTError(f"a layout is pinned by what its block entities and "
+                       f"entities hold as the game reads them, and in this one "
+                       f"{'; '.join(faults)}")
+    return block_entities, entities
+
+
 def schematic_digest(schematic) -> str:
-    """The layout digest of ``schematic``'s cells (``layout.layout_digest``
-    of :func:`layout_cells`): a case's ``placed``, and its ``pin`` where no
-    circuit gives one. For a circuit ``c``, ``schematic_digest(c.to_schematic(
-    dv))`` is ``c.layout_digest()``, and placed, ``placed_digest()``."""
-    return layout_digest(layout_cells(schematic))
+    """The layout digest of ``schematic`` (``layout.layout_digest``): its
+    cells (:func:`layout_cells`), each block entity's line ending
+    ``"<kind> <canonical>"`` and each entity's ``"<kind> <on>
+    <canonical>"``, a cart's ``on`` written ``-`` -- what each holds as
+    the game reads it (``Contents.read``, ``Occupant.read``) at the
+    schematic's DataVersion, an entity anchored at the cell it is read to
+    stand in. A case's ``placed``, and its ``pin`` where no circuit gives
+    one. For a circuit ``c``, ``schematic_digest(c.to_schematic(dv))`` is
+    ``c.layout_digest()``, and placed, ``placed_digest()``. A layout
+    holding no block entity and no entity is written in format 1, so its
+    digest is the one it always had.
+
+    Raises :class:`NBTError`, naming every one, for a block entity or an
+    entity that reads raw -- its kind one no contents case reads, or what
+    it holds other than the value its kind writes would hold; a block
+    entity stored at a DataVersion no block entity was read from the game
+    at (``contents_facts.PROBED_VERSIONS``) and an entity at one no entity
+    was read at (``contents_facts.ENTITY_VERSIONS``); a block entity in a
+    cell holding no block, or of another kind than its block holds; one
+    that does not read at all, naming no type or standing nowhere; a block
+    that keeps a block entity with none stored, which the game makes a
+    fresh one as it places the layout -- but a moving piston, which it
+    makes none; and for all :func:`layout_cells` refuses."""
+    cells = layout_cells(schematic)
+    block_entities, entities = _read_contents(schematic, cells)
+    return layout_digest(cells, block_entities=block_entities, entities=entities)
+
+
+def rendering_digest(schematic):
+    """What the game is handed of ``schematic``'s block entities and
+    entities, as the hex sha256 of a text; None for a schematic holding
+    neither.
+
+    A layout's digest says what its block entities and entities are meant
+    to hold (:func:`schematic_digest`), never the bytes a game version
+    renders from that, so a change to how a value renders would move no
+    pin. This digest is of the bytes: a line ``"{x} {y} {z} {snbt}"`` for
+    each block entity, in ``(y, z, x)`` order of its cell in the
+    schematic's coordinates, then a line ``"{snbt}"`` for each entity in
+    the schematic's order, its ``UUID`` left out, since the game's
+    structure placement gives every entity a fresh one
+    (``StructureTemplate.placeEntities``, javap, 26.3); each ``snbt`` the
+    tag as ``to_snbt`` writes it, each line ending in a newline, UTF-8. A
+    family fixture records it, as ``rendered``, for each case whose layout
+    holds either. The text is this module's own. ``TypeError`` for
+    anything but a :class:`~heaton_voxel.schem.Schematic`."""
+    held = _a_layout(schematic).block_entities
+    if not held and not schematic.entities:
+        return None
+    lines = [f"{x} {y} {z} {to_snbt(held[(x, y, z)])}"
+             for x, y, z in sorted(held, key=_yzx)]
+    lines += [to_snbt(TagCompound((key, value) for key, value in tag.items()
+                                  if key != "UUID"))
+              for tag in schematic.entities]
+    text = "".join(f"{line}\n" for line in lines)
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _content(schematic) -> tuple:
     """What a schematic holds, for comparing two layouts: their size,
-    DataVersion and every cell's state, air and voids included."""
+    DataVersion and every cell's state, air and voids included, and every
+    block entity by its cell and its SNBT and every entity's SNBT, in the
+    schematic's order."""
     palette = schematic.palette
+    held = schematic.block_entities
     return (schematic.size, schematic.data_version,
-            tuple(palette[slot] for slot in schematic.indices()))
+            tuple(palette[slot] for slot in schematic.indices()),
+            tuple((cell, to_snbt(held[cell])) for cell in sorted(held, key=_yzx)),
+            tuple(to_snbt(tag) for tag in schematic.entities))
 
 
 def _copy(schematic) -> Schematic:
-    """A copy of a layout: a turn of no quarters copies every store."""
-    return schematic.rotated(0)
+    """A copy of a layout: a turn of no quarters copies every store, and
+    the entities are copied again as they stand, since even that turn
+    rewrites an entity's yaw into [-180, 180)."""
+    copy = schematic.rotated(0)
+    copy.entities = [_copied_tag(tag) for tag in schematic.entities]
+    return copy
 
 
 def _canonical(schematic) -> Schematic:
     """A copy of ``schematic`` with every state's defaults filled in, so a
-    turn turns the property a state leaves unsaid as it turns the rest."""
+    turn turns the property a state leaves unsaid as it turns the rest, and
+    with copies of its block entities and entities, so a turned layout
+    keeps them."""
     width, height, length = schematic.size
     copy = Schematic(width, height, length, schematic.data_version,
                      offset=schematic.offset)
@@ -1371,6 +1952,9 @@ def _canonical(schematic) -> Schematic:
             for x in range(width):
                 copy.set_block(x, y, z, palette[indices[position]])
                 position += 1
+    copy.block_entities = {cell: _copied_tag(tag)
+                           for cell, tag in schematic.block_entities.items()}
+    copy.entities = [_copied_tag(tag) for tag in schematic.entities]
     return copy
 
 
@@ -1418,6 +2002,39 @@ def _inside(cells, size, what: str) -> None:
                            f"of one cell round it")
 
 
+def _contained(local: Scenario, scenario: Scenario, layout, what: str) -> None:
+    """Every :class:`Put` and :class:`Holds` of ``scenario``, compiled into
+    ``layout``'s cells, at a container of the layout: a cell of its own box
+    -- no margin -- whose block has slots (``block_entity_of``), and a
+    put's slot one of them. Each refusal names the step and its cell as
+    ``local`` writes them."""
+    width, height, length = layout.size
+    for index, (written, step) in enumerate(zip(local.steps, scenario.steps)):
+        if not isinstance(step, (Put, Holds)):
+            continue
+        doing = (f"puts into {written.at}" if isinstance(step, Put)
+                 else f"counts what {written.at} holds")
+        x, y, z = step.at
+        if not (0 <= x < width and 0 <= y < height and 0 <= z < length):
+            raise NBTError(f"{what}: step {index} {doing}, outside the layout's "
+                           f"{width}x{height}x{length} box, where no container "
+                           f"of the layout stands")
+        state = layout.get_block(x, y, z)
+        found = block_entity_of(state.name)
+        slots = found[1] if found is not None else None
+        if isinstance(slots, bool) or not isinstance(slots, int) or slots < 1:
+            held = ("no block" if state.name in AIR_BLOCKS
+                    or state.name == STRUCTURE_VOID
+                    else f"{state.name}, which holds no items")
+            raise NBTError(f"{what}: step {index} {doing}, where the layout "
+                           f"holds {held}")
+        if isinstance(step, Put) and step.slot >= slots:
+            listed = "0" if slots == 1 else f"0 to {slots - 1}"
+            raise NBTError(f"{what}: step {index} puts into slot {step.slot} of "
+                           f"the {state.name} at {written.at}, which has "
+                           f"{slots} slot{'' if slots == 1 else 's'}, {listed}")
+
+
 class Case:
     """One layout, at one turn and hand, asked one scenario.
 
@@ -1428,21 +2045,24 @@ class Case:
       ``fixtures/machines/<family>.json`` it is vendored in;
     * ``facing``, ``mirrored`` -- the frame, one of :data:`FRAMES`;
     * ``pin`` -- the digest of the **unturned** layout, the verdict's key;
-    * ``layout`` -- the **turned** layout that runs, without its margin:
-      the case holds a copy of the schematic it was given, and each read
-      gives a copy of that, so nothing done to either moves the layout away
-      from ``placed``;
+    * ``layout`` -- the **turned** layout that runs, without its margin,
+      its block entities and entities with it: the case holds a copy of the
+      schematic it was given, and each read gives a copy of that, so
+      nothing done to either moves the layout away from ``placed``;
     * ``placed`` -- :func:`schematic_digest` of ``layout``;
     * ``local`` -- the scenario as written, in local cells;
     * ``scenario`` -- compiled: its cells in ``layout``'s coordinates;
     * ``expect`` -- ``"pass"``, ``"fail"`` or (``bench`` only) ``"varies"``.
 
     Refused (:class:`NBTError`, naming the rule): a layout that is not a
-    schematic, or holds a block entity or an entity; a frame not in
-    :data:`FRAMES`; a ``pin`` that is not 64 hex; a ``placed`` other than
+    schematic, or holds what :func:`schematic_digest` refuses; a frame not
+    in :data:`FRAMES`; a ``pin`` that is not 64 hex; a ``placed`` other than
     the layout's digest; a scenario still naming a port, or two that are
     not one scenario turned; a compiled cell outside the layout's box grown
-    by one; and, outside ``bench``, an ``expect`` other than pass or fail,
+    by one; a :class:`Put` or a :class:`Holds` whose compiled cell is
+    outside the layout's own box, or holds a block with no slots, and a put
+    into a slot past that block's, each naming the step and its cell as
+    written; and, outside ``bench``, an ``expect`` other than pass or fail,
     a stimulus before a ``Wake(changes=0)``, and a ``Wake(changes=None)``.
 
     Immutable, and not hashable: it holds a schematic. Two cases are equal
@@ -1469,7 +2089,11 @@ class Case:
         if not isinstance(layout, Schematic):
             raise NBTError(f"{what}: its layout is a Schematic, not {layout!r}")
         cells = layout_cells(layout)
-        found = layout_digest(cells)
+        try:
+            block_entities, entities = _read_contents(layout, cells)
+        except NBTError as error:
+            raise NBTError(f"{what}: {error}") from None
+        found = layout_digest(cells, block_entities=block_entities, entities=entities)
         if placed != found:
             raise NBTError(f"{what}: placed is {placed[:12]}..., and the layout "
                            f"it holds digests to {found[:12]}...")
@@ -1489,6 +2113,7 @@ class Case:
                            f"not {expect!r}")
         _at_rest_rule(family, expect, local, what)
         _inside(scenario.cells(), layout.size, f"{what}, scenario {scenario.name!r}")
+        _contained(local, scenario, layout, what)
         set_ = object.__setattr__
         set_(self, "_rule", rule)
         set_(self, "_family", family)
@@ -1616,7 +2241,8 @@ def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
     local cells, their ports resolved. Each frame's layout is the unturned
     one, its states' defaults filled in, flipped along x when mirrored and
     then rotated a quarter turn clockwise per quarter of its facing (south
-    0, west 1, north 2, east 3) -- the lower tier's flip-then-rotate. Every
+    0, west 1, north 2, east 3) -- the lower tier's flip-then-rotate, which
+    turns its block entities' cells and its entities with it. Every
     scenario cell goes through the same map, and every props mapping
     through ``properties_mirrored(props, "x")`` when mirrored and then
     ``properties_rotated_cw`` per quarter, by :meth:`Scenario.mapped`.
@@ -1625,12 +2251,13 @@ def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
     turned layout's.
 
     Refused (:class:`NBTError`, naming the rule): a layout that is not a
-    schematic, or holds a block entity or an entity; a frame not in
-    :data:`FRAMES`, or one twice; no scenario, a value that is not a
-    scenario, two of one name, or one still naming a port; a scenario cell
-    outside the layout's box grown by one, after ``origin``; in a frame that
-    turns, a state carrying a direction the vocabulary cannot turn
-    (``directional_leftovers``); and every rule :class:`Case` keeps.
+    schematic, or holds what :func:`schematic_digest` refuses, unturned or
+    in a frame; a frame not in :data:`FRAMES`, or one twice; no scenario, a
+    value that is not a scenario, two of one name, or one still naming a
+    port; a scenario cell outside the layout's box grown by one, after
+    ``origin``; in a frame that turns, a state carrying a direction the
+    vocabulary cannot turn (``directional_leftovers``); and every rule
+    :class:`Case` keeps.
     """
     if not isinstance(rule, str) or not rule or any(ch.isspace() for ch in rule):
         raise NBTError(f"a case's rule is a non-empty name with no spaces, "
@@ -1640,6 +2267,10 @@ def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
     if not isinstance(layout, Schematic):
         raise NBTError(f"{what}: its layout is a Schematic, not {layout!r}")
     cells = layout_cells(layout)
+    try:
+        block_entities, entities = _read_contents(layout, cells)
+    except NBTError as error:
+        raise NBTError(f"{what}: {error}") from None
     origin = _cell(origin, f"{what}: origin")
     if isinstance(scenarios, Scenario):
         scenarios = (scenarios,)
@@ -1662,7 +2293,7 @@ def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
         _at_rest_rule(family, expect, scenario, f"{what}, scenario {scenario.name!r}")
         shifted = [tuple(c + o for c, o in zip(cell, origin)) for cell in scenario.cells()]
         _inside(shifted, layout.size, f"{what}, scenario {scenario.name!r}")
-    found = layout_digest(cells)
+    found = layout_digest(cells, block_entities=block_entities, entities=entities)
     if pin is None:
         pin = found
     elif not isinstance(pin, str) or not _HEX64.match(pin):
@@ -1690,10 +2321,17 @@ def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
     for facing, mirrored in frames:
         quarters = _QUARTERS[facing]
         turned = base.flipped("x") if mirrored else base
-        turned = turned.rotated(90 * quarters)
+        if quarters:
+            # A turn of no quarters is none: the lower tier's would still
+            # rewrite every entity's yaw into [-180, 180).
+            turned = turned.rotated(90 * quarters)
         cell_map = _turn_cell(origin, layout.size, mirrored, quarters)
         props_map = _turn_props(mirrored, quarters)
-        placed = schematic_digest(turned)
+        try:
+            placed = schematic_digest(turned)
+        except NBTError as error:
+            hand = ", mirrored" if mirrored else ""
+            raise NBTError(f"{what}, facing {facing}{hand}: {error}") from None
         for scenario in scenarios:
             cases.append(Case(rule, family, facing, mirrored, pin, turned, placed,
                               scenario, scenario.mapped(cell_map, props_map), expect))
@@ -1862,6 +2500,174 @@ def nearest_interior(reference, size) -> tuple:
 
 
 # --------------------------------------------------------------------------
+# Ticker order
+# --------------------------------------------------------------------------
+
+_HOPPER = "minecraft:hopper"
+
+#: How many hoppers act on one container, in words: four may push into it
+#: from its sides and one from above, and one below it may pull.
+_HOW_MANY = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+
+#: The ways a hopper faces, and the halves a chest stands as.
+_HOPPER_FACES = ("down", "north", "south", "west", "east")
+_CHEST_TYPES = ("single", "left", "right")
+
+#: Why a layout whose hoppers race over a container stands only in the
+#: bench, the words every such sentence ends in.
+_TICKER_WHY = ("in the order the game ticks block entities, which a world sets "
+               "as it loads a chunk and no hash class covers; only the bench "
+               "runs such a layout until a run can vary that order")
+
+
+def _states(layout) -> dict:
+    """``{cell: BlockState}`` of ``layout``: a Schematic's
+    :func:`layout_cells`, or a mapping of cells to states."""
+    if isinstance(layout, Schematic):
+        cells = layout_cells(layout)
+    elif isinstance(layout, Mapping):
+        cells = {}
+        for cell, state in layout.items():
+            if not isinstance(state, BlockState):
+                raise TypeError(f"a layout maps cells to block states, and "
+                                f"{cell!r} holds {state!r}")
+            cells[_cell(cell, "a layout's cell")] = state
+    else:
+        raise TypeError(f"a layout is a Schematic or a mapping of cells to "
+                        f"block states, not {layout!r}")
+    return cells
+
+
+def _taken(state, key: str, values):
+    """``state``'s ``key`` as the game loads it: the value given where it
+    is one of ``values``, and otherwise its block's default -- a value left
+    unsaid, or one the property does not parse, which the game leaves at
+    the default state it reads from (``NbtUtils.setValueHelper``, javap,
+    26.3)."""
+    value = state.properties.get(key)
+    if value in values:
+        return value
+    return BlockState(state.name).canonical().properties.get(key)
+
+
+def _beside(cell, face: str) -> tuple:
+    """The cell beside ``cell`` on its ``face`` side, one of the six."""
+    if face in ("down", "up"):
+        return (cell[0], cell[1] + (1 if face == "up" else -1), cell[2])
+    dx, dz = COMPASS[face]
+    return (cell[0] + dx, cell[1], cell[2] + dz)
+
+
+def _chest_half(cell, states: dict):
+    """The other half of the double chest whose one half stands at ``cell``,
+    or None, paired as ``DoubleBlockCombiner.combineWithNeigbour`` pairs
+    them (javap, 26.3): a chest block's half, ``type`` left or right, and
+    beside it on the side ``ChestBlock.getConnectedDirection`` names --
+    clockwise of its facing for left, counterclockwise for right -- the
+    same block, the other half, facing alike."""
+    state = states[cell]
+    if "ChestBlock" not in classes_of(state.name):
+        return None
+    kind = _taken(state, "type", _CHEST_TYPES)
+    facing = _taken(state, "facing", tuple(COMPASS))
+    if kind not in ("left", "right") or facing not in COMPASS:
+        return None
+    other_cell = _beside(cell, turn(facing, 1 if kind == "left" else -1))
+    other = states.get(other_cell)
+    if other is None or other.name != state.name:
+        return None
+    other_kind = _taken(other, "type", _CHEST_TYPES)
+    if (other_kind not in ("left", "right") or other_kind == kind
+            or _taken(other, "facing", tuple(COMPASS)) != facing):
+        return None
+    return other_cell
+
+
+def ticker_ordered(layout):
+    """Why ``layout`` behaves as the order the game ticks its block entities
+    in decides, or None: a sentence the probe prefixes with the case, which
+    refuses such a layout outside the bench.
+
+    A hopper acts when the game ticks its block entity
+    (``HopperBlockEntity.pushItemsTick``, javap, 26.3): it pushes into the
+    container its ``facing`` points at and pulls from the one above it. A
+    copy the bench places ticks its block entities in ``(y, x, z)`` order of
+    its turned layout wherever every block-entity block carries a tile, its
+    block entity stored with it: a structure places the blocks carrying one
+    after all the others, each run sorted ``(y, x, z)``
+    (``StructureTemplate.addToLists`` and ``buildInfoList``, javap, 26.3),
+    so a block stored with none takes its block entity, and its ticker,
+    before every block that carries one. A world loading a chunk ticks them
+    in the order its own map of them gives
+    (``LevelChunk.registerAllBlockEntitiesAfterLevelLoad``), which no hash
+    class reaches. A **container** is a cell whose block has
+    slots (``block_facts.block_entity_of``), and a double chest's two
+    halves are one: a hopper reaches a chest block's container through
+    ``ChestBlock.getContainer``, which joins them
+    (``HopperBlockEntity.getBlockContainer``, javap, 26.3). The sentence
+    names the first container, in ``(y, z, x)`` order, that
+
+    1. two or more hoppers act on, pushing into it or pulling from it; or
+    2. is a hopper whose own push into a container races another hopper
+       pulling from it.
+
+    A hopper pushed into by one hopper and drained only by its own push is
+    no race: ``tryMoveInItem`` sets an empty receiver's cooldown to ``8 -
+    k``, ``k`` one where the receiver has ticked already this game tick
+    (javap, 26.3), so its next push lands on one tick in either order, and
+    a line of hoppers handing on is None. What a hopper cart, a hopper's own
+    pickup of item entities, or a block a hopper reaches with no block
+    entity (a composter) does is a later phase's to classify.
+
+    Each state is read as the game loads it: a property left unsaid, or at
+    a value its block does not take, at its block's default -- a hopper
+    facing down, a chest single. ``layout`` is a
+    :class:`~heaton_voxel.schem.Schematic`, its cells named in its own
+    coordinates, or a mapping of cells to block states; any other value is
+    a ``TypeError``."""
+    states = _states(layout)
+    container = {}
+    for cell in sorted(states, key=_yzx):
+        found = block_entity_of(states[cell].name)
+        slots = found[1] if found is not None else None
+        if isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1:
+            container[cell] = cell
+    for cell in sorted(container, key=_yzx):
+        other = _chest_half(cell, states)
+        if other in container:
+            container[cell] = container[other] = min(cell, other, key=_yzx)
+    acting: dict = {}
+    pushes = {}
+    for cell in sorted(states, key=_yzx):
+        if states[cell].name != _HOPPER:
+            continue
+        into = _beside(cell, _taken(states[cell], "facing", _HOPPER_FACES))
+        pushes[cell] = into
+        if into in container:
+            acting.setdefault(container[into], []).append((cell, "pushes into it"))
+        source = _beside(cell, "up")
+        if source in container:
+            acting.setdefault(container[source], []).append((cell, "pulls from it"))
+    for key in sorted(set(container.values()), key=_yzx):
+        found = acting.get(key, [])
+        halves = sorted((cell for cell, owner in container.items() if owner == key),
+                        key=_yzx)
+        name = states[key].name
+        what = (f"the {name} at {key}" if len(halves) == 1
+                else f"the double {name} at {halves[0]} and {halves[1]}")
+        if len(found) >= 2:
+            listed = ", ".join(f"{cell} {verb}" for cell, verb in found)
+            return (f"{_HOW_MANY.get(len(found), len(found))} hoppers act on "
+                    f"{what} -- {listed} -- {_TICKER_WHY}")
+        target = pushes.get(key)
+        if found and found[0][1] == "pulls from it" and target in container:
+            return (f"two hoppers act on {what} -- its own push into the "
+                    f"{states[target].name} at {target}, and {found[0][0]} "
+                    f"pulling from it -- {_TICKER_WHY}")
+    return None
+
+
+# --------------------------------------------------------------------------
 # Verdicts
 # --------------------------------------------------------------------------
 
@@ -1912,6 +2718,14 @@ class CaseRecord(NamedTuple):
     measures: dict
     #: The fixture header's game.
     game: str
+    #: The digest of what the game was handed of the case's block entities
+    #: and entities (:func:`rendering_digest`); None where the record holds
+    #: none, as no record of a layout holding neither does.
+    rendered: str | None = None
+    #: The reference cell of each seamed copy the planner stood, one for
+    #: each of the record's ``seams`` and in their order; None where the
+    #: record holds none.
+    seam_refs: tuple | None = None
 
 
 def verdicts(pin) -> tuple:
@@ -2022,6 +2836,18 @@ def _check_case(case, index: int, source) -> None:
     need(not bad, f"seams holds {bad[0] if bad else None}, and a residue is 0 "
          f"to {(1 << 20) - 1}")
     need(seams == sorted(set(seams)), "seams is sorted, each residue once")
+    rendered = case.get("rendered")
+    need(rendered is None or _hex(rendered), f"rendered is a digest, 64 hex "
+         f"digits, or absent, not {rendered!r}")
+    refs = case.get("seam_refs")
+    if refs is not None:
+        need(isinstance(refs, list) and all(
+            isinstance(ref, list) and len(ref) == 3 and all(_whole(v) for v in ref)
+            for ref in refs),
+            f"seam_refs is a list of cells, three whole numbers each, not {refs!r}")
+        need(len(refs) == len(seams), f"seam_refs names {len(refs)} cells and "
+             f"seams {len(seams)} residues, and each seamed residue has the one "
+             f"reference cell its copy stood at")
     need(classes or seams, "the case names no class and no seam, and every copy "
          "stood at an interior class or a seamed residue")
     runs = case["runs"]
@@ -2255,8 +3081,14 @@ def fixture_cases(data, *, source="a verdict fixture") -> tuple:
         scenario=case["scenario"], verdict=case["verdict"],
         deterministic=case["deterministic"], held=case["held"],
         copies=case["runs"]["copies"], wake_changes=case["wake_changes"],
-        measures=dict(case["measures"] or {}), game=data["game"])
+        measures=dict(case["measures"] or {}), game=data["game"],
+        rendered=case.get("rendered"), seam_refs=_refs(case.get("seam_refs")))
         for case in cases)
+
+
+def _refs(refs):
+    """A record's ``seam_refs`` as cells, or None where it holds none."""
+    return None if refs is None else tuple(tuple(ref) for ref in refs)
 
 
 def _load(path):
@@ -2282,6 +3114,145 @@ def read_cases(path) -> tuple:
     aggregated verdict drops -- how many copies held, what the wake
     changed, what each measure counted."""
     return fixture_cases(_load(path), source=str(path))
+
+
+# --------------------------------------------------------------------------
+# Local verdict files
+# --------------------------------------------------------------------------
+
+#: The family of a verdict file the bench records for a session's own
+#: layout (``tools/bench_machine.py --record``), which no shipped family is.
+LOCAL_FAMILY = "local"
+
+#: The trace events that work a machine, and those that observe it: a pass
+#: says what a machine does only where an observation follows a stimulus.
+_STIMULUS_OPS = frozenset({"use", "press", "pulse", "drop", "time", "put"})
+_OBSERVATION_OPS = frozenset({"record", "wait_until", "watch", "loose"})
+
+
+def _flags(names) -> str:
+    """Feature flags in words, sorted: ``none`` for none."""
+    return ", ".join(sorted(names)) or "none"
+
+
+def _stirred(events, refuse) -> bool:
+    """Whether a trace's ``events`` hold an observation after a stimulus;
+    ``refuse(message)`` where they are no list of ``[tick, op, ...]``."""
+    if not isinstance(events, list):
+        refuse(f"holds {events!r} as its events, and a trace's events are a "
+               f"list of [tick, op, ...]")
+    stimulated = False
+    for event in events:
+        if not isinstance(event, list) or len(event) < 2 or not isinstance(event[1], str):
+            refuse(f"holds the event {event!r}, and an event is [tick, op, ...]")
+        if event[1] in _STIMULUS_OPS:
+            stimulated = True
+        elif stimulated and event[1] in _OBSERVATION_OPS:
+            return True
+    return False
+
+
+def read_local_verdicts(path) -> dict:
+    """``{pin: (Verdict, ...)}``, a bench file -- the verdicts the bench
+    recorded for a session's own layout (``tools/bench_machine.py
+    --record``), a family fixture whose family is :data:`LOCAL_FAMILY` --
+    read through :func:`fixture_verdicts`, every check the loaders make,
+    and then held to the shipped table, beside whose verdicts a Builder
+    handed the file reads them.
+
+    Refused (:class:`NBTError`, naming the file): another family; no
+    ``source`` header naming the command that recorded it; a ``game`` or
+    ``data_version`` other than ``proven.GAME_VERSION`` and
+    ``DATA_VERSION``; ``features`` or ``disabled`` other than
+    ``proven.FEATURES`` and ``DISABLED``; a ``bench`` other than
+    ``proven.BENCH``, naming both digests' first twelve hex and the file's
+    own command to run again; a case whose ``expect`` is not ``"pass"``;
+    a case whose ``verdict`` is not ``"pass"``, naming its first failure
+    and how many of its copies held, or how many groups its traces split
+    into by site, since a bench file holds passes alone -- the verdicts a
+    session writes its own layouts by -- and a failure taken beside the
+    shipped table would stand as the game's verdict for a layout the table
+    lacks (the loaders read a failure in any family: this refusal is the
+    bench file's own); and a case that does not show its machine put to
+    work: it must vendor a trace, every trace it names must be in the
+    file, and each must hold an observation (``record``, ``wait_until``,
+    ``watch``, ``loose``) after a stimulus (``use``, ``press``, ``pulse``,
+    ``drop``, ``time``, ``put``), since a pass of rest alone -- the
+    bench's default ``idle`` -- says nothing a machine does, and a case
+    that vendors no trace (a pass whose copies split) shows nothing.
+    ``proven`` is read when this is called, so a test may patch it."""
+    source = str(path)
+    data = _load(path)
+    table = fixture_verdicts(data, source=source)
+    family = data["family"]
+    if family != LOCAL_FAMILY:
+        _refuse(source, "", f"a bench file's family is {LOCAL_FAMILY!r}, not "
+                f"{family!r}")
+    recorded = data.get("source")
+    command = recorded.get("command") if isinstance(recorded, Mapping) else None
+    if not isinstance(command, str) or not command.strip():
+        _refuse(source, "", "a bench file names its source, the box or "
+                "schematic it read and the command that recorded it, and this "
+                "one names no command")
+    game, version = proven.GAME_VERSION, proven.DATA_VERSION
+    if data["game"] != game or data["data_version"] != version:
+        _refuse(source, "", f"its verdicts are of {data['game']} "
+                f"({data['data_version']}), and this library reads verdicts of "
+                f"{game} ({version})")
+    if (sorted(data["features"]) != sorted(proven.FEATURES)
+            or sorted(data["disabled"]) != sorted(proven.DISABLED)):
+        _refuse(source, "", f"its verdicts are of a test server with "
+                f"{_flags(data['features'])} on and {_flags(data['disabled'])} "
+                f"off, and the shipped table's with {_flags(proven.FEATURES)} on "
+                f"and {_flags(proven.DISABLED)} off: run the bench again: "
+                f"{command}")
+    if data["bench"] != proven.BENCH:
+        _refuse(source, "", f"its verdicts are of Bench.java "
+                f"{data['bench'][:12]}..., and the shipped table's of "
+                f"{proven.BENCH[:12]}...: run the bench again: {command}")
+    traces = data["traces"]
+    for case in data["cases"]:
+        hand = ", mirrored" if case["mirrored"] else ""
+        where = f"case {case['rule']} ({case['facing']}{hand}): "
+        if case["expect"] != "pass":
+            _refuse(source, where, f"a bench file's case expects 'pass', not "
+                    f"{case['expect']!r}")
+        name = case["scenario_name"]
+        if case["verdict"] != "pass":
+            copies = case["runs"]["copies"]
+            if case["verdict"] == "varies":
+                found = (f"{name}: every one of its {copies} copies held, and "
+                         f"their traces split by site into "
+                         f"{len(case['groups'])} groups")
+            else:
+                found = (f"{failed_text(case)}; held in {case['held']} of its "
+                         f"{copies} copies")
+            _refuse(source, where, f"its verdict is {case['verdict']!r} "
+                    f"({found}), and a bench file holds passes alone, the "
+                    f"verdicts a session writes its own layouts by")
+        named = [case["trace"]] if case["trace"] is not None else []
+        named += [group["trace"] for group in case["groups"] or ()
+                  if isinstance(group, Mapping) and group.get("trace") is not None]
+        if not named:
+            _refuse(source, where, f"its scenario {name} vendors no trace, so "
+                    f"nothing in the file shows a stimulus followed by an "
+                    f"observation, and its pass says nothing the machine does: "
+                    f"a bench file records a pass whose copies give one trace")
+        for digest in named:
+            trace = traces.get(digest) if isinstance(digest, str) else None
+            if not isinstance(trace, Mapping):
+                _refuse(source, where, f"it names the trace {str(digest)[:12]}..., "
+                        f"which the file does not hold")
+
+            def refuse(message, digest=digest):
+                _refuse(source, where, f"its trace {digest[:12]}... {message}")
+
+            if not _stirred(trace.get("events"), refuse):
+                _refuse(source, where, f"its scenario {name} puts the machine to "
+                        f"no work -- its trace holds no stimulus followed by an "
+                        f"observation -- so its pass says nothing the machine "
+                        f"does: record a scenario that puts it to work")
+    return table
 
 
 def pin_message(case) -> str:

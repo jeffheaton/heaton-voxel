@@ -1,16 +1,26 @@
 """Tests for craft.build.machines.catalog: every machine asked for.
 
 The catalog is the plan's table of requested machines, transcribed row for
-row. The plan lives outside the repository, so this test holds its tables
-verbatim, as the plan writes them in markdown, and parses them here -- the
-rule column split on commas outside parentheses, the phase column on
-commas -- to hold the module's rows to them field for field.
+row (``API.md``, "The catalog"). This test holds that table verbatim, in
+the markdown it was drawn up in, and parses it here -- the rule column
+split on commas outside parentheses, the phase column on commas -- to hold
+the module's rows to it field for field.
 
 The registry of rules is held to its form: each entry names a class, a
-module, a family and its samples well. Whether an entry's module imports,
-its samples build and its family's fixture is vendored is the rule's own
-test (``tests/test_lamp_switch.py`` for ``LampSwitch``), since an entry
-lands before its rule does.
+module, a family and its samples well. Whether an entry's samples build
+what its rule lays and its family's fixture is vendored is the rule's own
+test (``tests/test_lamp_switch.py`` for ``LampSwitch``,
+``tests/test_hopper_run.py`` for ``HopperRun``).
+
+What the rules and the part rigs write is held here
+(``ContentsCaseTests``): every block entity and every entity a rule's
+circuit, its twin or a rig lays is of a kind the contents corpus has a
+case for, its empty template as the game itself saved it at the newest
+game read, which ``craft.contents_facts`` holds (``tools/probe_contents.py``
+generates it, with ``fixtures/contents.json``). So a rule writing a block
+entity or an entity the game was never asked about fails here, naming the
+kind and the rule, and a case taken out of the corpus fails it. Each
+entry's rule is imported for it, so an entry lands with its rule.
 """
 
 from __future__ import annotations
@@ -26,7 +36,10 @@ from unittest import mock
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
-from heaton_voxel.craft.build.machines import catalog  # noqa: E402
+from heaton_voxel.craft import contents_facts  # noqa: E402
+from heaton_voxel.craft.build.machines import catalog, rigs  # noqa: E402
+from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
+from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
 from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
     CATALOG,
     CatalogRow,
@@ -46,8 +59,9 @@ from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
 )
 from heaton_voxel.nbt import NBTError  # noqa: E402
 
-#: The plan's catalog, as ``PLAN.md`` writes it ("Catalog: every requested
-#: machine"), 2026-11-22.
+#: The plan's catalog of requested machines ("Catalog: every requested
+#: machine"), verbatim as it was drawn up on 2026-11-22: the one copy of the
+#: table in the repository, which ``catalog.CATALOG`` transcribes.
 PLAN_CATALOG = """
 **1. Doors and gates**
 
@@ -307,11 +321,24 @@ class RuleEntryTests(unittest.TestCase):
 
     LAMP_SWITCH = RuleEntry("LampSwitch", "amenities", "amenities",
                             ((("casing", "minecraft:stone"),),), "F", ())
+    HOPPER_RUN = RuleEntry("HopperRun", "itemways", "itemways",
+                           ((("casing", "minecraft:stone"),),), "F", ())
 
     def test_the_lamp_switch_entry(self):
         self.assertIn(self.LAMP_SWITCH, RULES)
         self.assertEqual(RuleEntry._fields, ("rule", "module", "family",
                                              "samples", "depth", "requested"))
+
+    def test_the_hopper_run_entry(self):
+        """The slice that puts items to the game: one sample on stone, run
+        functionally in a family of its own, and, as a slice, answering no
+        request -- so no row of the catalog names it."""
+        self.assertIn(self.HOPPER_RUN, RULES)
+        self.assertEqual([entry for entry in RULES
+                          if entry.rule == "HopperRun"], [self.HOPPER_RUN])
+        self.assertNotEqual(self.HOPPER_RUN.family, self.LAMP_SWITCH.family)
+        with self.assertRaises(NBTError):
+            row("HopperRun")
 
     def test_every_entry_has_its_form(self):
         requested = {found.requested for found in CATALOG}
@@ -400,6 +427,159 @@ class RuleEntryTests(unittest.TestCase):
             with self.assertRaises(ModuleNotFoundError):
                 rule_class(RuleEntry("Nope", "no_such_rules", "nope", ((),),
                                      "F", ()))
+
+
+def _has_case(kind: str, *, entity: bool) -> bool:
+    """Whether ``kind`` has a contents case: a block-entity type in
+    ``contents_facts.KINDS`` whose empty template the game saved at the
+    newest game read (``contents_facts.empty``), or, for an entity, an id
+    in ``ENTITY_KINDS`` whose empty template was saved there
+    (``entity_empty``)."""
+    newest = contents_facts.NEWEST
+    if entity:
+        return (kind in contents_facts.ENTITY_KINDS
+                and contents_facts.entity_empty(kind, newest) is not None)
+    return (kind in contents_facts.KINDS
+            and contents_facts.empty(kind, newest) is not None)
+
+
+def _laid() -> list:
+    """``(who, circuit)`` for every circuit a rule or a rig lays, ``who``
+    naming it: each ``RULES`` sample's circuit, its twin and every circuit
+    its cases put to the game, then each rig's, in that order."""
+    found = []
+    for entry in RULES:
+        who = f"rule {entry.rule}"
+        for sample in samples(entry):
+            found += [(who, sample.circuit()), (who, sample.twin())]
+            found += [(who, case[1]) for case in sample.cases()]
+    found += [(f"rig {case.id}", case.circuit) for case in rigs.cases()]
+    return found
+
+
+def _without_a_case(laid) -> list:
+    """Each block-entity type and each entity id a circuit of ``laid``
+    writes that has no contents case, said naming the kind and who lays it,
+    once each, in the order laid."""
+    faults = []
+    for who, made in laid:
+        written = sorted(
+            {(contents.kind, False)
+             for contents in made.block_entities.values()}
+            | {(occupant.kind, True) for occupant in made.occupants.values()})
+        for kind, entity in written:
+            if not _has_case(kind, entity=entity):
+                faults.append(f"{who} writes {kind}, which has no contents "
+                              f"case")
+    return list(dict.fromkeys(faults))
+
+
+def _frame_and_cart() -> Circuit:
+    """An item frame lying on a stone block and a hopper minecart standing
+    on another, built here, so the entity half of the check is held
+    whatever the rules and rigs lay."""
+    return Circuit([Part.block((0, -1, 0), "minecraft:stone", casing=True),
+                    Part.block((1, -1, 0), "minecraft:stone", casing=True),
+                    Part.frame((0, 0, 0), on="down"),
+                    Part.cart((1, 0, 0), kind="hopper")],
+                   name="frame and cart")
+
+
+class ContentsCaseTests(unittest.TestCase):
+    """A rule naming a block entity or an entity with no contents case
+    fails by name. Every kind a rule or a rig writes must be one the game
+    was asked about: a case of the contents corpus, whose empty template
+    the game itself saved at the newest game read (``craft.contents_facts``,
+    generated by ``tools/probe_contents.py``). A case taken out of the
+    corpus fails the check, naming the kind and each rule or rig that
+    writes it."""
+
+    @staticmethod
+    def said(who: str, kind: str) -> str:
+        """The fault naming ``kind`` and ``who`` writes it, as the check
+        says it."""
+        return f"{who} writes {kind}, which has no contents case"
+
+    def test_every_block_entity_a_rule_or_rig_writes_has_a_contents_case(self):
+        self.assertEqual(_without_a_case(_laid()), [])
+
+    def test_the_check_reaches_every_rule_and_rig_and_what_they_write(self):
+        """Not held of nothing: every rule's circuits and every rig are
+        walked, HopperRun's five hoppers and chest among what they write."""
+        laid = _laid()
+        who = {name for name, _ in laid}
+        self.assertLessEqual({f"rule {entry.rule}" for entry in RULES}, who)
+        self.assertLessEqual({f"rig {case.id}" for case in rigs.cases()},
+                             who)
+        written = {contents.kind for _, made in laid
+                   for contents in made.block_entities.values()}
+        self.assertLessEqual({"minecraft:hopper", "minecraft:chest"},
+                             written)
+
+    def test_a_block_entity_taken_out_of_the_corpus_fails_by_name(self):
+        """The hopper's case taken out of the corpus's kinds, and apart from
+        it the chest's empty template taken away: each fails the check,
+        naming the kind and HopperRun, and every fault names that kind
+        alone. LampSwitch writes no block entity, so is never named."""
+        kinds = tuple(kind for kind in contents_facts.KINDS
+                      if kind != "minecraft:hopper")
+        self.assertEqual(len(kinds), len(contents_facts.KINDS) - 1)
+        with mock.patch.object(contents_facts, "KINDS", kinds):
+            faults = _without_a_case(_laid())
+        self.assertIn(self.said("rule HopperRun", "minecraft:hopper"), faults)
+        self.assertEqual([fault for fault in faults if not fault.endswith(
+            " writes minecraft:hopper, which has no contents case")], [])
+        self.assertEqual([fault for fault in faults
+                          if fault.startswith("rule LampSwitch ")], [])
+
+        real = contents_facts.empty
+
+        def no_chest(kind, data_version):
+            return None if kind == "minecraft:chest" else real(kind,
+                                                               data_version)
+
+        with mock.patch.object(contents_facts, "empty", no_chest):
+            faults = _without_a_case(_laid())
+        self.assertIn(self.said("rule HopperRun", "minecraft:chest"), faults)
+        self.assertEqual([fault for fault in faults if not fault.endswith(
+            " writes minecraft:chest, which has no contents case")], [])
+
+    def test_an_entity_taken_out_of_the_corpus_fails_by_name(self):
+        """The entity half, over a frame and a hopper cart laid in a circuit
+        built here: each kind has a case, and with the frame's kind taken
+        out of the corpus, and apart from it the cart's empty template
+        taken away, the check names that kind and who lays it, and nothing
+        else."""
+        laid = [("rule FrameAndCart", _frame_and_cart())]
+        self.assertEqual(_without_a_case(laid), [])
+        kinds = tuple(kind for kind in contents_facts.ENTITY_KINDS
+                      if kind != "minecraft:item_frame")
+        with mock.patch.object(contents_facts, "ENTITY_KINDS", kinds):
+            self.assertEqual(_without_a_case(laid), [self.said(
+                "rule FrameAndCart", "minecraft:item_frame")])
+        real = contents_facts.entity_empty
+
+        def no_cart(kind, data_version):
+            return (None if kind == "minecraft:hopper_minecart"
+                    else real(kind, data_version))
+
+        with mock.patch.object(contents_facts, "entity_empty", no_cart):
+            self.assertEqual(_without_a_case(laid), [self.said(
+                "rule FrameAndCart", "minecraft:hopper_minecart")])
+
+    def test_a_block_entity_type_is_no_entity_and_no_entity_a_block_entity(
+            self):
+        """Each kind is held to its own table: a block-entity type found
+        only among the entity kinds, or an entity among the block-entity
+        kinds, has no case."""
+        self.assertTrue(_has_case("minecraft:hopper", entity=False))
+        self.assertFalse(_has_case("minecraft:hopper", entity=True))
+        self.assertTrue(_has_case("minecraft:hopper_minecart", entity=True))
+        self.assertFalse(_has_case("minecraft:hopper_minecart",
+                                   entity=False))
+        with mock.patch.object(contents_facts, "NEWEST", None):
+            self.assertFalse(_has_case("minecraft:hopper", entity=False))
+            self.assertFalse(_has_case("minecraft:item_frame", entity=True))
 
 
 if __name__ == "__main__":

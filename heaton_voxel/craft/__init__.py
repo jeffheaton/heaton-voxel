@@ -166,7 +166,8 @@ from .blockinfo import (
     material_of,
     subsoil_of,
 )
-from .errors import IllegalBlock, NoSurface, Refused
+from .contents import Contents, Occupant, Stack
+from .errors import IllegalBlock, IllegalItem, NoSurface, Refused
 from .geometry import Frame
 from .light import (
     MELT_ICE,
@@ -320,6 +321,7 @@ __all__ = [
     "ColorMap",
     "render_area",
     "render_plan",
+    "render_elevation",
     "render_slice",
     "MACHINE_GLYPHS",
     "machine_text",
@@ -384,12 +386,16 @@ __all__ = [
     "Refused",
     "NoSurface",
     "IllegalBlock",
+    "IllegalItem",
     "Frame",
     "Circuit",
     "Part",
     "Port",
     "Net",
     "MachineResult",
+    "Contents",
+    "Stack",
+    "Occupant",
     "PlanView",
     "WorldFlags",
     "RestReport",

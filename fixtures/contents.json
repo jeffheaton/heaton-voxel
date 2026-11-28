@@ -1,0 +1,2045 @@
+{
+ "block_entities": {
+  "barrel.one_stack": {
+   "block": "minecraft:barrel",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:barrel\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:barrel\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],id:\"minecraft:barrel\"}",
+   "kind": "minecraft:barrel",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "blast_furnace.output": {
+   "block": "minecraft:blast_furnace",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:2b,count:3,id:\"minecraft:iron_ingot\"}],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:blast_furnace\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[{Slot:2b,count:3,id:\"minecraft:iron_ingot\"}],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:blast_furnace\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "given": "{Items:[{Slot:2b,count:3,id:\"minecraft:iron_ingot\"}],id:\"minecraft:blast_furnace\"}",
+   "kind": "minecraft:blast_furnace",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "brewing_stand.loaded": {
+   "block": "minecraft:brewing_stand",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{BrewTime:0s,Fuel:0b,Items:[{Slot:3b,count:1,id:\"minecraft:nether_wart\"},{Slot:4b,count:2,id:\"minecraft:blaze_powder\"}],components:{},id:\"minecraft:brewing_stand\"}",
+    "5023": "{BrewTime:0,Fuel:0,Items:[{Slot:3b,count:1,id:\"minecraft:nether_wart\"},{Slot:4b,count:2,id:\"minecraft:blaze_powder\"}],components:{},id:\"minecraft:brewing_stand\",speed_multiplier:1.0f,total_brew_time:400,total_fuel:20}"
+   },
+   "given": "{Items:[{Slot:3b,count:1,id:\"minecraft:nether_wart\"},{Slot:4b,count:2,id:\"minecraft:blaze_powder\"}],id:\"minecraft:brewing_stand\"}",
+   "kind": "minecraft:brewing_stand",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "chest.one_stack": {
+   "block": "minecraft:chest",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:chest\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:chest\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],id:\"minecraft:chest\"}",
+   "kind": "minecraft:chest",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "chest.spread": {
+   "block": "minecraft:chest",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:13b,count:16,id:\"minecraft:ender_pearl\"},{Slot:26b,count:1,id:\"minecraft:water_bucket\"}],components:{},id:\"minecraft:chest\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:13b,count:16,id:\"minecraft:ender_pearl\"},{Slot:26b,count:1,id:\"minecraft:water_bucket\"}],components:{},id:\"minecraft:chest\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:13b,count:16,id:\"minecraft:ender_pearl\"},{Slot:26b,count:1,id:\"minecraft:water_bucket\"}],id:\"minecraft:chest\"}",
+   "kind": "minecraft:chest",
+   "signal": {
+    "4903": 2,
+    "5023": 2
+   }
+  },
+  "comparator.output_15": {
+   "block": "minecraft:comparator",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{OutputSignal:15,components:{},id:\"minecraft:comparator\"}",
+    "5023": "{OutputSignal:15,components:{},id:\"minecraft:comparator\"}"
+   },
+   "given": "{OutputSignal:15,id:\"minecraft:comparator\"}",
+   "kind": "minecraft:comparator",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "comparator.output_5": {
+   "block": "minecraft:comparator",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{OutputSignal:5,components:{},id:\"minecraft:comparator\"}",
+    "5023": "{OutputSignal:5,components:{},id:\"minecraft:comparator\"}"
+   },
+   "given": "{OutputSignal:5,id:\"minecraft:comparator\"}",
+   "kind": "minecraft:comparator",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "dispenser.one_stack": {
+   "block": "minecraft:dispenser",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:bone_meal\"}],components:{},id:\"minecraft:dispenser\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:bone_meal\"}],components:{},id:\"minecraft:dispenser\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:bone_meal\"}],id:\"minecraft:dispenser\"}",
+   "kind": "minecraft:dispenser",
+   "signal": {
+    "4903": 2,
+    "5023": 2
+   }
+  },
+  "dropper.one_stack": {
+   "block": "minecraft:dropper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:dropper\"}",
+    "5023": "{Items:[{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:dropper\"}"
+   },
+   "given": "{Items:[{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],id:\"minecraft:dropper\"}",
+   "kind": "minecraft:dropper",
+   "signal": {
+    "4903": 2,
+    "5023": 2
+   }
+  },
+  "empty.barrel": {
+   "block": "minecraft:barrel",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},id:\"minecraft:barrel\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:barrel\"}"
+   },
+   "given": "{id:\"minecraft:barrel\"}",
+   "kind": "minecraft:barrel",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.beehive": {
+   "block": "minecraft:beehive",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{bees:[],components:{},id:\"minecraft:beehive\"}",
+    "5023": "{bees:[],components:{},id:\"minecraft:beehive\"}"
+   },
+   "given": "{id:\"minecraft:beehive\"}",
+   "kind": "minecraft:beehive",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "empty.bell": {
+   "block": "minecraft:bell",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{components:{},id:\"minecraft:bell\"}",
+    "5023": "{components:{},id:\"minecraft:bell\"}"
+   },
+   "given": "{id:\"minecraft:bell\"}",
+   "kind": "minecraft:bell",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "empty.blast_furnace": {
+   "block": "minecraft:blast_furnace",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:blast_furnace\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:blast_furnace\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "given": "{id:\"minecraft:blast_furnace\"}",
+   "kind": "minecraft:blast_furnace",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.brewing_stand": {
+   "block": "minecraft:brewing_stand",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{BrewTime:0s,Fuel:0b,Items:[],components:{},id:\"minecraft:brewing_stand\"}",
+    "5023": "{BrewTime:0,Fuel:0,Items:[],components:{},id:\"minecraft:brewing_stand\",speed_multiplier:1.0f,total_brew_time:400,total_fuel:20}"
+   },
+   "given": "{id:\"minecraft:brewing_stand\"}",
+   "kind": "minecraft:brewing_stand",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.chest": {
+   "block": "minecraft:chest",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},id:\"minecraft:chest\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:chest\"}"
+   },
+   "given": "{id:\"minecraft:chest\"}",
+   "kind": "minecraft:chest",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.chiseled_bookshelf": {
+   "block": "minecraft:chiseled_bookshelf",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},id:\"minecraft:chiseled_bookshelf\",last_interacted_slot:-1}",
+    "5023": "{Items:[],components:{},id:\"minecraft:chiseled_bookshelf\",last_interacted_slot:-1}"
+   },
+   "given": "{id:\"minecraft:chiseled_bookshelf\"}",
+   "kind": "minecraft:chiseled_bookshelf",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.comparator": {
+   "block": "minecraft:comparator",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{OutputSignal:0,components:{},id:\"minecraft:comparator\"}",
+    "5023": "{OutputSignal:0,components:{},id:\"minecraft:comparator\"}"
+   },
+   "given": "{id:\"minecraft:comparator\"}",
+   "kind": "minecraft:comparator",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "empty.crafter": {
+   "block": "minecraft:crafter",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:\"minecraft:crafter\",triggered:0}",
+    "5023": "{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:\"minecraft:crafter\",triggered:0}"
+   },
+   "given": "{id:\"minecraft:crafter\"}",
+   "kind": "minecraft:crafter",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.daylight_detector": {
+   "block": "minecraft:daylight_detector",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{components:{},id:\"minecraft:daylight_detector\"}",
+    "5023": "{components:{},id:\"minecraft:daylight_detector\"}"
+   },
+   "given": "{id:\"minecraft:daylight_detector\"}",
+   "kind": "minecraft:daylight_detector",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "empty.dispenser": {
+   "block": "minecraft:dispenser",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},id:\"minecraft:dispenser\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:dispenser\"}"
+   },
+   "given": "{id:\"minecraft:dispenser\"}",
+   "kind": "minecraft:dispenser",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.dropper": {
+   "block": "minecraft:dropper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},id:\"minecraft:dropper\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:dropper\"}"
+   },
+   "given": "{id:\"minecraft:dropper\"}",
+   "kind": "minecraft:dropper",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.furnace": {
+   "block": "minecraft:furnace",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:furnace\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:furnace\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "given": "{id:\"minecraft:furnace\"}",
+   "kind": "minecraft:furnace",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.hopper": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.lectern": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{components:{},id:\"minecraft:lectern\"}",
+    "5023": "{components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "empty.skull": {
+   "block": "minecraft:skeleton_skull",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{components:{},id:\"minecraft:skull\"}",
+    "5023": "{components:{},id:\"minecraft:skull\"}"
+   },
+   "given": "{id:\"minecraft:skull\"}",
+   "kind": "minecraft:skull",
+   "signal": {
+    "4903": null,
+    "5023": null
+   }
+  },
+  "empty.smoker": {
+   "block": "minecraft:smoker",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:smoker\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:smoker\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "given": "{id:\"minecraft:smoker\"}",
+   "kind": "minecraft:smoker",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "empty.trapped_chest": {
+   "block": "minecraft:trapped_chest",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],components:{},id:\"minecraft:trapped_chest\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:trapped_chest\"}"
+   },
+   "given": "{id:\"minecraft:trapped_chest\"}",
+   "kind": "minecraft:trapped_chest",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "furnace.loaded": {
+   "block": "minecraft:furnace",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:8,id:\"minecraft:iron_ore\"},{Slot:1b,count:2,id:\"minecraft:coal\"}],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:furnace\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[{Slot:0b,count:8,id:\"minecraft:iron_ore\"},{Slot:1b,count:2,id:\"minecraft:coal\"}],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:furnace\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "given": "{Items:[{Slot:0b,count:8,id:\"minecraft:iron_ore\"},{Slot:1b,count:2,id:\"minecraft:coal\"}],id:\"minecraft:furnace\"}",
+   "kind": "minecraft:furnace",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "hopper.cooldown": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:1,id:\"minecraft:iron_ingot\"}],TransferCooldown:8,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:0b,count:1,id:\"minecraft:iron_ingot\"}],TransferCooldown:8,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:1,id:\"minecraft:iron_ingot\"}],TransferCooldown:8,id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "hopper.full": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:1b,count:64,id:\"minecraft:iron_ingot\"},{Slot:2b,count:64,id:\"minecraft:iron_ingot\"},{Slot:3b,count:64,id:\"minecraft:iron_ingot\"},{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:1b,count:64,id:\"minecraft:iron_ingot\"},{Slot:2b,count:64,id:\"minecraft:iron_ingot\"},{Slot:3b,count:64,id:\"minecraft:iron_ingot\"},{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:1b,count:64,id:\"minecraft:iron_ingot\"},{Slot:2b,count:64,id:\"minecraft:iron_ingot\"},{Slot:3b,count:64,id:\"minecraft:iron_ingot\"},{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "hopper.named_quote": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:2b,components:{\"minecraft:custom_name\":'say \"hi\" \\\\ there'},count:3,id:\"minecraft:paper\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:2b,components:{\"minecraft:custom_name\":'say \"hi\" \\\\ there'},count:3,id:\"minecraft:paper\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:2b,components:{\"minecraft:custom_name\":'say \"hi\" \\\\ there'},count:3,id:\"minecraft:paper\"}],id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "hopper.named_unicode": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:2b,components:{\"minecraft:custom_name\":\"Filtre \u00e9 \u2603\"},count:3,id:\"minecraft:paper\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:2b,components:{\"minecraft:custom_name\":\"Filtre \u00e9 \u2603\"},count:3,id:\"minecraft:paper\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:2b,components:{\"minecraft:custom_name\":\"Filtre \u00e9 \u2603\"},count:3,id:\"minecraft:paper\"}],id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "hopper.one_stack": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 3,
+    "5023": 3
+   }
+  },
+  "hopper.rest": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[],TransferCooldown:0,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[],TransferCooldown:0,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{TransferCooldown:0,id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 0,
+    "5023": 0
+   }
+  },
+  "hopper.sorter_2": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:41,id:\"minecraft:iron_ingot\"},{Slot:1b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:2b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:3b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:4b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:0b,count:41,id:\"minecraft:iron_ingot\"},{Slot:1b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:2b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:3b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:4b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:41,id:\"minecraft:iron_ingot\"},{Slot:1b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:2b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:3b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:4b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}],id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 2,
+    "5023": 2
+   }
+  },
+  "hopper.sorter_3": {
+   "block": "minecraft:hopper",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:42,id:\"minecraft:iron_ingot\"},{Slot:1b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:2b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:3b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:4b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:0b,count:42,id:\"minecraft:iron_ingot\"},{Slot:1b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:2b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:3b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:4b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:42,id:\"minecraft:iron_ingot\"},{Slot:1b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:2b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:3b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"},{Slot:4b,components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}],id:\"minecraft:hopper\"}",
+   "kind": "minecraft:hopper",
+   "signal": {
+    "4903": 3,
+    "5023": 3
+   }
+  },
+  "smoker.loaded": {
+   "block": "minecraft:smoker",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:4,id:\"minecraft:beef\"},{Slot:1b,count:1,id:\"minecraft:charcoal\"}],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:smoker\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[{Slot:0b,count:4,id:\"minecraft:beef\"},{Slot:1b,count:1,id:\"minecraft:charcoal\"}],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:smoker\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "given": "{Items:[{Slot:0b,count:4,id:\"minecraft:beef\"},{Slot:1b,count:1,id:\"minecraft:charcoal\"}],id:\"minecraft:smoker\"}",
+   "kind": "minecraft:smoker",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "trapped_chest.one_stack": {
+   "block": "minecraft:trapped_chest",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:trapped_chest\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],components:{},id:\"minecraft:trapped_chest\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],id:\"minecraft:trapped_chest\"}",
+   "kind": "minecraft:trapped_chest",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  }
+ },
+ "bootstrap": {
+  "4903": {
+   "component_sets": 141,
+   "lookup": "createLookup",
+   "pack": "the pack itself",
+   "tag_registries": 7,
+   "tags": 552
+  },
+  "5023": {
+   "component_sets": 146,
+   "lookup": "createWorldLookup",
+   "pack": "fullResources",
+   "tag_registries": 7,
+   "tags": 608
+  }
+ },
+ "entities": {
+  "bench": "efa7d58909e03e4a5e4f099153177ebb7b3d88469ddc1aebf7120588676f2309",
+  "cases": {
+   "cart.chest_empty": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}",
+    "given": "{OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:chest_minecart\"}",
+    "kind": "minecraft:chest_minecart",
+    "on": null,
+    "signal": 0,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.chest_items": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:26b,count:16,id:\"minecraft:ender_pearl\"}],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}",
+    "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"},{Slot:26b,count:16,id:\"minecraft:ender_pearl\"}],OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:chest_minecart\"}",
+    "kind": "minecraft:chest_minecart",
+    "on": null,
+    "signal": 2,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.hopper_disabled": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Enabled:0b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+    "given": "{Enabled:0b,OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:hopper_minecart\"}",
+    "kind": "minecraft:hopper_minecart",
+    "on": null,
+    "signal": 0,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.hopper_empty": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+    "given": "{OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:hopper_minecart\"}",
+    "kind": "minecraft:hopper_minecart",
+    "on": null,
+    "signal": 0,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.hopper_items": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+    "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:iron_ingot\"}],OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:hopper_minecart\"}",
+    "kind": "minecraft:hopper_minecart",
+    "on": null,
+    "signal": 3,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.hopper_last_slot": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+    "given": "{Items:[{Slot:4b,count:64,id:\"minecraft:iron_ingot\"}],OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],id:\"minecraft:hopper_minecart\"}",
+    "kind": "minecraft:hopper_minecart",
+    "on": null,
+    "signal": 3,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "cart.plain": {
+    "cell": [
+     -17,
+     70,
+     9
+    ],
+    "game": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[-16.5d,70.0d,9.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:minecart\"}",
+    "given": "{OnGround:1b,Pos:[-16.5d,70.0d,9.5d],UUID:[I;5,6,7,8],id:\"minecraft:minecart\"}",
+    "kind": "minecraft:minecart",
+    "on": null,
+    "signal": null,
+    "uuid": [
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "frame.empty.down": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:1b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.03125d,-4.5d],Rotation:[0.0f,-90.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:1b,Pos:[3.5d,64.03125d,-4.5d],Rotation:[0.0f,-90.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "down",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.empty.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:4b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:4b,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "east",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.empty.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "north",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.empty.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:2b,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "south",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.empty.up": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:0b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.96875d,-4.5d],Rotation:[0.0f,90.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:0b,Pos:[3.5d,64.96875d,-4.5d],Rotation:[0.0f,90.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "up",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.empty.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:5b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:5b,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "west",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.fixed_invisible": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:1b,Fire:0s,Fixed:1b,Invisible:1b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.03125d,-4.5d],Rotation:[0.0f,-90.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:1b,Fixed:1b,Invisible:1b,Pos:[3.5d,64.03125d,-4.5d],Rotation:[0.0f,-90.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "down",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.item": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:iron_ingot\"},ItemDropChance:1.0f,ItemRotation:3b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:2b,Item:{count:1,id:\"minecraft:iron_ingot\"},ItemRotation:3b,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "south",
+    "signal": 4,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "frame.named": {
+    "cell": [
+     -17,
+     70,
+     9
+    ],
+    "game": "{Air:300s,Facing:4b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{components:{\"minecraft:custom_name\":\"Key\"},count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:7b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-16.03125d,70.5d,9.5d],Rotation:[90.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;-17,70,9],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "given": "{Facing:4b,Item:{components:{\"minecraft:custom_name\":\"Key\"},count:1,id:\"minecraft:stick\"},ItemRotation:7b,Pos:[-16.03125d,70.5d,9.5d],Rotation:[90.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;-17,70,9],id:\"minecraft:item_frame\"}",
+    "kind": "minecraft:item_frame",
+    "on": "east",
+    "signal": 8,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "glow_frame.empty": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:glow_item_frame\"}",
+    "given": "{Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:glow_item_frame\"}",
+    "kind": "minecraft:glow_item_frame",
+    "on": "north",
+    "signal": 0,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "glow_frame.item": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:iron_ingot\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:glow_item_frame\"}",
+    "given": "{Facing:3b,Item:{count:1,id:\"minecraft:iron_ingot\"},Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],id:\"minecraft:glow_item_frame\"}",
+    "kind": "minecraft:glow_item_frame",
+    "on": "north",
+    "signal": 1,
+    "uuid": [
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  "data_version": 5023,
+  "game": "26.3",
+  "kinds": {
+   "minecraft:chest_minecart": {
+    "empty": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}",
+    "slots": 27
+   },
+   "minecraft:glow_item_frame": {
+    "empty": "{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"minecraft:glow_item_frame\"}",
+    "slots": null
+   },
+   "minecraft:hopper_minecart": {
+    "empty": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}",
+    "slots": 5
+   },
+   "minecraft:item_frame": {
+    "empty": "{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+    "slots": null
+   },
+   "minecraft:minecart": {
+    "empty": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"minecraft:minecart\"}",
+    "slots": null
+   }
+  },
+  "protocol": 2
+ },
+ "format": 1,
+ "games": [
+  [
+   4903,
+   "26.2"
+  ],
+  [
+   5023,
+   "26.3"
+  ]
+ ],
+ "kinds": {
+  "minecraft:barrel": {
+   "blocks": {
+    "4903": [
+     "minecraft:barrel"
+    ],
+    "5023": [
+     "minecraft:barrel"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},id:\"minecraft:barrel\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:barrel\"}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 27
+  },
+  "minecraft:beehive": {
+   "blocks": {
+    "4903": [
+     "minecraft:bee_nest",
+     "minecraft:beehive"
+    ],
+    "5023": [
+     "minecraft:bee_nest",
+     "minecraft:beehive"
+    ]
+   },
+   "empty": {
+    "4903": "{bees:[],components:{},id:\"minecraft:beehive\"}",
+    "5023": "{bees:[],components:{},id:\"minecraft:beehive\"}"
+   },
+   "fresh": {},
+   "routed": {},
+   "slots": null
+  },
+  "minecraft:bell": {
+   "blocks": {
+    "4903": [
+     "minecraft:bell"
+    ],
+    "5023": [
+     "minecraft:bell"
+    ]
+   },
+   "empty": {
+    "4903": "{components:{},id:\"minecraft:bell\"}",
+    "5023": "{components:{},id:\"minecraft:bell\"}"
+   },
+   "fresh": {},
+   "routed": {},
+   "slots": null
+  },
+  "minecraft:blast_furnace": {
+   "blocks": {
+    "4903": [
+     "minecraft:blast_furnace"
+    ],
+    "5023": [
+     "minecraft:blast_furnace"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:blast_furnace\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:blast_furnace\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    },
+    "5023": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    }
+   },
+   "slots": 3
+  },
+  "minecraft:brewing_stand": {
+   "blocks": {
+    "4903": [
+     "minecraft:brewing_stand"
+    ],
+    "5023": [
+     "minecraft:brewing_stand"
+    ]
+   },
+   "empty": {
+    "4903": "{BrewTime:0s,Fuel:0b,Items:[],components:{},id:\"minecraft:brewing_stand\"}",
+    "5023": "{BrewTime:0,Fuel:0,Items:[],components:{},id:\"minecraft:brewing_stand\",speed_multiplier:1.0f,total_brew_time:400,total_fuel:20}"
+   },
+   "fresh": {
+    "5023": "{BrewTime:0,Fuel:0,Items:[],components:{},id:\"minecraft:brewing_stand\",speed_multiplier:1.0f,total_brew_time:0,total_fuel:0}"
+   },
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    },
+    "5023": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    }
+   },
+   "slots": 5
+  },
+  "minecraft:chest": {
+   "blocks": {
+    "4903": [
+     "minecraft:chest",
+     "minecraft:copper_chest",
+     "minecraft:exposed_copper_chest",
+     "minecraft:oxidized_copper_chest",
+     "minecraft:waxed_copper_chest",
+     "minecraft:waxed_exposed_copper_chest",
+     "minecraft:waxed_oxidized_copper_chest",
+     "minecraft:waxed_weathered_copper_chest",
+     "minecraft:weathered_copper_chest"
+    ],
+    "5023": [
+     "minecraft:chest",
+     "minecraft:copper_chest",
+     "minecraft:exposed_copper_chest",
+     "minecraft:oxidized_copper_chest",
+     "minecraft:waxed_copper_chest",
+     "minecraft:waxed_exposed_copper_chest",
+     "minecraft:waxed_oxidized_copper_chest",
+     "minecraft:waxed_weathered_copper_chest",
+     "minecraft:weathered_copper_chest"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},id:\"minecraft:chest\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:chest\"}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 27
+  },
+  "minecraft:chiseled_bookshelf": {
+   "blocks": {
+    "4903": [
+     "minecraft:chiseled_bookshelf"
+    ],
+    "5023": [
+     "minecraft:chiseled_bookshelf"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},id:\"minecraft:chiseled_bookshelf\",last_interacted_slot:-1}",
+    "5023": "{Items:[],components:{},id:\"minecraft:chiseled_bookshelf\",last_interacted_slot:-1}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": false,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": false,
+     "worldly": false
+    }
+   },
+   "slots": 6
+  },
+  "minecraft:comparator": {
+   "blocks": {
+    "4903": [
+     "minecraft:comparator"
+    ],
+    "5023": [
+     "minecraft:comparator"
+    ]
+   },
+   "empty": {
+    "4903": "{OutputSignal:0,components:{},id:\"minecraft:comparator\"}",
+    "5023": "{OutputSignal:0,components:{},id:\"minecraft:comparator\"}"
+   },
+   "fresh": {},
+   "routed": {},
+   "slots": null
+  },
+  "minecraft:crafter": {
+   "blocks": {
+    "4903": [
+     "minecraft:crafter"
+    ],
+    "5023": [
+     "minecraft:crafter"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:\"minecraft:crafter\",triggered:0}",
+    "5023": "{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:\"minecraft:crafter\",triggered:0}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 9
+  },
+  "minecraft:daylight_detector": {
+   "blocks": {
+    "4903": [
+     "minecraft:daylight_detector"
+    ],
+    "5023": [
+     "minecraft:daylight_detector"
+    ]
+   },
+   "empty": {
+    "4903": "{components:{},id:\"minecraft:daylight_detector\"}",
+    "5023": "{components:{},id:\"minecraft:daylight_detector\"}"
+   },
+   "fresh": {},
+   "routed": {},
+   "slots": null
+  },
+  "minecraft:dispenser": {
+   "blocks": {
+    "4903": [
+     "minecraft:dispenser"
+    ],
+    "5023": [
+     "minecraft:dispenser"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},id:\"minecraft:dispenser\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:dispenser\"}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 9
+  },
+  "minecraft:dropper": {
+   "blocks": {
+    "4903": [
+     "minecraft:dropper"
+    ],
+    "5023": [
+     "minecraft:dropper"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},id:\"minecraft:dropper\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:dropper\"}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 9
+  },
+  "minecraft:furnace": {
+   "blocks": {
+    "4903": [
+     "minecraft:furnace"
+    ],
+    "5023": [
+     "minecraft:furnace"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:furnace\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:furnace\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    },
+    "5023": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    }
+   },
+   "slots": 3
+  },
+  "minecraft:hopper": {
+   "blocks": {
+    "4903": [
+     "minecraft:hopper"
+    ],
+    "5023": [
+     "minecraft:hopper"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 5
+  },
+  "minecraft:lectern": {
+   "blocks": {
+    "4903": [
+     "minecraft:lectern"
+    ],
+    "5023": [
+     "minecraft:lectern"
+    ]
+   },
+   "empty": {
+    "4903": "{components:{},id:\"minecraft:lectern\"}",
+    "5023": "{components:{},id:\"minecraft:lectern\"}"
+   },
+   "fresh": {},
+   "routed": {},
+   "slots": null
+  },
+  "minecraft:skull": {
+   "blocks": {
+    "4903": [
+     "minecraft:creeper_head",
+     "minecraft:creeper_wall_head",
+     "minecraft:dragon_head",
+     "minecraft:dragon_wall_head",
+     "minecraft:piglin_head",
+     "minecraft:piglin_wall_head",
+     "minecraft:player_head",
+     "minecraft:player_wall_head",
+     "minecraft:skeleton_skull",
+     "minecraft:skeleton_wall_skull",
+     "minecraft:wither_skeleton_skull",
+     "minecraft:wither_skeleton_wall_skull",
+     "minecraft:zombie_head",
+     "minecraft:zombie_wall_head"
+    ],
+    "5023": [
+     "minecraft:creeper_head",
+     "minecraft:creeper_wall_head",
+     "minecraft:dragon_head",
+     "minecraft:dragon_wall_head",
+     "minecraft:piglin_head",
+     "minecraft:piglin_wall_head",
+     "minecraft:player_head",
+     "minecraft:player_wall_head",
+     "minecraft:skeleton_skull",
+     "minecraft:skeleton_wall_skull",
+     "minecraft:wither_skeleton_skull",
+     "minecraft:wither_skeleton_wall_skull",
+     "minecraft:zombie_head",
+     "minecraft:zombie_wall_head"
+    ]
+   },
+   "empty": {
+    "4903": "{components:{},id:\"minecraft:skull\"}",
+    "5023": "{components:{},id:\"minecraft:skull\"}"
+   },
+   "fresh": {},
+   "routed": {},
+   "slots": null
+  },
+  "minecraft:smoker": {
+   "blocks": {
+    "4903": [
+     "minecraft:smoker"
+    ],
+    "5023": [
+     "minecraft:smoker"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:\"minecraft:smoker\",lit_time_remaining:0s,lit_total_time:0s}",
+    "5023": "{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:\"minecraft:smoker\",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    },
+    "5023": {
+     "gives": true,
+     "takes": false,
+     "worldly": true
+    }
+   },
+   "slots": 3
+  },
+  "minecraft:trapped_chest": {
+   "blocks": {
+    "4903": [
+     "minecraft:trapped_chest"
+    ],
+    "5023": [
+     "minecraft:trapped_chest"
+    ]
+   },
+   "empty": {
+    "4903": "{Items:[],components:{},id:\"minecraft:trapped_chest\"}",
+    "5023": "{Items:[],components:{},id:\"minecraft:trapped_chest\"}"
+   },
+   "fresh": {},
+   "routed": {
+    "4903": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    },
+    "5023": {
+     "gives": true,
+     "takes": true,
+     "worldly": false
+    }
+   },
+   "slots": 27
+  }
+ },
+ "plain_stacks": {
+  "4903": {
+   "asked": 1536,
+   "held": 1536
+  },
+  "5023": {
+   "asked": 1657,
+   "held": 1657
+  }
+ },
+ "signals": [
+  "minecraft:hopper minecraft:iron_ingot 0 0 0",
+  "minecraft:hopper minecraft:iron_ingot 1 1 1",
+  "minecraft:hopper minecraft:iron_ingot 22 1 1",
+  "minecraft:hopper minecraft:iron_ingot 23 2 2",
+  "minecraft:hopper minecraft:iron_ingot 45 2 2",
+  "minecraft:hopper minecraft:iron_ingot 46 3 3",
+  "minecraft:hopper minecraft:iron_ingot 68 3 3",
+  "minecraft:hopper minecraft:iron_ingot 69 4 4",
+  "minecraft:hopper minecraft:iron_ingot 91 4 4",
+  "minecraft:hopper minecraft:iron_ingot 92 5 5",
+  "minecraft:hopper minecraft:iron_ingot 114 5 5",
+  "minecraft:hopper minecraft:iron_ingot 115 6 6",
+  "minecraft:hopper minecraft:iron_ingot 137 6 6",
+  "minecraft:hopper minecraft:iron_ingot 138 7 7",
+  "minecraft:hopper minecraft:iron_ingot 159 7 7",
+  "minecraft:hopper minecraft:iron_ingot 160 8 8",
+  "minecraft:hopper minecraft:iron_ingot 182 8 8",
+  "minecraft:hopper minecraft:iron_ingot 183 9 9",
+  "minecraft:hopper minecraft:iron_ingot 205 9 9",
+  "minecraft:hopper minecraft:iron_ingot 206 10 10",
+  "minecraft:hopper minecraft:iron_ingot 228 10 10",
+  "minecraft:hopper minecraft:iron_ingot 229 11 11",
+  "minecraft:hopper minecraft:iron_ingot 251 11 11",
+  "minecraft:hopper minecraft:iron_ingot 252 12 12",
+  "minecraft:hopper minecraft:iron_ingot 274 12 12",
+  "minecraft:hopper minecraft:iron_ingot 275 13 13",
+  "minecraft:hopper minecraft:iron_ingot 297 13 13",
+  "minecraft:hopper minecraft:iron_ingot 298 14 14",
+  "minecraft:hopper minecraft:iron_ingot 319 14 14",
+  "minecraft:hopper minecraft:iron_ingot 320 15 15",
+  "minecraft:hopper minecraft:ender_pearl 0 0 0",
+  "minecraft:hopper minecraft:ender_pearl 1 1 1",
+  "minecraft:hopper minecraft:ender_pearl 5 1 1",
+  "minecraft:hopper minecraft:ender_pearl 6 2 2",
+  "minecraft:hopper minecraft:ender_pearl 11 2 2",
+  "minecraft:hopper minecraft:ender_pearl 12 3 3",
+  "minecraft:hopper minecraft:ender_pearl 17 3 3",
+  "minecraft:hopper minecraft:ender_pearl 18 4 4",
+  "minecraft:hopper minecraft:ender_pearl 22 4 4",
+  "minecraft:hopper minecraft:ender_pearl 23 5 5",
+  "minecraft:hopper minecraft:ender_pearl 28 5 5",
+  "minecraft:hopper minecraft:ender_pearl 29 6 6",
+  "minecraft:hopper minecraft:ender_pearl 34 6 6",
+  "minecraft:hopper minecraft:ender_pearl 35 7 7",
+  "minecraft:hopper minecraft:ender_pearl 39 7 7",
+  "minecraft:hopper minecraft:ender_pearl 40 8 8",
+  "minecraft:hopper minecraft:ender_pearl 45 8 8",
+  "minecraft:hopper minecraft:ender_pearl 46 9 9",
+  "minecraft:hopper minecraft:ender_pearl 51 9 9",
+  "minecraft:hopper minecraft:ender_pearl 52 10 10",
+  "minecraft:hopper minecraft:ender_pearl 57 10 10",
+  "minecraft:hopper minecraft:ender_pearl 58 11 11",
+  "minecraft:hopper minecraft:ender_pearl 62 11 11",
+  "minecraft:hopper minecraft:ender_pearl 63 12 12",
+  "minecraft:hopper minecraft:ender_pearl 68 12 12",
+  "minecraft:hopper minecraft:ender_pearl 69 13 13",
+  "minecraft:hopper minecraft:ender_pearl 74 13 13",
+  "minecraft:hopper minecraft:ender_pearl 75 14 14",
+  "minecraft:hopper minecraft:ender_pearl 79 14 14",
+  "minecraft:hopper minecraft:ender_pearl 80 15 15",
+  "minecraft:hopper minecraft:water_bucket 0 0 0",
+  "minecraft:hopper minecraft:water_bucket 1 3 3",
+  "minecraft:hopper minecraft:water_bucket 2 6 6",
+  "minecraft:hopper minecraft:water_bucket 3 9 9",
+  "minecraft:hopper minecraft:water_bucket 4 12 12",
+  "minecraft:hopper minecraft:water_bucket 5 15 15",
+  "minecraft:dropper minecraft:iron_ingot 0 0 0",
+  "minecraft:dropper minecraft:iron_ingot 1 1 1",
+  "minecraft:dropper minecraft:iron_ingot 41 1 1",
+  "minecraft:dropper minecraft:iron_ingot 42 2 2",
+  "minecraft:dropper minecraft:iron_ingot 82 2 2",
+  "minecraft:dropper minecraft:iron_ingot 83 3 3",
+  "minecraft:dropper minecraft:iron_ingot 123 3 3",
+  "minecraft:dropper minecraft:iron_ingot 124 4 4",
+  "minecraft:dropper minecraft:iron_ingot 164 4 4",
+  "minecraft:dropper minecraft:iron_ingot 165 5 5",
+  "minecraft:dropper minecraft:iron_ingot 205 5 5",
+  "minecraft:dropper minecraft:iron_ingot 206 6 6",
+  "minecraft:dropper minecraft:iron_ingot 246 6 6",
+  "minecraft:dropper minecraft:iron_ingot 247 7 7",
+  "minecraft:dropper minecraft:iron_ingot 287 7 7",
+  "minecraft:dropper minecraft:iron_ingot 288 8 8",
+  "minecraft:dropper minecraft:iron_ingot 329 8 8",
+  "minecraft:dropper minecraft:iron_ingot 330 9 9",
+  "minecraft:dropper minecraft:iron_ingot 370 9 9",
+  "minecraft:dropper minecraft:iron_ingot 371 10 10",
+  "minecraft:dropper minecraft:iron_ingot 411 10 10",
+  "minecraft:dropper minecraft:iron_ingot 412 11 11",
+  "minecraft:dropper minecraft:iron_ingot 452 11 11",
+  "minecraft:dropper minecraft:iron_ingot 453 12 12",
+  "minecraft:dropper minecraft:iron_ingot 493 12 12",
+  "minecraft:dropper minecraft:iron_ingot 494 13 13",
+  "minecraft:dropper minecraft:iron_ingot 534 13 13",
+  "minecraft:dropper minecraft:iron_ingot 535 14 14",
+  "minecraft:dropper minecraft:iron_ingot 575 14 14",
+  "minecraft:dropper minecraft:iron_ingot 576 15 15",
+  "minecraft:dropper minecraft:ender_pearl 0 0 0",
+  "minecraft:dropper minecraft:ender_pearl 1 1 1",
+  "minecraft:dropper minecraft:ender_pearl 10 1 1",
+  "minecraft:dropper minecraft:ender_pearl 11 2 2",
+  "minecraft:dropper minecraft:ender_pearl 20 2 2",
+  "minecraft:dropper minecraft:ender_pearl 21 3 3",
+  "minecraft:dropper minecraft:ender_pearl 30 3 3",
+  "minecraft:dropper minecraft:ender_pearl 31 4 4",
+  "minecraft:dropper minecraft:ender_pearl 41 4 4",
+  "minecraft:dropper minecraft:ender_pearl 42 5 5",
+  "minecraft:dropper minecraft:ender_pearl 51 5 5",
+  "minecraft:dropper minecraft:ender_pearl 52 6 6",
+  "minecraft:dropper minecraft:ender_pearl 61 6 6",
+  "minecraft:dropper minecraft:ender_pearl 62 7 7",
+  "minecraft:dropper minecraft:ender_pearl 71 7 7",
+  "minecraft:dropper minecraft:ender_pearl 72 8 8",
+  "minecraft:dropper minecraft:ender_pearl 82 8 8",
+  "minecraft:dropper minecraft:ender_pearl 83 9 9",
+  "minecraft:dropper minecraft:ender_pearl 92 9 9",
+  "minecraft:dropper minecraft:ender_pearl 93 10 10",
+  "minecraft:dropper minecraft:ender_pearl 102 10 10",
+  "minecraft:dropper minecraft:ender_pearl 103 11 11",
+  "minecraft:dropper minecraft:ender_pearl 113 11 11",
+  "minecraft:dropper minecraft:ender_pearl 114 12 12",
+  "minecraft:dropper minecraft:ender_pearl 123 12 12",
+  "minecraft:dropper minecraft:ender_pearl 124 13 13",
+  "minecraft:dropper minecraft:ender_pearl 133 13 13",
+  "minecraft:dropper minecraft:ender_pearl 134 14 14",
+  "minecraft:dropper minecraft:ender_pearl 143 14 14",
+  "minecraft:dropper minecraft:ender_pearl 144 15 15",
+  "minecraft:dropper minecraft:water_bucket 0 0 0",
+  "minecraft:dropper minecraft:water_bucket 1 2 2",
+  "minecraft:dropper minecraft:water_bucket 2 4 4",
+  "minecraft:dropper minecraft:water_bucket 3 5 5",
+  "minecraft:dropper minecraft:water_bucket 4 7 7",
+  "minecraft:dropper minecraft:water_bucket 5 8 8",
+  "minecraft:dropper minecraft:water_bucket 6 10 10",
+  "minecraft:dropper minecraft:water_bucket 7 11 11",
+  "minecraft:dropper minecraft:water_bucket 8 13 13",
+  "minecraft:dropper minecraft:water_bucket 9 15 15",
+  "minecraft:chest minecraft:iron_ingot 0 0 0",
+  "minecraft:chest minecraft:iron_ingot 1 1 1",
+  "minecraft:chest minecraft:iron_ingot 123 1 1",
+  "minecraft:chest minecraft:iron_ingot 124 2 2",
+  "minecraft:chest minecraft:iron_ingot 246 2 2",
+  "minecraft:chest minecraft:iron_ingot 247 3 3",
+  "minecraft:chest minecraft:iron_ingot 370 3 3",
+  "minecraft:chest minecraft:iron_ingot 371 4 4",
+  "minecraft:chest minecraft:iron_ingot 493 4 4",
+  "minecraft:chest minecraft:iron_ingot 494 5 5",
+  "minecraft:chest minecraft:iron_ingot 617 5 5",
+  "minecraft:chest minecraft:iron_ingot 618 6 6",
+  "minecraft:chest minecraft:iron_ingot 740 6 6",
+  "minecraft:chest minecraft:iron_ingot 741 7 7",
+  "minecraft:chest minecraft:iron_ingot 863 7 7",
+  "minecraft:chest minecraft:iron_ingot 864 8 8",
+  "minecraft:chest minecraft:iron_ingot 987 8 8",
+  "minecraft:chest minecraft:iron_ingot 988 9 9",
+  "minecraft:chest minecraft:iron_ingot 1110 9 9",
+  "minecraft:chest minecraft:iron_ingot 1111 10 10",
+  "minecraft:chest minecraft:iron_ingot 1234 10 10",
+  "minecraft:chest minecraft:iron_ingot 1235 11 11",
+  "minecraft:chest minecraft:iron_ingot 1357 11 11",
+  "minecraft:chest minecraft:iron_ingot 1358 12 12",
+  "minecraft:chest minecraft:iron_ingot 1481 12 12",
+  "minecraft:chest minecraft:iron_ingot 1482 13 13",
+  "minecraft:chest minecraft:iron_ingot 1604 13 13",
+  "minecraft:chest minecraft:iron_ingot 1605 14 14",
+  "minecraft:chest minecraft:iron_ingot 1727 14 14",
+  "minecraft:chest minecraft:iron_ingot 1728 15 15",
+  "minecraft:chest minecraft:ender_pearl 0 0 0",
+  "minecraft:chest minecraft:ender_pearl 1 1 1",
+  "minecraft:chest minecraft:ender_pearl 30 1 1",
+  "minecraft:chest minecraft:ender_pearl 31 2 2",
+  "minecraft:chest minecraft:ender_pearl 61 2 2",
+  "minecraft:chest minecraft:ender_pearl 62 3 3",
+  "minecraft:chest minecraft:ender_pearl 92 3 3",
+  "minecraft:chest minecraft:ender_pearl 93 4 4",
+  "minecraft:chest minecraft:ender_pearl 123 4 4",
+  "minecraft:chest minecraft:ender_pearl 124 5 5",
+  "minecraft:chest minecraft:ender_pearl 154 5 5",
+  "minecraft:chest minecraft:ender_pearl 155 6 6",
+  "minecraft:chest minecraft:ender_pearl 185 6 6",
+  "minecraft:chest minecraft:ender_pearl 186 7 7",
+  "minecraft:chest minecraft:ender_pearl 215 7 7",
+  "minecraft:chest minecraft:ender_pearl 216 8 8",
+  "minecraft:chest minecraft:ender_pearl 246 8 8",
+  "minecraft:chest minecraft:ender_pearl 247 9 9",
+  "minecraft:chest minecraft:ender_pearl 277 9 9",
+  "minecraft:chest minecraft:ender_pearl 278 10 10",
+  "minecraft:chest minecraft:ender_pearl 308 10 10",
+  "minecraft:chest minecraft:ender_pearl 309 11 11",
+  "minecraft:chest minecraft:ender_pearl 339 11 11",
+  "minecraft:chest minecraft:ender_pearl 340 12 12",
+  "minecraft:chest minecraft:ender_pearl 370 12 12",
+  "minecraft:chest minecraft:ender_pearl 371 13 13",
+  "minecraft:chest minecraft:ender_pearl 401 13 13",
+  "minecraft:chest minecraft:ender_pearl 402 14 14",
+  "minecraft:chest minecraft:ender_pearl 431 14 14",
+  "minecraft:chest minecraft:ender_pearl 432 15 15",
+  "minecraft:chest minecraft:water_bucket 0 0 0",
+  "minecraft:chest minecraft:water_bucket 1 1 1",
+  "minecraft:chest minecraft:water_bucket 2 2 2",
+  "minecraft:chest minecraft:water_bucket 3 2 2",
+  "minecraft:chest minecraft:water_bucket 4 3 3",
+  "minecraft:chest minecraft:water_bucket 5 3 3",
+  "minecraft:chest minecraft:water_bucket 6 4 4",
+  "minecraft:chest minecraft:water_bucket 7 4 4",
+  "minecraft:chest minecraft:water_bucket 8 5 5",
+  "minecraft:chest minecraft:water_bucket 9 5 5",
+  "minecraft:chest minecraft:water_bucket 10 6 6",
+  "minecraft:chest minecraft:water_bucket 11 6 6",
+  "minecraft:chest minecraft:water_bucket 12 7 7",
+  "minecraft:chest minecraft:water_bucket 13 7 7",
+  "minecraft:chest minecraft:water_bucket 14 8 8",
+  "minecraft:chest minecraft:water_bucket 15 8 8",
+  "minecraft:chest minecraft:water_bucket 16 9 9",
+  "minecraft:chest minecraft:water_bucket 17 9 9",
+  "minecraft:chest minecraft:water_bucket 18 10 10",
+  "minecraft:chest minecraft:water_bucket 19 10 10",
+  "minecraft:chest minecraft:water_bucket 20 11 11",
+  "minecraft:chest minecraft:water_bucket 21 11 11",
+  "minecraft:chest minecraft:water_bucket 22 12 12",
+  "minecraft:chest minecraft:water_bucket 23 12 12",
+  "minecraft:chest minecraft:water_bucket 24 13 13",
+  "minecraft:chest minecraft:water_bucket 25 13 13",
+  "minecraft:chest minecraft:water_bucket 26 14 14",
+  "minecraft:chest minecraft:water_bucket 27 15 15",
+  "minecraft:furnace minecraft:iron_ingot 0 0 0",
+  "minecraft:furnace minecraft:iron_ingot 1 1 1",
+  "minecraft:furnace minecraft:iron_ingot 13 1 1",
+  "minecraft:furnace minecraft:iron_ingot 14 2 2",
+  "minecraft:furnace minecraft:iron_ingot 27 2 2",
+  "minecraft:furnace minecraft:iron_ingot 28 3 3",
+  "minecraft:furnace minecraft:iron_ingot 41 3 3",
+  "minecraft:furnace minecraft:iron_ingot 42 4 4",
+  "minecraft:furnace minecraft:iron_ingot 54 4 4",
+  "minecraft:furnace minecraft:iron_ingot 55 5 5",
+  "minecraft:furnace minecraft:iron_ingot 68 5 5",
+  "minecraft:furnace minecraft:iron_ingot 69 6 6",
+  "minecraft:furnace minecraft:iron_ingot 82 6 6",
+  "minecraft:furnace minecraft:iron_ingot 83 7 7",
+  "minecraft:furnace minecraft:iron_ingot 95 7 7",
+  "minecraft:furnace minecraft:iron_ingot 96 8 8",
+  "minecraft:furnace minecraft:iron_ingot 109 8 8",
+  "minecraft:furnace minecraft:iron_ingot 110 9 9",
+  "minecraft:furnace minecraft:iron_ingot 123 9 9",
+  "minecraft:furnace minecraft:iron_ingot 124 10 10",
+  "minecraft:furnace minecraft:iron_ingot 137 10 10",
+  "minecraft:furnace minecraft:iron_ingot 138 11 11",
+  "minecraft:furnace minecraft:iron_ingot 150 11 11",
+  "minecraft:furnace minecraft:iron_ingot 151 12 12",
+  "minecraft:furnace minecraft:iron_ingot 164 12 12",
+  "minecraft:furnace minecraft:iron_ingot 165 13 13",
+  "minecraft:furnace minecraft:iron_ingot 178 13 13",
+  "minecraft:furnace minecraft:iron_ingot 179 14 14",
+  "minecraft:furnace minecraft:iron_ingot 191 14 14",
+  "minecraft:furnace minecraft:iron_ingot 192 15 15",
+  "minecraft:furnace minecraft:ender_pearl 0 0 0",
+  "minecraft:furnace minecraft:ender_pearl 1 1 1",
+  "minecraft:furnace minecraft:ender_pearl 3 1 1",
+  "minecraft:furnace minecraft:ender_pearl 4 2 2",
+  "minecraft:furnace minecraft:ender_pearl 6 2 2",
+  "minecraft:furnace minecraft:ender_pearl 7 3 3",
+  "minecraft:furnace minecraft:ender_pearl 10 3 3",
+  "minecraft:furnace minecraft:ender_pearl 11 4 4",
+  "minecraft:furnace minecraft:ender_pearl 13 4 4",
+  "minecraft:furnace minecraft:ender_pearl 14 5 5",
+  "minecraft:furnace minecraft:ender_pearl 17 5 5",
+  "minecraft:furnace minecraft:ender_pearl 18 6 6",
+  "minecraft:furnace minecraft:ender_pearl 20 6 6",
+  "minecraft:furnace minecraft:ender_pearl 21 7 7",
+  "minecraft:furnace minecraft:ender_pearl 23 7 7",
+  "minecraft:furnace minecraft:ender_pearl 24 8 8",
+  "minecraft:furnace minecraft:ender_pearl 27 8 8",
+  "minecraft:furnace minecraft:ender_pearl 28 9 9",
+  "minecraft:furnace minecraft:ender_pearl 30 9 9",
+  "minecraft:furnace minecraft:ender_pearl 31 10 10",
+  "minecraft:furnace minecraft:ender_pearl 34 10 10",
+  "minecraft:furnace minecraft:ender_pearl 35 11 11",
+  "minecraft:furnace minecraft:ender_pearl 37 11 11",
+  "minecraft:furnace minecraft:ender_pearl 38 12 12",
+  "minecraft:furnace minecraft:ender_pearl 41 12 12",
+  "minecraft:furnace minecraft:ender_pearl 42 13 13",
+  "minecraft:furnace minecraft:ender_pearl 44 13 13",
+  "minecraft:furnace minecraft:ender_pearl 45 14 14",
+  "minecraft:furnace minecraft:ender_pearl 47 14 14",
+  "minecraft:furnace minecraft:ender_pearl 48 15 15",
+  "minecraft:furnace minecraft:water_bucket 0 0 0",
+  "minecraft:furnace minecraft:water_bucket 1 5 5",
+  "minecraft:furnace minecraft:water_bucket 2 10 10",
+  "minecraft:furnace minecraft:water_bucket 3 15 15",
+  "minecraft:brewing_stand minecraft:iron_ingot 0 0 0",
+  "minecraft:brewing_stand minecraft:iron_ingot 1 1 1",
+  "minecraft:brewing_stand minecraft:iron_ingot 22 1 1",
+  "minecraft:brewing_stand minecraft:iron_ingot 23 2 2",
+  "minecraft:brewing_stand minecraft:iron_ingot 45 2 2",
+  "minecraft:brewing_stand minecraft:iron_ingot 46 3 3",
+  "minecraft:brewing_stand minecraft:iron_ingot 68 3 3",
+  "minecraft:brewing_stand minecraft:iron_ingot 69 4 4",
+  "minecraft:brewing_stand minecraft:iron_ingot 91 4 4",
+  "minecraft:brewing_stand minecraft:iron_ingot 92 5 5",
+  "minecraft:brewing_stand minecraft:iron_ingot 114 5 5",
+  "minecraft:brewing_stand minecraft:iron_ingot 115 6 6",
+  "minecraft:brewing_stand minecraft:iron_ingot 137 6 6",
+  "minecraft:brewing_stand minecraft:iron_ingot 138 7 7",
+  "minecraft:brewing_stand minecraft:iron_ingot 159 7 7",
+  "minecraft:brewing_stand minecraft:iron_ingot 160 8 8",
+  "minecraft:brewing_stand minecraft:iron_ingot 182 8 8",
+  "minecraft:brewing_stand minecraft:iron_ingot 183 9 9",
+  "minecraft:brewing_stand minecraft:iron_ingot 205 9 9",
+  "minecraft:brewing_stand minecraft:iron_ingot 206 10 10",
+  "minecraft:brewing_stand minecraft:iron_ingot 228 10 10",
+  "minecraft:brewing_stand minecraft:iron_ingot 229 11 11",
+  "minecraft:brewing_stand minecraft:iron_ingot 251 11 11",
+  "minecraft:brewing_stand minecraft:iron_ingot 252 12 12",
+  "minecraft:brewing_stand minecraft:iron_ingot 274 12 12",
+  "minecraft:brewing_stand minecraft:iron_ingot 275 13 13",
+  "minecraft:brewing_stand minecraft:iron_ingot 297 13 13",
+  "minecraft:brewing_stand minecraft:iron_ingot 298 14 14",
+  "minecraft:brewing_stand minecraft:iron_ingot 319 14 14",
+  "minecraft:brewing_stand minecraft:iron_ingot 320 15 15",
+  "minecraft:brewing_stand minecraft:ender_pearl 0 0 0",
+  "minecraft:brewing_stand minecraft:ender_pearl 1 1 1",
+  "minecraft:brewing_stand minecraft:ender_pearl 5 1 1",
+  "minecraft:brewing_stand minecraft:ender_pearl 6 2 2",
+  "minecraft:brewing_stand minecraft:ender_pearl 11 2 2",
+  "minecraft:brewing_stand minecraft:ender_pearl 12 3 3",
+  "minecraft:brewing_stand minecraft:ender_pearl 17 3 3",
+  "minecraft:brewing_stand minecraft:ender_pearl 18 4 4",
+  "minecraft:brewing_stand minecraft:ender_pearl 22 4 4",
+  "minecraft:brewing_stand minecraft:ender_pearl 23 5 5",
+  "minecraft:brewing_stand minecraft:ender_pearl 28 5 5",
+  "minecraft:brewing_stand minecraft:ender_pearl 29 6 6",
+  "minecraft:brewing_stand minecraft:ender_pearl 34 6 6",
+  "minecraft:brewing_stand minecraft:ender_pearl 35 7 7",
+  "minecraft:brewing_stand minecraft:ender_pearl 39 7 7",
+  "minecraft:brewing_stand minecraft:ender_pearl 40 8 8",
+  "minecraft:brewing_stand minecraft:ender_pearl 45 8 8",
+  "minecraft:brewing_stand minecraft:ender_pearl 46 9 9",
+  "minecraft:brewing_stand minecraft:ender_pearl 51 9 9",
+  "minecraft:brewing_stand minecraft:ender_pearl 52 10 10",
+  "minecraft:brewing_stand minecraft:ender_pearl 57 10 10",
+  "minecraft:brewing_stand minecraft:ender_pearl 58 11 11",
+  "minecraft:brewing_stand minecraft:ender_pearl 62 11 11",
+  "minecraft:brewing_stand minecraft:ender_pearl 63 12 12",
+  "minecraft:brewing_stand minecraft:ender_pearl 68 12 12",
+  "minecraft:brewing_stand minecraft:ender_pearl 69 13 13",
+  "minecraft:brewing_stand minecraft:ender_pearl 74 13 13",
+  "minecraft:brewing_stand minecraft:ender_pearl 75 14 14",
+  "minecraft:brewing_stand minecraft:ender_pearl 79 14 14",
+  "minecraft:brewing_stand minecraft:ender_pearl 80 15 15",
+  "minecraft:brewing_stand minecraft:water_bucket 0 0 0",
+  "minecraft:brewing_stand minecraft:water_bucket 1 3 3",
+  "minecraft:brewing_stand minecraft:water_bucket 2 6 6",
+  "minecraft:brewing_stand minecraft:water_bucket 3 9 9",
+  "minecraft:brewing_stand minecraft:water_bucket 4 12 12",
+  "minecraft:brewing_stand minecraft:water_bucket 5 15 15"
+ ],
+ "stacks": {
+  "stack.bucket": {
+   "game": {
+    "4903": "{count:1,id:\"minecraft:water_bucket\"}",
+    "5023": "{count:1,id:\"minecraft:water_bucket\"}"
+   },
+   "given": "{count:1,id:\"minecraft:water_bucket\"}",
+   "max": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "stack.ingot": {
+   "game": {
+    "4903": "{count:5,id:\"minecraft:iron_ingot\"}",
+    "5023": "{count:5,id:\"minecraft:iron_ingot\"}"
+   },
+   "given": "{count:5,id:\"minecraft:iron_ingot\"}",
+   "max": {
+    "4903": 64,
+    "5023": 64
+   }
+  },
+  "stack.ingot_one": {
+   "game": {
+    "4903": "{count:1,id:\"minecraft:iron_ingot\"}",
+    "5023": "{count:1,id:\"minecraft:iron_ingot\"}"
+   },
+   "given": "{count:1,id:\"minecraft:iron_ingot\"}",
+   "max": {
+    "4903": 64,
+    "5023": 64
+   }
+  },
+  "stack.named": {
+   "game": {
+    "4903": "{components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}",
+    "5023": "{components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}"
+   },
+   "given": "{components:{\"minecraft:custom_name\":\"Filter\"},count:1,id:\"minecraft:stick\"}",
+   "max": {
+    "4903": 64,
+    "5023": 64
+   }
+  },
+  "stack.named_quote": {
+   "game": {
+    "4903": "{components:{\"minecraft:custom_name\":'say \"hi\" \\\\ there'},count:1,id:\"minecraft:paper\"}",
+    "5023": "{components:{\"minecraft:custom_name\":'say \"hi\" \\\\ there'},count:1,id:\"minecraft:paper\"}"
+   },
+   "given": "{components:{\"minecraft:custom_name\":'say \"hi\" \\\\ there'},count:1,id:\"minecraft:paper\"}",
+   "max": {
+    "4903": 64,
+    "5023": 64
+   }
+  },
+  "stack.named_unicode": {
+   "game": {
+    "4903": "{components:{\"minecraft:custom_name\":\"Filtre \u00e9 \u2603\"},count:3,id:\"minecraft:paper\"}",
+    "5023": "{components:{\"minecraft:custom_name\":\"Filtre \u00e9 \u2603\"},count:3,id:\"minecraft:paper\"}"
+   },
+   "given": "{components:{\"minecraft:custom_name\":\"Filtre \u00e9 \u2603\"},count:3,id:\"minecraft:paper\"}",
+   "max": {
+    "4903": 64,
+    "5023": 64
+   }
+  },
+  "stack.pearl": {
+   "game": {
+    "4903": "{count:16,id:\"minecraft:ender_pearl\"}",
+    "5023": "{count:16,id:\"minecraft:ender_pearl\"}"
+   },
+   "given": "{count:16,id:\"minecraft:ender_pearl\"}",
+   "max": {
+    "4903": 16,
+    "5023": 16
+   }
+  },
+  "stack.sword": {
+   "game": {
+    "4903": "{count:1,id:\"minecraft:iron_sword\"}",
+    "5023": "{count:1,id:\"minecraft:iron_sword\"}"
+   },
+   "given": "{count:1,id:\"minecraft:iron_sword\"}",
+   "max": {
+    "4903": 1,
+    "5023": 1
+   }
+  }
+ },
+ "witnesses": {
+  "w.chest_cart_slot_past_size": {
+   "block": null,
+   "effect": [
+    "dropped",
+    "Items/0",
+    null
+   ],
+   "game": {
+    "5023": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:chest_minecart\"}"
+   },
+   "given": "{OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],Items:[{Slot:27b,count:1,id:\"minecraft:iron_ingot\"}],id:\"minecraft:chest_minecart\"}",
+   "section": "entity"
+  },
+  "w.frame_count": {
+   "block": null,
+   "effect": [
+    "set",
+    "Item/count",
+    "1"
+   ],
+   "game": {
+    "5023": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:iron_ingot\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}"
+   },
+   "given": "{Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],Item:{count:5,id:\"minecraft:iron_ingot\"},id:\"minecraft:item_frame\"}",
+   "section": "entity"
+  },
+  "w.frame_rotation": {
+   "block": null,
+   "effect": [
+    "set",
+    "ItemRotation",
+    "1b"
+   ],
+   "game": {
+    "5023": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:1b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],fall_distance:0.0d,id:\"minecraft:item_frame\"}"
+   },
+   "given": "{Facing:3b,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;1,2,3,4],block_pos:[I;3,64,-5],ItemRotation:9b,id:\"minecraft:item_frame\"}",
+   "section": "entity"
+  },
+  "w.hopper_cart_slot_past_size": {
+   "block": null,
+   "effect": [
+    "dropped",
+    "Items/0",
+    null
+   ],
+   "game": {
+    "5023": "{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],OnGround:1b,PortalCooldown:0,Pos:[3.5d,64.0d,-4.5d],Rotation:[0.0f,0.0f],UUID:[I;5,6,7,8],fall_distance:0.0d,id:\"minecraft:hopper_minecart\"}"
+   },
+   "given": "{OnGround:1b,Pos:[3.5d,64.0d,-4.5d],UUID:[I;5,6,7,8],Items:[{Slot:5b,count:1,id:\"minecraft:iron_ingot\"}],id:\"minecraft:hopper_minecart\"}",
+   "section": "entity"
+  },
+  "w.overstack": {
+   "block": "minecraft:hopper",
+   "effect": [
+    "kept",
+    "Items/0/count",
+    "64"
+   ],
+   "game": {
+    "4903": "{Items:[{Slot:0b,count:64,id:\"minecraft:ender_pearl\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:ender_pearl\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:ender_pearl\"}],id:\"minecraft:hopper\"}",
+   "section": "block_entity"
+  },
+  "w.slot_past_size": {
+   "block": "minecraft:hopper",
+   "effect": [
+    "dropped",
+    "Items/0",
+    null
+   ],
+   "game": {
+    "4903": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:7b,count:1,id:\"minecraft:iron_ingot\"}],id:\"minecraft:hopper\"}",
+   "section": "block_entity"
+  },
+  "w.unknown_item": {
+   "block": "minecraft:hopper",
+   "effect": [
+    "dropped",
+    "Items/0",
+    null
+   ],
+   "game": {
+    "4903": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Items:[{Slot:0b,count:1,id:\"minecraft:iron\"}],id:\"minecraft:hopper\"}",
+   "section": "block_entity"
+  },
+  "w.unknown_key": {
+   "block": "minecraft:hopper",
+   "effect": [
+    "dropped",
+    "Bogus",
+    null
+   ],
+   "game": {
+    "4903": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}",
+    "5023": "{Items:[],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
+   },
+   "given": "{Bogus:1b,id:\"minecraft:hopper\"}",
+   "section": "block_entity"
+  }
+ }
+}

@@ -1,5 +1,5 @@
 {
- "bench": "7b09e1b00957e6a8232b23601521dc13525289275241cc5c1d220aaf4bd5e3b5",
+ "bench": "efa7d58909e03e4a5e4f099153177ebb7b3d88469ddc1aebf7120588676f2309",
  "cases": [
   {
    "build_changes": {},
@@ -41,23 +41,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     39783,
+     5,
+     1118
+    ],
+    [
+     39798,
+     5,
+     1118
+    ],
+    [
+     39813,
+     5,
+     1118
+    ],
+    [
+     39828,
+     5,
+     1118
+    ],
+    [
+     39783,
+     5,
+     1038
+    ],
+    [
+     39798,
+     5,
+     1038
+    ],
+    [
+     39813,
+     5,
+     1038
+    ],
+    [
+     39828,
+     5,
+     1038
+    ],
+    [
+     39843,
+     5,
+     1038
+    ],
+    [
+     39858,
+     5,
+     1038
+    ],
+    [
+     39873,
+     5,
+     1038
+    ],
+    [
+     39888,
+     5,
+     1038
+    ],
+    [
+     39903,
+     5,
+     1038
+    ],
+    [
+     39918,
+     5,
+     1038
+    ],
+    [
+     39933,
+     5,
+     1038
+    ],
+    [
+     39948,
+     5,
+     1038
+    ]
+   ],
    "seams": [
-    66339,
-    66354,
-    66369,
-    66384,
-    1037074,
-    1037089,
-    1037104,
-    1037119,
-    1037134,
-    1037149,
-    1037164,
-    1037179,
-    1037194,
-    1037209,
-    1037224,
-    1037239
+    65760,
+    65775,
+    65790,
+    65805,
+    1037456,
+    1037471,
+    1037486,
+    1037501,
+    1037516,
+    1037531,
+    1037546,
+    1037561,
+    1037576,
+    1037591,
+    1037606,
+    1037621
    ],
    "size": [
     11,
@@ -109,23 +191,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     40208,
+     5,
+     1118
+    ],
+    [
+     40223,
+     5,
+     1118
+    ],
+    [
+     40238,
+     5,
+     1118
+    ],
+    [
+     40253,
+     5,
+     1118
+    ],
+    [
+     40258,
+     5,
+     1038
+    ],
+    [
+     40273,
+     5,
+     1038
+    ],
+    [
+     40288,
+     5,
+     1038
+    ],
+    [
+     40303,
+     5,
+     1038
+    ],
+    [
+     40318,
+     5,
+     1038
+    ],
+    [
+     40333,
+     5,
+     1038
+    ],
+    [
+     40348,
+     5,
+     1038
+    ],
+    [
+     40363,
+     5,
+     1038
+    ],
+    [
+     40378,
+     5,
+     1038
+    ],
+    [
+     40393,
+     5,
+     1038
+    ],
+    [
+     40408,
+     5,
+     1038
+    ],
+    [
+     40423,
+     5,
+     1038
+    ]
+   ],
    "seams": [
-    65788,
-    65803,
-    65818,
-    65833,
-    1038445,
-    1038460,
-    1038475,
-    1038490,
-    1038505,
-    1038520,
-    1038535,
-    1038550,
-    1038565,
-    1038580,
-    1038595,
-    1038610
+    66185,
+    66200,
+    66215,
+    66230,
+    1037931,
+    1037946,
+    1037961,
+    1037976,
+    1037991,
+    1038006,
+    1038021,
+    1038036,
+    1038051,
+    1038066,
+    1038081,
+    1038096
    ],
    "size": [
     12,
@@ -177,23 +341,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     40585,
+     5,
+     1117
+    ],
+    [
+     40600,
+     5,
+     1117
+    ],
+    [
+     40615,
+     5,
+     1117
+    ],
+    [
+     40630,
+     5,
+     1117
+    ],
+    [
+     40585,
+     5,
+     1037
+    ],
+    [
+     40600,
+     5,
+     1037
+    ],
+    [
+     40615,
+     5,
+     1037
+    ],
+    [
+     40630,
+     5,
+     1037
+    ],
+    [
+     40645,
+     5,
+     1037
+    ],
+    [
+     40660,
+     5,
+     1037
+    ],
+    [
+     40675,
+     5,
+     1037
+    ],
+    [
+     40690,
+     5,
+     1037
+    ],
+    [
+     40705,
+     5,
+     1037
+    ],
+    [
+     40720,
+     5,
+     1037
+    ],
+    [
+     40735,
+     5,
+     1037
+    ],
+    [
+     40750,
+     5,
+     1037
+    ]
+   ],
    "seams": [
-    66186,
-    66201,
-    66216,
-    66231,
-    1036971,
-    1036986,
-    1037001,
-    1037016,
-    1037031,
-    1037046,
-    1037061,
-    1037076,
-    1037091,
-    1037106,
-    1037121,
-    1037136
+    65601,
+    65616,
+    65631,
+    65646,
+    1037297,
+    1037312,
+    1037327,
+    1037342,
+    1037357,
+    1037372,
+    1037387,
+    1037402,
+    1037417,
+    1037432,
+    1037447,
+    1037462
    ],
    "size": [
     11,
@@ -245,23 +491,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     40981,
+     5,
+     1117
+    ],
+    [
+     40996,
+     5,
+     1117
+    ],
+    [
+     41011,
+     5,
+     1117
+    ],
+    [
+     41026,
+     5,
+     1117
+    ],
+    [
+     40981,
+     5,
+     1038
+    ],
+    [
+     40996,
+     5,
+     1038
+    ],
+    [
+     41011,
+     5,
+     1038
+    ],
+    [
+     41026,
+     5,
+     1038
+    ],
+    [
+     41041,
+     5,
+     1038
+    ],
+    [
+     41056,
+     5,
+     1038
+    ],
+    [
+     41071,
+     5,
+     1038
+    ],
+    [
+     41086,
+     5,
+     1038
+    ],
+    [
+     41101,
+     5,
+     1038
+    ],
+    [
+     41116,
+     5,
+     1038
+    ],
+    [
+     41131,
+     5,
+     1038
+    ],
+    [
+     41146,
+     5,
+     1038
+    ]
+   ],
    "seams": [
-    65621,
-    65636,
-    65651,
-    65666,
-    1038278,
-    1038293,
-    1038308,
-    1038323,
-    1038338,
-    1038353,
-    1038368,
-    1038383,
-    1038398,
-    1038413,
-    1038428,
-    1038443
+    65997,
+    66012,
+    66027,
+    66042,
+    1038654,
+    1038669,
+    1038684,
+    1038699,
+    1038714,
+    1038729,
+    1038744,
+    1038759,
+    1038774,
+    1038789,
+    1038804,
+    1038819
    ],
    "size": [
     12,
@@ -313,23 +641,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     41358,
+     5,
+     1117
+    ],
+    [
+     41373,
+     5,
+     1117
+    ],
+    [
+     41388,
+     5,
+     1117
+    ],
+    [
+     41403,
+     5,
+     1117
+    ],
+    [
+     41358,
+     5,
+     1036
+    ],
+    [
+     41373,
+     5,
+     1036
+    ],
+    [
+     41388,
+     5,
+     1036
+    ],
+    [
+     41403,
+     5,
+     1036
+    ],
+    [
+     41418,
+     5,
+     1036
+    ],
+    [
+     41433,
+     5,
+     1036
+    ],
+    [
+     41448,
+     5,
+     1036
+    ],
+    [
+     41463,
+     5,
+     1036
+    ],
+    [
+     41478,
+     5,
+     1036
+    ],
+    [
+     41493,
+     5,
+     1036
+    ],
+    [
+     41508,
+     5,
+     1036
+    ],
+    [
+     41523,
+     5,
+     1036
+    ]
+   ],
    "seams": [
-    65998,
-    66013,
-    66028,
-    66043,
-    1037694,
-    1037709,
-    1037724,
-    1037739,
-    1037754,
-    1037769,
-    1037784,
-    1037799,
-    1037814,
-    1037829,
-    1037844,
-    1037859
+    66374,
+    66389,
+    66404,
+    66419,
+    1037109,
+    1037124,
+    1037139,
+    1037154,
+    1037169,
+    1037184,
+    1037199,
+    1037214,
+    1037229,
+    1037244,
+    1037259,
+    1037274
    ],
    "size": [
     11,
@@ -381,23 +791,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     41754,
+     5,
+     1116
+    ],
+    [
+     41769,
+     5,
+     1116
+    ],
+    [
+     41784,
+     5,
+     1116
+    ],
+    [
+     41799,
+     5,
+     1116
+    ],
+    [
+     41754,
+     5,
+     1037
+    ],
+    [
+     41769,
+     5,
+     1037
+    ],
+    [
+     41784,
+     5,
+     1037
+    ],
+    [
+     41799,
+     5,
+     1037
+    ],
+    [
+     41814,
+     5,
+     1037
+    ],
+    [
+     41829,
+     5,
+     1037
+    ],
+    [
+     41844,
+     5,
+     1037
+    ],
+    [
+     41859,
+     5,
+     1037
+    ],
+    [
+     41874,
+     5,
+     1037
+    ],
+    [
+     41889,
+     5,
+     1037
+    ],
+    [
+     41904,
+     5,
+     1037
+    ],
+    [
+     41919,
+     5,
+     1037
+    ]
+   ],
    "seams": [
-    66373,
-    66388,
-    66403,
-    66418,
-    1038069,
-    1038084,
-    1038099,
-    1038114,
-    1038129,
-    1038144,
-    1038159,
-    1038174,
-    1038189,
-    1038204,
-    1038219,
-    1038234
+    65809,
+    65824,
+    65839,
+    65854,
+    1038466,
+    1038481,
+    1038496,
+    1038511,
+    1038526,
+    1038541,
+    1038556,
+    1038571,
+    1038586,
+    1038601,
+    1038616,
+    1038631
    ],
    "size": [
     12,
@@ -449,23 +941,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     42131,
+     5,
+     1116
+    ],
+    [
+     42146,
+     5,
+     1116
+    ],
+    [
+     42161,
+     5,
+     1116
+    ],
+    [
+     42176,
+     5,
+     1116
+    ],
+    [
+     42181,
+     5,
+     1035
+    ],
+    [
+     42196,
+     5,
+     1035
+    ],
+    [
+     42211,
+     5,
+     1035
+    ],
+    [
+     42226,
+     5,
+     1035
+    ],
+    [
+     42241,
+     5,
+     1035
+    ],
+    [
+     42256,
+     5,
+     1035
+    ],
+    [
+     42271,
+     5,
+     1035
+    ],
+    [
+     42286,
+     5,
+     1035
+    ],
+    [
+     42301,
+     5,
+     1035
+    ],
+    [
+     42316,
+     5,
+     1035
+    ],
+    [
+     42331,
+     5,
+     1035
+    ],
+    [
+     42346,
+     5,
+     1035
+    ]
+   ],
    "seams": [
-    65810,
-    65825,
-    65840,
-    65855,
-    1037506,
-    1037521,
-    1037536,
-    1037551,
-    1037566,
-    1037581,
-    1037596,
-    1037611,
-    1037626,
-    1037641,
-    1037656,
-    1037671
+    66186,
+    66201,
+    66216,
+    66231,
+    1036971,
+    1036986,
+    1037001,
+    1037016,
+    1037031,
+    1037046,
+    1037061,
+    1037076,
+    1037091,
+    1037106,
+    1037121,
+    1037136
    ],
    "size": [
     11,
@@ -517,6 +1091,1192 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     42506,
+     5,
+     1115
+    ],
+    [
+     42521,
+     5,
+     1115
+    ],
+    [
+     42536,
+     5,
+     1115
+    ],
+    [
+     42551,
+     5,
+     1115
+    ],
+    [
+     42506,
+     5,
+     1036
+    ],
+    [
+     42521,
+     5,
+     1036
+    ],
+    [
+     42536,
+     5,
+     1036
+    ],
+    [
+     42551,
+     5,
+     1036
+    ],
+    [
+     42566,
+     5,
+     1036
+    ],
+    [
+     42581,
+     5,
+     1036
+    ],
+    [
+     42596,
+     5,
+     1036
+    ],
+    [
+     42611,
+     5,
+     1036
+    ],
+    [
+     42626,
+     5,
+     1036
+    ],
+    [
+     42641,
+     5,
+     1036
+    ],
+    [
+     42656,
+     5,
+     1036
+    ],
+    [
+     42671,
+     5,
+     1036
+    ]
+   ],
+   "seams": [
+    65600,
+    65615,
+    65630,
+    65645,
+    1038257,
+    1038272,
+    1038287,
+    1038302,
+    1038317,
+    1038332,
+    1038347,
+    1038362,
+    1038377,
+    1038392,
+    1038407,
+    1038422
+   ],
+   "size": [
+    12,
+    2,
+    11
+   ],
+   "spread": null,
+   "trace": "ac281bce8faa653acc79a517cd755a94106bddcc658e18a2c2b620aed64f546a",
+   "verdict": "pass",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": "all",
+   "compiled": "8429fc6ed6c39768efc108e87d28c53f8814a71e9f2a80edcf9ba4c14c2f90cb",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c000",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c001",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c002",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c002",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    }
+   ],
+   "groups": [
+    {
+     "classes": "all",
+     "copies": 2720,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [
+      65998,
+      66013,
+      66028,
+      66043,
+      1037694,
+      1037709,
+      1037724,
+      1037739,
+      1037754,
+      1037769,
+      1037784,
+      1037799,
+      1037814,
+      1037829,
+      1037844,
+      1037859
+     ],
+     "trace": "6e92363058c819eae0a3d6e92a66c4a8afb8f10c0255fedb6dfbc1ec8bcf251c"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "dark_after": null,
+    "lit_after": null
+   },
+   "mirrored": false,
+   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
+   "placed": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
+   "played": null,
+   "positional": true,
+   "rule": "lamp_switch_twin",
+   "runs": {
+    "copies": 2720,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
+   "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     42904,
+     5,
+     1115
+    ],
+    [
+     42919,
+     5,
+     1115
+    ],
+    [
+     42934,
+     5,
+     1115
+    ],
+    [
+     42949,
+     5,
+     1115
+    ],
+    [
+     42904,
+     5,
+     1035
+    ],
+    [
+     42919,
+     5,
+     1035
+    ],
+    [
+     42934,
+     5,
+     1035
+    ],
+    [
+     42949,
+     5,
+     1035
+    ],
+    [
+     42964,
+     5,
+     1035
+    ],
+    [
+     42979,
+     5,
+     1035
+    ],
+    [
+     42994,
+     5,
+     1035
+    ],
+    [
+     43009,
+     5,
+     1035
+    ],
+    [
+     43024,
+     5,
+     1035
+    ],
+    [
+     43039,
+     5,
+     1035
+    ],
+    [
+     43054,
+     5,
+     1035
+    ],
+    [
+     43069,
+     5,
+     1035
+    ]
+   ],
+   "seams": [
+    65998,
+    66013,
+    66028,
+    66043,
+    1037694,
+    1037709,
+    1037724,
+    1037739,
+    1037754,
+    1037769,
+    1037784,
+    1037799,
+    1037814,
+    1037829,
+    1037844,
+    1037859
+   ],
+   "size": [
+    11,
+    2,
+    12
+   ],
+   "spread": null,
+   "trace": "6e92363058c819eae0a3d6e92a66c4a8afb8f10c0255fedb6dfbc1ec8bcf251c",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": "all",
+   "compiled": "d8f7b48930da202ae0bfc254cacb873b0d90e58ed637e386c199a900ed215f3e",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "west",
+   "failures": [
+    {
+     "copy": "c000",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c001",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c002",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c002",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    }
+   ],
+   "groups": [
+    {
+     "classes": "all",
+     "copies": 2720,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [
+      66373,
+      66388,
+      66403,
+      66418,
+      1038069,
+      1038084,
+      1038099,
+      1038114,
+      1038129,
+      1038144,
+      1038159,
+      1038174,
+      1038189,
+      1038204,
+      1038219,
+      1038234
+     ],
+     "trace": "bf1952dbf1dcf8ae8973a6683b7e822f82b57cc9fb1e0667f9eb04dfdb292301"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "dark_after": null,
+    "lit_after": null
+   },
+   "mirrored": false,
+   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
+   "placed": "2a5ea9033d31412d7a00600d121d633647334742029580f2f6e3c5c443c52296",
+   "played": null,
+   "positional": true,
+   "rule": "lamp_switch_twin",
+   "runs": {
+    "copies": 2720,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
+   "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     43279,
+     5,
+     1115
+    ],
+    [
+     43294,
+     5,
+     1115
+    ],
+    [
+     43309,
+     5,
+     1115
+    ],
+    [
+     43324,
+     5,
+     1115
+    ],
+    [
+     43279,
+     5,
+     1035
+    ],
+    [
+     43294,
+     5,
+     1035
+    ],
+    [
+     43309,
+     5,
+     1035
+    ],
+    [
+     43324,
+     5,
+     1035
+    ],
+    [
+     43339,
+     5,
+     1035
+    ],
+    [
+     43354,
+     5,
+     1035
+    ],
+    [
+     43369,
+     5,
+     1035
+    ],
+    [
+     43384,
+     5,
+     1035
+    ],
+    [
+     43399,
+     5,
+     1035
+    ],
+    [
+     43414,
+     5,
+     1035
+    ],
+    [
+     43429,
+     5,
+     1035
+    ],
+    [
+     43444,
+     5,
+     1035
+    ]
+   ],
+   "seams": [
+    66373,
+    66388,
+    66403,
+    66418,
+    1038069,
+    1038084,
+    1038099,
+    1038114,
+    1038129,
+    1038144,
+    1038159,
+    1038174,
+    1038189,
+    1038204,
+    1038219,
+    1038234
+   ],
+   "size": [
+    12,
+    2,
+    11
+   ],
+   "spread": null,
+   "trace": "bf1952dbf1dcf8ae8973a6683b7e822f82b57cc9fb1e0667f9eb04dfdb292301",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": "all",
+   "compiled": "f58fcd9e81463a62f898c80311bdec12865f713d2d3f5a5d3d9c7f609eab46ba",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "north",
+   "failures": [
+    {
+     "copy": "c000",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c001",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c002",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c002",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    }
+   ],
+   "groups": [
+    {
+     "classes": "all",
+     "copies": 2720,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [
+      65810,
+      65825,
+      65840,
+      65855,
+      1037506,
+      1037521,
+      1037536,
+      1037551,
+      1037566,
+      1037581,
+      1037596,
+      1037611,
+      1037626,
+      1037641,
+      1037656,
+      1037671
+     ],
+     "trace": "25d561df8d4f1981c66dde4d6ea80f4999ec3f7e70b1893207509d519025418e"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "dark_after": null,
+    "lit_after": null
+   },
+   "mirrored": false,
+   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
+   "placed": "75b8bd3c0fd3df615b721b0d401434c57786072f8d3b2a36ad587abc2da91e36",
+   "played": null,
+   "positional": true,
+   "rule": "lamp_switch_twin",
+   "runs": {
+    "copies": 2720,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
+   "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     43677,
+     5,
+     1114
+    ],
+    [
+     43692,
+     5,
+     1114
+    ],
+    [
+     43707,
+     5,
+     1114
+    ],
+    [
+     43722,
+     5,
+     1114
+    ],
+    [
+     43677,
+     5,
+     1034
+    ],
+    [
+     43692,
+     5,
+     1034
+    ],
+    [
+     43707,
+     5,
+     1034
+    ],
+    [
+     43722,
+     5,
+     1034
+    ],
+    [
+     43737,
+     5,
+     1034
+    ],
+    [
+     43752,
+     5,
+     1034
+    ],
+    [
+     43767,
+     5,
+     1034
+    ],
+    [
+     43782,
+     5,
+     1034
+    ],
+    [
+     43797,
+     5,
+     1034
+    ],
+    [
+     43812,
+     5,
+     1034
+    ],
+    [
+     43827,
+     5,
+     1034
+    ],
+    [
+     43842,
+     5,
+     1034
+    ]
+   ],
+   "seams": [
+    65810,
+    65825,
+    65840,
+    65855,
+    1037506,
+    1037521,
+    1037536,
+    1037551,
+    1037566,
+    1037581,
+    1037596,
+    1037611,
+    1037626,
+    1037641,
+    1037656,
+    1037671
+   ],
+   "size": [
+    11,
+    2,
+    12
+   ],
+   "spread": null,
+   "trace": "25d561df8d4f1981c66dde4d6ea80f4999ec3f7e70b1893207509d519025418e",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": "all",
+   "compiled": "5380a16e8c5bcb47b00fd4837725f8cd773ab7389a1f8e1acf656f1a987ae386",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "east",
+   "failures": [
+    {
+     "copy": "c000",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c000",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c001",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    },
+    {
+     "copy": "c001",
+     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 45
+    },
+    {
+     "copy": "c002",
+     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 24
+    },
+    {
+     "copy": "c002",
+     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "on_off",
+     "tick": 44
+    }
+   ],
+   "groups": [
+    {
+     "classes": "all",
+     "copies": 2720,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [
+      66185,
+      66200,
+      66215,
+      66230,
+      1037931,
+      1037946,
+      1037961,
+      1037976,
+      1037991,
+      1038006,
+      1038021,
+      1038036,
+      1038051,
+      1038066,
+      1038081,
+      1038096
+     ],
+     "trace": "6fbc94bfbc33bcbe61bbafa254ba490df9b6f08ff358437ef4afb6a5ba6898fa"
+    }
+   ],
+   "held": 0,
+   "measures": {
+    "dark_after": null,
+    "lit_after": null
+   },
+   "mirrored": false,
+   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
+   "placed": "b79b077b2d1bef151346cfc2e351f96a9f8457aa09df4f863885a8736c1c86fd",
+   "played": null,
+   "positional": true,
+   "rule": "lamp_switch_twin",
+   "runs": {
+    "copies": 2720,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
+   "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     44052,
+     5,
+     1114
+    ],
+    [
+     44067,
+     5,
+     1114
+    ],
+    [
+     44082,
+     5,
+     1114
+    ],
+    [
+     44097,
+     5,
+     1114
+    ],
+    [
+     44102,
+     5,
+     1034
+    ],
+    [
+     44117,
+     5,
+     1034
+    ],
+    [
+     44132,
+     5,
+     1034
+    ],
+    [
+     44147,
+     5,
+     1034
+    ],
+    [
+     44162,
+     5,
+     1034
+    ],
+    [
+     44177,
+     5,
+     1034
+    ],
+    [
+     44192,
+     5,
+     1034
+    ],
+    [
+     44207,
+     5,
+     1034
+    ],
+    [
+     44222,
+     5,
+     1034
+    ],
+    [
+     44237,
+     5,
+     1034
+    ],
+    [
+     44252,
+     5,
+     1034
+    ],
+    [
+     44267,
+     5,
+     1034
+    ]
+   ],
    "seams": [
     66185,
     66200,
@@ -541,14 +2301,14 @@
     11
    ],
    "spread": null,
-   "trace": "ac281bce8faa653acc79a517cd755a94106bddcc658e18a2c2b620aed64f546a",
-   "verdict": "pass",
+   "trace": "6fbc94bfbc33bcbe61bbafa254ba490df9b6f08ff358437ef4afb6a5ba6898fa",
+   "verdict": "fail",
    "wake_changes": 0
   },
   {
    "build_changes": null,
    "classes": "all",
-   "compiled": "8429fc6ed6c39768efc108e87d28c53f8814a71e9f2a80edcf9ba4c14c2f90cb",
+   "compiled": "0c6f8c983c172e516782ec394c74acc0d62e90f7be9fa2c354e34a8765d57f01",
    "deterministic": true,
    "expect": "fail",
    "facing": "south",
@@ -690,7 +2450,7 @@
       1037447,
       1037462
      ],
-     "trace": "6e92363058c819eae0a3d6e92a66c4a8afb8f10c0255fedb6dfbc1ec8bcf251c"
+     "trace": "4cbff5b2b3e481f9e8582fbd9456833b2898516a7c52de7c4586e41e6bff8edc"
     }
    ],
    "held": 0,
@@ -698,9 +2458,9 @@
     "dark_after": null,
     "lit_after": null
    },
-   "mirrored": false,
+   "mirrored": true,
    "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
+   "placed": "e96886031d521b25dad6bd808b936618695c8e91551673c0500ae4fd7894ebca",
    "played": null,
    "positional": true,
    "rule": "lamp_switch_twin",
@@ -711,6 +2471,88 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     44429,
+     5,
+     1113
+    ],
+    [
+     44444,
+     5,
+     1113
+    ],
+    [
+     44459,
+     5,
+     1113
+    ],
+    [
+     44474,
+     5,
+     1113
+    ],
+    [
+     44429,
+     5,
+     1033
+    ],
+    [
+     44444,
+     5,
+     1033
+    ],
+    [
+     44459,
+     5,
+     1033
+    ],
+    [
+     44474,
+     5,
+     1033
+    ],
+    [
+     44489,
+     5,
+     1033
+    ],
+    [
+     44504,
+     5,
+     1033
+    ],
+    [
+     44519,
+     5,
+     1033
+    ],
+    [
+     44534,
+     5,
+     1033
+    ],
+    [
+     44549,
+     5,
+     1033
+    ],
+    [
+     44564,
+     5,
+     1033
+    ],
+    [
+     44579,
+     5,
+     1033
+    ],
+    [
+     44594,
+     5,
+     1033
+    ]
+   ],
    "seams": [
     65601,
     65616,
@@ -735,14 +2577,14 @@
     12
    ],
    "spread": null,
-   "trace": "6e92363058c819eae0a3d6e92a66c4a8afb8f10c0255fedb6dfbc1ec8bcf251c",
+   "trace": "4cbff5b2b3e481f9e8582fbd9456833b2898516a7c52de7c4586e41e6bff8edc",
    "verdict": "fail",
    "wake_changes": 0
   },
   {
    "build_changes": null,
    "classes": "all",
-   "compiled": "d8f7b48930da202ae0bfc254cacb873b0d90e58ed637e386c199a900ed215f3e",
+   "compiled": "3cfefdc75a20127b323375ce4db173869d929768352f2a464c4b2a1f4c84f824",
    "deterministic": true,
    "expect": "fail",
    "facing": "west",
@@ -884,7 +2726,7 @@
       1038804,
       1038819
      ],
-     "trace": "bf1952dbf1dcf8ae8973a6683b7e822f82b57cc9fb1e0667f9eb04dfdb292301"
+     "trace": "0d2b4699999f5a467af72edfa4112006a423d51cb664665361d9ce8587f0b772"
     }
    ],
    "held": 0,
@@ -892,9 +2734,9 @@
     "dark_after": null,
     "lit_after": null
    },
-   "mirrored": false,
+   "mirrored": true,
    "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "2a5ea9033d31412d7a00600d121d633647334742029580f2f6e3c5c443c52296",
+   "placed": "905c7bc3be7b5c902f59fd09b636b1232d86783bb7fe4f41e722c1c16b2cfcb4",
    "played": null,
    "positional": true,
    "rule": "lamp_switch_twin",
@@ -905,6 +2747,88 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     44825,
+     5,
+     1113
+    ],
+    [
+     44840,
+     5,
+     1113
+    ],
+    [
+     44855,
+     5,
+     1113
+    ],
+    [
+     44870,
+     5,
+     1113
+    ],
+    [
+     44825,
+     5,
+     1034
+    ],
+    [
+     44840,
+     5,
+     1034
+    ],
+    [
+     44855,
+     5,
+     1034
+    ],
+    [
+     44870,
+     5,
+     1034
+    ],
+    [
+     44885,
+     5,
+     1034
+    ],
+    [
+     44900,
+     5,
+     1034
+    ],
+    [
+     44915,
+     5,
+     1034
+    ],
+    [
+     44930,
+     5,
+     1034
+    ],
+    [
+     44945,
+     5,
+     1034
+    ],
+    [
+     44960,
+     5,
+     1034
+    ],
+    [
+     44975,
+     5,
+     1034
+    ],
+    [
+     44990,
+     5,
+     1034
+    ]
+   ],
    "seams": [
     65997,
     66012,
@@ -929,14 +2853,14 @@
     11
    ],
    "spread": null,
-   "trace": "bf1952dbf1dcf8ae8973a6683b7e822f82b57cc9fb1e0667f9eb04dfdb292301",
+   "trace": "0d2b4699999f5a467af72edfa4112006a423d51cb664665361d9ce8587f0b772",
    "verdict": "fail",
    "wake_changes": 0
   },
   {
    "build_changes": null,
    "classes": "all",
-   "compiled": "f58fcd9e81463a62f898c80311bdec12865f713d2d3f5a5d3d9c7f609eab46ba",
+   "compiled": "44a2bfd6b8d027b54d5f318604bd2a6f11c6604c03502742eab4b91117c49ab6",
    "deterministic": true,
    "expect": "fail",
    "facing": "north",
@@ -1078,7 +3002,7 @@
       1037259,
       1037274
      ],
-     "trace": "25d561df8d4f1981c66dde4d6ea80f4999ec3f7e70b1893207509d519025418e"
+     "trace": "0f77cfdad099d1cff94991bf4085be15a8d6be488e14f3e5034808f8b6628250"
     }
    ],
    "held": 0,
@@ -1086,9 +3010,9 @@
     "dark_after": null,
     "lit_after": null
    },
-   "mirrored": false,
+   "mirrored": true,
    "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "75b8bd3c0fd3df615b721b0d401434c57786072f8d3b2a36ad587abc2da91e36",
+   "placed": "6989f446d32fcf8560104bc10eba8265ae3583833a14ccb85fe634baa979aa16",
    "played": null,
    "positional": true,
    "rule": "lamp_switch_twin",
@@ -1099,6 +3023,88 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     45202,
+     5,
+     1113
+    ],
+    [
+     45217,
+     5,
+     1113
+    ],
+    [
+     45232,
+     5,
+     1113
+    ],
+    [
+     45247,
+     5,
+     1113
+    ],
+    [
+     45202,
+     5,
+     1032
+    ],
+    [
+     45217,
+     5,
+     1032
+    ],
+    [
+     45232,
+     5,
+     1032
+    ],
+    [
+     45247,
+     5,
+     1032
+    ],
+    [
+     45262,
+     5,
+     1032
+    ],
+    [
+     45277,
+     5,
+     1032
+    ],
+    [
+     45292,
+     5,
+     1032
+    ],
+    [
+     45307,
+     5,
+     1032
+    ],
+    [
+     45322,
+     5,
+     1032
+    ],
+    [
+     45337,
+     5,
+     1032
+    ],
+    [
+     45352,
+     5,
+     1032
+    ],
+    [
+     45367,
+     5,
+     1032
+    ]
+   ],
    "seams": [
     66374,
     66389,
@@ -1123,14 +3129,14 @@
     12
    ],
    "spread": null,
-   "trace": "25d561df8d4f1981c66dde4d6ea80f4999ec3f7e70b1893207509d519025418e",
+   "trace": "0f77cfdad099d1cff94991bf4085be15a8d6be488e14f3e5034808f8b6628250",
    "verdict": "fail",
    "wake_changes": 0
   },
   {
    "build_changes": null,
    "classes": "all",
-   "compiled": "5380a16e8c5bcb47b00fd4837725f8cd773ab7389a1f8e1acf656f1a987ae386",
+   "compiled": "a78a36defd548d3278f845347a28733a26f35c7f68e4de2665cd2fff710d6321",
    "deterministic": true,
    "expect": "fail",
    "facing": "east",
@@ -1272,782 +3278,6 @@
       1038616,
       1038631
      ],
-     "trace": "6fbc94bfbc33bcbe61bbafa254ba490df9b6f08ff358437ef4afb6a5ba6898fa"
-    }
-   ],
-   "held": 0,
-   "measures": {
-    "dark_after": null,
-    "lit_after": null
-   },
-   "mirrored": false,
-   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "b79b077b2d1bef151346cfc2e351f96a9f8457aa09df4f863885a8736c1c86fd",
-   "played": null,
-   "positional": true,
-   "rule": "lamp_switch_twin",
-   "runs": {
-    "copies": 2720,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
-   "scenario_name": "on_off",
-   "seams": [
-    65809,
-    65824,
-    65839,
-    65854,
-    1038466,
-    1038481,
-    1038496,
-    1038511,
-    1038526,
-    1038541,
-    1038556,
-    1038571,
-    1038586,
-    1038601,
-    1038616,
-    1038631
-   ],
-   "size": [
-    12,
-    2,
-    11
-   ],
-   "spread": null,
-   "trace": "6fbc94bfbc33bcbe61bbafa254ba490df9b6f08ff358437ef4afb6a5ba6898fa",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": "all",
-   "compiled": "0c6f8c983c172e516782ec394c74acc0d62e90f7be9fa2c354e34a8765d57f01",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "south",
-   "failures": [
-    {
-     "copy": "c000",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c001",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c002",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c002",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    }
-   ],
-   "groups": [
-    {
-     "classes": "all",
-     "copies": 2720,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [
-      66186,
-      66201,
-      66216,
-      66231,
-      1036971,
-      1036986,
-      1037001,
-      1037016,
-      1037031,
-      1037046,
-      1037061,
-      1037076,
-      1037091,
-      1037106,
-      1037121,
-      1037136
-     ],
-     "trace": "4cbff5b2b3e481f9e8582fbd9456833b2898516a7c52de7c4586e41e6bff8edc"
-    }
-   ],
-   "held": 0,
-   "measures": {
-    "dark_after": null,
-    "lit_after": null
-   },
-   "mirrored": true,
-   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "e96886031d521b25dad6bd808b936618695c8e91551673c0500ae4fd7894ebca",
-   "played": null,
-   "positional": true,
-   "rule": "lamp_switch_twin",
-   "runs": {
-    "copies": 2720,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
-   "scenario_name": "on_off",
-   "seams": [
-    66186,
-    66201,
-    66216,
-    66231,
-    1036971,
-    1036986,
-    1037001,
-    1037016,
-    1037031,
-    1037046,
-    1037061,
-    1037076,
-    1037091,
-    1037106,
-    1037121,
-    1037136
-   ],
-   "size": [
-    11,
-    2,
-    12
-   ],
-   "spread": null,
-   "trace": "4cbff5b2b3e481f9e8582fbd9456833b2898516a7c52de7c4586e41e6bff8edc",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": "all",
-   "compiled": "3cfefdc75a20127b323375ce4db173869d929768352f2a464c4b2a1f4c84f824",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "west",
-   "failures": [
-    {
-     "copy": "c000",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c001",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c002",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c002",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    }
-   ],
-   "groups": [
-    {
-     "classes": "all",
-     "copies": 2720,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [
-      65600,
-      65615,
-      65630,
-      65645,
-      1038257,
-      1038272,
-      1038287,
-      1038302,
-      1038317,
-      1038332,
-      1038347,
-      1038362,
-      1038377,
-      1038392,
-      1038407,
-      1038422
-     ],
-     "trace": "0d2b4699999f5a467af72edfa4112006a423d51cb664665361d9ce8587f0b772"
-    }
-   ],
-   "held": 0,
-   "measures": {
-    "dark_after": null,
-    "lit_after": null
-   },
-   "mirrored": true,
-   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "905c7bc3be7b5c902f59fd09b636b1232d86783bb7fe4f41e722c1c16b2cfcb4",
-   "played": null,
-   "positional": true,
-   "rule": "lamp_switch_twin",
-   "runs": {
-    "copies": 2720,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
-   "scenario_name": "on_off",
-   "seams": [
-    65600,
-    65615,
-    65630,
-    65645,
-    1038257,
-    1038272,
-    1038287,
-    1038302,
-    1038317,
-    1038332,
-    1038347,
-    1038362,
-    1038377,
-    1038392,
-    1038407,
-    1038422
-   ],
-   "size": [
-    12,
-    2,
-    11
-   ],
-   "spread": null,
-   "trace": "0d2b4699999f5a467af72edfa4112006a423d51cb664665361d9ce8587f0b772",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": "all",
-   "compiled": "44a2bfd6b8d027b54d5f318604bd2a6f11c6604c03502742eab4b91117c49ab6",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "north",
-   "failures": [
-    {
-     "copy": "c000",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c001",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c002",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c002",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    }
-   ],
-   "groups": [
-    {
-     "classes": "all",
-     "copies": 2720,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [
-      65998,
-      66013,
-      66028,
-      66043,
-      1037694,
-      1037709,
-      1037724,
-      1037739,
-      1037754,
-      1037769,
-      1037784,
-      1037799,
-      1037814,
-      1037829,
-      1037844,
-      1037859
-     ],
-     "trace": "0f77cfdad099d1cff94991bf4085be15a8d6be488e14f3e5034808f8b6628250"
-    }
-   ],
-   "held": 0,
-   "measures": {
-    "dark_after": null,
-    "lit_after": null
-   },
-   "mirrored": true,
-   "pin": "440f3fe81ec58b1316a751201949021dd8bf79cf13e889578eb3c5a5d6a5029f",
-   "placed": "6989f446d32fcf8560104bc10eba8265ae3583833a14ccb85fe634baa979aa16",
-   "played": null,
-   "positional": true,
-   "rule": "lamp_switch_twin",
-   "runs": {
-    "copies": 2720,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
-   "scenario_name": "on_off",
-   "seams": [
-    65998,
-    66013,
-    66028,
-    66043,
-    1037694,
-    1037709,
-    1037724,
-    1037739,
-    1037754,
-    1037769,
-    1037784,
-    1037799,
-    1037814,
-    1037829,
-    1037844,
-    1037859
-   ],
-   "size": [
-    11,
-    2,
-    12
-   ],
-   "spread": null,
-   "trace": "0f77cfdad099d1cff94991bf4085be15a8d6be488e14f3e5034808f8b6628250",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": "all",
-   "compiled": "a78a36defd548d3278f845347a28733a26f35c7f68e4de2665cd2fff710d6321",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "east",
-   "failures": [
-    {
-     "copy": "c000",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c000",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c001",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    },
-    {
-     "copy": "c001",
-     "expect": "expect #10 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 45
-    },
-    {
-     "copy": "c002",
-     "expect": "lit_after at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 24
-    },
-    {
-     "copy": "c002",
-     "expect": "expect #6 at (10, 0, 11) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "on_off",
-     "tick": 44
-    }
-   ],
-   "groups": [
-    {
-     "classes": "all",
-     "copies": 2720,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [
-      66373,
-      66388,
-      66403,
-      66418,
-      1038069,
-      1038084,
-      1038099,
-      1038114,
-      1038129,
-      1038144,
-      1038159,
-      1038174,
-      1038189,
-      1038204,
-      1038219,
-      1038234
-     ],
      "trace": "70098ec9d06db7b13bab222caf2a41d947650b97bde5c2e9c3dbc8e559c2897e"
     }
    ],
@@ -2069,23 +3299,105 @@
    },
    "scenario": "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408",
    "scenario_name": "on_off",
+   "seam_refs": [
+    [
+     45598,
+     5,
+     1112
+    ],
+    [
+     45613,
+     5,
+     1112
+    ],
+    [
+     45628,
+     5,
+     1112
+    ],
+    [
+     45643,
+     5,
+     1112
+    ],
+    [
+     45598,
+     5,
+     1033
+    ],
+    [
+     45613,
+     5,
+     1033
+    ],
+    [
+     45628,
+     5,
+     1033
+    ],
+    [
+     45643,
+     5,
+     1033
+    ],
+    [
+     45658,
+     5,
+     1033
+    ],
+    [
+     45673,
+     5,
+     1033
+    ],
+    [
+     45688,
+     5,
+     1033
+    ],
+    [
+     45703,
+     5,
+     1033
+    ],
+    [
+     45718,
+     5,
+     1033
+    ],
+    [
+     45733,
+     5,
+     1033
+    ],
+    [
+     45748,
+     5,
+     1033
+    ],
+    [
+     45763,
+     5,
+     1033
+    ]
+   ],
    "seams": [
-    66373,
-    66388,
-    66403,
-    66418,
-    1038069,
-    1038084,
-    1038099,
-    1038114,
-    1038129,
-    1038144,
-    1038159,
-    1038174,
-    1038189,
-    1038204,
-    1038219,
-    1038234
+    65809,
+    65824,
+    65839,
+    65854,
+    1038466,
+    1038481,
+    1038496,
+    1038511,
+    1038526,
+    1038541,
+    1038556,
+    1038571,
+    1038586,
+    1038601,
+    1038616,
+    1038631
    ],
    "size": [
     12,

@@ -27,24 +27,36 @@ halves, :func:`_game_reads` (the namespace) and :func:`_as_loaded` (the
 left-out property), came here from ``light`` and ``survey`` so that every
 reader shares one copy of each.
 
+What a container holds is one reading too, :func:`stored_items`: its
+block entity's ``Items`` as the game's own ``ContainerHelper.loadAllItems``
+loads them, by the stack codec's lenient defaults, each stack with the
+size a comparator divides it by. What it cannot say -- a loot table, a
+stack stored before item components, a chunk at a DataVersion the item
+registry was not read at, a jukebox or a decorated pot, which keep what
+they hold under keys of their own -- it says it cannot, and guesses
+none of it.
+
 :class:`PlanView` is the one reader of a plan laid over a world: the state
 of any cell as the game would load it, the plan's first; the block entity
-a cell holds once the plan is written, by the paste's rule; the entities
-in a box; and what the world's ``level.dat`` turns on (:class:`WorldFlags`,
-:func:`read_flags`), which decides whether the world's redstone is the one
-the machine program models at all. A view reads and never writes, and
-what it has read it keeps: it is a snapshot.
+a cell holds once the plan is written, by the paste's rule, and what a
+container there holds (:meth:`PlanView.stored_items`); the DataVersion of
+the chunk a cell stands in; the entities in a box; and what the world's
+``level.dat`` turns on (:class:`WorldFlags`, :func:`read_flags`), which
+decides whether the world's redstone is the one the machine program models
+at all. A view reads and never writes, and what it has read it keeps: it
+is a snapshot.
 """
 
 from __future__ import annotations
 
 import math
 import unicodedata
+from types import MappingProxyType
 from typing import NamedTuple
 
 from ..block_defaults import BLOCK_DEFAULTS
 from ..blocks import BlockState
-from ..nbt import NBTError, TagCompound
+from ..nbt import NBTError, TagByte, TagCompound, TagInt, TagList
 from ..schem.structure import STRUCTURE_VOID
 from .block_facts import block_entity_of
 from .block_registry import properties_of
@@ -58,6 +70,9 @@ __all__ = [
     "WorldFlags",
     "VANILLA_FLAGS",
     "read_flags",
+    "StoredStack",
+    "StoredItems",
+    "stored_items",
     "PlanView",
 ]
 
@@ -359,6 +374,430 @@ def read_flags(save) -> WorldFlags:
 
 
 # --------------------------------------------------------------------------
+# What a container holds, as the game loads it
+# --------------------------------------------------------------------------
+
+
+class StoredStack(NamedTuple):
+    """One stack a container holds, as the game loads it
+    (:func:`stored_items`).
+
+    ``slot`` is the slot it stands in, from 0; ``item`` its item, by the id
+    the game parses (one with no namespace is minecraft's); ``count`` how
+    many it holds, 1 to 99, which may be more than its size -- the game
+    keeps 64 of an item that stacks to 16 as they are, and a comparator
+    reads them whole; ``size`` how many it holds when full, which is what a
+    comparator divides its count by: its item's default
+    (:func:`~heaton_voxel.craft.item_registry.max_stack_size`), or its own
+    ``max_stack_size`` component, and 1 where it removes that component
+    (``ItemInstance.getMaxStackSize``, javap, 26.3, 0-19: the component's
+    value, 1 where the stack has none).
+    """
+
+    slot: int
+    item: str
+    count: int
+    size: int
+
+
+class StoredItems(NamedTuple):
+    """What a container holds, as the game loads it (:func:`stored_items`).
+
+    ``slots`` is the container's size, and 0 for a cell nothing is read at;
+    ``stacks`` the :class:`StoredStack` s it holds, in slot order;
+    ``dropped`` each entry of its stored ``Items`` the game leaves out as it
+    loads them, as ``"entry <n>: <why>"`` in entry order, ``n`` counted from
+    0; ``unread`` why what the game loads cannot be said here, sorted, and
+    ``()`` where it can. Where ``unread`` says anything, nothing else is
+    said: ``stacks`` and ``dropped`` are empty, and a reader that wants the
+    container's contents has none to read, never a part of them.
+    """
+
+    slots: int
+    stacks: tuple
+    dropped: tuple
+    unread: tuple
+
+
+#: The data component that sets how many of an item one stack holds, by
+#: its bare name: component keys are spelled bare here and namespaced at
+#: the call.
+_MAX_STACK_SIZE = "max_stack_size"
+
+#: The container block entities whose ``loadAdditional`` loads what they
+#: hold from ``Items`` through ``ContainerHelper.loadAllItems`` (javap, 26.3
+#: and 26.2): the barrel, the chest -- the copper chests' type too -- and
+#: the trapped chest, the crafter, the dispenser and the dropper, the
+#: hopper, the shulker box (through its ``loadFromTag``), the furnace, the
+#: smoker and the blast furnace (``AbstractFurnaceBlockEntity``), the
+#: brewing stand, the chiseled bookshelf and the shelf. By bare type,
+#: namespaced at the call as a component key is. Every type
+#: :func:`~heaton_voxel.craft.block_facts.block_entity_of` counts slots for
+#: is here or in :data:`_HELD_ELSEWHERE`, and ``test_plan_view`` names any
+#: type a game update adds.
+_LOADS_ITEMS = frozenset((
+    "barrel", "blast_furnace", "brewing_stand", "chest", "chiseled_bookshelf",
+    "crafter", "dispenser", "dropper", "furnace", "hopper", "shelf",
+    "shulker_box", "smoker", "trapped_chest"))
+
+#: Those of them that ask ``RandomizableContainer.tryLoadLootTable`` first,
+#: and load no ``Items`` where it reads a loot table's id from ``LootTable``
+#: (javap, 26.3 and 26.2: ``tryLoadLootTable`` 0-50, and each type's
+#: ``loadAdditional`` -- ``ChestBlockEntity``'s 19-32 -- or a shulker box's
+#: ``loadFromTag``). The furnace family, the brewing stand, the chiseled
+#: bookshelf and the shelf read no ``LootTable`` at all
+#: (``BaseContainerBlockEntity.loadAdditional`` reads only ``lock`` and
+#: ``CustomName``, 0-23, and ``BlockEntity``'s nothing), so beside one they
+#: load their ``Items`` as ever.
+_ROLLS_LOOT = frozenset((
+    "barrel", "chest", "crafter", "dispenser", "dropper", "hopper",
+    "shulker_box", "trapped_chest"))
+
+#: The container block entities that keep what they hold under a key of
+#: their own and never call ``loadAllItems`` (javap, 26.3 and 26.2): a
+#: jukebox its disc in ``RecordItem`` (``JukeboxBlockEntity.loadAdditional``
+#: 5-25), and a decorated pot its one stack in ``item``, read where
+#: ``tryLoadLootTable`` finds no table
+#: (``DecoratedPotBlockEntity.loadAdditional`` 29-58). Read as ``Items``,
+#: either would hold nothing whatever it holds, so neither is read.
+_HELD_ELSEWHERE = MappingProxyType({"decorated_pot": "item",
+                                    "jukebox": "RecordItem"})
+
+#: The characters an id's namespace may hold, and its path, which may hold
+#: a ``/`` as well (``Identifier.validNamespaceChar`` and ``validPathChar``,
+#: javap, 26.3).
+_NAMESPACE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_-.")
+_PATH_CHARS = _NAMESPACE_CHARS | {"/"}
+
+
+def _readable(text: str) -> bool:
+    """Whether the game reads ``text`` as an id (``Identifier.parse``, by
+    ``bySeparator``, javap, 26.3): split at its first ``:``, a namespace of
+    :data:`_NAMESPACE_CHARS` that is not ``..`` -- or none, which is
+    minecraft's -- and a path of :data:`_PATH_CHARS`."""
+    namespace, colon, path = text.partition(":")
+    if not colon:
+        namespace, path = "", text
+    return (namespace != ".."
+            and all(char in _NAMESPACE_CHARS for char in namespace)
+            and all(char in _PATH_CHARS for char in path))
+
+
+def _a(kind: str) -> str:
+    """``kind`` with its article, for words that name it."""
+    return f"{'an' if kind[:1].lower() in 'aeiou' else 'a'} {kind}"
+
+
+def stored_items(tag, *, slots, data_version=None) -> StoredItems:
+    """What a container's block entity holds, as the game loads it.
+
+    ``tag`` is the block entity as stored, a ``TagCompound``, or None for
+    one the game makes fresh: empty, whatever the version. ``slots`` is the
+    container's size. ``data_version`` is the DataVersion of the chunk it is
+    stored in, or None for a plan alone, written as the current game writes
+    one; at a DataVersion the item registry was not read at
+    (``item_registry.VERSIONS``) nothing is read, and ``unread`` says so.
+
+    Its ``id``, where it carries one, is the type that decides what loads.
+    A type whose block entity loads ``Items`` through
+    ``ContainerHelper.loadAllItems`` (:data:`_LOADS_ITEMS`) is read as
+    below, and so is a block entity that names no type. A jukebox or a
+    decorated pot keeps what it holds under a key of its own
+    (:data:`_HELD_ELSEWHERE`), and any other type is no container read
+    here: neither is read, since read as ``Items`` each would hold nothing,
+    whatever it holds.
+
+    The entries of ``Items`` are read as ``ContainerHelper.loadAllItems``
+    reads them (javap, 26.3, 0-63): each in order through
+    ``ItemStackWithSlot.CODEC`` and set in its slot where ``0 <= slot <
+    slots`` (``isValidInContainer``, 0-20), so a later entry at one slot
+    replaces an earlier one. The slot is ``Slot`` read as an unsigned byte,
+    and 0 where it is left out (the codec, 0-44); the stack is
+    ``ItemStack.MAP_CODEC`` (``lambda$static$1``, 0-78): its ``id`` an item
+    the game has, and never ``minecraft:air``, which ``Item.CODEC`` refuses
+    (``lambda$static$0``, 0-30); its ``count`` 1 where it is left out or
+    outside 1 to 99, as below; its size its item's default unless its
+    ``components`` set ``max_stack_size``, 1 to 99 (``DataComponents``
+    registers it as ``intRange(1, 99)``, ``lambda$static$1``, 0-16), or
+    remove it (``!max_stack_size``: size 1), bare or namespaced (a key is
+    read by ``Identifier.tryParse`` past a leading ``!``,
+    ``DataComponentPatch$PatchKey.lambda$static$0``, 0-30). Any other
+    component is ignored. The count is the bytecode's: the field is
+    ``optionalAlwaysPresentFieldOf(intRange(1, 99), "count", 1)``
+    (``ItemStack.lambda$static$1``, 20-33), so a count left out is its
+    default, 1; the range refuses a count outside 1 to 99 with no partial
+    value (``ExtraCodecs.lambda$intRangeWithMessage$0``, 27-37), so the
+    field's partial value is the field left out, its default again
+    (DataFixerUpper 10.0.21's ``OptionalFieldCodec.decode``, 59-83); and
+    the list keeps an entry's partial value
+    (``TagValueInput$TypedListWrapper$1.computeNext``, 122-159).
+    ``fixtures/redstone.json``'s ``the_game_loads_a_lenient_count`` is
+    consistent with it -- four full stacks of iron ingots and a count of
+    120 read 12, as with a count of 1 -- but does not single 1 out: with
+    that entry dropped they read 12 as well. An entry the game leaves out
+    is ``dropped``, saying why: an item the game does not have, the empty
+    stack's item, a slot past the container, or a later entry at its slot.
+    An entry whose item the codec refuses is dropped whatever its ``Slot``,
+    ``count`` or ``components`` say: the codec leaves it no partial stack,
+    and the list it is read through skips such an entry
+    (``TagValueInput$TypedListWrapper$1.computeNext``, 122-159), so it sets
+    no slot and an earlier entry at its slot stands. An entry at a slot
+    past the container is dropped however its stack reads. Only a stack
+    stored as before item components, and an ``id`` left out or no
+    string, are read before the item.
+
+    At either version read an item is named by the current game's registry
+    (``item_registry.ITEM_IDS``) and sized by its default there, since the
+    current game reads a chunk of the older one only once its own fixer has
+    upgraded it, and that fixer leaves a stack's item as stored unless it
+    renames it. So an item an older game read had and the current game does
+    not (``item_registry.last_held``), in a chunk of that game or an older
+    one, is not read: its fixer may rename it, which nothing here follows.
+    Where no fixer runs -- a chunk of the current game, a plan alone -- it
+    is dropped, as any item the game lacks is.
+
+    A type that asks ``RandomizableContainer.tryLoadLootTable`` first
+    (:data:`_ROLLS_LOOT`: the barrel, the chests, the crafter, the
+    dispenser, the dropper, the hopper and the shulker box), carrying a
+    ``LootTable`` the game reads as an id, loads no items at all: the game
+    rolls them from the table the first time anything reads the container
+    (``tryLoadLootTable``, 0-50, and ``ChestBlockEntity.loadAdditional``,
+    19-32), which no rule here follows. The other types read no
+    ``LootTable``, and beside one load their ``Items`` as ever.
+
+    What cannot be said is ``unread``, and then nothing else is: an ``id``
+    that is no string, a type that keeps what it holds elsewhere or loads
+    no ``Items``, a loot table that a type rolling one carries or that no
+    type is named beside, a ``LootTable`` the game does not read as an id,
+    ``Items`` that is no list, an entry that is no compound, a stack stored
+    as before item components (``Count`` or ``tag``, which the game's fixer
+    converts and this does not), a ``Slot`` that is no byte, an ``id`` left
+    out or no string, an item an older game had whose fixer may rename it,
+    a ``count`` that is no int, ``components`` that are no compound,
+    ``max_stack_size`` given twice or as anything but those values, and an
+    unread version. Each is refused rather than guessed: nothing here reads
+    what the game makes of it, and a guess would put into a comparator's
+    reading a count or a slot the game may not.
+
+    The game's own answers are vendored: what a comparator read of what the
+    game loaded, in ``fixtures/redstone.json``'s hand cases
+    ``a_comparator_reads_a_hopper_by_the_formula``,
+    ``the_game_loads_a_lenient_count`` (consistent with the count above, as
+    a dropped entry would be),
+    ``a_later_entry_at_one_slot_replaces_the_first``,
+    ``an_unknown_item_and_a_slot_past_the_container_are_dropped``,
+    ``a_stack_over_its_size_counts_whole`` (64 ender pearls in one slot,
+    kept as they are), ``the_stack_size_component_rounds_as_float32`` and
+    ``a_removed_stack_size_is_one``; and what the game loaded and saved, in
+    ``fixtures/contents.json``'s witnesses ``w.unknown_item``,
+    ``w.slot_past_size`` and ``w.overstack``, with
+    ``w.chest_cart_slot_past_size`` and ``w.hopper_cart_slot_past_size``,
+    slot 27 of a chest minecart's 27 and slot 5 of a hopper minecart's 5,
+    dropped: a container minecart loads its ``Items`` through the same
+    ``loadAllItems`` (``ContainerEntity.readChestVehicleSaveData``, 47-58).
+    The rest is read off the jar (javap, 26.3). The stack codec validates
+    nothing: ``ItemStack.MAP_CODEC`` is ``MapCodec.recursive`` over the
+    record codec (``<clinit>``, 85-96), whose constructor,
+    ``ItemStack(Holder, int, DataComponentPatch)``, applies the components
+    as given (0-16), and ``validateComponents``, which refuses a stack that
+    has ``max_damage`` and stacks past 1 (0-43), runs only through
+    ``validateStrict`` -- so a damageable stack given a size of 64 is kept
+    at 64. And a stack stored with ``Count`` is the fixer's to
+    convert: ``ItemStackComponentizationFix$ItemStackData.read`` takes
+    ``Count`` (15-21) and ``write`` writes it as ``count`` (23-36).
+
+    Refused (``NBTError``): ``slots`` that is no whole number of at least 1,
+    a ``tag`` that is no ``TagCompound``, and a ``data_version`` that is no
+    whole number.
+    """
+    from .item_registry import (EMPTY_ITEM, GAME_VERSION, ITEM_IDS,
+                                VERSIONS, game_of, last_held,
+                                max_stack_size)  # at first use (test_plan_view)
+
+    if isinstance(slots, bool) or not isinstance(slots, int) or slots < 1:
+        raise NBTError(f"a container has at least one slot, not {slots!r}")
+    if data_version is not None and (isinstance(data_version, bool)
+                                     or not isinstance(data_version, int)):
+        raise NBTError(f"data_version={data_version!r} is no DataVersion: "
+                       f"pass the chunk's, or None for a plan alone")
+    if tag is None:
+        return StoredItems(slots, (), (), ())
+    if not isinstance(tag, TagCompound):
+        raise NBTError(f"a block entity is a TagCompound, not "
+                       f"{_a(type(tag).__name__)}")
+    if data_version is not None and data_version not in VERSIONS:
+        read_at = ", ".join(f"{version} ({game_of(version)})"
+                            for version in VERSIONS)
+        return StoredItems(slots, (), (), (
+            f"a container in a chunk at DataVersion {data_version}: stored "
+            f"items are read only at {read_at}",))
+    named = tag.get("id")
+    rolls = None        # no type named: whether it rolls a table is not known
+    if named is not None:
+        if not isinstance(named, str):
+            return StoredItems(slots, (), (), (
+                f"its id is {_a(_kind(named))}, not a block entity's type: "
+                f"what the game makes of it is not read here",))
+        kind = _game_id(str(named))
+        namespace, _, bare = kind.partition(":")
+        if namespace == "minecraft" and bare in _HELD_ELSEWHERE:
+            return StoredItems(slots, (), (), (
+                f"{_a(kind)} keeps what it holds in {_HELD_ELSEWHERE[bare]}, "
+                f"not in Items: what it holds is not read before phase 4",))
+        if namespace != "minecraft" or bare not in _LOADS_ITEMS:
+            return StoredItems(slots, (), (), (
+                f"{_a(kind)} is no container whose Items any rule here reads: "
+                f"what it holds is not read here",))
+        rolls = bare in _ROLLS_LOOT
+    if "LootTable" in tag and rolls is not False:
+        table = tag["LootTable"]
+        if not isinstance(table, str) or not _readable(str(table)):
+            shown = (repr(str(table)) if isinstance(table, str)
+                     else _a(_kind(table)))
+            why = (f"its LootTable is {shown}, not a loot table's id: what "
+                   f"the game loads beside it is not read here")
+        elif rolls:
+            why = (f"it rolls its items from the loot table "
+                   f"{_game_id(str(table))} the first time anything reads it "
+                   f"in the game, which no rule here follows")
+        else:
+            why = (f"it names the loot table {_game_id(str(table))} and no "
+                   f"block entity type: whether the game rolls its items from "
+                   f"it or loads its Items is not read here")
+        return StoredItems(slots, (), (), (why,))
+    items = tag.get("Items")
+    if items is None:
+        return StoredItems(slots, (), (), ())
+    if not isinstance(items, TagList):
+        return StoredItems(slots, (), (), (
+            f"its Items is {_a(_kind(items))}, not a TAG_List: what the game "
+            f"makes of it is not read here",))
+    size_key = _game_id(_MAX_STACK_SIZE)
+    held: dict[int, tuple[int, StoredStack]] = {}
+    dropped: list[tuple[int, str]] = []
+    unread: list[str] = []
+    for n, entry in enumerate(items):
+        if not isinstance(entry, TagCompound):
+            unread.append(f"entry {n} is {_a(_kind(entry))}, not a compound: "
+                          f"what the game makes of it is not read here")
+            continue
+        if "Count" in entry or "tag" in entry:
+            unread.append(f"entry {n} is an item stack stored as before "
+                          f"1.20.5 (Count, tag), which the game's own fixer "
+                          f"reads, not this model")
+            continue
+        ident = entry.get("id")
+        if not isinstance(ident, str):
+            unread.append(
+                f"entry {n} has no id: what the game makes of it is not read "
+                f"here" if ident is None else
+                f"entry {n}'s id is {_a(_kind(ident))}, not a string: what "
+                f"the game makes of it is not read here")
+            continue
+        item = _game_id(str(ident))
+        # The empty stack's item, then an item the game lacks: either fails
+        # the stack's codec, so the entry sets no slot, whatever else it
+        # says, and an earlier entry at its slot stands.
+        if item == EMPTY_ITEM:
+            dropped.append((n, f"entry {n}: the game refuses a stack of "
+                               f"{item}, the empty stack's item"))
+            continue
+        if item not in ITEM_IDS:
+            # An item an older game read had and the current game lacks, in
+            # a chunk of that game or an older one: the current game's fixer
+            # reads the chunk up, and may rename the item on the way.
+            # last_held names no version of the current game's, and a plan
+            # alone is read as the current game writes one: no fixer runs.
+            had = None if data_version is None else last_held("item", item)
+            if had is not None and had >= data_version:
+                unread.append(
+                    f"entry {n} holds {item}, which Minecraft {game_of(had)} "
+                    f"(DataVersion {had}) had and Minecraft {GAME_VERSION} "
+                    f"does not: what the game's own fixer makes of it is not "
+                    f"read here")
+                continue
+            dropped.append((n, f"entry {n}: the game has no item {item}"))
+            continue
+        given = entry.get("Slot")
+        if given is not None and not isinstance(given, TagByte):
+            unread.append(f"entry {n}'s Slot is {_a(_kind(given))}, not a "
+                          f"TAG_Byte: what the game makes of it is not read "
+                          f"here")
+            continue
+        slot = 0 if given is None else int(given) & 255
+        # A slot past the container is left out however its stack reads.
+        if slot >= slots:
+            dropped.append((n, f"entry {n}: slot {slot} is outside the "
+                               f"container's {_count(slots, 'slot', 'slots')}"))
+            continue
+        count = entry.get("count")
+        if count is not None and not isinstance(count, TagInt):
+            unread.append(f"entry {n}'s count is {_a(_kind(count))}, not a "
+                          f"TAG_Int: what the game makes of it is not read "
+                          f"here")
+            continue
+        size = _stack_size(entry, n, item, size_key, max_stack_size, unread)
+        if size is None:
+            continue
+        stack = StoredStack(slot, item,
+                            int(count) if count is not None and 1 <= count <= 99
+                            else 1, size)
+        earlier = held.get(slot)
+        if earlier is not None:
+            dropped.append((earlier[0], f"entry {earlier[0]}: entry {n} at slot "
+                                        f"{slot} replaces it"))
+        held[slot] = (n, stack)
+    if unread:
+        return StoredItems(slots, (), (), tuple(sorted(unread)))
+    return StoredItems(slots,
+                       tuple(stack for _, (_, stack) in sorted(held.items())),
+                       tuple(why for _, why in sorted(dropped,
+                                                      key=lambda pair: pair[0])),
+                       ())
+
+
+def _stack_size(entry, n: int, item: str, size_key: str, default_size,
+                unread: list) -> int | None:
+    """How many entry ``n``'s stack holds when full: ``item``'s default
+    (``default_size``, the registry's), or what its ``components`` say of
+    ``max_stack_size``. None where that cannot be said, the reason added to
+    ``unread``: components that are no compound, the size given twice
+    (bare and namespaced, or set and removed, which the game keeps one of
+    by an order no rule here reads), a size that is no int from 1 to 99,
+    or a removal whose value is no compound."""
+    components = entry.get("components")
+    if components is None:
+        return default_size(item)
+    if not isinstance(components, TagCompound):
+        unread.append(f"entry {n}'s components are {_a(_kind(components))}, "
+                      f"not a compound: what the game makes of them is not "
+                      f"read here")
+        return None
+    sizes = [(key, value) for key, value in components.items()
+             if _game_id(key[1:] if key.startswith("!") else key) == size_key]
+    if not sizes:
+        return default_size(item)
+    if len(sizes) > 1:
+        unread.append(f"entry {n} gives {_MAX_STACK_SIZE} as "
+                      f"{' and '.join(key for key, _ in sizes)}: which of them "
+                      f"the game keeps is not read here")
+        return None
+    key, value = sizes[0]
+    if key.startswith("!"):
+        if isinstance(value, TagCompound):
+            return 1
+        unread.append(f"entry {n}'s {key} is {_a(_kind(value))}, not a "
+                      f"compound: what the game makes of it is not read here")
+        return None
+    if isinstance(value, TagInt) and 1 <= value <= 99:
+        return int(value)
+    shown = str(int(value)) if isinstance(value, TagInt) else _a(_kind(value))
+    unread.append(f"entry {n}'s {key} is {shown}, not a TAG_Int from 1 to "
+                  f"99: what the game makes of it is not read here")
+    return None
+
+
+# --------------------------------------------------------------------------
 # The view
 # --------------------------------------------------------------------------
 
@@ -585,7 +1024,13 @@ class PlanView:
       readable -- which :meth:`why` then names;
     * :meth:`block_entity` -- the block entity a cell holds once the plan
       is written: the plan's where it lays the cell, by the paste's rule
-      (``paste=``), and the world's elsewhere;
+      (``paste=``), and the world's elsewhere; and :meth:`block_entity_why`
+      -- why that is not read, where what stands under the plan is
+      answered and is not read;
+    * :meth:`stored_items` -- what a container at a cell holds once the
+      plan is written, as the game loads it (:func:`stored_items`), and
+      :meth:`chunk_version` -- the DataVersion of the chunk a cell stands
+      in, which that reading is made at;
     * :meth:`entities` -- the plan's entities in a box, then the world's;
     * :attr:`flags` and :attr:`experimental` -- what the world's
       ``level.dat`` turns on (:func:`read_flags`).
@@ -745,7 +1190,8 @@ class PlanView:
         with ``paste=False`` the world's is kept under a block of the same
         block-entity type (:func:`~heaton_voxel.craft.block_facts.block_entity_of`).
         Elsewhere, the world's, as its chunk stores it: callers must not
-        change it. ``None`` where the cell is not read. Whether a block
+        change it. ``None`` where the cell is not read, which
+        :meth:`block_entity_why` tells from none stored. Whether a block
         entity's type matches its block is not judged here.
         """
         return self._base._block_entity(_cell(cell))
@@ -767,6 +1213,57 @@ class PlanView:
             return None
         return self._world.block_entity(cell)
 
+    def block_entity_why(self, cell) -> str | None:
+        """Why what :meth:`block_entity` answers at ``cell`` is not read, or
+        ``None`` where it is.
+
+        Its answer is what stands under the plan wherever the plan neither
+        gives a block entity there nor clears one: at a cell the plan does
+        not lay; under a block a set (``paste=False``) lays that holds a
+        block entity, with none of the plan's there; and at a cell a view
+        made by :meth:`with_cells` lays where the view it came from answers
+        so. Under the plan is the world, and where the world's chunk there
+        is not read -- never generated, or not readable -- whether a block
+        entity is stored there is not known, so a ``None`` there is not the
+        fresh one the game makes where none is stored. The words name the
+        cell and the chunk's reason as :meth:`why` gives it, after ``the
+        plan keeps the world's there`` where the plan lays the cell. A plan
+        alone (:meth:`of`) with ``elsewhere=None`` reads nothing outside the
+        plan it was made with, and says so the same way. ``None`` wherever
+        the answer is read: the plan's own block entity, or none where a
+        paste clears the world's or a set lays a block that holds none; the
+        world's from a chunk that was read, whether one is stored there or
+        not; and a plan alone's ``elsewhere``. A malformed cell is an
+        ``NBTError``.
+        """
+        cell = _cell(cell)
+        base = self._base
+        if cell in base._overlay:
+            if (base._paste or self._world is None
+                    or base._tiles.get(cell) is not None
+                    or block_entity_of(base._overlay[cell].name) is None):
+                # The plan's own, or none: a paste clears the world's, and a
+                # set drops it under a block that holds none.
+                return None
+        elif self._world is None:
+            if self._elsewhere is not None:
+                return None
+            if cell in self._overlay:
+                return (f"what the block entity at {cell} holds is not read: "
+                        f"the plan keeps what stands there, and a view of a "
+                        f"plan alone reads nothing outside the plan it was "
+                        f"made with")
+            return (f"what the block entity at {cell} holds is not read: "
+                    f"{cell} is not in the plan, and a view of a plan alone "
+                    f"reads nothing else")
+        if self.chunk_version(cell) is not None:
+            return None
+        reason = self._world.why(cell) or "its chunk cannot be read"
+        if cell in self._overlay:
+            return (f"what the block entity at {cell} holds is not read: the "
+                    f"plan keeps the world's there, and {reason}")
+        return f"what the block entity at {cell} holds is not read: {reason}"
+
     def entities(self, corner1, corner2) -> tuple:
         """Every entity standing in the box, as ``(id, x, y, z, tag)``: the
         plan's whose floored ``Pos`` is inside, in the order given, then
@@ -784,6 +1281,85 @@ class PlanView:
         if self._world is None:
             return planned
         return planned + self._world.entities(low, high)
+
+    def stored_items(self, cell) -> StoredItems | None:
+        """What the container at ``cell`` holds once the plan is written, as
+        the game loads it (:func:`stored_items`).
+
+        ``None`` where the cell's block holds no container: no block entity
+        (:func:`~heaton_voxel.craft.block_facts.block_entity_of`), or one
+        that is no ``Container`` or whose slots the probe could not count.
+        Where nothing is read at the cell, ``StoredItems(0, (), (), (why,))``,
+        ``why`` being :meth:`why`'s. Where the block holds a container and no
+        block entity is stored there, the game makes a fresh one the first
+        time anything asks the level for it, and it is empty:
+        ``StoredItems(slots, (), (), ())`` (javap, 26.3,
+        ``Level.getBlockEntity`` 29-41 and ``LevelChunk.getBlockEntity``
+        55-81, ``IMMEDIATE``), a jukebox's and a decorated pot's as much as
+        any. But where the block entity answered there is not read
+        (:meth:`block_entity_why`) -- one a set (``paste=False``) keeps under
+        the plan's block, or one a view made by :meth:`with_cells` keeps
+        under a cell it lays, where the world's chunk there is not read, or
+        where the view it was made from is a plan alone that reads nothing
+        there -- whether one is stored is not known: it is not read, and
+        ``unread`` is that member's reason. A stored one of
+        another type than the block holds is not read, and ``unread`` names
+        both: what the game makes of that is not judged before phase 4.
+        Otherwise :func:`stored_items` of :meth:`block_entity` at
+        :meth:`chunk_version` -- the plan's block entity where the plan lays
+        the cell, read at the version of the chunk it is laid in, since the
+        writer pastes at each chunk's own -- which reads no stored jukebox
+        or decorated pot, since each keeps what it holds under a key of its
+        own. A block entity the plan lays in a chunk that is not read has no
+        version to be read at, so it is not read either, and ``unread``
+        names the chunk. A chunk whose block entities cannot be read at all
+        is an ``NBTError`` naming it, as :meth:`block_entity` refuses it; a
+        malformed cell is one too.
+        """
+        cell = _cell(cell)
+        state = self.state(cell)
+        if state is None:
+            return StoredItems(0, (), (), (self.why(cell)
+                                           or f"{cell} cannot be read",))
+        holds = block_entity_of(state.name)
+        if holds is None or holds[1] is None or holds[1] < 1:
+            return None
+        kind, slots = holds
+        tile = self.block_entity(cell)
+        if tile is None:
+            # None stored, and the game makes a fresh one -- unless what is
+            # answered here is what stands under the plan and that is not
+            # read, so that none is stored there is not known.
+            why = self.block_entity_why(cell)
+            return StoredItems(slots, (), (), () if why is None else (why,))
+        stored = tile.get("id")
+        if not isinstance(stored, str) or _game_id(str(stored)) != kind:
+            what = (f"is {_a(_game_id(str(stored)))}" if isinstance(stored, str)
+                    else "has no id")
+            return StoredItems(slots, (), (), (
+                f"the block entity at {cell} {what}, and {_a(state.name)} "
+                f"holds {_a(kind)}: what the game makes of that is not judged "
+                f"before phase 4",))
+        version = self.chunk_version(cell)
+        if version is None and self._world is not None:
+            reason = self._world.why(cell) or "its chunk cannot be read"
+            return StoredItems(slots, (), (), (
+                f"what the block entity at {cell} holds is not read: "
+                f"{reason}, so the DataVersion it is stored at is not known",))
+        return stored_items(tile, slots=slots, data_version=version)
+
+    def chunk_version(self, cell) -> int | None:
+        """The DataVersion of the chunk holding ``cell``, as the lower tier
+        reads it (``Blocks.data_version``, the one the machine writer pastes
+        at), for a cell the plan lays as much as for any other, since the
+        writer pastes at each chunk's own version. ``None`` for a plan alone
+        (:meth:`of`) and for a chunk that is not read: never generated, or
+        not readable. A malformed cell is an ``NBTError``."""
+        x, _, z = _cell(cell)
+        if self._world is None:
+            return None
+        accessor = self._world.accessor((x >> 4, z >> 4))
+        return None if accessor is None else accessor.data_version
 
     # -- what it is ------------------------------------------------------------
 

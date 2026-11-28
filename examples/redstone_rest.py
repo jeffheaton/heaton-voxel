@@ -4,15 +4,25 @@
     python examples/redstone_rest.py <world> --box ... --dimension minecraft:the_nether
 
 Every cell of the box is read as the game would load it and handed to
-``craft.redstone.rest_state``. Dust, repeaters, redstone torches, lamps and
-levers are judged by the game's own rules for one round of block updates --
-would the dust take another power or another shape, a torch go dark, a lamp
-light, a repeater lock or turn on, anything break -- with no stimulus, which
-is what "at rest" means for a machine written into a world. Every other
+``craft.redstone.rest_state``. Dust, repeaters, redstone torches, lamps,
+levers, comparators, hoppers, dispensers and droppers are judged by the
+game's own rules for one round of block updates -- would the dust take
+another power or another shape, a torch go dark, a lamp light, a repeater
+or a hopper lock or unlock, a comparator turn on or set another output from
+what it reads of a container, a dispenser or a dropper fire, anything break
+-- with no stimulus, which is what "at rest" means for a machine written
+into a world. A dry single chest, a barrel, and a furnace, a smoker or a
+blast furnace standing unlit, with no burn or cook time left and its input
+or its fuel slot empty, are judged too: no update changes one, but for the
+shape update that pairs a single chest with a half of its own block, facing
+its way, that points back at it, which the report names. Every other
 signal source, reader or block a comparator reads (a button, an observer, a
-comparator, a hopper) is named as not judged, with why, and so is every cell
-that could not be read. The report ends by saying what it is: a reading of
-the blocks as they stand, which nothing here has run in the game.
+trapped chest, a double chest, a lit furnace, a shulker box) is named as not
+judged, with why, and so is every cell that could not be read. Where the box
+holds hoppers the report says the one thing rest excepts: a hopper's block
+entity moves items on its own, and what it moves is not judged. The report
+ends by saying what it is: a reading of the blocks as they stand, which
+nothing here has run in the game.
 
 It writes nothing. A world the game has open can change under the read, so
 close it first if the answer matters. Every cell of the box is read, so a

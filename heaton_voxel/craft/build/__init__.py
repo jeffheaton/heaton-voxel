@@ -73,6 +73,11 @@ railway's ``clearance`` of 2, a rider's head being in the block above,
 or :data:`HEAD_ROOM`'s three treads -- is the game's, and its refusal
 says why.
 
+The commits the table names are from the history before the repository
+split of 2026-11-08, which this repository does not hold; a script it
+names that is not under ``tools/`` here is kept in a private archive, as
+``CLAUDE.md`` says of the one-off scripts it names.
+
 +-----------------------------------+-----------------------------------------+
 | default                           | where it came from                      |
 +===================================+=========================================+
@@ -229,10 +234,10 @@ says why.
 | machines: none -- a casing, a     | the game's default states, so a part    |
 | button's and a plate's block are  | names nothing it does not mean --       |
 | always named; a part's rest       | except a lone dust, written as a cross  |
-| values are its block's own        | so it powers the blocks beside it       |
-| defaults (a repeater at delay 1,  |                                         |
-| unpowered, unlocked; a torch lit; |                                         |
-| a lamp unlit; a lever off; a      |                                         |
+| values are its block's own        | so it powers the blocks beside it; and  |
+| defaults (a repeater at delay 1,  | for the parts with a block entity, and  |
+| unpowered, unlocked; a torch lit; | a cart, the game's own rest, so nothing |
+| a lamp unlit; a lever off; a      | written waits to change                 |
 | floor or ceiling lever's or       |                                         |
 | button's handle north), and a     |                                         |
 | lone dust is a cross, which is    |                                         |
@@ -241,7 +246,18 @@ says why.
 | ``RedstoneWireBlock``'s default   |                                         |
 | state), which powers nothing      |                                         |
 | beside it, and ``dot=True`` asks  |                                         |
-| for one                           |                                         |
+| for one. The parts with a block   |                                         |
+| entity, and a cart, rest as the   |                                         |
+| game leaves them: a hopper        |                                         |
+| enabled, its ``TransferCooldown`` |                                         |
+| 0, what the game leaves an idle   |                                         |
+| hopper holding; a dropper or      |                                         |
+| dispenser untriggered, a          |                                         |
+| comparator comparing, unpowered,  |                                         |
+| output 0; a chest single and dry, |                                         |
+| a barrel shut, a furnace unlit; a |                                         |
+| cart resting off rails on the     |                                         |
+| block under it                    |                                         |
 +-----------------------------------+-----------------------------------------+
 
 The first two rows are the eight legacy writers' materials, and they are
