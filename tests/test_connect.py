@@ -510,6 +510,183 @@ class PaneAndGateTests(ConnectBase):
         self.assertGreaterEqual(result.gates_updated, 1)
 
 
+#: The eight copper bars of 26.3: the four that weather and the waxed four.
+COPPER_BARS = tuple(f"minecraft:{waxed}{age}copper_bars"
+                    for waxed in ("", "waxed_")
+                    for age in ("", "exposed_", "weathered_", "oxidized_"))
+
+_SIDES = ("north", "east", "south", "west")
+_OFFSET = {"north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0),
+           "east": (1, 0, 0)}
+
+
+def _derive(center, neighbors: dict):
+    """What ``connect._derived_state`` makes of ``center`` with
+    ``neighbors`` round it, by side, each a state, or None for a chunk that
+    is not there; any side left out is air."""
+    from heaton_voxel import connect
+    from heaton_voxel.blocks import BlockState
+
+    cells = {_OFFSET[side]: None if found is None else BlockState.parse(found)
+             for side, found in neighbors.items()}
+    air = BlockState("minecraft:air")
+    if isinstance(center, str):
+        center = BlockState.parse(center)
+    return connect._derived_state(
+        center, lambda x, y, z: cells.get((x, y, z), air), 0, 0, 0)
+
+
+class BarsTests(ConnectBase):
+    """Copper bars are bars. All eight are the game's ``IronBarsBlock`` --
+    ``WeatheringCopperBarsBlock`` extends it and the waxed four are one,
+    neither overriding a thing a connection reads -- and its ``attachsTo``
+    is final, so each joins and is joined exactly as iron bars are (javap,
+    26.3). The pane family was ``_pane`` or iron bars by name until
+    2026-11-28, which never joined them, and cut every pane, bar and wall
+    beside one short of it."""
+
+    def test_every_copper_bars_state_derives_as_iron_bars_does(self):
+        """Every state the game has of all eight, against neighbors of
+        every kind a pane reads: panes and bars of both metals, a wall, a
+        full face, a full face the game excepts, a half one, a fence and a
+        gate, air and a chunk that is not there -- each kind alone on one
+        side, on all four, and turned round with three others."""
+        import itertools
+
+        from heaton_voxel.blocks import BlockState
+        from heaton_voxel.craft.block_registry import properties_of
+
+        options = properties_of("minecraft:iron_bars")
+        for name in COPPER_BARS:
+            self.assertEqual(properties_of(name), options, name)
+        keys = sorted(options)
+        states = [dict(zip(keys, values))
+                  for values in itertools.product(*(options[k] for k in keys))]
+        self.assertEqual(len(states), 32)
+
+        kinds = (None, "minecraft:air", "minecraft:glass_pane",
+                 "minecraft:iron_bars", "minecraft:oxidized_copper_bars",
+                 "minecraft:waxed_copper_bars", "minecraft:cobblestone_wall",
+                 "minecraft:stone", "minecraft:melon",
+                 "minecraft:oak_leaves[persistent=true]",
+                 "minecraft:oak_slab[type=bottom]", "minecraft:oak_fence",
+                 "minecraft:oak_fence_gate[facing=north]")
+        around = [dict.fromkeys(_SIDES, kind) for kind in kinds]
+        around += [{"north": kind} for kind in kinds]
+        around += [{side: kinds[(i + k) % len(kinds)]
+                    for k, side in enumerate(_SIDES)}
+                   for i in range(len(kinds))]
+
+        wrong, count, joined = [], 0, 0
+        for name in COPPER_BARS:
+            for properties in states:
+                for neighbors in around:
+                    count += 1
+                    got = _derive(BlockState(name, properties), neighbors)
+                    want = _derive(BlockState("minecraft:iron_bars",
+                                              properties), neighbors)
+                    if got is None or got.properties != want.properties:
+                        wrong.append((name, properties, neighbors))
+                    else:
+                        joined += sum(got.properties[side] == "true"
+                                      for side in _SIDES)
+        self.assertEqual(wrong[:3], [], f"{len(wrong)} of {count} differ")
+        self.assertEqual(count, 8 * 32 * len(around))
+        self.assertGreater(joined, count, "and they do join")
+
+    def test_everything_that_joins_iron_bars_joins_copper_bars(self):
+        """The other way round: a pane, bars of either metal, a wall, a
+        fence and a gate, with any of the eight on any side, take the state
+        they take with iron bars there -- a pane, bars and a wall join it, a
+        fence does not, since bars have no full face, and a gate looks only
+        for walls."""
+        centers = ("minecraft:glass_pane", "minecraft:red_stained_glass_pane",
+                   "minecraft:iron_bars", *COPPER_BARS,
+                   "minecraft:cobblestone_wall", "minecraft:oak_fence",
+                   "minecraft:nether_brick_fence",
+                   "minecraft:oak_fence_gate[facing=north]",
+                   "minecraft:oak_fence_gate[facing=east]")
+        wrong = []
+        for center in centers:
+            for name in COPPER_BARS:
+                for side in _SIDES:
+                    got = _derive(center, {side: name})
+                    want = _derive(center, {side: "minecraft:iron_bars"})
+                    if got != want:
+                        wrong.append((center, side, name, str(got), str(want)))
+        self.assertEqual(wrong[:3], [], f"{len(wrong)} differ")
+
+        pane = _derive("minecraft:glass_pane",
+                       {"east": "minecraft:exposed_copper_bars"})
+        self.assertEqual(pane.properties["east"], "true")
+        run = _derive("minecraft:cobblestone_wall",
+                      {"north": "minecraft:weathered_copper_bars",
+                       "south": "minecraft:waxed_oxidized_copper_bars"})
+        self.assertEqual({side: run.properties[side]
+                          for side in ("north", "south", "up")},
+                         {"north": "low", "south": "low", "up": "false"},
+                         "a straight run between bars is flush")
+        fence = _derive("minecraft:oak_fence",
+                        {"west": "minecraft:copper_bars"})
+        self.assertEqual(fence.properties["west"], "false")
+
+    def test_the_pane_family_is_every_block_the_game_shapes_as_a_pane(self):
+        """Held to the game over every block it has. What derives as a pane,
+        and what a pane, bars or a wall joins whatever its faces, is the
+        class ``IronBarsBlock``, and the class fixes its own collision shape
+        in its constructor (``CrossCollisionBlock(2, 16, 2, 16, 16)``), so
+        every block of it has a glass pane's states and, in every one of
+        them, a glass pane's collision shape, whatever it is called. In 26.3
+        the blocks the probe found so shaped are the class's 26 exactly --
+        iron bars, the eight copper bars, the glass pane and the sixteen
+        stained ones, by a run of the game over its registry on 2026-11-28
+        -- and they must be the ones the endings name: a block of the class
+        under another name after an update fails here by name, as does a
+        ``_pane`` or a ``_bars`` that is not one. The rule this replaced,
+        ``_pane`` or iron bars, named 18 of them."""
+        from collections import defaultdict
+
+        from fixtures import block_shapes
+        from heaton_voxel import connect
+
+        shapes: dict = defaultdict(dict)
+        for name, properties, shape in block_shapes():
+            shapes[name][tuple(sorted(properties.items()))] = (
+                shape.top, shape.body, shape.rigid, shape.collision,
+                shape.sturdy, shape.center)
+        pane = shapes["minecraft:glass_pane"]
+        shaped = {name for name, found in shapes.items() if found == pane}
+        named = {name for name in shapes if connect._is_pane(name)}
+        self.assertEqual(sorted(named - shaped), [],
+                         "named a pane, and the game does not shape it as one")
+        self.assertEqual(sorted(shaped - named), [],
+                         "the game shapes it as a pane, and it is not "
+                         "named one")
+        self.assertEqual(len(shaped), 26)
+        self.assertEqual(sorted(name for name in shaped if "copper" in name),
+                         sorted(COPPER_BARS))
+
+    def test_a_run_of_bars_of_both_metals_joins_up(self):
+        """The bug as a build sees it: bars of every kind in a row between
+        a wall and a stone block, each joined both ways, and the wall to
+        them."""
+        row = ("minecraft:cobblestone_wall", "minecraft:copper_bars",
+               "minecraft:waxed_oxidized_copper_bars", "minecraft:iron_bars",
+               "minecraft:exposed_copper_bars", "minecraft:glass_pane",
+               "minecraft:stone")
+        for x, block in enumerate(row):
+            self.put(x, Y, 0, block)
+        result = self.connect()
+        for x in range(1, len(row) - 1):
+            got = self.props(x, Y, 0)
+            self.assertEqual({side: got.get(side) for side in _SIDES},
+                             {"north": "false", "east": "true",
+                              "south": "false", "west": "true"}, row[x])
+        self.assertEqual(self.props(0, Y, 0).get("east"), "low",
+                         "the wall joins the copper bars beside it")
+        self.assertEqual(result.panes_updated, len(row) - 2)
+
+
 class StairShapeTests(ConnectBase):
     def test_outer_and_inner_corners(self):
         """Vanilla's getStairShape, both chiralities.

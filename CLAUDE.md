@@ -1485,6 +1485,27 @@ reaches before the stair beside it reads the shape that stair was *written*
 with, and a bulk build that left its stair shapes unsettled wants a second
 `connect_blocks` -- whose own result is then empty.
 
+"Agrees with the game on all 35,723 states" was true of what is solid to
+join, and the families were never asked. `_is_pane` was `_pane` or
+`minecraft:iron_bars` by name, and the game's rule is the class
+`IronBarsBlock` -- `attachsTo` (final) and `WallBlock.connectsTo` ask
+`instanceof` -- which 26.3 gave eight copper bars: `WeatheringCopperBarsBlock`
+for the four that weather, and plain `IronBarsBlock` for the waxed four.
+So `connect_blocks`, `place_block` and `finish()` in both twins never joined
+copper bars, and rewrote every pane, bar and wall beside one to stop short
+of it, while craft's `_derived` named none of their sides, so a joined run
+did not read as the one laid. Found 2026-11-28, by an adversarial check
+during the machines build. The family is `_pane` or `_bars` now, which a
+run of the jar over its whole registry found to be the class exactly, and
+it is held to the game by test without a list: the class fixes its own
+collision shape in its constructor, so every block of it, whatever its
+name, has a glass pane's states and shapes, and the blocks the probe found
+so shaped must be the ones the endings name. The same run checked the other
+families, and each agrees with the game exactly: `_fence` with `FenceBlock`
+and `#fences`, the wooden fences with `#wooden_fences`, `_wall` with
+`WallBlock` and `#walls`, `_fence_gate` with `FenceGateBlock`, and
+`_stairs` with `StairBlock` and `#stairs`. Nothing holds those by test yet.
+
 **A flip along y has no game to copy, and three of its rules were
 guesses.** `Mirror` has `NONE`, `LEFT_RIGHT` and `FRONT_BACK` and nothing
 vertical, so `Schematic.flipped("y")` is this library's own semantics --

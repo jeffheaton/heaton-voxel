@@ -3362,6 +3362,46 @@ def derived_state_cases():
         ("pane-in-wall", "minecraft:glass_pane",
          {"east": "minecraft:stone", "west": "minecraft:stone"}),
         ("bars-join-wall", "minecraft:iron_bars", {"south": wall}),
+        # Copper bars are bars: all eight are the game's IronBarsBlock,
+        # whose attachsTo is final -- WeatheringCopperBarsBlock for the four
+        # that weather, IronBarsBlock itself for the waxed four -- so each
+        # joins and is joined as iron bars are. Both twins named the family
+        # _pane or iron bars until 2026-11-28: none of these joined, and a
+        # pane, bar or wall beside one was cut short of it.
+        ("copper-bars-join-wall-and-bars", "minecraft:copper_bars",
+         {"south": wall, "north": "minecraft:iron_bars"}),
+        ("exposed-copper-bars-join-panes", "minecraft:exposed_copper_bars",
+         {"east": "minecraft:glass_pane",
+          "west": "minecraft:lime_stained_glass_pane"}),
+        ("weathered-copper-bars-join-solid-not-melon",
+         "minecraft:weathered_copper_bars",
+         {"north": "minecraft:stone", "south": "minecraft:melon"}),
+        ("oxidized-copper-bars-join-copper-bars",
+         "minecraft:oxidized_copper_bars",
+         {"east": "minecraft:waxed_copper_bars",
+          "west": "minecraft:copper_bars"}),
+        ("waxed-copper-bars-keep-waterlogged",
+         "minecraft:waxed_copper_bars[waterlogged=true]",
+         {"north": wall, "east": fence}),
+        ("waxed-exposed-copper-bars-join-stair-back",
+         "minecraft:waxed_exposed_copper_bars",
+         {"west": "minecraft:oak_stairs[facing=east]"}),
+        ("waxed-weathered-copper-bars-join-shulker-box-not-leaves",
+         "minecraft:waxed_weathered_copper_bars",
+         {"south": "minecraft:shulker_box[facing=up]",
+          "north": "minecraft:oak_leaves[persistent=true]"}),
+        ("waxed-oxidized-copper-bars-stale-arms-drop",
+         "minecraft:waxed_oxidized_copper_bars[east=true,north=true]", {}),
+        ("pane-joins-copper-bars", "minecraft:glass_pane",
+         {"west": "minecraft:oxidized_copper_bars",
+          "east": "minecraft:waxed_weathered_copper_bars"}),
+        ("bars-join-copper-bars", "minecraft:iron_bars",
+         {"north": "minecraft:waxed_oxidized_copper_bars"}),
+        ("wall-joins-copper-bars", wall,
+         {"north": "minecraft:exposed_copper_bars",
+          "south": "minecraft:waxed_exposed_copper_bars"}),
+        ("fence-not-to-copper-bars", fence,
+         {"east": "minecraft:weathered_copper_bars"}),
         ("gate-in-wall", "minecraft:oak_fence_gate[facing=north]",
          {"east": wall, "west": wall}),
         ("gate-wrong-axis", "minecraft:oak_fence_gate[facing=east]",
@@ -3806,6 +3846,11 @@ def table_dump():
             "no_connection_exact": sorted(connect._NO_CONNECTION_EXACT),
             "no_connection_suffixes": sorted(connect._NO_CONNECTION_SUFFIXES),
         },
+        # The panes and bars: what derives its sides as a pane does, and
+        # what a pane, bars or a wall joins whatever its faces -- the game's
+        # IronBarsBlock, which is exactly the ids with these endings: iron
+        # and copper bars, the glass pane and the stained ones.
+        "pane_suffixes": sorted(connect._PANE_SUFFIXES),
         # Every block whose default state carries `waterlogged`, from the
         # generated defaults table both twins share -- not a family list.
         "waterloggable": sorted(

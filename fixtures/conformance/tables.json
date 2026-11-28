@@ -79,6 +79,10 @@
   }
  },
  "modern_state_data_version": 5006,
+ "pane_suffixes": [
+  "_bars",
+  "_pane"
+ ],
  "provenance": "validated against vanilla-placed blocks in a real save (0 disagreements in 22,616); regenerate rather than editing by hand",
  "rotate_cw": {
   "axis": {

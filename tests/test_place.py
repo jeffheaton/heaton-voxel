@@ -134,6 +134,21 @@ class DerivedStateTests(PlaceBase):
                         "the placed cell settles before the neighbor south "
                         f"of it; palette was {order}")
 
+    def test_placing_copper_bars_joins_them_and_their_neighbors(self):
+        """Copper bars are bars, the game's ``IronBarsBlock`` (26.3):
+        placed between a wall and a pane, they join both, and both join
+        them, as iron bars would."""
+        self.save.set_block(0, Y, 0, "minecraft:cobblestone_wall")  # bare
+        self.save.set_block(2, Y, 0, "minecraft:glass_pane")        # bare
+        self.save.place_block(1, Y, 0, "minecraft:weathered_copper_bars")
+        bars = self.state(1, Y, 0).properties
+        self.assertEqual((bars.get("west"), bars.get("east")),
+                         ("true", "true"))
+        self.assertEqual((bars.get("north"), bars.get("south")),
+                         ("false", "false"))
+        self.assertEqual(self.state(0, Y, 0).properties.get("east"), "low")
+        self.assertEqual(self.state(2, Y, 0).properties.get("west"), "true")
+
     def test_a_block_on_a_wall_raises_its_post(self):
         for x in (0, 1, 2):
             self.save.place_block(x, Y, 0, "minecraft:cobblestone_wall")

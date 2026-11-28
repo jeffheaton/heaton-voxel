@@ -1,11 +1,11 @@
 // Twin of heaton_voxel/connect.py: recompute neighbor-derived block states.
 //
-// Fences, walls, glass panes, iron bars, fence gates and stairs store state
-// the game derives from their neighbors — a fence's north=true, a wall's
-// post flag, a stair's corner shape. Vanilla recomputes these only when a
-// block update fires, so blocks written directly into a save render exactly
-// as stored: bare fences stand as disconnected posts and roof corners stay
-// straight until something nudges them.
+// Fences, walls, glass panes, iron and copper bars, fence gates and stairs
+// store state the game derives from their neighbors — a fence's north=true,
+// a wall's post flag, a stair's corner shape. Vanilla recomputes these only
+// when a block update fires, so blocks written directly into a save render
+// exactly as stored: bare fences stand as disconnected posts and roof
+// corners stay straight until something nudges them.
 //
 // The rules are game knowledge, like render's colors: the connection
 // families and the "which blocks count as solid" predicate were validated
@@ -118,9 +118,26 @@ namespace HeatonVoxel
         private static bool IsWall(string name) =>
             name.EndsWith("_wall", StringComparison.Ordinal);
 
-        private static bool IsPane(string name) =>
-            name.EndsWith("_pane", StringComparison.Ordinal)
-            || string.Equals(name, "minecraft:iron_bars", StringComparison.Ordinal);
+        // Panes and bars: what derives its sides as a pane does, and what a
+        // pane, bars or a wall joins whatever its faces. The game's rule is
+        // a class, not a name -- IronBarsBlock.attachsTo, which is final,
+        // and WallBlock.connectsTo both ask instanceof IronBarsBlock -- and
+        // in 26.3 that class is 26 blocks: iron bars, the eight copper bars
+        // (WeatheringCopperBarsBlock for the four that weather,
+        // IronBarsBlock itself for the waxed four), the glass pane and the
+        // sixteen stained ones. They are exactly the ids ending _pane or
+        // _bars (tables.json's pane_suffixes), held to the game over every
+        // block it has by the Python twin's tests/test_connect.py.
+        //
+        // Until 2026-11-28 this named _pane and iron bars alone, so copper
+        // bars were never joined, and every pane, bar and wall beside one
+        // was rewritten to stop short of it.
+        private static readonly string[] PaneSuffixes =
+        {
+            "_pane", "_bars",
+        };
+
+        private static bool IsPane(string name) => EndsWithAny(name, PaneSuffixes);
 
         private static bool IsStairs(string name) =>
             name.EndsWith("_stairs", StringComparison.Ordinal);

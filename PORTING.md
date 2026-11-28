@@ -358,9 +358,13 @@ table is generated from the game (`tools/generate_connect_faces.py`, into
 `heaton_voxel/connect_faces.py` and its C# twin) and held to it state by
 state: `tables.json`'s `sturdy` gives each block's full sides as a mask, by
 state where they turn on one, checked after the game's own connection
-exceptions, `no_connection_exact` and `no_connection_suffixes`. A stair is
-not in it: its `shape` is derived in the same sweep, so it is read by its
-`facing` alone.
+exceptions, `no_connection_exact` and `no_connection_suffixes`. Stairs are
+in it, keyed on `facing` and `shape`. What joins as a pane, and what a
+pane, bars or a wall joins whatever its faces, is the game's
+`IronBarsBlock`: `tables.json`'s `pane_suffixes`, the ids ending `_pane` or
+`_bars` -- iron bars, the eight copper bars and every glass pane. Both twins
+named it `_pane` or iron bars until 2026-11-28, which left the copper bars
+out; a port that types the family in rather than reading it repeats that.
 
 ## Using the conformance corpus
 

@@ -4721,6 +4721,26 @@ class FinishScopeTests(BuilderBase):
         self.assertEqual(report.connections.blocks_scanned, 2)
         self.assertEqual(self.save.get_block(12, 64, 12).properties["south"], "true")
 
+    def test_finish_joins_copper_bars_and_a_writer_reads_them_as_laid(self):
+        """Copper bars are bars to ``finish``, which joins them as it joins
+        iron bars, and to every writer's reading of a cell: their sides are
+        what a block update derives, so a joined run is the run that was
+        laid."""
+        from heaton_voxel.craft.build._common import _derived, _same_crown
+
+        for z in (5, 6, 7):
+            self.b.set(12, 64, z, "minecraft:waxed_copper_bars")
+        report = self.b.finish()
+        self.assertEqual(report.connections.panes_updated, 3)
+        middle = self.save.get_block(12, 64, 6)
+        self.assertEqual(
+            (middle.properties["north"], middle.properties["south"]),
+            ("true", "true"))
+        self.assertTrue(_same_crown(middle,
+                                    BlockState("minecraft:waxed_copper_bars")))
+        for name in ("minecraft:copper_bars", "minecraft:waxed_copper_bars"):
+            self.assertEqual(_derived(name), _derived("minecraft:iron_bars"))
+
     def test_finish_settles_a_neighbor_across_a_chunk_edge(self):
         self.save.set_block(16, 64, 5, "minecraft:oak_fence")      # chunk (1, 0)
         self.b.set(15, 64, 5, "minecraft:oak_fence")               # chunk (0, 0)

@@ -512,9 +512,9 @@ built with raw `set_block`/`fill`.
 wall's post flag, a stair's corner `shape` — vanilla recomputes these only
 on a *block update*, so blocks written directly into a save render exactly
 as stored: bare fences stand as disconnected posts until something nudges
-them. After placing any fences, walls, glass panes, iron bars, fence gates
-or stairs, hand their derived state back the same way lighting is handed
-back:
+them. After placing any fences, walls, glass panes, iron or copper bars,
+fence gates or stairs, hand their derived state back the same way lighting
+is handed back:
 
 ```python
 save.fill((x0, y, z0), (x1, y, z1), "minecraft:oak_fence")
@@ -526,7 +526,7 @@ The pass rewrites exactly what a vanilla neighbor-update would: fence sides
 (wooden with wooden, nether brick with nether brick, gates along their bar,
 full solid faces — a stair's back and a double slab included), wall sides as
 `none`/`low`/`tall` and the post flag the way the game's `WallBlock` derives
-them from the block above (below), pane and iron-bar sides, gate `in_wall`,
+them from the block above (below), pane and bar sides, gate `in_wall`,
 and stair corner shapes per the game's own `getStairShape`. `waterlogged` is
 deliberately untouched — it is placement history, not derived state; set it
 when placing into water.
@@ -558,6 +558,15 @@ game excepts from every connection, however full its faces
 the jack o'lantern, the melon, the barrier — and *not* a shulker box), is
 the one name list left, held to the game block by block by
 `tests/test_connect.py`.
+
+What joins as a pane, and what a pane, bars or a wall joins whatever its
+faces, is the game's `IronBarsBlock` (`attachsTo` and
+`WallBlock.connectsTo` ask the class, not a name), and in 26.3 it is
+exactly the ids ending `_pane` or `_bars`: iron bars, the eight copper
+bars, the glass pane and the sixteen stained ones. `tests/test_connect.py`
+holds those endings to every block the game shapes as a pane. Until
+2026-11-28 the family was `_pane` or iron bars by name, which never joined
+copper bars and cut every pane, bar and wall beside one short of it.
 
 Every neighbor is read exactly as it stands, which is what the game's own
 update does. Since a stair's full faces follow its `shape`, a connector the

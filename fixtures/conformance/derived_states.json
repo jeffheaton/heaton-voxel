@@ -413,6 +413,108 @@
    }
   },
   {
+   "center": "minecraft:copper_bars",
+   "expected": "minecraft:copper_bars[east=false,north=true,south=true,west=false]",
+   "name": "copper-bars-join-wall-and-bars",
+   "neighbors": {
+    "north": "minecraft:iron_bars",
+    "south": "minecraft:cobblestone_wall"
+   }
+  },
+  {
+   "center": "minecraft:exposed_copper_bars",
+   "expected": "minecraft:exposed_copper_bars[east=true,north=false,south=false,west=true]",
+   "name": "exposed-copper-bars-join-panes",
+   "neighbors": {
+    "east": "minecraft:glass_pane",
+    "west": "minecraft:lime_stained_glass_pane"
+   }
+  },
+  {
+   "center": "minecraft:weathered_copper_bars",
+   "expected": "minecraft:weathered_copper_bars[east=false,north=true,south=false,west=false]",
+   "name": "weathered-copper-bars-join-solid-not-melon",
+   "neighbors": {
+    "north": "minecraft:stone",
+    "south": "minecraft:melon"
+   }
+  },
+  {
+   "center": "minecraft:oxidized_copper_bars",
+   "expected": "minecraft:oxidized_copper_bars[east=true,north=false,south=false,west=true]",
+   "name": "oxidized-copper-bars-join-copper-bars",
+   "neighbors": {
+    "east": "minecraft:waxed_copper_bars",
+    "west": "minecraft:copper_bars"
+   }
+  },
+  {
+   "center": "minecraft:waxed_copper_bars[waterlogged=true]",
+   "expected": "minecraft:waxed_copper_bars[east=false,north=true,south=false,waterlogged=true,west=false]",
+   "name": "waxed-copper-bars-keep-waterlogged",
+   "neighbors": {
+    "east": "minecraft:oak_fence",
+    "north": "minecraft:cobblestone_wall"
+   }
+  },
+  {
+   "center": "minecraft:waxed_exposed_copper_bars",
+   "expected": "minecraft:waxed_exposed_copper_bars[east=false,north=false,south=false,west=true]",
+   "name": "waxed-exposed-copper-bars-join-stair-back",
+   "neighbors": {
+    "west": "minecraft:oak_stairs[facing=east]"
+   }
+  },
+  {
+   "center": "minecraft:waxed_weathered_copper_bars",
+   "expected": "minecraft:waxed_weathered_copper_bars[east=false,north=false,south=true,west=false]",
+   "name": "waxed-weathered-copper-bars-join-shulker-box-not-leaves",
+   "neighbors": {
+    "north": "minecraft:oak_leaves[persistent=true]",
+    "south": "minecraft:shulker_box[facing=up]"
+   }
+  },
+  {
+   "center": "minecraft:waxed_oxidized_copper_bars[east=true,north=true]",
+   "expected": "minecraft:waxed_oxidized_copper_bars[east=false,north=false,south=false,west=false]",
+   "name": "waxed-oxidized-copper-bars-stale-arms-drop",
+   "neighbors": {}
+  },
+  {
+   "center": "minecraft:glass_pane",
+   "expected": "minecraft:glass_pane[east=true,north=false,south=false,west=true]",
+   "name": "pane-joins-copper-bars",
+   "neighbors": {
+    "east": "minecraft:waxed_weathered_copper_bars",
+    "west": "minecraft:oxidized_copper_bars"
+   }
+  },
+  {
+   "center": "minecraft:iron_bars",
+   "expected": "minecraft:iron_bars[east=false,north=true,south=false,west=false]",
+   "name": "bars-join-copper-bars",
+   "neighbors": {
+    "north": "minecraft:waxed_oxidized_copper_bars"
+   }
+  },
+  {
+   "center": "minecraft:cobblestone_wall",
+   "expected": "minecraft:cobblestone_wall[east=none,north=low,south=low,up=false,west=none]",
+   "name": "wall-joins-copper-bars",
+   "neighbors": {
+    "north": "minecraft:exposed_copper_bars",
+    "south": "minecraft:waxed_exposed_copper_bars"
+   }
+  },
+  {
+   "center": "minecraft:oak_fence",
+   "expected": "minecraft:oak_fence[east=false,north=false,south=false,west=false]",
+   "name": "fence-not-to-copper-bars",
+   "neighbors": {
+    "east": "minecraft:weathered_copper_bars"
+   }
+  },
+  {
    "center": "minecraft:oak_fence_gate[facing=north]",
    "expected": "minecraft:oak_fence_gate[facing=north,in_wall=true]",
    "name": "gate-in-wall",

@@ -1,11 +1,11 @@
 """Recompute neighbor-derived block states: :func:`connect_blocks`.
 
-Fences, walls, glass panes, iron bars, fence gates and stairs store state the
-game *derives from their neighbors* -- a fence's ``north=true``, a wall's
-post flag, a stair's corner ``shape``. Vanilla recomputes these only when a
-block update fires, so blocks written directly into a save render exactly as
-stored: bare fences stand as disconnected posts and roof corners stay
-straight until something nudges them.
+Fences, walls, glass panes, iron and copper bars, fence gates and stairs
+store state the game *derives from their neighbors* -- a fence's
+``north=true``, a wall's post flag, a stair's corner ``shape``. Vanilla
+recomputes these only when a block update fires, so blocks written directly
+into a save render exactly as stored: bare fences stand as disconnected
+posts and roof corners stay straight until something nudges them.
 
     save.fill(a, b, "minecraft:oak_fence")
     save.connect_blocks(a, b)          # now they join up
@@ -17,12 +17,13 @@ properties vanilla's neighbor-update would: connection sides (and only
 those -- ``waterlogged`` and friends are placement history, not derived
 state, and are never touched). The rules are game knowledge, like
 :mod:`heaton_voxel.craft.render`'s colors: the connection families below were
-validated against vanilla-placed blocks in a real save, and anything unknown
-errs toward *not* connecting -- a post where a stub might have been, never a
-stub jutting into nothing. What counts as solid to join is not a name at all:
-it is the game's own answer, generated from its shapes into
-:mod:`heaton_voxel.connect_faces`, as what a wall reads of the block above it
-is into :mod:`heaton_voxel.wall_cover`.
+validated against vanilla-placed blocks in a real save (the panes and bars
+are held to the game's own class by test as well, :data:`_PANE_SUFFIXES`),
+and anything unknown errs toward *not* connecting -- a post where a stub
+might have been, never a stub jutting into nothing. What counts as solid to
+join is not a name at all: it is the game's own answer, generated from its
+shapes into :mod:`heaton_voxel.connect_faces`, as what a wall reads of the
+block above it is into :mod:`heaton_voxel.wall_cover`.
 
 Pass a box that covers the whole build plus a one-block margin: the pass
 reads neighbors beyond the box but rewrites only inside it, so a bare fence
@@ -95,8 +96,28 @@ def _is_wall(name: str) -> bool:
     return name.endswith("_wall")
 
 
+# Panes and bars: what derives its sides as a pane does, and what a pane,
+# bars or a wall joins whatever its faces. The game's rule is a class, not
+# a name -- ``IronBarsBlock.attachsTo``, which is final, and
+# ``WallBlock.connectsTo`` both ask ``instanceof IronBarsBlock`` -- and in
+# 26.3 that class is 26 blocks: iron bars, the eight copper bars
+# (``WeatheringCopperBarsBlock`` for the four that weather, ``IronBarsBlock``
+# itself for the waxed four), the glass pane and the sixteen stained ones
+# (``StainedGlassPaneBlock``). They are exactly the ids ending ``_pane`` or
+# ``_bars``, and ``tests/test_connect.py`` holds that to the game over every
+# block it has: the class fixes its own collision shape in its constructor,
+# so every block of it has a glass pane's states and shapes, whatever it is
+# called, and the blocks the probe found so shaped are the ones this names.
+#
+# Until 2026-11-28 this named ``_pane`` and iron bars alone, so copper bars
+# were never joined -- written bare, they stood bare -- and every pane, bar
+# and wall beside one was rewritten to stop short of it, an arm the game had
+# set taken away.
+_PANE_SUFFIXES = ("_pane", "_bars")
+
+
 def _is_pane(name: str) -> bool:
-    return name.endswith("_pane") or name == "minecraft:iron_bars"
+    return name.endswith(_PANE_SUFFIXES)
 
 
 def _is_stairs(name: str) -> bool:
@@ -391,9 +412,9 @@ def connect_blocks(
 
     Corners are inclusive global block coordinates in any order, as for
     :meth:`~heaton_voxel.world.MinecraftSave.fill`. For every fence, wall,
-    glass pane, iron bars, fence gate and (unless ``stairs=False``) stair in
-    the box, the properties vanilla would derive from neighbors are
-    recomputed and written back:
+    glass pane, iron or copper bars, fence gate and (unless
+    ``stairs=False``) stair in the box, the properties vanilla would derive
+    from neighbors are recomputed and written back:
 
     * fences: ``north/south/east/west`` -- to fences of the same family
       (wooden with wooden, nether brick with nether brick), to a gate whose
@@ -406,7 +427,8 @@ def connect_blocks(
       flush, and otherwise only an end, a T, an L, a lopsided cross or
       what perches on top -- a torch, a lantern -- raises one); walls also
       join panes and bars;
-    * panes and iron bars: sides toward panes, bars, walls and solid faces;
+    * panes and bars, iron and copper alike (:data:`_PANE_SUFFIXES`): sides
+      toward panes, bars, walls and solid faces;
     * gates: ``in_wall`` when a wall adjoins along the bar;
     * stairs: the corner ``shape`` (``inner``/``outer`` left/right) from the
       neighboring stairs' facings.
