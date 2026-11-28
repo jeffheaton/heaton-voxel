@@ -111,9 +111,42 @@ def _captured(corner, entities, *, data_version: int) -> TagCompound:
     })
 
 
+def _unsaved(corner, x: float, y: float, z: float) -> TagCompound:
+    """The entry ``fillEntityList`` keeps for a rider standing at a world
+    position: its ``pos`` and ``blockPos`` as for any entity, and ``nbt``
+    empty, since ``Entity.save`` writes nothing for a passenger -- its vehicle
+    carries it in ``Passengers``."""
+    pos = [x - corner[0], y - corner[1], z - corner[2]]
+    return TagCompound({
+        "pos": TagList([TagDouble(v) for v in pos], TAG_DOUBLE),
+        "blockPos": TagList([TagInt(math.floor(v)) for v in pos], TAG_INT),
+        "nbt": TagCompound(),
+    })
+
+
 #: Where the game stood the structures below when it saved them: far from
 #: the origin on every axis, as anything saved in a played world is.
 _CORNER = (-1234, 63, 5678)
+
+
+def _captured_riders() -> TagCompound:
+    """A chicken jockey in a minecart, captured at ``_CORNER`` by 26.3 as the
+    game captures riders: the minecart's ``nbt`` holds the chicken in its
+    ``Passengers`` and the chicken holds the baby zombie in its own, each
+    rider's ``Pos`` its vehicle's x and z at its own height; and each rider
+    has an entry of its own whose ``nbt`` is empty, one listed before the
+    minecart and one after, since the game lists them in no set order."""
+    x0, y0, z0 = _CORNER
+    zombie = _world_entity("minecraft:zombie", x0 + 0.5, y0 + 1.6875, z0 + 0.5, 3,
+                           IsBaby=TagByte(1))
+    chicken = _world_entity("minecraft:chicken", x0 + 0.5, y0 + 1.25, z0 + 0.5, 2,
+                            Passengers=TagList([zombie], TAG_COMPOUND))
+    cart = _world_entity("minecraft:minecart", x0 + 0.5, y0 + 1.0625, z0 + 0.5, 1,
+                         Passengers=TagList([chicken], TAG_COMPOUND))
+    root = _captured(_CORNER, [cart], data_version=5023)
+    root["entities"].insert(0, _unsaved(_CORNER, x0 + 0.5, y0 + 1.25, z0 + 0.5))
+    root["entities"].append(_unsaved(_CORNER, x0 + 0.5, y0 + 1.6875, z0 + 0.5))
+    return root
 
 
 def _captured_today() -> TagCompound:
@@ -318,13 +351,56 @@ class CapturedEntityTests(unittest.TestCase):
         self.assertEqual([int(cow["Leash"][k]) for k in "XYZ"], [3, 1, 2])
         self.assertEqual(self.floats(cow["Pos"]), [4.5, 1.0, 4.5])
 
-    def test_a_rider_moves_with_its_vehicle(self):
-        x0, y0, z0 = _CORNER
-        rider = _world_entity("minecraft:chicken", x0 + 0.5, y0 + 1.25, z0 + 0.5, 2)
-        cart = _world_entity("minecraft:minecart", x0 + 0.5, y0 + 1.0625, z0 + 0.5, 1,
-                             Passengers=TagList([rider], TAG_COMPOUND))
-        (read,) = self.read(_captured(_CORNER, [cart], data_version=5023))
-        self.assertEqual(self.floats(read["Passengers"][0]["Pos"]), [0.5, 1.25, 0.5])
+    def test_a_rider_is_its_vehicle_s_and_its_own_empty_entry_is_skipped(self):
+        (cart,) = self.read(_captured_riders())
+        self.assertEqual(str(cart["id"]), "minecraft:minecart")
+        (chicken,) = cart["Passengers"]
+        (zombie,) = chicken["Passengers"]
+        self.assertEqual((str(chicken["id"]), str(zombie["id"])),
+                         ("minecraft:chicken", "minecraft:zombie"))
+        # Moved with the vehicle, counted from the corner it was saved at.
+        self.assertEqual(self.floats(chicken["Pos"]), [0.5, 1.25, 0.5])
+        self.assertEqual(self.floats(zombie["Pos"]), [0.5, 1.6875, 0.5])
+        self.assertEqual(int(zombie["IsBaby"]), 1)
+
+    def test_a_rider_is_pasted_on_its_vehicle(self):
+        from test_create_chunks import _world
+
+        world = _world(5023)
+        self.addCleanup(shutil.rmtree, world, ignore_errors=True)
+        save = MinecraftSave.load(world)
+        save.create_chunks((640, 0, 640), (655, 0, 655))
+        path = os.path.join(self.directory, "riders.nbt")
+        with open(path, "wb") as handle:
+            handle.write(gzip.compress(nbt.encode(_captured_riders())))
+        result = save.import_schem(path, (640, 70, 641))
+        self.assertEqual((result.entities_added, result.entities_skipped), (1, []))
+        (found,) = save.entities_in((640, 60, 640), (655, 90, 655)).entities
+        cart = found[4]
+        self.assertEqual(self.floats(cart["Pos"]), [640.5, 71.0625, 641.5])
+        (chicken,) = cart["Passengers"]
+        (zombie,) = chicken["Passengers"]
+        self.assertEqual(self.floats(chicken["Pos"]), [640.5, 71.25, 641.5])
+        self.assertEqual(self.floats(zombie["Pos"]), [640.5, 71.6875, 641.5])
+        # Each rider is a new entity, as its vehicle is.
+        self.assertNotEqual(self.ints(chicken["UUID"]), [7, 8, 9, 2])
+        self.assertNotEqual(self.ints(zombie["UUID"]), [7, 8, 9, 3])
+
+    def test_an_entity_with_no_id_is_refused_unless_its_nbt_is_empty(self):
+        # The game never writes an entry without nbt, nor nbt that holds
+        # something and no id; its loader would drop the first and skip the
+        # second when placing, and neither is the record of a rider.
+        for change in ("no nbt", "nbt with no id"):
+            with self.subTest(change=change):
+                root = _captured_riders()
+                entry = root["entities"][1]
+                if change == "no nbt":
+                    del entry["nbt"]
+                else:
+                    del entry["nbt"]["id"]
+                with self.assertRaisesRegex(NBTError, r"an entity at \(0\.5, 1\.0625, 0\.5\) "
+                                                      r"has no id"):
+                    self.read(root)
 
     def test_a_read_then_a_write_is_what_the_game_would_write(self):
         schematic = read_structure(Schematic, _captured_today(), "captured")

@@ -1569,6 +1569,19 @@ side. Then `placeEntities`' `snapTo` resets the block from `Pos` through
 wrote, which is where a chunk load hangs it, and the writer records a
 painting's block the game's way.
 
+A rider is the other half of the same capture. `Entity.save` writes nothing
+for a passenger, so the game saves a rider inside its vehicle's `Passengers`,
+as a chunk holds it, and gives it an entry of its own whose `nbt` is empty.
+`read_structure` refused any entry without an id, so it refused every
+structure the game had saved with a mob riding anything. The empty entry is
+skipped now, as `placeEntities` skips it ("Skipping Entity with id
+[invalid]"). The vehicle keeps its riders, and that is a choice: the game's
+placement drops them, because `EntityType.create` never reads `Passengers`,
+while a chunk load (`loadEntityRecursive`) mounts them. A paste writes chunk
+storage, every format keeps riders, and dropping them would lose the riders
+of every file this library writes. An entry with no `nbt`, or with `nbt`
+holding something but no id, is still refused: the game writes neither.
+
 **Roads carved through buildings, and top-down renders hid it.** A lane
 routed through a lot cuts a channel under the roof; `render_area` shows the
 intact roof, so the damage is invisible from above. `build.Builder.road`

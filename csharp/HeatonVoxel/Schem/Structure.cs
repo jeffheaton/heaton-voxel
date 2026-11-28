@@ -8,7 +8,9 @@
 // the structure: it reads with Pos from the entry's pos and its block
 // (block_pos, or TileX/Y/Z before 4314) from blockPos, as the game's
 // placeEntities writes them, and every other position a paste moves is
-// taken back by the capture's corner, the stored Pos less pos.
+// taken back by the capture's corner, the stored Pos less pos. A rider's
+// own entry, whose nbt the game leaves empty, is skipped, and its vehicle
+// keeps it in Passengers.
 
 using System;
 using System.Collections.Generic;
@@ -186,6 +188,10 @@ namespace HeatonVoxel.Schem
                     var at = new double[3];
                     for (int axis = 0; axis < 3; axis++)
                         at[axis] = Tag.AsDouble(pos[axis]);
+                    // What the game keeps for an entity it saved nothing
+                    // for: a rider, which its vehicle's Passengers carry whole.
+                    if (entry.Get("nbt") is TagCompound empty && empty.Count == 0)
+                        continue;
                     if (!(entry.Get("nbt") is TagCompound nbt) || !nbt.ContainsKey("id"))
                         throw new NbtException(
                             $"'{path}': an entity at ({at[0]}, {at[1]}, {at[2]}) has no id");

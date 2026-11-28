@@ -408,8 +408,9 @@ entity's `nbt` at the world position it had when the structure was saved --
 holding every entity to its SNBT, keys in order (`Pos` from the entry's `pos`,
 an attached entity's `block_pos` or `TileX/Y/Z` from its `blockPos`, a bed, an
 old `Leash {X, Y, Z}` and a rider taken back by the corner, the stored `Pos`
-less `pos`), writing it back to `written_sha256`, and refusing the case marked
-`refused`; replay `derived_states.json` and `transforms.json` — states, facing
+less `pos`; a rider's own entry, whose `nbt` the game leaves empty, skipped,
+and its vehicle keeping it in `Passengers`), writing it back to
+`written_sha256`, and refusing the cases marked `refused`; replay `derived_states.json` and `transforms.json` — states, facing
 bytes, geometry, the yaw-wrap vectors and the negative-rotation
 equivalences — through the ported rules; and read every `snbt.json` string,
 checking a refusal as a refusal (never its message), and otherwise the hex of

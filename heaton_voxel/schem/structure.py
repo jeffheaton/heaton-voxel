@@ -39,6 +39,15 @@ rider's) is taken back by the corner it was captured from, the stored
 ``Pos`` less ``pos``. ``blockPos`` is a painting's own block and, for
 anything else, the block its ``pos`` is in, which is how it is written.
 
+A rider is saved inside its vehicle, in the vehicle's ``Passengers`` as a
+chunk holds them, and it gets an entry of its own as well, whose ``nbt`` is
+empty, since ``Entity.save`` writes nothing for a passenger. That entry is
+skipped, as the game skips it when it places the structure. The vehicle
+keeps its riders, which is where this reader parts from the game: its
+placement drops them, because ``EntityType.create`` never reads
+``Passengers``. A paste writes them into the chunk as the chunk would hold
+them, and the game mounts them when it loads that chunk.
+
 ``tests/test_structures.py`` holds both directions to the game: files this
 module writes, loaded and saved again by the game's own ``StructureTemplate``
 (``tools/probe_structures.py``), read back as what was written.
@@ -157,8 +166,10 @@ def read_structure(cls, root: TagCompound, path: str):
     """The :class:`Schematic` a structure file holds; ``cls`` is the class
     to build. Refuses, with its reason, a file with no DataVersion or one
     from before 1.18, a position outside the size, a state index outside
-    the palette, a block entity or entity with no id, and an entity
-    attached to a block whose entry gives no three-number ``blockPos``."""
+    the palette, a block entity with no id, an entity with no id, unless its
+    ``nbt`` is the empty one the game keeps for a rider (skipped), and an
+    entity attached to a block whose entry gives no three-number
+    ``blockPos``."""
     if "DataVersion" not in root:
         raise NBTError(f"{path!r} has no DataVersion, so there is no telling which "
                        f"Minecraft its block names belong to; refusing to guess.")
@@ -198,6 +209,10 @@ def read_structure(cls, root: TagCompound, path: str):
             raise NBTError(f"{path!r}: an entity without a 3-number pos")
         at = [float(v) for v in pos]
         data = entry.get("nbt")
+        if isinstance(data, TagCompound) and not data:
+            # What the game keeps for an entity it saved nothing for: a
+            # rider, which its vehicle's Passengers carry whole.
+            continue
         if not isinstance(data, TagCompound) or "id" not in data:
             raise NBTError(f"{path!r}: an entity at {tuple(at)} has no id")
         data = _copy_tag(data)

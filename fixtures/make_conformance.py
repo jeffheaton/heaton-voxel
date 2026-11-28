@@ -634,6 +634,20 @@ def _captured_structure(corner, entities, data_version):
     })
 
 
+def _unsaved_entry(corner, x, y, z):
+    """The entry ``fillEntityList`` keeps for a rider at a world position:
+    ``pos`` and ``blockPos`` as for any entity, and ``nbt`` empty, since
+    ``Entity.save`` writes nothing for a passenger, which its vehicle's
+    ``Passengers`` carries."""
+    pos = [x - corner[0], y - corner[1], z - corner[2]]
+    return TagCompound({
+        "pos": TagList([TagDouble(v) for v in pos], element_type=nbt.TAG_DOUBLE),
+        "blockPos": TagList([TagInt(math.floor(v)) for v in pos],
+                            element_type=nbt.TAG_INT),
+        "nbt": TagCompound(),
+    })
+
+
 def _world_entity(entity_id, x, y, z, serial, **extra):
     tag = TagCompound({
         "id": TagString(entity_id),
@@ -659,7 +673,9 @@ def structure_capture_cases():
     ``TileX/Y/Z`` before DataVersion 4314 -- is ``blockPos``, a painting's
     its own block and not the one its center is in, and every other position
     a paste moves (a bed, an old ``Leash {X, Y, Z}``, a rider's) is taken
-    back by the corner, the stored ``Pos`` less ``pos``.
+    back by the corner, the stored ``Pos`` less ``pos``. A rider is in its
+    vehicle's ``Passengers``, and its own entry, whose ``nbt`` the game
+    leaves empty, is skipped; an entity with no id is refused otherwise.
 
     A port decodes ``nbt`` (the uncompressed root, hex) and reads it as a
     structure: ``refused`` cases must raise the port's NBT error, and the
@@ -681,9 +697,15 @@ def structure_capture_cases():
                       sleeping_pos=TagIntArray([x0 + 3, y0 + 1, z0 + 4])),
         _world_entity("minecraft:minecart", x0 + 0.5, y0 + 1.0625, z0 + 0.5, 5,
                       Passengers=TagList([_world_entity(
-                          "minecraft:chicken", x0 + 0.5, y0 + 1.25, z0 + 0.5, 6)],
+                          "minecraft:chicken", x0 + 0.5, y0 + 1.25, z0 + 0.5, 6,
+                          Passengers=TagList([_world_entity(
+                              "minecraft:zombie", x0 + 0.5, y0 + 1.6875, z0 + 0.5, 7,
+                              IsBaby=TagByte(1))], element_type=nbt.TAG_COMPOUND))],
                           element_type=nbt.TAG_COMPOUND)),
     ], 5023)
+    # The riders' own entries, listed in no set order, as the game lists them.
+    today["entities"].insert(1, _unsaved_entry(corner, x0 + 0.5, y0 + 1.25, z0 + 0.5))
+    today["entities"].append(_unsaved_entry(corner, x0 + 0.5, y0 + 1.6875, z0 + 0.5))
     a0, b0, c0 = old_corner = (812, -37, -2048)
     old = _captured_structure(old_corner, [
         _world_entity("minecraft:item_frame", a0 + 1.03125, b0 + 2.5, c0 + 1.5, 1,
@@ -698,14 +720,20 @@ def structure_capture_cases():
                       Facing=TagByte(2), block_pos=TagIntArray([x0 + 2, y0 + 1, z0 + 3])),
     ], 5023)
     del unplaced["entities"][0]["blockPos"]
+    nameless = _captured_structure(corner, [
+        _world_entity("minecraft:minecart", x0 + 0.5, y0 + 1.0625, z0 + 0.5, 1),
+    ], 5023)
+    del nameless["entities"][0]["nbt"]["id"]
 
     cases = []
     for name, root in (
         ("captured by 26.3 at (-1234, 63, 5678): a frame, a two-by-two painting, "
-         "a leash knot, a villager asleep and a chicken in a minecart", today),
+         "a leash knot, a villager asleep and a chicken jockey in a minecart, "
+         "each rider's own entry empty", today),
         ("captured before DataVersion 4314 at (812, -37, -2048): a frame on its "
          "TileX/Y/Z and a cow on an old Leash {X, Y, Z}", old),
         ("a frame whose entry gives no blockPos", unplaced),
+        ("a minecart whose nbt holds no id", nameless),
     ):
         raw = encode(root, "")
         try:
@@ -723,7 +751,7 @@ def structure_capture_cases():
             "written_block_pos": [[int(v) for v in entry["blockPos"]]
                                   for entry in written["entities"]],
         })
-    if [case["refused"] for case in cases] != [False, False, True]:
+    if [case["refused"] for case in cases] != [False, False, True, True]:
         raise AssertionError("the structure capture cases no longer read as built")
     return {"why": structure_capture_cases.__doc__.split("\n\n")[0], "cases": cases}
 
