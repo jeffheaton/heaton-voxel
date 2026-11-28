@@ -1641,12 +1641,18 @@ class MisnamedListingTests(WorksiteTestCase):
         made = []
         for name in self.MISNAMED:
             path = os.path.join(base, name)
+            before = set(os.listdir(base))
             try:
                 os.mkdir(path)
             except OSError:
                 continue                # this system takes no such name
-            if name not in os.listdir(base):
-                shutil.rmtree(path)     # it made another, as Windows does
+            after = set(os.listdir(base))
+            if name not in after:
+                # It made another, as Windows does, dropping a trailing
+                # space or period: that one is removed by the name it has,
+                # since the name asked for may reach no directory at all.
+                for other in sorted(after - before):
+                    shutil.rmtree(os.path.join(base, other))
                 continue
             with open(os.path.join(path, "manifest.json"), "wb") as handle:
                 handle.write(manifest)

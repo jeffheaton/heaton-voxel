@@ -1147,9 +1147,13 @@ class CompositionTests(_Scratch):
         """On Windows a temporary directory can be on another drive than the
         checkout, where ``relpath`` has no answer and raises after the file
         is written: the run says where it wrote by the path it was given,
-        and ends as one that wrote."""
+        and ends as one that wrote. The stand-in calls ``ntpath``'s own
+        ``relpath``, taken before the patch: on Windows ``os.path`` is
+        ``ntpath``, so the patch replaces the very function it would call."""
+        relpath = ntpath.relpath
+
         def another_drive(path, start=os.curdir):
-            return ntpath.relpath("C:\\Temp\\redstone.json", "D:\\a\\heaton-voxel")
+            return relpath("C:\\Temp\\redstone.json", "D:\\a\\heaton-voxel")
 
         with self.assertRaises(ValueError):
             another_drive(self.target)
