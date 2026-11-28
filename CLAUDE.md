@@ -154,7 +154,11 @@ same day), which a caller's checker reads as they are. The world mixins share
 `MinecraftSave`'s own state through `world/_state.py`, a class that declares it
 for the checker and is empty at run time.
 
-The suite is 4,779 tests, 2 of them skipped, and 190.7 s by unittest's own
+The suite is 4,829 tests, 2 of them skipped from Python 3.13 on and 4
+before it, where the two that hold the device table to `ntpath.isreserved`
+skip: phase 2's `6af1d6b` held 4,779, and the commits after it added 6 for
+copper bars, 10 for a structure's entities and riders and 34 for worksite
+names. `6af1d6b`'s 4,779 took 190.7 s by unittest's own
 clock, measured on 2026-11-28 on 18 cores beside `4739fa6`'s 3,711 tests at
 182.9 s, the best matched of seven pairs run alternately under a runner that also
 logs each test's time (a load average of 4.9 to 8.7 during both, the 58

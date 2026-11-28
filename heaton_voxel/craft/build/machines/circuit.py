@@ -43,25 +43,25 @@ its own. A circuit sees its own cells alone: what the world stands round
 it is not the circuit's to judge.
 
 **What its neighbors decide, a circuit settles over itself alone.** A
-fence's, a wall's, a pane's and iron bars' sides, a wall's post, a gate's
-``in_wall`` and a stair's corner shape are what the game's block update
-derives from the neighbors, and a circuit settles each by the lower tier's
-own rule -- :func:`~heaton_voxel.connect.connect_blocks`'s, in its order,
-top down, then out, then across, again until a pass changes nothing --
-reading every cell outside it as air. So ``finish()``'s connect pass finds
-nothing of the circuit's own to change. A dust's sides and power are the
-game's wire rule's (:mod:`heaton_voxel.craft.redstone`), settled over the
-circuit alone in the same way once the shapes are: each dust's four sides
-as the rule derives them -- a dot only where its part was made one and
-nothing joins it, which a dot something joins is refused for -- and then
-the one power every dust comes to with every other cell as declared, each
-block entity holding what its part declares: a comparator gives the
-output its contents hold, so dust beside one settles to it. So a circuit
-is never written with the provisional cross or dot its part carries,
-which the game would redraw at its first block update. ``powered``,
-``lit``, ``locked``, ``enabled``, ``triggered`` and a comparator's output
-stay as each part declared them: they are the rest values a rule states,
-and the writer's rest check judges them.
+fence's, a wall's, a pane's and bars' sides, iron or copper, a wall's
+post, a gate's ``in_wall`` and a stair's corner shape are what the game's
+block update derives from the neighbors, and a circuit settles each by the
+lower tier's own rule -- :func:`~heaton_voxel.connect.connect_blocks`'s,
+in its order, top down, then out, then across, again until a pass changes
+nothing -- reading every cell outside it as air. So ``finish()``'s connect
+pass finds nothing of the circuit's own to change. A dust's sides and
+power are the game's wire rule's (:mod:`heaton_voxel.craft.redstone`),
+settled over the circuit alone in the same way once the shapes are: each
+dust's four sides as the rule derives them -- a dot only where its part
+was made one and nothing joins it, which a dot something joins is refused
+for -- and then the one power every dust comes to with every other cell as
+declared, each block entity holding what its part declares: a comparator
+gives the output its contents hold, so dust beside one settles to it. So a
+circuit is never written with the provisional cross or dot its part
+carries, which the game would redraw at its first block update.
+``powered``, ``lit``, ``locked``, ``enabled``, ``triggered`` and a
+comparator's output stay as each part declared them: they are the rest
+values a rule states, and the writer's rest check judges them.
 
 **Placed**, a circuit is a rule laid in the world, as a piece of furniture
 is laid: :meth:`Circuit.at` stands it on a floor block unturned, and

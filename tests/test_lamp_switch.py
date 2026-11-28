@@ -1520,11 +1520,12 @@ class ExampleTests(_PatchedTables):
         that ``.. `` is the world itself; a name Windows keeps for a
         device, in any case and whatever follows a period, which there is
         the device wherever the world is; any other character Windows
-        refuses in a name; and, where the worksite tools would read it as
-        a retire cut short -- never a worksite, and deleted unasked by a
-        retire of the name after it -- a name beginning ``.retiring-``, in
-        any case. Each is refused before anything is opened or printed,
-        saying why where a reason is not plain, and nothing is written."""
+        refuses in a name; and a name beginning ``.retiring-``, in any
+        case, which the worksite tools read as no worksite: so spelled, a
+        retire cut short, which a retire of the name after it deletes, and
+        in another case misnamed. Each is refused before anything is opened
+        or printed, saying why where a reason is not plain, and nothing is
+        written."""
         device = ", which Windows reads as one of its devices"
         retire = (", which the worksite tools read as a retire cut short, "
                   "never a worksite")
@@ -1614,6 +1615,20 @@ class ExampleTests(_PatchedTables):
                 for path, world in systems:
                     with self.assertRaises(NBTError):
                         lamp_switch.worksite_directory(world, name, path=path)
+        # The example keeps its own copy of the rule the library holds every
+        # worksite name to; the two answer alike, refusal for refusal.
+        for name in (self.PLAIN + self.WINDOWS_KEEPS + self.ON_A_DRIVE
+                     + (".retiring-lamp", ".Retiring-lamp", "../x", "")):
+            for path, world in systems:
+                with self.subTest(name=name, path=path.__name__):
+                    answers = []
+                    for rule in (lamp_switch.worksite_directory,
+                                 worksite.worksite_directory):
+                        try:
+                            answers.append(rule(world, name, path=path))
+                        except NBTError:
+                            answers.append(None)
+                    self.assertEqual(answers[0], answers[1])
 
     def test_a_name_is_held_to_what_windows_makes_of_it(self):
         """``worksite_directory`` joined and resolved as Windows does, by

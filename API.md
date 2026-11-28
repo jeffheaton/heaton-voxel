@@ -4732,7 +4732,7 @@ placed circuit giving one more line, said right after the result -- which
 **`--name` is the worksite's directory**, so it must be one plain directory
 directly under the world's `worksites` on every system the world is copied
 to (`worksite_directory(world, name, *, path=os.path)`, a public helper of
-the example): not empty, `.` or `..`; holding no separator of either kind, no
+the example, the library's rule of that name in the example's words): not empty, `.` or `..`; holding no separator of either kind, no
 colon -- on Windows `C:x` is a directory on drive C wherever the world is,
 and a colon after a name a stream of a file -- no NUL, and none of `<>"|?*`
 or the other control characters (`NOT_IN_A_NAME`); not ending in a space or
@@ -4744,7 +4744,12 @@ as a retire cut short; and resolving directly under `worksites`. A `--write`
 under a name whose directory exists and holds no `manifest.json` -- a backup
 somebody made by hand -- is refused too: a write neither takes its snapshot
 into it nor removes it. Both refusals come before anything is printed. The
-example keeps this rule for itself: `Worksite.open` keeps none. Exit 0
+rule is the library's: `Worksite.open` holds every name to
+`heaton_voxel.craft.worksite_directory`, whose answer the example's own
+`worksite_directory` gives name for name, and refuses a directory with no
+manifest unless it is empty. The example is the stricter about that: it
+refuses even an empty one it did not make, since a write that saves nothing
+takes out only what it made. Exit 0
 when it saved, or when a dry run found nothing; 1 when a check found
 something and nothing was saved (or what reached the disk is not what was
 built, and the save is left unaccepted beside its snapshot); 2 when the
@@ -5813,7 +5818,8 @@ itself, one that does not stand anywhere -- a torch, a carpet, a ladder, a
 dirt path -- one whose sides or distance its neighbors set, a snowy one, a
 bed's half, live coral, frosted ice and a sponge. Stone, smooth stone,
 stone bricks, glass, dirt, podzol, planks, a log, a slab, a stair, a fence,
-a pane, a wall and iron bars all carry it. Another casing is another layout,
+a pane, a wall and bars -- iron, or copper that weathers no further, waxed
+or oxidized -- all carry it. Another casing is another layout,
 `static` as LampSwitch's is. Equal and hashable by casing; a copy is the
 value itself, and a pickle rebuilds it through its constructor.
 

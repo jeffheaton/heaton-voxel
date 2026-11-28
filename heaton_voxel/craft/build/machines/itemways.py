@@ -326,8 +326,9 @@ class HopperRun:
     ladder or a dirt path does not; one whose sides or distance its
     neighbors set; a snowy one; and a bed's half, live coral, frosted ice
     and a sponge. Stone, smooth stone, stone bricks, glass, dirt, podzol,
-    planks, a log, a slab, a stair, a fence, a pane, a wall and iron bars
-    all carry it.
+    planks, a log, a slab, a stair, a fence, a pane, a wall and bars --
+    iron, or copper that weathers no further, waxed or oxidized -- all carry
+    it.
 
     Immutable and hashable: equal to another when their casings are. A
     copy is the value itself, and a pickle rebuilds it through its

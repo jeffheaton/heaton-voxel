@@ -104,10 +104,12 @@ DEVICES = frozenset(
        for digit in "123456789\u00b9\u00b2\u00b3"})
 
 #: What ``Worksite.retire`` renames a worksite to before it deletes it.
-#: The worksite tools read a directory so named, in any case where the
-#: system ignores case, as a retire cut short and never a worksite:
-#: ``worksite list`` offers to finish deleting it, and a retire of the
-#: name after it deletes it unasked.
+#: The worksite tools read a directory so named as a retire cut short and
+#: never a worksite: ``worksite list`` offers to finish deleting it, and a
+#: retire of the name after it deletes it, naming it in its look first.
+#: Spelled in another case it is no worksite's name to them either:
+#: ``list`` calls it misnamed, and a retire that finds one where it
+#: renames to, on a system that ignores case, refuses and leaves it.
 RETIRING = ".retiring-"
 
 
