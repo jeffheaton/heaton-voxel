@@ -77,8 +77,8 @@
    "sha256": "468cbd7ad0a2970be4065780b29c661076cdeb5427a18218cdbc586e2f30dba0"
   },
   "schem/expected.json": {
-   "bytes": 14503,
-   "sha256": "4e8172f22082947aa265c70417198683278b8722a67366960f82f02856b1db8c"
+   "bytes": 22101,
+   "sha256": "e2996f0aec1316ad6cf3aae2cdd93d791b14098c2e19ab14b09a73a33a040ddd"
   },
   "schem/sample.litematic": {
    "bytes": 966,

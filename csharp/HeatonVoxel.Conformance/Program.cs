@@ -52,6 +52,7 @@ internal static class Program
         Run("snbt", () => VerifySnbt(corpus));
         Run("chunk_creation", () => VerifyChunkCreation(corpus));
         Run("schem goldens", () => VerifySchemGoldens(corpus));
+        Run("structure captures", () => VerifyStructureCaptures(corpus));
 
         Console.WriteLine();
         Console.WriteLine(_failures == 0
@@ -2918,6 +2919,61 @@ internal static class Program
               && want.All(pair => actual.TryGetValue(pair.Key, out int got)
                                   && got == pair.Value),
               $"facing byte table {what}");
+    }
+
+    // -- structure captures ------------------------------------------------
+
+    // Structure files shaped as the game saves them: every entity's nbt at
+    // the world positions it had then. Read, an entity holds exactly what
+    // the reference holds (SNBT, keys in order); written back, the root is
+    // the reference's bytes. A refused case must raise, never its message.
+    private static void VerifyStructureCaptures(string corpus)
+    {
+        using var doc = Load(corpus, "schem/expected.json");
+        var cases = doc.RootElement.GetProperty("captured_entities").GetProperty("cases");
+        int seen = 0;
+        foreach (var item in cases.EnumerateArray())
+        {
+            seen++;
+            string name = item.GetProperty("name").GetString()!;
+            var (_, root) = Codec.Decode(FromHex(item.GetProperty("nbt").GetString()!));
+            Schematic schematic;
+            try
+            {
+                schematic = Structure.ReadStructure(root, name);
+            }
+            catch (NbtException)
+            {
+                Check(item.GetProperty("refused").GetBoolean(), $"{name}: refused");
+                continue;
+            }
+            Check(!item.GetProperty("refused").GetBoolean(), $"{name}: read, where it is refused");
+            if (item.GetProperty("refused").GetBoolean())
+                continue;
+            var want = item.GetProperty("entities").EnumerateArray()
+                .Select(e => e.GetString()!).ToList();
+            var got = schematic.Entities.Select(e => Snbt.ToSnbt(e)).ToList();
+            Check(got.Count == want.Count, $"{name}: {got.Count} entities, want {want.Count}");
+            for (int i = 0; i < Math.Min(got.Count, want.Count); i++)
+                Check(got[i] == want[i], $"{name}: entity {i} reads {got[i]}, want {want[i]}");
+
+            var written = Structure.StructureRoot(schematic);
+            Check(Sha256Hex(Codec.Encode(written, "")) == item.GetProperty("written_sha256").GetString(),
+                  $"{name}: written back, the reference's bytes");
+            var blocks = ((TagList)written["entities"]).Select(entry =>
+                string.Join(",", ((TagList)((TagCompound)entry)["blockPos"]).Select(v => Tag.AsInt(v))))
+                .ToList();
+            var wantBlocks = item.GetProperty("written_block_pos").EnumerateArray()
+                .Select(b => string.Join(",", b.EnumerateArray().Select(v => v.GetInt32())))
+                .ToList();
+            Check(blocks.SequenceEqual(wantBlocks),
+                  $"{name}: written blockPos [{string.Join("; ", blocks)}], "
+                  + $"want [{string.Join("; ", wantBlocks)}]");
+            var again = Structure.ReadStructure(written, name);
+            Check(again.Entities.Select(e => Snbt.ToSnbt(e)).SequenceEqual(got),
+                  $"{name}: read again as it was read");
+        }
+        Check(seen > 0, "structure captures: the corpus holds cases");
     }
 
     // -- schem goldens -----------------------------------------------------

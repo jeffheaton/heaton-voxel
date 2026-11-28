@@ -1543,6 +1543,32 @@ now takes an optional `block=` for the cases that need the name, which
 `Schematic.flipped` passes, and the whole registry turns and turns back
 cleanly in every axis.
 
+**A structure saves its entities where they stood in the world.** The game
+writes an entity into a structure file as a chunk holds it
+(`StructureTemplate.fillEntityList`, 26.3, javap): every position in its
+`nbt` is the world's at the moment of saving, beside a `pos` and a `blockPos`
+counted from the structure's corner. Its own files are that way: each of the
+224 cushions in the abandoned camps keeps a `block_pos` 74 to 667 blocks
+from its `pos`, and that `block_pos` less the corner is its `blockPos` in
+every one (read 2026-11-28). Placing one (`placeEntities`), the game
+writes `Pos` from `pos` and, new in 26.3, `block_pos` from `blockPos`, and
+nothing else.
+`read_structure` set `Pos` and kept the stale `block_pos` (`TileX/Y/Z`
+before 4314), which a paste then moved by its offset. A chunk load refuses a
+`block_pos` 16 or more blocks from the entity's `Pos`, logs it and falls back
+to the block `Pos` is in, but takes a nearer one as it stands. So a structure
+saved within 16 blocks of the world's origin hung its frames on the wrong
+blocks, and one saved anywhere else filled the log. The reader writes what
+the game writes now, and takes every other position a paste moves (a bed, an
+old `Leash`, a rider's) back by the corner, the stored `Pos` less `pos`. A
+painting is the exception both ways. `fillEntityList` records its own block
+as `blockPos`, since the floor of its center is a block off along any even
+side. Then `placeEntities`' `snapTo` resets the block from `Pos` through
+`setPos` anyway, which by the bytecode moves an even-sized painting a block
+(up, or east or south). The reader keeps the block the game recorded and
+wrote, which is where a chunk load hangs it, and the writer records a
+painting's block the game's way.
+
 **Roads carved through buildings, and top-down renders hid it.** A lane
 routed through a lot cuts a channel under the roof; `render_area` shows the
 intact roof, so the damage is invisible from above. `build.Builder.road`

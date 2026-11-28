@@ -96,6 +96,8 @@ NAMES_ITEMS = {
     "heaton_voxel/craft/iteminfo.py": frozenset({"item", "entity", "component"}),
     # The villager a Builder spawns.
     "heaton_voxel/craft/build/builder.py": frozenset({"entity"}),
+    # The painting, whose recorded block a structure file's reader keeps.
+    "heaton_voxel/schem/structure.py": frozenset({"entity"}),
     # The contents values: the block entities and entities that hold
     # things, and the components a stack is read with.
     "heaton_voxel/craft/contents.py": frozenset({"block_entity", "entity",

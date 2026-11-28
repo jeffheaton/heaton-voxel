@@ -25,6 +25,20 @@ its block has, as the game writes them, in the codec the schematic's
 DataVersion reads: ``{id, properties}`` from 26.3 (DataVersion 5006),
 ``{Name, Properties}`` before.
 
+An entity is kept as the game captured it (``fillEntityList``): ``pos`` is
+where it stood, counted from the structure's corner, and ``nbt`` is the
+entity as a chunk holds it, so every position in it is the *world* position
+it had when the structure was saved -- the game's own abandoned camps carry
+cushions whose ``block_pos`` lies 74 to 667 blocks from their ``pos``. Placing
+it, the game writes ``Pos`` from ``pos`` and ``block_pos`` from ``blockPos``
+(``placeEntities``, 26.3), and that is how it reads: ``Pos`` is ``pos``, the
+block an item frame, painting, leash knot or cushion is attached to --
+``block_pos``, or ``TileX/Y/Z`` before DataVersion 4314 -- is ``blockPos``,
+and every other position a paste moves (a bed, an old ``Leash {X, Y, Z}``, a
+rider's) is taken back by the corner it was captured from, the stored
+``Pos`` less ``pos``. ``blockPos`` is a painting's own block and, for
+anything else, the block its ``pos`` is in, which is how it is written.
+
 ``tests/test_structures.py`` holds both directions to the game: files this
 module writes, loaded and saved again by the game's own ``StructureTemplate``
 (``tools/probe_structures.py``), read back as what was written.
@@ -45,16 +59,30 @@ from ..nbt import (
     TagCompound,
     TagDouble,
     TagInt,
+    TagIntArray,
     TagList,
     TagString,
 )
-from .support import _copy_tag
+from .support import _copy_tag, _shift_entity
 
 __all__ = ["STRUCTURE_VOID", "is_structure"]
 
 #: The block a structure saves as "leave this cell alone": never a block in
 #: the file, a cell left out of it.
 STRUCTURE_VOID = "minecraft:structure_void"
+
+#: The one entity whose ``blockPos`` the game records as its own block rather
+#: than the block its ``pos`` is in: a painting's center lies half a block
+#: off its block along any even side.
+_PAINTING = "minecraft:painting"
+
+#: The block an attached entity stored before DataVersion 4314, when the
+#: game's ``InlineBlockPosFormatFix`` made them ``block_pos``.
+_TILE = ("TileX", "TileY", "TileZ")
+
+#: How far from the origin a world position can lie (the game's
+#: ``Level.MAX_LEVEL_SIZE``), so how far a capture's corner can.
+_WORLD_LIMIT = 30_000_000
 
 
 def is_structure(root: TagCompound) -> bool:
@@ -85,11 +113,52 @@ def _ints(tag, count: int, what: str) -> list[int]:
     return [int(v) for v in tag]
 
 
+def _capture_corner(data: TagCompound, pos: list[float]) -> list[int] | None:
+    """The corner a structure was captured from, by one of its entities:
+    the game wrote ``pos`` as the entity's position less that corner, and
+    its ``Pos`` as the position, so the corner is their difference, a whole
+    number of blocks read to the nearest. None when ``Pos`` is not three
+    finite numbers, or gives a corner no world holds: nothing then says
+    where the entity's other positions were counted from."""
+    stored = data.get("Pos")
+    if not isinstance(stored, TagList) or len(stored) != 3:
+        return None
+    corner = []
+    for axis in range(3):
+        value = stored[axis]
+        if not isinstance(value, (int, float)):
+            return None
+        offset = float(value) - pos[axis]
+        if not math.isfinite(offset) or abs(offset) > _WORLD_LIMIT:
+            return None
+        corner.append(math.floor(offset + 0.5))
+    return corner
+
+
+def _attached_block(data: TagCompound) -> bool:
+    """Does the entity store the block it is attached to?"""
+    return "block_pos" in data or any(name in data for name in _TILE)
+
+
+def _structure_block_pos(data: TagCompound, pos: list[float]) -> list[int]:
+    """An entity's ``blockPos`` as the game's ``fillEntityList`` records it:
+    a painting's own block, and anything else the block its ``pos`` is in
+    (a painting with no block it says is read the second way)."""
+    if data.get("id") == _PAINTING:
+        block = data.get("block_pos")
+        if isinstance(block, TagIntArray) and len(block) == 3:
+            return [int(v) for v in block]
+        if all(name in data for name in _TILE):
+            return [int(data[name]) for name in _TILE]
+    return [math.floor(v) for v in pos]
+
+
 def read_structure(cls, root: TagCompound, path: str):
     """The :class:`Schematic` a structure file holds; ``cls`` is the class
     to build. Refuses, with its reason, a file with no DataVersion or one
     from before 1.18, a position outside the size, a state index outside
-    the palette, and a block entity or entity with no id."""
+    the palette, a block entity or entity with no id, and an entity
+    attached to a block whose entry gives no three-number ``blockPos``."""
     if "DataVersion" not in root:
         raise NBTError(f"{path!r} has no DataVersion, so there is no telling which "
                        f"Minecraft its block names belong to; refusing to guess.")
@@ -127,11 +196,28 @@ def read_structure(cls, root: TagCompound, path: str):
         pos = entry.get("pos")
         if not isinstance(pos, TagList) or len(pos) != 3:
             raise NBTError(f"{path!r}: an entity without a 3-number pos")
+        at = [float(v) for v in pos]
         data = entry.get("nbt")
         if not isinstance(data, TagCompound) or "id" not in data:
-            raise NBTError(f"{path!r}: an entity at {tuple(float(v) for v in pos)} has no id")
+            raise NBTError(f"{path!r}: an entity at {tuple(at)} has no id")
         data = _copy_tag(data)
-        data["Pos"] = TagList([TagDouble(float(v)) for v in pos], TAG_DOUBLE)
+        # Every position the entity stores is the world's at capture: take
+        # them back by the corner the capture stood at, so a bed, an old
+        # Leash and a rider move with the paste as its other entities do.
+        corner = _capture_corner(data, at)
+        if corner is not None and any(corner):
+            _shift_entity(data, -corner[0], -corner[1], -corner[2])
+        # Then what the game writes when it places the entity.
+        data["Pos"] = TagList([TagDouble(v) for v in at], TAG_DOUBLE)
+        if _attached_block(data):
+            block = _ints(entry.get("blockPos"), 3,
+                          f"{path!r}: the {data['id']} at {tuple(at)} is attached "
+                          f"to a block, and its blockPos")
+            if "block_pos" in data:
+                data["block_pos"] = TagIntArray(block)
+            for axis, name in enumerate(_TILE):
+                if name in data:
+                    data[name] = TagInt(block[axis])
         schematic.entities.append(data)
     return schematic
 
@@ -139,7 +225,9 @@ def read_structure(cls, root: TagCompound, path: str):
 def structure_root(schematic) -> TagCompound:
     """The structure file a schematic is: every cell but its
     ``structure_void`` ones listed, those without a block entity first and
-    each run in ``y, x, z`` order, as the game lists them."""
+    each run in ``y, x, z`` order, as the game lists them, and every entity
+    as if captured from the schematic's own origin, its ``blockPos`` as the
+    game records one."""
     modern = schematic.data_version >= MODERN_STATE_DATA_VERSION
     width, height, length = schematic.size
     order: dict[int, int] = {}
@@ -171,9 +259,10 @@ def structure_root(schematic) -> TagCompound:
         if "id" not in data:
             raise NBTError("an entity in this schematic has no 'id'")
         pos = [float(v) for v in data["Pos"]]
+        block = _structure_block_pos(data, pos)
         entities.append(TagCompound({
             "pos": TagList([TagDouble(v) for v in pos], TAG_DOUBLE),
-            "blockPos": TagList([TagInt(math.floor(v)) for v in pos], TAG_INT),
+            "blockPos": TagList([TagInt(v) for v in block], TAG_INT),
             "nbt": _copy_tag(data),
         }))
     return TagCompound({

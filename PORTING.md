@@ -402,7 +402,14 @@ behind; run `chunk_deletes.json` over the same world plus the
 two sidecar files it ships, and check the whole-file digests; load the
 `.schem` goldens against `schem/expected.json`, including the pre-rotated
 golden, and `sample.nbt` and `sample.litematic`, which a port also writes from
-`sample_v2.schem` and must write to the same uncompressed bytes; replay `derived_states.json` and `transforms.json` — states, facing
+`sample_v2.schem` and must write to the same uncompressed bytes; read each of
+its `captured_entities` -- a structure file shaped as the game saves one, every
+entity's `nbt` at the world position it had when the structure was saved --
+holding every entity to its SNBT, keys in order (`Pos` from the entry's `pos`,
+an attached entity's `block_pos` or `TileX/Y/Z` from its `blockPos`, a bed, an
+old `Leash {X, Y, Z}` and a rider taken back by the corner, the stored `Pos`
+less `pos`), writing it back to `written_sha256`, and refusing the case marked
+`refused`; replay `derived_states.json` and `transforms.json` — states, facing
 bytes, geometry, the yaw-wrap vectors and the negative-rotation
 equivalences — through the ported rules; and read every `snbt.json` string,
 checking a refusal as a refusal (never its message), and otherwise the hex of

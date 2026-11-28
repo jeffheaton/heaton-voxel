@@ -4,7 +4,11 @@
 // reads as structure_void, which paste skips, and a structure_void cell is
 // written out of the list; states carry every property, {id, properties}
 // from 26.3 and {Name, Properties} before; the first of several palettes is
-// read.
+// read. An entity's nbt holds the world positions it had when the game saved
+// the structure: it reads with Pos from the entry's pos and its block
+// (block_pos, or TileX/Y/Z before 4314) from blockPos, as the game's
+// placeEntities writes them, and every other position a paste moves is
+// taken back by the capture's corner, the stored Pos less pos.
 
 using System;
 using System.Collections.Generic;
@@ -18,6 +22,17 @@ namespace HeatonVoxel.Schem
         /// <summary>The block a structure saves as "leave this cell
         /// alone": never a block in the file, a cell left out of it.</summary>
         public const string StructureVoid = "minecraft:structure_void";
+
+        // The one entity whose blockPos the game records as its own block,
+        // not the block its pos is in.
+        private const string Painting = "minecraft:painting";
+
+        // The block an attached entity stored before DataVersion 4314.
+        private static readonly string[] Tile = { "TileX", "TileY", "TileZ" };
+
+        // How far from the origin a world position, so a capture's corner,
+        // can lie: the game's Level.MAX_LEVEL_SIZE.
+        private const double WorldLimit = 30_000_000;
 
         /// <summary>Is this the root of a vanilla structure file?</summary>
         public static bool IsStructure(TagCompound root) =>
@@ -53,6 +68,57 @@ namespace HeatonVoxel.Schem
             for (int i = 0; i < count; i++)
                 values[i] = (int)Tag.AsDouble(list[i]);
             return values;
+        }
+
+        private static bool IsNumber(Tag tag) =>
+            tag is TagByte || tag is TagShort || tag is TagInt || tag is TagLong
+            || tag is TagFloat || tag is TagDouble;
+
+        /// <summary>The corner a structure was captured from, by one of its
+        /// entities: its stored Pos less the entry's pos, read to the nearest
+        /// whole block -- the twin of _capture_corner. Null when Pos is not
+        /// three finite numbers, or gives a corner no world holds.</summary>
+        private static int[]? CaptureCorner(TagCompound data, double[] at)
+        {
+            if (!(data.Get("Pos") is TagList stored) || stored.Count != 3)
+                return null;
+            var corner = new int[3];
+            for (int axis = 0; axis < 3; axis++)
+            {
+                if (!IsNumber(stored[axis]))
+                    return null;
+                double offset = Tag.AsDouble(stored[axis]) - at[axis];
+                if (!double.IsFinite(offset) || Math.Abs(offset) > WorldLimit)
+                    return null;
+                corner[axis] = (int)Math.Floor(offset + 0.5);
+            }
+            return corner;
+        }
+
+        /// <summary>Does the entity store the block it is attached to?</summary>
+        private static bool AttachedBlock(TagCompound data) =>
+            data.ContainsKey("block_pos") || data.ContainsKey(Tile[0])
+            || data.ContainsKey(Tile[1]) || data.ContainsKey(Tile[2]);
+
+        /// <summary>An entity's blockPos as the game's fillEntityList records
+        /// it: a painting's own block, anything else the block its pos is in
+        /// -- the twin of _structure_block_pos.</summary>
+        private static int[] StructureBlockPos(TagCompound data, double[] pos)
+        {
+            if (data.Get("id") is TagString id && id.Value == Painting)
+            {
+                if (data.Get("block_pos") is TagIntArray block && block.Values.Length == 3)
+                    return new[] { block.Values[0], block.Values[1], block.Values[2] };
+                if (data.ContainsKey(Tile[0]) && data.ContainsKey(Tile[1]) && data.ContainsKey(Tile[2]))
+                    return new[]
+                    {
+                        Tag.AsInt(data[Tile[0]]), Tag.AsInt(data[Tile[1]]), Tag.AsInt(data[Tile[2]]),
+                    };
+            }
+            var floored = new int[pos.Length];
+            for (int axis = 0; axis < pos.Length; axis++)
+                floored[axis] = (int)Math.Floor(pos[axis]);
+            return floored;
         }
 
         /// <summary>The Schematic a structure file holds -- the twin of
@@ -117,13 +183,37 @@ namespace HeatonVoxel.Schem
                     var entry = (TagCompound)item;
                     if (!(entry.Get("pos") is TagList pos) || pos.Count != 3)
                         throw new NbtException($"'{path}': an entity without a 3-number pos");
+                    var at = new double[3];
+                    for (int axis = 0; axis < 3; axis++)
+                        at[axis] = Tag.AsDouble(pos[axis]);
                     if (!(entry.Get("nbt") is TagCompound nbt) || !nbt.ContainsKey("id"))
-                        throw new NbtException($"'{path}': an entity has no id");
+                        throw new NbtException(
+                            $"'{path}': an entity at ({at[0]}, {at[1]}, {at[2]}) has no id");
                     var data = (TagCompound)Support.CopyTag(nbt);
-                    var at = new TagList(TagId.Double);
-                    foreach (var v in pos)
-                        at.Add(new TagDouble(Tag.AsDouble(v)));
-                    data["Pos"] = at;
+                    // Every position the entity stores is the world's at
+                    // capture: take them back by the corner it stood at.
+                    var corner = CaptureCorner(data, at);
+                    if (corner != null && (corner[0] != 0 || corner[1] != 0 || corner[2] != 0))
+                        Support.ShiftEntity(data, -corner[0], -corner[1], -corner[2]);
+                    // Then what the game writes when it places the entity.
+                    var placed = new TagList(TagId.Double);
+                    foreach (double v in at)
+                        placed.Add(new TagDouble(v));
+                    data["Pos"] = placed;
+                    if (AttachedBlock(data))
+                    {
+                        string id = data["id"] is TagString name ? name.Value : "entity";
+                        int[] block = Ints(entry.Get("blockPos"), 3,
+                            $"'{path}': the {id} at ({at[0]}, {at[1]}, {at[2]}) is attached "
+                            + "to a block, and its blockPos");
+                        if (data.ContainsKey("block_pos"))
+                            data["block_pos"] = new TagIntArray(block);
+                        for (int axis = 0; axis < 3; axis++)
+                        {
+                            if (data.ContainsKey(Tile[axis]))
+                                data[Tile[axis]] = new TagInt(block[axis]);
+                        }
+                    }
                     schematic.Entities.Add(data);
                 }
             }
@@ -133,7 +223,9 @@ namespace HeatonVoxel.Schem
         /// <summary>The structure file a schematic is -- the twin of
         /// structure_root: every cell but its structure_void ones listed,
         /// those without a block entity first and each run in y, x, z
-        /// order, as the game lists them.</summary>
+        /// order, as the game lists them, and every entity as if captured
+        /// from the schematic's own origin, its blockPos as the game records
+        /// one.</summary>
         public static TagCompound StructureRoot(Schematic schematic)
         {
             bool modern = schematic.DataVersion >= ChunkBlocks.ModernStateDataVersion;
@@ -184,14 +276,16 @@ namespace HeatonVoxel.Schem
                 if (!data.ContainsKey("id"))
                     throw new NbtException("an entity in this schematic has no 'id'");
                 var source = (TagList)data["Pos"];
+                var at = new double[source.Count];
                 var pos = new TagList(TagId.Double);
-                var blockPos = new TagList(TagId.Int);
-                foreach (var v in source)
+                for (int axis = 0; axis < source.Count; axis++)
                 {
-                    double value = Tag.AsDouble(v);
-                    pos.Add(new TagDouble(value));
-                    blockPos.Add(new TagInt((int)Math.Floor(value)));
+                    at[axis] = Tag.AsDouble(source[axis]);
+                    pos.Add(new TagDouble(at[axis]));
                 }
+                var blockPos = new TagList(TagId.Int);
+                foreach (int value in StructureBlockPos(data, at))
+                    blockPos.Add(new TagInt(value));
                 entities.Add(new TagCompound
                 {
                     ["pos"] = pos,

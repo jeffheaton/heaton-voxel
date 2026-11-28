@@ -78,6 +78,7 @@ from heaton_voxel.nbt import (
     encode,
 )
 from heaton_voxel.schem import Schematic, _map_state, _properties_rotated_cw
+from heaton_voxel.schem.structure import read_structure, structure_root
 from heaton_voxel.snbt import parse_snbt, to_snbt
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -600,6 +601,133 @@ def sample_schematic() -> Schematic:
     return schematic
 
 
+def _captured_structure(corner, entities, data_version):
+    """A structure file as the game's ``StructureTemplate.fillEntityList``
+    writes one with its corner at ``corner``: each entity's ``nbt`` exactly
+    as the world held it, world positions and all; its ``pos`` that position
+    less the corner; its ``blockPos`` a painting's own block less the corner,
+    or else the block ``pos`` is in. One stone cell keeps the file honest."""
+    rows = []
+    for data in entities:
+        pos = [float(data["Pos"][axis]) - corner[axis] for axis in range(3)]
+        if str(data["id"]) == "minecraft:painting":
+            block = [int(data["block_pos"][axis]) - corner[axis] for axis in range(3)]
+        else:
+            block = [math.floor(v) for v in pos]
+        row = TagCompound({
+            "pos": TagList([TagDouble(v) for v in pos], element_type=nbt.TAG_DOUBLE),
+            "blockPos": TagList([TagInt(v) for v in block], element_type=nbt.TAG_INT),
+            "nbt": data,
+        })
+        rows.append(row)
+    name = "id" if data_version >= 5006 else "Name"
+    return TagCompound({
+        "size": TagList([TagInt(6), TagInt(5), TagInt(6)], element_type=nbt.TAG_INT),
+        "entities": TagList(rows, element_type=nbt.TAG_COMPOUND),
+        "blocks": TagList([TagCompound({
+            "pos": TagList([TagInt(2), TagInt(1), TagInt(4)], element_type=nbt.TAG_INT),
+            "state": TagInt(0),
+        })], element_type=nbt.TAG_COMPOUND),
+        "palette": TagList([TagCompound({name: TagString("minecraft:stone")})],
+                           element_type=nbt.TAG_COMPOUND),
+        "DataVersion": TagInt(data_version),
+    })
+
+
+def _world_entity(entity_id, x, y, z, serial, **extra):
+    tag = TagCompound({
+        "id": TagString(entity_id),
+        "Pos": TagList([TagDouble(x), TagDouble(y), TagDouble(z)],
+                       element_type=nbt.TAG_DOUBLE),
+        "Motion": TagList([TagDouble(0.0)] * 3, element_type=nbt.TAG_DOUBLE),
+        "Rotation": TagList([TagFloat(0.0), TagFloat(0.0)], element_type=nbt.TAG_FLOAT),
+        "UUID": TagIntArray([7, 8, 9, serial]),
+    })
+    tag.update(extra)
+    return tag
+
+
+def structure_capture_cases():
+    """Structure files shaped as the game saves them, read and written.
+
+    The game saves an entity into a structure as a chunk holds it, so every
+    position in its ``nbt`` is the world's at the moment of saving, beside a
+    ``pos`` and a ``blockPos`` counted from the structure's corner; placing
+    it, the game writes ``Pos`` from ``pos`` and ``block_pos`` from
+    ``blockPos`` (``StructureTemplate.placeEntities``, 26.3), and the reader
+    does the same: an attached entity's block -- ``block_pos``, or
+    ``TileX/Y/Z`` before DataVersion 4314 -- is ``blockPos``, a painting's
+    its own block and not the one its center is in, and every other position
+    a paste moves (a bed, an old ``Leash {X, Y, Z}``, a rider's) is taken
+    back by the corner, the stored ``Pos`` less ``pos``.
+
+    A port decodes ``nbt`` (the uncompressed root, hex) and reads it as a
+    structure: ``refused`` cases must raise the port's NBT error, and the
+    others must hold exactly the ``entities`` given (SNBT, keys in order).
+    Writing what it read must give ``written_sha256``, the uncompressed root
+    -- every entity as if captured from the schematic's origin, its
+    ``blockPos`` as ``written_block_pos`` lists it.
+    """
+    x0, y0, z0 = corner = (-1234, 63, 5678)
+    today = _captured_structure(corner, [
+        _world_entity("minecraft:item_frame", x0 + 2.5, y0 + 1.5, z0 + 3.96875, 1,
+                      Facing=TagByte(2), block_pos=TagIntArray([x0 + 2, y0 + 1, z0 + 3])),
+        _world_entity("minecraft:painting", x0 + 2.0, y0 + 3.0, z0 + 1.03125, 2,
+                      facing=TagByte(0), variant=TagString("minecraft:bust"),
+                      block_pos=TagIntArray([x0 + 1, y0 + 2, z0 + 1])),
+        _world_entity("minecraft:leash_knot", x0 + 4.5, y0 + 1.375, z0 + 1.5, 3,
+                      block_pos=TagIntArray([x0 + 4, y0 + 1, z0 + 1])),
+        _world_entity("minecraft:villager", x0 + 3.5, y0 + 1.5625, z0 + 4.5, 4,
+                      sleeping_pos=TagIntArray([x0 + 3, y0 + 1, z0 + 4])),
+        _world_entity("minecraft:minecart", x0 + 0.5, y0 + 1.0625, z0 + 0.5, 5,
+                      Passengers=TagList([_world_entity(
+                          "minecraft:chicken", x0 + 0.5, y0 + 1.25, z0 + 0.5, 6)],
+                          element_type=nbt.TAG_COMPOUND)),
+    ], 5023)
+    a0, b0, c0 = old_corner = (812, -37, -2048)
+    old = _captured_structure(old_corner, [
+        _world_entity("minecraft:item_frame", a0 + 1.03125, b0 + 2.5, c0 + 1.5, 1,
+                      Facing=TagByte(5), TileX=TagInt(a0 + 1), TileY=TagInt(b0 + 2),
+                      TileZ=TagInt(c0 + 1)),
+        _world_entity("minecraft:cow", a0 + 4.5, b0 + 1.0, c0 + 4.5, 2,
+                      Leash=TagCompound({"X": TagInt(a0 + 3), "Y": TagInt(b0 + 1),
+                                         "Z": TagInt(c0 + 2)})),
+    ], 3700)
+    unplaced = _captured_structure(corner, [
+        _world_entity("minecraft:item_frame", x0 + 2.5, y0 + 1.5, z0 + 3.96875, 1,
+                      Facing=TagByte(2), block_pos=TagIntArray([x0 + 2, y0 + 1, z0 + 3])),
+    ], 5023)
+    del unplaced["entities"][0]["blockPos"]
+
+    cases = []
+    for name, root in (
+        ("captured by 26.3 at (-1234, 63, 5678): a frame, a two-by-two painting, "
+         "a leash knot, a villager asleep and a chicken in a minecart", today),
+        ("captured before DataVersion 4314 at (812, -37, -2048): a frame on its "
+         "TileX/Y/Z and a cow on an old Leash {X, Y, Z}", old),
+        ("a frame whose entry gives no blockPos", unplaced),
+    ):
+        raw = encode(root, "")
+        try:
+            schematic = read_structure(Schematic, decode(raw)[1], name)
+        except nbt.NBTError:
+            cases.append({"name": name, "nbt": raw.hex(), "refused": True})
+            continue
+        written = structure_root(schematic)
+        cases.append({
+            "name": name,
+            "nbt": raw.hex(),
+            "refused": False,
+            "entities": [to_snbt(entity) for entity in schematic.entities],
+            "written_sha256": sha256(encode(written, "")),
+            "written_block_pos": [[int(v) for v in entry["blockPos"]]
+                                  for entry in written["entities"]],
+        })
+    if [case["refused"] for case in cases] != [False, False, True]:
+        raise AssertionError("the structure capture cases no longer read as built")
+    return {"why": structure_capture_cases.__doc__.split("\n\n")[0], "cases": cases}
+
+
 def schem_goldens(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     schematic = sample_schematic()
@@ -669,6 +797,7 @@ def schem_goldens(out_dir):
                             "portable across implementations. payload_sha256 "
                             "is of the uncompressed NBT; a writer verifies "
                             "itself by re-reading its own output.",
+        "captured_entities": structure_capture_cases(),
         "files": {
             "sample_v3.schem": dict(describe(Schematic.load(v3)),
                                     payload_sha256=payload_digest(v3),
