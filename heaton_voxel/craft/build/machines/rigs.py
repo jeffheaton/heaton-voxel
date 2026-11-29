@@ -57,6 +57,18 @@ carry items:
   fails as a twin does, the one case of the 146 that fails with no rig
   beside it (5).
 
+:func:`motion_cases` gives the 50 motion rigs, family ``motion``, apart
+from those 146 so that they stand as the game ran them: pistons pushing
+and pulling each way, a line of twelve and one of thirteen, a piston held
+back, slime and honey carrying what stands on them, quasi-connectivity, a
+jammed piston at rest, and the pull's four outcomes. Their scenarios wait
+on ``still`` and take a snapshot after it, a pose, so the game's own
+travels are compared with the motion model; and since no rig declares a
+stroke, three hand tables beside them say what each is built to show --
+:data:`MOTION_TRAVELS`, the travels at each pose, :data:`MOTION_HELD`, the
+travels the game refuses, and :data:`MOTION_TWIN_FAILS`, where each twin
+first fails.
+
 Each is a :class:`RigCase` whose circuit is built by the public
 constructors, so a part's rig changes with the part and the digest its
 verdict is pinned to fails by name. Each is unplaced and run in the
@@ -101,12 +113,15 @@ harness's own scenario language:
 * ``("wait", ticks)`` -- nothing done for ``ticks`` ticks;
 * ``("snapshot", name)`` -- every state and block entity, kept as ``name``;
 * ``("unchanged", since)`` -- every state and every block entity's whole
-  saved data as it was at the snapshot ``since``.
+  saved data as it was at the snapshot ``since``;
+* ``("still", timeout)`` -- within ``timeout`` ticks of the stimulus before
+  it, no cell of the box holds a moving piston and no scheduled tick is
+  pending in it, on two readings running.
 
-``expect``, ``holds``, ``block`` and ``lies`` may name what they measure,
-the name written last: the ticks from the stimulus before them to what they
-watch for. Where no stimulus comes before such a step, its ticks count from
-the scenario's start.
+``expect``, ``holds``, ``block``, ``lies`` and ``still`` may name what they
+measure, the name written last: the ticks from the stimulus before them to
+what they watch for. Where no stimulus comes before such a step, its ticks
+count from the scenario's start.
 
 Importing this module builds nothing; it imports nothing of the harness.
 
@@ -128,12 +143,13 @@ from .analog import level_of, slots_of
 from .circuit import Circuit, Net
 from .parts import Part
 
-__all__ = ["RigCase", "STEP_VERBS", "cases"]
+__all__ = ["MOTION_HELD", "MOTION_TRAVELS", "MOTION_TWIN_FAILS", "RigCase",
+           "STEP_VERBS", "cases", "motion_cases"]
 
 #: The verbs a rig's steps are written in, in the order the module
 #: docstring gives them.
 STEP_VERBS = ("wake", "use", "press", "drop", "delay", "expect", "put",
-              "holds", "block", "lies", "wait", "snapshot", "unchanged")
+              "holds", "block", "lies", "wait", "snapshot", "unchanged", "still")
 
 #: Where every rig's part under test stands.
 _HERE = (0, 0, 0)
@@ -778,3 +794,492 @@ def cases() -> tuple:
         found.extend(_cart(kind, outcome) for outcome in both)
     found.append(_cart("plain", "fail"))
     return tuple(found)
+
+
+
+
+# The motion rigs, family ``motion``.
+
+#: Every still's timeout in a motion rig but the quasi rig's second: many
+#: times the few ticks a travel shows as moving.
+_STILL = 20
+
+#: How long the quasi rig waits for the piston its second wake sets off.
+_QUASI_STILL = 60
+
+#: A piston's two rest values, as a state says them.
+_OUT = MappingProxyType({"extended": "true"})
+_IN = MappingProxyType({"extended": "false"})
+
+#: Where a piston rig's twin turns its piston: a quarter turn clockwise,
+#: seen from above, from the side its rig pushes out of, or north for one
+#: pushing up or down -- so its arm goes out beside what the rig pushes.
+_QUARTER = MappingProxyType({
+    "down": "north", "up": "north", "north": "east", "east": "south",
+    "south": "west", "west": "north",
+})
+
+_AIR = "minecraft:air"
+_HEAD = "minecraft:piston_head"
+_SLIME = "minecraft:slime_block"
+
+
+def _feed(face: str) -> tuple:
+    """A piston rig's feed toward ``face``: a block of smooth stone behind
+    the piston and a lever hung on that stone's far side, ``on=face``,
+    which powers the piston through the stone, and never hangs on the
+    piston: a lever on its side pops when the base extends, the extended
+    base's side being no full face (one on its back stayed through both
+    travels when the game was asked, 2026-11-29, though the generated
+    facts give a moving piston no sturdy face, asking it with no block
+    entity). Returns the two parts and the lever's cell."""
+    lever = _away(face, -2)
+    return [Part.block(_away(face, -1), _STONE),
+            Part.lever(lever, on=face)], lever
+
+
+def _swept(*cells) -> dict:
+    """The cells a rig keeps clear for what its piston moves."""
+    return {cell: "sweep" for cell in cells}
+
+
+def _pushed_out(face: str, lever, block: str) -> list:
+    """The steps to a rig's pose ``out``: woken at rest, its lever pulled,
+    the piston pushing ``face`` out, ``block`` two cells before it -- the
+    step ``pushed`` -- and its head between."""
+    return [("wake", 0), ("use", lever), ("still", _STILL, "extended"),
+            ("expect", _HERE, _OUT, 0),
+            ("block", _away(face, 2), block, 0, "pushed"),
+            ("block", _away(face, 1), _HEAD, 0), ("snapshot", "out")]
+
+
+def _back(lever, then: list) -> list:
+    """The steps from a rig's pose ``out`` to its pose ``back``: the lever
+    pulled back, the box still, ``then``, and the snapshot."""
+    return ([("use", lever), ("still", _STILL, "retracted")] + then
+            + [("snapshot", "back")])
+
+
+def _pushing(face: str, outcome: str) -> RigCase:
+    """A piston pushing ``face``, the granite before it pushed a cell on as
+    its arm goes out and left there as the arm comes back. The twin's
+    piston turned a quarter (:data:`_QUARTER`), its arm going out into the
+    swept cell beside it, so the granite stays where it was."""
+    feed, lever = _feed(face)
+    u, u2 = _away(face, 1), _away(face, 2)
+    pushing = face if outcome == "pass" else _QUARTER[face]
+    granite = "minecraft:granite"
+    steps = _pushed_out(face, lever, granite) + _back(lever, [
+        ("expect", _HERE, _IN, 0), ("block", u2, granite, 0),
+        ("block", u, _AIR, 0)])
+    return _case(_twin_id(f"part_piston_pushing_{face}", outcome),
+                 Part.piston(_HERE, pushing=pushing),
+                 feed + [Part.block(u, granite)], steps, outcome,
+                 volume=_swept(u2 if outcome == "pass"
+                               else _away(_QUARTER[face], 1)))
+
+
+def _sticky_pushing(face: str, outcome: str) -> RigCase:
+    """A sticky piston pushing ``face``, the diorite before it pushed a cell
+    on and pulled back as the arm comes back -- the step ``pulled``. The
+    twin is the same rig with a plain piston, which leaves it."""
+    feed, lever = _feed(face)
+    u, u2 = _away(face, 1), _away(face, 2)
+    diorite = "minecraft:diorite"
+    steps = _pushed_out(face, lever, diorite) + _back(lever, [
+        ("block", u, diorite, 0, "pulled"), ("block", u2, _AIR, 0)])
+    return _case(_twin_id(f"part_sticky_pushing_{face}", outcome),
+                 Part.piston(_HERE, pushing=face, sticky=outcome == "pass"),
+                 feed + [Part.block(u, diorite)], steps, outcome,
+                 volume=_swept(u2))
+
+
+def _pushes_twelve(outcome: str) -> RigCase:
+    """A piston pushing east a line of twelve andesite, the most a piston
+    moves; the twin's line is thirteen, which holds it back, so its step
+    ``went_out`` fails."""
+    feed, lever = _feed("east")
+    count = 12 if outcome == "pass" else 13
+    andesite = "minecraft:andesite"
+    steps = [("wake", 0), ("use", lever), ("still", _STILL, "extended"),
+             ("expect", _HERE, _OUT, 0, "went_out"),
+             ("block", _away("east", 13), andesite, 0), ("snapshot", "out")]
+    return _case(_twin_id("part_piston_pushes_12", outcome),
+                 Part.piston(_HERE, pushing="east"),
+                 feed + [Part.block(_away("east", n), andesite)
+                         for n in range(1, count + 1)], steps, outcome,
+                 volume=_swept(_away("east", count + 1)))
+
+
+def _blocked(what: str, outcome: str) -> RigCase:
+    """A piston pushing east into what it cannot push (``what``
+    ``"obsidian"`` or ``"chest"``), held back: its step ``held_back``. The
+    twin's blackstone or bookshelf, in its place, is pushed."""
+    feed, lever = _feed("east")
+    u = _away("east", 1)
+    if outcome == "pass":
+        block = "minecraft:obsidian" if what == "obsidian" else "minecraft:chest"
+        held = (Part.block(u, block) if what == "obsidian"
+                else Part.chest(u, front="north"))
+    else:
+        block = ("minecraft:blackstone" if what == "obsidian"
+                 else "minecraft:bookshelf")
+        held = Part.block(u, block)
+    steps = [("wake", 0), ("use", lever), ("still", _STILL, "held"),
+             ("expect", _HERE, _IN, 0, "held_back"), ("block", u, block, 0),
+             ("snapshot", "held")]
+    return _case(_twin_id(f"part_piston_blocked_{what}", outcome),
+                 Part.piston(_HERE, pushing="east"), feed + [held], steps,
+                 outcome, volume=_swept(_away("east", 2)))
+
+
+def _carries(rig: str, outcome: str) -> RigCase:
+    """A piston pushing east a sticky carrier with a block on top of it:
+    ``"slime_carries"`` slime carrying granite and ``"honey_carries"``
+    honey carrying diorite, each block on top carried to the cell over the
+    carrier's -- the step ``carried`` -- and ``"slime_leaves_honey"``
+    slime leaving the honey on it, which sticks to no slime -- the step
+    ``left``. Each twin: polished andesite for the slime, polished diorite
+    for the honey, and slime for the honey on top."""
+    feed, lever = _feed("east")
+    u, u2 = _away("east", 1), _away("east", 2)
+    up, up2 = _plus(u, (0, 1, 0)), _plus(u2, (0, 1, 0))
+    passing = outcome == "pass"
+    if rig == "slime_carries":
+        carrier = (Part.slime(u) if passing
+                   else Part.block(u, "minecraft:polished_andesite"))
+        top = Part.block(up, "minecraft:granite")
+        holds = [("block", up2, "minecraft:granite", 0, "carried")]
+    elif rig == "honey_carries":
+        carrier = (Part.honey(u) if passing
+                   else Part.block(u, "minecraft:polished_diorite"))
+        top = Part.block(up, "minecraft:diorite")
+        holds = [("block", up2, "minecraft:diorite", 0, "carried")]
+    else:
+        carrier = Part.slime(u)
+        top = Part.honey(up) if passing else Part.slime(up)
+        holds = [("block", u2, _SLIME, 0), ("block", up2, _AIR, 0, "left")]
+    steps = ([("wake", 0), ("use", lever), ("still", _STILL, "extended")]
+             + holds + [("snapshot", "out")])
+    case_id = _twin_id(f"part_{rig}", outcome)
+    return RigCase(case_id, carrier.kind, tuple(carrier.intent.items()),
+                   Circuit([carrier, Part.piston(_HERE, pushing="east"), top]
+                           + feed, name=case_id,
+                           volume=_swept(u2, up2)),
+                   tuple(steps), outcome)
+
+
+def _quasi(outcome: str) -> RigCase:
+    """A piston pushing east whose lever powers the cell two above it,
+    which the piston reads and no update of the lever reaches: it stands
+    armed and goes out at the second wake, three cells changing. The twin's
+    stone and lever stand one higher, out of its reach, so its second wake
+    changes nothing."""
+    up = 2 if outcome == "pass" else 3
+    stone, lever = (0, up, 0), (0, up + 1, 0)
+    u, u2 = _away("east", 1), _away("east", 2)
+    steps = [("wake", 0), ("use", lever), ("still", _STILL, "armed"),
+             ("expect", _HERE, _IN, 0), ("snapshot", "armed"), ("wake", 3),
+             ("still", _QUASI_STILL), ("block", u2, "minecraft:tuff", 0),
+             ("snapshot", "moved")]
+    volume = _swept(u2)
+    volume[(0, 1, 0)] = "clear"
+    return _case(_twin_id("part_piston_quasi", outcome),
+                 Part.piston(_HERE, pushing="east"),
+                 [Part.block(u, "minecraft:tuff"), Part.block(stone, _STONE),
+                  Part.lever(lever, on="down")], steps, outcome,
+                 volume=volume)
+
+
+def _jammed(outcome: str) -> RigCase:
+    """A piston pushing east, powered by a block of redstone behind it,
+    retracted and at rest against the obsidian it cannot push: the rest
+    rule's exception, settled. The twin's cobbled deepslate, in its place,
+    lets the wake push it out, three cells changing."""
+    u = _away("east", 1)
+    block = ("minecraft:obsidian" if outcome == "pass"
+             else "minecraft:cobbled_deepslate")
+    steps = [("snapshot", "rest"), ("wake", 0), ("unchanged", "rest"),
+             ("still", _STILL, "settled"), ("snapshot", "after")]
+    return _case(_twin_id("part_piston_jammed", outcome),
+                 Part.piston(_HERE, pushing="east"),
+                 [Part.block(_away("east", -1), "minecraft:redstone_block"),
+                  Part.block(u, block)], steps, outcome,
+                 volume=_swept(_away("east", 2)))
+
+
+def _pull(rig: str, outcome: str) -> RigCase:
+    """A sticky piston pushing east, fed as every piston rig is, at each of
+    the pull's four outcomes:
+
+    * ``"leaves_glazed"``: magenta glazed terracotta, pushed and never
+      pulled -- the step ``left_out``; the twin's polished granite is
+      pulled back;
+    * ``"pulls_piston"``: a piston pushing up, pulled back whatever its
+      push reaction -- the step ``pulled_piston``; the twin's pusher is not
+      sticky;
+    * ``"leaves_obsidian"``: obsidian two before it, which cannot be pushed
+      toward it and so is not pulled -- the step ``left_ahead``; the twin's
+      diorite is pulled in;
+    * ``"pull_blocked"``: slime pushed out under a block of stone, left
+      there with the arm gone, since the stone it would drag meets the
+      obsidian the slime left behind -- the step ``left_slime``; the
+      twin, with no obsidian, brings both back;
+    * ``"pulls_nothing"``: nothing two before it, the arm gone -- the step
+      ``arm_gone``; the twin's calcite is pulled in."""
+    feed, lever = _feed("east")
+    u, u2 = _away("east", 1), _away("east", 2)
+    up, up2 = _plus(u, (0, 1, 0)), _plus(u2, (0, 1, 0))
+    passing = outcome == "pass"
+    sticky = True
+    swept = [u2]
+    if rig == "leaves_glazed":
+        block = ("minecraft:magenta_glazed_terracotta" if passing
+                 else "minecraft:polished_granite")
+        parts = [Part.block(u, block)]
+        steps = _pushed_out("east", lever, block) + _back(lever, [
+            ("block", u2, block, 0, "left_out"), ("block", u, _AIR, 0)])
+    elif rig == "pulls_piston":
+        sticky = passing
+        parts = [Part.piston(u, pushing="up")]
+        steps = _pushed_out("east", lever, "minecraft:piston") + _back(lever, [
+            ("block", u, "minecraft:piston", 0, "pulled_piston"),
+            ("block", u2, _AIR, 0)])
+    elif rig == "pull_blocked":
+        parts = [Part.slime(u), Part.block(up2, "minecraft:stone")]
+        if passing:
+            parts.insert(1, Part.block(up, "minecraft:obsidian"))
+        else:
+            swept.append(up)
+        steps = _pushed_out("east", lever, _SLIME) + _back(lever, [
+            ("block", u2, _SLIME, 0, "left_slime"),
+            ("block", up2, "minecraft:stone", 0), ("block", u, _AIR, 0)])
+    else:
+        swept = [u]
+        if rig == "leaves_obsidian":
+            block = "minecraft:obsidian" if passing else "minecraft:diorite"
+            parts = [Part.block(u2, block)]
+            then = [("block", u2, block, 0, "left_ahead"),
+                    ("block", u, _AIR, 0)]
+        else:
+            parts = [] if passing else [Part.block(u2, "minecraft:calcite")]
+            if passing:
+                swept.append(u2)
+            then = [("block", u, _AIR, 0, "arm_gone"),
+                    ("expect", _HERE, _IN, 0)]
+        steps = ([("wake", 0), ("use", lever), ("still", _STILL, "extended"),
+                  ("block", u, _HEAD, 0), ("snapshot", "out")]
+                 + _back(lever, then))
+    return _case(_twin_id(f"part_sticky_{rig}", outcome),
+                 Part.piston(_HERE, pushing="east", sticky=sticky),
+                 feed + parts, steps, outcome, volume=_swept(*swept))
+
+
+@functools.cache
+def motion_cases() -> tuple:
+    """The motion rigs, family ``motion``: 50 :class:`RigCase` values, each
+    rig beside its twin, in a fixed order, run in the identity frame alone.
+    Every piston stands in air but for what its rig names -- a piston
+    needs no floor, and slime would carry one off -- and is fed by a lever
+    hung on a block of smooth stone behind it, never on the piston, which
+    pops a lever hung on its side when the base extends. In order:
+
+    * a piston pushing each of the six faces, the granite before it pushed
+      a cell on and left there (12);
+    * a sticky piston pushing each of the six faces, the diorite before it
+      pulled back (12);
+    * a piston pushing twelve andesite, its twin thirteen (2);
+    * a piston held back by obsidian and by a chest (4);
+    * slime carrying granite, honey carrying diorite, and slime leaving
+      the honey on it (6);
+    * quasi-connectivity: a piston armed by power two above it, going out
+      at the next update (2);
+    * a jammed piston: powered, retracted and at rest against obsidian (2);
+    * the pull's four outcomes: a block pushed and never pulled, a piston
+      pulled, nothing pulled, and a pull that does not resolve, whose arm
+      goes and nothing comes (10).
+
+    No rig declares a stroke: :data:`MOTION_TRAVELS`, :data:`MOTION_HELD`
+    and :data:`MOTION_TWIN_FAILS` say what each is built to show. No two
+    share a layout, with one another or with a rig of :func:`cases`, which
+    stays the 146 of family ``parts``. Built at the first call and kept."""
+    found = []
+    for face in FACES:
+        found.extend(_pushing(face, outcome) for outcome in ("pass", "fail"))
+    for face in FACES:
+        found.extend(_sticky_pushing(face, outcome)
+                     for outcome in ("pass", "fail"))
+    both = ("pass", "fail")
+    found.extend(_pushes_twelve(outcome) for outcome in both)
+    for what in ("obsidian", "chest"):
+        found.extend(_blocked(what, outcome) for outcome in both)
+    for rig in ("slime_carries", "honey_carries", "slime_leaves_honey"):
+        found.extend(_carries(rig, outcome) for outcome in both)
+    found.extend(_quasi(outcome) for outcome in both)
+    found.extend(_jammed(outcome) for outcome in both)
+    for rig in ("leaves_glazed", "pulls_piston", "leaves_obsidian",
+                "pull_blocked", "pulls_nothing"):
+        found.extend(_pull(rig, outcome) for outcome in both)
+    return tuple(found)
+
+
+#: For each motion rig, by id, every pose its scenario takes and the
+#: travels the game must show at it, each a local cell and a word of
+#: ``scenario.TRAVELS``: ``{id: ((pose, ((cell, word), ...)), ...)}``, a
+#: pose with none listed empty. 79 travels in all, and 7 poses with none.
+#: Written by hand from the rigs and the game's bytecode; what the game
+#: showed is held to it by the probe and by the vendored records.
+MOTION_TRAVELS = MappingProxyType({
+    "part_piston_pushing_down": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_down_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_up": (("out", (((0, 0, 0), "extend"),)),
+                               ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_up_twin": (("out", (((0, 0, 0), "extend"),)),
+                                    ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_north": (("out", (((0, 0, 0), "extend"),)),
+                                  ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_north_twin": (("out", (((0, 0, 0), "extend"),)),
+                                       ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_south": (("out", (((0, 0, 0), "extend"),)),
+                                  ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_south_twin": (("out", (((0, 0, 0), "extend"),)),
+                                       ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_west": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_west_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_east": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushing_east_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_down": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_down_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_up": (("out", (((0, 0, 0), "extend"),)),
+                               ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_up_twin": (("out", (((0, 0, 0), "extend"),)),
+                                    ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_north": (("out", (((0, 0, 0), "extend"),)),
+                                  ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_north_twin": (("out", (((0, 0, 0), "extend"),)),
+                                       ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_south": (("out", (((0, 0, 0), "extend"),)),
+                                  ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_south_twin": (("out", (((0, 0, 0), "extend"),)),
+                                       ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_west": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_west_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_east": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pushing_east_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_piston_pushes_12": (("out", (((0, 0, 0), "extend"),)),),
+    "part_piston_pushes_12_twin": (("out", ()),),
+    "part_piston_blocked_obsidian": (("held", ()),),
+    "part_piston_blocked_obsidian_twin": (("held", (((0, 0, 0), "extend"),)),),
+    "part_piston_blocked_chest": (("held", ()),),
+    "part_piston_blocked_chest_twin": (("held", (((0, 0, 0), "extend"),)),),
+    "part_slime_carries": (("out", (((0, 0, 0), "extend"),)),),
+    "part_slime_carries_twin": (("out", (((0, 0, 0), "extend"),)),),
+    "part_honey_carries": (("out", (((0, 0, 0), "extend"),)),),
+    "part_honey_carries_twin": (("out", (((0, 0, 0), "extend"),)),),
+    "part_slime_leaves_honey": (("out", (((0, 0, 0), "extend"),)),),
+    "part_slime_leaves_honey_twin": (("out", (((0, 0, 0), "extend"),)),),
+    "part_piston_quasi": (("armed", ()),
+                          ("moved", (((0, 0, 0), "extend"),))),
+    "part_piston_quasi_twin": (("armed", ()), ("moved", ())),
+    "part_piston_jammed": (("after", ()),),
+    "part_piston_jammed_twin": (("after", (((0, 0, 0), "extend"),)),),
+    "part_sticky_leaves_glazed": (("out", (((0, 0, 0), "extend"),)),
+                                  ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_leaves_glazed_twin": (("out", (((0, 0, 0), "extend"),)),
+                                       ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pulls_piston": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pulls_piston_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_leaves_obsidian": (("out", (((0, 0, 0), "extend"),)),
+                                    ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_leaves_obsidian_twin": (("out", (((0, 0, 0), "extend"),)),
+                                         ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pull_blocked": (("out", (((0, 0, 0), "extend"),)),
+                                 ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pull_blocked_twin": (("out", (((0, 0, 0), "extend"),)),
+                                      ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pulls_nothing": (("out", (((0, 0, 0), "extend"),)),
+                                  ("back", (((0, 0, 0), "retract"),))),
+    "part_sticky_pulls_nothing_twin": (("out", (((0, 0, 0), "extend"),)),
+                                       ("back", (((0, 0, 0), "retract"),))),
+})
+
+#: The travels the game refuses, by rig id, each asked of the layout as
+#: placed, extending: ``{id: (reason, local cell)}``, the reason and the
+#: cell the resolver stops at. The partner of each -- the rig of the
+#: first, the twins of the other three -- resolves as placed.
+MOTION_HELD = MappingProxyType({
+    "part_piston_pushes_12_twin": ("limit", (13, 0, 0)),
+    "part_piston_blocked_obsidian": ("start", (1, 0, 0)),
+    "part_piston_blocked_chest": ("start", (1, 0, 0)),
+    "part_piston_jammed": ("start", (1, 0, 0)),
+})
+
+#: Each motion twin's first failure in every copy, by twin id, as the
+#: probe's judge words a failure: ``{id: (step, local cell, found)}`` --
+#: the deciding step's name, which the rig gives it so that it is stable,
+#: the cell it reads and the state it finds there. A wake's failure has no
+#: name of its own, no cell and no state found: its step is ``"the wake"``
+#: and what it found is the judge's sentence, how many cells it changed
+#: against the ``wake n`` it asked -- for the quasi twin its second wake's
+#: ``wake 3``, which tells it from its first, and for the jammed twin its
+#: ``wake 0``, naming the first cell changed as the driver lists a reading
+#: of the box, x fastest, so the piston at ``HERE`` before its arm and
+#: what it pushed (all three change in one block event, and the probe's
+#: twin check held it in every copy). Every step before the deciding
+#: one holds in every copy, which is the point: each twin fails by what it
+#: was built to show, and never by a lever that popped, a still that timed
+#: out or a piston nobody powered.
+MOTION_TWIN_FAILS = MappingProxyType({
+    "part_piston_pushing_down_twin": ("pushed", (0, -2, 0), "minecraft:air"),
+    "part_piston_pushing_up_twin": ("pushed", (0, 2, 0), "minecraft:air"),
+    "part_piston_pushing_north_twin": ("pushed", (0, 0, -2), "minecraft:air"),
+    "part_piston_pushing_south_twin": ("pushed", (0, 0, 2), "minecraft:air"),
+    "part_piston_pushing_west_twin": ("pushed", (-2, 0, 0), "minecraft:air"),
+    "part_piston_pushing_east_twin": ("pushed", (2, 0, 0), "minecraft:air"),
+    "part_sticky_pushing_down_twin": ("pulled", (0, -1, 0), "minecraft:air"),
+    "part_sticky_pushing_up_twin": ("pulled", (0, 1, 0), "minecraft:air"),
+    "part_sticky_pushing_north_twin": ("pulled", (0, 0, -1), "minecraft:air"),
+    "part_sticky_pushing_south_twin": ("pulled", (0, 0, 1), "minecraft:air"),
+    "part_sticky_pushing_west_twin": ("pulled", (-1, 0, 0), "minecraft:air"),
+    "part_sticky_pushing_east_twin": ("pulled", (1, 0, 0), "minecraft:air"),
+    "part_piston_pushes_12_twin": (
+        "went_out", (0, 0, 0), "minecraft:piston[extended=false,facing=east]"),
+    "part_piston_blocked_obsidian_twin": (
+        "held_back", (0, 0, 0), "minecraft:piston[extended=true,facing=east]"),
+    "part_piston_blocked_chest_twin": (
+        "held_back", (0, 0, 0), "minecraft:piston[extended=true,facing=east]"),
+    "part_slime_carries_twin": ("carried", (2, 1, 0), "minecraft:air"),
+    "part_honey_carries_twin": ("carried", (2, 1, 0), "minecraft:air"),
+    "part_slime_leaves_honey_twin": ("left", (2, 1, 0),
+                                     "minecraft:slime_block"),
+    "part_piston_quasi_twin": (
+        "the wake", None, "the wake changed 0 cells, where 3 were asked"),
+    "part_piston_jammed_twin": (
+        "the wake", None,
+        "the wake changed 3 cells, first (0, 0, 0) from "
+        "minecraft:piston[extended=false,facing=east] to "
+        "minecraft:piston[extended=true,facing=east]"),
+    "part_sticky_leaves_glazed_twin": ("left_out", (2, 0, 0), "minecraft:air"),
+    "part_sticky_pulls_piston_twin": ("pulled_piston", (1, 0, 0),
+                                      "minecraft:air"),
+    "part_sticky_leaves_obsidian_twin": ("left_ahead", (2, 0, 0),
+                                         "minecraft:air"),
+    "part_sticky_pull_blocked_twin": ("left_slime", (2, 0, 0),
+                                      "minecraft:air"),
+    "part_sticky_pulls_nothing_twin": ("arm_gone", (1, 0, 0),
+                                       "minecraft:calcite"),
+})

@@ -29,12 +29,9 @@ from functools import lru_cache
 
 from ....blocks import BlockState
 from ....nbt import NBTError
-from ....schem.structure import STRUCTURE_VOID
-from ..._plan import refuse_many
-from ...block_facts import facts, family_of, holds_fluid, mechanics
-from ...blockinfo import check_state, falls
-from ...style import FROM_PALETTE
-from .._common import _derived, _empty
+from ...geometry import Frame
+from ...style import Mix
+from .casing import at_cell, cross_of, keep
 from .circuit import Circuit, HAND, Net, Port
 from .parts import Part
 from .scenario import Expect, Scenario, Snapshot, Unchanged, Use, Wait, Wake
@@ -45,96 +42,17 @@ __all__ = ["LampSwitch"]
 _NAME = "lamp switch"
 _TWIN_NAME = "lamp switch, repeater reversed"
 
-
-def _unfit(state: BlockState) -> str | None:
-    """Why ``state``, complete and canonical, cannot carry a lamp switch's
-    line, or None: the first of these that applies, read off the generated
-    facts (:mod:`~heaton_voxel.craft.block_facts`).
-
-    1. any of the game's airs, a structure void, or a state holding fluid
-       (a waterlogged one included): nothing to stand dust on;
-    2. dust does not stand on it (``Mechanics.dust`` bit 1,
-       ``RedstoneWireBlock.canSurviveOn``: a sturdy top, or a hopper);
-    3. its top is not rigid (``Mechanics.rigid``), which a repeater needs;
-    4. its top is not full (``Facts.holds("up")``), which a floor lever
-       needs (``footing("minecraft:lever")`` on a floor is ``(("down",
-       "full"),)``);
-    5. it is a signal source, which would power the line;
-    6. it reads a signal (``family_of``), so powering the line would change
-       it;
-    7. it holds a block entity;
-    8. it falls where nothing holds it up (``blockinfo.falls``);
-    9. it takes random ticks: it changes by itself.
-
-    Over the game's 35,723 states, the third never applies once the second
-    does not (a full top is a rigid one, and a hopper's rim is rigid): it
-    is kept for a game whose dust stands where a repeater cannot. The
-    fourth applies to the hopper alone, which the sixth and the seventh
-    would refuse too (it reads a signal and holds a block entity): the
-    first that applies is the one said."""
-    name, properties = state.name, state.properties
-    if _empty(state) or name == STRUCTURE_VOID:
-        return "it is nothing to stand dust on"
-    if holds_fluid(name, properties):
-        return "it holds fluid, which is nothing to stand dust on"
-    found = mechanics(name, properties)
-    if not found.dust & 1:
-        return ("dust does not stand on it (RedstoneWireBlock.canSurviveOn: "
-                "a sturdy top, or a hopper)")
-    if not found.rigid:
-        return "a repeater does not stand on it: its top is not rigid"
-    if not facts(name, properties).holds("up"):
-        return "a floor lever does not stand on it: it needs a full top"
-    if found.source:
-        return "it gives a signal of its own, which would power the line"
-    family = family_of(name)
-    if family is not None:
-        return (f"it reads a signal ({family}), so powering the line would "
-                f"change it")
-    if found.block_entity:
-        return "it holds a block entity"
-    if falls(name):
-        return "it falls where nothing holds it up"
-    if found.random_ticks:
-        return "it changes by itself (it takes random ticks)"
-    return None
+#: The casing role of every cell of the floor course (``casing.ROLES``).
+_ROLE = "line"
 
 
-def _casing(casing) -> BlockState:
-    """``casing`` as a lamp switch keeps it, or the refusal saying why it
-    cannot be one: a block named at the call -- an id, a
-    :class:`~heaton_voxel.blocks.BlockState` or ``(name, properties)`` --
-    that the game has (:func:`~heaton_voxel.craft.blockinfo.check_state`),
-    fit to carry the line (:func:`_unfit`) and a plain block
-    (:meth:`~.parts.Part.block`). Kept as its canonical state less the
-    properties a block update derives, which the circuit settles: so two
-    spellings of one block are one casing."""
-    if casing is FROM_PALETTE:
-        raise TypeError("LampSwitch's casing is named at the call, not read "
-                        "from a Builder's palette: a machine has no material "
-                        "default, so pass the block's id")
-    if casing is None:
-        raise TypeError("LampSwitch's casing is None, which names no block: "
-                        "name the block its line stands on, as "
-                        "casing='minecraft:stone'")
-    refuse_many(casing)
-    if not isinstance(casing, (str, BlockState, tuple)):
-        raise TypeError(f"LampSwitch's casing is a block -- an id, a "
-                        f"BlockState or (name, properties) -- not {casing!r}")
-    given = check_state(casing)
-    written = given.canonical()
-    why = _unfit(written)
-    if why is not None:
-        raise NBTError(f"LampSwitch refuses casing={written}: {why}")
-    try:
-        Part.block(LampSwitch.LEVER, given, casing=True)
-    except NBTError as error:
-        raise NBTError(f"LampSwitch refuses casing={written}: "
-                       f"{error}") from None
-    skip = _derived(written.name)
-    return BlockState(written.name, {key: value for key, value
-                                     in written.properties.items()
-                                     if key not in skip})
+def _casing_cells(lamp_across: int, corner_out: int) -> tuple:
+    """The local cells of the casing course, in the order its parts are
+    made: along out from the lever's floor to the corner, then along
+    across to the lamp's floor."""
+    return (tuple((0, -1, out) for out in range(corner_out + 1))
+            + tuple((across, -1, corner_out)
+                    for across in range(1, lamp_across + 1)))
 
 
 class LampSwitch:
@@ -145,10 +63,15 @@ class LampSwitch:
 
     ``casing`` names the block the line stands on, every cell of its floor
     course: an id, a :class:`~heaton_voxel.blocks.BlockState` or ``(name,
-    properties)``. It is always named, since a machine has no material
-    default, and :attr:`casing` keeps its canonical state less what a block
-    update derives (so ``minecraft:oak_slab[type=top]`` and
-    ``minecraft:oak_slab[type=top,waterlogged=false]`` are one casing).
+    properties)``, a :class:`~heaton_voxel.craft.style.Material`, kept as
+    its block form, or a :class:`~heaton_voxel.craft.style.Mix` of blocks.
+    It is always named, since a machine has no material default, and
+    :attr:`casing` keeps a block's canonical state less what a block update
+    derives (so ``minecraft:oak_slab[type=top]`` and
+    ``minecraft:oak_slab[type=top,waterlogged=false]`` are one casing), or
+    the Mix itself. Every cell of the course plays the casing role
+    ``line`` (:mod:`.casing`), which :func:`.casing.keep` holds the casing
+    to as the rule is made.
 
     **The layout**, local ``(across, up, out)`` designed facing south --
     across +x, out +z -- with ``up=0`` the feet cell and ``up=-1`` the
@@ -158,7 +81,7 @@ class LampSwitch:
     cells                                       part
     ==========================================  ========================
     ``(0, -1, o)``, o 0..11; ``(a, -1, 11)``,  the casing, marked
-    a 1..10                                     ``casing=True``: 22 cells
+    a 1..10                                     ``casing="line"``: 22 cells
     ``(0, 0, 0)`` (:attr:`LEVER`)               a floor lever, off
     ``(0, 0, o)``, o 1..11                      dust, the last the corner
     ``(a, 0, 11)``, a 1..4 and 6..9             dust
@@ -208,27 +131,55 @@ class LampSwitch:
     finds the lamp, the net's load, unreached, because a diode reads only
     the side its ``facing`` names.
 
+    **The cross-run** (:meth:`cross`) is the same switch on the second
+    member of its casing's class, which must pass as the switch does: on
+    stone it is andesite. In the game it did what the switch on stone did
+    in every frame -- the same scenario, the lamp lit and dark after as
+    many ticks -- and so it is the second member that opens the class to
+    ``equivalent`` (:meth:`cases`). It does not show that the class's facts
+    are complete: a behavior no generated record carries, which the two
+    members happen to share, would split a third member of the class, and
+    nothing run here could see it (``API.md``, what an open class shows).
+
     :meth:`circuit` and :meth:`twin` are unplaced circuits, built once a
     value; :meth:`at` and :meth:`turned` place the first, as
     :meth:`.circuit.Circuit.at` and :meth:`.circuit.Circuit.turned` do.
 
-    Refused as it is made, with nothing read: a ``Mix`` or a ``Material``
-    (a ``TypeError``, as every machine role refuses one in phase 1),
-    ``FROM_PALETTE``, ``None`` or anything that is no block (a
-    ``TypeError``); text that does not parse (the parser's ``ValueError``);
-    a block, property or value the game does not have (``check_state``'s
-    :class:`~heaton_voxel.craft.errors.IllegalBlock`); and, as an
-    ``NBTError`` naming why, a casing the line cannot stand on
-    (:func:`_unfit`: nothing, fluid, no top dust or a repeater or a floor
-    lever stands on, a signal source, a signal reader, a block entity, a
-    block that falls, one that changes by itself) or one that is no plain
-    block (:meth:`.parts.Part.block`: slime, a piston arm, a stair naming
-    its shape). Stone, smooth stone, stone bricks, glass and dirt all
-    carry it.
+    **On a Mix** each casing cell is the Mix's pick at the world cell it
+    stands in (:func:`.casing.at_cell`), in the rule's own terms, and the
+    frame turns it as it turns every state: so a Mix-cased switch has no
+    unplaced circuit, and :meth:`circuit`, :meth:`twin` and :meth:`cases`
+    refuse it, while :meth:`at` and :meth:`turned` lay it, the world cells
+    found by the same switch placed on the Mix's first entry. The picks
+    are those of the frame it is given, and a circuit placed again keeps
+    them at its new cells (``Circuit.turned`` composes the frames), where
+    they are no longer the Mix's picks: place it once, by the frame it is
+    to stand in, composed beforehand. Its layout differs from site to
+    site, so no verdict of the game pins it: the most it earns is
+    ``equivalent``, where every pick is of one casing class the verdict
+    table holds open (``Circuit.class_digest``), and a Mix of blocks of
+    two classes is ``static``, which the writer's default ``proof=``
+    refuses.
 
-    Immutable and hashable: equal to another when their casings are. A
-    copy is the value itself, and a pickle rebuilds it through its
-    constructor.
+    Refused as it is made, with nothing read: ``FROM_PALETTE``, ``None``
+    or anything that is no block, Mix or Material (a ``TypeError``); text
+    that does not parse (the parser's ``ValueError``); a block, property
+    or value the game does not have (``check_state``'s
+    :class:`~heaton_voxel.craft.errors.IllegalBlock`), a Material's family
+    with no block among its forms included; and, as an ``NBTError`` naming
+    why -- a Mix's naming the entry -- a casing the line cannot stand on
+    (:func:`.casing.unfit`, role ``line``: nothing, fluid, no top dust or a
+    repeater or a floor lever stands on, a signal source, a signal reader,
+    a block entity, a block that falls, one that changes by itself, one
+    whose sides or distance its neighbors set -- a huge mushroom block,
+    scaffolding -- a snowy one, live coral, frosted ice and a sponge) or
+    one that is no plain block (:meth:`.parts.Part.block`: slime, a piston
+    arm, a stair naming its shape). Stone, smooth stone, stone bricks,
+    glass and dirt all carry it.
+
+    Immutable and hashable: equal to another when their casings are, a
+    Mix by its own equality. A copy is the value itself, and a pickle
+    rebuilds it through its constructor.
     """
 
     #: The lever: local (across, up, out), designed facing south.
@@ -248,7 +199,9 @@ class LampSwitch:
 
     def __init__(self, *, casing):
         set_ = object.__setattr__
-        set_(self, "_casing", _casing(casing))
+        set_(self, "_casing", keep(casing, _ROLE, rule="LampSwitch",
+                                   stands="its line stands on",
+                                   probe=LampSwitch.LEVER))
         set_(self, "_memo", {})
 
     def __setattr__(self, name, value):
@@ -272,14 +225,16 @@ class LampSwitch:
     # -- what it is ----------------------------------------------------------
 
     @property
-    def casing(self) -> BlockState:
+    def casing(self) -> BlockState | Mix:
         """The block of the casing course: its canonical state less the
-        properties a block update derives."""
+        properties a block update derives; or the Mix it is picked from."""
         return self._casing
 
     def _key(self) -> tuple:
-        return (self._casing.name,
-                tuple(sorted(self._casing.properties.items())))
+        casing = self._casing
+        if isinstance(casing, Mix):
+            return (Mix, casing)
+        return (casing.name, tuple(sorted(casing.properties.items())))
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, LampSwitch):
@@ -294,15 +249,15 @@ class LampSwitch:
 
     # -- its circuits --------------------------------------------------------
 
-    def _made(self, name: str, toward: str) -> Circuit:
+    def _made(self, name: str, toward: str, picks=None) -> Circuit:
         """The L of :class:`LampSwitch`'s docstring on this casing, its
-        repeater's signal leaving ``toward``."""
+        repeater's signal leaving ``toward``; with ``picks``, ``{local
+        cell: BlockState}``, each casing cell the block it names."""
         lamp_across, _, corner_out = self.LAMP
         casing = self._casing
-        parts = [Part.block((0, -1, out), casing, casing=True)
-                 for out in range(corner_out + 1)]
-        parts += [Part.block((across, -1, corner_out), casing, casing=True)
-                  for across in range(1, lamp_across + 1)]
+        parts = [Part.block(cell, casing if picks is None else picks[cell],
+                            casing=_ROLE)
+                 for cell in _casing_cells(lamp_across, corner_out)]
         parts.append(Part.lever(self.LEVER, on="down"))
         parts += [Part.dust((0, 0, out)) for out in range(1, corner_out + 1)]
         parts += [Part.dust((across, 0, corner_out))
@@ -322,9 +277,18 @@ class LampSwitch:
             found = self._memo[key] = make()
         return found
 
+    def _unmixed(self) -> None:
+        """The refusal of an unplaced circuit of a Mix-cased switch."""
+        if isinstance(self._casing, Mix):
+            raise NBTError("LampSwitch on a Mix is picked at the world cells "
+                           "it stands in: place it with at(x, y, z) or "
+                           "turned(frame)")
+
     def circuit(self) -> Circuit:
         """The lamp switch, unplaced, named ``"lamp switch"``: what a
-        session places and what the game runs (:meth:`cases`)."""
+        session places and what the game runs (:meth:`cases`). A switch on
+        a Mix has none, and is refused (``NBTError``)."""
+        self._unmixed()
         return self._memoized("circuit", lambda: self._made(_NAME, "east"))
 
     def twin(self) -> Circuit:
@@ -332,7 +296,9 @@ class LampSwitch:
         reversed"``: the same parts with the repeater's signal leaving west,
         back toward the lever, so its input is on the lamp's side and
         nothing the lever sends reaches the lamp. It differs from
-        :meth:`circuit` in the repeater's cell alone."""
+        :meth:`circuit` in the repeater's cell alone. A switch on a Mix has
+        none, and is refused (``NBTError``)."""
+        self._unmixed()
         return self._memoized("twin", lambda: self._made(_TWIN_NAME, "west"))
 
     def scenarios(self) -> tuple:
@@ -359,26 +325,74 @@ class LampSwitch:
         a player, the sky or a dimension."""
         return (_on_off(),)
 
+    def cross(self) -> BlockState | None:
+        """The block of the cross-run: the second member of this casing's
+        class (:func:`.casing.cross_of`, role ``line``) -- the first other
+        state in the class's sorted order that the line can stand on, a
+        different block or the same block in another state its class
+        holds, with the same facts in the same Java class -- or None where the
+        class has no other such member, and for a Mix, which has no one
+        class. For ``minecraft:stone`` it is ``minecraft:andesite``. It
+        reads the block registry, once a value."""
+        return self._memoized(
+            "cross", lambda: (cross_of(self._casing, _ROLE),))[0]
+
     def cases(self) -> tuple:
         """What ``tools/probe_machines.py`` runs for this rule, each
         ``(case id, unplaced circuit, scenarios, expect)``: the switch,
-        which must pass, and its twin, which must fail, in every frame."""
+        which must pass, and its twin, which must fail, in every frame;
+        then, where :meth:`cross` names a block, ``lamp_switch_cross``,
+        the same switch on that block, which must pass too. The cross-run
+        is what opens the casing class to ``equivalent``: two layouts that
+        differ only in casing of one class, each doing what the rule says
+        at every hash class it ran, and a failing member closes the class
+        (``proven.CLASSES``, ``proof.proof_of``). A switch on a Mix is run
+        as no case, and is refused (``NBTError``) before anything else is
+        asked."""
+        self._unmixed()
         scenarios = self.scenarios()
-        return (("lamp_switch", self.circuit(), scenarios, "pass"),
-                ("lamp_switch_twin", self.twin(), scenarios, "fail"))
+        found = (("lamp_switch", self.circuit(), scenarios, "pass"),
+                 ("lamp_switch_twin", self.twin(), scenarios, "fail"))
+        cross = self.cross()
+        if cross is None:
+            return found
+        return found + (("lamp_switch_cross",
+                         type(self)(casing=cross).circuit(), scenarios,
+                         "pass"),)
 
     # -- placing it ----------------------------------------------------------
 
     def at(self, x: int, y: int, z: int) -> Circuit:
         """The lamp switch stood on the floor block ``(x, y, z)``, unturned:
-        ``self.circuit().at(x, y, z)``, its lever at ``(x, y + 1, z)``."""
+        ``self.circuit().at(x, y, z)``, its lever at ``(x, y + 1, z)``; on a
+        Mix, :meth:`turned` by ``Frame((x, y, z))``."""
+        if isinstance(self._casing, Mix):
+            return self._picked(Frame((x, y, z)))
         return self.circuit().at(x, y, z)
 
     def turned(self, frame) -> Circuit:
         """The lamp switch placed by ``frame``, a
         :class:`~heaton_voxel.craft.geometry.Frame` whose origin is the
-        floor block under its lever: ``self.circuit().turned(frame)``."""
+        floor block under its lever: ``self.circuit().turned(frame)``. On a
+        Mix, each casing cell is the Mix's pick at the world cell it stands
+        in, read in the rule's own terms and turned by the frame."""
+        if isinstance(self._casing, Mix):
+            return self._picked(frame)
         return self.circuit().turned(frame)
+
+    def _picked(self, frame) -> Circuit:
+        """The switch on a Mix placed by ``frame``: each casing cell
+        :func:`.casing.at_cell` at its world cell, the world cell where
+        the same switch on the Mix's first entry stands it, so the one rule
+        of where a local cell lands stays the circuit's."""
+        mix = self._casing
+        stand = self._memoized(
+            "stand", lambda: type(self)(casing=mix.entries[0][0]).circuit())
+        stood = stand.turned(frame)
+        lamp_across, _, corner_out = self.LAMP
+        picks = {cell: at_cell(mix, stood.world_cell(cell))
+                 for cell in _casing_cells(lamp_across, corner_out)}
+        return self._made(_NAME, "east", picks).turned(frame)
 
 
 @lru_cache(maxsize=None)

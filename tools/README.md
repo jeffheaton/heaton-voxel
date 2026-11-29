@@ -14,9 +14,10 @@ runtime.
 | `probe_block_shapes.py` | `fixtures/block_shapes.json`, `heaton_voxel/craft/block_facts.py` and `heaton_voxel/craft/block_registry.py`, from the jar: shapes, light, spawning, water, and how every state takes part in a redstone machine (signals, wire joins, pistons, analog signals, footing and the shape updates beside it, block entities, instruments, signal-reading classes), each refused where the run's own checks disagree with the game; composed in memory, held to what the committed tables answer as well as to their text, and written -- each file whole beside its target, then renamed over it, `block_facts.py` last -- only when every statement and section already there comes out byte for byte |
 | `generate_item_registry.py` | `fixtures/items.json` and `heaton_voxel/craft/item_registry.py`, from each game's own data generator (`reports/registries.json`, every item's default components) and a few lines of Java against each jar (the components and entity types the game never saves, the item each block makes), the two held to each other id for id; composed in memory, and written -- the fixture first, the module last -- only when, for the same game, every statement and section already there comes out as it stood and every old answer reads back |
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
+| `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/`, with `--seeded --vendor`; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `itemways` and `pistons` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`), with `--seeded --vendor` over a world `--make-seeded` or `--make-slices` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -79,9 +80,18 @@ report (below). Two protocols share the driver:
   the hash classes; a `CalibrationCase` forces clusters of fresh chunks,
   stands mock players and times how long each cluster takes to pass the
   runner's readiness test; and a `SweepCase` asks one question of each of
-  its cases in one execution that places nothing: the driver answers the
-  kind `entities` (`SWEEP_ANSWERS`), which `probe_contents.py` asks, and
-  refuses any other by name, phase 3's level stage among them until then.
+  its cases in one execution. `SWEEP_ANSWERS` lists the kinds there are,
+  each with the keys its answer holds: `entities`, which
+  `probe_contents.py` asks and the driver answers itself, placing nothing
+  -- each case an entity compound, its answer what the game keeps of it
+  (`name`, `once`, `twice`, `saved`, `problems`, `signal`, ...) -- and
+  `asks`, the level stage's, which `probe_level.py` asks and
+  `gametest/LevelStage.java` answers: each case an exchange directory, its
+  answer the level's own floor, top and border, the count of block states
+  the game has, the cases answered, the questions asked through the
+  recorder and of the level itself, and what was thrown (`name`,
+  `dimension`, `floor`, `top`, `border`, `states`, `cases`, `asks`,
+  `real`, `error`). Any other kind is refused by name.
 
 ```bash
 python tools/game_harness.py --version 26.3 --smoke
@@ -181,12 +191,25 @@ one of its modes:
 - **`calibrate`**: force the clusters a `CalibrationCase` lists, stand its
   players, and record when each cluster came ready, its tick and its
   seconds, null when never;
-- **`sweep`**: the kind `entities` answered, for `probe_contents.py` --
-  each case an entity compound, loaded as the game loads an entity from a
-  chunk (`EntityType.loadEntityRecursive`, never added to the level),
+- **`sweep`**: the kind `entities` answered here, for `probe_contents.py`
+  -- each case an entity compound, loaded as the game loads an entity from
+  a chunk (`EntityType.loadEntityRecursive`, never added to the level),
   saved, then loaded and saved again, with every problem the game reported
-  and what a comparator reads off a frame or a container cart -- and any
-  other kind refused by name until phase 3 brings it.
+  and what a comparator reads off a frame or a container cart. Every other
+  kind is handed by name to `LevelStage.create` in `gametest/LevelStage.java`
+  beside it (`Class.forName("LevelStage")`), so the driver compiles alone
+  and a launch that asks no such kind never compiles the level stage; a
+  kind that file answers with null, or a launch where it is missing, is
+  refused as `sweep kind <kind>: no such kind`. `LevelStage.java` answers
+  `asks`, `probe_level.py`'s: it finds a site 48 blocks off the test's own
+  origin at y 200, forces its chunks by ticket and awaits them within a
+  bound of wall-clock seconds, holds every cell of it to be air, and then,
+  a call a tick, hands each exchange to the probe's own Java,
+  `gametest/RedstoneProbe.java` (`RedstoneProbe.serve`), which places each
+  case in the dimension's level as an offline write, asks it and clears it
+  inside one call, so no level tick runs while a case stands. Both files
+  are the probes' Java, run by the driver; their digests, with
+  `Bench.java`'s, name the drivers in `fixtures/level_stage.json`.
 
 **The pump.** Each execution is one `GameTestSequence` whose one event
 throws until the execution has written its result; the sequence retries an
@@ -211,10 +234,32 @@ beside it -- the stimuli, each copy's last stimulus the tick a window counts
 from, and a use or press that finds no lever or button, a pulse at a block
 entity, or a put that finds no container or one that does not take the
 stack, recorded as not done (a put saying why), the machine's failure and
-never the harness's; `wait`; `sample` cells in the background; and `loose`,
-the item entities in a box counted by item. Items are counted by their ids,
-components aside. `spawn`, `player` and `random_tick` are reserved for the
-phases that bring them.
+never the harness's; `wait`; `sample` cells in the background; `loose`,
+the item entities in a box counted by item; and `still` (`timeout`), which
+holds until the box reads still twice running, or `timeout` ticks after the
+last stimulus. Items are counted by their ids, components aside. `spawn`,
+`player` and `random_tick` are reserved for the phases that bring them.
+
+**`still`** reads every copy's box, margin included, once in the call that
+performs the step and once each tick after, and counts a reading still
+where no cell holds a `moving_piston` and no block or fluid tick is pending
+in the box (`Copy.moving`, `Copy.pending`; the wake's count of pending
+ticks is the same method). It is satisfied at the first of two still
+readings running, if that falls no later than `timeout` ticks after the
+copy's last stimulus; the copy is then done a tick after it, and otherwise
+a tick past the window, `satisfied` null -- at once where its first reading
+already falls past the window. Two readings, because a block event the
+stimulus queues -- a piston's, which `checkIfExtend` queues at the
+neighbor update a lever sends -- runs at the next level tick, and the queue
+is a private field no reading can see: whatever it starts shows at the next
+reading as a moving piston or a pending tick, so a still reading followed
+by another is a box nothing is about to move. A lever beside a piston,
+pulled at tick 20, reads still at 20, moving at 21 and 22, and still at 23
+and 24: satisfied at 23. Its event is `{tick, op: "still", label, since,
+satisfied, moving, pending}`, the last two the counts at the copy's last
+reading; `check` refuses a timeout outside 0 to 72000. It does not see what
+a container holds, an entity in flight (a pushed block of sand falling
+among them), or a `pulse` still standing.
 
 **The wake** gives every cell of the box, margin included, in `y, z, x`
 order, a shape pass -- the state re-derived from its neighbors' shapes
@@ -257,7 +302,7 @@ placed, each `{id, pos, nbt}`, as the template places them, each with a
 ### `probe_machines.py`
 
 The steward's tool: it compiles the cases, plans where every copy stands,
-runs the harness, judges every copy, holds the whole run to seven gates, and
+runs the harness, judges every copy, holds the whole run to eight gates, and
 only then writes. A fault anywhere stops the run with every other fault
 listed, and nothing is written.
 
@@ -267,25 +312,57 @@ hands, its twin with the repeater turned round, an observer at rest under
 the wake (`bench.observer_rest`) and one the wake makes fire
 (`bench.observer_fires`), `bench.locational`, two pistons racing for one
 cell, which must split by site exactly as the hash model says,
+`bench.clear_order`, facing south, which must vary exactly as
+`predict_clear` says -- a sticky piston pulls a slime block and two granite
+on it, the cells they leave are cleared in its `HashMap`'s order, each
+observer watching a granite fires as its cell is updated, and the piston
+behind the observer whose cell comes first takes the cell between the two,
+the other's resolver meeting a moving piston there; the two cells never
+share a bucket at an interior site, so the 256 classes split 128 to 128 --
 `bench.ticker_race`, two locked hoppers unlocked in one tick racing to push
 into a third's one free slot, whose winner in every copy must be the one
 `predict_ticker` names from the `(y, x, z)` order a placed structure ticks
-its block entities in -- its two racers stand apart along one axis alone,
-so its copies show only that the two tick in ascending order along it, and
-that x sorts before z rests on javap (`StructureTemplate.buildInfoList`) --
-and the cooldown pair: an idle hopper written at the
+its block entities in, its two racers apart along one axis alone, so its
+copies show the order along that axis only; `bench.ticker_race_2`, in all
+eight turns and hands, which must pass, its racers apart along both axes --
+one west of the hopper they race into, one north of it -- so that in four
+of its frames `(y, x, z)` and `(y, z, x)` name different winners and every
+copy must take the one `(y, x, z)` names, which is what shows that x sorts
+before z -- on 2026-11-29, under `--all`, it passed in all eight, ten
+copies each, every copy's winner the one `(y, x, z)` names; and the cooldown pair: an idle
+hopper written at the
 template's `TransferCooldown` of -1, which must fail its wake's
 block-entity comparison since the game rewrites it to 0 at its first tick
 (`bench.hopper_cooldown`), and one written at 0, which must pass
 (`bench.hopper_cooldown_rest`). `--family parts` is
 `craft.build.machines.rigs`, the 146 rig cases, rigs and twins together, in
 the identity frame: the 54 of the parts that carry a signal and the 92 of
-those that hold or carry items. `--rule NAME` is a catalog rule's samples,
-all its cases in all eight turns and hands (`--rule LampSwitch`, `--rule
-HopperRun`), or every case whose rule id is NAME (a rig, `bench.lamp_line`,
-`lamp_switch`), `--facing` and `--mirrored` narrowing its frames; `--family`
-of a catalog family runs that family (`amenities`, `itemways`); `--all`
-runs every family.
+those that hold or carry items. `--family motion` is the 50 piston rigs of
+`rigs.motion_cases()`, rigs and twins together, in the identity frame -- a
+piston and a sticky piston pushing out of each side, a line of twelve and
+of thirteen, a piston held by obsidian and by a chest, slime and honey
+carrying, a piston fed past its own cell, a jammed piston, and the four
+outcomes of a sticky piston's pull in five rigs -- each written on `Still` and
+`Snapshot`, so its poses are what gate 8 replays. No motion rig declares a
+stroke; in its place three hand tables stand beside the rigs in
+`craft.build.machines.rigs`, literals the probe holds a run to before
+anything is vendored and `tests/test_motion_runs.py` (`MotionRigTests`, `HeldReplayTests`,
+`BridgeRunTests` and their neighbors) holds the vendored records to after: `MOTION_TRAVELS`, every pose of each of the 50 and the
+travels the game must show there (gate 8); `MOTION_HELD`, the travels the
+game refuses, each with the reason and cell the model must give, asked of
+the layout as placed (gate 8); and `MOTION_TWIN_FAILS`, the step, cell and
+finding every copy of each twin must first fail at (gate 3). `--rule NAME` is a
+catalog rule's samples, all its cases in all eight turns and hands
+(`--rule LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`), or
+every case whose rule id is NAME (a part or piston rig, `bench.lamp_line`,
+`lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
+`--family` of a catalog family runs that family (`amenities`, `itemways`,
+`pistons`); `--all` runs every family once: `bench`, `parts`, then
+`motion` and the catalog's families in name order. LampSwitch's and
+HopperRun's cases are the rule, its twin and its cross (`lamp_switch_cross`,
+`hopper_run_cross`: the rule on its casing's second class member, which
+must pass as the rule does), and RetractableBridge's the bridge and its
+twin, each in all eight turns and hands.
 
 **Where the copies stand.** Each case is a token test whose copies the
 driver places at planned positions: a layout holding dust or a piston at
@@ -308,7 +385,13 @@ every lever or button it worked was there, and its wake changed exactly the
 cells asked; a put the game would not take from a player is the case's
 failure, as a use that met no lever is, a `Holds` holds where the
 container's items, totaled by id, give its count, and a `Lying` the same of
-the item entities in its box. A case passes when every copy of every
+the item entities in its box; a `Still` holds where the box came still
+within its window, and measures the ticks from the stimulus to the first of
+its two still readings wherever its first reading was taken at or before
+the stimulus or showed the box still moving, its measure unknown where that
+first reading came after the stimulus and was already still, and an
+unsatisfied one fails as `<n> moving pistons and <p> scheduled ticks` at
+its last reading. A case passes when every copy of every
 execution held and their traces are one -- or several, where the case may
 differ by chance, as `deterministic_required` reads it, each state as the
 game loads it: its layout holds an entity; its scenario drops an item; a
@@ -336,9 +419,16 @@ every property a passing case changed after its wake, less the build's own
    and no other entity in the box;
 3. expectations: a bench or parts case whose verdict is not the one it
    expects, `bench.locational` not split as predicted, a copy of
-   `bench.ticker_race` whose middle hopper took another item than
-   `predict_ticker` names, and in any family a case expected to fail in
-   which any copy held. A catalog case expected to
+   `bench.ticker_race` or `bench.ticker_race_2` whose middle hopper took
+   another item than `predict_ticker` names, `bench.clear_order` not split
+   as `predict_clear` says, a motion rig whose verdict is not the one it
+   expects, a motion twin whose first failure in any copy is not the step,
+   cell and finding `rigs.MOTION_TWIN_FAILS` names -- `<what>: built to fail
+   at <step> on <cell>, and its first failure is <found step> on <found
+   cell>: <found>`, since a twin that fails for another reason, a lever that
+   popped or a `Still` that timed out, shows nothing of what it was built
+   to show -- and in any family a case expected to fail in which any copy
+   held. A catalog case expected to
    pass that fails is no fault: it is vendored as the fail it is and printed
    first, under "findings";
 4. calibration: the bench's own calibration launches no longer supporting
@@ -352,17 +442,58 @@ every property a passing case changed after its wake, less the build's own
    `probe_contents.py` before it. A run that vendors nothing prints this
    gate's faults as notes, since it writes none of the fixtures;
 7. readback: the composed `proven.py` imported answering every composed case,
-   its play table the union of the fixtures', and its text, names included,
-   free of the words `tests/test_machine_words.py` bars.
+   its play table the union of the fixtures', its class table the
+   fixtures' classes, and its text, names included, free of the words
+   `tests/test_machine_words.py` bars;
+8. motion (`motion_faults`), for every case whose scenario has a pose -- a
+   `Snapshot` taken in the tick a `Still` ends (`Scenario.poses()`) -- and
+   each distinct trace of it: the motion model (`heaton_voxel.craft.motion`,
+   imported at the call) is laid on the earlier pose and replays the travels
+   the game showed between each two poses -- every piston base whose
+   `extended` flipped, `extend` where the later says true, in `(y, z, x)`
+   order, by `motion.resolve` and `motion.apply` -- and must leave every
+   cell they moved as the game did, the whole canonical state compared (8.3);
+   it must call no travel the game made blocked, or unjudged where it
+   cannot say (8.2); cells that changed block with no piston seen to move
+   are a fault, since a piston that goes out and back between two poses
+   shows none (8.1); two travels whose order decides what moves are a
+   fault until a rule declares its strokes (8.4); no block may stand
+   outside the footprint the hash classes were taken with (8.5) or in the
+   inert margin round the layout (8.6); every copy must show the same
+   travels at each pose and read the same poses (8.7); a pose whose
+   snapshot was not taken one tick after its `Still` was satisfied is a
+   fault, since nothing was compared at it (8.8); a motion rig's travels
+   must be exactly `rigs.MOTION_TRAVELS`' and a catalog case's declared
+   strokes shown, out and, where it returns, back (8.9), which is asked of
+   a case whose scenario has no pose too, over no travels, so a
+   declaration nothing was compared with fails rather than passing in
+   silence (`_unposed_faults`, the motion model not imported); and each travel
+   `rigs.MOTION_HELD` says the game refused must be a `Blocked` in the
+   model, with its reason and cell, asked of the layout as placed, and its
+   partner a `PushSet` (8.10) -- the only hold on `resolve`'s `Blocked`,
+   since a travel the game refused leaves nothing to replay. **It never
+   passes by comparing nothing**: it counts the poses read, the pairs
+   replayed and the travels compared, and a run that judged a case with a
+   pose ends `gate 8: <n> travels of <m> cases replayed, <k> still poses
+   with none` -- for the motion rigs as written, 79 travels of 50 cases and
+   7 still poses with none, and for the bridge 32 travels of 16 cases; a run
+   that judged one and ends with no such line has not run the gate. What
+   it does not hold: whether a piston should have moved, which is the rest
+   rule's, and a travel the game refused anywhere `MOTION_HELD` does not
+   name, which the level stage holds of the resolver. A fault of gate 8
+   refuses a vendoring run whatever the case expects, and a twin's poses
+   are held as a rig's are.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
 an entity no contents value reads, naming the phase that brings it; and
-outside the bench a layout holding a piston, whose footprint phase 3's
-motion model computes, and one whose hoppers act on one container in the
-order the game ticks block entities (`scenario.ticker_ordered`), which a
-world sets as it loads a chunk and no hash class covers -- and a plan no
-stand of players covers. Every case is built at the running game's
+outside the bench a layout whose hoppers act on one container in the order
+the game ticks block entities (`scenario.ticker_ordered`), which a world
+sets as it loads a chunk and no hash class covers -- and a plan no stand of
+players covers. A piston runs in any family: a layout holding one is
+positional, runs at the 256 classes and 16 seamed residues an execution,
+and must leave one trace, and gate 8 holds from the game's own snapshots
+that no block travels outside its footprint. Every case is built at the running game's
 DataVersion, so a new game's first run needs no hand edit of `proven.py`,
 but for a layout holding a block entity, which builds only at a DataVersion
 `probe_contents.py` has read the game's block entities at: at a new game's,
@@ -391,9 +522,26 @@ where its layout holds a block entity or an entity, what the game was
 handed of them (`rendered`, `scenario.rendering_digest`), and, where its
 layout is positional, the reference cell of each seamed copy
 (`seam_refs`), one for each residue it names, so a residue is held to the
-cell it was taken at. Exit 0 when written, or when a development run met no
-fault, or every canned file a check captured stands as it is; 1 when
-refused.
+cell it was taken at; where its scenario has a pose, the travels the game
+showed at each (`travels`, each a cell and `extend` or `retract`); and
+where its circuit marks a casing cell, the circuit's class digest and the
+placed layout's (the `"class"` and `"placed_class"` keys, which
+`CaseRecord.klass` and `.placed_class` read; a bench file writes neither).
+`proven.py` gains `CLASSES` after `PLAYED`: each casing class two or more
+pins carry, `CasingClass(members, placed)` -- the pins, sorted, and the
+turned class digest at each frame -- which `proof_of` opens to
+`equivalent` once two members have passed at a frame. It is not written,
+the run refused naming both pins, where two members of a class disagree on
+a frame's turned class digest, or where two that both passed at a frame
+differ there in their scenario digest or any measure (`class <digest>:
+<pin> and <pin> both passed facing <frame> and did not do the same thing:
+<what>`): two blocks of one Java class with the same facts can show only
+that they did the same thing, and the composer asks it before anything is
+written. `--heap SIZE` gives every launch's server that `-Xmx` -- a whole
+number and `M` or `G`, `SERVER_HEAP` (16G) by default -- and moves no
+verdict, so any value vendors. Exit 0 when written, or when a development
+run met no fault, or every canned file a check captured stands as it is; 1
+when refused.
 
 **Times measured** on 2026-11-23, every run through one game lock on an 18-core
 machine shared with other work:
@@ -432,6 +580,24 @@ its 396 harness faults. Every launch has had `SERVER_HEAP`, 16G, since, and
 neither launch of the second `--all` ran more than four heavy batches in a
 row.
 
+Phase 3's runs, all on 2026-11-29 and none waiting for the lock. Each
+`--quick` run was made before the build's first review and again after it,
+the second set beginning the freeze, and the bench's once more before
+those; none wrote a file. No family was run whole on its own: `--all` ran
+them together.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family bench --quick` | 31.9 s, 29.7 s, 28.4 s | one launch, 1 batch: 31 cases, 403 copies, 608 chunks forced, no players |
+| `--family motion --quick` | 82.3 s, 77.4 s | one launch, 1 batch: 50 cases, 1,600 copies, 1,793 chunks; ending `gate 8: 79 travels of 50 cases replayed, 7 still poses with none` |
+| `--rule RetractableBridge --quick` | 29.4 s, 27.0 s | one launch, 1 batch: 16 cases, 512 copies, 602 chunks; ending `gate 8: 32 travels of 16 cases replayed, 0 still poses with none` |
+| `--family parts --quick` | 69.4 s, 61.5 s | one launch, 3 batches: 146 cases, 1,014 copies, 1,387 chunks |
+| `--rule LampSwitch --quick` | 54.9 s, 51.5 s | one launch, 1 batch: 24 cases, 768 copies, 1,875 chunks |
+| `--rule HopperRun --quick` | 11.1 s, 10.2 s | one launch, 1 batch: 24 cases, 24 copies, 88 chunks |
+| `--canned --check` | 7.3 s | one launch, the server 6.6 s, 7 chunks, two repeats of two copies; every canned file as it stands |
+| `--all` | 2,428.7 s | two calibration launches, every cluster ready, then two of 1,183.7 s and 1,144.8 s, 42 batches each, 144,246 and 144,012 chunks (122 to 126 chunks a second), no players, at the 16G heap with no fault: 291 cases, 355,210 copies; wrote all six families and `proven.py`, ending `gate 8: 111 travels of 66 cases replayed, 7 still poses with none` |
+| `--canned` | 11.7 s | one launch, the server 11.0 s, 4 copies, 7 chunks; all eight files byte for byte when captured again |
+
 ### `bench_machine.py`
 
 ```bash
@@ -441,8 +607,12 @@ python tools/bench_machine.py --schematic FILE
     [--name NAME] [--dimension DIM] [--record OUT.json] [--repro DIR]
     [--version 26.3] [--quick] [--dry-run] [--keep]
 python tools/bench_machine.py <world> --seeded --box ... [--box ...]
-    [--put X Y Z ITEM COUNT [SLOT] ...] [--wait TICKS]
-    [--holds X Y Z ITEM COUNT ...] [--vendor PATH]
+    [--put X Y Z ITEM COUNT [SLOT] ...]
+    [--then use X Y Z | --then wait N | --then read NAME ...] [--wait TICKS]
+    [--holds X Y Z ITEM COUNT ...] [--expect NAME X Y Z STATE ...]
+    [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
+python tools/bench_machine.py --make-seeded DIR [--away]
+python tools/bench_machine.py --make-slices DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -523,10 +693,9 @@ rule's, under the rule `--name` (`bench` unless named), family `"local"`,
 each expecting a pass, at `--frames identity` (the read frame, the default)
 or `all` (the eight turns and hands). A case the protocol cannot run is
 refused before any launch, as the probe refuses it in every family but its
-own self-tests: a piston, until phase 3's motion model computes its
-footprint; hoppers acting on one container in the order the game ticks block
-entities, which a world sets as it loads a chunk; an entity no contents
-value reads. Where the read frame's case is positional -- it holds dust or a
+own self-tests: hoppers acting on one container in the order the game ticks
+block entities, which a world sets as it loads a chunk; an entity no
+contents value reads. A piston is run as any block is. Where the read frame's case is positional -- it holds dust or a
 piston, whose updates go in an order a site's position fixes -- and the site
 it will stand at is seamed, the planner stands one more copy an execution at
 that site's residue, so a verdict recorded covers it: the site is
@@ -536,8 +705,22 @@ none names no site. Then every launch, gates 1 and 2 and the judge as the
 probe holds them, and the game's verdict printed for every case with its
 measures, a case that does not pass printed as a finding too; a harness
 fault -- a gate, the run's header, a copy that did not come back -- refuses
-the run, and nothing is judged. `--quick` is one launch of one repeat, a
-positional case at the diagonal's sixteen classes and its seams.
+the run, and nothing is judged. **Then gate 8**, as the probe holds a
+vendored case to it (`probe_machines.motion_faults`, over every case
+judged, sharing one account): where a case's scenario reads poses, the
+motion model is replayed between each two the game left, each fault printed
+as `gate 8: <fault>` and the run exiting 1, and the run ends with the
+probe's own line (`probe_machines.account_line`), `gate 8: <n> travels of
+<m> cases replayed, <k> still poses with none`, saying what it compared. A
+case whose scenario reads no pose gives gate 8 nothing to compare and no
+closing line, and where its layout holds a piston the run says so, once a
+scenario -- `gate 8: the layout holds a piston and <scenario> reads no
+pose, ...` -- since a verdict of it is of a moving layout the motion model
+never followed; that refuses nothing. The bench's rule table for comparing
+reads `redstone.ARM_RESTS` beside the families and the containers, so a
+piston's arm and a moving piston each have a rest rule. `--quick` is one
+launch of one repeat, a positional case at the diagonal's sixteen classes
+and its seams.
 
 **Comparing**, for each scenario over the box alone, as the test server
 places it in air: per trace group of its case in the read frame, the cells
@@ -582,7 +765,10 @@ protocol ("name another path"); and a layout at a frame the file already
 holds under another rule, naming the `--name` to pass. After the run, a test
 server that held other feature flags than the shipped table's, and a
 composed text that does not read back through
-`scenario.read_local_verdicts`, are refused, and nothing is written. A case
+`scenario.read_local_verdicts`, are refused, and nothing is written; and
+so is a run in which gate 8 found a fault -- `not recorded: gate 8 found <n>
+fault(s) ...`, exit 1 -- since a verdict is held to the motion model as a
+vendored one is. A case
 is written only where the game's verdict is a pass whose copies left one
 trace; any other is printed as not recorded. The file is a family fixture of
 family `"local"`, its header the game, DataVersion, feature flags,
@@ -595,7 +781,11 @@ case of the same layout, frame and scenario is replaced, and one at a frame
 where this run placed the layout otherwise is dropped, since it no longer
 stands for it. What a Builder handed the file grants is what a shipped
 verdict grants: `run` at a covered site, in the file's game, at its frames
-and placed layouts -- never `equivalent`, `tiled` or `model`. Where the
+and placed layouts; and a verdict of a member of an open casing class
+counts among that member's passes on the class path, so it can widen where
+the class's other casings are `equivalent` -- it never opens a class, since
+`proven.CLASSES` is the shipped table's, and never grants `tiled` or
+`model`. Where the
 shipped table holds the same layout at the same frame, a verdict that agrees
 with it on everything the game was given and how it ran adds its hash
 classes and residues to it -- which is how a catalog rule earns `run` at a
@@ -623,7 +813,15 @@ every item together, and a count is of a container: one asked of a cell in
 no box, or of a cell with no container there -- no block entity, or one
 whose block has no slots, such as a comparator's, which keeps no `Items` --
 is a fault, never read as a container holding nothing, which a count of 0
-would pass. Each box is refused as a read refuses one, and so is a
+would pass. `--then`, repeatable and kept in the order given, works the
+machine after the puts: `--then use X Y Z` pulls the lever there (protocol
+1's `pull_abs`), `--then wait N` waits, and `--then read NAME` takes a
+snapshot `<NAME>_<i>` and an entity read of every box; then come `--wait`
+and the last reads. `--expect NAME X Y Z STATE` is a cell that must hold
+that block in the read `NAME`, each property the text names as named, and
+`--same NAME NAME X0 Y0 Z0 X1 Y1 Z1` two reads of one box that must be
+equal cell for cell, block entities and entities with them; each that
+fails is a fault, in words. Each box is refused as a read refuses one, and so is a
 save in the layout before 26.1, which the test world is not. The boxes are
 read, seeded, run and judged in one dimension: the one `--dimension` names,
 else the one the save's player stands in, else the overworld, as a read
@@ -635,20 +833,67 @@ its steps and runs nothing.
 `--vendor PATH` writes the result less its timings and the corner the test
 server drew for its own test, once nothing is found;
 `fixtures/machines/seeded/` is written so, and the suite judges it again
-(`SeededTests`): `hopper_run.json` was written on 2026-11-28 by `--seeded
-... --vendor fixtures/machines/seeded/hopper_run.json`, over the run
-below. The file names no game: once
-`probe_machines.py --all` has written a new game's table, it is the old
-game's answer still and `tests/test_bench_machine.py`'s `SeededTests` is
-red, and CLAUDE.md's "Verifying" section says how it is made again.
+(`SeededTests`, `SeededAwayTests`, `SeededSlicesTests`): `hopper_run.json`
+was written on 2026-11-28 by `--seeded ... --vendor
+fixtures/machines/seeded/hopper_run.json`, over the run below; `away.json`
+and `slices.json` by the commands `--make-seeded --away` and
+`--make-slices` print, `away.json` on 2026-11-29 (one launch, the server
+7.8 s, one chunk forced and a mock player beside it) and `slices.json`
+the same day over the tree the build's second review left (one launch,
+the server 4.9 s, three boxes in two chunks, 35,958 bytes). The
+files name no game: once `probe_machines.py --all` has written a new game's
+table, each is the old game's answer still and the classes that judge them
+are red, and CLAUDE.md's "Verifying" section says how they are made again.
+
+**Making the worlds** the seeded files are vendored from, so the suite's
+world and the run's come from one function each. Both build on the world
+`_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
+`r.-1.0.mca`; `SeededTests`, `SeededAwayTests` and `SlicesWorldTests` make
+their worlds through the same two functions. After a game update, once a
+world the new game saved is vendored, point `_MODERN` (and the region file
+name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
+fixture the lower tier round-trips -- before making either: a world the old game saved is `static` once the table names the new
+game, and both modes write at `run`, so each refuses until then.
+`--make-seeded DIR` (`seeded_world(directory, *, away=False)`) makes a
+padded copy of `fixtures/modern/` in a new directory -- one that is there
+and holds anything is refused -- holding a HopperRun written by
+`Builder.machine` at `run` and `examples/circuits.py`'s frame-and-cart
+sample, and prints each box and the `--seeded` command that runs it, the
+one `hopper_run.json` is vendored by. With `--away` it then stands the
+sample's entities away from rest (`stand_away(save, boxes, dimension=None)`,
+which edits what the save stores and saves nothing itself): each item frame
+at its cell's center with its yaw turned a quarter, each minecart lifted
+`AWAY_LIFT`, half a block, within its cell and off the ground -- refused
+for a box holding no such entity, a cart whose cell above is not air, and
+an entity that does not read typed once moved, since the run exists to test
+the typed read -- and prints only the sample's box, its command the one
+`away.json` is vendored by, which asks the game what it makes of a frame
+stored off its face and a cart left in the air. `--make-slices DIR`
+(`slices_world(directory)`) makes a padded copy of `fixtures/modern/` into
+which a `LampSwitch`, a `HopperRun` and a `RetractableBridge` are each
+written by `Builder.machine` at the default `proof=`, `finish()` run and
+saved -- refused as the writer refuses where the shipped table does not
+hold a slice at `run` -- and prints the `--seeded` command that works the
+three in place: a put into the run's first hopper, the switch's lever
+pulled and read at its measure, the bridge's lever pulled and read a tick
+on, out three ticks on, pulled back and read three ticks on, each held by
+`--expect`, `--holds` and `--same`, its ticks taken from the shipped
+verdicts' measures, the one `slices.json` is vendored by: the one run that
+puts the writer's own bytes for a moving machine through the game.
+`--make-seeded` and `--make-slices` go with no other mode, and never with a
+world argument that exists and is not empty.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
-read and planned; seeded, nothing found. 1: a case whose verdict is not a
-pass, a disagreement (its reproduction written), or a case `--record` did
-not write; seeded, what `seeded_faults` found, nothing vendored. 2: refused,
-no bench file written -- before anything is run; on a harness fault, which
-leaves nothing judged; or where `--record` refuses after the run, as above.
+read and planned; seeded, nothing found; `--make-seeded` or
+`--make-slices`, the world made. 1: a case whose verdict is not a pass, a
+disagreement (its reproduction written), a fault gate 8 found, or a case
+`--record` did not write; seeded, what `seeded_faults` found, nothing
+vendored. 2: refused, no bench file written -- before anything is run; on a
+harness fault, which leaves nothing judged; or where `--record` refuses
+after the run, as above; `--make-seeded` or `--make-slices`, a directory
+that is there and holds something, or a refusal while the world was made,
+the partial world named.
 
 A rule in another casing earns `run` this way. Write the rule out as a
 schematic and its scenario as JSON
@@ -726,7 +971,10 @@ lever, the comparator, the hopper, and the dispenser with the dropper --
 and the rest of five containers (the chest, the barrel and the three
 furnaces), with the arithmetic a comparator reads a container by; and a
 port is only a reading of the bytecode, so this asks the bytecode itself.
-It runs one Java source file, `RedstoneProbe`, against the installed jar
+(Its tenth family, the piston, with the arm and the moving piston, is asked
+by the level stage, below: `fixtures/redstone.json` holds no piston.) It
+runs one Java source file, `gametest/RedstoneProbe.java`, a file of its own
+beside the driver that the level stage runs too, against the installed jar
 through the launcher's own runtime, with no server. The questions take a
 `Level` -- a wire's target strength, a diode's input, a torch's, every
 `neighborChanged` -- which no server makes, so the Java generates a
@@ -738,7 +986,14 @@ methods in 26.3. Each override answers a case's blocks out of a grid, air
 elsewhere, records the writes an update makes without making them, and
 throws on any other read, so a method that reads more of a world than the
 grid answers refuses the run, naming itself. The fixture records it:
-`stages.getter.level` is `"grid"`.
+`stages.getter.level` is `"grid"`. The level's floor, height and world
+border are -64, 384 and the game's default border, or what an exchange's
+`level.txt` states, which this probe never writes and the level stage
+does; a piston's block event is recorded as the write `event<where>:<type>:<dir>`
+without being made. `fixtures/redstone.json`'s `stages.level` says where
+the server half was asked: by `probe_level.py`, which asks the committed
+`update`, `item_update` and `analog` cases again inside the test server and
+records it in `fixtures/level_stage.json`.
 
 **Two answers reach past the blocks.** `getBlockEntity` answers a case's
 **tiles**: a case holding block entities carries the tag of each, sent in
@@ -853,9 +1108,148 @@ answers, every one agreeing; the write took the file from 1,462,171 bytes
 to 1,836,200, and the third run wrote those bytes again, since the probe
 writes whatever it composes. A development `--check` the same day at a
 load of 8 to 9 took 31 to 33 s, and one on 2026-11-28 took 26 s, agreeing
-on every case. Phase 1's runs, over its five sweeps alone, took
+on every case. On 2026-11-29, over the model as phase 3 left it,
+`--check` took 26.7 s, the game answering in 6.9 s, every case agreeing,
+and composed 1,836,375 bytes, the file as phase 3 left it; nothing was
+written. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
+
+## The level stage: `probe_level.py`
+
+```bash
+python tools/probe_level.py --version 26.3 [--older 26.2] [--check] [--keep]
+python tools/probe_level.py --version 26.3 --grid [--dump DIR]
+```
+
+`heaton_voxel.craft.motion` ports three things of the game's piston code
+line by line -- `PistonBaseBlock.isPushable`, `PistonStructureResolver` and
+a piston's quasi-power -- and `craft.redstone` a piston's and an arm's
+updates. Each takes a `Level`, of which `isPushable` reads only its floor,
+its top and its world border, and the resolver only its blocks and
+`isPushable` (javap, 26.3). So the questions are asked through the signal
+model's own Java, `gametest/RedstoneProbe.java`, three ways, each answered
+by the model through `fixtures.level_cases.answer`, the one adapter the
+tests read the committed sample through too:
+
+- **over the grid**, the probe's generated `Level`, with no server, its
+  floor, height and border the ones an exchange's `level.txt` states;
+- **through the recorder**, inside the game's own test server: a `Level`
+  that hands the dimension's own `ServerLevel` its reads and records its
+  writes without making them, so a case placed in the server as an offline
+  write is asked exactly the questions the grid was;
+- **of the `ServerLevel` itself**, for each question that writes nothing.
+
+The server half runs in one launch: the sweep kind `asks` of
+`gametest/Bench.java`, which hands it by name to `gametest/LevelStage.java`,
+which hands each exchange to `RedstoneProbe.serve`. Not asked: what a
+travel moves once it starts, any tick, any entity -- a level that records
+writes and withholds them would answer a travel's later reads with the
+states it had already replaced (`moveBlocks`), so the travel is held by the
+game's own runs of the machines (`probe_machines.py`'s gate 8), never here.
+
+**The sweeps**, drawn as the signal model's probe draws them, so every run
+asks the same cases:
+
+- `pushable`: every block state the game has, alone at the origin with
+  nothing placed, asked six push directions, breaking allowed or not, the
+  piston facing the push or its opposite -- a virtual sweep, placed nowhere,
+  `isPushable` taking the state as an argument;
+- `rows`: one state of each push signature at the overworld's and the
+  nether's floor and top and one cell past each, and at the four edges of
+  the default border and of a border five wide, which only the grid is
+  asked;
+- `resolver`: 20,480 configurations round a piston at the origin, in four
+  parts -- 5 x 5 x 5 cubes filled at random, slime and honey blobs grown
+  from the cell the resolver starts at, strips fifteen long so a line
+  reaches the limit of twelve, and U shapes built to walk a line into a
+  cell already listed -- each asked `resolve` extending or retracting and
+  compared on the result and on both lists in order, whether or not it
+  resolved. A case is `reordered` where the pushed list the model gives is
+  not the one it gives with `redstone._Resolver.reorder` swapped for a
+  method that leaves the list as it stands; the run prints how many of the
+  extending U shapes are, and refuses under 256 of them;
+- `piston`: 4,096 pistons and arms among sources of power and the motion
+  pool, asked quasi-power, the neighbor update, the six shape updates and,
+  of a retracted piston, `resolve`; of an arm, `survives`;
+- `hand`: 48 cases written down whole with the answers expected, each
+  naming a twin that must answer a question they share otherwise, among
+  them `a_line_that_meets_its_own_list`, the one hand case whose line meets
+  a cell already listed, beside its twin with the block it meets taken
+  away, and two that ask what the model says of a moving piston standing
+  in the way.
+
+**The gates.** L1: every answer of every case, the game's over the grid
+against the model's, token for token, the first 20 disagreements printed
+with the case's cells. L2: each hand case's stated answers are the game's,
+and a case and its twin answer a question they share otherwise; then each
+sweep's required strata must hold a case, and the reordered stratum its
+floor. L3: every answer through the recorder is the grid's -- for a
+re-asked case of `fixtures/redstone.json`, the committed answer -- token
+for token, and every answer of the `ServerLevel` itself is the grid's less
+its `+saw:` parts, which only a recorder can note. L4: the server answered
+every case and question sent, its levels' floors, tops and borders are the
+exchanges', and the game's count of block states is the `pushable`
+sweep's. L5: while the fixture the run would replace is of the game asked,
+every sweep it holds comes out as committed. L6: the composed text read
+back, every committed case answered again by the model, and composed again
+byte for byte. L7, below. Each piston method's bytecode, rendered
+symbolically and digested, is printed where it changed since the committed
+fixture: informational, never a gate.
+
+**An older game** (`--older VERSION`, repeatable). `isPushable` reads three
+values of a state -- its push reaction, whether it is unbreakable
+(`getDestroySpeed == -1`), whether it holds a block entity -- and an older
+jar is asked them of every state it has, with no server, through a few
+lines of Java kept in the tool (`OLDER_JAVA`, since `RedstoneProbe.java`
+names the newest game's constants and does not compile against an older
+one), its constants' names read through `OLDER_NAMES`. The blocks the older
+`isPushable` refuses by name are read off that jar's bytecode and must be
+the ones `OLDER_NAMED` lists for it -- for 26.2 obsidian, crying obsidian,
+the respawn anchor and reinforced deepslate -- and a version with no entry
+is refused: `--older <v>: no table of the blocks <v>'s isPushable names;
+read PistonBaseBlock.isPushable off its jar and add one`. Gate **L7**: every
+state of the older game is a state `block_registry` has with the same
+properties, and the answer `isPushable` takes from its three values is the
+one the generated facts give it, the first 20 that part named. The fixture
+records it under `older`; a write that does not ask an `older` game the
+committed fixture holds is refused (`give --older <v>; nothing written`).
+
+**It writes `fixtures/level_stage.json` and nothing else**, and only when
+every gate holds: every hand case, the lowest index of every stratum of
+`rows`, `resolver` and `piston` and then index order to its cap,
+`isPushable` for every state as a table by block, each sweep's record, the
+re-ask's and each older game's, composed in memory, read back and written
+whole, or, as composed already, left alone; a driver file that changed
+while the game was asked refuses. Its `drivers` name the digests of
+`Bench.java`, `LevelStage.java` and `RedstoneProbe.java` and the protocol,
+so a change to any of the three, a comment among it, is a rerun.
+`--check` runs every gate and writes nothing; `--grid` asks the grid and the
+model alone and writes nothing, ending "the test server was not asked:
+nothing written"; `--dump DIR` asks the grid alone and compares nothing,
+writing every case and the game's answers into a directory of `DIR`, which
+must be outside the repository, so the game's answers exist before the
+model does; `--keep` keeps the test server's work directory and the
+exchanges. Exit 0 on agreement; 1 for a disagreement, a hand fault, a sweep
+that moved or an older game that parts from the facts; 2 where the game
+side refused or failed, the tables are stale, or the harness faulted. Exits
+1 and 2 write nothing.
+
+**Times measured** on 2026-11-29, every run through the game lock on an
+18-core machine shared with other work, none of them waiting for it. Each
+full run is five JVMs: the three grid worlds (the overworld's 60,503 cases,
+the nether's 52 and `small`'s 104), one of the older game, and one test
+server answering 61,227 cases -- the overworld's 60,503, the nether's 52
+rows and the 672 re-asked -- in one batch. Making the cases takes about 4.5
+s, 3.4 to 4.3 of it the resolver's, and the model answers in about 3.5.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--grid --dump DIR` | 20.5 s | the grid alone, the game answering in 5.1, 4.1 and 3.8 s a world; 914,134 answers of 60,659 cases, 914 of the resolver's `reordered`, compared with nothing; 30 MB written in `DIR` |
+| `--grid` | 24.2 s | the same, compared with the model: every answer agreed; nothing written |
+| `--older 26.2` | 42.0 s | the grid worlds 5.1, 3.8 and 3.8 s, the server 12.7 s: 914,134 answers over the grid, 920,984 inside the test server, 887,888 of them of the `ServerLevel` itself, 914 `reordered`, 672 cases re-asked as committed, 32,366 states of 26.2; wrote `fixtures/level_stage.json`, 336,660 bytes |
+| `--older 26.2` again | 41.6 s | the same answers; as composed already, nothing written |
+| `--older 26.2 --check` | 40 s just after it, 36.5 s after the build's first review, 36.9 s after its second and 35.0 s over the model as phase 3 left it | the same answers each time, the server 10.8 to 12.8 s; 336,660 bytes composed, nothing written |
 
 ## The item registry: `generate_item_registry.py`
 
@@ -964,7 +1358,10 @@ of it -- each printing "the games answered in 10 s". The first wrote
 game, every one carried by the newest game's fixer, 8 stacks, 354 signal
 rows, 8 witnesses and 18 entity cases) and `contents_facts.py` (12,885
 bytes, naming `Bench.java`'s digest); the second wrote nothing, and
-`--check` exited 0.
+`--check` exited 0. On 2026-11-29, over the code as phase 3 left it, with
+the entity cases read through `Bench.java` `685e694d4d15`, `--check` took
+10.9 s, printing "the games answered in 11 s" and "every committed answer
+as it stood"; nothing was written.
 
 ## Reference builds
 

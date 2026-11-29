@@ -28,13 +28,16 @@ from unittest import mock
 
 from fixtures import (
     FIXTURE_LEVEL_DAT,
+    FIXTURE_REGION,
     LEGACY_LEVEL_DAT,
     LEGACY_REGION,
     MODERN_LEVEL_DAT,
+    MODERN_REGION,
     contents_cases,
 )
 from heaton_voxel.blocks import Blocks, BlockState
 from heaton_voxel.nbt import (
+    COMPRESSION_GZIP,
     NBT,
     TAG_COMPOUND,
     TAG_DOUBLE,
@@ -45,11 +48,12 @@ from heaton_voxel.nbt import (
     TagDouble,
     TagInt,
     TagList,
+    TagLong,
     TagString,
 )
 from heaton_voxel.snbt import parse_snbt
 from heaton_voxel.world import OVERWORLD, MinecraftSave
-from heaton_voxel.craft import _plan, contents, item_registry, light
+from heaton_voxel.craft import _plan, contents, item_registry, light, motion, redstone
 from heaton_voxel.craft._plan import (
     VANILLA_FLAGS,
     PlanView,
@@ -2106,6 +2110,535 @@ class ChunkVersionTests(MachineSceneCase):
         view = PlanView.of({(0, 0, 0): "minecraft:stone"})
         self.assertIsNone(view.chunk_version((0, 0, 0)))
         self.assertIsNone(view.chunk_version((900, 0, 900)))
+
+
+def _fixture_save(test, region, level_dat) -> MinecraftSave:
+    """A save of one fixture region under the ``level.dat`` the game wrote
+    beside it, in a directory the test removes."""
+    directory = tempfile.mkdtemp(prefix="plan-view-bounds-")
+    test.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+    region_dir = os.path.join(directory, "dimensions", "minecraft",
+                              "overworld", "region")
+    os.makedirs(region_dir)
+    shutil.copyfile(region, os.path.join(region_dir, os.path.basename(region)))
+    shutil.copyfile(level_dat, os.path.join(directory, "level.dat"))
+    return MinecraftSave.load(directory, dimensions=[OVERWORLD])
+
+
+def _border_file(directory, *, center=(0.0, 0.0), size=100.0,
+                 lerp_target=None, lerp_time=0,
+                 dimension="overworld") -> None:
+    """A world border written into ``dimension`` of the world at
+    ``directory`` where the game keeps one --
+    ``dimensions/minecraft/<dimension>/data/minecraft/world_border.dat``,
+    gzipped, its nine figures under ``data`` as the game's codec names them
+    (``WorldBorder.Settings``, javap 26.3) beside a DataVersion. A figure
+    given as a tag is written as that tag."""
+    def double(value):
+        return value if isinstance(value, (TagString, TagDouble)) else TagDouble(value)
+
+    data = TagCompound()
+    data["center_x"] = double(center[0])
+    data["center_z"] = double(center[1])
+    data["damage_per_block"] = TagDouble(0.2)
+    data["safe_zone"] = TagDouble(5.0)
+    data["warning_blocks"] = TagInt(5)
+    data["warning_time"] = TagInt(15)
+    data["size"] = double(size)
+    data["lerp_time"] = (lerp_time if isinstance(lerp_time, TagDouble)
+                         else TagLong(lerp_time))
+    data["lerp_target"] = double(size if lerp_target is None else lerp_target)
+    handle = NBT()
+    handle.kind = "nbt"
+    handle.compression = COMPRESSION_GZIP
+    handle.root = TagCompound({"data": data, "DataVersion": TagInt(5023)})
+    folder = os.path.join(directory, "dimensions", "minecraft", dimension,
+                          "data", "minecraft")
+    os.makedirs(folder, exist_ok=True)
+    handle.save(os.path.join(folder, "world_border.dat"))
+
+
+class HeightTests(_Scene):
+    """``y_range``: the level's floor and top where a cell's chunk is read,
+    the game's ``Level.getMinY`` and ``getMaxY`` (``LevelHeightAccessor``,
+    a property of the dimension: javap, 26.3, ``PistonBaseBlock.isPushable``
+    0-19, 44-63 and 64-83 ask the level), read off what the view has read
+    and nothing else -- the vanilla heights, or a data pack's as the
+    finished chunks read state them -- and a plan alone's only where it is
+    given them."""
+
+    def test_a_finished_chunk_of_each_fixture_world_answers_the_overworlds(self):
+        for name, region, level_dat, cell in (
+                ("26.2", FIXTURE_REGION, FIXTURE_LEVEL_DAT, (-32 * 16 + 3, 70, 2 * 16 + 5)),
+                ("26.3", MODERN_REGION, MODERN_LEVEL_DAT, (-31 * 16 + 3, 70, 5))):
+            with self.subTest(world=name):
+                save = _fixture_save(self, region, level_dat)
+                chunk = (cell[0] >> 4, cell[2] >> 4)
+                self.assertEqual(save.dimension(OVERWORLD).chunk_status(*chunk),
+                                 "minecraft:full")
+                view = PlanView.over(save)
+                self.assertEqual(view.y_range(cell), (-64, 319))
+                self.assertEqual(view.y_range((cell[0], -1000, cell[2])),
+                                 (-64, 319), "the chunk's, whatever the y")
+
+    def test_a_chunk_minecraft_1_17_saved_answers_the_levels_not_its_own(self):
+        """The chunk stores 0..255, and the 26.3 game loading it stands the
+        overworld's -64 floor and 319 top."""
+        save = _fixture_save(self, LEGACY_REGION, LEGACY_LEVEL_DAT)
+        cell = (2725, 70, -460)
+        accessor = save.dimension(OVERWORLD).blocks(cell[0] >> 4, cell[2] >> 4)
+        self.assertEqual((accessor.min_y, accessor.max_y), (0, 255))
+        self.assertEqual(PlanView.over(save).y_range(cell), (-64, 319))
+
+    def _strip_chunk_above(self, chunk_xz, top_section):
+        """Leave out chunk ``chunk_xz``'s sections above ``top_section``, as
+        a tool other than the game might store it."""
+        chunk = self.dim.chunk(*chunk_xz)
+        data = chunk.data
+        sections = data["sections"]
+        data["sections"] = TagList(
+            [section for section in sections
+             if section["Y"] <= top_section], sections.element_type)
+        chunk.data = data
+
+    def test_a_chunk_stored_without_its_upper_sections_answers_the_levels(self):
+        """Another tool's chunk, its sections above Y=4 left out: the lower
+        tier's top is the highest it stored, and the level's is still 319."""
+        self._strip_chunk_above((1, 0), 4)
+        self.assertEqual(self.dim.blocks(1, 0).max_y, 79)
+        view = PlanView.over(self.save)
+        self.assertEqual(view.y_range((20, 79, 1)), (-64, 319))
+        self.assertEqual(view.y_range((4, 64, 1)), (-64, 319))
+
+    def test_a_dimension_with_no_vanilla_height_is_what_its_chunks_say(self):
+        """A dimension a data pack made: the finished chunks the view has
+        read state its heights, the lowest floor and the highest top among
+        them, so a chunk another tool stored short says less than the
+        level until a whole one is read beside it."""
+        self._strip_chunk_above((1, 0), 4)
+        with mock.patch.object(_plan, "_VANILLA_HEIGHTS", {}):
+            view = PlanView.over(self.save)
+            self.assertEqual(view.y_range((20, 64, 1)), (-64, 79))
+            self.assertIsNone(view.y_range_why((20, 64, 1)))
+            self.assertEqual(view.y_range((4, 64, 1)), (-64, 319))
+            self.assertEqual(view.y_range((20, 64, 1)), (-64, 319))
+
+    def test_with_no_finished_chunk_read_a_new_chunk_answers_its_own(self):
+        """A dimension a data pack made, the view having read no finished
+        chunk of the 1.18 or later game's: a chunk that game saved, though
+        unfinished, answers its own heights, all there is."""
+        self._strip_chunk_above((1, 0), 4)
+        chunk = self.dim.chunk(1, 0)
+        data = chunk.data
+        data["Status"] = TagString("minecraft:features")
+        chunk.data = data
+        self.assertFalse(self.dim.blocks(1, 0).finished)
+        with mock.patch.object(_plan, "_VANILLA_HEIGHTS", {}):
+            view = PlanView.over(self.save)
+            self.assertEqual(view.y_range((20, 64, 1)), (-64, 79))
+            self.assertIsNone(view.y_range_why((20, 64, 1)))
+
+    def test_an_old_chunk_in_a_dimension_with_no_vanilla_height_is_unknown(self):
+        """A chunk Minecraft 1.17 saved stores 0..255, which is no level's
+        height but that game's: in a dimension a data pack made, with no
+        finished chunk of the 1.18 or later game's read, the heights are
+        not known, said so, and a push the heights decide is unknown."""
+        save = _fixture_save(self, LEGACY_REGION, LEGACY_LEVEL_DAT)
+        cell = (2725, 70, -460)
+        floor = (cell[0], 0, cell[2])
+        with mock.patch.object(_plan, "_VANILLA_HEIGHTS", {}):
+            view = PlanView.over(save, overlay={floor: "minecraft:stone"})
+            self.assertIsNone(view.y_range(cell))
+            why = view.y_range_why(cell)
+            self.assertIn("minecraft:overworld has no vanilla height", why)
+            self.assertIn("stores its own 0 to 255", why)
+            found = motion.pushable(view, floor, "east",
+                                    allow_destroy=False, piston_facing="east")
+            self.assertIsInstance(found, redstone.Unknown)
+            self.assertIn(f"floor and top at {floor} are not known: {why}",
+                          found.reason)
+        self.assertEqual(PlanView.over(save).y_range(cell), (-64, 319))
+
+    def test_a_data_packs_floor_is_what_the_chunks_read_say(self):
+        """A vanilla dimension whose finished chunks stand on another floor:
+        a data pack moved it, and the chunks are all there is."""
+        for (x, z) in self.CHUNKS:
+            chunk = self.dim.chunk(x, z)
+            data = chunk.data
+            data["yPos"] = TagInt(0)
+            data["sections"] = TagList(
+                [section for section in data["sections"]
+                 if 0 <= section["Y"] <= 15], data["sections"].element_type)
+            chunk.data = data
+        view = PlanView.over(self.save)
+        self.assertEqual(view.y_range((4, 64, 1)), (0, 255))
+
+    def test_the_heights_open_no_region_the_view_did_not_read(self):
+        """A world of chunks Minecraft 1.13 to 1.17 saved holds none to read
+        its heights off, so a search for one would read the whole world:
+        the heights are read off nothing the view did not open, the vanilla
+        overworld's here, and an unreadable region elsewhere says nothing
+        of them."""
+        save = _fixture_save(self, LEGACY_REGION, LEGACY_LEVEL_DAT)
+        region_dir = save.dimension(OVERWORLD).region_dir
+        for rx in (6, 7, 8):
+            shutil.copyfile(LEGACY_REGION, os.path.join(region_dir, f"r.{rx}.-1.mca"))
+        with open(os.path.join(region_dir, "r.0.0.mca"), "wb") as handle:
+            handle.write(b"\x00\x01 not a region file")
+        save = MinecraftSave.load(save.path, dimensions=[OVERWORLD])
+        dim = save.dimension(OVERWORLD)
+        self.assertEqual(len(dim.available), 5)
+        cell = (2725, 70, -460)
+        low, zero = (cell[0], -64, cell[2]), (cell[0], 0, cell[2])
+        view = PlanView.over(save, overlay={low: "minecraft:stone",
+                                            zero: "minecraft:stone"})
+        self.assertEqual(view.y_range(cell), (-64, 319))
+        self.assertIsNone(view.y_range_why(cell))
+        for at, moves in ((low, False), (zero, True)):
+            with self.subTest(at=at):
+                self.assertIs(motion.pushable(view, at, "down", allow_destroy=False,
+                                              piston_facing="down"), moves)
+        self.assertEqual(len(list(dim.loaded_regions())), 1)
+
+    def test_a_chunk_not_generated_or_not_read_is_none(self):
+        save = _fixture_save(self, FIXTURE_REGION, FIXTURE_LEVEL_DAT)
+        self.assertIsNone(save.dimension(OVERWORLD).blocks(-32, 0))
+        self.assertIsNone(PlanView.over(save).y_range((-32 * 16, 64, 0)))
+        self.assertEqual(PlanView.over(save).y_range_why((-32 * 16, 64, 0)),
+                         "the chunk holding it is not read")
+        self.dim.chunk(1, 0).data = TagCompound(
+            {"DataVersion": TagInt(1493), "Level": TagCompound({})})
+        view = PlanView.over(self.save)
+        self.assertIsNone(view.y_range((20, 64, 1)))
+        self.assertIsNotNone(view.y_range((4, 64, 1)))
+
+    def test_the_vanilla_heights_are_the_lower_tiers(self):
+        """The table the view falls back on is the lower tier's own
+        fallback, ``Dimension.section_range``'s, in blocks."""
+        from heaton_voxel.world import dimension
+        self.assertEqual(
+            dict(_plan._VANILLA_HEIGHTS),
+            {name: (low * 16, high * 16 + 15)
+             for name, (low, high) in dimension._VANILLA_SECTIONS.items()})
+
+    def test_a_cell_the_plan_lays_is_its_chunks_too(self):
+        save = _fixture_save(self, MODERN_REGION, MODERN_LEVEL_DAT)
+        view = PlanView.over(save, overlay={(-31 * 16, 400, 0): "minecraft:stone"})
+        self.assertEqual(view.y_range((-31 * 16, 400, 0)), (-64, 319))
+
+    def test_a_plan_alone_has_none_unless_it_is_given_one(self):
+        self.assertIsNone(PlanView.of({(0, 0, 0): "minecraft:stone"}).y_range((0, 0, 0)))
+        self.assertIsNone(PlanView.of({(0, 0, 0): "minecraft:stone"})
+                          .y_range_why((0, 0, 0)), "no floor is no unknown floor")
+        given = PlanView.of({(0, 0, 0): "minecraft:stone"}, y_range=(-64, 319))
+        for cell in ((0, 0, 0), (900, -900, 900)):
+            with self.subTest(cell=cell):
+                self.assertEqual(given.y_range(cell), (-64, 319))
+        self.assertEqual(PlanView.of({}, y_range=[0, 0]).y_range((0, 0, 0)), (0, 0))
+
+    def test_with_cells_keeps_it(self):
+        given = PlanView.of({(0, 0, 0): "minecraft:stone"}, y_range=(0, 255))
+        laid = given.with_cells({(1, 0, 0): "minecraft:glass"})
+        self.assertEqual(laid.y_range((1, 0, 0)), (0, 255))
+        self.assertIsNone(PlanView.of({}).with_cells(
+            {(1, 0, 0): "minecraft:glass"}).y_range((1, 0, 0)))
+        save = _fixture_save(self, MODERN_REGION, MODERN_LEVEL_DAT)
+        over = PlanView.over(save).with_cells({(-31 * 16, 70, 0): "minecraft:glass"})
+        self.assertEqual(over.y_range((-31 * 16, 70, 0)), (-64, 319))
+
+    def test_a_malformed_y_range_is_refused_in_its_words(self):
+        for given in ((1,), (0, 1, 2), (0.0, 10), (0.5, 10), (True, 10),
+                      (5, 4), "0,10", 10, (None, 10)):
+            with self.subTest(given=given):
+                with self.assertRaises(NBTError) as caught:
+                    PlanView.of({}, y_range=given)
+                self.assertEqual(str(caught.exception),
+                                 f"y_range={given!r}: give the world's lowest "
+                                 f"and highest y, two whole numbers")
+
+    def test_a_malformed_cell_is_refused(self):
+        with self.assertRaises(NBTError):
+            PlanView.of({}, y_range=(0, 1)).y_range((0, 0))
+
+
+class BorderTests(_Scene):
+    """``in_border``: the game's ``WorldBorder.isWithinBounds(BlockPos)``
+    (javap 26.3, ``isWithinBounds(DDD)`` 0-53: ``minX <= x < maxX`` and
+    ``minZ <= z < maxZ``), each wall clamped to 29,999,984
+    (``StaticBorderExtent.updateBox``), from the dimension's border as the
+    lower tier reads it; and ``None`` with ``border_why`` where that is not
+    known."""
+
+    def test_the_default_border_holds_up_to_its_walls_half_open(self):
+        view = PlanView.over(self.save)
+        self.assertTrue(view.in_border((29_999_983, 64, 0)))
+        self.assertFalse(view.in_border((29_999_984, 64, 0)))
+        self.assertTrue(view.in_border((-29_999_984, 64, 0)))
+        self.assertFalse(view.in_border((-29_999_985, 64, 0)))
+        self.assertTrue(view.in_border((0, 64, 29_999_983)))
+        self.assertFalse(view.in_border((0, 64, 29_999_984)))
+        self.assertTrue(view.in_border((0, 64, -29_999_984)))
+        self.assertIsNone(view.border_why())
+
+    def test_a_border_the_scene_moved_excludes_a_cell_past_it(self):
+        _border_file(self.dir, center=(20.0, 8.0), size=10.0)
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        # Walls at x 15..25 and z 3..13.
+        for cell, inside in (((15, 64, 3), True), ((24, 64, 12), True),
+                             ((25, 64, 8), False), ((14, 64, 8), False),
+                             ((20, 64, 13), False), ((20, 64, 2), False),
+                             ((20, -500, 8), True)):
+            with self.subTest(cell=cell):
+                self.assertIs(view.in_border(cell), inside)
+        self.assertIsNone(view.border_why())
+
+    def test_a_cell_the_plan_lays_is_judged_the_same(self):
+        _border_file(self.dir, center=(0.0, 0.0), size=10.0)
+        view = PlanView.over(MinecraftSave.load(self.dir),
+                             overlay={(9, 64, 0): "minecraft:stone"})
+        self.assertFalse(view.in_border((9, 64, 0)))
+        self.assertFalse(view.with_cells({(1, 64, 1): "minecraft:glass"})
+                         .in_border((9, 64, 0)), "with_cells keeps it")
+
+    def test_a_border_on_the_move_is_none_and_border_why_says_so(self):
+        _border_file(self.dir, size=100.0, lerp_target=20.0, lerp_time=6000)
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.in_border((0, 64, 0)))
+        self.assertIsNone(view.in_border((90, 64, 0)))
+        why = view.border_why()
+        self.assertIn("minecraft:overworld", why)
+        self.assertIn("on the move", why)
+        self.assertIn("x -50 to 50 and z -50 to 50", why)
+        self.assertIn("x -10 to 10 and z -10 to 10", why)
+
+    def test_a_moving_border_toward_no_number_is_none_naming_it(self):
+        _border_file(self.dir, size=100.0, lerp_target=float("nan"),
+                     lerp_time=6000)
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.in_border((0, 64, 0)))
+        why = view.border_why()
+        self.assertIn("lerp_target nan", why)
+        self.assertIn("no number", why)
+
+    def test_the_border_read_is_the_views_own_dimensions(self):
+        """The nether's border file, not the overworld's, for a view of
+        the nether; the overworld keeps the default border."""
+        os.makedirs(os.path.join(self.dir, "dimensions", "minecraft",
+                                 "the_nether", "region"))
+        _border_file(self.dir, size=10.0, dimension="the_nether")
+        save = MinecraftSave.load(self.dir)
+        nether = PlanView.over(save, dimension="minecraft:the_nether")
+        self.assertTrue(nether.in_border((4, 64, 0)))
+        self.assertFalse(nether.in_border((6, 64, 0)))
+        self.assertTrue(PlanView.over(save).in_border((6, 64, 0)))
+        _border_file(self.dir, size=100.0, lerp_target=20.0, lerp_time=6000,
+                     dimension="the_nether")
+        why = PlanView.over(MinecraftSave.load(self.dir),
+                            dimension="minecraft:the_nether").border_why()
+        self.assertIn("minecraft:the_nether", why)
+        self.assertNotIn("minecraft:overworld", why)
+
+    def test_a_lerp_toward_the_size_it_has_is_a_border_standing_still(self):
+        """``WorldBorder.lerpSizeBetween`` 0-33 stands a
+        ``StaticBorderExtent`` where the two sizes are equal (javap,
+        26.3)."""
+        _border_file(self.dir, size=10.0, lerp_target=10.0, lerp_time=6000)
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertTrue(view.in_border((4, 64, 0)))
+        self.assertFalse(view.in_border((5, 64, 0)))
+        self.assertIsNone(view.border_why())
+
+    def test_a_center_past_the_reach_the_game_reads_is_none(self):
+        """The codec reads a center only within 29,999,984 either way
+        (``WorldBorder.Settings.CODEC``, ``Codec.doubleRange``), and stands
+        its default border in place of a file it refuses: the view does
+        not read that default as the save's."""
+        for figure, center in (("center_x", (30_000_000.0, 0.0)),
+                               ("center_z", (0.0, -29_999_985.0)),
+                               ("center_x", (float("inf"), 0.0))):
+            with self.subTest(center=center):
+                _border_file(self.dir, center=center, size=10.0)
+                view = PlanView.over(MinecraftSave.load(self.dir))
+                self.assertIsNone(view.in_border((0, 64, 0)))
+                why = view.border_why()
+                self.assertIn(figure, why)
+                self.assertIn(repr(center[0] if figure == "center_x"
+                                   else center[1]), why)
+                self.assertIn("refuses", why)
+        _border_file(self.dir, center=(29_999_984.0, -29_999_984.0), size=10.0)
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.border_why(), "both ends are read")
+        self.assertTrue(view.in_border((29_999_983, 64, -29_999_984)))
+
+    def test_a_size_that_is_no_number_is_none_naming_it(self):
+        _border_file(self.dir, size=float("nan"))
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.in_border((0, 64, 0)))
+        why = view.border_why()
+        self.assertIn("size nan", why)
+        self.assertIn("no number", why)
+
+    def test_a_center_that_is_no_number_is_none_naming_it(self):
+        _border_file(self.dir, center=(0.0, float("nan")))
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.in_border((0, 64, 0)))
+        self.assertIn("center_z nan", view.border_why())
+
+    def test_the_first_figure_the_codec_reads_is_named(self):
+        _border_file(self.dir, center=(float("nan"), 40_000_000.0),
+                     size=float("nan"))
+        self.assertIn("center_x nan",
+                      PlanView.over(MinecraftSave.load(self.dir)).border_why())
+
+    def test_a_border_that_cannot_be_read_is_none_in_the_lower_tiers_words(self):
+        folder = os.path.join(self.dir, "dimensions", "minecraft", "overworld",
+                              "data", "minecraft")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "world_border.dat")
+        handle = NBT()
+        handle.kind = "nbt"
+        handle.compression = COMPRESSION_GZIP
+        handle.root = TagCompound({"DataVersion": TagInt(5023)})
+        handle.save(path)
+        for kind, error in (("no data compound", NBTError), ("no gzip", OSError)):
+            with self.subTest(kind=kind):
+                if kind == "no gzip":
+                    with open(path, "wb") as raw:
+                        raw.write(b"\x1f\x8b not a border")
+                save = MinecraftSave.load(self.dir)
+                with self.assertRaises(error) as caught:
+                    save.world_border(OVERWORLD)
+                view = PlanView.over(MinecraftSave.load(self.dir))
+                self.assertIsNone(view.in_border((0, 64, 0)))
+                self.assertEqual(view.border_why(),
+                                 f"the world border of minecraft:overworld "
+                                 f"could not be read: {caught.exception}")
+
+    def test_a_lerp_time_stored_as_an_infinite_double_cannot_be_read(self):
+        _border_file(self.dir, size=10.0, lerp_time=TagDouble(float("inf")))
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.in_border((0, 64, 0)))
+        self.assertTrue(view.border_why().startswith(
+            "the world border of minecraft:overworld could not be read: "))
+
+    def test_a_figure_stored_as_text_cannot_be_read(self):
+        _border_file(self.dir, size=TagString("wide"))
+        view = PlanView.over(MinecraftSave.load(self.dir))
+        self.assertIsNone(view.in_border((0, 64, 0)))
+        self.assertTrue(view.border_why().startswith(
+            "the world border of minecraft:overworld could not be read: "))
+
+    def test_the_border_is_read_once(self):
+        _border_file(self.dir, size=10.0)
+        save = MinecraftSave.load(self.dir)
+        view = PlanView.over(save)
+        original = save.world_border
+        with mock.patch.object(save, "world_border",
+                               side_effect=original) as counted:
+            view.in_border((0, 64, 0))
+            view.border_why()
+            view.with_cells({(1, 64, 1): "minecraft:glass"}).in_border((9, 64, 0))
+        self.assertEqual(counted.call_count, 1)
+
+    def test_a_view_that_never_asks_never_reads_it(self):
+        save = MinecraftSave.load(self.dir)
+        with mock.patch.object(save, "world_border",
+                               side_effect=AssertionError("read")):
+            PlanView.over(save).state((1, 64, 1))
+
+    def test_a_plan_alone_has_no_border(self):
+        view = PlanView.of({(0, 0, 0): "minecraft:stone"})
+        for cell in ((0, 0, 0), (29_999_984, 0, 0), (10 ** 12, 0, -10 ** 12)):
+            with self.subTest(cell=cell):
+                self.assertIs(view.in_border(cell), True)
+        self.assertIsNone(view.border_why())
+
+    def test_a_malformed_cell_is_refused(self):
+        with self.assertRaises(NBTError):
+            PlanView.over(self.save).in_border((0, 64))
+
+
+class PlanBorderTests(unittest.TestCase):
+    """A plan alone given its world's border (``PlanView.of(border=)``):
+    judged by the same walls as a save's."""
+
+    def test_the_default_border_holds_up_to_its_walls(self):
+        view = PlanView.of({}, border=(0, 0, 59999968))
+        self.assertTrue(view.in_border((29_999_983, 0, 0)))
+        self.assertTrue(view.in_border((-29_999_984, 0, 0)))
+        self.assertFalse(view.in_border((29_999_984, 0, 0)))
+        self.assertFalse(view.in_border((0, 0, 29_999_984)))
+        self.assertIsNone(view.border_why())
+
+    def test_a_small_fractional_border(self):
+        """Walls at -2.0 and 3.0 on each axis: a block is in where its own
+        coordinate is, the bytecode's ``>=`` and ``<``."""
+        view = PlanView.of({}, border=(0.5, 0.5, 5.0))
+        for x, inside in ((-2, True), (2, True), (-3, False), (3, False)):
+            with self.subTest(x=x):
+                self.assertIs(view.in_border((x, 0, 0)), inside)
+                self.assertIs(view.in_border((0, 0, x)), inside)
+
+    def test_with_cells_keeps_it(self):
+        view = PlanView.of({}, border=(0.5, 0.5, 5.0))
+        laid = view.with_cells({(1, 0, 1): "minecraft:stone"})
+        self.assertFalse(laid.in_border((3, 0, 0)))
+        self.assertTrue(laid.in_border((2, 0, 0)))
+
+    def test_a_border_past_the_reach_is_clamped(self):
+        view = PlanView.of({}, border=(29_999_000, 0, 10_000))
+        self.assertTrue(view.in_border((29_999_983, 0, 0)))
+        self.assertFalse(view.in_border((29_999_984, 0, 0)))
+        self.assertFalse(view.in_border((29_993_999, 0, 0)))
+        self.assertTrue(view.in_border((29_994_000, 0, 0)))
+
+    def test_a_malformed_border_is_refused_in_its_words(self):
+        for given in ((0, 0), (0, 0, 5, 1), (0, 0, 0), (0, 0, -5),
+                      (float("nan"), 0, 5), (0, float("inf"), 5),
+                      (0, 0, float("inf")), ("0", 0, 5), (True, 0, 5),
+                      (0, None, 5), 5, "0,0,5", (0, 0, 10 ** 400),
+                      (10 ** 400, 0, 5), (0, -10 ** 400, 5)):
+            with self.subTest(given=given):
+                with self.assertRaises(NBTError) as caught:
+                    PlanView.of({}, border=given)
+                self.assertEqual(str(caught.exception),
+                                 f"border={given!r}: give the border's center "
+                                 f"x, center z and size, three numbers")
+
+
+class BorderWallsTests(unittest.TestCase):
+    """``border_walls``: each wall half the size from the center, clamped
+    to ``BORDER_REACH`` (``StaticBorderExtent.updateBox``, ``Mth.clamp``;
+    javap 26.3), the one home of where a border's walls stand."""
+
+    def test_the_reaches_are_the_games(self):
+        self.assertEqual(_plan.BORDER_REACH, 29_999_984)
+        self.assertEqual(_plan.BORDER_CENTER_REACH, 29_999_984)
+
+    def test_unclamped_at_all_four_walls(self):
+        self.assertEqual(_plan.border_walls(20.0, 8.0, 10.0),
+                         (15.0, 25.0, 3.0, 13.0))
+        self.assertEqual(_plan.border_walls(0.5, 0.5, 5.0),
+                         (-2.0, 3.0, -2.0, 3.0))
+        self.assertEqual(_plan.border_walls(-100, 7, 1),
+                         (-100.5, -99.5, 6.5, 7.5))
+
+    def test_clamped_at_all_four_walls(self):
+        reach = float(_plan.BORDER_REACH)
+        self.assertEqual(_plan.border_walls(0.0, 0.0, 59_999_968.0),
+                         (-reach, reach, -reach, reach))
+        self.assertEqual(_plan.border_walls(0.0, 0.0, 1e9),
+                         (-reach, reach, -reach, reach))
+        self.assertEqual(_plan.border_walls(29_999_000.0, -29_999_000.0, 10_000.0),
+                         (29_994_000.0, reach, -reach, -29_994_000.0))
+        self.assertEqual(_plan.border_walls(0.0, 0.0, float("inf")),
+                         (-reach, reach, -reach, reach))
+
+    def test_a_wall_at_nan_stays_nan(self):
+        """``Mth.clamp`` is ``value < min ? min : Math.min(value, max)``,
+        and ``Math.min`` of NaN is NaN: nothing here judges a figure."""
+        walls = _plan.border_walls(0.0, 0.0, float("nan"))
+        self.assertTrue(all(math.isnan(wall) for wall in walls))
 
 
 class ImportTests(unittest.TestCase):

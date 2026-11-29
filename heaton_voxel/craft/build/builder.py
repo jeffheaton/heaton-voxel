@@ -353,11 +353,11 @@ class BuildFinish:
 
     __slots__ = ("connections", "heightmaps", "lighting", "poi_records",
                  "unsupported", "machines", "machines_checked",
-                 "machines_unjudged")
+                 "machines_unjudged", "machines_not_at_rest")
 
     def __init__(self, connections, heightmaps, lighting, poi_records,
                  unsupported=(), machines=(), machines_checked=0,
-                 machines_unjudged=()):
+                 machines_unjudged=(), machines_not_at_rest=()):
         self.connections = connections    # ConnectResult
         self.heightmaps = heightmaps      # HeightmapResult
         self.lighting = lighting          # LightResetResult
@@ -375,15 +375,22 @@ class BuildFinish:
         #: :attr:`machines` instead, so nothing it did not judge goes
         #: unnamed.
         self.machines_unjudged = list(machines_unjudged)
+        #: Each stroke of a machine found away from rest -- out, its arm
+        #: out and its blocks moved, or mid-stroke, a moving piston in its
+        #: cells -- opened ``machine '<name>': not at rest: ``. Never a
+        #: fault: a machine somebody left out is named and passed.
+        self.machines_not_at_rest = list(machines_not_at_rest)
 
     def __repr__(self) -> str:
         connections = ("connections skipped" if self.connections is None
                        else repr(self.connections))
         audit = (f" {len(self.unsupported)} unsupported" if self.unsupported
                  else "")
+        away = (f", {len(self.machines_not_at_rest)} not at rest"
+                if self.machines_not_at_rest else "")
         machines = (f" {self.machines_checked} machines checked again: "
                     f"{len(self.machines)} faults, "
-                    f"{len(self.machines_unjudged)} not judged"
+                    f"{len(self.machines_unjudged)} not judged{away}"
                     if self.machines_checked else "")
         return (f"<BuildFinish {connections} {self.heightmaps!r} "
                 f"{self.lighting!r} poi_dropped={self.poi_records}{audit}"
@@ -2493,8 +2500,12 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
           a signal or a block brought within its reach, is found. What its
           signal check did not judge is a fault there for a machine the
           game has not run, and is listed in ``machines_unjudged`` for one
-          it has. Only writes are settled: a session that wrote no block
-          -- its machines all stood already, or it spawned entities alone,
+          it has. A stroke found away from rest -- out, or mid-stroke -- is
+          read by its pose, its motion judged from its rest, and named in
+          ``machines_not_at_rest``, never a fault, its blocks held
+          conserved mid-stroke. Only writes are settled: a session that
+          wrote no block -- its machines all stood already, or it spawned
+          entities alone,
           a stamp of voids carrying them -- gets this pass alone, the
           others empty. A session that did neither has nothing to settle,
           an ``NBTError``.
@@ -2558,12 +2569,13 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
             # Every machine laid stood already, or only entities were
             # spawned -- a paste of voids carrying them journals no block:
             # nothing to settle, and the machines to check again.
-            machines, unjudged = self._machines_checked_again()
+            machines, unjudged, away = self._machines_checked_again()
             self._machines_refused(machines, strict)
             return BuildFinish(None, HeightmapResult(), LightResetResult(),
                                0, (), machines=machines,
                                machines_checked=len(self._machines),
-                               machines_unjudged=unjudged)
+                               machines_unjudged=unjudged,
+                               machines_not_at_rest=away)
         dimension = self.dimension
         guard = self._guard
         if guard is not None:
@@ -2691,7 +2703,7 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         # Every cell lies in one chunk, so this is the order one call over
         # all of them gives: by cell, and a cell's faults as it found them.
         audit.sort(key=lambda fault: fault.cell)
-        machines, unjudged = self._machines_checked_again()
+        machines, unjudged, away = self._machines_checked_again()
         if strict:
             faults = [fault for fault in audit if fault.kind != "one-way door"]
             if faults:
@@ -2704,7 +2716,8 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         return BuildFinish(connections, heightmaps, lighting, poi, audit,
                            machines=machines,
                            machines_checked=len(self._machines),
-                           machines_unjudged=unjudged)
+                           machines_unjudged=unjudged,
+                           machines_not_at_rest=away)
 
     def _connecting_in(self, chunk, corner1, corner2) -> int:
         """How many fences, walls, panes, bars, gates and stairs stand in

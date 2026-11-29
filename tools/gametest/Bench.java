@@ -42,6 +42,7 @@ import com.google.gson.JsonPrimitive;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -953,15 +954,20 @@ public class Bench {
     //   {"protocol": 2, "id": ..., "mode": "sweep", "kind": "entities",
     //    "cases": [{"name": ..., "given": <an entity compound as SNBT>}, ...]}
     //
+    //   {"protocol": 2, "id": ..., "mode": "sweep", "kind": "asks",
+    //    "cases": [{"name": ..., "dir": ..., "dimension": ...}, ...]}
+    //
     // "size" is the structure's, its margin included; "at" is where the
     // structure's (0, 0, 0), the margin's corner, goes, and the layout's
     // (0, 0, 0) is "margin" further along each axis; "reference" is where
     // the hash probe is taken: the low corner of the layout's cells. An
     // execution's run is the 1-based count of its test id's executions in
-    // the launch, and picks its entry of "runs". A sweep's one kind is
-    // entities (see EntitySweep); any other kind -- the level stage's, which
-    // phase 3 brings, among them -- and an unknown protocol, mode or op is
-    // refused by name.
+    // the launch, and picks its entry of "runs". A sweep of kind entities is
+    // answered here (see EntitySweep); every other kind is handed to
+    // LevelStage.create, loaded by name from tools/gametest/LevelStage.java
+    // beside this file (see levelStage), which answers asks, the level
+    // stage's. A kind it answers with nothing, or asked where it is not, and
+    // an unknown protocol, mode or op are refused by name.
     //
     // Copies mode, call by call: force every chunk under every copy's box
     // and each player's own chunk, stand the mock players (each move
@@ -1011,6 +1017,9 @@ public class Bench {
     //   wait       {ticks}                       the steps held
     //   sample     {name, cells, every, ticks}   those cells every so many ticks, from
     //                                            now, in the background
+    //   still      {timeout}                     holds until the box reads still twice
+    //                                            running, or until timeout ticks after
+    //                                            the copy's last stimulus (see still())
     //
     // A condition names a cell, "at", and asks any of "props" (each property
     // at the value named), "block" (the block's id) and "holds": {"item",
@@ -1025,9 +1034,10 @@ public class Bench {
     // box, from no higher than to on any axis.
     //
     // use, press, pulse, drop, put and time are stimuli: each copy's last
-    // stimulus becomes that tick. A use or press that finds no lever or
-    // button, a pulse at a block entity, and a put a player could not make
-    // are recorded as not done: the machine's failure, never the harness's.
+    // stimulus becomes that tick, and a wait_until, watch or still counts its
+    // window from it. A use or press that finds no lever or button, a pulse
+    // at a block entity, and a put a player could not make are recorded as
+    // not done: the machine's failure, never the harness's.
     // spawn, player and random_tick are reserved for the phases that bring
     // them.
     //
@@ -1054,6 +1064,9 @@ public class Bench {
     //               "loose" for a box, and "state" for a cell, as before
     //   wake        "contents": [{at, was, now, counted}] where a block
     //               entity's saved text changed (see wake())
+    //   still       {since, satisfied, moving, pending}: the tick of the
+    //               first of two still readings running, or null, and the
+    //               moving pistons and scheduled ticks at the last reading
     //   _placed     "entities": [{id, pos, nbt}] where an entity but a player
     //               stands in the structure's box: pos from the layout's
     //               (0, 0, 0), nbt Entity.save as SNBT (see
@@ -1178,10 +1191,35 @@ public class Bench {
                 case "sweep" -> {
                     String kind = plain(input.json.get("kind"));
                     yield kind.equals("entities") ? new EntitySweep(input, helper, out, run)
-                            : new Refusal(input, helper, out, run, "sweep kind " + kind + ": no such kind");
+                            : levelStage(kind, input, helper, out, run);
                 }
                 default -> new Refusal(input, helper, out, run, "mode " + mode + ": no such mode");
             };
+        }
+
+        // Every sweep kind but entities is the level stage's: asked of
+        // LevelStage.create(String, Input, GameTestHelper, Path, int) in
+        // tools/gametest/LevelStage.java, found by name. The source launcher
+        // compiles a file beside this one only when a class of it is first
+        // loaded, so this file compiles alone and a launch that asks no such
+        // kind never compiles the level stage, nor refers to it before the
+        // game has bootstrapped. A null answer, the class or its method not
+        // there, or create throwing, is the refusal of a kind nobody answers;
+        // what create threw goes to the log.
+        static Execution levelStage(String kind, Input input, GameTestHelper helper, Path out, int run) {
+            Execution answered = null;
+            try {
+                answered = (Execution) Class.forName("LevelStage")
+                        .getDeclaredMethod("create", String.class, Input.class, GameTestHelper.class,
+                                Path.class, int.class)
+                        .invoke(null, kind, input, helper, out, run);
+            } catch (InvocationTargetException error) {
+                error.getCause().printStackTrace();
+            } catch (ReflectiveOperationException error) {
+                // No level stage beside the driver: the kind is nobody's.
+            }
+            return answered != null ? answered
+                    : new Refusal(input, helper, out, run, "sweep kind " + kind + ": no such kind");
         }
 
         // One call a tick: the first writes the header and starts the mode;
@@ -1517,8 +1555,8 @@ public class Bench {
     }
 
     // An input the driver will not run -- an unknown protocol, mode or sweep
-    // kind, the level stage's among them, which phase 3 brings -- answered
-    // with a result that names why.
+    // kind, a level-stage kind where LevelStage answers none among them --
+    // answered with a result that names why.
     static final class Refusal extends Execution {
         final String reason;
 
@@ -1962,6 +2000,15 @@ public class Bench {
                     integer(step, "slot", 0, 255, 0);
                 }
                 case "loose" -> box(step);
+                case "still" -> {
+                    JsonElement timeout = step.get("timeout");
+                    if (timeout == null || !timeout.isJsonPrimitive() || !timeout.getAsJsonPrimitive().isNumber()
+                            || timeout.getAsDouble() != Math.rint(timeout.getAsDouble())
+                            || timeout.getAsDouble() < 0 || timeout.getAsDouble() > 72000) {
+                        throw new IllegalArgumentException("timeout is " + timeout
+                                + ", not an integer from 0 to 72000");
+                    }
+                }
                 case "time" -> integer(step.get("time"), "time", 0, Integer.MAX_VALUE);
                 case "wait" -> integer(step.get("ticks"), "ticks", 1, Integer.MAX_VALUE);
                 case "sample" -> {
@@ -2226,6 +2273,9 @@ public class Bench {
                 case "drop" -> drop(step, now);
                 case "put" -> put(step, now);
                 case "loose" -> loose(step, now);
+                case "still" -> {
+                    return still(step, now);
+                }
                 case "time" -> time(step, now);
                 case "wait" -> {
                     long until = now + step.get("ticks").getAsLong();
@@ -2309,13 +2359,7 @@ public class Bench {
                 if (!contents.isEmpty()) {
                     copy.wake.add("contents", contents);
                 }
-                int pending = 0;
-                for (long chunk : copy.chunks) {
-                    LevelChunk loaded = loaded(chunk);
-                    pending += within(loaded.getBlockTicks(), copy.box, Long.MAX_VALUE).size();
-                    pending += within(loaded.getFluidTicks(), copy.box, Long.MAX_VALUE).size();
-                }
-                copy.wake.addProperty("pending", pending);
+                copy.wake.addProperty("pending", copy.pending());
                 copy.wake = null;
                 copy.previous = null;
                 copy.wakeStates = null;
@@ -2473,6 +2517,86 @@ public class Bench {
                         done[i] = true;
                         events[i].add("first", seenFirst[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(seenFirst[i]));
                         events[i].add("then", seenThen[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(seenThen[i]));
+                    } else {
+                        all = false;
+                    }
+                }
+                return all;
+            };
+            return check.done(now) ? null : check;
+        }
+
+        // Held until every copy reads still twice running, or until timeout
+        // ticks after its last stimulus. A reading is still where no cell of
+        // the copy's box, margin included, holds a moving piston and no block
+        // or fluid tick is scheduled in it (Copy.moving, Copy.pending). The
+        // first reading is taken in the call that performs the step, the next
+        // one each tick. A copy is satisfied at the tick of the first of two
+        // still readings running, where that tick is no later than since +
+        // timeout, and done at the second; with none, it is done at since +
+        // timeout + 1, satisfied null; and where its first reading already
+        // falls past since + timeout, that one reading ends it, satisfied
+        // null. Each records the moving pistons and the pending ticks of its
+        // last reading.
+        //
+        // Why two readings: a block event the stimulus queues (a piston's
+        // checkIfExtend, through Level.blockEvent), or one a block entity
+        // queues as it ticks after the level's block events have run, is run
+        // at the next level tick (ServerLevel.tick runs block ticks, fluid
+        // ticks, raids, the chunk source, runBlockEvents, entities, block
+        // entities, and runBlockEvents drains its queue: javap 26.3), and the
+        // queue is a private field no reading sees. Whatever it starts shows
+        // at the next reading as a moving piston or a pending tick, so a still
+        // reading followed by another is a box nothing is about to move. A
+        // lever beside a piston pulled at tick 20 reads still at 20, moving at
+        // 21 and 22 (moving_piston in every cell the stroke enters), and still
+        // at 23 and 24, the head and the moved block set down: satisfied 23.
+        //
+        // It does not see what a container holds or a hopper's cooldown, an
+        // entity in flight (a pushed block of sand falling among them), or a
+        // pulse still standing: a scenario that needs those waits for them by
+        // their own steps.
+        Hold still(JsonObject step, long now) {
+            int timeout = step.get("timeout").getAsInt();
+            int count = copies.size();
+            long[] since = new long[count];
+            // The tick of the copy's last reading where it was still, or -1.
+            long[] quietAt = new long[count];
+            boolean[] done = new boolean[count];
+            JsonObject[] events = new JsonObject[count];
+            Arrays.fill(quietAt, -1);
+            for (int i = 0; i < count; i++) {
+                Copy copy = copies.get(i);
+                since[i] = copy.lastStimulus;
+                JsonObject event = event(now, "still");
+                label(event, step);
+                event.addProperty("since", since[i]);
+                copy.events.add(event);
+                events[i] = event;
+            }
+            Hold check = tick -> {
+                boolean all = true;
+                for (int i = 0; i < count; i++) {
+                    if (done[i]) {
+                        continue;
+                    }
+                    Copy copy = copies.get(i);
+                    int moving = copy.moving();
+                    int pending = copy.pending();
+                    boolean quiet = moving == 0 && pending == 0;
+                    long last = since[i] + timeout;
+                    JsonElement satisfied = null;
+                    if (quiet && quietAt[i] >= 0 && quietAt[i] <= last) {
+                        satisfied = new JsonPrimitive(quietAt[i]);
+                    } else if (tick > last) {
+                        satisfied = JsonNull.INSTANCE;
+                    }
+                    quietAt[i] = quiet ? tick : -1;
+                    if (satisfied != null) {
+                        done[i] = true;
+                        events[i].add("satisfied", satisfied);
+                        events[i].addProperty("moving", moving);
+                        events[i].addProperty("pending", pending);
                     } else {
                         all = false;
                     }
@@ -2746,6 +2870,32 @@ public class Bench {
                         chunks.add(ChunkPos.pack(cx, cz));
                     }
                 }
+            }
+
+            // The cells of the box, margin included, that hold a moving
+            // piston: the block a stroke sets in every cell it enters and
+            // in a retracting base, until each is set down.
+            int moving() {
+                int found = 0;
+                for (int i = 0; i < volume; i++) {
+                    if (level.getBlockState(position(i)).is(Blocks.MOVING_PISTON)) {
+                        found++;
+                    }
+                }
+                return found;
+            }
+
+            // The block and fluid ticks scheduled in the box, however far
+            // off: what a wake records as pending, and what keeps a still
+            // reading from being still.
+            int pending() {
+                int found = 0;
+                for (long chunk : chunks) {
+                    LevelChunk loaded = loaded(chunk);
+                    found += within(loaded.getBlockTicks(), box, Long.MAX_VALUE).size();
+                    found += within(loaded.getFluidTicks(), box, Long.MAX_VALUE).size();
+                }
+                return found;
             }
 
             // The world cell of an index of the box: y, then z, then x.

@@ -32,6 +32,10 @@ it was held to in ``.kind`` and the real ids nearest it in
                                                 # IllegalItem: Minecraft 26.2
                                                 # (DataVersion 4903) does not
                                                 # have it
+    check_component("minecraft:swing_animation", data_version=4903)
+                                                # 'minecraft:swing_animation':
+                                                # 26.2 had it, and the chunk
+                                                # is 26.2's
     stack_size("redstone")                      # 64
 
 What is refused, in the order :func:`check_id` asks: a name the game's own
@@ -40,8 +44,9 @@ kind; one of another namespace, since only the game's own ids are read here;
 the empty stack's item, the item registry's default air, which no slot holds
 -- told by the registry's own default, ``EMPTY_ITEM``, and never by asking
 whether a cell holds air; an id only an older game read had, naming that
-game; a block named as an item, told the item the game makes of it, or that
-it makes none; any other id the game does not have, with the nearest real
+game, unless the chunk it goes into is at that game's DataVersion, where it
+is taken; a block named as an item, told the item the game makes of it, or
+that it makes none; any other id the game does not have, with the nearest real
 spellings, best first, by the rule
 :func:`~heaton_voxel.craft.blockinfo.check_state` finds them by; an entity
 type the game never saves in a chunk, and a data component it never saves;
@@ -56,6 +61,18 @@ says nothing else, the item's default ``max_stack_size`` component; a stack
 written with its own component of that name holds what that says, which
 nothing here reads. A component patch's removal key, an id after a ``!``,
 is the caller's to strip before :func:`check_component`.
+
+An id only an older game had is taken in a chunk of that game and in no
+other, and that is as far as it reaches: the check is what a writer asks,
+and no writer here puts such an id into a chunk. A stack carries one data
+component in either game (``contents.COMPONENTS``, ``minecraft:custom_name``
+alone, since only what a contents case read from the game is written), and a
+stack, a block entity's contents and an entity are made with no chunk in
+sight and checked by this game's tables, so none of them carries 26.2's
+``minecraft:map_color`` or ``minecraft:swing_animation`` into a 26.2 chunk.
+Which game before the newest one read had such an id is not in the
+registry, so a chunk of a still older game is refused it: with two games
+read the rule is exact, and after the next update it errs toward a refusal.
 """
 
 from __future__ import annotations
@@ -153,11 +170,13 @@ def check_id(name: str, kind: str, *, data_version: int | None = None) -> str:
     registry was not read at, and
     :class:`~heaton_voxel.craft.errors.IllegalItem` for the rest, the first
     that applies of: an id the game cannot read; one of another namespace;
-    the empty stack's item (an item only); an id only an older game had; a
-    block named as an item, which makes another item or none; an id the
-    game does not have; an entity type or a data component the game never
-    saves; and an id the chunk's game lacks. Each but the first names the
-    id whole, where the first quotes the name as it was given. Its
+    the empty stack's item (an item only); an id only an older game had,
+    unless ``data_version`` is that game's, where the whole id comes back,
+    the words saying which chunk takes it where a ``data_version`` was
+    given; a block named as an item, which makes another item or none; an
+    id the game does not have; an entity type or a data component the game
+    never saves; and an id the chunk's game lacks. Each but the first names
+    the id whole, where the first quotes the name as it was given. Its
     ``.suggestions`` are the name in lowercase, where the game cannot read
     it and that is an id of the kind; the item a block makes, where a block
     was named as an item, then the nearest real spellings; and never an
@@ -187,10 +206,15 @@ def check_id(name: str, kind: str, *, data_version: int | None = None) -> str:
     if full not in ids(kind):
         held = last_held(kind, full)
         if held is not None:
-            raise _illegal(
-                f"{full} is not {words} Minecraft {GAME_VERSION} has; "
-                f"Minecraft {game_of(held)} (DataVersion {held}) had one by "
-                f"that name", kind)
+            if type(data_version) is int and data_version == held:
+                return full
+            fault = (f"{full} is not {words} Minecraft {GAME_VERSION} has; "
+                     f"Minecraft {game_of(held)} (DataVersion {held}) had one "
+                     f"by that name")
+            if data_version is not None:
+                fault += (f", and only a chunk at DataVersion {held} takes "
+                          f"it, not one at {data_version!r}")
+            raise _illegal(fault, kind)
         if kind == "item" and full in BLOCK_IDS:
             made = item_of(full)
             if made is None:
@@ -260,8 +284,17 @@ def stack_size(item: str, *, data_version: int | None = None) -> int:
     """How many of ``item`` one stack holds when the stack says nothing
     else -- the item's default ``max_stack_size`` component -- in the game
     of ``data_version``, this game when None. Refused as :func:`check_item`
-    refuses, so it is never None; a stack written with its own
+    refuses, and an item only an older game had, which :func:`check_item`
+    takes at that game's DataVersion, is a plain
+    :class:`~heaton_voxel.craft.errors.Refused`, since its stack size there
+    was not read; so it is never None. A stack written with its own
     ``max_stack_size`` component holds what that says, which this does not
     read."""
-    return max_stack_size(check_item(item, data_version=data_version),
-                          data_version)
+    full = check_item(item, data_version=data_version)
+    held = last_held("item", full)
+    if held is not None:
+        fault = (f"{full} is an item only Minecraft {game_of(held)} "
+                 f"(DataVersion {held}) had, and its stack size there was "
+                 f"not read")
+        raise Refused(fault, [fault])
+    return max_stack_size(full, data_version)

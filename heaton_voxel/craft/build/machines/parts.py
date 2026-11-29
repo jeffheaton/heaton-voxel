@@ -24,6 +24,8 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
 
 * ``Part.block(at, block, casing=False)``: ``block``, every property it
   does not name at its default -- casing, a carrier, a floor, glass;
+  ``casing=`` True marks it casing, and a role of
+  :data:`~.casing.ROLES` marks it casing in that role;
 * ``Part.dust(at, dot=False)``: ``minecraft:redstone_wire``, power 0, all
   four sides ``side`` -- a cross -- or ``none`` with ``dot=True``; the
   circuit derives the sides and settles the power;
@@ -64,7 +66,20 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   facing away from it, holding ``item`` turned ``turns`` eighths;
 * ``Part.cart(at, kind=k, items=())``: a minecart -- ``"plain"``,
   ``"chest"`` or ``"hopper"`` -- standing in ``at``, a chest or a hopper
-  cart holding ``items``.
+  cart holding ``items``;
+* ``Part.piston(at, pushing=d, sticky=False)``: ``minecraft:piston``, or
+  ``minecraft:sticky_piston`` with ``sticky``, ``extended=false``, facing
+  ``d``, the side its arm pushes out of, any of the six: the game's
+  ``facing`` is that side (``PistonBaseBlock.checkIfExtend`` resolves the
+  push from ``pos.relative(FACING)``, javap 26.3), so it is the one
+  direction a part takes in the game's own sense, under its own name;
+* ``Part.slime(at)`` and ``Part.honey(at)``: ``minecraft:slime_block`` and
+  ``minecraft:honey_block``, the two blocks that drag what stands beside
+  them when a piston moves them.
+
+A piston is written retracted, at rest, always: no argument names its
+``extended``, and no part writes a piston's arm or a moving piston. Its arm
+comes out when it is powered, which is play.
 
 ``on=`` is the block a part stands or hangs on. ``handle=`` is which way a
 lever or a button on a floor or ceiling lies, the four compass words,
@@ -122,14 +137,15 @@ block that keeps a block entity (a moving piston, a piston's stroke in
 progress; a block one of the parts above writes, named by that part; a
 trapped chest, whose part comes with M4; or any other, which no part
 writes yet); one that holds fluid, a waterlogged state included; a block a
-part here writes; any other block that reads a signal -- a piston, a door,
-TNT, a rail, a note block -- which is a part with a rest rule of its own
-when its phase brings one; a signal source the game aims (an observer, a
-lightning rod, a tripwire hook); a target holding the power a hit leaves
-it, which only a scheduled tick takes away again, so a target is written at
-power 0 as a button is written unpressed; slime and honey; a piston arm;
-and a block naming a property a block update derives -- a fence's sides, a
-stair's shape -- which the circuit settles from its neighbors.
+part here writes -- a piston, slime and honey among them; any other block
+that reads a signal -- a door, TNT, a rail, a note block -- which is a part
+with a rest rule of its own when its phase brings one; a signal source the
+game aims (an observer, a lightning rod, a tripwire hook); a target holding
+the power a hit leaves it, which only a scheduled tick takes away again, so
+a target is written at power 0 as a button is written unpressed; a sticky
+block no part writes; a piston's arm, which stands only while its piston is
+out; and a block naming a property a block update derives -- a fence's
+sides, a stair's shape -- which the circuit settles from its neighbors.
 
 Each mapping is held three ways: to the generated facts of
 :mod:`~heaton_voxel.craft.block_facts` (what each state gives off, which
@@ -142,7 +158,9 @@ contents where its block keeps a block entity (:func:`_inferred`), and an
 entity read back is the entity part it is (:func:`_entity_part`); a legal
 state no constructor names -- a pressed button, a door, an observer -- is
 kept **as found** (:func:`_found`), a part no session types, which never
-holds a block entity.
+holds a block entity. A circuit is read at rest: a retracted piston is its
+part, while a piston with its arm out and a piston's arm are refused, never
+kept as found.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -165,6 +183,7 @@ from ...contents import (MINECART_KINDS, Contents, Occupant, Stack, kind_of,
 from ...geometry import COMPASS, OPPOSITE
 from ...style import FROM_PALETTE
 from .._common import _derived, _empty
+from .casing import rows as _role_rows
 
 __all__ = ["PART_KINDS", "Part"]
 
@@ -173,7 +192,8 @@ __all__ = ["PART_KINDS", "Part"]
 PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "plate", "lamp", "found",
               "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
-              "comparator", "frame", "cart")
+              "comparator", "frame", "cart",
+              "piston", "slime", "honey")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -184,6 +204,9 @@ _HUNG_ON = ("down", "up", "north", "south", "east", "west")
 #: The six sides, in the order a refusal names them: where a dropper or a
 #: dispenser fires and where a barrel's lid is.
 _SIX = _HUNG_ON
+
+#: Where a piston's arm pushes out: any of the six.
+_PUSHING = _HUNG_ON
 
 #: The four sides, in the order a refusal names them: where a chest's or a
 #: furnace's front faces.
@@ -299,6 +322,19 @@ _TAKES = {
         "kind=, which minecart it is",
         "a minecart off a rail faces nothing a part names",
         "kind= and items="),
+    "piston": (
+        "pushing=, the side its arm pushes out of",
+        "a piston's facing is the side its arm pushes out of, which "
+        "pushing= names",
+        "pushing= and sticky="),
+    "slime": (
+        "its cell alone",
+        "a slime block has no side to aim",
+        None),
+    "honey": (
+        "its cell alone",
+        "a honey block has no side to aim",
+        None),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -329,6 +365,7 @@ _REST = {
     ("frame", "turns"): 0,
     ("frame", "glow"): False,
     ("cart", "items"): (),
+    ("piston", "sticky"): False,
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -347,6 +384,9 @@ _PART_CLASSES = MappingProxyType({
     "ButtonBlock": "button",
     "BasePressurePlateBlock": "plate",
     "RedstoneLampBlock": "lamp",
+    "PistonBaseBlock": "piston",
+    "SlimeBlock": "slime",
+    "HoneyBlock": "honey",
 })
 
 #: The blocks that keep a block entity and that a part here writes, by the
@@ -367,22 +407,29 @@ _CONTENTS_CLASSES = MappingProxyType({
     "ComparatorBlock": "comparator",
 })
 
-#: A moving piston's class: a piston's stroke in progress, which no circuit
-#: holds as a block. Its block entity comes only with the stroke that
-#: places it, holding the block the stroke sets down there.
+#: A moving piston's class: a travel in progress, which no circuit holds
+#: as a block. Its block entity comes only with the travel that places it,
+#: holding the block the travel sets down there.
 _MOVING_PISTON = "MovingPistonBlock"
 
 #: A trapped chest's own class: a signal source while it is open, whose
 #: part comes with M4.
 _TRAPPED_CHEST = "TrappedChestBlock"
 
-#: A piston's arm, which stands only with its piston.
+#: A piston's arm, which stands only while its piston is out.
 _PISTON_HEAD = "PistonHeadBlock"
+
+#: A piston's and a sticky piston's own class: what a circuit read back
+#: refuses with its arm out.
+_PISTON_BASE = "PistonBaseBlock"
+
+#: The two blocks :meth:`Part.piston` writes, plain and sticky.
+_PISTON = "minecraft:piston"
+_STICKY_PISTON = "minecraft:sticky_piston"
 
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase.
 _READERS_PLANNED = MappingProxyType({
-    "PistonBaseBlock": "Part.piston, phase 3",
     "NoteBlock": "Part.note, phase M1",
     "CopperBulbBlock": "Part.bulb, phase M1",
     "TntBlock": "Part.tnt, phase M6",
@@ -474,7 +521,8 @@ def _refuse_raw(kind: str, raw: dict) -> None:
     takes, why, arguments = _TAKES[kind]
     named = " or ".join(f"{key}=" for key in keys)
     if not _RAW.intersection(keys):
-        why = f"Part.{kind}'s arguments are {arguments}"
+        why = (f"Part.{kind}'s one argument is its cell" if arguments is None
+               else f"Part.{kind}'s arguments are {arguments}")
     raise TypeError(f"Part.{kind} takes {takes}, and no {named}: {why}")
 
 
@@ -571,15 +619,15 @@ def _keeper(name: str, classes) -> str | None:
     of :func:`_plain`, in whose words :func:`_found` and :func:`_inferred`
     refuse one too -- or None for a block that keeps none:
 
-    a. a moving piston: a piston's stroke in progress;
+    a. a moving piston: a travel in progress, which no circuit holds;
     b. a trapped chest, a signal source while it is open, whose part comes
        with M4;
     c. a block a part here writes, by its own class
        (:data:`_CONTENTS_CLASSES`), named by the part to use;
     d. any other, which no part writes yet."""
     if _MOVING_PISTON in classes:
-        return ("a moving piston is a piston's stroke in progress, never a "
-                "block a circuit holds: phase 3's motion")
+        return ("a moving piston is a travel in progress, never a block a "
+                "circuit holds")
     if block_entity_of(name) is None:
         return None
     own = classes[0] if classes else None
@@ -600,13 +648,15 @@ def _plain(state) -> str | None:
     1. any of the game's airs: a cell kept empty is volume;
     2. ``minecraft:structure_void``;
     3. a block that keeps a block entity (:func:`_keeper`): a moving
-       piston, a piston's stroke in progress; a trapped chest, whose part
+       piston, a travel in progress; a trapped chest, whose part
        comes with M4; a block a part here writes -- a hopper, a dropper, a
        dispenser, a chest, a barrel, a furnace, a smoker, a blast furnace,
        a comparator -- named by the part to use; and any other, which no
        part writes yet;
     4. a state that holds fluid, a waterlogged one included;
-    5. a block a part here writes, named by the part to use;
+    5. a block a part here writes, named by the part to use: a piston, a
+       sticky piston, slime and honey among them -- a piston with its arm
+       out told first that a part writes a piston retracted;
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -615,8 +665,10 @@ def _plain(state) -> str | None:
     8. a target with power: what a hit leaves it, which only a scheduled
        tick takes away, and a circuit writes none, as a button is written
        unpressed;
-    9. a sticky block, slime and honey;
-    10. a piston's arm;
+    9. a sticky block no part writes (slime and honey are parts' at rule 5,
+       and 26.3 has no other);
+    10. a piston's arm, which stands only while its piston is out, and a
+        part writes a piston retracted;
     11. a state naming a property a block update derives
         (:func:`~heaton_voxel.craft.build._common._derived`): the circuit
         settles those from its neighbors.
@@ -641,6 +693,10 @@ def _plain(state) -> str | None:
     part = next((_PART_CLASSES[simple] for simple in classes
                  if simple in _PART_CLASSES), None)
     if part is not None:
+        if (_PISTON_BASE in classes
+                and state.canonical().properties.get("extended") == "true"):
+            return ("a part writes a piston retracted, and its arm comes out "
+                    "when it is powered: use Part.piston")
         return f"use Part.{part}"
     if family_of(name) is not None:
         why = ("a block that reads a signal is a part with a rest rule; "
@@ -660,9 +716,11 @@ def _plain(state) -> str | None:
         return ("a target's power is what a hit leaves it, and with no "
                 "scheduled tick it stays powered: write it at power 0")
     if found.sticky:
-        return "use Part.slime or Part.honey, phase 3"
+        return ("a sticky block drags what stands beside it, and no part "
+                "writes this one")
     if _PISTON_HEAD in classes:
-        return "a piston arm stands with its piston: phase 3"
+        return ("a piston's arm stands only while its piston is out, and a "
+                "part writes a piston retracted")
     derived = _derived(name)
     named = sorted(key for key in state.properties if key in derived)
     if named:
@@ -711,7 +769,8 @@ class Part:
     :meth:`repeater`, :meth:`torch`, :meth:`lever`, :meth:`button`,
     :meth:`plate`, :meth:`lamp`, :meth:`hopper`, :meth:`dropper`,
     :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
-    :meth:`comparator`, :meth:`frame` and :meth:`cart` -- each writing
+    :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
+    :meth:`slime` and :meth:`honey` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame` and
     :meth:`cart`, putting one entity in that cell and writing no block; the
@@ -731,7 +790,8 @@ class Part:
     ``kind`` is one of :data:`PART_KINDS`; ``cells`` maps ``at`` to the
     state written, read-only, and is empty for an entity part; ``casing``
     marks a plain block as the casing a rule may swap for another of its
-    class; ``contents`` is what its block entity holds and ``occupant`` the
+    class, and ``role`` names the casing role it plays where one was
+    given; ``contents`` is what its block entity holds and ``occupant`` the
     entity it puts in its cell, each None where it has none; ``intent`` is
     the intent arguments, as given and defaulted, read-only -- ``handle``
     only for a lever or a button on a floor or ceiling, a plain block's
@@ -754,7 +814,8 @@ class Part:
                         "Part.button, Part.plate, Part.lamp, Part.hopper, "
                         "Part.dropper, Part.dispenser, Part.chest, "
                         "Part.barrel, Part.furnace, Part.comparator, "
-                        "Part.frame or Part.cart")
+                        "Part.frame, Part.cart, Part.piston, Part.slime or "
+                        "Part.honey")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -798,6 +859,14 @@ class Part:
         """Whether its cell is casing: a plain block a rule may swap for
         another the generated facts cannot tell from it."""
         return self._casing
+
+    @property
+    def role(self) -> str | None:
+        """The casing role its cell plays, one of
+        :data:`~.casing.ROLES`, where ``Part.block`` was given one; None
+        for a cell marked ``casing=True`` or not casing, and for every
+        other part."""
+        return self._intent.get("role")
 
     @property
     def intent(self):
@@ -845,6 +914,8 @@ class Part:
         at, intent, kind = self._at, self._intent, self._kind
         if kind == "block":
             text = f"{_bare(intent['block'])} at {at}"
+            if "role" in intent:
+                return f"{text}, casing, {intent['role']}"
             return f"{text}, casing" if self._casing else text
         if kind == "dust":
             text = f"dust at {at}"
@@ -918,6 +989,13 @@ class Part:
             if intent["items"]:
                 return f"{text}, holding {_stacks_said(intent['items'])}"
             return text if word == "plain" else f"{text}, empty"
+        if kind == "piston":
+            word = "sticky piston" if intent["sticky"] else "piston"
+            return f"{word} at {at} pushing {intent['pushing']}"
+        if kind == "slime":
+            return f"slime block at {at}"
+        if kind == "honey":
+            return f"honey block at {at}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -929,6 +1007,11 @@ class Part:
                 continue
             if self._kind == "block" and key == "block":
                 shown.append(repr(value))
+            elif self._kind == "block" and key == "role":
+                continue
+            elif (self._kind == "block" and key == "casing"
+                  and "role" in self._intent):
+                shown.append(f"casing={self._intent['role']!r}")
             elif key == "items":
                 shown.append(f"items={_items_shown(value)}")
             else:
@@ -938,7 +1021,7 @@ class Part:
     # -- the constructors ----------------------------------------------------
 
     @classmethod
-    def block(cls, at, block=_NEEDED, *, casing: bool = False,
+    def block(cls, at, block=_NEEDED, *, casing: bool | str = False,
               **raw) -> "Part":
         """A plain block -- casing, a carrier, a floor, glass -- at ``at``:
         ``block``, an id, a :class:`~heaton_voxel.blocks.BlockState` or
@@ -947,7 +1030,13 @@ class Part:
         a stair's shape -- is the circuit's to settle, so the block may not
         name one. ``casing=True`` marks the cell as casing: a rule's
         declaration that any block the generated facts cannot tell from
-        this one would do (``Circuit.class_digest``).
+        this one would do (``Circuit.class_digest``). ``casing=`` a role of
+        :data:`~.casing.ROLES` -- ``"line"``, ``"course"``, ``"leaf"`` --
+        marks it casing and names what the casing does, which the circuit
+        holds the block to (:func:`~.casing.unfit`); the role is kept in
+        ``intent["role"]`` only where one is named, so a part marked
+        ``casing=True`` or not at all has the intent it always had. Any
+        other string is the ``NBTError`` naming the roles.
 
         A block that is not plain is an ``NBTError`` saying why and which
         part to use instead (the module docstring lists them)."""
@@ -956,6 +1045,10 @@ class Part:
             raise TypeError("Part.block needs the block it writes: "
                             "Part.block(at, block)")
         cell = _cell(at, "a part's cell")
+        role = None
+        if isinstance(casing, str):
+            _role_rows(casing)
+            role, casing = casing, True
         casing = _flag(casing, "casing")
         state = _given(block, "Part.block's block")
         why = _plain(state)
@@ -964,9 +1057,10 @@ class Part:
                            f"carrier, a floor, glass -- and {state} is not "
                            f"one: {why}")
         written = state.canonical()
-        return _made("block", cell, written,
-                     {"block": str(_without_derived(written)),
-                      "casing": casing}, casing=casing)
+        intent = {"block": str(_without_derived(written)), "casing": casing}
+        if role is not None:
+            intent["role"] = role
+        return _made("block", cell, written, intent, casing=casing)
 
     @classmethod
     def dust(cls, at, *, dot: bool = False, **raw) -> "Part":
@@ -1300,6 +1394,55 @@ class Part:
                      {"kind": kind, "items": occupant.items},
                      occupant=occupant)
 
+    @classmethod
+    def piston(cls, at, *, pushing=_NEEDED, sticky: bool = False,
+               **raw) -> "Part":
+        """A piston at ``at`` whose arm pushes out of its side ``pushing``,
+        any of the six: ``minecraft:sticky_piston`` with ``sticky``, else
+        ``minecraft:piston``, written retracted, ``extended=false``. The
+        game's ``facing`` is the side the arm leaves by
+        (``PistonBaseBlock.checkIfExtend`` resolves the push from
+        ``pos.relative(FACING)``, javap 26.3), so ``pushing`` is that
+        facing, under the name of what it does. There is no
+        ``extended=``: a machine is written at rest, and a piston's arm
+        comes out when it is powered."""
+        if "extended" in raw:
+            raise TypeError("Part.piston takes no extended=: a piston is "
+                            "written retracted, at rest, and its arm comes "
+                            "out when it is powered")
+        _refuse_raw("piston", raw)
+        _needed(pushing, "piston", "pushing", "the side its arm pushes out of")
+        cell = _cell(at, "a part's cell")
+        pushing = _side(pushing, "piston", "pushing", _PUSHING,
+                        "the side its arm pushes out of")
+        sticky = _flag(sticky, "sticky")
+        state = BlockState(_STICKY_PISTON if sticky else _PISTON, {
+            "extended": "false", "facing": pushing}).canonical()
+        return _made("piston", cell, state,
+                     {"pushing": pushing, "sticky": sticky})
+
+    @classmethod
+    def slime(cls, at, **raw) -> "Part":
+        """A slime block at ``at``: ``minecraft:slime_block``, which drags
+        what stands beside it when a piston moves it. It has no side to
+        aim, and takes its cell alone."""
+        return _sticky("slime", "minecraft:slime_block", at, raw)
+
+    @classmethod
+    def honey(cls, at, **raw) -> "Part":
+        """A honey block at ``at``: ``minecraft:honey_block``, which drags
+        what stands beside it when a piston moves it, and never a slime
+        block. It has no side to aim, and takes its cell alone."""
+        return _sticky("honey", "minecraft:honey_block", at, raw)
+
+
+def _sticky(kind: str, block: str, at, raw: dict) -> Part:
+    """A slime or a honey block (``kind``, writing ``block``): the one
+    constructor both share, taking a cell alone."""
+    _refuse_raw(kind, raw)
+    cell = _cell(at, "a part's cell")
+    return _made(kind, cell, BlockState(block).canonical(), {})
+
 
 def _firing(kind: str, raw: dict, at, firing, items, triggered) -> Part:
     """A dropper or a dispenser (``kind``): the one constructor both
@@ -1355,6 +1498,8 @@ def _rebuilt_part(kind: str, at, intent) -> Part:
     intent = dict(intent)
     if kind == "found":
         return _found(at, intent["state"])
+    if kind == "block" and "role" in intent:
+        intent["casing"] = intent.pop("role")
     if "items" in intent:
         intent["items"] = dict(intent["items"])
     return getattr(Part, kind)(at, **intent)
@@ -1370,9 +1515,13 @@ def _found(at, state) -> Part:
     Not a constructor a session types: the rule against raw facings
     stands. Refused: an id the game lacks, or a property or value its
     block does not take (IllegalBlock); any of the game's airs and a
-    structure void (``NBTError``); and a block that keeps a block entity
+    structure void (``NBTError``); a block that keeps a block entity
     (``NBTError``, in :func:`_plain`'s words for it): a part as found never
-    holds one."""
+    holds one; and a piston with its arm out and a piston's arm
+    (``NBTError``, in :func:`_inferred`'s words): a circuit is read at
+    rest, and neither is ever kept as found, a pickle of one made before
+    phase 3 included. A retracted piston is still kept where it is asked,
+    though a read names it :meth:`Part.piston`."""
     cell = _cell(at, "a part's cell")
     state = check_state(state).canonical()
     if _empty(state):
@@ -1385,7 +1534,21 @@ def _found(at, state) -> Part:
     if kept is not None:
         raise NBTError(f"{cell} holds {state}, and a part as found holds no "
                        f"block entity: {kept}")
+    _refuse_out(cell, state, classes_of(state.name))
     return _made("found", cell, state, {"state": str(state)})
+
+
+def _refuse_out(cell, state, classes) -> None:
+    """Refuse ``state`` at ``cell`` (``NBTError``) where it is a piston
+    with its arm out or a piston's arm: a circuit is read at rest, its
+    pistons retracted -- the one refusal :func:`_inferred` and
+    :func:`_found` make of a stroke caught standing."""
+    if _PISTON_BASE in classes and state.properties["extended"] == "true":
+        raise NBTError(f"{cell} holds {state}, a piston with its arm out: a "
+                       f"circuit is read at rest, its pistons retracted")
+    if _PISTON_HEAD in classes:
+        raise NBTError(f"{cell} holds {state}, a piston's arm: a circuit is "
+                       f"read at rest, its pistons retracted")
 
 
 def _hanging(properties: dict) -> dict:
@@ -1402,9 +1565,12 @@ def _hanging(properties: dict) -> dict:
 
 def _named_part(cell, state: BlockState, classes) -> Part | None:
     """The part a constructor makes of ``state`` (canonical), or None for
-    a block no part between the repeater and the lamp writes -- or one
-    whose state that part's constructor will not write, a pressed button
-    or a pressed plate."""
+    a block no part between the repeater and the lamp, nor the piston, the
+    slime or the honey writes -- or one whose state that part's
+    constructor will not write, a pressed button or a pressed plate. A
+    piston is named by its facing and whether it is the sticky one; one
+    with its arm out names a part that writes another state, and
+    :func:`_inferred` refuses it before asking here."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -1426,6 +1592,13 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
         return Part.plate(cell, block=state.name)
     if "RedstoneLampBlock" in classes:
         return Part.lamp(cell, lit=p["lit"] == "true")
+    if _PISTON_BASE in classes:
+        return Part.piston(cell, pushing=p["facing"],
+                           sticky=state.name == _STICKY_PISTON)
+    if "SlimeBlock" in classes:
+        return Part.slime(cell)
+    if "HoneyBlock" in classes:
+        return Part.honey(cell)
     return None
 
 
@@ -1547,14 +1720,18 @@ def _inferred(at, state, contents=None) -> Part:
        jukebox -- is refused in :func:`_plain`'s words for it;
     2. dust: :meth:`Part.dust`, a dot where all four of its sides are
        ``none``. Its sides and power are the circuit's to settle.
-    3. to 9. a repeater, a wall torch, a standing torch, a lever, an
-       unpressed button, an unpressed plate or a lamp: the constructor that
-       writes it, its intent read off the state -- taken only when what the
-       constructor writes is ``state`` exactly, so a state no constructor
-       writes is kept as found, never forced.
-    10. a plain block (:func:`_plain`), once the properties a block update
+    3. a piston with its arm out (``extended=true``) and a piston's arm:
+       refused, never kept as found -- a circuit is read at rest, its
+       pistons retracted;
+    4. to 10. a repeater, a wall torch, a standing torch, a lever, an
+       unpressed button, an unpressed plate, a lamp, a retracted piston,
+       slime or honey: the constructor that writes it, its intent read off
+       the state -- taken only when what the constructor writes is
+       ``state`` exactly, so a state no constructor writes is kept as
+       found, never forced.
+    11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
-    11. anything else: :func:`_found`.
+    12. anything else: :func:`_found`.
 
     ``state`` is held to the game's registry first (IllegalBlock); an air
     or a structure void is the ``NBTError`` of :func:`_found`; contents
@@ -1572,6 +1749,7 @@ def _inferred(at, state, contents=None) -> Part:
         raise NBTError(f"{cell} holds {state}, whose block keeps no block "
                        f"entity, and {noun(contents.kind)} block entity was "
                        f"read with it ({contents.describe()})")
+    _refuse_out(cell, state, classes)
     if "RedstoneWireBlock" in classes:
         properties = state.properties
         return Part.dust(cell, dot=all(properties[side] == "none"

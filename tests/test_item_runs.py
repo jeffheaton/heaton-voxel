@@ -16,8 +16,9 @@ record taken on the strength of its digest; a record that keeps no trace, a
 pass whose copies may differ by chance, is refused by name. Nothing here
 starts the game.
 
-* ``ItemRunTests``: ``itemways.json`` as its loaders read it, sixteen cases;
-  the run passing in every frame, every copy holding, one trace, its wake
+* ``ItemRunTests``: ``itemways.json`` as its loaders read it, twenty-four
+  cases, the run, its twin and its cross-run in eight frames each, on three
+  pins; the run passing in every frame, every copy holding, one trace, its wake
   changing nothing; its two measures, the first item in the chest and the
   sixty-fourth, one number each across the frames, eight ticks an item
   apart (``HopperBlockEntity.MOVE_ITEM_SPEED``, javap 26.3), and 29 and 533
@@ -171,13 +172,16 @@ STAYS_PRESSED = 20
 
 #: Each play the item cases added to the shipped play table, with every
 #: passing case whose traces, judged again, show it changing after the
-#: wake: a hopper's ``enabled``, by the lock rig and by the race in every
-#: frame, and a dropper's ``triggered`` and a stone button's ``powered``,
-#: by the spill rig alone, whose button fires its dropper.
+#: wake: a hopper's ``enabled``, by the lock rig and by both races in every
+#: frame -- ``bench.ticker_race`` and phase 3's ``bench.ticker_race_2``,
+#: whose side hoppers each unlock as their levers are thrown -- and a
+#: dropper's ``triggered`` and a stone button's ``powered``, by the spill
+#: rig alone, whose button fires its dropper.
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}
-        | {("bench.ticker_race", facing, mirrored) for facing, mirrored in FRAMES}),
+        | {(race, facing, mirrored) for race in ("bench.ticker_race", "bench.ticker_race_2")
+           for facing, mirrored in FRAMES}),
     ("minecraft:dropper", "triggered"): frozenset({("part_dropper_spills", "south", False)}),
     (BUTTON, "powered"): frozenset({("part_dropper_spills", "south", False)}),
 }
@@ -241,18 +245,23 @@ class ItemRunTests(MachineSceneCase):
     AT = (20, FLOOR, 20)
 
     def test_the_fixture_reads_as_the_run_and_its_twin_in_eight_frames_each(self):
-        """``itemways.json`` through both loaders: sixteen cases, the run and
-        its twin in each of the eight frames, each the case the catalog's
-        sample compiles now -- the unturned layout its pin, its frame's
-        placed, scenario ``carry``, run in 26.3 -- and its verdicts one a
-        frame of each pin, none positional, so each covers every site: two
-        launches of five repeats, the run's a pass in every frame and the
-        twin's a fail."""
+        """``itemways.json`` through both loaders: twenty-four cases, the
+        run, its twin and its cross-run -- the same run on the second
+        member of its casing's class, andesite for the sample's stone -- in
+        each of the eight frames, each the case the catalog's sample
+        compiles now -- the unturned layout its pin, three pins in all, its
+        frame's placed, scenario ``carry``, run in 26.3 -- and its verdicts
+        one a frame of each pin, none positional, so each covers every
+        site: two launches of five repeats, the run's and the cross-run's
+        a pass in every frame and the twin's a fail."""
         found = records(ITEMWAYS)
-        self.assertEqual(len(found), 16)
+        self.assertEqual(len(found), 24)
         compiled = compiled_cases()
+        self.assertEqual(str(RUN.cross()), "minecraft:andesite")
         pins = {"hopper_run": RUN.circuit().layout_digest(),
-                "hopper_run_twin": RUN.twin().layout_digest()}
+                "hopper_run_twin": RUN.twin().layout_digest(),
+                "hopper_run_cross": HopperRun(casing=RUN.cross()).circuit().layout_digest()}
+        self.assertEqual(len(set(pins.values())), 3)
         for rule, pin in pins.items():
             frames = [(record.facing, record.mirrored) for record in found
                       if record.rule == rule]
@@ -269,7 +278,8 @@ class ItemRunTests(MachineSceneCase):
                 self.assertFalse(case.positional)
         table = sc.read_verdicts(ITEMWAYS)
         self.assertEqual(sorted(table), sorted(pins.values()))
-        for rule, outcome in (("hopper_run", "pass"), ("hopper_run_twin", "fail")):
+        for rule, outcome in (("hopper_run", "pass"), ("hopper_run_twin", "fail"),
+                              ("hopper_run_cross", "pass")):
             verdicts = table[pins[rule]]
             self.assertEqual([(v.facing, v.mirrored) for v in verdicts], list(FRAMES))
             for verdict in verdicts:
@@ -414,16 +424,16 @@ class ItemRunTests(MachineSceneCase):
         self.assertEqual((result.proof.level, result.written), ("static", 6))
 
     def test_neither_is_a_layout_ticker_order_decides(self):
-        """No container of the run or its twin, in any of the eight frames,
-        is acted on by two hoppers, nor is a hopper's own push raced by a
-        hopper pulling from it: each hopper is pushed into by the one before
-        it alone and drains itself, so every item lands on one tick
-        whichever hopper the game ticks first, and the probe ran both
-        outside the bench."""
+        """No container of the run, its twin or its cross-run, in any of the
+        eight frames, is acted on by two hoppers, nor is a hopper's own push
+        raced by a hopper pulling from it: each hopper is pushed into by the
+        one before it alone and drains itself, so every item lands on one
+        tick whichever hopper the game ticks first, and the probe ran all
+        three outside the bench."""
         compiled = compiled_cases()
         cases = [compiled[(record.rule, record.facing, record.mirrored,
                            record.scenario_name)] for record in records(ITEMWAYS)]
-        self.assertEqual(len(cases), 16)
+        self.assertEqual(len(cases), 24)
         for case in cases:
             with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored)):
                 self.assertIsNone(sc.ticker_ordered(case.layout))

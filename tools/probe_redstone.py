@@ -8,10 +8,10 @@ lever, the comparator, the hopper, and the dispenser with the dropper --
 and the rest of five containers (the chest, the barrel and the three
 furnaces) line by line, with the arithmetic a comparator reads a container
 by, and a port is only a reading of the bytecode. This asks the bytecode
-itself. It runs a single Java source file against the installed jar,
-through the launcher's own runtime (a full JDK), with no server: the getter
-stage, which asks the game's code over a level holding nothing but the
-case.
+itself. It runs one Java source file, ``tools/gametest/RedstoneProbe.java``
+(:data:`PROBE_JAVA`), against the installed jar, through the launcher's own
+runtime (a full JDK), with no server: the getter stage, which asks the
+game's code over a level holding nothing but the case.
 
 **The grid level.** The questions take a ``Level`` -- the wire's target
 strength, a diode's input, a torch's, every ``neighborChanged`` -- and no
@@ -24,13 +24,17 @@ which are the game's own code under test: 224 in 26.3, and the run says how
 many. Each override hands its name and
 arguments to one method that answers blocks out of a grid (air elsewhere),
 a few fixed facts -- not the client, the vanilla feature set, a floor of
--64 and a height of 384, a tick list that has nothing scheduled -- records
-the writes an update makes (``set``, ``tick``, ``remove``) without making
-them, and throws on anything else. A method that reads more of a world than
-the grid answers therefore refuses the run, naming itself: the premise is
-checked on every question, never assumed. ``fixtures/redstone.json`` records
-it (``stages.getter.level`` is ``"grid"``), and phase 3 re-asks a sample of
-the ``update`` sweep inside the test server.
+-64, a height of 384 and the game's default world border (or the floor,
+height and border an exchange's ``level.txt`` gives, which this probe never
+writes), a tick list that has nothing scheduled -- records the writes an
+update makes (``set``, ``tick``, ``remove``, and a block event, ``event``)
+without making them, and throws on anything else. A method that reads more
+of a world than the grid answers therefore refuses the run, naming itself:
+the premise is checked on every question, never assumed.
+``fixtures/redstone.json`` records it (``stages.getter.level`` is
+``"grid"``), and ``tools/probe_level.py`` re-asks the committed ``update``,
+``item_update`` and ``analog`` cases inside the test server, through the
+same Java file.
 
 Two answers reach past the blocks. ``getBlockEntity`` answers the block
 entity of a case's tile: a case holding block entities carries the tag of
@@ -94,6 +98,11 @@ ticks on its own, and the container a hopper finds there
 ``fixtures.redstone_cases.answer``, the one dispatcher the tests read the
 committed sample through too, a question that can make an entity query
 (``redstone_cases.SEEING``) over a view that records where it asks.
+The same file answers three questions of the piston that no sweep here
+asks, for ``tools/probe_level.py``: ``push`` (``PistonBaseBlock.isPushable``),
+``resolve`` (``PistonStructureResolver``: whether it resolves and both of its
+lists, in the game's order, whether or not it did) and ``quasi`` (the
+piston's private ``getNeighborSignal``).
 ``RedstoneWireBlock.getBlockSignal``, which lowers the wire's
 ``shouldSignal`` while it asks, is asked as the game asks it, and the guard
 is checked after every question and every throw: a guard left down refuses
@@ -172,15 +181,19 @@ up to the sweep's cap, read back through
 ``fixtures.redstone_cases.read_redstone``, answered again and composed
 again byte for byte, and written atomically.
 
-**The phase 1 sweeps stand as committed** (gate 4). While the game asked is
-the one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the five sweeps must come
-out as that fixture holds it -- its record (seed, counts, the ``inputs`` and
-``answers`` digests, strata) and every committed case read back -- or
-nothing is written (exit 1), the sweep and the first thing that parted
-named. They classify their cells by :data:`PHASE1_FAMILIES`, the six classes
-the model judged when they were written, never by the model's growing
-``redstone.FAMILIES``, so a family the model gains moves none of them. A
+**Every sweep stands as committed** (gate 4). While the game asked is the
+one the fixture the run would replace was asked of (``--out``,
+``fixtures/redstone.json`` unless told), each of the ten sweeps
+(:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
+(seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
+committed case read back -- or nothing is written (exit 1), the sweep and
+the first thing that parted named. They classify their cells by tables
+written out here, never by the model's growing ``redstone.FAMILIES`` and
+``redstone.CONTAINER_RESTS``: the five phase 1 sweeps by
+:data:`PHASE1_FAMILIES`, the six classes the model judged when they were
+written, and the five that ask of the items by :data:`PHASE2_FAMILIES`, the
+fifteen it judged when they were; so a family the model gains moves none of
+them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
 the game's own and does not read back, refuses the run, since a gate that
@@ -258,885 +271,16 @@ from fixtures.redstone_cases import (  # noqa: E402
 )
 from generate_block_defaults import JRE, game_classpath  # noqa: E402
 
-# The Java half, a raw string so that its escapes stay Java's.
-PROBE = r"""import java.io.BufferedWriter;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.lang.classfile.ClassFile;
-import java.lang.classfile.ClassModel;
-import java.lang.classfile.CodeElement;
-import java.lang.classfile.CodeModel;
-import java.lang.classfile.Instruction;
-import java.lang.classfile.Label;
-import java.lang.classfile.MethodModel;
-import java.lang.classfile.TypeKind;
-import java.lang.classfile.instruction.BranchInstruction;
-import java.lang.classfile.instruction.ConstantInstruction;
-import java.lang.classfile.instruction.FieldInstruction;
-import java.lang.classfile.instruction.IncrementInstruction;
-import java.lang.classfile.instruction.InvokeDynamicInstruction;
-import java.lang.classfile.instruction.InvokeInstruction;
-import java.lang.classfile.instruction.LabelTarget;
-import java.lang.classfile.instruction.LoadInstruction;
-import java.lang.classfile.instruction.LookupSwitchInstruction;
-import java.lang.classfile.instruction.NewMultiArrayInstruction;
-import java.lang.classfile.instruction.NewObjectInstruction;
-import java.lang.classfile.instruction.NewPrimitiveArrayInstruction;
-import java.lang.classfile.instruction.NewReferenceArrayInstruction;
-import java.lang.classfile.instruction.StoreInstruction;
-import java.lang.classfile.instruction.SwitchCase;
-import java.lang.classfile.instruction.TableSwitchInstruction;
-import java.lang.classfile.instruction.TypeCheckInstruction;
-import java.lang.constant.ClassDesc;
-import java.lang.constant.ConstantDescs;
-import java.lang.constant.MethodTypeDesc;
-import java.lang.invoke.MethodHandles;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
+#: The Java half: one source file beside the test server's driver, run by
+#: the launcher's own runtime in source mode, which compiles the file it is
+#: given and only the files that file refers to -- and it refers to none.
+#: ``tools/probe_level.py`` asks through the same file, over the grid and
+#: inside the test server.
+PROBE_JAVA = os.path.join(REPO_ROOT, "tools", "gametest", "RedstoneProbe.java")
 
-import net.minecraft.SharedConstants;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.component.DataComponentInitializers;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.data.registries.VanillaRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.TagParser;
-import net.minecraft.server.Bootstrap;
-import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.repository.ServerPacksSource;
-import net.minecraft.server.packs.resources.MultiPackResourceManager;
-import net.minecraft.tags.TagLoader;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.CompoundContainer;
-import net.minecraft.world.Container;
-import net.minecraft.world.WorldlyContainer;
-import net.minecraft.world.flag.FeatureFlags;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.SignalGetter;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ComparatorBlock;
-import net.minecraft.world.level.block.DiodeBlock;
-import net.minecraft.world.level.block.RedstoneTorchBlock;
-import net.minecraft.world.level.block.RedstoneWireBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.ComparatorBlockEntity;
-import net.minecraft.world.level.block.entity.HopperBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.world.level.block.state.properties.RedstoneSide;
-import net.minecraft.world.level.redstone.Orientation;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.ticks.LevelTickAccess;
-import net.minecraft.world.ticks.TickPriority;
-
-/**
- * Asks the game's own redstone code the probe's questions, over grids of
- * blocks with nothing else of a world: tools/probe_redstone.py writes the
- * questions, this answers them, and the Python compares the answers with
- * craft.redstone's.
- *
- * The grid is a Level subclass generated here at run time, allocated
- * without its constructor, that answers its blocks, the block entities the
- * game's own BlockEntity.loadStatic makes from each case's tiles, every
- * entity query with none (recording where it was asked) and a few fixed
- * facts, and throws on every other read; so a method that reads anything
- * else of a world refuses the run, naming itself. Arguments: the exchange
- * directory (states.txt, cases.tsv, tiles.tsv, premises.txt in;
- * answers.tsv and premises.tsv out, or answers.tsv.failed and exit 3).
- */
-public class RedstoneProbe {
-    /** A read of the grid level that it does not answer. */
-    static final class WorldRead extends RuntimeException {
-        WorldRead(String what) {
-            super("the grid level was asked " + what + ", which it does not answer: "
-                  + "the getter stage answers blocks, their block entities and "
-                  + "entity queries alone");
-        }
-    }
-
-    /** What the grid level answers by name; anything else is a WorldRead. */
-    static final Set<String> ANSWERED = Set.of(
-        "getBlockState", "getFluidState", "getBlockEntity", "isClientSide",
-        "enabledFeatures", "getMinY", "getHeight", "getBlockTicks",
-        "scheduleTick", "setBlock", "removeBlock", "destroyBlock",
-        "updateNeighborsAt", "updateNeighborsAtExceptFromFacing",
-        "neighborChanged", "getEntitiesOfClass", "getEntities");
-
-    /** The entity queries answered, by name and descriptor: every other
-     * overload of these names (getEntities by an EntityTypeTest, say) is a
-     * WorldRead like any read the grid does not answer. */
-    static final Set<String> ENTITY_QUERIES = Set.of(
-        "getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;",
-        "getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;"
-            + "Ljava/util/function/Predicate;)Ljava/util/List;",
-        "getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;"
-            + "Ljava/util/function/Predicate;)Ljava/util/List;");
-
-    /** The interfaces whose default methods are the game's code under test. */
-    static final Set<Class<?>> UNDER_TEST = Set.of(
-        SignalGetter.class, BlockGetter.class, LevelHeightAccessor.class);
-
-    static Map<BlockPos, BlockState> cells = new HashMap<>();
-    static BlockState air;
-    static BlockPos asked;
-    static final List<String> writes = new ArrayList<>();
-    static Object ticks;
-    static RandomSource random;
-
-    /** A block entity of a case as tiles.tsv gives it: its cell, its tag as
-     * the game parsed it, and the text it was parsed from. */
-    record Tile(BlockPos pos, CompoundTag tag, String text) {}
-
-    /** An entity query an ask made: the kind asked for and the floor of the
-     * low corner of the box asked over. */
-    record Seen(String kind, int x, int y, int z) {}
-
-    static HolderLookup.Provider lookup;
-    static Map<BlockPos, BlockEntity> blockEntities = Map.of();
-    static final TreeSet<Seen> seen = new TreeSet<>(Comparator.comparing(Seen::kind)
-        .thenComparingInt(Seen::x).thenComparingInt(Seen::y).thenComparingInt(Seen::z));
-
-    // -- the grid level's answers -------------------------------------------
-
-    static BlockState stateAt(BlockPos pos) {
-        BlockState found = cells.get(pos);
-        return found == null ? air : found;
-    }
-
-    static String where(BlockPos pos) {
-        return pos.equals(asked) ? ""
-            : "@" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
-    }
-
-    static String describe(String name, Object[] args) {
-        StringBuilder out = new StringBuilder(name).append('(');
-        for (int i = 0; i < args.length; i++) {
-            if (i > 0) out.append(", ");
-            Object arg = args[i];
-            out.append(arg == null ? "null" : arg.getClass().getSimpleName());
-        }
-        return out.append(')').toString();
-    }
-
-    /** An entity query, recorded where it was asked. */
-    static void saw(String kind, AABB box) {
-        seen.add(new Seen(kind, (int) Math.floor(box.minX), (int) Math.floor(box.minY),
-                          (int) Math.floor(box.minZ)));
-    }
-
-    /** Every method the grid level overrides calls this, by name and
-     * descriptor. */
-    public static Object answer(String name, String descriptor, Object[] args) {
-        switch (name) {
-            case "getBlockState":
-                if (args.length == 1 && args[0] instanceof BlockPos pos)
-                    return stateAt(pos);
-                break;
-            case "getFluidState":
-                if (args.length == 1 && args[0] instanceof BlockPos pos)
-                    return stateAt(pos).getFluidState();
-                break;
-            case "getBlockEntity":
-                if (args.length == 1 && args[0] instanceof BlockPos pos)
-                    return blockEntities.get(pos);
-                break;
-            case "getEntitiesOfClass":
-                if (ENTITY_QUERIES.contains(name + descriptor) && args[0] instanceof Class<?> type
-                        && args[1] instanceof AABB box) {
-                    saw(type.getSimpleName(), box);
-                    return new ArrayList<>();
-                }
-                break;
-            case "getEntities":
-                if (ENTITY_QUERIES.contains(name + descriptor) && args[1] instanceof AABB box) {
-                    saw("Entity", box);
-                    return new ArrayList<>();
-                }
-                break;
-            case "isClientSide":
-                if (args.length == 0) return Boolean.FALSE;
-                break;
-            case "enabledFeatures":
-                if (args.length == 0) return FeatureFlags.VANILLA_SET;
-                break;
-            case "getMinY":
-                if (args.length == 0) return Integer.valueOf(-64);
-                break;
-            case "getHeight":
-                if (args.length == 0) return Integer.valueOf(384);
-                break;
-            case "getBlockTicks":
-                if (args.length == 0) return ticks;
-                break;
-            case "scheduleTick":
-                if ((args.length == 3 || args.length == 4) && args[0] instanceof BlockPos pos
-                        && args[1] instanceof Block && args[2] instanceof Integer delay) {
-                    String priority = args.length == 4 ? ((TickPriority) args[3]).name() : "NORMAL";
-                    writes.add("tick" + where(pos) + ":" + delay + ":" + priority);
-                    return null;
-                }
-                break;
-            case "setBlock":
-                if ((args.length == 3 || args.length == 4) && args[0] instanceof BlockPos pos
-                        && args[1] instanceof BlockState state) {
-                    writes.add("set" + where(pos) + ":" + text(state));
-                    return Boolean.TRUE;
-                }
-                break;
-            case "removeBlock":
-            case "destroyBlock":
-                if (args.length >= 2 && args[0] instanceof BlockPos pos) {
-                    writes.add("remove" + where(pos));
-                    return Boolean.TRUE;
-                }
-                break;
-            case "updateNeighborsAt":
-            case "updateNeighborsAtExceptFromFacing":
-            case "neighborChanged":
-                // A consequence of a write already recorded.
-                return null;
-            default:
-                break;
-        }
-        throw new WorldRead(describe(name, args));
-    }
-
-    /** An interface whose every method throws but the ones named. */
-    static Object throwing(Class<?> type, Map<String, Object> answers) {
-        return Proxy.newProxyInstance(RedstoneProbe.class.getClassLoader(),
-            new Class<?>[] {type}, (proxy, method, args) -> {
-                if (answers.containsKey(method.getName()))
-                    return answers.get(method.getName());
-                throw new WorldRead(type.getSimpleName() + "." + method.getName());
-            });
-    }
-
-    // -- the grid level, generated ------------------------------------------
-
-    static ClassDesc desc(Class<?> type) {
-        return type.describeConstable().orElseThrow();
-    }
-
-    /** The class: every overridable method of Level, but the defaults of
-     * the interfaces under test, sends its name, its descriptor and its
-     * arguments to answer. */
-    static Class<?> gridLevel(List<String> overridden) throws Exception {
-        Map<String, Method> over = new TreeMap<>();
-        List<Method> every = new ArrayList<>(Arrays.asList(Level.class.getMethods()));
-        for (Class<?> type = Level.class; type != Object.class; type = type.getSuperclass())
-            every.addAll(Arrays.asList(type.getDeclaredMethods()));
-        for (Method method : every) {
-            int mod = method.getModifiers();
-            if (Modifier.isStatic(mod) || Modifier.isFinal(mod) || Modifier.isPrivate(mod))
-                continue;
-            if (!Modifier.isPublic(mod) && !Modifier.isProtected(mod)) continue;
-            if (method.getDeclaringClass() == Object.class) continue;
-            if (method.isDefault() && UNDER_TEST.contains(method.getDeclaringClass())
-                    && !ANSWERED.contains(method.getName()))
-                continue;
-            MethodTypeDesc type = MethodTypeDesc.of(desc(method.getReturnType()),
-                Arrays.stream(method.getParameterTypes()).map(RedstoneProbe::desc)
-                      .toArray(ClassDesc[]::new));
-            over.putIfAbsent(method.getName() + type.descriptorString(), method);
-        }
-        ClassDesc self = ClassDesc.of("RedstoneProbe");
-        MethodTypeDesc answerType = MethodTypeDesc.of(ConstantDescs.CD_Object,
-            ConstantDescs.CD_String, ConstantDescs.CD_String,
-            ConstantDescs.CD_Object.arrayType());
-        byte[] bytes = ClassFile.of().build(ClassDesc.of("GridLevel"), cb -> {
-            cb.withSuperclass(desc(Level.class))
-              .withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_SUPER);
-            for (Method method : over.values()) {
-                Class<?>[] params = method.getParameterTypes();
-                Class<?> returns = method.getReturnType();
-                MethodTypeDesc type = MethodTypeDesc.of(desc(returns),
-                    Arrays.stream(params).map(RedstoneProbe::desc).toArray(ClassDesc[]::new));
-                int flags = Modifier.isPublic(method.getModifiers())
-                    ? ClassFile.ACC_PUBLIC : ClassFile.ACC_PROTECTED;
-                cb.withMethodBody(method.getName(), type, flags, code -> {
-                    code.ldc(method.getName());
-                    code.ldc(type.descriptorString());
-                    code.loadConstant(params.length);
-                    code.anewarray(ConstantDescs.CD_Object);
-                    int slot = 1;
-                    for (int i = 0; i < params.length; i++) {
-                        code.dup();
-                        code.loadConstant(i);
-                        Class<?> param = params[i];
-                        TypeKind kind = TypeKind.from(desc(param));
-                        code.loadLocal(kind, slot);
-                        slot += kind.slotSize();
-                        if (param.isPrimitive()) {
-                            Class<?> box = boxOf(param);
-                            code.invokestatic(desc(box), "valueOf",
-                                MethodTypeDesc.of(desc(box), desc(param)));
-                        }
-                        code.aastore();
-                    }
-                    code.invokestatic(self, "answer", answerType);
-                    if (returns == void.class) {
-                        code.pop();
-                        code.return_();
-                    } else if (!returns.isPrimitive()) {
-                        code.checkcast(desc(returns));
-                        code.areturn();
-                    } else {
-                        Class<?> box = boxOf(returns);
-                        code.checkcast(desc(box));
-                        code.invokevirtual(desc(box), returns.getName() + "Value",
-                            MethodTypeDesc.of(desc(returns)));
-                        code.return_(TypeKind.from(desc(returns)));
-                    }
-                });
-                overridden.add(method.getName() + type.descriptorString());
-            }
-        });
-        return MethodHandles.lookup().defineClass(bytes);
-    }
-
-    static Class<?> boxOf(Class<?> primitive) {
-        return java.lang.invoke.MethodType.methodType(primitive).wrap().returnType();
-    }
-
-    /** An instance of the class with no constructor run. */
-    static Level allocate(Class<?> type) throws Exception {
-        Throwable first;
-        try {
-            Field field = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
-            field.setAccessible(true);
-            Object unsafe = field.get(null);
-            return (Level) unsafe.getClass().getMethod("allocateInstance", Class.class)
-                                 .invoke(unsafe, type);
-        } catch (Throwable thrown) {
-            first = thrown;
-        }
-        try {
-            Class<?> factory = Class.forName("sun.reflect.ReflectionFactory");
-            Object made = factory.getMethod("getReflectionFactory").invoke(null);
-            java.lang.reflect.Constructor<?> constructor = (java.lang.reflect.Constructor<?>)
-                factory.getMethod("newConstructorForSerialization", Class.class,
-                                  java.lang.reflect.Constructor.class)
-                       .invoke(made, type, Object.class.getDeclaredConstructor());
-            return (Level) constructor.newInstance();
-        } catch (Throwable second) {
-            throw new IllegalStateException(
-                "neither sun.misc.Unsafe.allocateInstance (" + first
-                + ") nor sun.reflect.ReflectionFactory (" + second
-                + ") makes a level without running its constructor");
-        }
-    }
-
-    // -- states as text -----------------------------------------------------
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    static String text(BlockState state) {
-        String name = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-        List<Property<?>> properties = new ArrayList<>(state.getProperties());
-        if (properties.isEmpty()) return name;
-        properties.sort(Comparator.comparing(Property::getName));
-        StringBuilder out = new StringBuilder(name).append('[');
-        for (int i = 0; i < properties.size(); i++) {
-            Property property = properties.get(i);
-            if (i > 0) out.append(',');
-            out.append(property.getName()).append('=')
-               .append(property.getName(state.getValue(property)));
-        }
-        return out.append(']').toString();
-    }
-
-    // -- the premises: what each ported method's bytecode is -------------------
-
-    static String render(CodeModel code) {
-        Map<Label, Integer> at = new HashMap<>();
-        int count = 0;
-        for (CodeElement element : code) {
-            if (element instanceof LabelTarget target) at.put(target.label(), count);
-            else if (element instanceof Instruction) count++;
-        }
-        StringBuilder out = new StringBuilder();
-        for (CodeElement element : code) {
-            if (!(element instanceof Instruction instruction)) continue;
-            out.append(instruction.opcode().name());
-            switch (instruction) {
-                case InvokeInstruction i -> out.append(' ').append(i.owner().asInternalName())
-                    .append('.').append(i.name().stringValue()).append(':')
-                    .append(i.type().stringValue());
-                case FieldInstruction i -> out.append(' ').append(i.owner().asInternalName())
-                    .append('.').append(i.name().stringValue()).append(':')
-                    .append(i.type().stringValue());
-                case InvokeDynamicInstruction i -> out.append(' ').append(i.name().stringValue())
-                    .append(':').append(i.type().stringValue()).append(' ')
-                    .append(i.bootstrapMethod()).append(' ').append(i.bootstrapArgs());
-                case ConstantInstruction i -> out.append(' ').append(i.constantValue());
-                case BranchInstruction i -> out.append(' ').append(at.get(i.target()));
-                case TableSwitchInstruction i -> {
-                    out.append(' ').append(i.lowValue()).append(' ').append(i.highValue())
-                       .append(" default ").append(at.get(i.defaultTarget()));
-                    for (SwitchCase c : i.cases())
-                        out.append(' ').append(c.caseValue()).append('>').append(at.get(c.target()));
-                }
-                case LookupSwitchInstruction i -> {
-                    out.append(" default ").append(at.get(i.defaultTarget()));
-                    for (SwitchCase c : i.cases())
-                        out.append(' ').append(c.caseValue()).append('>').append(at.get(c.target()));
-                }
-                case LoadInstruction i -> out.append(' ').append(i.slot());
-                case StoreInstruction i -> out.append(' ').append(i.slot());
-                case IncrementInstruction i -> out.append(' ').append(i.slot()).append(' ')
-                    .append(i.constant());
-                case TypeCheckInstruction i -> out.append(' ').append(i.type().asInternalName());
-                case NewObjectInstruction i -> out.append(' ').append(i.className().asInternalName());
-                case NewReferenceArrayInstruction i -> out.append(' ')
-                    .append(i.componentType().asInternalName());
-                case NewPrimitiveArrayInstruction i -> out.append(' ').append(i.typeKind());
-                case NewMultiArrayInstruction i -> out.append(' ')
-                    .append(i.arrayType().asInternalName()).append(' ').append(i.dimensions());
-                default -> { }
-            }
-            out.append('\n');
-        }
-        return out.toString();
-    }
-
-    static void premises(Path dir) throws Exception {
-        List<String> lines = Files.readAllLines(dir.resolve("premises.txt"), StandardCharsets.UTF_8);
-        MessageDigest sha = MessageDigest.getInstance("SHA-256");
-        try (BufferedWriter out = Files.newBufferedWriter(dir.resolve("premises.tsv"),
-                                                         StandardCharsets.UTF_8)) {
-            for (String line : lines) {
-                if (line.isEmpty()) continue;
-                String[] parts = line.split(" ");
-                String owner = parts[0];
-                String name = parts[1];
-                byte[] bytes;
-                try (InputStream in = RedstoneProbe.class.getClassLoader()
-                        .getResourceAsStream(owner.replace('.', '/') + ".class")) {
-                    if (in == null) {
-                        out.write(owner + "." + name + "\tmissing: no such class\n");
-                        continue;
-                    }
-                    bytes = in.readAllBytes();
-                }
-                ClassModel model = ClassFile.of().parse(bytes);
-                boolean found = false;
-                for (MethodModel method : model.methods()) {
-                    if (!method.methodName().stringValue().equals(name)) continue;
-                    found = true;
-                    String body = method.code().map(RedstoneProbe::render).orElse("abstract\n");
-                    String digest = HexFormat.of().formatHex(
-                        sha.digest(body.getBytes(StandardCharsets.UTF_8)));
-                    out.write(owner + "." + name + method.methodType().stringValue()
-                              + "\t" + digest + "\n");
-                }
-                if (!found) out.write(owner + "." + name + "\tmissing: no such method\n");
-            }
-        }
-    }
-
-    // -- asking ---------------------------------------------------------------
-
-    static Direction direction(String name) {
-        return Direction.valueOf(name.toUpperCase(java.util.Locale.ROOT));
-    }
-
-    static BlockPos cell(String text) {
-        String[] parts = text.split(",");
-        return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]),
-                            Integer.parseInt(parts[2]));
-    }
-
-    static Level level;
-    static RedstoneWireBlock wire;
-    static Field guard, firstHalf, secondHalf;
-    static Method connection, connecting, target, incoming, input, alternate,
-                  prioritize, locked, torchFed, calculate, turnOn, output, refresh;
-    static Object evaluator;
-
-    static int integer(Object value) {
-        return (Integer) value;
-    }
-
-    static String yes(boolean value) {
-        return value ? "1" : "0";
-    }
-
-    /** Where a block entity stands, as x,y,z. */
-    static String place(Object half) {
-        if (!(half instanceof BlockEntity entity))
-            return "unread(" + (half == null ? "null" : half.getClass().getName()) + ")";
-        BlockPos pos = entity.getBlockPos();
-        return pos.getX() + "," + pos.getY() + "," + pos.getZ();
-    }
-
-    /** The container HopperBlockEntity.getContainerAt found, as a token:
-     * none, block:x,y,z (a block entity that is one), double:x,y,z;x,y,z (a
-     * CompoundContainer of two, its first first), or worldly:<class> (a
-     * container a block makes of itself). */
-    static String container(Container found) throws Exception {
-        if (found == null) return "none";
-        if (found instanceof CompoundContainer compound)
-            return "double:" + place(firstHalf.get(compound)) + ";"
-                + place(secondHalf.get(compound));
-        if (found instanceof BlockEntity) return "block:" + place(found);
-        if (found instanceof WorldlyContainer)
-            return "worldly:" + found.getClass().getSimpleName();
-        return "unread(" + found.getClass().getName() + ")";
-    }
-
-    /** The case's block entity at a cell, which a question needs. */
-    static BlockEntity entityAt(BlockPos pos, String token) {
-        BlockEntity found = blockEntities.get(pos);
-        if (found == null)
-            throw new IllegalStateException(token + " was asked where the case holds no "
-                                            + "block entity: every such case carries a tile");
-        return found;
-    }
-
-    /** One question about the grid as it stands, as the token for it. */
-    static String ask(String token, BlockPos center) throws Throwable {
-        String question = token;
-        BlockPos c = center;
-        int at = token.indexOf('@');
-        if (at >= 0) {
-            question = token.substring(0, at);
-            c = cell(token.substring(at + 1));
-        }
-        String[] parts = question.split(":");
-        Level L = level;
-        BlockState s = stateAt(c);
-        switch (parts[0]) {
-            case "conn":
-                return text((BlockState) connection.invoke(wire, L, s, c));
-            case "side":
-                return ((RedstoneSide) connecting.invoke(wire, L, c, direction(parts[1])))
-                    .getSerializedName();
-            case "shape": {
-                Direction d = direction(parts[1]);
-                BlockPos beside = c.relative(d);
-                writes.clear();
-                asked = c;
-                BlockState after = s.updateShape(L, (net.minecraft.world.level.ScheduledTickAccess) L,
-                                                 c, d, beside, stateAt(beside), random);
-                String found = after == s ? "same"
-                    : after == air ? "air" : text(after);
-                if (!writes.isEmpty()) found += "+" + String.join("+", writes);
-                return found;
-            }
-            case "neighbor": {
-                writes.clear();
-                asked = c;
-                s.handleNeighborChanged(L, c, Blocks.STONE, (Orientation) null, false);
-                return writes.isEmpty() ? "none" : String.join("+", writes);
-            }
-            case "w": {
-                Direction d = direction(parts[1]);
-                return Integer.toString(L.getSignal(c.relative(d), d));
-            }
-            case "s": {
-                Direction d = direction(parts[1]);
-                return Integer.toString(L.getDirectSignal(c.relative(d), d));
-            }
-            case "ci": {
-                Direction d = direction(parts[1]);
-                return Integer.toString(L.getControlInputSignal(c.relative(d), d,
-                                                                parts[2].equals("t")));
-            }
-            case "own":
-                return Integer.toString(s.getSignal(L, c, direction(parts[1])));
-            case "owns":
-                return Integer.toString(s.getDirectSignal(L, c, direction(parts[1])));
-            case "into":
-                return Integer.toString(L.getDirectSignalTo(c));
-            case "best":
-                return Integer.toString(L.getBestNeighborSignal(c));
-            case "has":
-                return yes(L.hasNeighborSignal(c));
-            case "block":
-                return Integer.toString(wire.getBlockSignal(L, c));
-            case "target":
-                return Integer.toString(integer(target.invoke(evaluator, L, c)));
-            case "incoming":
-                return Integer.toString(integer(incoming.invoke(evaluator, L, c)));
-            case "locked":
-                return yes((Boolean) locked.invoke(s.getBlock(), L, c, s));
-            case "input":
-                return Integer.toString(integer(input.invoke(s.getBlock(), L, c, s)));
-            case "alt":
-                return Integer.toString(integer(alternate.invoke(s.getBlock(), L, c, s)));
-            case "prio":
-                return yes((Boolean) prioritize.invoke(s.getBlock(), L, c, s));
-            case "fed":
-                if (s.getBlock() instanceof RedstoneTorchBlock)
-                    return yes((Boolean) torchFed.invoke(s.getBlock(), L, c, s));
-                return yes(L.hasNeighborSignal(c));
-            case "survives":
-                return yes(s.canSurvive(L, c));
-            case "cout":
-                return Integer.toString(integer(calculate.invoke(s.getBlock(), L, c, s)));
-            case "con":
-                return yes((Boolean) turnOn.invoke(s.getBlock(), L, c, s));
-            case "out":
-                return Integer.toString(integer(output.invoke(s.getBlock(), L, c, s)));
-            case "tick": {
-                // The comparator's scheduled tick: the writes it makes, then
-                // its block entity's output where it moved.
-                if (!(entityAt(c, token) instanceof ComparatorBlockEntity entity))
-                    throw new IllegalStateException(token + " was asked of " + text(s)
-                                                    + ", whose block entity is no comparator's");
-                writes.clear();
-                asked = c;
-                int before = entity.getOutputSignal();
-                refresh.invoke(s.getBlock(), L, c, s);
-                int after = entity.getOutputSignal();
-                List<String> found = new ArrayList<>(writes);
-                if (after != before) found.add("out:" + after);
-                return found.isEmpty() ? "same" : String.join("+", found);
-            }
-            case "analog":
-                return s.hasAnalogOutputSignal()
-                    ? Integer.toString(s.getAnalogOutputSignal(L, c, direction(parts[1])))
-                    : "none";
-            case "ticks":
-                return yes(s.getTicker(L, entityAt(c, token).getType()) != null);
-            case "cont":
-                return container(HopperBlockEntity.getContainerAt(L, c));
-            default:
-                throw new IllegalArgumentException("no question " + parts[0]);
-        }
-    }
-
-    static void fail(Path dir, String why) {
-        try {
-            Files.writeString(dir.resolve("answers.tsv.failed"), why + "\n", StandardCharsets.UTF_8);
-        } catch (IOException ignored) {
-        }
-        System.exit(3);
-    }
-
-    static String trace(Throwable thrown) {
-        StringWriter out = new StringWriter();
-        thrown.printStackTrace(new PrintWriter(out));
-        String text = out.toString();
-        return text.length() > 4000 ? text.substring(0, 4000) : text;
-    }
-
-    /** Every tile of tiles.tsv (sweep, index, cell, tag), by its case. */
-    static Map<String, List<Tile>> readTiles(Path dir) throws IOException {
-        Map<String, List<Tile>> out = new HashMap<>();
-        int number = 0;
-        for (String line : Files.readAllLines(dir.resolve("tiles.tsv"), StandardCharsets.UTF_8)) {
-            number++;
-            if (line.isEmpty()) continue;
-            String[] fields = line.split("\t", 4);
-            if (fields.length != 4)
-                fail(dir, "line " + number + " of tiles.tsv is no sweep, index, cell and tag");
-            CompoundTag tag = null;
-            try {
-                tag = TagParser.parseCompoundFully(fields[3]);
-            } catch (Exception thrown) {
-                fail(dir, "line " + number + " of tiles.tsv is no compound tag: " + thrown);
-            }
-            out.computeIfAbsent(fields[0] + "\t" + fields[1], key -> new ArrayList<>())
-               .add(new Tile(cell(fields[2]), tag, fields[3]));
-        }
-        return out;
-    }
-
-    /** A case's block entities made afresh, as a chunk holds them: each by
-     * the game's own BlockEntity.loadStatic from a copy of its tag, and
-     * given the grid as its level, as LevelChunk.setBlockEntity gives a
-     * block entity it adds its own. A tile it makes nothing of refuses. */
-    static Map<BlockPos, BlockEntity> made(Path dir, String[] fields, List<Tile> tiles) {
-        if (tiles.isEmpty()) return Map.of();
-        Map<BlockPos, BlockEntity> out = new HashMap<>();
-        for (Tile tile : tiles) {
-            BlockState state = stateAt(tile.pos());
-            BlockEntity entity = BlockEntity.loadStatic(tile.pos(), state, tile.tag().copy(),
-                                                        lookup);
-            if (entity == null)
-                fail(dir, "case " + fields[0] + " " + fields[1] + ", the tile at "
-                     + tile.pos().getX() + "," + tile.pos().getY() + "," + tile.pos().getZ()
-                     + ": BlockEntity.loadStatic made no block entity of " + tile.text()
-                     + " for " + text(state));
-            entity.setLevel(level);
-            out.put(tile.pos(), entity);
-        }
-        return out;
-    }
-
-    static Method reflect(Class<?> owner, String name, Class<?>... params) throws Exception {
-        Method method = owner.getDeclaredMethod(name, params);
-        method.setAccessible(true);
-        return method;
-    }
-
-    public static void main(String[] args) throws Throwable {
-        Path dir = Path.of(args[0]);
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-        // A bare bootstrap binds every tag empty; bind the game's own, out of
-        // its bundled data pack, as a server does on start.
-        MultiPackResourceManager resources = new MultiPackResourceManager(
-            PackType.SERVER_DATA,
-            List.of(ServerPacksSource.createVanillaPackSource().fullResources()));
-        for (Registry.PendingTags<?> pending : TagLoader.loadTagsForExistingRegistries(
-                resources, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)))
-            pending.apply();
-        // And the item components, as a server binds them on start, so a stack
-        // in a block entity's tag loads with its item's components.
-        lookup = VanillaRegistries.createWorldLookup();
-        for (DataComponentInitializers.PendingComponents<?> pending
-                : BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup))
-            pending.apply();
-        air = Blocks.AIR.defaultBlockState();
-
-        Map<String, BlockState> byText = new HashMap<>();
-        for (Block block : BuiltInRegistries.BLOCK)
-            for (BlockState state : block.getStateDefinition().getPossibleStates())
-                byText.put(text(state), state);
-
-        ticks = throwing(LevelTickAccess.class, Map.of(
-            "willTickThisTick", Boolean.FALSE, "hasScheduledTick", Boolean.FALSE,
-            "count", Integer.valueOf(0)));
-        random = (RandomSource) throwing(RandomSource.class, Map.of());
-        List<String> overridden = new ArrayList<>();
-        try {
-            level = allocate(gridLevel(overridden));
-        } catch (Throwable thrown) {
-            fail(dir, "the grid level could not be made: " + trace(thrown));
-        }
-        Files.writeString(dir.resolve("overridden.txt"), String.join("\n", overridden) + "\n",
-                          StandardCharsets.UTF_8);
-
-        wire = (RedstoneWireBlock) Blocks.REDSTONE_WIRE;
-        guard = RedstoneWireBlock.class.getDeclaredField("shouldSignal");
-        guard.setAccessible(true);
-        connection = reflect(RedstoneWireBlock.class, "getConnectionState",
-                             BlockGetter.class, BlockState.class, BlockPos.class);
-        connecting = reflect(RedstoneWireBlock.class, "getConnectingSide",
-                             BlockGetter.class, BlockPos.class, Direction.class);
-        Field evaluatorField = RedstoneWireBlock.class.getDeclaredField("evaluator");
-        evaluatorField.setAccessible(true);
-        evaluator = evaluatorField.get(wire);
-        target = reflect(evaluator.getClass(), "calculateTargetStrength", Level.class, BlockPos.class);
-        incoming = reflect(evaluator.getClass().getSuperclass(), "getIncomingWireSignal",
-                           Level.class, BlockPos.class);
-        input = reflect(DiodeBlock.class, "getInputSignal", Level.class, BlockPos.class, BlockState.class);
-        alternate = reflect(DiodeBlock.class, "getAlternateSignal",
-                            SignalGetter.class, BlockPos.class, BlockState.class);
-        prioritize = reflect(DiodeBlock.class, "shouldPrioritize",
-                             BlockGetter.class, BlockPos.class, BlockState.class);
-        locked = reflect(DiodeBlock.class, "isLocked", LevelReader.class, BlockPos.class, BlockState.class);
-        torchFed = reflect(RedstoneTorchBlock.class, "hasNeighborSignal",
-                           Level.class, BlockPos.class, BlockState.class);
-        calculate = reflect(ComparatorBlock.class, "calculateOutputSignal",
-                            Level.class, BlockPos.class, BlockState.class);
-        turnOn = reflect(DiodeBlock.class, "shouldTurnOn", Level.class, BlockPos.class,
-                         BlockState.class);
-        output = reflect(DiodeBlock.class, "getOutputSignal", BlockGetter.class, BlockPos.class,
-                         BlockState.class);
-        refresh = reflect(ComparatorBlock.class, "refreshOutputState",
-                          Level.class, BlockPos.class, BlockState.class);
-        firstHalf = CompoundContainer.class.getDeclaredField("container1");
-        firstHalf.setAccessible(true);
-        secondHalf = CompoundContainer.class.getDeclaredField("container2");
-        secondHalf.setAccessible(true);
-
-        premises(dir);
-        if (!guard.getBoolean(wire)) fail(dir, "the wire's shouldSignal is down before any case");
-
-        List<String> states = Files.readAllLines(dir.resolve("states.txt"), StandardCharsets.UTF_8);
-        BlockState[] table = new BlockState[states.size()];
-        for (int i = 0; i < table.length; i++) {
-            table[i] = byText.get(states.get(i));
-            if (table[i] == null)
-                fail(dir, "line " + (i + 1) + " of states.txt names no state the game has: "
-                     + states.get(i));
-        }
-        Map<String, List<Tile>> tiles = readTiles(dir);
-        Set<String> tiled = new java.util.HashSet<>();
-        try (BufferedWriter out = Files.newBufferedWriter(dir.resolve("answers.tsv"),
-                                                         StandardCharsets.UTF_8)) {
-            for (String line : Files.readAllLines(dir.resolve("cases.tsv"), StandardCharsets.UTF_8)) {
-                if (line.isEmpty()) continue;
-                String[] fields = line.split("\t", -1);
-                cells = new HashMap<>();
-                if (!fields[3].isEmpty())
-                    for (String item : fields[3].split(";")) {
-                        String[] p = item.split(",");
-                        cells.put(new BlockPos(Integer.parseInt(p[0]), Integer.parseInt(p[1]),
-                                               Integer.parseInt(p[2])), table[Integer.parseInt(p[3])]);
-                    }
-                String key = fields[0] + "\t" + fields[1];
-                List<Tile> caseTiles = tiles.getOrDefault(key, List.of());
-                if (!caseTiles.isEmpty()) tiled.add(key);
-                BlockPos center = cell(fields[2]);
-                StringBuilder answers = new StringBuilder(fields[0]).append('\t').append(fields[1]);
-                for (String token : fields[4].split(";")) {
-                    // Made afresh before each question, so a question that
-                    // changes one leaves the next one's as given.
-                    blockEntities = made(dir, fields, caseTiles);
-                    seen.clear();
-                    String found = null;
-                    try {
-                        found = ask(token, center);
-                    } catch (Throwable thrown) {
-                        Throwable cause = thrown;
-                        while ((cause instanceof InvocationTargetException
-                                || cause instanceof java.lang.reflect.UndeclaredThrowableException)
-                               && cause.getCause() != null)
-                            cause = cause.getCause();
-                        String state = guard.getBoolean(wire) ? "" : " (and the wire's shouldSignal was left down)";
-                        fail(dir, "case " + fields[0] + " " + fields[1] + ", ask " + token
-                             + state + ": " + trace(cause));
-                    }
-                    if (!guard.getBoolean(wire))
-                        fail(dir, "case " + fields[0] + " " + fields[1] + ", ask " + token
-                             + ": the wire's shouldSignal was left down");
-                    // Every entity query the question made, after its answer.
-                    for (Seen query : seen)
-                        found += "+saw:" + query.kind() + "@" + query.x() + "," + query.y()
-                                 + "," + query.z();
-                    answers.append('\t').append(found);
-                }
-                out.write(answers.toString());
-                out.write('\n');
-            }
-        }
-        for (String key : tiles.keySet())
-            if (!tiled.contains(key))
-                fail(dir, "tiles.tsv holds tiles of " + key.replace('\t', ' ')
-                     + ", a case cases.tsv does not ask");
-    }
-}
-"""
+with open(PROBE_JAVA, encoding="utf-8", newline="") as _handle:
+    #: The Java's text, as the file holds it.
+    PROBE = _handle.read()
 
 
 # --------------------------------------------------------------------------
@@ -2985,9 +2129,39 @@ DUST_STARTED = ("dust", "hopper_floor", "climb_stone", "climb_glass", "comparato
 TAP_CHESTS = (0, 1, 23, 64, 1728)
 #: One spine in three ends in a dropper facing up rather than a lamp.
 DROPPER_END = 3
+#: The families and the container rests the five phase 2 sweeps classify
+#: their cells by, each by its block's own class, written out here rather
+#: than read from the model's ``redstone.FAMILIES`` and
+#: ``redstone.CONTAINER_RESTS``, as :data:`PHASE1_FAMILIES` is: what an item
+#: settle configuration asks of (:func:`item_settle_asks`) and how an item
+#: update case is named (:func:`_item_stratum`), frozen as they were when
+#: those sweeps were committed. A family the model gains -- the piston --
+#: moves none of them, which gate 4 would refuse while the game is
+#: unchanged.
+PHASE2_FAMILIES = MappingProxyType({
+    "RedstoneWireBlock": "dust",
+    "RepeaterBlock": "repeater",
+    "RedstoneTorchBlock": "torch",
+    "RedstoneWallTorchBlock": "wall torch",
+    "RedstoneLampBlock": "lamp",
+    "LeverBlock": "lever",
+    "ComparatorBlock": "comparator",
+    "HopperBlock": "hopper",
+    "DispenserBlock": "dispenser",
+    "DropperBlock": "dropper",
+    "ChestBlock": "chest",
+    "BarrelBlock": "barrel",
+    "FurnaceBlock": "furnace",
+    "SmokerBlock": "smoker",
+    "BlastFurnaceBlock": "blast furnace",
+})
+#: The classes of :data:`PHASE2_FAMILIES` that are container rests, judged
+#: at rest beside the families.
+PHASE2_CONTAINERS = ("ChestBlock", "BarrelBlock", "FurnaceBlock", "SmokerBlock",
+                     "BlastFurnaceBlock")
 #: The families an item settle configuration asks of, and the containers
 #: judged at rest beside them.
-ITEM_FAMILIES = MappingProxyType({**redstone.FAMILIES, **redstone.CONTAINER_RESTS})
+ITEM_FAMILIES = PHASE2_FAMILIES
 
 
 class ItemSpine(NamedTuple):
@@ -3388,14 +2562,75 @@ class Asked(NamedTuple):
     overrides: int
 
 
-def write_exchange(work: str, cases) -> None:
+def level_line(world) -> str:
+    """``level.txt``'s one line for ``world`` -- anything with a ``floor``, a
+    ``top`` and a ``border`` of ``(center_x, center_z, size)``: ``floor
+    height center_x center_z size``, the height the rows from the floor to
+    the top, the border's three figures as Python writes a float and the
+    Java's ``Double.parseDouble`` reads one. A world whose floor or top is
+    no whole number, whose top is under its floor, or whose border is not
+    three finite numbers with a size above 0 refuses -- a whole number too
+    large for a float among them."""
+    floor, top, border = world.floor, world.top, tuple(world.border)
+    figures = []
+    for value in border:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            break
+        try:
+            figure = float(value)
+        except OverflowError:
+            break
+        if figure != figure or figure in (float("inf"), float("-inf")):
+            break
+        figures.append(figure)
+    if (type(floor) is not int or type(top) is not int or top < floor
+            or len(border) != 3 or len(figures) != 3 or not figures[2] > 0):
+        raise SystemExit(f"a world of floor {floor!r}, top {top!r} and border {border!r}: "
+                         f"give whole numbers for the floor and a top no lower, and the "
+                         f"border's center x, center z and size, three numbers, the size "
+                         f"above 0")
+    return f"{floor} {top - floor + 1} " + " ".join(repr(figure) for figure in figures)
+
+
+def write_exchange(work: str, cases, *, premises=PREMISES, world=None,
+                   virtual=()) -> None:
     """The questions, as the Java reads them: ``states.txt`` (a state's
     line is its number), ``cases.tsv`` (``sweep, index, center, cells,
     asks``, a cell ``x,y,z,n``, a cell not listed air), ``tiles.tsv``
     (``sweep, index, x,y,z, tag`` for each tile of a case, the tag as the
     game's ``Tag.toString()`` writes it, which its ``TagParser`` reads; empty
-    where no case holds one) and ``premises.txt``. A tile at a cell its case
-    does not list refuses: the Java would make it over air."""
+    where no case holds one) and ``premises.txt`` (``owner name`` a line,
+    from ``premises``, :data:`PREMISES` unless told). A tile at a cell its
+    case does not list refuses: the Java would make it over air.
+
+    Beside them, for a run that states the level its cases are asked in:
+    ``level.txt``, :func:`level_line` of ``world``, and ``virtual.txt``,
+    the sweeps of ``virtual`` a line -- sweeps whose cases are asked of a
+    state at a cell with nothing placed, which may ask ``push`` alone (a
+    virtual case asking anything else refuses here, before any launch, as
+    does a ``virtual`` that is one string, or holds anything but sweep
+    names). With no world and no virtual sweep neither is written, and one
+    an earlier exchange left in ``work`` is removed -- with no world no
+    ``level.txt``, and with neither no ``virtual.txt`` -- so the Java keeps
+    a floor of -64, a height of 384 and the game's default border: the
+    getter stage's exchange is as it always was."""
+    if isinstance(virtual, (str, bytes)):
+        raise SystemExit(f"virtual sweeps {virtual!r}: give the sweeps' names, not one "
+                         f"string")
+    virtual = tuple(virtual)
+    for sweep in virtual:
+        if (not isinstance(sweep, str) or not sweep
+                or any(mark in sweep for mark in "\t\n\r")):
+            raise SystemExit(f"virtual sweeps {virtual!r}: a sweep is named by a word, "
+                             f"which {sweep!r} is not")
+    level = None if world is None else level_line(world)
+    for made in cases:
+        if made.sweep in virtual:
+            for token in made.asks:
+                if token.split("@")[0].split(":")[0] != "push":
+                    raise SystemExit(f"{made.sweep} {made.index}: a virtual case asks "
+                                     f"{token}: only push is asked of a state nothing "
+                                     f"placed")
     numbers: dict = {}
     lines = []
     tiles = []
@@ -3424,8 +2659,17 @@ def write_exchange(work: str, cases) -> None:
         handle.write("".join(f"{line}\n" for line in tiles))
     with open(os.path.join(work, "premises.txt"), "w", encoding="utf-8",
               newline="\n") as handle:
-        handle.write("".join(f"{owner} {name}\n" for owner, names in PREMISES
+        handle.write("".join(f"{owner} {name}\n" for owner, names in premises
                              for name in names))
+    for name, text in (("level.txt", None if level is None else f"{level}\n"),
+                       ("virtual.txt", "".join(f"{sweep}\n" for sweep in virtual)
+                        if level is not None or virtual else None)):
+        path = os.path.join(work, name)
+        if text is not None:
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+        elif os.path.lexists(path):
+            os.remove(path)
 
 
 def read_answers(text: str, cases) -> list:
@@ -3460,17 +2704,17 @@ def read_premises(text: str) -> dict:
     return out
 
 
-def ask_game(cases, classpath: list, work: str) -> Asked:
+def ask_game(cases, classpath: list, work: str, **exchange) -> Asked:
     """Every case put to the game in ``work``, as :class:`Asked`, or
-    :class:`GameFailed` with the game's own words where it refused."""
-    write_exchange(work, cases)
-    source = os.path.join(work, "RedstoneProbe.java")
-    with open(source, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(PROBE)
+    :class:`GameFailed` with the game's own words where it refused. The
+    exchange is written by :func:`write_exchange`, ``exchange`` (its
+    ``premises``, ``world`` and ``virtual``) passed through, and the Java
+    run is :data:`PROBE_JAVA` itself, the work directory its own."""
+    write_exchange(work, cases, **exchange)
     run = subprocess.run(
         [JRE, "-Xmx2G", "-XX:-OmitStackTraceInFastThrow",
          "-XX:+ShowCodeDetailsInExceptionMessages", "-cp", os.pathsep.join(classpath),
-         source, work],
+         PROBE_JAVA, work],
         cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     failed = os.path.join(work, "answers.tsv.failed")
     if os.path.exists(failed):
@@ -3819,7 +3063,7 @@ def _item_stratum(made, by_token: dict) -> str:
     neighbor = _unseen(by_token["neighbor"])
     rest = all(answer_ == "same" for answer_ in shapes) and neighbor == "none"
     head = f"{word}, {'at rest' if rest else 'changes'}"
-    if word in redstone.CONTAINER_RESTS.values() and word != "chest":
+    if word in {PHASE2_FAMILIES[name] for name in PHASE2_CONTAINERS} and word != "chest":
         above = block_entity_of(made.cells[STEP['up']].name) if STEP["up"] in made.cells \
             else None
         beside = any(block_entity_of(made.cells[STEP[side]].name)
@@ -3907,10 +3151,14 @@ def sample(sweep: str, cases, game) -> tuple:
 GETTER_WHY = ("Level-taking methods asked over a Level generated at run time that "
               "answers the case's blocks, block entities the game loaded from the "
               "case's tags, and every entity query with none, recording where each "
-              "was asked; every other read throws. No server. Phase 3 re-asks a "
-              "sample of the update, item_update and analog sweeps inside the test "
-              "server.")
-LEVEL_WHY = "phase 3: what needs the test server"
+              "was asked; every other read throws. No server. tools/probe_level.py "
+              "re-asks the committed update, item_update and analog cases inside the "
+              "test server.")
+#: Why the level stage did not run here, and where it is recorded.
+LEVEL_WHY = ("asked by tools/probe_level.py, which records it in "
+             "fixtures/level_stage.json: the motion questions, and this fixture's "
+             "committed update, item_update and analog cases asked again inside the "
+             "test server")
 #: What the grid answers for a block entity, and for an entity query, in the
 #: fixture's own words (``stages.getter``).
 BLOCK_ENTITIES_WHY = ("loaded by the game's BlockEntity.loadStatic from each case's "
@@ -3918,13 +3166,17 @@ BLOCK_ENTITIES_WHY = ("loaded by the game's BlockEntity.loadStatic from each cas
 ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where it "
                 "was asked")
 
-#: The sweeps phase 1 vendored, in their order: gate 4 holds each as the
-#: fixture holds it while the game asked is the fixture's.
+#: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: Gate 4's words for a phase 1 sweep that moved.
-MOVED = ("the phase 1 sweep {name} came out otherwise than committed: the change "
-         "reaches the five families; find why before writing")
+#: The sweeps gate 4 holds, in their order: all ten, each as the fixture
+#: holds it while the game asked is the fixture's. Each classifies its cells
+#: by a table written out here (:data:`PHASE1_FAMILIES`,
+#: :data:`PHASE2_FAMILIES`), so a family the model gains moves none of them.
+HELD_SWEEPS = SWEEPS
+
+#: Gate 4's words for a sweep that moved.
+MOVED = "the sweep {name} came out otherwise than committed: find why before writing"
 
 
 def _cells_json(cells: dict, numbers: dict) -> list:
@@ -4078,7 +3330,7 @@ def premise_changes(found: dict, path: str) -> list:
 
 
 class Unheld(Exception):
-    """Gate 4 cannot hold the phase 1 sweeps to the fixture a run would
+    """Gate 4 cannot hold the sweeps to the fixture a run would
     replace: it is the game's own and cannot be read back, or which game's
     it is cannot be told. Nothing is written."""
 
@@ -4090,31 +3342,31 @@ def held_fixture(path: str, version: str):
     there or it is another game's, since a new game may move any answer.
     :class:`Unheld` where which game's it is cannot be read, or where it is
     ``version``'s and does not read back: a gate that passed over a file it
-    could not read would say the phase 1 sweeps held when nothing was
+    could not read would say the sweeps held when nothing was
     compared."""
     shown = _shown(path)
     if not os.path.exists(path):
-        return None, f"gate 4: no fixture at {shown}, so nothing holds the phase 1 sweeps"
+        return None, f"gate 4: no fixture at {shown}, so nothing holds the sweeps"
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
         game = json.loads(text).get("game")
     except (OSError, UnicodeDecodeError, ValueError, AttributeError) as broken:
         raise Unheld(f"gate 4: the fixture at {shown} cannot be read ({broken}), so "
-                     f"the phase 1 sweeps cannot be held to it: restore it or move it "
+                     f"the sweeps cannot be held to it: restore it or move it "
                      f"aside; nothing written") from None
     if not isinstance(game, str):
         raise Unheld(f"gate 4: the fixture at {shown} names no game it was asked of, so "
-                     f"the phase 1 sweeps cannot be held to it: restore it or move it "
+                     f"the sweeps cannot be held to it: restore it or move it "
                      f"aside; nothing written")
     if game != version:
         return None, (f"gate 4: the fixture at {shown} is {game}'s, not {version}'s: "
-                      f"the phase 1 sweeps are held only to a fixture of the game asked")
+                      f"the sweeps are held only to a fixture of the game asked")
     try:
         return read_redstone(text=text), None
     except (NBTError, ValueError) as broken:
         raise Unheld(f"gate 4: the fixture at {shown} is {version}'s and does not read "
-                     f"back ({broken}), so the phase 1 sweeps cannot be held to it: "
+                     f"back ({broken}), so the sweeps cannot be held to it: "
                      f"restore it or move it aside; nothing written") from None
 
 
@@ -4154,15 +3406,15 @@ def _case_parting(now: tuple, then: tuple) -> str | None:
     return None
 
 
-def phase1_moved(document: Redstone, committed: Redstone) -> list:
-    """Gate 4: ``(sweep, where)`` for each phase 1 sweep whose record -- its
-    seed, counts, digests and strata -- or whose committed cases, read back
-    as :class:`~fixtures.redstone_cases.Case` values, part from what
-    ``committed`` holds of it, in :data:`PHASE1_SWEEPS` order. The state
-    table may be numbered otherwise: a case holds states, not their
+def sweeps_moved(document: Redstone, committed: Redstone) -> list:
+    """Gate 4: ``(sweep, where)`` for each sweep of :data:`HELD_SWEEPS`
+    whose record -- its seed, counts, digests and strata -- or whose
+    committed cases, read back as :class:`~fixtures.redstone_cases.Case`
+    values, part from what ``committed`` holds of it, in that order. The
+    state table may be numbered otherwise: a case holds states, not their
     numbers, so the comparison is by content."""
     moved = []
-    for name in PHASE1_SWEEPS:
+    for name in HELD_SWEEPS:
         if name not in committed.sweeps:
             moved.append((name, "the committed fixture holds no record of it"))
             continue
@@ -4346,15 +3598,15 @@ def main(argv=None) -> int:
     if held is None:
         print(unheld)
     else:
-        moved = phase1_moved(composed, held)
+        moved = sweeps_moved(composed, held)
         if moved:
             for name, where in moved:
                 print(MOVED.format(name=name))
                 print(f"  {where}")
             print("nothing written")
             return 1
-        for name in PHASE1_SWEEPS:
-            print(f"gate 4: the phase 1 sweep {name} came out as committed")
+        for name in HELD_SWEEPS:
+            print(f"gate 4: the sweep {name} came out as committed")
     size = len(text.encode("utf-8"))
     if args.check:
         print(f"the model agrees with {args.version} on every case; --check: "

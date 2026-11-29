@@ -7,8 +7,12 @@ A machine is a :class:`~.circuit.Circuit` placed in the world -- a rule's
 its rule: every check over the whole plan first, every fault named, and
 then one write, or none. What it checks, in order, is the plan's fourteen
 checks as the program can make them yet (the method's docstring has each);
-what it cannot judge yet -- a piston, a rail, a machine that needs the sky
-or the dark -- it refuses by name rather than writes unjudged.
+what it cannot judge yet -- a rail, a machine that needs the sky or the
+dark, a piston's arm or a travel in progress -- it refuses by name rather
+than writes unjudged. A piston it writes retracted, at rest, and asks the
+motion model first what each one's extension and return would move (check
+13, :func:`~.standing.motion_check`); a stroke it finds out already is left
+as it stands, and one it finds moving is refused.
 
 It writes one paste a chunk, at that chunk's own DataVersion, through
 :meth:`~heaton_voxel.craft.build.Builder._paste_of` and
@@ -65,7 +69,8 @@ from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
 from ....snbt import to_snbt
 from ... import contents_facts, item_registry
-from ..._plan import PlanView, read_flags
+from ..._plan import (BORDER_CENTER_REACH, PlanView, _walls_said,
+                      border_walls, read_flags)
 from ...block_facts import (block_entity_of, classes_of, holds_fluid,
                             holds_water)
 from ...contents import (FACINGS, MINECART_KINDS, Contents, Occupant,
@@ -78,10 +83,11 @@ from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
 from . import proven
 from .circuit import _PLACEHOLDER, HAND, Circuit, _meets_frame, _shapes
 from .parts import _cell, _flag
-from .proof import PROOF_LEVELS, _bench_held, proof_of
+from .proof import PROOF_LEVELS, proof_of, refuse_proof
 from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
-                       _entity_word, _hung_in, _occupants_said, _rests,
-                       played, signal_check)
+                       _conserved, _entity_word, _hung_in, _occupants_said,
+                       _rests, motion_check, played, signal_check,
+                       stroke_poses)
 
 __all__ = ["MachineMixin", "MachineResult"]
 
@@ -117,8 +123,27 @@ _ENTITIES_ASPECT = ("what its entities do once the game loads them -- a "
 _PLAY = ("what the machine does once a control is used: the proof line says "
          "whether the game has run it")
 
-#: The classes of the blocks that move other blocks.
-_MOVERS = ("PistonBaseBlock", "PistonHeadBlock", "MovingPistonBlock")
+#: What a machine result names as not judged where the circuit holds a
+#: piston: the motion check follows what each stroke does to the blocks in
+#: its way, and nothing else.
+_MOTION_ASPECT = ("what a stroke does to whatever stands in its way that is "
+                  "no block -- a player, a mob, a cart, an item -- and the "
+                  "order strokes fire in: the proof line says whether the "
+                  "game has run it")
+
+#: The class of a piston's base, by which a circuit holding one is known.
+_PISTON = "PistonBaseBlock"
+
+#: The classes of the blocks of a piston that no machine is written with
+#: (check 2): its arm, which stands only while it is out, and a moving
+#: piston, a travel in progress. A machine is written at rest, its pistons
+#: retracted; no part writes either, so this is a guard.
+_MOVERS = ("PistonHeadBlock", "MovingPistonBlock")
+
+#: How :meth:`MachineResult.describe` says each pose a stroke was found in
+#: at the write.
+_POSE_WORDS = {"rest": "at rest", "out": "out, left as it stands",
+               "moving": "mid-stroke", "neither": "in neither pose"}
 
 #: The classes of the blocks that move items between containers: a hopper,
 #: and a dropper or a dispenser (a dropper's own chain holds
@@ -210,29 +235,6 @@ _TOWARD = {"down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1),
 _POP_BACK = 0.46875
 _POP_DEPTH = 0.0625
 _POP_WIDTH = 0.75
-
-#: How far from the origin, on either axis, a world border's walls may
-#: stand: ``WorldBorder.absoluteMaxSize``, which the game sets from
-#: ``MinecraftServer.getAbsoluteMaxWorldSize`` (javap 26.3). A dedicated
-#: server takes it from ``max-world-size`` in its server.properties
-#: instead (``DedicatedServer.getAbsoluteMaxWorldSize``), a file no save
-#: holds, so a server that lowers it is not judged here.
-_BORDER_REACH = 29_999_984
-
-#: How far from the origin, on either axis, the game reads a world border's
-#: center. ``WorldBorder.Settings.CODEC`` reads ``center_x`` and
-#: ``center_z`` each through ``Codec.doubleRange(-2.9999984E7,
-#: 2.9999984E7)``, the figure ``WorldBorder.MAX_CENTER_COORDINATE`` holds,
-#: whose check (``Codec.checkRange``, by ``Comparable.compareTo``) takes
-#: both ends and refuses a value past either, an infinite one among them,
-#: and NaN, which ``Double.compareTo`` ranks above every number. A file it
-#: refuses is no border the game stands: ``SavedDataStorage.readSavedData``
-#: keeps only what the codec reads, which a refused figure leaves nothing
-#: of (``DataResult.error``), and ``computeIfAbsent`` then stands a border
-#: of ``WorldBorder.Settings.DEFAULT`` in its place (javap 26.3). The same
-#: figure as :data:`_BORDER_REACH`, by another rule of the game's.
-_BORDER_CENTER_REACH = 29_999_984
-
 
 def _yzx(cell) -> tuple:
     return (cell[1], cell[2], cell[0])
@@ -392,10 +394,16 @@ class MachineResult:
     static checks read and did not judge -- always at least what a control
     powers beyond the declared nets. ``reach`` is the walk to its controls
     and back, or None where nothing was walked; ``pasted`` the lower tier's
-    result of each paste, in the order written.
+    result of each paste, in the order written. ``strokes`` is how each
+    declared stroke stood at the write, ``((name, pose), ...)`` in name
+    order as :attr:`~.standing.MotionCheck.poses` gives it -- ``"rest"``,
+    or ``"out"`` for one found out and left as it stands -- and empty for a
+    circuit declaring none.
 
-    :meth:`describe` says it one fact a line, the verdict files the
-    session's Builder merged beside the proof line, and after them, for
+    :meth:`describe` says it one fact a line -- for a circuit holding a
+    piston, how its strokes stood, after what its blocks hold -- the
+    verdict files the session's Builder merged beside the proof line, and
+    after them, for
     each chunk the machine's block entities stand in at another DataVersion
     than the game whose verdicts were read, whether the newest game's own
     chunk fixer turned every case of their kinds read at that DataVersion
@@ -408,13 +416,14 @@ class MachineResult:
     __slots__ = ("name", "circuit", "frame", "box", "ports", "claim",
                  "written", "already", "cleared", "removed", "proof",
                  "unjudged", "reach", "pasted", "block_entities", "entities",
-                 "entities_already", "kept", "unread", "_checks",
+                 "entities_already", "kept", "unread", "strokes", "_checks",
                  "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
                  removed=None, proof=None, unjudged=(), reach=None,
                  pasted=(), block_entities=0, entities=0, entities_already=0,
-                 kept=0, unread=0, checks=(), verdict_files=(), carried=()):
+                 kept=0, unread=0, checks=(), verdict_files=(), carried=(),
+                 strokes=()):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -434,6 +443,7 @@ class MachineResult:
         self.entities_already = entities_already
         self.kept = kept
         self.unread = unread
+        self.strokes = tuple(strokes)
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -455,11 +465,12 @@ class MachineResult:
 
     def describe(self) -> str:
         """The result one fact a line: what was written, left and cleared,
-        what was taken, what its blocks hold and what stands in it, the
-        proof and the verdict files read for it, what the newest game's own
-        chunk fixer does with its block entities in each chunk at another
-        DataVersion than the verdicts' game, the checks made, and what was
-        not judged, which is never nothing."""
+        what was taken, what its blocks hold and what stands in it, how its
+        strokes stood where it holds a piston, the proof and the verdict
+        files read for it, what the newest game's own chunk fixer does with
+        its block entities in each chunk at another DataVersion than the
+        verdicts' game, the checks made, and what was not judged, which is
+        never nothing."""
         low, high = self.box
         frame = self.frame
         hand = " mirrored" if frame.mirrored else ""
@@ -477,6 +488,11 @@ class MachineResult:
             lines.append(f"block entities written: {self.block_entities}; "
                          f"entities written: {self.entities} "
                          f"({self.entities_already} already standing)")
+        if any(_PISTON in classes_of(state.name)
+               for state in circuit.world_cells().values()):
+            said = ", ".join(f"{name} {_POSE_WORDS.get(pose, pose)}"
+                             for name, pose in self.strokes)
+            lines.append(f"strokes: {said or 'none declared'}")
         if self.kept:
             blocks = _count(self.kept, "machine block", "machine blocks")
             lines.append(f"kept as they stood: {blocks} holding other "
@@ -534,8 +550,10 @@ class MachineMixin:
            one of the five levels; ``name`` not a non-empty string, or one
            a pad or a reservation already has -- each an ``NBTError``;
         2. what nothing here writes yet, read off the circuit and the
-           generated facts: a rail, a piston, a machine that needs
-           something of where it stands -- one
+           generated facts: a rail, a piston's arm or a moving piston (no
+           part writes either: a machine is written at rest, its pistons
+           retracted), a machine that needs something of where it stands
+           -- one
            :class:`~heaton_voxel.craft.errors.Refused` naming each; a
            machine that destroys what it reaches, an ``NBTError`` without
            ``allow_destruction=True`` and refused from a Builder no
@@ -582,7 +600,16 @@ class MachineMixin:
         7. the proof again, with the DataVersion of each chunk it stands in;
         8. no cell of its claim claimed already: by a flight, an approach,
            or an earlier machine of the session, named;
-        9. what stands in its cells: each holds its block already, which is
+        9. what stands in its cells. First each declared stroke, by the pose
+           it stands in (:func:`~.standing.stroke_poses`): one found moving
+           -- a moving piston in its cells -- is refused, since nothing here
+           settles a stroke; one found out, its arm out and its blocks
+           moved, is left as it stands, every cell of it counted already,
+           the cell it keeps clear holding the moved block among them, and
+           ``MachineResult.strokes`` says so, the rest check at 12 then
+           judging the world's own fixed point (a piston out with its lever
+           on stands; one out with nothing powering it would come back).
+           Then each cell: each holds its block already, which is
            left as it stands (a running machine's lamp stays lit), or air;
            ``dig=True`` takes what an earthwork writer takes -- natural
            ground, cover, a tree, an ore -- and ``overwrite=True`` anything
@@ -641,7 +668,18 @@ class MachineMixin:
             unless the game has run the layout (``run`` or
             ``equivalent``). One refusal names every fault of the check,
             the surroundings first;
-        13. motion: nothing left, pistons being refused at 2;
+        13. motion (:func:`~.standing.motion_check`), over the world with
+            the plan laid: each piston's extension and return replayed by
+            the motion model from the rule's rest, a stroke found out judged
+            from its rest -- a travel the game does not make, one that
+            breaks a block, pushes into a cell the machine does not claim
+            or moves a block of the world's, and for a declared stroke a
+            push set or a pose out or back other than it declares, each a
+            fault; and what the model cannot judge -- a piston that declares
+            no stroke, two whose cells meet, a travel it cannot follow --
+            named in the result, a fault unless the game has run the layout
+            (``run`` or ``equivalent``), as check 12's are. One refusal
+            names every fault;
         14. the walk from ``doorstep`` to the cell a player stands on to
             work each control it is worked by hand, and back, with the plan
             laid (``walk=False`` skips it, and says so);
@@ -659,7 +697,9 @@ class MachineMixin:
         Then, written: the record kept and the claim taken under the
         machine's name, every cell, every block entity and entity it wrote
         and its signals read back -- a cell that does not stand as planned
-        there is a fault in this writer, never a judgment of the machine,
+        there is a fault in this writer, never a judgment of the machine --
+        its motion check, over the world as written, among what is read
+        back --
         so it raises an ``NBTError`` saying not to save, and ``finish()``
         lists the same faults -- and, with ``name``, a reservation over its
         columns, which :meth:`road`, :meth:`railway` and :meth:`approach`
@@ -741,7 +781,9 @@ class MachineMixin:
                             mirrored=frame.mirrored,
                             placed=placed.placed_digest(), reference=low,
                             size=size, world_version=world_version,
-                            chunk_versions=chunk_versions, verdicts=table)
+                            chunk_versions=chunk_versions, verdicts=table,
+                            class_digest=placed.class_digest(),
+                            placed_class=placed.placed_class_digest())
 
         found = looked_up()
         self._proof_refused(found, proof, what, table)
@@ -818,11 +860,13 @@ class MachineMixin:
                           f"it. Nothing was written", faults=claimed)
         checks.append("claims")
 
-        # 9. What stands in its cells.
+        # 9. What stands in its cells: each declared stroke by its pose
+        # first, one found moving refused and one found out left whole.
+        left = self._posed(placed, view, what)
         occupied = self._occupancy(cells, volume, expects, contents, stood,
                                    what, dig=dig, overwrite=overwrite,
                                    occupants=occupants, presence=presence,
-                                   beings=beings, view=view)
+                                   beings=beings, view=view, left=left)
         writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
@@ -857,7 +901,14 @@ class MachineMixin:
         unjudged = self._signal_refused(check, found, what)
         checks += list(check.judged)
 
-        # 13. Motion: pistons were refused at 2. 14. The walk.
+        # 13. Motion over the world with the plan laid, as 12 reads it.
+        moves = motion_check(placed, self.save, overlay=writes or None,
+                             block_entities=rendered or None,
+                             entities=planned, dimension=self.dimension)
+        unjudged += self._motion_refused(moves, found, what)
+        checks += list(moves.judged)
+
+        # 14. The walk.
         reach = None
         if not walk:
             unjudged.append("the walk to its controls: walk=False")
@@ -889,7 +940,7 @@ class MachineMixin:
         for cell in claim:
             self._machined[cell] = label
         self._machines.append(record)
-        faults, _ = self._machine_faults(record, exact=True)
+        faults, _, _ = self._machine_faults(record, exact=True)
         if faults:
             raise NBTError(
                 f"{what} was written but does not stand as planned -- "
@@ -905,6 +956,8 @@ class MachineMixin:
         if any(kind in classes_of(state.name) for state in cells.values()
                for kind in _MOVES_ITEMS):
             unjudged.append(_ITEMS_ASPECT)
+        if any(_PISTON in classes_of(state.name) for state in cells.values()):
+            unjudged.append(_MOTION_ASPECT)
         if occupants:
             unjudged.append(_ENTITIES_ASPECT)
         return MachineResult(
@@ -917,7 +970,7 @@ class MachineMixin:
             entities_already=len(occupied.occupants_already),
             kept=len(occupied.kept), unread=len(occupied.unread),
             checks=checks, verdict_files=self._verdict_files,
-            carried=_carried(contents, versions))
+            carried=_carried(contents, versions), strokes=moves.poses)
 
     # -- the checks -----------------------------------------------------------
 
@@ -928,8 +981,11 @@ class MachineMixin:
         machine without ``allow_destruction=True`` and lava or flowing
         water, each an ``NBTError``; then one
         :class:`~heaton_voxel.craft.errors.Refused` naming a destructive
-        machine from a Builder no worksite made, a rail, a piston, and what
-        it needs of where it stands. A block that keeps a block entity is
+        machine from a Builder no worksite made, a rail, a piston's arm or a
+        moving piston -- no part writes either, and a machine is written at
+        rest, its pistons retracted, so this is a guard -- and what it needs
+        of where it stands. A piston is written, and its strokes judged at
+        check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
         contents (``world_block_entities()``) -- and an item frame or a
         minecart with the entity pastes (``world_entities()``)."""
@@ -957,13 +1013,18 @@ class MachineMixin:
         if rails:
             faults.append(f"it holds a rail -- {_where(rails)} -- and rails "
                           f"and what a cart does on them are not judged yet")
-        movers = [(cells[cell].name, cell) for cell in order
-                  if any(mover in classes_of(cells[cell].name)
-                         for mover in _MOVERS)]
-        if movers:
-            faults.append(f"it holds a piston -- {_where(movers)} -- and a "
-                          f"piston moves blocks, and what a stroke moves is "
-                          f"not judged yet")
+        arms = [(cells[cell].name, cell) for cell in order
+                if _MOVERS[0] in classes_of(cells[cell].name)]
+        if arms:
+            faults.append(f"it holds a piston's arm -- {_where(arms)} -- and "
+                          f"a machine is written at rest, its pistons "
+                          f"retracted")
+        moving = [(cells[cell].name, cell) for cell in order
+                  if _MOVERS[1] in classes_of(cells[cell].name)]
+        if moving:
+            faults.append(f"it holds a moving piston -- {_where(moving)} -- "
+                          f"a travel in progress, and a machine is written at "
+                          f"rest, its pistons retracted")
         needs = tuple(placed.needs)
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
@@ -972,40 +1033,12 @@ class MachineMixin:
             raise Refused(f"{what} cannot be written yet: {_first(faults)}. "
                           f"Nothing was written", faults=faults)
 
-    @staticmethod
-    def _proof_refused(found, level: str, what: str, table=None) -> None:
-        """Refuse a proof (:meth:`machine`'s checks 3 and 7): a layout the
-        game failed whatever ``level`` says, and one below ``level`` --
-        each naming the tool that runs it again: ``tools/bench_machine.py``
-        where the verdict at its turn and hand in ``table`` (the Builder's,
-        the shipped one where None) is a bench file's, and
-        ``tools/probe_machines.py`` otherwise, with the bench beside it for
-        a layout the probe does not know."""
-        bench = _bench_held(found, table)
-        if found.failed is not None:
-            tool = ("tools/bench_machine.py" if bench
-                    else "tools/probe_machines.py")
-            raise Refused(
-                f"{what} failed in the game: {found.failed}. The layout does "
-                f"not do what its rule says, and proof= does not reach a "
-                f"layout the game has failed; {tool} runs it again. Nothing "
-                f"was written", faults=[found.failed])
-        if not found.at_least(level):
-            if bench:
-                how = ("Run it with tools/bench_machine.py --record, its "
-                       "verdict file handed to Builder(verdicts=), or pass "
-                       "proof='static' to build it on the static checks "
-                       "alone")
-            else:
-                how = ("Run it with tools/probe_machines.py, or pass "
-                       "proof='static' to build it on the static checks "
-                       "alone; a layout the probe does not know -- a "
-                       "session's own, or a rule in another casing -- is run "
-                       "with tools/bench_machine.py --record, its verdict "
-                       "file handed to Builder(verdicts=)")
-            raise Refused(
-                f"{what} has not been run in the game as it would stand here "
-                f"-- {found}. {how}. Nothing was written", faults=[str(found)])
+    #: Refuse a proof (:meth:`machine`'s checks 3 and 7): a layout the game
+    #: failed whatever the level asked says, and one below it, each saying
+    #: what to do by the proof's reason -- :func:`~.proof.refuse_proof`, the
+    #: one home of those words, called as ``_proof_refused(found, level,
+    #: what, table)``.
+    _proof_refused = staticmethod(refuse_proof)
 
     def _stood_contents(self, cells: dict, contents: dict) -> dict:
         """What each block-entity cell of the machine holds already where
@@ -1127,7 +1160,7 @@ class MachineMixin:
     def _occupancy(self, cells: dict, volume: dict, expects: dict,
                    contents: dict, stood: dict, what: str, *, dig: bool,
                    overwrite: bool, occupants=None, presence=None,
-                   beings=None, view=None) -> _Occupied:
+                   beings=None, view=None, left=frozenset()) -> _Occupied:
         """What stands in the machine's cells (:meth:`machine`'s check 9),
         as an :class:`_Occupied`, or one refusal naming every cell taken.
 
@@ -1160,7 +1193,12 @@ class MachineMixin:
         entity of the rule's standing as the rule stands it is left
         whatever it holds, and where none of its id stands it is written;
         every other entity in the claim is refused, naming where it stands,
-        since nothing here removes an entity."""
+        since nothing here removes an entity.
+
+        A cell of ``left`` -- the cells of a declared stroke found out
+        (:meth:`_posed`) -- is left as it stands and counted already, a
+        cell the machine keeps clear among them, holding the block the
+        stroke moved there."""
         writes: dict = {}
         written, already, cleared, kept, unread = [], [], [], [], []
         removed: dict = {}
@@ -1179,6 +1217,9 @@ class MachineMixin:
                     f"into lava")
 
         for cell in sorted(cells):
+            if cell in left:
+                already.append(cell)
+                continue
             want = cells[cell]
             found = self._read(cell)
             holds = contents.get(cell)
@@ -1212,6 +1253,9 @@ class MachineMixin:
                 faults.append(f"{cell} holds {found}, where the machine needs "
                               f"{want}: {advice}")
         for cell in sorted(volume):
+            if cell in left:
+                already.append(cell)
+                continue
             found = self._read(cell)
             if _empty(found):
                 continue
@@ -1292,7 +1336,7 @@ class MachineMixin:
         number -- its center, its size, and where it moves the size it
         moves to -- is an ``NBTError`` naming it, since where its walls
         stand cannot be said; so is a center the game's own reading refuses,
-        one past :data:`_BORDER_CENTER_REACH` either way or infinite, since
+        one past ``_plan.BORDER_CENTER_REACH`` either way or infinite, since
         the game stands no border of a file holding one: it stands its
         default border instead, and a file the game would set aside for
         another border is refused here, never read as that other border;
@@ -1307,7 +1351,7 @@ class MachineMixin:
         figures = dict(centers, size=border.size)
         if border.lerp_time > 0:
             figures["lerp_target"] = border.lerp_target
-        reach = _BORDER_CENTER_REACH
+        reach = BORDER_CENTER_REACH
         for figure, value in figures.items():
             if math.isnan(value):
                 raise NBTError(
@@ -1335,9 +1379,18 @@ class MachineMixin:
         entry the model did not judge, a fault unless the game has run the
         layout. The message is the surroundings rule's where it found
         anything, naming the wiring's faults after it, and the wiring's
-        otherwise. Returns the entries not judged, for the result."""
-        around = [fault for fault in check.faults if isinstance(fault, str)]
-        wired = [fault for fault in check.faults if not isinstance(fault, str)]
+        otherwise. The surroundings rule's faults are strings and the
+        model's are not, so a fault's type says which it is: a piston of
+        the machine's held back at rest, the rest check's
+        (``standing._JammedFault``), is counted with the wiring, never as
+        a thing beside the machine. Returns the entries not judged, for
+        the result."""
+
+        def wiring(fault) -> bool:
+            return not isinstance(fault, str)
+
+        around = [fault for fault in check.faults if not wiring(fault)]
+        wired = [fault for fault in check.faults if wiring(fault)]
         if found.level not in _TRUSTED:
             wired += [f"not judged, and the game has not run this layout: "
                       f"{entry}" for entry in check.unjudged]
@@ -1359,6 +1412,58 @@ class MachineMixin:
                           f"{_first(wired)}. Nothing was written",
                           faults=wired)
         return list(check.unjudged)
+
+    @staticmethod
+    def _posed(placed, view, what: str) -> frozenset:
+        """Each declared stroke of ``placed`` by the pose it stands in over
+        ``view``, the world as it stands (:meth:`machine`'s check 9, before
+        its cells): one found moving -- a moving piston in its cells, a
+        travel in progress -- refused, every one so found in one
+        :class:`~heaton_voxel.craft.errors.Refused`, since nothing here
+        settles a stroke; and the cells of each found out returned, to be
+        left as they stand. A stroke at rest, or in neither pose, is judged
+        cell by cell, as is a piston declaring none."""
+        if not placed.strokes:
+            return frozenset()
+        left: set = set()
+        moving = []
+        for name, (pose, at) in stroke_poses(placed, view).items():
+            if pose == "moving":
+                moving.append(f"stroke {name!r} is mid-stroke -- a moving "
+                              f"piston at {at} -- and nothing here settles a "
+                              f"stroke: it is written once its pistons have "
+                              f"come to rest")
+            elif pose == "out":
+                left.update(placed.world_stroke_cells(name))
+        if moving:
+            raise Refused(f"{what} cannot be written: {_first(moving)}. "
+                          f"Nothing was written", faults=moving)
+        return frozenset(left)
+
+    @staticmethod
+    def _motion_refused(moves, found, what: str) -> list:
+        """Refuse what the motion check found (:meth:`machine`'s check 13),
+        every fault of it in one refusal -- a travel the game does not make,
+        one that breaks a block or pushes into a cell the machine does not
+        claim, a block of the world's moved, a stroke that does not do what
+        it declares -- and every entry the model did not judge, a fault
+        unless the game has run the layout, as check 12's are. Returns the
+        entries not judged, for the result."""
+        faults = list(moves.faults)
+        unread = []
+        if found.level not in _TRUSTED:
+            unread = [f"not judged, and the game has not run this layout: "
+                      f"{entry}" for entry in moves.unjudged]
+        if faults:
+            raise Refused(f"{what} cannot be written: its pistons would not "
+                          f"move as its rule says -- "
+                          f"{_first(faults + unread)}. Nothing was written",
+                          faults=faults + unread)
+        if unread:
+            raise Refused(f"{what} cannot be written: what its pistons would "
+                          f"move is not all judged -- {_first(unread)}. "
+                          f"Nothing was written", faults=unread)
+        return list(moves.unjudged)
 
     def _machine_walk(self, placed, hands, doorstep, writes: dict, what: str):
         """The walk from ``doorstep`` to every hand port's stand and back,
@@ -1563,8 +1668,30 @@ class MachineMixin:
 
     def _machine_faults(self, record: _MachineRecord, *, exact: bool):
         """Every way the machine ``record`` holds does not stand as it was
-        written, over the world as it stands, and what of it was not
-        judged: ``(faults, unjudged)``, each a list of strings.
+        written, over the world as it stands, what of it was not judged,
+        and how it stands away from rest: ``(faults, unjudged,
+        not_at_rest)``, each a list of strings.
+
+        Each declared stroke is read by its pose first
+        (:func:`~.standing.stroke_poses`). One found out, its arm out and
+        its blocks moved, is one ``not_at_rest`` entry, ``"stroke '<name>'
+        stands with its arm out"``; one found moving is one too, ``"stroke
+        '<name>' is mid-stroke, a moving piston at <cell>"``, its blocks
+        held conserved as ``verify`` holds them (over its cells, exactly
+        its base, at most its arm and the blocks it moves, standing or
+        carried), a fault where they are not. The cells of either are not
+        compared with the rest, nor held empty where the machine keeps them
+        clear; and a machine found so is in play, so every other cell it
+        wrote is held as it may stand in play, as ``verify`` holds a
+        machine in play (``_same_standing`` with ``standing.played``) --
+        its lever thrown, its dust powered -- but with ``exact``, the
+        read-back right after the write, which holds what it wrote exactly
+        whatever the pose. What the signal check says of the cells of a
+        stroke found moving -- a rest fault or a net's finding at one, an
+        entry not judged opened by one -- is left out (:func:`_off_travel`):
+        it reads a travel the game finishes within two ticks, which the
+        stroke's ``not_at_rest`` entry names. Away from rest is never a
+        fault.
 
         Written cells are held to the states written -- exactly, with
         ``exact`` (right after the write, which nothing has touched), and
@@ -1591,31 +1718,55 @@ class MachineMixin:
         beside the claim meeting it, the game dropping whichever fails first
         (:func:`_crowded`), and no world border whose collision meets it
         (:meth:`_border_met`); no entity standing in its claim that its rule
-        does not hold; and its signals by ``standing.signal_check`` with the
+        does not hold; its signals by ``standing.signal_check`` with the
         cells the write excused (the record's ``spill``: the call's
-        ``spill=`` and the volume kept for a flow). What a block entity
-        standing already holds is not asked, nor
-        an entity standing already: each was left as it stood. An entry the
-        signal check did not judge is a fault where the record's proof is
-        below ``equivalent``, and is returned as not judged otherwise --
-        never dropped. Reads only; entity storage that cannot be read, in
-        the claim's box or round its frames, raises its ``NBTError``, as
-        does a world border that cannot be read, holds a figure that is no
-        number or holds a center the game's own reading refuses, round a
-        machine with a frame."""
+        ``spill=`` and the volume kept for a flow); and its motion by
+        ``standing.motion_check`` over the world as it stands, a stroke
+        found out judged from its rest, so a block stood since in a sweep,
+        or an immovable one in a push line, is a fault of the machine. What
+        a block entity standing already holds is not asked, nor an entity
+        standing already: each was left as it stood. An entry the signal
+        or the motion check did not judge is a fault where the record's
+        proof is below ``equivalent``, and is returned as not judged
+        otherwise -- never dropped, but for the motion check's word that a
+        stroke found moving is not judged, which its ``not_at_rest`` entry
+        says. Reads only; entity storage that cannot be read, in the
+        claim's box or round its frames, raises its ``NBTError``, as does a
+        world border that cannot be read, holds a figure that is no number
+        or holds a center the game's own reading refuses, round a machine
+        with a frame."""
         placed = record.placed
         faults = []
         cells = placed.world_cells()
         contents = placed.world_block_entities()
-        view = None
+        view = PlanView.over(self.save, dimension=self.dimension)
+        not_at_rest = []
+        posed: set = set()
+        moving = []
+        poses = stroke_poses(placed, view) if placed.strokes else {}
+        for stroke in placed.world_strokes():
+            pose, at = poses[stroke.name]
+            if pose == "out":
+                not_at_rest.append(f"stroke {stroke.name!r} stands with its "
+                                   f"arm out")
+            elif pose == "moving":
+                not_at_rest.append(f"stroke {stroke.name!r} is mid-stroke, a "
+                                   f"moving piston at {at}")
+                faults += _conserved(placed, stroke, view)
+                moving.append(stroke.name)
+            else:
+                continue
+            posed.update(placed.world_stroke_cells(stroke.name))
         for cell in sorted(cells):
+            if cell in posed:
+                continue
             want = cells[cell]
             found = self._peek(cell)
             if found is None:
                 faults.append(f"{cell}: nothing to read there, where the "
                               f"machine has {want}")
                 continue
-            if cell in record.written:
+            if cell in record.written and (exact or not posed):
                 same = (found.canonical() == want.canonical() if exact
                         else _same_crown(found, want))
             else:
@@ -1627,8 +1778,6 @@ class MachineMixin:
             keeps = block_entity_of(want.name)
             if keeps is None:
                 continue
-            if view is None:
-                view = PlanView.over(self.save, dimension=self.dimension)
             tile = view.block_entity(cell)
             if tile is None or _tile_kind(tile) != keeps[0]:
                 faults.append(f"{cell}: {found} holds no {keeps[0]} block "
@@ -1638,6 +1787,8 @@ class MachineMixin:
                                             view.chunk_version(cell),
                                             exact=exact)
         for cell in sorted(set(record.cleared) | set(placed.world_volume())):
+            if cell in posed:
+                continue
             found = self._peek(cell)
             if found is None:
                 faults.append(f"{cell}: nothing to read there, in the space "
@@ -1664,8 +1815,6 @@ class MachineMixin:
                               f"{stands}")
             elif not _empty(found):
                 faults.append(f"{cell} holds {found}, where {stands}")
-        if view is None:
-            view = PlanView.over(self.save, dimension=self.dimension)
         faults += _frames_met(occupants, view)
         faults += _crowded(occupants, placed.claim(), view)
         faults += self._border_met(occupants)
@@ -1674,18 +1823,29 @@ class MachineMixin:
         faults += _occupants_said(placed, _beings(view, placed), self.save,
                                   self.dimension, held=held, strangers=True,
                                   rule="the machine")
+        notes = []
         try:
             check = signal_check(placed, self.save, dimension=self.dimension,
                                  spill=record.spill)
         except Refused as refused:
             faults.append(f"its signals cannot be judged: {refused}")
-            return faults, []
-        faults += [str(fault) for fault in check.faults]
+            return faults, [], not_at_rest
+        travel = frozenset(cell for name in moving
+                           for cell in placed.world_stroke_cells(name))
+        said_faults, said_notes = _off_travel(check, travel, placed)
+        faults += said_faults
+        notes += said_notes
+        moves = motion_check(placed, self.save, dimension=self.dimension)
+        faults += list(moves.faults)
+        said = tuple(f"stroke {name!r}: mid-stroke, a moving piston at "
+                     for name in moving)
+        notes += [entry for entry in moves.unjudged
+                  if not (said and entry.startswith(said))]
         if record.proof.level in _TRUSTED:
-            return faults, list(check.unjudged)
+            return faults, notes, not_at_rest
         faults += [f"not judged, and the game has not run this layout: "
-                   f"{entry}" for entry in check.unjudged]
-        return faults, []
+                   f"{entry}" for entry in notes]
+        return faults, [], not_at_rest
 
     @staticmethod
     def _machines_refused(machines, strict: bool) -> None:
@@ -1703,16 +1863,45 @@ class MachineMixin:
     def _machines_checked_again(self):
         """``finish()``'s machine pass: every machine this session wrote,
         in the order written, checked again over the world as it now
-        stands (:meth:`_machine_faults`). Returns ``(faults, unjudged)``,
-        each entry opened ``machine '<name>': ``."""
-        machines, unjudged = [], []
+        stands (:meth:`_machine_faults`). Returns ``(faults, unjudged,
+        not_at_rest)``, each entry opened ``machine '<name>': ``, an
+        unjudged one ``machine '<name>': not judged: `` and one away from
+        rest ``machine '<name>': not at rest: ``."""
+        machines, unjudged, not_at_rest = [], [], []
         for record in self._machines:
-            faults, notes = self._machine_faults(record, exact=False)
+            faults, notes, away = self._machine_faults(record, exact=False)
             machines += [f"machine {record.name!r}: {fault}"
                          for fault in faults]
             unjudged += [f"machine {record.name!r}: not judged: {note}"
                          for note in notes]
-        return machines, unjudged
+            not_at_rest += [f"machine {record.name!r}: not at rest: {entry}"
+                            for entry in away]
+        return machines, unjudged, not_at_rest
+
+
+def _off_travel(check, travel: frozenset, placed) -> tuple:
+    """``(faults, unjudged)``: what the signal check ``check`` found, as
+    ``_machine_faults`` reports it, less what it says of the cells of
+    ``travel`` -- the cells of every stroke of ``placed`` found moving. A
+    rest fault, a held-back piston or a net's finding at one of them goes
+    (each a type with its ``cell``; the surroundings rule's strings stay
+    whole), and so does an entry not judged opened by one, as the signal
+    check words them (``"<cell>: ..."``, ``"<cell> <block>: ..."``, and a
+    net's ``"net <name>: <cell>: ..."``): a moving piston's rest, and what
+    reaches it, read a travel the game finishes within two ticks, which the
+    stroke's ``not_at_rest`` entry names. With ``travel`` empty, everything
+    the check found."""
+    if not travel:
+        return [str(fault) for fault in check.faults], list(check.unjudged)
+    faults = [str(fault) for fault in check.faults
+              if isinstance(fault, str)
+              or getattr(fault, "cell", None) not in travel]
+    opened = tuple(f"{cell}{end}" for cell in sorted(travel)
+                   for end in (": ", " "))
+    opened += tuple(f"net {net.name}: {cell}: "
+                    for net in placed.world_nets() for cell in sorted(travel))
+    return faults, [entry for entry in check.unjudged
+                    if not entry.startswith(opened)]
 
 
 def _settled(view, cell):
@@ -1926,37 +2115,6 @@ def _crowded(occupants: dict, claim, view) -> list:
     return faults
 
 
-def _border_walls(border, size: float) -> tuple:
-    """``(min_x, max_x, min_z, max_z)``: where the world border ``border``
-    -- the lower tier's ``WorldBorder`` -- stands at ``size`` blocks
-    across, each wall half of that from its center and none further from
-    the origin than :data:`_BORDER_REACH` (``StaticBorderExtent.updateBox``,
-    ``MovingBorderExtent.getMinX`` and its kin, ``Mth.clamp``; javap
-    26.3)."""
-    reach = float(_BORDER_REACH)
-
-    def clamped(value: float) -> float:
-        return -reach if value < -reach else min(value, reach)
-
-    return (clamped(border.center_x - size / 2),
-            clamped(border.center_x + size / 2),
-            clamped(border.center_z - size / 2),
-            clamped(border.center_z + size / 2))
-
-
-def _figure(value: float) -> str:
-    """A coordinate of a border's wall in words: a whole one without its
-    point."""
-    return str(int(value)) if value.is_integer() else repr(value)
-
-
-def _walls_said(walls) -> str:
-    """Where a border's walls stand (:func:`_border_walls`), in words."""
-    x0, x1, z0, z1 = walls
-    return (f"x {_figure(x0)} to {_figure(x1)} and z {_figure(z0)} to "
-            f"{_figure(z1)}")
-
-
 def _bordered(occupants: dict, border) -> list:
     """The faults, in cell order, of each item frame of ``occupants``
     (``{cell: Occupant}``) that the world border ``border`` would meet --
@@ -1971,7 +2129,8 @@ def _bordered(occupants: dict, border) -> list:
     meets (javap 26.3).
 
     The border's collision is everything past the whole blocks its walls
-    stand in, each low wall floored and each high one ceiled
+    stand in (``_plan.border_walls``, the one home of where they stand),
+    each low wall floored and each high one ceiled
     (``StaticBorderExtent.updateBox``), and the game asks it of an entity
     near the walls alone: one whose position is within a margin past them
     -- the wider of the box's sides along x and z, or a block, whichever is
@@ -2006,13 +2165,17 @@ def _bordered(occupants: dict, border) -> list:
         return []
     moving = border.lerp_time > 0 and border.lerp_target != border.size
     sizes = (border.size, border.lerp_target) if moving else (border.size,)
-    small = _border_walls(border, min(sizes))
-    large = _border_walls(border, max(sizes))
+
+    def walls(size: float) -> tuple:
+        return border_walls(border.center_x, border.center_z, size)
+
+    small = walls(min(sizes))
+    large = walls(max(sizes))
     if moving:
         stands = (f"the world border moves from "
-                  f"{_walls_said(_border_walls(border, border.size))} to "
-                  f"{_walls_said(_border_walls(border, border.lerp_target))} "
-                  f"once the world loads, and at some size on the way")
+                  f"{_walls_said(walls(border.size))} to "
+                  f"{_walls_said(walls(border.lerp_target))} once the world "
+                  f"loads, and at some size on the way")
         then = (" if it asks while the border passes, which nothing here can "
                 "say -- move the machine clear of where the border moves")
     else:

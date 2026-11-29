@@ -87,6 +87,7 @@ from heaton_voxel.craft.errors import IllegalItem, Refused
 from heaton_voxel.nbt import (
     TAG_DOUBLE,
     TAG_FLOAT,
+    TAG_INT,
     NBTError,
     TagByte,
     TagCompound,
@@ -1843,34 +1844,37 @@ class ReadTests(unittest.TestCase):
         self.assertTrue(placed.occupant.raw)
         self.assertEqual(placed.cell, self.FRAME_CELL)
 
-    def test_a_frame_moved_by_one_placement_key_reads_raw(self):
-        """Its ``block_pos`` moved a cell and its ``Pos`` not: never the
-        planned frame, and anchored where its ``block_pos`` says."""
+    def test_a_frame_moved_by_one_placement_key_reads_as_the_game_hangs_it(self):
+        """Its ``block_pos`` moved a cell and its ``Pos`` not: the game
+        takes the ``block_pos``, a cell from the ``Pos``, and sets the
+        ``Pos`` from it and ``Facing`` (``_takes_block_pos``), so it is the
+        frame hung at the cell its ``block_pos`` names, never placed as
+        planned. Its ``Facing`` turned, the game sets the ``Pos`` from that
+        ``Facing`` too, so it is the frame hung on the other side."""
         frame = Occupant.item_frame(Stack("stick"), on="north")
         tag = self.frame_tag(frame)
         tag["block_pos"] = TagIntArray([4, 64, -5])
         placed = Occupant.read(tag, 5023, facts=FACTS)
-        self.assertTrue(placed.occupant.raw)
-        self.assertEqual(placed.cell, (4, 64, -5))
-        self.assertNotEqual(placed.occupant, frame)
+        self.assertEqual(placed, Placed(frame, (4, 64, -5), (1, 2, 3, 4)))
+        self.assertNotEqual(placed, Placed(frame, self.FRAME_CELL, (1, 2, 3, 4)))
         tag = self.frame_tag(frame)
         tag["Facing"] = TagByte(2)
-        self.assertTrue(Occupant.read(tag, 5023, facts=FACTS).occupant.raw)
+        turned = frame.with_on(redstone.OPPOSITE[FACINGS[2]])
+        self.assertNotEqual(turned, frame)
+        self.assertEqual(Occupant.read(tag, 5023, facts=FACTS),
+                         Placed(turned, self.FRAME_CELL, (1, 2, 3, 4)))
 
-    def test_a_frame_stored_at_another_pos_reads_raw_though_the_game_would_move_it(self):
+    def test_a_frame_stored_within_16_blocks_of_its_block_pos_reads_as_the_frame(self):
         """The game sets a frame's ``Pos`` from its ``block_pos`` and
         ``Facing`` as it loads one, wherever the ``block_pos`` lies within
-        16 blocks of the ``Pos`` stored
-        (``BlockAttachedEntity.readAdditionalSaveData``, then
-        ``ItemFrame.setDirection`` through
-        ``HangingEntity.recalculateBoundingBox``, javap, 26.3). The read
-        compares ``Pos`` all the same, since every writer here and the
-        game put it where ``placement`` does: a frame stored at another
-        ``Pos`` -- the middle of its cell, a hair off its face, inside
-        another cell -- with its ``block_pos`` and ``Facing`` as placed,
-        reads raw, anchored at its ``block_pos``, its ``Pos`` kept as
-        stored. Raw is the one side the read errs to: a raw read is looked
-        at, never taken for the frame."""
+        16 blocks of the cell the stored ``Pos`` falls in: ``Entity.load``
+        reads ``Pos``, ``BlockAttachedEntity.readAdditionalSaveData`` takes
+        ``block_pos`` where ``blockPos.closerThan(blockPosition(), 16.0)``,
+        and ``ItemFrame.setDirection`` then sets ``Pos`` through
+        ``HangingEntity.recalculateBoundingBox`` (javap, 26.3). So a frame
+        stored at another ``Pos`` -- the middle of its cell, a hair off its
+        face, seven cells along -- with its ``block_pos`` and ``Facing`` as
+        placed, reads as the frame, anchored at its ``block_pos``."""
         frame = Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)
         x, y, z = self.FRAME_CELL
         self.assertEqual([float(axis) for axis in self.frame_tag(frame)["Pos"]],
@@ -1881,12 +1885,123 @@ class ReadTests(unittest.TestCase):
             with self.subTest(pos=pos):
                 tag = self.frame_tag(frame)
                 tag["Pos"] = TagList([TagDouble(axis) for axis in pos], TAG_DOUBLE)
+                self.assertEqual(Occupant.read(tag, 5023, facts=FACTS),
+                                 Placed(frame, self.FRAME_CELL, (1, 2, 3, 4)))
+
+    def test_a_frame_the_game_would_not_take_the_block_pos_of_reads_raw(self):
+        """The game takes a frame's ``block_pos`` only where its squared
+        distance from the cell ``Pos`` falls in is under 256
+        (``Vec3i.distSqr`` under ``Mth.square(16.0)``, javap, 26.3), and
+        otherwise logs it and does not take it, which is not followed here:
+        such a frame reads raw, anchored at its ``block_pos``, its ``Pos``
+        kept as stored. So does one whose ``Pos`` does not read as three
+        finite doubles -- floats, two numbers, none at all. The cell is the
+        one ``Pos`` falls in once ``Entity.load`` has clamped it, x and z
+        to +/-3.0000512E7 and y to +/-2.0E7, so a frame past the clamp
+        whose ``Pos`` is a block from its ``block_pos`` reads raw too, and
+        one inside it as the frame."""
+        frame = Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)
+        x, y, z = self.FRAME_CELL
+
+        def stored_at(pos):
+            tag = self.frame_tag(frame)
+            if pos is None:
+                del tag["Pos"]
+            else:
+                tag["Pos"] = pos
+            return tag
+
+        def at(dx, dy, dz, within=(0.5, 0.5, 0.5)):
+            return TagList([TagDouble(base + step + part) for base, step, part
+                            in zip(self.FRAME_CELL, (dx, dy, dz), within)],
+                           TAG_DOUBLE)
+
+        typed = {"(15, 5, 2): 254": at(15, 5, 2),
+                 "(12, 10, 3): 253": at(12, 10, 3),
+                 "(-15, 0, 0): 225, on the cell's low face": at(-15, 0, 0, (0.0, 0.5, 0.5)),
+                 "(0, 0, 15): 225, a hair under the next cell": at(0, 0, 15, (0.5, 0.5, 1 - 2 ** -20))}
+        raw = {"(16, 0, 0): 256": at(16, 0, 0),
+               "(0, -16, 0): 256": at(0, -16, 0),
+               "(0, 0, 16): 256, on the cell's low face": at(0, 0, 16, (0.5, 0.5, 0.0)),
+               "(-16, 0, 0): 256, a hair under the cell -15": at(-16, 0, 0, (0.5, 0.5, 1 - 2 ** -20)),
+               "(12, 10, 4): 260": at(12, 10, 4),
+               "(300, 0, 0)": at(300, 0, 0),
+               "floats": TagList([TagFloat(x + 0.5), TagFloat(y + 0.5),
+                                  TagFloat(z + 0.03125)], TAG_FLOAT),
+               "two numbers": TagList([TagDouble(x + 0.5), TagDouble(y + 0.5)],
+                                      TAG_DOUBLE),
+               "not finite": TagList([TagDouble(math.inf), TagDouble(y + 0.5),
+                                      TagDouble(z + 0.03125)], TAG_DOUBLE),
+               "absent": None}
+        for name, pos in typed.items():
+            with self.subTest(typed=name):
+                self.assertEqual(Occupant.read(stored_at(pos), 5023, facts=FACTS),
+                                 Placed(frame, self.FRAME_CELL, (1, 2, 3, 4)))
+        for name, pos in raw.items():
+            with self.subTest(raw=name):
+                tag = stored_at(pos)
                 placed = Occupant.read(tag, 5023, facts=FACTS)
                 self.assertTrue(placed.occupant.raw)
                 self.assertEqual((placed.cell, placed.uuid),
                                  (self.FRAME_CELL, (1, 2, 3, 4)))
                 kept = placed.occupant.nbt(5023, cell=self.FRAME_CELL)
-                self.assertEqual(to_snbt(kept["Pos"]), to_snbt(tag["Pos"]))
+                if pos is None:
+                    self.assertNotIn("Pos", kept)
+                else:
+                    self.assertEqual(to_snbt(kept["Pos"]), to_snbt(tag["Pos"]))
+        # A Pos that is not finite, its block_pos at the cell _takes_block_pos's
+        # own clamp would take it to (Python's min and max carry a NaN to the
+        # bound), so that only its test of finite numbers keeps it raw.
+        corner = {"NaN x": ((math.nan, y + 0.5, z + 0.03125), (30000512, y, z)),
+                  "inf x": ((math.inf, y + 0.5, z + 0.03125), (30000512, y, z)),
+                  "-inf y": ((x + 0.5, -math.inf, z + 0.03125), (x, -20000000, z)),
+                  "NaN z": ((x + 0.5, y + 0.5, math.nan), (x, y, 30000512))}
+        for name, (pos, block) in corner.items():
+            with self.subTest(not_finite=name):
+                tag = stored_at(TagList([TagDouble(axis) for axis in pos],
+                                        TAG_DOUBLE))
+                tag["block_pos"] = TagIntArray(list(block))
+                self.assertFalse(contents._takes_block_pos(tag))
+                placed = Occupant.read(tag, 5023, facts=FACTS)
+                self.assertTrue(placed.occupant.raw)
+                self.assertEqual(placed.cell, block)
+        # A block_pos that is not three ints in an int array, its Pos as
+        # placed: what the game makes of it is not followed here, so the
+        # frame reads raw. Asked of _takes_block_pos too, since a read
+        # compares block_pos as stored and would read a list of three ints
+        # raw whatever that function answered.
+        stored = {"a list of three ints": TagList(
+                      [TagInt(x), TagInt(y), TagInt(z)], TAG_INT),
+                  "two ints": TagIntArray([x, y]),
+                  "four ints": TagIntArray([x, y, z, 0])}
+        for name, block in stored.items():
+            with self.subTest(block_pos=name):
+                tag = self.frame_tag(frame)
+                tag["block_pos"] = block
+                self.assertFalse(contents._takes_block_pos(tag))
+                placed = Occupant.read(tag, 5023, facts=FACTS)
+                self.assertTrue(placed.occupant.raw)
+                self.assertEqual(placed.uuid, (1, 2, 3, 4))
+        clamped = {"y 20000100, past the clamp": ((0, 20000100, 0), True),
+                   "y -20000100, past the clamp": ((0, -20000100, 0), True),
+                   "x 30000600, past the clamp": ((30000600, 64, 0), True),
+                   "z -30000600, past the clamp": ((0, 64, -30000600), True),
+                   "y 19999990, inside the clamp": ((0, 19999990, 0), False),
+                   "x 30000500, inside the clamp": ((30000500, 64, 0), False)}
+        for name, (cell, past) in clamped.items():
+            with self.subTest(clamped=name):
+                tag = frame.nbt(5023, cell=cell, uuid=(1, 2, 3, 4), facts=FACTS)
+                moved = [float(axis) for axis in tag["Pos"]]
+                moved[0] += 1
+                tag["Pos"] = TagList([TagDouble(axis) for axis in moved], TAG_DOUBLE)
+                placed = Occupant.read(tag, 5023, facts=FACTS)
+                self.assertEqual(placed.cell, cell)
+                if past:
+                    self.assertTrue(placed.occupant.raw)
+                    kept = placed.occupant.nbt(5023, cell=cell)
+                    self.assertEqual(to_snbt(kept["Pos"]), to_snbt(tag["Pos"]))
+                else:
+                    self.assertEqual(placed, Placed(frame, cell, (1, 2, 3, 4)))
 
     def test_a_cart_moved_within_its_cell_reads_equal(self):
         """Where in its cell it stands, how it moves, whether it is on the
@@ -2494,11 +2609,15 @@ class ReadTests(unittest.TestCase):
                 self.assertEqual(to_snbt(placed.occupant.nbt(version, cell=case.cell,
                                                              uuid=case.uuid)), to_snbt(tag))
 
-    def test_a_saved_frame_with_one_placement_key_moved_reads_raw(self):
-        """Its ``block_pos`` moved a cell and its ``Pos`` not, its ``Pos``
-        moved a cell and its ``block_pos`` not, or its ``Facing`` turned:
-        never the planned frame, and anchored where its ``block_pos``
-        says."""
+    def test_a_saved_frame_with_one_placement_key_moved_reads_as_the_game_hangs_it(self):
+        """Each frame the game saved, with one key that places it moved,
+        reads as the game would hang it as it loads it: the game takes a
+        ``block_pos`` a cell from the ``Pos`` and sets the ``Pos`` from it
+        and ``Facing`` (``_takes_block_pos``). Its ``block_pos`` moved a
+        cell, it is the frame hung where that says; its ``Pos`` moved a
+        cell, it is the planned frame, since the game puts the ``Pos``
+        back; its ``Facing`` turned, it is the frame hung on the other
+        side, in its cell."""
         fixture = vendored()
         version = fixture.entities.data_version
         frames = [case for case in contents_cases.ENTITY_CASES if case.make().hangs]
@@ -2508,19 +2627,24 @@ class ReadTests(unittest.TestCase):
             text = fixture.entities.cases[case.name].game
             pos = parse_snbt(text)["Pos"]
             facing = int(parse_snbt(text)["Facing"])
-            for key, moved, cell in (
-                    ("block_pos", TagIntArray([x + 1, y, z]), (x + 1, y, z)),
-                    ("block_pos", TagIntArray([x, y - 1, z]), (x, y - 1, z)),
+            turned = (facing + 1) % len(FACINGS)
+            for key, moved, hung in (
+                    ("block_pos", TagIntArray([x + 1, y, z]),
+                     Placed(occupant, (x + 1, y, z), case.uuid)),
+                    ("block_pos", TagIntArray([x, y - 1, z]),
+                     Placed(occupant, (x, y - 1, z), case.uuid)),
                     ("Pos", TagList([TagDouble(float(pos[0]) + 1.0), pos[1], pos[2]],
-                                    TAG_DOUBLE), case.cell),
-                    ("Facing", TagByte((facing + 1) % len(FACINGS)), case.cell)):
+                                    TAG_DOUBLE),
+                     Placed(occupant, case.cell, case.uuid)),
+                    ("Facing", TagByte(turned),
+                     Placed(occupant.with_on(redstone.OPPOSITE[FACINGS[turned]]),
+                            case.cell, case.uuid))):
                 with self.subTest(case=case.name, key=key, moved=to_snbt(moved)):
                     tag = parse_snbt(text)
                     tag[key] = moved
-                    placed = Occupant.read(tag, version)
-                    self.assertTrue(placed.occupant.raw)
-                    self.assertNotEqual(placed, Placed(occupant, case.cell, case.uuid))
-                    self.assertEqual(placed.cell, cell)
+                    self.assertEqual(Occupant.read(tag, version), hung)
+                    if key != "Pos":
+                        self.assertNotEqual(hung, Placed(occupant, case.cell, case.uuid))
 
     def test_a_saved_frame_stored_with_another_rotation_reads_as_the_game_rewrites_it(self):
         """The game sets a frame's yaw and pitch from its ``Facing`` on load

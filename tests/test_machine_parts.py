@@ -30,6 +30,15 @@ once the game has ticked it (``HopperBlockEntity.pushItemsTick``, javap,
 rather than kept as found. ``machines/stock.py``, the one hand-written
 machine file that names item ids, is held to the game's item registry.
 
+Phase 3's three parts -- a piston, named by the side its arm pushes out
+of, and the slime and honey blocks -- are held the same way: each state
+written out here from the game's own rule that a piston's arm leaves by
+its ``facing`` (``PistonBaseBlock.checkIfExtend``, javap 26.3), every
+refusal in its words, each turned by every frame, a retracted piston read
+back as its part and a piston with its arm out, or an arm, refused. Their
+rigs are the motion family's (``rigs.motion_cases()``), held in
+``tests/test_motion_rigs.py``.
+
 The rigs that put each part to the game (:mod:`.rigs`) are held here as far
 as they can be without it: 146 cases on 146 layouts, every constructor and
 every value that decides what the game does among them; each case compiling
@@ -90,6 +99,7 @@ from heaton_voxel.craft.build import _common  # noqa: E402
 from heaton_voxel.craft.build.machines import parts, proven, rigs  # noqa: E402
 from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
 from heaton_voxel.craft.build.machines import stock  # noqa: E402
+from heaton_voxel.craft.build.machines import casing as casing_roles  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import Circuit, Net  # noqa: E402
 from heaton_voxel.craft.build.machines.parts import (  # noqa: E402
     _entity_part,
@@ -162,8 +172,8 @@ CONTENTS_CLASSES = {"HopperBlock": "hopper", "DropperBlock": "dropper",
 
 #: _plain's third reason, in its words, for the blocks that keep a block
 #: entity and that no part writes.
-MOVING_PISTON_WORDS = ("a moving piston is a piston's stroke in progress, "
-                       "never a block a circuit holds: phase 3's motion")
+MOVING_PISTON_WORDS = ("a moving piston is a travel in progress, never a "
+                       "block a circuit holds")
 TRAPPED_CHEST_WORDS = ("a trapped chest is a signal source while it is "
                        "open: a part for it comes with M4")
 NO_PART_WORDS = "it holds a block entity, and no part writes one for it yet"
@@ -327,6 +337,29 @@ def every_block_contents_part(at=AT):
                             kind="minecraft:smoker"))
 
 
+#: The side a piston's arm pushes out of is its ``facing``: the game
+#: resolves an extension from ``pos.relative(FACING)``
+#: (``PistonBaseBlock.checkIfExtend``, javap 26.3), and a part writes every
+#: piston retracted. Written out here, one row a side.
+PISTON_FACINGS = {"down": "down", "up": "up", "north": "north",
+                  "south": "south", "east": "east", "west": "west"}
+
+
+def every_motion_part(at=AT):
+    """One part for every value of every intent argument of phase 3's
+    three constructors, with the state the parts module's docstring says
+    it writes, built here from its words: twelve pistons, plain and
+    sticky, each retracted and facing the side its arm pushes out of; a
+    slime block; a honey block."""
+    for pushing, facing in PISTON_FACINGS.items():
+        for sticky in FLAGS:
+            block = "sticky_piston" if sticky else "piston"
+            yield (Part.piston(at, pushing=pushing, sticky=sticky),
+                   f"minecraft:{block}[extended=false,facing={facing}]")
+    yield Part.slime(at), "minecraft:slime_block"
+    yield Part.honey(at), "minecraft:honey_block"
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -388,7 +421,48 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(part.at, AT)
                 self.assertEqual(part.occupant, occupant)
                 self.assertIsNone(part.contents)
+        for part, state in every_motion_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
+
+    def test_a_piston_faces_the_side_its_arm_pushes_out_of(self):
+        """The twelve pistons, written out here: plain and sticky, each
+        retracted and facing the side ``pushing`` names, since the game's
+        arm leaves by ``facing``; the slime and the honey block, each its
+        block's one state; every state one the registry has, and each
+        part's intent as given and defaulted."""
+        self.assertEqual(
+            [(dict(part.intent), str(part.cells[AT]))
+             for part, _ in every_motion_part()][:4],
+            [({"pushing": "down", "sticky": False},
+              "minecraft:piston[extended=false,facing=down]"),
+             ({"pushing": "down", "sticky": True},
+              "minecraft:sticky_piston[extended=false,facing=down]"),
+             ({"pushing": "up", "sticky": False},
+              "minecraft:piston[extended=false,facing=up]"),
+             ({"pushing": "up", "sticky": True},
+              "minecraft:sticky_piston[extended=false,facing=up]")])
+        made = list(every_motion_part())
+        self.assertEqual(len(made), 14)
+        self.assertEqual(len({part for part, _ in made}), 14)
+        for part, state in made:
+            written = part.cells[AT]
+            values = properties_of(written.name)
+            self.assertEqual(set(written.properties), set(values), state)
+            for key, value in written.properties.items():
+                self.assertIn(value, values[key], (state, key))
+        self.assertEqual(Part.piston(AT, pushing="east"),
+                         Part.piston(AT, pushing="east", sticky=False))
+        self.assertEqual(dict(Part.slime(AT).intent), {})
+        self.assertEqual(dict(Part.honey(AT).intent), {})
+        self.assertNotEqual(Part.slime(AT), Part.honey(AT))
+        self.assertFalse(Part.piston(AT, pushing="up").casing)
 
     def test_the_kinds_are_in_their_order_appended_never_reordered(self):
         """Every kind of part, written out here in the order a circuit
@@ -400,7 +474,10 @@ class ConstructorTests(unittest.TestCase):
             "block", "dust", "repeater", "torch", "lever", "button", "plate",
             "lamp", "found",
             "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
-            "comparator", "frame", "cart"))
+            "comparator", "frame", "cart",
+            "piston", "slime", "honey"))
+        self.assertEqual(PART_KINDS[-3:], ("piston", "slime", "honey"),
+                         "phase 3's three, appended")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -848,7 +925,10 @@ class RefusalTests(unittest.TestCase):
                          lambda c: Part.furnace(c, front="north"),
                          lambda c: Part.comparator(c, toward="east"),
                          lambda c: Part.frame(c, on="north"),
-                         lambda c: Part.cart(c, kind="plain")):
+                         lambda c: Part.cart(c, kind="plain"),
+                         lambda c: Part.piston(c, pushing="up"),
+                         lambda c: Part.slime(c),
+                         lambda c: Part.honey(c)):
                 self.assertRefused(NBTError, lambda: make(at),
                                    "a part's cell must be three whole "
                                    "numbers, got")
@@ -874,6 +954,9 @@ class RefusalTests(unittest.TestCase):
             "comparator": lambda **k: Part.comparator(AT, toward="east", **k),
             "frame": lambda **k: Part.frame(AT, on="north", **k),
             "cart": lambda **k: Part.cart(AT, kind="plain", **k),
+            "piston": lambda **k: Part.piston(AT, pushing="up", **k),
+            "slime": lambda **k: Part.slime(AT, **k),
+            "honey": lambda **k: Part.honey(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -881,7 +964,8 @@ class RefusalTests(unittest.TestCase):
                   "dropper": "firing=", "dispenser": "firing=",
                   "chest": "front=", "barrel": "lid=", "furnace": "front=",
                   "comparator": "toward=", "frame": "turns=",
-                  "cart": "kind="}
+                  "cart": "kind=", "piston": "pushing=",
+                  "slime": "its cell alone", "honey": "its cell alone"}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -892,10 +976,13 @@ class RefusalTests(unittest.TestCase):
                                        lambda: call(**{raw: "north"}),
                                        f"Part.{kind} takes", intent[kind],
                                        f"no {raw}=")
-            # Any other word is the same refusal, naming the arguments.
+            # Any other word is the same refusal, naming the arguments --
+            # or, for a part that takes its cell alone, saying so.
             self.assertRefused(TypeError, lambda: call(delays=2),
                                f"Part.{kind} takes", "no delays=",
-                               f"Part.{kind}'s arguments are")
+                               f"Part.{kind}'s one argument is its cell"
+                               if kind in ("slime", "honey")
+                               else f"Part.{kind}'s arguments are")
 
     def test_a_repeaters_raw_facing_is_named_for_what_it_is(self):
         self.assertRefused(TypeError,
@@ -948,6 +1035,57 @@ class RefusalTests(unittest.TestCase):
                  "Part.cart's arguments are kind= and items=")):
             self.assertRefused(TypeError, call, words)
 
+    def test_a_pistons_slimes_and_honeys_words(self):
+        """Phase 3's three constructors' refusals, each in its words,
+        written out: ``pushing=`` left out; a raw facing, named for what a
+        piston's facing is, and any other word naming the arguments; no
+        ``extended=``, since a piston is written retracted; a side that is
+        none of the six; a sticky flag that is no flag; and a slime or a
+        honey block given a facing, which has no side to aim."""
+        self.assertRefusedIn(
+            TypeError, lambda: Part.piston(AT),
+            "Part.piston needs pushing=, the side its arm pushes out of")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.piston(AT, pushing="up", facing="up"),
+            "Part.piston takes pushing=, the side its arm pushes out of, and "
+            "no facing=: a piston's facing is the side its arm pushes out "
+            "of, which pushing= names")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.piston(AT, pushing="up", toward="up"),
+            "Part.piston takes pushing=, the side its arm pushes out of, and "
+            "no toward=: Part.piston's arguments are pushing= and sticky=")
+        for given in ({"extended": False}, {"extended": True},
+                      {"extended": True, "facing": "up"}):
+            self.assertRefusedIn(
+                TypeError, lambda: Part.piston(AT, pushing="up", **given),
+                "Part.piston takes no extended=: a piston is written "
+                "retracted, at rest, and its arm comes out when it is "
+                "powered")
+        for pushing in ("forward", "Up", 0, None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.piston(AT, pushing=pushing),
+                f"Part.piston's pushing is one of down, up, north, south, "
+                f"east, west -- the side its arm pushes out of -- not "
+                f"{pushing!r}")
+        for sticky in (1, 0, "true", None):
+            self.assertRefusedIn(
+                NBTError,
+                lambda: Part.piston(AT, pushing="up", sticky=sticky),
+                f"sticky must be True or False, got {sticky!r}")
+        for kind, noun in (("slime", "slime block"),
+                           ("honey", "honey block")):
+            make = getattr(Part, kind)
+            self.assertRefusedIn(
+                TypeError, lambda: make(AT, facing="up"),
+                f"Part.{kind} takes its cell alone, and no facing=: a {noun} "
+                f"has no side to aim")
+            self.assertRefusedIn(
+                TypeError, lambda: make(AT, sticky=True),
+                f"Part.{kind} takes its cell alone, and no sticky=: "
+                f"Part.{kind}'s one argument is its cell")
+            with self.assertRaises(TypeError):
+                make(AT, "minecraft:slime_block")
+
     def test_an_intent_argument_left_out(self):
         for call, words in (
                 (lambda: Part.repeater(AT),
@@ -979,7 +1117,10 @@ class RefusalTests(unittest.TestCase):
                  "Part.frame needs on=, the block it hangs on"),
                 (lambda: Part.cart(AT),
                  "Part.cart needs kind=, which minecart it is: plain, chest "
-                 "or hopper")):
+                 "or hopper"),
+                (lambda: Part.piston(AT),
+                 "Part.piston needs pushing=, the side its arm pushes out "
+                 "of")):
             self.assertRefused(TypeError, call, words)
 
     def test_each_new_parts_word_outside_its_list(self):
@@ -1206,6 +1347,10 @@ class RefusalTests(unittest.TestCase):
                     ("dot", lambda v: Part.dust(AT, dot=v)),
                     ("casing", lambda v: Part.block(AT, "minecraft:stone",
                                                     casing=v))):
+                if flag == "casing" and isinstance(value, str):
+                    # A string is a casing role, refused by the roles' own
+                    # words (RoleTests).
+                    continue
                 self.assertRefused(NBTError, lambda: call(value),
                                    f"{flag} must be True or False, got "
                                    f"{value!r}")
@@ -1362,9 +1507,12 @@ class RefusalTests(unittest.TestCase):
              ("a target's power is what a hit leaves it, and with no "
               "scheduled tick it stays powered: write it at power 0",)),
             ("minecraft:target[power=1]", ("write it at power 0",)),
-            ("minecraft:slime_block", ("Part.slime or Part.honey, phase 3",)),
-            ("minecraft:piston_head", ("a piston arm stands with its piston: "
-                                       "phase 3",)),
+            ("minecraft:slime_block", ("use Part.slime",)),
+            ("minecraft:honey_block", ("use Part.honey",)),
+            ("minecraft:piston", ("use Part.piston",)),
+            ("minecraft:piston_head", ("a piston's arm stands only while its "
+                                       "piston is out, and a part writes a "
+                                       "piston retracted",)),
             ("minecraft:oak_fence[north=true]",
              ("names north, which the circuit derives from its neighbors",)),
         )
@@ -1388,11 +1536,35 @@ class RefusalTests(unittest.TestCase):
                             ("minecraft:redstone_lamp", "lamp")):
             self.assertRefused(NBTError, lambda: Part.block(AT, block),
                                f"use Part.{part}")
+        # Phase 3's parts, by name: a retracted piston of either kind, a
+        # slime block and a honey block, in the words written out here.
+        for block, part in (("minecraft:piston", "piston"),
+                            ("minecraft:sticky_piston[facing=up]", "piston"),
+                            ("minecraft:slime_block", "slime"),
+                            ("minecraft:honey_block", "honey")):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.block(AT, block),
+                f"Part.block takes a plain block -- casing, a carrier, a "
+                f"floor, glass -- and {block} is not one: use Part.{part}")
+        # A piston with its arm out, of either kind, is told first why
+        # Part.piston writes it otherwise.
+        for block in ("minecraft:piston[extended=true]",
+                      "minecraft:sticky_piston[extended=true,facing=up]"):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.block(AT, block),
+                f"Part.block takes a plain block -- casing, a carrier, a "
+                f"floor, glass -- and {block} is not one: a part writes a "
+                f"piston retracted, and its arm comes out when it is "
+                f"powered: use Part.piston")
+        self.assertRefusedIn(
+            NBTError,
+            lambda: Part.block(AT, "minecraft:piston_head[facing=up]"),
+            "Part.block takes a plain block -- casing, a carrier, a floor, "
+            "glass -- and minecraft:piston_head[facing=up] is not one: a "
+            "piston's arm stands only while its piston is out, and a part "
+            "writes a piston retracted")
         # And the readers a later phase brings a part for.
-        for block, words in (("minecraft:piston", "Part.piston, phase 3"),
-                             ("minecraft:sticky_piston",
-                              "Part.piston, phase 3"),
-                             ("minecraft:tnt", "Part.tnt, phase M6"),
+        for block, words in (("minecraft:tnt", "Part.tnt, phase M6"),
                              ("minecraft:rail", "Part.rails, phase M4"),
                              ("minecraft:powered_rail",
                               "Part.rails, phase M4"),
@@ -1409,9 +1581,6 @@ class RefusalTests(unittest.TestCase):
         for block in ("minecraft:lightning_rod", "minecraft:tripwire_hook"):
             self.assertRefused(NBTError, lambda: Part.block(AT, block),
                                "a signal source with a facing")
-        self.assertRefused(NBTError,
-                           lambda: Part.block(AT, "minecraft:honey_block"),
-                           "Part.slime or Part.honey")
         for block in ("minecraft:oak_stairs[shape=outer_left]",
                       "minecraft:cobblestone_wall[up=false]",
                       "minecraft:glass_pane[east=true,west=true]"):
@@ -1443,11 +1612,13 @@ def _independently_refused(name: str) -> bool:
         or facts.sticky)
 
 
-#: ``_plain``'s fifth reason: the classes a phase-1 part writes, anywhere in
-#: a block's chain.
+#: ``_plain``'s fifth reason: the classes a phase-1 or a phase-3 part
+#: writes, anywhere in a block's chain -- a piston of either kind, slime and
+#: honey being phase 3's.
 PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
-                "BasePressurePlateBlock", "RedstoneLampBlock"}
+                "BasePressurePlateBlock", "RedstoneLampBlock",
+                "PistonBaseBlock", "SlimeBlock", "HoneyBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -1521,9 +1692,9 @@ class PlainTests(unittest.TestCase):
             elif mechanics(name).source:
                 want = "a signal source with a facing"
             elif mechanics(name).sticky:
-                want = "Part.slime or Part.honey"
+                want = "a sticky block drags what stands beside it"
             else:
-                want = "a piston arm"
+                want = "a piston's arm stands only while its piston is out"
             if want not in said:
                 wrong.append(f"{name}: {said!r} wants {want!r}")
         self.assertEqual(wrong, [])
@@ -1536,10 +1707,13 @@ class PlainTests(unittest.TestCase):
                  | set(parts._CONTENTS_CLASSES)
                  | set(parts._READERS_PLANNED) | set(parts._SOURCES_PLANNED)
                  | {parts._MOVING_PISTON, parts._TRAPPED_CHEST,
-                    parts._PISTON_HEAD, parts._TARGET})
+                    parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
-                         "the phase-1 part classes are _plain's fifth reason")
+                         "the classes phase 1's and phase 3's parts write "
+                         "are _plain's fifth reason")
+        self.assertNotIn("PistonBaseBlock", parts._READERS_PLANNED,
+                         "a piston's part has come")
         self.assertEqual(dict(parts._CONTENTS_CLASSES), CONTENTS_CLASSES,
                          "the contents parts' own classes, written out")
         self.assertEqual(sorted(set(parts._PART_CLASSES.values())
@@ -1590,6 +1764,48 @@ class PlainTests(unittest.TestCase):
         for name in coppers:
             self.assertIn("ChestBlock", classes_of(name))
             self.assertEqual(_plain(BlockState(name)), NO_PART_WORDS, name)
+
+    def test_phase_3s_blocks_are_sent_to_their_parts_and_the_rest_named(self):
+        """A piston of either kind, slime and honey are sent to the parts
+        that write them, each in every state, a piston with its arm out told
+        first that a part writes it retracted; the arm, which stands only
+        while its piston is out, and the moving piston, a stroke in
+        progress, are each refused in their own words; and the ninth
+        reason, a sticky block no part writes, which no block of 26.3
+        reaches, says so for slime once its part is taken away."""
+        for name, part in (("minecraft:piston", "piston"),
+                           ("minecraft:sticky_piston", "piston"),
+                           ("minecraft:slime_block", "slime"),
+                           ("minecraft:honey_block", "honey")):
+            values = properties_of(name)
+            keys = sorted(values)
+            for combo in itertools.product(*(values[key] for key in keys)):
+                state = BlockState(name, dict(zip(keys, combo)))
+                words = f"use Part.{part}"
+                if state.properties.get("extended") == "true":
+                    words = ("a part writes a piston retracted, and its arm "
+                             "comes out when it is powered: use Part.piston")
+                self.assertEqual(_plain(state), words, state)
+        arm = ("a piston's arm stands only while its piston is out, and a "
+               "part writes a piston retracted")
+        for facing in SIX:
+            for kind in ("normal", "sticky"):
+                state = BlockState("minecraft:piston_head", {
+                    "facing": facing, "short": "false", "type": kind})
+                self.assertEqual(_plain(state), arm, state)
+                moving = BlockState("minecraft:moving_piston", {
+                    "facing": facing, "type": kind})
+                self.assertEqual(_plain(moving), MOVING_PISTON_WORDS, moving)
+        self.assertEqual(
+            sorted(name for name in BLOCK_IDS if mechanics(name).sticky),
+            ["minecraft:honey_block", "minecraft:slime_block"],
+            "26.3's sticky blocks are the two a part writes")
+        less = {key: value for key, value in parts._PART_CLASSES.items()
+                if key != "SlimeBlock"}
+        with mock.patch.object(parts, "_PART_CLASSES", less):
+            self.assertEqual(_plain(BlockState("minecraft:slime_block")),
+                             "a sticky block drags what stands beside it, "
+                             "and no part writes this one")
 
     def test_a_plain_signal_source_and_a_falling_block_are_plain(self):
         for name in ("minecraft:redstone_block", "minecraft:target",
@@ -1813,6 +2029,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_entity_part():
         yield part
+    for part, _ in every_motion_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -1835,8 +2053,10 @@ def _standing(part: Part) -> list:
 #: The intent arguments that name a direction, which a frame turns:
 #: where a signal leaves, what a part hangs on, how a floor lever lies,
 #: where a hopper sends, where a dropper or a dispenser fires, where a
-#: chest's or a furnace's front faces and where a barrel's lid is.
-DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid")
+#: chest's or a furnace's front faces, where a barrel's lid is and where a
+#: piston's arm pushes out.
+DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid",
+              "pushing")
 
 
 def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
@@ -1873,6 +2093,34 @@ class CommutationTests(unittest.TestCase):
     which a circuit needs of it. And leaving the intent's directions where
     they were puts another state, or another facing, in the world, so the
     check is one that can fail."""
+
+    def test_a_pistons_pushing_turns_as_the_schematic_turns_its_facing(self):
+        """A piston placed by each frame faces where the lower tier's own
+        turn of a schematic puts its facing (``properties_rotated_cw`` and
+        ``properties_mirrored``, the route a stamp takes): up and down stay
+        as they are, and a compass side turns with the frame. Turning
+        ``pushing`` by the frame's heading names the same state, so the
+        part's words and the schematic route agree."""
+        from heaton_voxel.schem.transforms import (properties_mirrored,
+                                                   properties_rotated_cw)
+        turns = {"south": 0, "west": 1, "north": 2, "east": 3}
+        for part, _ in every_motion_part():
+            state = part.cells[AT]
+            for frame in FRAMES:
+                # A frame mirrored flips x first, then turns.
+                properties = dict(state.properties)
+                if frame.mirrored:
+                    properties = properties_mirrored(properties, "x",
+                                                     block=state.name)
+                for _ in range(turns[frame.facing]):
+                    properties = properties_rotated_cw(properties)
+                schematic = BlockState(state.name, properties).canonical()
+                placed = Circuit([part], name="one").turned(frame)
+                (_, written), = placed.world_cells().items()
+                self.assertEqual(written, schematic, (part, frame))
+                alike = _placed_alike(part, frame)
+                self.assertEqual(alike.cells[alike.at], schematic,
+                                 (part, frame))
 
     def test_a_part_turned_is_the_part_its_turned_intent_names(self):
         made = list(_commuting_parts())
@@ -1921,10 +2169,11 @@ class CommutationTests(unittest.TestCase):
         comparator's toward, a hopper's into, a dropper's or a dispenser's
         firing, a chest's or a furnace's front, a barrel's lid, a torch's,
         a lever's, a button's or an item frame's on, a floor lever's handle
-        left out and so north, a plain block's facing or axis -- the same
-        words placed unturned write another state, or hang the item frame
-        another way; and every kind with a direction meets such a frame,
-        while a minecart, which faces nothing, never does."""
+        left out and so north, a plain block's facing or axis, a piston's
+        pushing -- the same words placed unturned write another state, or
+        hang the item frame another way; and every kind with a direction
+        meets such a frame, while a minecart, a slime block and a honey
+        block, which face nothing, never do."""
         moved = set()
         for part in _commuting_parts():
             base = None
@@ -1948,7 +2197,7 @@ class CommutationTests(unittest.TestCase):
         self.assertEqual(moved, {"block", "repeater", "torch", "lever",
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
-                                 "frame"})
+                                 "frame", "piston"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -2075,6 +2324,17 @@ ONE_OF_EACH = (
     (lambda: Part.cart((3, 0, 0), kind="chest"),
      "Part.cart((3, 0, 0), kind='chest')",
      "chest minecart at (3, 0, 0), empty"),
+    # Phase 3's three: a piston named by the side its arm pushes out of.
+    (lambda: Part.piston((0, -3, 0), pushing="up", sticky=True),
+     "Part.piston((0, -3, 0), pushing='up', sticky=True)",
+     "sticky piston at (0, -3, 0) pushing up"),
+    (lambda: Part.piston((0, 0, 0), pushing="east"),
+     "Part.piston((0, 0, 0), pushing='east')",
+     "piston at (0, 0, 0) pushing east"),
+    (lambda: Part.slime((1, 0, 0)), "Part.slime((1, 0, 0))",
+     "slime block at (1, 0, 0)"),
+    (lambda: Part.honey((1, 0, 0)), "Part.honey((1, 0, 0))",
+     "honey block at (1, 0, 0)"),
 )
 
 
@@ -2158,7 +2418,8 @@ class ValueTests(unittest.TestCase):
         for part, _ in every_part():
             self.assertEqual(pickle.loads(pickle.dumps(part)), part)
         for part, *_ in itertools.chain(every_block_contents_part(),
-                                        every_entity_part()):
+                                        every_entity_part(),
+                                        every_motion_part()):
             self.assertEqual(pickle.loads(pickle.dumps(part)), part)
 
     def test_immutable(self):
@@ -2186,6 +2447,95 @@ class ValueTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             Part.frame(AT, on="north").cells[AT] = BlockState(
                 "minecraft:stone")
+
+
+
+class RoleTests(unittest.TestCase):
+    """A casing cell may name the role it plays, one of ``casing.ROLES``:
+    ``Part.block(casing="line")`` is casing in that role, the
+    role kept in its intent only where one is named, so a part marked
+    ``casing=True`` or not at all keeps the intent, the repr and the pickle
+    it had. The reprs and words pinned here are this library's own text;
+    what a role holds a block to is the circuit's (``tests/test_circuit.py``)
+    and the casing module's (``tests/test_machine_casing.py``)."""
+
+    def test_a_role_marks_the_cell_casing_and_is_kept_in_its_intent(self):
+        for role in casing_roles.ROLES:
+            with self.subTest(role=role):
+                part = Part.block(AT, "minecraft:stone", casing=role)
+                self.assertTrue(part.casing)
+                self.assertEqual(part.role, role)
+                self.assertEqual(dict(part.intent),
+                                 {"block": "minecraft:stone", "casing": True,
+                                  "role": role})
+                self.assertEqual(dict(part.cells),
+                                 {AT: BlockState("minecraft:stone")})
+                self.assertEqual(repr(part),
+                                 f"Part.block((2, -1, 5), 'minecraft:stone', "
+                                 f"casing={role!r})")
+                self.assertEqual(part.describe(),
+                                 f"stone at (2, -1, 5), casing, {role}")
+
+    def test_casing_true_names_no_role_and_keeps_what_it_had(self):
+        marked = Part.block(AT, "minecraft:stone", casing=True)
+        self.assertTrue(marked.casing)
+        self.assertIsNone(marked.role)
+        self.assertEqual(dict(marked.intent),
+                         {"block": "minecraft:stone", "casing": True})
+        self.assertEqual(repr(marked),
+                         "Part.block((2, -1, 5), 'minecraft:stone', "
+                         "casing=True)")
+        self.assertEqual(marked.describe(), "stone at (2, -1, 5), casing")
+        plain = Part.block(AT, "minecraft:stone")
+        self.assertIsNone(plain.role)
+        self.assertEqual(dict(plain.intent),
+                         {"block": "minecraft:stone", "casing": False})
+        for part, *_ in itertools.chain(every_part(),
+                                        every_block_contents_part(),
+                                        every_entity_part()):
+            if part.kind != "block":
+                self.assertIsNone(part.role, part)
+
+    def test_a_role_outside_the_vocabulary_is_refused(self):
+        for role in ("floor", "Line", "", "line ", "casing"):
+            with self.subTest(role=role):
+                with self.assertRaises(NBTError) as caught:
+                    Part.block(AT, "minecraft:stone", casing=role)
+                self.assertEqual(str(caught.exception),
+                                 f"a casing's role is one of line, course, "
+                                 f"leaf, not {role!r}")
+
+    def test_a_role_is_part_of_the_value(self):
+        line = Part.block(AT, "minecraft:stone", casing="line")
+        self.assertEqual(line, Part.block(list(AT), ("minecraft:stone", {}),
+                                          casing="line"))
+        self.assertEqual(hash(line), hash(Part.block(AT, "minecraft:stone",
+                                                     casing="line")))
+        for other in (Part.block(AT, "minecraft:stone", casing="course"),
+                      Part.block(AT, "minecraft:stone", casing=True),
+                      Part.block(AT, "minecraft:stone")):
+            self.assertNotEqual(line, other)
+        for role in casing_roles.ROLES:
+            part = Part.block(AT, "minecraft:smooth_stone", casing=role)
+            for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+                back = pickle.loads(pickle.dumps(part, protocol))
+                self.assertEqual(back, part)
+                self.assertEqual(back.role, role)
+                self.assertEqual(dict(back.intent), dict(part.intent))
+            self.assertIs(copy.deepcopy(part), part)
+        with self.assertRaises(AttributeError):
+            line.role = "course"
+
+    def test_a_part_names_a_role_and_the_circuit_holds_the_block_to_it(self):
+        """Fitness is the circuit's to judge, over the settled state: a part
+        alone takes any plain block in any role, and still refuses a Mix,
+        since a part is one exact block."""
+        self.assertEqual(Part.block(AT, "minecraft:sand",
+                                    casing="course").role, "course")
+        mix = Mix([("minecraft:stone", 1), ("minecraft:andesite", 1)])
+        with self.assertRaises(TypeError) as caught:
+            Part.block(AT, mix, casing="line")
+        self.assertIn("is a Mix", str(caught.exception))
 
 
 class InferredTests(unittest.TestCase):
@@ -2217,7 +2567,6 @@ class InferredTests(unittest.TestCase):
                       "minecraft:oak_door[half=upper]",
                       "minecraft:observer[facing=down,powered=true]",
                       "minecraft:target[power=11]",
-                      "minecraft:piston[facing=up]",
                       "minecraft:lava",
                       "minecraft:water[level=1]",
                       "minecraft:oak_stairs[waterlogged=true]"):
@@ -2228,6 +2577,75 @@ class InferredTests(unittest.TestCase):
                 self.assertEqual(back.cells[AT], given)
                 self.assertEqual(dict(back.intent), {"state": str(given)})
                 self.assertFalse(back.casing)
+
+    def test_a_retracted_piston_slime_and_honey_are_their_parts(self):
+        """Each of phase 3's parts is read back from the state it writes
+        as itself: a retracted piston by its facing, the sticky one by its
+        block; a slime and a honey block their parts -- never kept as
+        found."""
+        for part, state in every_motion_part():
+            with self.subTest(part=part):
+                back = _inferred(AT, state)
+                self.assertEqual(back, part)
+                self.assertEqual(back.kind, part.kind)
+                self.assertEqual(str(back.cells[AT]), state)
+        self.assertEqual(_inferred(AT, "minecraft:sticky_piston[facing=up]"),
+                         Part.piston(AT, pushing="up", sticky=True))
+        self.assertEqual(_inferred(AT, "minecraft:piston"),
+                         Part.piston(AT, pushing="north"),
+                         "a bare piston is its block's default: north")
+
+    def test_a_piston_with_its_arm_out_and_an_arm_are_refused(self):
+        """A circuit is read at rest: a piston base with its arm out, of
+        either kind and facing any way, and a piston's arm, in every
+        state, are refused in the words written out here, never kept as
+        found."""
+        for facing in SIX:
+            for block in ("minecraft:piston", "minecraft:sticky_piston"):
+                state = f"{block}[extended=true,facing={facing}]"
+                with self.subTest(state=state):
+                    self.assertRefusedIn(
+                        NBTError, lambda: _inferred(AT, state),
+                        f"(2, -1, 5) holds {state}, a piston with its arm "
+                        f"out: a circuit is read at rest, its pistons "
+                        f"retracted")
+            for kind in ("normal", "sticky"):
+                for short in ("false", "true"):
+                    state = (f"minecraft:piston_head[facing={facing},"
+                             f"short={short},type={kind}]")
+                    with self.subTest(state=state):
+                        self.assertRefusedIn(
+                            NBTError, lambda: _inferred(AT, state),
+                            f"(2, -1, 5) holds {state}, a piston's arm: a "
+                            f"circuit is read at rest, its pistons "
+                            f"retracted")
+        with self.assertRaises(IllegalBlock):
+            _inferred(AT, "minecraft:piston_head[extended=true]")
+
+    def test_found_keeps_no_piston_arm_out_and_no_arm(self):
+        """A piston with its arm out and a piston's arm are refused as
+        found in the same words as a read -- an unpickling of a found part
+        made before phase 3 among the ways to ask -- while a retracted
+        piston, asked for as found, is still kept."""
+        out = "minecraft:sticky_piston[extended=true,facing=up]"
+        self.assertRefusedIn(
+            NBTError, lambda: _found(AT, out),
+            f"(2, -1, 5) holds {out}, a piston with its arm out: a circuit "
+            f"is read at rest, its pistons retracted")
+        arm = "minecraft:piston_head[facing=up,short=false,type=sticky]"
+        self.assertRefusedIn(
+            NBTError, lambda: _found(AT, arm),
+            f"(2, -1, 5) holds {arm}, a piston's arm: a circuit is read at "
+            f"rest, its pistons retracted")
+        self.assertRefusedIn(
+            NBTError, lambda: parts._rebuilt_part(
+                "found", AT, {"state": arm}),
+            f"(2, -1, 5) holds {arm}, a piston's arm: a circuit is read at "
+            f"rest, its pistons retracted")
+        kept = _found(AT, "minecraft:piston[facing=up]")
+        self.assertEqual(kept.kind, "found")
+        self.assertEqual(str(kept.cells[AT]),
+                         "minecraft:piston[extended=false,facing=up]")
 
     def test_a_part_that_would_write_another_state_is_not_forced(self):
         """The constructors write back every legal state they name, so
@@ -3352,11 +3770,9 @@ class RigTests(unittest.TestCase):
                          "first, as they stood")
         self.assertEqual(rigs.RigCase._fields, ("id", "part", "intent",
                                                 "circuit", "steps", "outcome"))
-        self.assertEqual(rigs.STEP_VERBS, (
-            "wake", "use", "press", "drop", "delay", "expect", "put", "holds",
-            "block", "lies", "wait", "snapshot", "unchanged"))
         # The verbs the harness compiles, in its own table's order: the two
         # lists cannot drift apart, since the harness never reads this one.
+        # The verbs written out are tests/test_scenario.py's.
         self.assertEqual(rigs.STEP_VERBS, tuple(sc._RIG_VERBS))
         self.assertIs(rigs.cases(), self.cases, "built once and kept")
 
@@ -3403,14 +3819,18 @@ class RigTests(unittest.TestCase):
                 if (case.part, key) in found:
                     found[(case.part, key)].add(value)
         self.assertEqual(found, domains)
-        # Every kind meets the game, and every kind but the plain block
-        # through a rig of its own: the plain block's rig is the lever's
-        # on east.
+        # Every kind meets the game here, and every kind but the plain
+        # block through a rig of its own: the plain block's rig is the
+        # lever's on east. A piston, slime and honey meet it among the
+        # motion rigs, rigs.motion_cases(), family motion, which
+        # tests/test_motion_rigs.py holds: a family of their own, so that
+        # these 146 stand as the game ran them.
+        motion = {"piston", "slime", "honey"}
         self.assertEqual({case.part for case in self.cases},
-                         set(PART_KINDS) - {"found"})
+                         set(PART_KINDS) - {"found"} - motion)
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
-                         set(PART_KINDS) - {"found", "block"},
+                         set(PART_KINDS) - {"found", "block"} - motion,
                          "the plain block's rig is the lever's on east")
 
     def test_the_plain_blocks_twin_is_the_lever_rig_on_glass(self):

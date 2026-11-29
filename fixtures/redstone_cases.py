@@ -262,6 +262,12 @@ def _action(action) -> str:
         return f"tick:{action[1]}:{action[2]}"
     if action[0] == "remove":
         return "remove"
+    if action[0] == "event":
+        # A piston's block event (Level.blockEvent, sent by checkIfExtend):
+        # its type -- 0 to extend, 1 to contract, 2 to contract where the
+        # cell two ahead is a moving piston still extending (or ticked this
+        # game tick) -- and its facing's name.
+        return f"event:{action[1]}:{action[2]}"
     return f"unread({action!r})"
 
 
@@ -281,12 +287,14 @@ class _Seeing:
     member for member -- each member the model reads of a view (a cell's
     state and why it was not read, its block entity and why that was not
     read, what a container holds, its chunk's version, the entities in a
-    box, the cells laid, the world's flags) -- and a ``seen`` list, which
+    box, the cells laid, the world's flags, its floor and top, its border
+    and why that is not known) -- and a ``seen`` list, which
     the model appends ``(kind, cell)`` to wherever it asks the view for
     entities. Made fresh for each question."""
 
     __slots__ = ("_view", "seen", "state", "why", "block_entity", "block_entity_why",
-                 "stored_items", "chunk_version", "entities")
+                 "stored_items", "chunk_version", "entities", "y_range", "in_border",
+                 "border_why")
 
     def __init__(self, view):
         self._view = view
@@ -300,6 +308,9 @@ class _Seeing:
         self.stored_items = view.stored_items
         self.chunk_version = view.chunk_version
         self.entities = view.entities
+        self.y_range = view.y_range
+        self.in_border = view.in_border
+        self.border_why = view.border_why
 
     @property
     def cells(self):

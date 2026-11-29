@@ -19,6 +19,8 @@ probe builds and runs (``tools/probe_machines.py``): :func:`rule_class`
 and :func:`samples` reach a rule's module only when asked. A slice -- a
 rule that proves an axis rather than answering a request, ``LampSwitch``
 for the signal and ``HopperRun`` for items -- names no request.
+``RetractableBridge``, phase 3's rule, is the first entry that answers a
+row: "retractable bridges", built at span 1 and widened in M2.
 
 :data:`UNPROVEN` is a requested rule the game has not passed, refused by
 name, with its last trace. A row goes there only by the owner's decision,
@@ -241,6 +243,10 @@ RULES = (
               ((("casing", "minecraft:stone"),),), "F", ()),
     RuleEntry("HopperRun", "itemways", "itemways",
               ((("casing", "minecraft:stone"),),), "F", ()),
+    RuleEntry("RetractableBridge", "pistons", "pistons",
+              ((("span", 1), ("casing", "minecraft:stone"),
+                ("deck", "minecraft:smooth_stone")),), "F",
+              ("retractable bridges",)),
 )
 
 

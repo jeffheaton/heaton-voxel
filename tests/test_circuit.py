@@ -77,9 +77,11 @@ import ast
 import contextlib
 import copy
 import functools
+import gzip
 import hashlib
 import io
 import itertools
+import inspect
 import math
 import os
 import pickle
@@ -108,9 +110,13 @@ from heaton_voxel.craft.block_facts import (  # noqa: E402
     mechanics,
 )
 from heaton_voxel.craft.block_registry import BLOCK_IDS  # noqa: E402
+from heaton_voxel.craft.build.machines import (  # noqa: E402
+    circuit as circuit_module,
+)
 from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     _meets_frame,
     _MOVING_PISTON,
+    _rebuilt_circuit,
     casing_class,
     casing_members,
     Circuit,
@@ -122,15 +128,22 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     NET_KINDS,
     Port,
     PORT_KINDS,
+    Stroke,
     Tiled,
     VOLUMES,
 )
+from heaton_voxel.craft.build.machines import (  # noqa: E402
+    HopperRun,
+    LampSwitch,
+)
+from heaton_voxel.craft.build.machines import casing as casing_roles  # noqa: E402
 from heaton_voxel.craft.build.machines.layout import (  # noqa: E402
     CONTENTS_FORMAT,
     LAYOUT_HEADER,
     layout_digest,
     layout_format,
     layout_text,
+    state_text,
 )
 from heaton_voxel.craft.build.machines.parts import (  # noqa: E402
     _found,
@@ -157,6 +170,7 @@ from heaton_voxel.nbt import (  # noqa: E402
     TAG_END,
     TAG_INT,
     TAG_INT_ARRAY,
+    TagByte,
     TagCompound,
     TagDouble,
     TagInt,
@@ -170,6 +184,14 @@ from heaton_voxel.world import MinecraftSave  # noqa: E402
 from tests.machine_scene import MachineSceneCase  # noqa: E402
 from tests.test_machine_text import GOLDEN, WEST  # noqa: E402
 from tests.test_machine_words import barred_words  # noqa: E402
+from tests.test_hopper_run import (  # noqa: E402
+    LAYOUT_DIGEST as RUN_LAYOUT_DIGEST,
+    STONE as RUN_STONE,
+)
+from tests.test_lamp_switch import (  # noqa: E402
+    LAYOUT_DIGEST as SWITCH_LAYOUT_DIGEST,
+    STONE as SWITCH_STONE,
+)
 
 #: The eight frames: the four facings, each mirrored or not.
 FACINGS = ("south", "west", "north", "east")
@@ -648,7 +670,10 @@ class ConstructionTests(unittest.TestCase):
         unplaced circuit its constructor makes again from its own parts,
         ports, nets and volume, what its blocks and entities hold with it;
         between them every kind of part a session types -- each but
-        ``found``, which only a read makes -- a tiled and a joined circuit,
+        ``found``, which only a read makes, and phase 3's ``piston``,
+        ``slime`` and ``honey``, whose circuits are the motion rigs'
+        (``rigs.motion_cases()``) and the retractable bridge's, so that no
+        sample's layout or schematic moves -- a tiled and a joined circuit,
         an items net, and a circuit holding block entities and one holding
         entities."""
         self.assertEqual(list(SAMPLES), ["lamp line", "dust shapes",
@@ -666,7 +691,9 @@ class ConstructionTests(unittest.TestCase):
                 self.assertEqual(held(again), held(c))
                 self.assertEqual(again.layout_digest(), c.layout_digest())
         self.assertEqual({part.kind for c in SAMPLES.values()
-                          for part in c.parts}, set(PART_KINDS) - {"found"})
+                          for part in c.parts},
+                         set(PART_KINDS) - {"found", "piston", "slime",
+                                            "honey"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -1248,7 +1275,8 @@ class ConstructionTests(unittest.TestCase):
         self.assertEqual(arms, {("down", "false")})
         with self.assertRaises(NBTError) as caught:
             Part.block((0, 0, 0), "minecraft:piston_head[facing=down]")
-        self.assertIn("a piston arm stands with its piston",
+        self.assertIn("a piston's arm stands only while its piston is out, "
+                      "and a part writes a piston retracted",
                       str(caught.exception))
 
     def test_no_frame_of_a_circuit_meets_another_facing_its_way(self):
@@ -1419,6 +1447,103 @@ class ConstructionTests(unittest.TestCase):
             "facing=east,triggered=false]: a source is a signal source, or "
             "the cell of an in port"],
             parts=line, nets=[net._replace(kind="signal")])
+
+    # -- casing roles ---------------------------------------------------------
+
+    def test_a_role_cell_is_held_to_its_role(self):
+        """A casing cell naming a role must hold a settled state that plays
+        it, or the circuit is refused naming the cell, the role and why --
+        ``Circuit.__init__``'s words around ``casing.unfit``'s reason, this
+        library's own text; a state that plays it is taken."""
+        why = casing_roles.unfit(BlockState("minecraft:sand"), "course")
+        self.assertIsNotNone(why, "sand falls, which a course refuses")
+        error = self.refused(NBTError, [], parts=[
+            Part.block((0, -1, 0), "minecraft:sand", casing="course"),
+            Part.lamp((0, 0, 0))])
+        self.assertEqual(str(error), f"circuit 'x' holds minecraft:sand at "
+                                     f"(0, -1, 0) as course casing: {why}")
+        for role in casing_roles.ROLES:
+            with self.subTest(role=role):
+                c = Circuit([Part.block((0, -1, 0), "minecraft:stone",
+                                        casing=role), Part.lamp((0, 0, 0))],
+                            name="x")
+                self.assertEqual(c.roles, {(0, -1, 0): role})
+
+    def test_a_cell_marked_casing_alone_is_held_to_nothing(self):
+        c = Circuit([Part.block((0, -1, 0), "minecraft:sand", casing=True),
+                     Part.lamp((0, 0, 0))], name="x")
+        self.assertEqual(c.casing, frozenset({(0, -1, 0)}))
+        self.assertEqual(c.roles, {})
+
+    def test_two_roles_for_one_cell_are_refused(self):
+        error = self.refused(NBTError, [], parts=[
+            Part.block((0, -1, 0), "minecraft:stone", casing="line"),
+            Part.block((0, -1, 0), "minecraft:stone", casing="course")])
+        self.assertEqual(str(error), "circuit 'x' names (0, -1, 0) casing in "
+                                     "two roles, line and course")
+
+    def test_parts_in_one_cell_name_one_role_or_none(self):
+        """A role and a bare casing mark in one cell make a casing cell in
+        that role, kept as the part naming it; a part not casing makes the
+        cell no casing, and so no role."""
+        cell = (0, -1, 0)
+        line = Part.block(cell, "minecraft:stone", casing="line")
+        marked = Part.block(cell, "minecraft:stone", casing=True)
+        plain = Part.block(cell, "minecraft:stone")
+        for order in itertools.permutations((line, marked, line)):
+            with self.subTest(order=order):
+                c = Circuit(list(order), name="one")
+                self.assertEqual(c.casing, frozenset({cell}))
+                self.assertEqual(c.roles, {cell: "line"})
+                self.assertEqual(c.parts, (line,))
+        for order in itertools.permutations((line, plain)):
+            with self.subTest(order=order):
+                c = Circuit(list(order), name="one")
+                self.assertEqual((c.casing, c.roles, c.parts),
+                                 (frozenset(), {}, (plain,)))
+
+    def test_roles_are_the_cells_naming_one_in_cell_order(self):
+        c = Circuit([Part.block((2, -1, 0), "minecraft:stone", casing="leaf"),
+                     Part.block((1, -1, 0), "minecraft:stone", casing=True),
+                     Part.block((0, -1, 0), "minecraft:stone",
+                                casing="line")], name="three")
+        self.assertEqual(list(c.roles.items()),
+                         [((0, -1, 0), "line"), ((2, -1, 0), "leaf")])
+        given = c.roles
+        given[(1, -1, 0)] = "course"
+        self.assertEqual(c.roles, {(0, -1, 0): "line", (2, -1, 0): "leaf"},
+                         "a fresh dict each time")
+        self.assertEqual(lamp_line().roles, {}, "no part names one")
+
+    def test_roles_are_part_of_the_value_and_compose_as_casing_does(self):
+        def unit(role="line"):
+            return Circuit([Part.block((0, -1, 0), "minecraft:stone",
+                                       casing=role), Part.lamp((0, 0, 0))],
+                           name="unit")
+        c = unit()
+        self.assertEqual(c, unit())
+        self.assertEqual(hash(c), hash(unit()))
+        for other in (unit("course"), unit(True)):
+            self.assertNotEqual(c, other)
+            self.assertEqual(c.layout_digest(), other.layout_digest())
+            self.assertEqual(c.class_digest(), other.class_digest())
+        for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+            back = pickle.loads(pickle.dumps(c, protocol))
+            self.assertEqual(back, c)
+            self.assertEqual(back.roles, c.roles)
+        placed = c.turned(Frame((3, 64, 9), "west", mirrored=True))
+        self.assertEqual(placed.roles, c.roles, "local cells, as casing")
+        self.assertEqual(pickle.loads(pickle.dumps(placed)), placed)
+        self.assertEqual(c.mirrored().roles, {(0, -1, 0): "line"})
+        shifted = Circuit([Part.block((1, -1, 0), "minecraft:stone",
+                                      casing="leaf"), Part.lamp((1, 0, 0))],
+                          name="unit")
+        self.assertEqual(shifted.mirrored().roles, {(-1, -1, 0): "leaf"})
+        self.assertEqual(c.moved(3, -2, 5).roles, {(3, -3, 5): "line"})
+        self.assertEqual(c.joined(shifted.relabeled()).roles,
+                         {(0, -1, 0): "line", (1, -1, 0): "leaf"})
+        self.assertEqual(c.tiled(2, (2, 0, 0)).roles,
+                         {(0, -1, 0): "line", (2, -1, 0): "line"})
 
 
 #: A dust written out, its four sides and power as the game's text has them.
@@ -2301,6 +2426,481 @@ class CompositionTests(unittest.TestCase):
                              "placed by Frame((4, 63, 4), 'south')")
 
 
+#: The bridge-shaped circuit's cells, local, as a retractable bridge lays
+#: them: a sticky piston two below the walkway facing up, the deck block on
+#: its arm, a floor lever beside the deck feeding it through one dust kept a
+#: dot, and the banks either side of the gap.
+BRIDGE_PISTON = (0, -3, 0)
+BRIDGE_HOME = (0, -2, 0)
+BRIDGE_FEED = (1, -3, 0)
+BRIDGE_DUST = (1, -2, 0)
+BRIDGE_LEVER = (1, 0, 0)
+BRIDGE_STAND = (0, -1, -1)
+
+
+def bridge_parts(*, sticky: bool = True) -> list:
+    """The nine parts of a bridge-shaped circuit, made here from parts and
+    no rule: the piston, the deck block, the feed under the dust, the dust,
+    the lever's block, the lever and three cells of bank."""
+    return [Part.piston(BRIDGE_PISTON, pushing="up", sticky=sticky),
+            Part.block(BRIDGE_HOME, "minecraft:oak_planks", casing=True),
+            stone(BRIDGE_FEED, casing=True),
+            Part.dust(BRIDGE_DUST, dot=True),
+            stone((1, -1, 0), casing=True),
+            Part.lever(BRIDGE_LEVER, on="down"),
+            stone((0, -1, -2), casing=True), stone((0, -1, -1), casing=True),
+            stone((0, -1, 1), casing=True)]
+
+
+BRIDGE_VOLUME = {(0, -1, 0): "sweep", (0, 0, 0): "access",
+                 (0, 1, 0): "access"}
+
+
+def bridge(*, sticky: bool = True, strokes=None, **changes) -> Circuit:
+    """A bridge-shaped circuit: :func:`bridge_parts`, its port, its net, its
+    volume and the one stroke ``deck``, the piston pushing the deck block
+    up into the walkway and bringing it back."""
+    arguments = dict(
+        name="bridge",
+        ports=[Port("switch", BRIDGE_LEVER, "north", HAND,
+                    stand=BRIDGE_STAND)],
+        nets=[Net("switch", (BRIDGE_LEVER,), (BRIDGE_PISTON,))],
+        volume=dict(BRIDGE_VOLUME),
+        strokes=([Stroke("deck", BRIDGE_PISTON, (BRIDGE_HOME,))]
+                 if strokes is None else strokes))
+    arguments.update(changes)
+    return Circuit(bridge_parts(sticky=sticky), **arguments)
+
+
+def pusher_parts() -> list:
+    """A plain piston pushing east, the stone before it, and a floor lever
+    on a casing block beside it."""
+    return [Part.piston((0, 0, 0), pushing="east"), stone((1, 0, 0)),
+            Part.lever((-1, 0, 0), on="down"),
+            stone((-1, -1, 0), casing=True)]
+
+
+def pusher(*, strokes=None, **changes) -> Circuit:
+    """A plain piston pushing east one stone into a cell it keeps clear for
+    its sweep, fed by the lever beside it; its stroke ``shove`` leaves the
+    stone out, since a plain piston pulls nothing back."""
+    arguments = dict(
+        name="pusher", volume={(2, 0, 0): "sweep"},
+        nets=[Net("shove", ((-1, 0, 0),), ((0, 0, 0),))],
+        strokes=([Stroke("shove", (0, 0, 0), ((1, 0, 0),), returns=False)]
+                 if strokes is None else strokes))
+    arguments.update(changes)
+    return Circuit(pusher_parts(), **arguments)
+
+
+#: Where each of the eight frames heads a piston pushing east -- the frame
+#: south its identity, west a quarter turn clockwise seen from above, and
+#: each mirrored frame the other hand first, across flipped -- and the
+#: world step of that heading, written out by hand.
+EAST_HEADED = {("south", False): "east", ("west", False): "south",
+               ("north", False): "west", ("east", False): "north",
+               ("south", True): "west", ("west", True): "north",
+               ("north", True): "east", ("east", True): "south"}
+WORLD_STEP = {"east": (1, 0, 0), "west": (-1, 0, 0), "south": (0, 0, 1),
+              "north": (0, 0, -1), "up": (0, 1, 0), "down": (0, -1, 0)}
+
+
+def stepped(cell, step, times: int = 1) -> tuple:
+    """``cell`` moved ``times`` steps of ``step``."""
+    return tuple(value + times * delta for value, delta in zip(cell, step))
+
+
+class StrokeTests(unittest.TestCase):
+    """A stroke: what a circuit declares of one of its pistons, held to the
+    circuit's own cells as it is made, carried through every composition,
+    the geometry of its pose, and part of the value but of no digest. The
+    refusals' words are this library's own."""
+
+    def refused(self, error, call, words=None, *fragments):
+        with self.assertRaises(error) as caught:
+            call()
+        if words is not None:
+            self.assertEqual(str(caught.exception), words)
+        for fragment in fragments:
+            self.assertIn(fragment, str(caught.exception))
+        return caught.exception
+
+    # -- as it is made -------------------------------------------------------
+
+    def test_a_stroke_is_held_to_the_circuit_as_it_is_made(self):
+        c = bridge()
+        self.assertEqual(c.strokes, (Stroke("deck", (0, -3, 0),
+                                            ((0, -2, 0),), True),))
+        self.assertEqual(c.stroke("deck"), c.strokes[0])
+        self.assertIn("Stroke", circuit_module.__all__)
+
+    def test_a_piston_with_no_stroke_is_allowed(self):
+        c = bridge(strokes=())
+        self.assertEqual(c.strokes, ())
+        self.assertIn(Part.piston(BRIDGE_PISTON, pushing="up", sticky=True),
+                      c.parts)
+
+    def test_strokes_come_in_name_order_each_ones_moves_sorted(self):
+        parts = pusher_parts() + [
+            Part.piston((0, 0, 3), pushing="west"), stone((-1, 0, 3)),
+            stone((-2, 0, 3))]
+        c = Circuit(parts, name="two", volume={
+            (2, 0, 0): "sweep", (-3, 0, 3): "sweep"}, strokes=[
+            Stroke("zed", (0, 0, 3), [(-1, 0, 3), (-2, 0, 3)], False),
+            Stroke("alpha", [0, 0, 0], [[1, 0, 0]], False)])
+        self.assertEqual(c.strokes, (
+            Stroke("alpha", (0, 0, 0), ((1, 0, 0),), False),
+            Stroke("zed", (0, 0, 3), ((-2, 0, 3), (-1, 0, 3)), False)))
+        self.assertEqual(c.stroke_cells("zed"), (
+            (-3, 0, 3), (-2, 0, 3), (-1, 0, 3), (0, 0, 3)))
+
+    def test_every_refusal_of_a_stroke_in_its_words(self):
+        here = (2, 0, 0)
+        cases = (
+            ("twice", NBTError, "circuit 'pusher' names stroke 'shove' twice",
+             dict(strokes=[Stroke("shove", (0, 0, 0), ((1, 0, 0),), False),
+                           Stroke("shove", (0, 0, 0), ((1, 0, 0),),
+                                  False)])),
+            ("no piston", NBTError,
+             "circuit 'pusher' gives stroke 'deck' the piston at (1, 0, 0), "
+             "which holds minecraft:smooth_stone: a stroke is a piston's",
+             dict(strokes=[Stroke("deck", (1, 0, 0))])),
+            ("no cell", NBTError,
+             "circuit 'pusher' gives stroke 'deck' the piston at (5, 5, 5), "
+             "which is no cell of the circuit",
+             dict(strokes=[Stroke("deck", (5, 5, 5))])),
+            ("no block", NBTError,
+             f"circuit 'pusher' has stroke 'shove' move {here}, which is no "
+             f"block of the circuit: a stroke moves the machine's own blocks",
+             dict(strokes=[Stroke("shove", (0, 0, 0), (here,), False)])),
+            ("closure", NBTError,
+             "circuit 'pusher' has stroke 'shove' push into (2, 0, 0), which "
+             "it neither moves nor keeps clear: add it to the volume as "
+             "'sweep'",
+             dict(volume=None)),
+            ("kept for another", NBTError,
+             "circuit 'pusher' has stroke 'shove' push into (2, 0, 0), which "
+             "it keeps clear for access: make it 'sweep' in the volume",
+             dict(volume={here: "access"})),
+            ("the arm's own cell", NBTError,
+             "circuit 'pusher' has stroke 'shove' push into (1, 0, 0), which "
+             "holds minecraft:smooth_stone of the circuit and is none of its "
+             "moves: name it among them",
+             dict(strokes=[Stroke("shove", (0, 0, 0), (), False)])),
+            ("its own piston", NBTError,
+             "circuit 'pusher' has stroke 'shove' move (0, 0, 0), its own "
+             "piston: a stroke moves what stands before its piston",
+             dict(strokes=[Stroke("shove", (0, 0, 0), ((0, 0, 0),))])),
+            ("behind its own piston", NBTError,
+             "circuit 'pusher' has stroke 'shove' move (-1, 0, 0), which "
+             "stands behind its own piston and would be pushed into it: a "
+             "stroke moves what stands before its piston",
+             dict(strokes=[Stroke("shove", (0, 0, 0),
+                                  ((1, 0, 0), (-1, 0, 0)), False)])),
+            ("a move twice", NBTError,
+             "circuit 'pusher' has stroke 'shove' move (1, 0, 0) twice",
+             dict(strokes=[Stroke("shove", (0, 0, 0),
+                                  ((1, 0, 0), (1, 0, 0)))])),
+            ("one cell", NBTError,
+             "the moves of stroke 'shove' are a tuple of cells, and "
+             "(1, 0, 0) is one cell: pass ((1, 0, 0),)",
+             dict(strokes=[Stroke("shove", (0, 0, 0), (1, 0, 0))])),
+            ("returns", NBTError,
+             "circuit 'pusher' gives stroke 'shove' returns=1: whether its "
+             "retraction brings its blocks back is True or False",
+             dict(strokes=[Stroke("shove", (0, 0, 0), ((1, 0, 0),), 1)])),
+            ("a name", NBTError,
+             "a stroke of circuit 'pusher' is named by a non-empty string "
+             "with no newline in it, not ''",
+             dict(strokes=[Stroke("", (0, 0, 0), ((1, 0, 0),))])),
+            ("no Stroke", TypeError,
+             "the strokes of circuit 'pusher' are Stroke values, "
+             "Stroke(name, piston, moves), and ('shove', (0, 0, 0)) is not "
+             "one",
+             dict(strokes=[("shove", (0, 0, 0))])),
+        )
+        for label, error, words, changes in cases:
+            with self.subTest(case=label):
+                self.refused(error, lambda: pusher(**changes), words)
+        self.refused(TypeError, lambda: pusher(strokes="shove"), None,
+                     "the strokes of circuit 'pusher' are given as a list")
+        self.refused(NBTError, lambda: pusher(strokes=[
+            Stroke("shove", (0, 0), ((1, 0, 0),))]), None,
+            "the piston of stroke 'shove'")
+
+    def test_the_spec_closure_words_over_the_bridge(self):
+        volume = {(0, 0, 0): "access", (0, 1, 0): "access"}
+        self.refused(NBTError, lambda: bridge(volume=volume),
+                     "circuit 'bridge' has stroke 'deck' push into "
+                     "(0, -1, 0), which it neither moves nor keeps clear: "
+                     "add it to the volume as 'sweep'")
+        self.refused(NBTError, lambda: bridge(strokes=[
+            Stroke("deck", BRIDGE_PISTON, ((0, -2, 1),))]),
+            "circuit 'bridge' has stroke 'deck' move (0, -2, 1), which is no "
+            "block of the circuit: a stroke moves the machine's own blocks")
+
+    def test_one_piston_has_one_stroke(self):
+        self.refused(NBTError, lambda: bridge(strokes=[
+            Stroke("b", BRIDGE_PISTON, (BRIDGE_HOME,)),
+            Stroke("a", BRIDGE_PISTON, (BRIDGE_HOME,))]),
+            "circuit 'bridge' gives the piston at (0, -3, 0) two strokes, "
+            "'a' and 'b': a piston has one")
+
+    def test_a_stroke_moves_twelve_blocks_at_most(self):
+        """``PistonStructureResolver.MAX_PUSH_DEPTH`` is 12 (javap, 26.3;
+        the generated facts' ``MAX_PUSH_DEPTH``): twelve moves are taken,
+        thirteen refused."""
+        def line(n):
+            parts = [Part.piston((0, 0, 0), pushing="east")] + [
+                stone((x, 0, 0)) for x in range(1, n + 1)]
+            return Circuit(parts, name="long", volume={(n + 1, 0, 0): "sweep"},
+                           strokes=[Stroke("long", (0, 0, 0), tuple(
+                               (x, 0, 0) for x in range(1, n + 1)), False)])
+        self.assertEqual(len(line(12).stroke("long").moves), 12)
+        self.refused(NBTError, lambda: line(13),
+                     "circuit 'long' has stroke 'long' move 13 blocks, and a "
+                     "piston pushes 12 at most "
+                     "(PistonStructureResolver.MAX_PUSH_DEPTH)")
+
+    def test_nothing_here_asks_whether_the_game_would_move_it(self):
+        """A twin whose stroke cannot happen -- a plain piston declared to
+        bring its block back, an obsidian it pushes -- is still a circuit:
+        what the game does is the writer's check."""
+        twin = bridge(sticky=False)
+        self.assertTrue(twin.stroke("deck").returns)
+        parts = pusher_parts()
+        parts[1] = Part.block((1, 0, 0), "minecraft:obsidian")
+        self.assertEqual(len(Circuit(parts, name="o", volume={
+            (2, 0, 0): "sweep"}, strokes=[
+            Stroke("shove", (0, 0, 0), ((1, 0, 0),))]).strokes), 1)
+
+    def test_a_stroke_named_is_one_the_circuit_has(self):
+        self.refused(NBTError, lambda: bridge().stroke("lift"),
+                     "circuit 'bridge' has no stroke 'lift': its strokes "
+                     "are 'deck'")
+        self.refused(NBTError, lambda: bridge(strokes=()).stroke_cells("deck"),
+                     "circuit 'bridge' has no stroke 'deck': its strokes "
+                     "are none")
+
+    # -- its cells and its pose ----------------------------------------------
+
+    def test_stroke_cells(self):
+        self.assertEqual(bridge().stroke_cells("deck"),
+                         ((0, -3, 0), (0, -2, 0), (0, -1, 0)))
+        self.assertEqual(pusher().stroke_cells("shove"),
+                         ((0, 0, 0), (1, 0, 0), (2, 0, 0)))
+
+    def test_the_pose_with_a_stroke_out(self):
+        """The base extended, its arm before it facing its way with the
+        piston's type, the block it moves one cell on: written out."""
+        c = bridge()
+        self.assertEqual(c.pose(), dict(c.blocks))
+        out = c.pose("deck")
+        want = {cell: state for cell, state in c.blocks.items()}
+        want[(0, -3, 0)] = BlockState.parse(
+            "minecraft:sticky_piston[extended=true,facing=up]")
+        want[(0, -2, 0)] = BlockState.parse(
+            "minecraft:piston_head[facing=up,short=false,type=sticky]")
+        want[(0, -1, 0)] = BlockState("minecraft:oak_planks")
+        self.assertEqual(out, want)
+        self.assertEqual(list(out), sorted(out))
+        shove = pusher().pose("shove")
+        self.assertEqual(shove[(0, 0, 0)], BlockState.parse(
+            "minecraft:piston[extended=true,facing=east]"))
+        self.assertEqual(shove[(1, 0, 0)], BlockState.parse(
+            "minecraft:piston_head[facing=east,short=false,type=normal]"))
+        self.assertEqual(shove[(2, 0, 0)],
+                         BlockState("minecraft:smooth_stone"))
+
+    def test_a_moved_cell_nothing_lands_in_is_empty(self):
+        parts = [Part.piston((0, 0, 0), pushing="up"),
+                 stone((0, 1, 0)), stone((1, 1, 0))]
+        c = Circuit(parts, name="sideways", volume={(0, 2, 0): "sweep"},
+                    strokes=[Stroke("lift", (0, 0, 0), ((0, 1, 0),), False)])
+        self.assertEqual(c.pose("lift")[(0, 1, 0)].name,
+                         "minecraft:piston_head")
+        two = Circuit([Part.piston((0, 0, 0), pushing="up"),
+                       Part.slime((0, 1, 0)), stone((1, 1, 0))],
+                      name="drag", volume={(0, 2, 0): "sweep",
+                                           (1, 2, 0): "sweep"},
+                      strokes=[Stroke("drag", (0, 0, 0),
+                                      ((0, 1, 0), (1, 1, 0)), False)])
+        posed = two.pose("drag")
+        self.assertNotIn((1, 1, 0), posed)
+        self.assertEqual(posed[(1, 2, 0)],
+                         BlockState("minecraft:smooth_stone"))
+        self.assertEqual(posed[(0, 2, 0)], BlockState("minecraft:slime_block"))
+
+    def test_strokes_whose_cells_meet_cannot_both_be_out(self):
+        parts = [Part.piston((0, 0, 0), pushing="east"),
+                 Part.piston((4, 0, 0), pushing="west")]
+        c = Circuit(parts, name="facing", volume={
+            (x, 0, 0): "sweep" for x in (1, 2, 3)}, strokes=[
+            Stroke("b", (4, 0, 0)), Stroke("a", (0, 0, 0))])
+        self.assertEqual(c.pose("a")[(1, 0, 0)].name, "minecraft:piston_head")
+        self.assertEqual(c.pose("a", "b")[(3, 0, 0)].name,
+                         "minecraft:piston_head")
+        near = Circuit([Part.piston((0, 0, 0), pushing="east"),
+                        Part.piston((2, 0, 0), pushing="west")],
+                       name="near", volume={(1, 0, 0): "sweep"},
+                       strokes=[Stroke("b", (2, 0, 0)),
+                                Stroke("a", (0, 0, 0))])
+        self.refused(NBTError, lambda: near.pose("b", "a"),
+                     "strokes 'a' and 'b' of circuit 'near' move through "
+                     "one cell, (1, 0, 0), and cannot both be out")
+        self.refused(NBTError, lambda: c.pose("a", "a"),
+                     "a pose of circuit 'facing' names stroke 'a' twice")
+        self.refused(NBTError, lambda: c.pose("c"), None, "no stroke 'c'")
+
+    def test_the_world_forms_in_all_eight_frames(self):
+        """The arm's facing is turned by the frame and its type is the
+        piston's: the pusher's arm faces where the hand table heads east,
+        a step on from its base, and the bridge's faces up in every
+        frame."""
+        c, lift = pusher(), bridge()
+        for (facing, mirrored), heading in EAST_HEADED.items():
+            frame = Frame((10, 64, -7), facing, mirrored=mirrored)
+            with self.subTest(facing=facing, mirrored=mirrored):
+                placed = c.turned(frame)
+                base = (10, 65, -7)
+                step = WORLD_STEP[heading]
+                arm, lands = stepped(base, step), stepped(base, step, 2)
+                self.assertEqual(placed.world_strokes(), (
+                    Stroke("shove", base, (arm,), False),))
+                self.assertEqual(placed.world_stroke_cells("shove"),
+                                 tuple(sorted((base, arm, lands))))
+                out = placed.world_pose("shove")
+                self.assertEqual(out[base], BlockState.parse(
+                    f"minecraft:piston[extended=true,facing={heading}]"))
+                self.assertEqual(out[arm], BlockState.parse(
+                    f"minecraft:piston_head[facing={heading},short=false,"
+                    f"type=normal]"))
+                self.assertEqual(out[lands],
+                                 BlockState("minecraft:smooth_stone"))
+                self.assertEqual(list(out), sorted(out))
+                self.assertEqual(placed.world_pose(), placed.world_cells())
+                rest = placed.world_cells()
+                self.assertEqual({cell for cell in out if out[cell]
+                                  != rest.get(cell)}, {base, arm, lands})
+                up = lift.turned(frame)
+                bottom = up.world_cell(BRIDGE_PISTON)
+                self.assertEqual(up.world_pose("deck")[
+                    stepped(bottom, (0, 1, 0))], BlockState.parse(
+                    "minecraft:piston_head[facing=up,short=false,"
+                    "type=sticky]"))
+                self.assertEqual(up.world_pose("deck")[
+                    stepped(bottom, (0, 2, 0))],
+                    BlockState("minecraft:oak_planks"))
+        self.refused(NBTError, lambda: c.world_strokes(), None,
+                     "is not placed yet")
+        self.refused(NBTError, lambda: c.world_pose("shove"), None,
+                     "is not placed yet")
+
+    def test_the_world_moves_come_sorted_in_world_terms(self):
+        """A stroke moving two blocks in a line gives them in world cell
+        order wherever it is laid, which a frame heading the push west or
+        north reverses from the order of their local cells."""
+        two = Circuit([Part.piston((0, 0, 0), pushing="east"),
+                       stone((1, 0, 0)), stone((2, 0, 0))], name="two",
+                      volume={(3, 0, 0): "sweep"},
+                      strokes=[Stroke("s", (0, 0, 0),
+                                      ((1, 0, 0), (2, 0, 0)), False)])
+        reversed_by = set()
+        for (facing, mirrored), heading in EAST_HEADED.items():
+            frame = Frame((10, 64, -7), facing, mirrored=mirrored)
+            with self.subTest(facing=facing, mirrored=mirrored):
+                placed = two.turned(frame)
+                base = (10, 65, -7)
+                step = WORLD_STEP[heading]
+                near, far = stepped(base, step), stepped(base, step, 2)
+                (stroke,) = placed.world_strokes()
+                self.assertEqual(stroke.moves, tuple(sorted((near, far))))
+                if stroke.moves != (near, far):
+                    reversed_by.add((facing, mirrored))
+        self.assertIn(("north", False), reversed_by)
+        self.assertEqual(len(reversed_by), 4)
+
+    # -- composed ------------------------------------------------------------
+
+    def test_mirrored_and_moved_carry_strokes(self):
+        c = pusher()
+        mirrored = c.mirrored()
+        self.assertEqual(mirrored.strokes, (
+            Stroke("shove", (0, 0, 0), ((-1, 0, 0),), False),))
+        self.assertEqual(mirrored.blocks[(0, 0, 0)], BlockState.parse(
+            "minecraft:piston[extended=false,facing=west]"))
+        self.assertEqual(mirrored.mirrored(), c)
+        moved = c.moved(3, -2, 5)
+        self.assertEqual(moved.strokes, (
+            Stroke("shove", (3, -2, 5), ((4, -2, 5),), False),))
+        self.assertEqual(moved.layout_digest(), c.layout_digest())
+
+    def test_joined_and_tiled_carry_strokes(self):
+        a = pusher()
+        b = pusher(name="other", nets=[
+            Net("push", ((-1, 0, 0),), ((0, 0, 0),))]).moved(0, 0, 3)
+        self.refused(NBTError, lambda: a.joined(b),
+                     "circuit 'pusher + other' would hold two strokes named "
+                     "'shove', of 'pusher' and of 'other': rename one with "
+                     "relabeled()")
+        renamed = b.relabeled(strokes={"shove": "push"})
+        joined = a.joined(renamed)
+        self.assertEqual(joined.strokes, (
+            Stroke("push", (0, 0, 3), ((1, 0, 3),), False),
+            Stroke("shove", (0, 0, 0), ((1, 0, 0),), False)))
+        tiled = a.tiled(3, (0, 0, 2))
+        self.assertEqual([stroke.name for stroke in tiled.strokes],
+                         ["shove[0]", "shove[1]", "shove[2]"])
+        self.assertEqual(tiled.stroke("shove[2]"),
+                         Stroke("shove[2]", (0, 0, 4), ((1, 0, 4),), False))
+
+    def test_relabeled_renames_strokes(self):
+        c = pusher()
+        self.assertEqual(c.relabeled(strokes={"shove": "push"}).strokes,
+                         (Stroke("push", (0, 0, 0), ((1, 0, 0),), False),))
+        self.assertEqual(c.relabeled(), c)
+        self.refused(NBTError, lambda: c.relabeled(strokes={"nope": "x"}),
+                     "circuit 'pusher' has no stroke 'nope' to rename: its "
+                     "strokes are 'shove'")
+        self.refused(NBTError, lambda: c.relabeled(strokes={"shove": ""}),
+                     None, "a stroke of circuit 'pusher' is named by a "
+                     "non-empty string")
+
+    # -- a value -------------------------------------------------------------
+
+    def test_a_stroke_is_part_of_the_value(self):
+        with_stroke, without = bridge(), bridge(strokes=())
+        self.assertNotEqual(with_stroke, without)
+        self.assertNotEqual(hash(with_stroke), hash(without))
+        self.assertEqual(with_stroke, bridge())
+        self.assertEqual(hash(with_stroke), hash(bridge()))
+        self.assertNotEqual(with_stroke, bridge(strokes=[
+            Stroke("deck", BRIDGE_PISTON, (BRIDGE_HOME,), False)]))
+
+    def test_it_pickles_with_its_strokes(self):
+        frame = Frame((4, 70, 4), "east", mirrored=True)
+        for value in (bridge(), bridge().turned(frame), pusher()):
+            for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+                with self.subTest(value=value, protocol=protocol):
+                    back = pickle.loads(pickle.dumps(value, protocol))
+                    self.assertEqual(back, value)
+                    self.assertEqual(back.strokes, value.strokes)
+        self.assertIs(copy.deepcopy(bridge()).strokes[0].returns, True)
+
+    def test_a_pickle_made_before_strokes_rebuilds_with_none(self):
+        """A pickle made before phase 3 holds seven arguments for
+        ``_rebuilt_circuit``: it rebuilds its circuit, with no stroke."""
+        c = bridge(strokes=())
+        made = _rebuilt_circuit(c.parts, c.name, tuple(c.ports.values()),
+                                c.nets, dict(c.volume), None, None)
+        self.assertEqual(made, c)
+        self.assertEqual(made.strokes, ())
+        frame = Frame((0, 70, 0), "north")
+        placed = _rebuilt_circuit(c.parts, c.name, tuple(c.ports.values()),
+                                  c.nets, dict(c.volume), frame, None)
+        self.assertEqual(placed, c.turned(frame))
+
+
 AIR = BlockState("minecraft:air")
 VOID = BlockState("minecraft:structure_void")
 
@@ -2429,6 +3029,38 @@ class SchematicTests(MachineSceneCase):
             with open(path, "rb") as handle:
                 files.append(handle.read())
         self.assertTrue(files[0] == files[1], "the same bytes, written here")
+
+    #: The sha256 of the gunzipped ``.schem`` that ``to_schematic(5023)``
+    #: saves for two of ``examples/circuits.py``'s samples, taken from the
+    #: checkout at ``1eae6ce`` before phase 3 touched a part or a circuit:
+    #: this library's own bytes, pinned, and no game's answer. Neither
+    #: sample declares a stroke or names a role, so phase 3's strokes and
+    #: roles, which add to a schematic's metadata only where a circuit
+    #: declares them, leave both files as they were. The payload is pinned
+    #: and not the file, since compressed bytes are not promised equal from
+    #: one zlib build to the next.
+    PAYLOAD_PINS = {
+        "lamp line": (976, "3d84f0ecb4e9aae5e212c6f70380a496"
+                           "efe20eb56caf8117da486c929b731f34"),
+        "frame and cart": (1307, "ec613042cd6b3de905e82a1afd8cd562"
+                                 "5e6d60698026f2ffd4310f7c51ff8e0a"),
+    }
+
+    def test_a_circuit_with_no_stroke_and_no_role_saves_the_bytes_it_did(self):
+        """The two samples' saved schematics, gunzipped, are the bytes the
+        library wrote before phase 3 (:data:`PAYLOAD_PINS`, this library's
+        own bytes): the lamp line, five casing cells, ports and a net, and
+        the frame and cart, block entities' format with two entities."""
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        for name, (size, digest) in self.PAYLOAD_PINS.items():
+            with self.subTest(name=name):
+                path = os.path.join(directory, "sample.schem")
+                SAMPLES[name].to_schematic(5023).save(path)
+                with open(path, "rb") as handle:
+                    payload = gzip.decompress(handle.read())
+                self.assertEqual(len(payload), size)
+                self.assertEqual(hashlib.sha256(payload).hexdigest(), digest)
 
     def test_the_stamp_route_lands_what_at_places(self):
         directory, save = self.scene()
@@ -2696,6 +3328,201 @@ class SchematicTests(MachineSceneCase):
         self.assertEqual([list(entry) for entry in signal],
                          [["Name", "Sources", "Sinks", "Level"],
                           ["Name", "Sources", "Sinks"]])
+
+    # -- roles in the metadata ------------------------------------------------
+
+    def roled(self) -> Circuit:
+        """A course of three stone casing cells under a lamp, two of them
+        naming a role and one marked casing alone."""
+        return Circuit(
+            [Part.block((0, -1, 0), "minecraft:stone", casing="line"),
+             Part.block((1, -1, 0), "minecraft:stone", casing=True),
+             Part.block((2, -1, 0), "minecraft:stone", casing="course"),
+             Part.lamp((0, 0, 0))], name="roles")
+
+    def test_roles_go_beside_casing_and_come_back(self):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        c = self.roled()
+        s = c.to_schematic(5023)
+        meta = s.metadata["HeatonVoxel"]
+        self.assertEqual(list(meta), ["Kind", "Format", "Name", "Layout",
+                                      "Size", "Offset", "Casing", "Roles",
+                                      "Volume", "Ports", "Nets"])
+        self.assertEqual([(tuple(entry["Pos"]), str(entry["Role"]))
+                          for entry in meta["Roles"]],
+                         [((0, -1, 0), "line"), ((2, -1, 0), "course")])
+        path = os.path.join(directory, "roles.schem")
+        s.save(path)
+        back = Circuit.from_schematic(Schematic.load(path))
+        self.assertEqual(back, c)
+        self.assertEqual(back.roles, c.roles)
+        self.assertEqual(back.provenance,
+                         Found("a schematic", ("name", "casing", "roles")))
+        self.assertEqual(Circuit.from_schematic(s, intent=False).roles, {},
+                         "the cells alone name no role")
+        for name, sample in SAMPLES.items():
+            self.assertNotIn("Roles", sample.to_schematic(5023).metadata[
+                "HeatonVoxel"], f"{name} names no role")
+        placed = c.turned(Frame((10, 64, -3), "north", mirrored=True))
+        again = Circuit.from_schematic(placed.to_schematic(5023))
+        self.assertLessEqual(set(again.roles), again.casing)
+        self.assertEqual(sorted(again.roles.values()), ["course", "line"])
+        self.assertEqual(again.placed_class_digest(),
+                         placed.placed_class_digest())
+
+    def test_a_role_the_metadata_cannot_mean_is_refused(self):
+        c = self.roled()
+
+        def refused(edit, words):
+            s = c.to_schematic(5023)
+            edit(s.metadata["HeatonVoxel"])
+            with self.assertRaises(Refused) as caught:
+                Circuit.from_schematic(s)
+            self.assertEqual(caught.exception.faults, [words])
+            return caught.exception
+
+        def onto_the_lamp(meta):
+            meta["Roles"][0]["Pos"] = TagIntArray([0, 0, 0])
+
+        def floor(meta):
+            meta["Roles"][1]["Role"] = TagString("floor")
+
+        def twice(meta):
+            meta["Roles"][1]["Pos"] = TagIntArray([0, -1, 0])
+
+        refused(onto_the_lamp, "marks (0, 0, 0) as line casing, which is no "
+                               "casing cell")
+        refused(floor, "names the role 'floor', which is none of line, "
+                       "course, leaf")
+        refused(twice, "names a role for (0, -1, 0) twice")
+        sand = Circuit([Part.block((0, -1, 0), "minecraft:sand", casing=True),
+                        Part.lamp((0, 0, 0))], name="sand")
+        s = sand.to_schematic(5023)
+        s.metadata["HeatonVoxel"]["Roles"] = TagList([TagCompound({
+            "Pos": TagIntArray([0, -1, 0]), "Role": TagString("course")})],
+            TAG_COMPOUND)
+        why = casing_roles.unfit(BlockState("minecraft:sand"), "course")
+        with self.assertRaises(Refused) as caught:
+            Circuit.from_schematic(s)
+        self.assertEqual(caught.exception.faults, [
+            f"makes no circuit of its cells: circuit 'sand' holds "
+            f"minecraft:sand at (0, -1, 0) as course casing: {why}"])
+
+    def test_a_stroke_survives_a_schematic_file(self):
+        """Strokes go into the schematic's metadata, under ``Strokes`` --
+        each ``{Name, Piston, Moves, Returns}``, this library's own form --
+        and come back through ``from_schematic`` from a saved file,
+        unplaced and placed, where they are in the schematic's own
+        terms."""
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        path = os.path.join(directory, "bridge.schem")
+        everything = ("name", "casing", "volume", "ports", "nets", "strokes")
+        no_ports = ("name", "casing", "volume", "nets", "strokes")
+        for c, taken in ((bridge(), everything), (pusher(), no_ports),
+                         (bridge(strokes=[Stroke("deck", BRIDGE_PISTON,
+                                                 (BRIDGE_HOME,), False)]),
+                          everything)):
+            with self.subTest(circuit=c.name, strokes=c.strokes):
+                s = c.to_schematic(5023)
+                listed = s.metadata["HeatonVoxel"]["Strokes"]
+                self.assertEqual(len(listed), len(c.strokes))
+                entry = listed[0]
+                self.assertEqual(list(entry), ["Name", "Piston", "Moves",
+                                               "Returns"])
+                stroke = c.strokes[0]
+                self.assertEqual(str(entry["Name"]), stroke.name)
+                self.assertIsInstance(entry["Piston"], TagIntArray)
+                self.assertEqual(tuple(entry["Piston"]),
+                                 (stroke.piston[0], stroke.piston[1],
+                                  stroke.piston[2]))
+                self.assertEqual([tuple(cell) for cell in entry["Moves"]],
+                                 list(stroke.moves))
+                self.assertIsInstance(entry["Returns"], TagByte)
+                self.assertEqual(int(entry["Returns"]), int(stroke.returns))
+                s.save(path)
+                back = Circuit.from_schematic(Schematic.load(path))
+                self.assertEqual(back.strokes, c.strokes)
+                self.assertEqual(back, c)
+                self.assertEqual(back.provenance.taken, taken)
+        # The bridge's piston and move stand on the frame's own axis, where
+        # a local cell and a laid one agree; the pusher's move stands off
+        # it, and the moved pusher's piston too, so only a stroke written
+        # in the schematic's own terms comes back where the frame laid it.
+        for c, label in ((bridge(), "deck"), (pusher(), "shove"),
+                         (pusher().moved(1, 0, 2), "shove")):
+            for facing, mirrored in (("west", True), ("north", False)):
+                frame = Frame((20, 70, -4), facing, mirrored=mirrored)
+                with self.subTest(circuit=c.name, facing=facing,
+                                  mirrored=mirrored):
+                    placed = c.turned(frame)
+                    back = Circuit.from_schematic(placed.to_schematic(5023))
+                    (stroke,), (world,) = back.strokes, placed.world_strokes()
+                    origin = frame.origin
+                    lifted = (origin[0], origin[1] + 1, origin[2])
+
+                    def less(cell):
+                        return tuple(a - b for a, b in zip(cell, lifted))
+
+                    self.assertEqual(stroke, world._replace(
+                        piston=less(world.piston),
+                        moves=tuple(map(less, world.moves))))
+                    self.assertEqual(back.stroke_cells(label), tuple(sorted(
+                        map(less, placed.world_stroke_cells(label)))))
+                    self.assertEqual(back.pose(label), {
+                        less(cell): state for cell, state
+                        in placed.world_pose(label).items()})
+
+    def test_a_circuit_with_no_stroke_writes_no_strokes_key(self):
+        """A circuit declaring no stroke -- a piston with none among it --
+        writes no ``Strokes`` key, and reads back with none."""
+        for c in (bridge(strokes=()), lamp_line(), SAMPLES["frame and cart"]):
+            with self.subTest(circuit=c.name):
+                s = c.to_schematic(5023)
+                self.assertNotIn("Strokes", s.metadata["HeatonVoxel"])
+                back = Circuit.from_schematic(s)
+                self.assertEqual(back.strokes, ())
+                self.assertNotIn("strokes", back.provenance.taken)
+
+    def test_a_malformed_stroke_in_the_metadata_is_refused(self):
+        def refused(edit, words):
+            s = bridge().to_schematic(5023)
+            edit(s.metadata["HeatonVoxel"]["Strokes"][0])
+            with self.assertRaises(Refused) as caught:
+                Circuit.from_schematic(s)
+            self.assertEqual(caught.exception.faults, [words])
+
+        def returns(entry):
+            entry["Returns"] = TagInt(1)
+
+        def returns_two(entry):
+            entry["Returns"] = TagByte(2)
+
+        def moves(entry):
+            del entry["Moves"]
+
+        def piston(entry):
+            entry["Piston"] = TagIntArray([1, -3, 0])
+
+        def closure(entry):
+            entry["Moves"] = TagList([], TAG_END)
+
+        refused(returns, "gives stroke 'deck' a Returns that is no byte, 0 "
+                         "or 1")
+        refused(returns_two, "gives stroke 'deck' a Returns that is no "
+                             "byte, 0 or 1")
+        refused(moves, "gives stroke 'deck' no Moves list")
+        refused(piston, "makes no circuit of its cells: circuit 'bridge' "
+                        "gives stroke 'deck' the piston at (1, -3, 0), which "
+                        "holds minecraft:smooth_stone: a stroke is a "
+                        "piston's")
+        refused(closure, "makes no circuit of its cells: circuit 'bridge' "
+                         "has stroke 'deck' push into (0, -2, 0), which "
+                         "holds minecraft:oak_planks of the circuit and is "
+                         "none of its moves: name it among them")
+        self.assertEqual(Circuit.from_schematic(bridge().to_schematic(5023),
+                                                intent=False).strokes, ())
 
 
 class RoundTripTests(unittest.TestCase):
@@ -3254,8 +4081,7 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual(caught.exception.faults, [
             "(2, 0, 1) holds minecraft:moving_piston[facing=up,type=sticky] "
             "with a minecraft:piston block entity stored: a moving piston is "
-            "a piston's stroke in progress, never a block a circuit holds: "
-            "phase 3's motion"])
+            "a travel in progress, never a block a circuit holds"])
         self.assertEqual(_MOVING_PISTON, "MovingPistonBlock")
         self.assertEqual([name for name in sorted(BLOCK_IDS)
                           if block_entity_of(name) is not None
@@ -3849,8 +4675,7 @@ class ReadTests(MachineSceneCase):
         self.assertEqual(caught.exception.faults, [
             "(3, 64, 3) holds minecraft:moving_piston[facing=up,type=sticky] "
             "with a minecraft:piston block entity stored: a moving piston is "
-            "a piston's stroke in progress, never a block a circuit holds: "
-            "phase 3's motion"])
+            "a travel in progress, never a block a circuit holds"])
 
     def test_a_structure_void_standing_in_the_world_is_refused(self):
         directory, save = self.scene()
@@ -3886,6 +4711,165 @@ class ReadTests(MachineSceneCase):
             Circuit.read(save, (8, 66, 8), (9, 67, 9))
         self.assertIn("has no parts", str(caught.exception),
                       "a box of air holds no machine")
+
+    # -- where an entity is stored --------------------------------------------
+
+    def test_an_entity_with_no_readable_pos_is_refused_naming_its_chunk(self):
+        """An entity in a chunk of the box whose ``Pos`` is not three finite
+        numbers may stand in the box, so the read stops, naming the chunk:
+        a ``Pos`` of two numbers, one holding a NaN, none at all, and one
+        naming no type besides. The words are this library's own."""
+        p = frame_and_cart().at(4, 63, 4)
+        for pos, kind, said in (
+                (TagList([TagDouble(4.5), TagDouble(64.0)], TAG_DOUBLE),
+                 "minecraft:item_frame", "an item frame"),
+                (TagList([TagDouble(4.5), TagDouble(math.nan),
+                          TagDouble(4.5)], TAG_DOUBLE),
+                 "minecraft:minecart", "a minecart"),
+                (None, "minecraft:item_frame", "an item frame"),
+                (None, None, "an entity naming no type")):
+            with self.subTest(pos=pos, kind=kind):
+                directory, save = self.scene()
+                Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+                tag = TagCompound()
+                if kind is not None:
+                    tag["id"] = TagString(kind)
+                if pos is not None:
+                    tag["Pos"] = pos
+                save.dimension().entity_chunk(0, 0).data["Entities"].append(
+                    tag)
+                with self.assertRaises(NBTError) as caught:
+                    Circuit.read(save, *p.box())
+                self.assertNotIsInstance(caught.exception, Refused)
+                self.assertEqual(str(caught.exception), (
+                    f"entity storage for chunk (0, 0) holds {said} whose Pos "
+                    f"is not three finite numbers ({pos!r}), so where it "
+                    f"stands cannot be read; it may be standing in the box"))
+
+    def frame_tag(self, save, cell) -> TagCompound:
+        """The item frame stored hanging in the world cell ``cell``."""
+        storage = save.dimension().entity_chunk(cell[0] >> 4, cell[2] >> 4)
+        for tag in storage.data["Entities"]:
+            if (str(tag["id"]) == "minecraft:item_frame"
+                    and tuple(tag["block_pos"]) == cell):
+                return tag
+        raise AssertionError(f"no item frame is stored at {cell}")
+
+    def test_a_frame_stored_off_its_face_reads_as_the_frame(self):
+        """The game takes a frame's ``block_pos`` within 16 of the cell its
+        ``Pos`` falls in and sets ``Pos`` from it
+        (``BlockAttachedEntity.readAdditionalSaveData``, javap, 26.3), so a
+        frame of the sample stored at its cell's center reads as the sample,
+        in every frame."""
+        c = SAMPLES["frame and cart"]
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                cell, = [spot for spot, held in p.world_entities().items()
+                         if held.kind == "minecraft:item_frame"]
+                tag = self.frame_tag(save, cell)
+                tag["Pos"] = TagList([TagDouble(value + 0.5)
+                                      for value in cell], TAG_DOUBLE)
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(read.layout_digest(), c.layout_digest())
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+
+    def test_a_frame_hung_in_another_cell_than_it_is_stored_in_is_refused(self):
+        """A frame whose ``Pos`` lies three cells along from its ``block_pos``,
+        both in the box, is hung by the game at its ``block_pos`` as it loads
+        it, while a circuit reads it where it is stored: refused, naming
+        both cells. The words are this library's own."""
+        directory, save = self.scene()
+        p = frame_and_cart().at(4, 63, 4)
+        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        cell = p.world_cell((1, 0, 0))
+        tag = self.frame_tag(save, cell)
+        tag["Pos"] = TagList([TagDouble(float(value) + step) for value, step
+                              in zip(tag["Pos"], (3, 0, 0))], TAG_DOUBLE)
+        spot = (cell[0] + 3, cell[1], cell[2])
+        low, high = p.box()
+        high = (max(high[0], spot[0]), high[1], high[2])
+        with self.assertRaises(Refused) as caught:
+            Circuit.read(save, low, high)
+        self.assertEqual(caught.exception.faults, [
+            f"{spot} holds an item frame stored in the entity chunk (0, 0), "
+            f"at DataVersion 5023 whose block_pos hangs it at {cell}: the "
+            f"game moves it there as it loads it, and a circuit reads an "
+            f"entity where it is stored"])
+
+    def test_a_bridge_shaped_circuit_reads_back_with_its_piston_and_no_strokes(
+            self):
+        """A bridge-shaped circuit, made here from parts and stamped in each
+        of the eight frames, reads back as its layout with its piston a
+        ``Part.piston(pushing="up", sticky=True)`` and no stroke: a read
+        cannot know what a piston was declared to move."""
+        c = bridge()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(read.strokes, ())
+                self.assertEqual(read.unplaced().strokes, ())
+                self.assertIn(Part.piston(BRIDGE_PISTON, pushing="up",
+                                          sticky=True), read.unplaced().parts)
+                self.assertIn(Part.dust(BRIDGE_DUST, dot=True),
+                              read.unplaced().parts)
+                self.assertEqual(read.layout_digest(), c.layout_digest())
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+                self.assertEqual(read.world_cells(), p.world_cells())
+                self.assertIn("declares no stroke", read.describe())
+
+    def test_a_bridge_with_one_cell_moved_is_another_layout(self):
+        c = bridge()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                bank = p.world_cells()[p.world_cell((0, -1, -2))]
+                save.set_block(*p.world_cell((0, -1, -2)), "minecraft:air")
+                save.set_block(*p.world_cell((1, -1, -2)), bank)
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertNotEqual(read.layout_digest(), c.layout_digest())
+                self.assertNotEqual(read.placed_digest(), p.placed_digest())
+                self.assertIn(Part.piston(BRIDGE_PISTON, pushing="up",
+                                          sticky=True), read.unplaced().parts)
+
+    def test_a_bridge_laid_with_its_arm_out_is_refused(self):
+        """A bridge laid by hand with its stroke out -- the base extended,
+        its arm before it and the deck block in the walkway -- or with an
+        arm standing over a retracted base is refused: a circuit is read at
+        rest, its pistons retracted (these words are this library's
+        own)."""
+        directory, save = self.scene()
+        c = bridge()
+        for origin, (facing, mirrored) in zip(SLOTS, FRAMES):
+            frame = Frame(origin, facing, mirrored=mirrored)
+            p = c.turned(frame)
+            with self.subTest(facing=facing, mirrored=mirrored):
+                for cell, state in p.world_pose("deck").items():
+                    save.set_block(*cell, state)
+                with self.assertRaises(NBTError) as caught:
+                    Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(
+                    str(caught.exception),
+                    "(0, -3, 0) holds minecraft:sticky_piston[extended=true,"
+                    "facing=up], a piston with its arm out: a circuit is read "
+                    "at rest, its pistons retracted")
+                rest = p.world_cells()
+                arm = p.world_cell(BRIDGE_HOME)
+                for cell, state in rest.items():
+                    save.set_block(*cell, state)
+                save.set_block(*p.world_cell((0, -1, 0)), "minecraft:air")
+                save.set_block(*arm, p.world_pose("deck")[arm])
+                with self.assertRaises(NBTError) as caught:
+                    Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(
+                    str(caught.exception),
+                    "(0, -2, 0) holds minecraft:piston_head[facing=up,"
+                    "short=false,type=sticky], a piston's arm: a circuit is "
+                    "read at rest, its pistons retracted")
+                save.set_block(*arm, rest[arm])
+                self.assertEqual(Circuit.read(save, *p.box(), frame=frame)
+                                 .layout_digest(), c.layout_digest())
 
 
 def worked_cells(facing: str = "west", corner=(0, 0, 0)) -> dict:
@@ -4544,6 +5528,146 @@ class DigestTests(unittest.TestCase):
         self.assertTrue(lamp_line().layout_text().startswith(
             "heaton-voxel circuit layout 1\n"))
 
+    # -- the class digest as placed -------------------------------------------
+
+    def test_the_class_digest_as_placed(self):
+        """``placed_class_digest`` is the class text of the layout as placed:
+        LampSwitch on stone and on andesite, one class, share it in each of
+        the eight frames, though their layouts differ, and on glass it is
+        another; unplaced it is ``class_digest``; and its text is the class
+        text written here over the placed cells."""
+        stone_rule = LampSwitch(casing="minecraft:stone").circuit()
+        andesite = LampSwitch(casing="minecraft:andesite").circuit()
+        glass = LampSwitch(casing="minecraft:glass").circuit()
+        self.assertEqual(stone_rule.placed_class_text(),
+                         stone_rule.class_text())
+        self.assertEqual(stone_rule.placed_class_digest(),
+                         stone_rule.class_digest())
+        for facing, mirrored in FRAMES:
+            with self.subTest(facing=facing, mirrored=mirrored):
+                frame = Frame((7, 64, -3), facing, mirrored=mirrored)
+                a, b, g = (rule.turned(frame)
+                           for rule in (stone_rule, andesite, glass))
+                self.assertEqual(a.placed_class_digest(),
+                                 b.placed_class_digest())
+                self.assertNotEqual(a.placed_digest(), b.placed_digest())
+                self.assertNotEqual(a.placed_class_digest(),
+                                    g.placed_class_digest())
+                self.assertEqual(a.class_digest(), stone_rule.class_digest())
+                casing = {a.world_cell(cell) for cell in a.casing}
+                self.assertEqual(a.placed_class_text(), layout_text(
+                    a.world_cells(),
+                    header=f"heaton-voxel circuit class {a.layout_format}",
+                    text=lambda cell, state: ("~" + casing_class(state)
+                                              if cell in casing
+                                              else state_text(state))))
+                self.assertEqual(a.placed_class_digest(), hashlib.sha256(
+                    a.placed_class_text().encode("utf-8")).hexdigest())
+                if (facing, mirrored) != ("south", False):
+                    self.assertNotEqual(a.placed_class_text(),
+                                        a.class_text())
+
+    def test_a_casing_state_is_said_by_its_class_as_turned(self):
+        """A stair's class follows its facing, so the class text as placed
+        says the class of the turned stair, not of the rule's."""
+        stair = BlockState.parse("minecraft:oak_stairs[facing=north]")
+        c = Circuit([Part.block((0, 0, 0), stair, casing=True)], name="s")
+        frame = Frame((0, 63, 0), "west")
+        placed = c.turned(frame)
+        turned = frame.state(c.blocks[(0, 0, 0)]).canonical()
+        self.assertIn("~" + casing_class(turned), placed.placed_class_text())
+        self.assertNotIn("~" + casing_class(c.blocks[(0, 0, 0)]),
+                         placed.placed_class_text())
+
+    def test_the_class_digest_as_placed_is_dropped_when_placed_again(self):
+        """The class text as placed is memoized as the placed text is, and
+        dropped with it when a placed circuit is placed again: a stair
+        casing read at one frame and then placed again inside another says
+        the class of the stair as the two frames composed turn it, as the
+        rule placed afresh at the composed frame does."""
+        stair = BlockState.parse("minecraft:oak_stairs[facing=north]")
+        c = Circuit([Part.block((0, 0, 0), stair, casing=True)], name="s")
+        inner = Frame((0, 63, 0), "west")
+        west = c.turned(inner)
+        first = west.placed_class_digest()
+        first_text = west.placed_class_text()
+        outer = Frame((5, 70, -2), "east", mirrored=True)
+        again = west.turned(outer)
+        fresh = c.turned(inner.within(outer))
+        self.assertEqual(again.placed_class_text(), fresh.placed_class_text())
+        self.assertEqual(again.placed_class_digest(),
+                         fresh.placed_class_digest())
+        self.assertNotEqual(again.placed_class_digest(), first)
+        self.assertNotEqual(again.placed_class_text(), first_text)
+        self.assertEqual(again.placed_digest(), fresh.placed_digest())
+
+    def test_roles_move_no_digest_of_either_rule(self):
+        """A role is in no layout, placed or class text: LampSwitch's and
+        HopperRun's casing cells given their roles leave every digest as it
+        was, unplaced and in each of the eight frames, while the circuits
+        differ as values."""
+        for rule, role in ((LampSwitch(casing="minecraft:stone"), "line"),
+                           (HopperRun(casing="minecraft:smooth_stone"),
+                            "course")):
+            made = rule.circuit()
+
+            def marked(casing):
+                return Circuit(
+                    [Part.block(part.at, part.intent["block"], casing=casing)
+                     if part.casing else part for part in made.parts],
+                    name=made.name, ports=list(made.ports.values()),
+                    nets=made.nets, volume=dict(made.volume))
+
+            # The bare witness marks its casing True alone, whatever roles
+            # the rule itself names.
+            c, roled = marked(True), marked(role)
+            with self.subTest(rule=c.name):
+                self.assertEqual(roled.roles,
+                                 dict.fromkeys(sorted(c.casing), role))
+                self.assertNotEqual(roled, c)
+                for one, two in ((roled.layout_digest(), c.layout_digest()),
+                                 (roled.class_digest(), c.class_digest())):
+                    self.assertEqual(one, two)
+                for facing, mirrored in FRAMES:
+                    frame = Frame((7, 64, -3), facing, mirrored=mirrored)
+                    a, b = roled.turned(frame), c.turned(frame)
+                    self.assertEqual(a.placed_digest(), b.placed_digest())
+                    self.assertEqual(a.placed_class_digest(),
+                                     b.placed_class_digest())
+
+    def test_a_stroke_moves_no_digest(self):
+        """A stroke is intent: the pusher's layout, class and placed digests
+        and texts are the same with its stroke and without, unplaced and in
+        each of the eight frames, and its layout text is format 1, since
+        nothing of it keeps a block entity."""
+        with_stroke, without = pusher(), pusher(strokes=())
+        self.assertNotEqual(with_stroke, without)
+        self.assertEqual(with_stroke.layout_text(), without.layout_text())
+        self.assertEqual(with_stroke.layout_format, LAYOUT_FORMAT)
+        self.assertTrue(with_stroke.layout_text().startswith(
+            LAYOUT_HEADER + "\n"))
+        self.assertEqual(with_stroke.layout_digest(),
+                         without.layout_digest())
+        self.assertEqual(with_stroke.class_digest(), without.class_digest())
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -3), facing, mirrored=mirrored)
+            a, b = with_stroke.turned(frame), without.turned(frame)
+            with self.subTest(facing=facing, mirrored=mirrored):
+                self.assertEqual(a.placed_digest(), b.placed_digest())
+                self.assertEqual(a.placed_class_digest(),
+                                 b.placed_class_digest())
+        self.assertEqual(bridge().layout_digest(),
+                         bridge(strokes=()).layout_digest())
+
+    def test_the_rules_layout_digests_are_the_constants_phase_2_holds(self):
+        """LampSwitch's and HopperRun's layout digests are the constants
+        their own tests pin, which the vendored verdicts are keyed by:
+        nothing of phase 3's strokes moved them."""
+        self.assertEqual(LampSwitch(casing=SWITCH_STONE).circuit()
+                         .layout_digest(), SWITCH_LAYOUT_DIGEST)
+        self.assertEqual(HopperRun(casing=RUN_STONE).circuit()
+                         .layout_digest(), RUN_LAYOUT_DIGEST)
+
 
 class ValueTests(unittest.TestCase):
     """A circuit is a value: equal, hashed, copied and pickled as one."""
@@ -5037,6 +6161,64 @@ class DescribeTests(unittest.TestCase):
                       tiled.describe())
         self.assertNotIn("read from", bare.describe())
 
+    def test_a_role_and_the_motion_parts_in_words(self):
+        """A casing cell naming a role is counted ``(casing, line)`` where a
+        bare mark is ``(casing)``; the three parts phase 3 brings are
+        counted by their own words, one and many."""
+        c = Circuit([Part.block((0, -1, 0), "minecraft:stone", casing="line"),
+                     Part.block((1, -1, 0), "minecraft:stone", casing="line"),
+                     Part.block((2, -1, 0), "minecraft:stone", casing=True),
+                     Part.lamp((0, 0, 0))], name="roles")
+        self.assertEqual(c.describe().splitlines()[1],
+                         "  2 stone (casing, line), 1 stone (casing), 1 lamp")
+        one = Circuit([Part.piston((0, 0, 0), pushing="up"),
+                       Part.slime((1, 0, 0)), Part.honey((2, 0, 0))],
+                      name="one")
+        self.assertEqual(one.describe().splitlines()[1],
+                         "  1 piston, 1 slime block, 1 honey block")
+        many = Circuit([Part.piston((0, 0, 0), pushing="up"),
+                        Part.piston((1, 0, 0), pushing="up", sticky=True),
+                        Part.slime((0, 1, 0)), Part.slime((1, 1, 0)),
+                        Part.honey((2, 0, 0)), Part.honey((3, 0, 0))],
+                       name="many")
+        self.assertEqual(many.describe().splitlines()[1],
+                         "  2 pistons, 2 slime blocks, 2 honey blocks")
+
+    def test_its_strokes_in_words(self):
+        """Each stroke a line, and each piston declaring none a line of its
+        own; a circuit with no piston says neither (these words are this
+        library's own)."""
+        lines = bridge().describe().splitlines()
+        self.assertIn("stroke deck: the sticky piston at (0, -3, 0) pushes "
+                      "up 1 block -- (0, -2, 0) -- and brings it back", lines)
+        self.assertIn("stroke shove: the piston at (0, 0, 0) pushes east 1 "
+                      "block -- (1, 0, 0) -- and leaves it there",
+                      pusher().describe().splitlines())
+        self.assertIn("the sticky piston at (0, -3, 0) declares no stroke: "
+                      "what it moves is not judged",
+                      bridge(strokes=()).describe().splitlines())
+        self.assertNotIn("declares no stroke", bridge().describe())
+        idle = pusher(strokes=[])
+        parts = [Part.piston((0, 0, 0), pushing="east")]
+        nothing = Circuit(parts, name="idle", volume={(1, 0, 0): "sweep"},
+                          strokes=[Stroke("idle", (0, 0, 0))])
+        self.assertIn("stroke idle: the piston at (0, 0, 0) pushes east "
+                      "nothing", nothing.describe().splitlines())
+        self.assertIn("the piston at (0, 0, 0) declares no stroke: what it "
+                      "moves is not judged", idle.describe().splitlines())
+        drag = Circuit([Part.piston((0, 0, 0), pushing="up", sticky=True),
+                        Part.slime((0, 1, 0)), stone((1, 1, 0))],
+                       name="drag", volume={(0, 2, 0): "sweep",
+                                            (1, 2, 0): "sweep"},
+                       strokes=[Stroke("drag", (0, 0, 0),
+                                       ((1, 1, 0), (0, 1, 0)))])
+        self.assertIn("stroke drag: the sticky piston at (0, 0, 0) pushes up "
+                      "2 blocks -- (0, 1, 0), (1, 1, 0) -- and brings them "
+                      "back", drag.describe().splitlines())
+        for c in (lamp_line(), SAMPLES["frame and cart"]):
+            with self.subTest(circuit=c.name):
+                self.assertNotIn("stroke", c.describe())
+
 
 class VerifyTests(unittest.TestCase):
     """``Circuit.verify`` is the standing check's, handed every argument."""
@@ -5057,7 +6239,7 @@ class VerifyTests(unittest.TestCase):
         with mock.patch.dict(sys.modules, {standing.__name__: standing}):
             found = placed.verify("the save", overlay={(0, 64, 0): "stone"},
                                   dimension="minecraft:the_nether",
-                                  at_rest=True, signals=True)
+                                  at_rest=True, signals=True, motion=True)
             plain = placed.verify("the save")
             placed.verify("the save", block_entities=tiles, entities=stood)
             placed.verify("the save", entities=())
@@ -5065,11 +6247,12 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(found, ["a complaint"])
         self.assertEqual(plain, ["a complaint"])
         bare = {"overlay": None, "dimension": None, "at_rest": False,
-                "signals": False}
+                "signals": False, "motion": False}
         self.assertEqual(calls, [
             (placed, "the save", {"overlay": {(0, 64, 0): "stone"},
                                   "dimension": "minecraft:the_nether",
-                                  "at_rest": True, "signals": True}),
+                                  "at_rest": True, "signals": True,
+                                  "motion": True}),
             (placed, "the save", bare),
             (placed, "the save", {**bare, "block_entities": tiles,
                                   "entities": stood}),
@@ -5077,6 +6260,19 @@ class VerifyTests(unittest.TestCase):
             (placed, "the save", {**bare, "block_entities": {}}),
         ], "block_entities= and entities= go on only where given, so a "
            "standing check that takes neither is called as it always was")
+
+    def test_verify_takes_motion_and_judges_motion_now(self):
+        """``motion=`` is a keyword of ``Circuit.verify``, False unless
+        given, handed on as ``at_rest=`` and ``signals=`` are; and its
+        docstring no longer says motion is not judged yet, since a piston
+        is read by its stroke's pose and ``motion=True`` asks the motion
+        check."""
+        parameter = inspect.signature(Circuit.verify).parameters["motion"]
+        self.assertIs(parameter.default, False)
+        self.assertEqual(parameter.kind, inspect.Parameter.KEYWORD_ONLY)
+        words = " ".join(Circuit.verify.__doc__.split())
+        self.assertNotIn("motion is not judged yet", words)
+        self.assertIn("motion=True", words)
 
 
 def world_answers(p: Circuit) -> tuple:

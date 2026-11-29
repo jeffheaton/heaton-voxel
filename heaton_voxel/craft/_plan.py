@@ -40,7 +40,10 @@ none of it.
 of any cell as the game would load it, the plan's first; the block entity
 a cell holds once the plan is written, by the paste's rule, and what a
 container there holds (:meth:`PlanView.stored_items`); the DataVersion of
-the chunk a cell stands in; the entities in a box; and what the world's
+the chunk a cell stands in; the entities in a box; the world's bounds,
+the floor and top of the chunk a cell stands in and whether the world
+border holds it, where the game's walls stand being :func:`border_walls`'s
+alone; and what the world's
 ``level.dat`` turns on (:class:`WorldFlags`, :func:`read_flags`), which
 decides whether the world's redstone is the one the machine program models
 at all. A view reads and never writes, and what it has read it keeps: it
@@ -73,6 +76,9 @@ __all__ = [
     "StoredStack",
     "StoredItems",
     "stored_items",
+    "BORDER_REACH",
+    "BORDER_CENTER_REACH",
+    "border_walls",
     "PlanView",
 ]
 
@@ -798,6 +804,140 @@ def _stack_size(entry, n: int, item: str, size_key: str, default_size,
 
 
 # --------------------------------------------------------------------------
+# Where a world border's walls stand
+# --------------------------------------------------------------------------
+
+#: How far from the origin, on either axis, a world border's walls may
+#: stand: ``WorldBorder.absoluteMaxSize``, which the game sets from
+#: ``MinecraftServer.getAbsoluteMaxWorldSize`` (javap 26.3). A dedicated
+#: server takes it from ``max-world-size`` in its server.properties
+#: instead (``DedicatedServer.getAbsoluteMaxWorldSize``), a file no save
+#: holds, so a server that lowers it is not judged here: this is the
+#: game's default, in single player and on a server that leaves it, and no
+#: constant of the game's.
+BORDER_REACH = 29_999_984
+
+#: How far from the origin, on either axis, the game reads a world border's
+#: center. ``WorldBorder.Settings.CODEC`` reads ``center_x`` and
+#: ``center_z`` each through ``Codec.doubleRange(-2.9999984E7,
+#: 2.9999984E7)``, the figure ``WorldBorder.MAX_CENTER_COORDINATE`` holds,
+#: whose check (``Codec.checkRange``, by ``Comparable.compareTo``) takes
+#: both ends and refuses a value past either, an infinite one among them,
+#: and NaN, which ``Double.compareTo`` ranks above every number. A file it
+#: refuses is no border the game stands: ``SavedDataStorage.readSavedData``
+#: keeps only what the codec reads, which a refused figure leaves nothing
+#: of (``DataResult.error``), and ``computeIfAbsent`` then stands a border
+#: of ``WorldBorder.Settings.DEFAULT`` in its place (javap 26.3). The same
+#: figure as :data:`BORDER_REACH`, by another rule of the game's.
+BORDER_CENTER_REACH = 29_999_984
+
+
+def border_walls(center_x, center_z, size) -> tuple:
+    """``(min_x, max_x, min_z, max_z)``: where a world border centered at
+    ``(center_x, center_z)`` stands at ``size`` blocks across, each wall
+    half of that from its center and none further from the origin than
+    :data:`BORDER_REACH` (``StaticBorderExtent.updateBox``,
+    ``MovingBorderExtent.getMinX`` and its kin, ``Mth.clamp``; javap
+    26.3). A wall is a coordinate, not a block: the game holds a block
+    within the border where ``min_x <= x < max_x`` and ``min_z <= z <
+    max_z`` (``WorldBorder.isWithinBounds``), and its collision is
+    everything past the whole blocks its walls stand in. Nothing here
+    judges the figures: a NaN one stands a wall at NaN, as ``Mth.clamp``
+    does."""
+    reach = float(BORDER_REACH)
+
+    def clamped(value: float) -> float:
+        return -reach if value < -reach else min(value, reach)
+
+    return (clamped(center_x - size / 2),
+            clamped(center_x + size / 2),
+            clamped(center_z - size / 2),
+            clamped(center_z + size / 2))
+
+
+def _number(value) -> bool:
+    """Whether ``value`` is a number as a figure is given: an int or a
+    float, never a bool."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _read_border(save, name: str):
+    """``(walls, why)`` of dimension ``name``'s world border as the lower
+    tier reads it (``save.world_border``): its walls (:func:`border_walls`)
+    where the game stands it still, or ``None`` and why not -- its file
+    could not be read; it holds a figure the game's own reading refuses, a
+    center, a size or the size it moves to that is no number, or a center
+    past :data:`BORDER_CENTER_REACH` either way (the game then stands its
+    default border in place of the file, which is not read here as the
+    save's); or it is on the move, a lerp time above 0 toward another size
+    (``WorldBorder.applyInitialSettings`` 69-118 and ``lerpSizeBetween``
+    0-33: a lerp toward the size it already has is a border standing
+    still, javap 26.3). The figures are asked in the order the game's codec
+    reads them, and the first that fails is named.
+
+    Not every file the game's reading refuses is found here. Its codec
+    (``WorldBorder.Settings.CODEC``, javap 26.3) requires all nine keys and
+    reads each as a number tag, while the lower tier takes a key that is
+    missing at its default and a figure stored as numeric text at its
+    number; such a file is judged by the walls the lower tier reads, where
+    the game would stand its default border. The lower tier does not say
+    which keys were stored or as what, and it is not changed in phase 3."""
+    try:
+        border = save.world_border(name)
+        center_x = float(border.center_x)
+        center_z = float(border.center_z)
+        size = float(border.size)
+        lerp_time = int(border.lerp_time)
+        lerp_target = float(border.lerp_target)
+    except (NBTError, OSError, EOFError, TypeError, ValueError,
+            OverflowError) as caught:
+        # The lower tier's own words; a file that is no gzip is an OSError
+        # from the decompressor, one cut short an EOFError, a figure stored
+        # as text a ValueError from float(), and a lerp_time stored as an
+        # infinite double an OverflowError from int().
+        return None, f"the world border of {name} could not be read: {caught}"
+    centers = {"center_x": center_x, "center_z": center_z}
+    reach = BORDER_CENTER_REACH
+    for figure, value in {**centers, "size": size}.items():
+        if math.isnan(value):
+            return None, (f"the world border of {name} holds {figure} "
+                          f"{value}, which is no number, so where its walls "
+                          f"stand cannot be said")
+        if figure in centers and not -reach <= value <= reach:
+            return None, (f"the world border of {name} holds {figure} "
+                          f"{value}, which the game's own reading refuses -- "
+                          f"it reads a center only from -{reach} to {reach} "
+                          f"(WorldBorder.Settings.CODEC) -- so the game "
+                          f"stands its default border in place of this "
+                          f"one, which is not read as the save's")
+    if lerp_time > 0 and lerp_target != size:
+        if math.isnan(lerp_target):
+            return None, (f"the world border of {name} holds lerp_target "
+                          f"{lerp_target}, which is no number, so where its "
+                          f"walls stand cannot be said")
+        start = border_walls(center_x, center_z, size)
+        end = border_walls(center_x, center_z, lerp_target)
+        return None, (f"the world border of {name} is on the move: it runs "
+                      f"from {_walls_said(start)} to {_walls_said(end)} once "
+                      f"the world loads (lerp_time {lerp_time}), so where its "
+                      f"walls stand at any moment cannot be said")
+    return border_walls(center_x, center_z, size), None
+
+
+def _figure(value: float) -> str:
+    """A coordinate of a border's wall in words: a whole one without its
+    point."""
+    return str(int(value)) if value.is_integer() else repr(value)
+
+
+def _walls_said(walls) -> str:
+    """Where a border's walls stand (:func:`border_walls`), in words."""
+    x0, x1, z0, z1 = walls
+    return (f"x {_figure(x0)} to {_figure(x1)} and z {_figure(z0)} to "
+            f"{_figure(z1)}")
+
+
+# --------------------------------------------------------------------------
 # The view
 # --------------------------------------------------------------------------
 
@@ -900,17 +1040,30 @@ def _box(corner1, corner2):
 #: Not looked up yet, apart from looked up and found to be nothing.
 _UNSEEN = object()
 
+#: The floor and top of each vanilla dimension, ``(min_y, max_y)``: the
+#: game's own dimension types (``-64`` and ``384`` high in the overworld,
+#: ``0`` and ``256`` in the nether and the end), the heights the lower
+#: tier's ``Dimension.section_range`` falls back on, held equal to its
+#: sections by ``tests/test_plan_view.py``.
+_VANILLA_HEIGHTS = MappingProxyType({
+    "minecraft:overworld": (-64, 319),
+    "minecraft:the_nether": (0, 255),
+    "minecraft:the_end": (0, 255),
+})
+
 
 class _World:
     """The world one view reads, and all of it read so far, shared by that
     view and every view made from it by :meth:`PlanView.with_cells`."""
 
     __slots__ = ("save", "dim", "accessors", "reasons", "unread", "states",
-                 "tiles", "boxes")
+                 "tiles", "boxes", "border", "finished")
 
     def __init__(self, save, dim):
         self.save = save
         self.dim = dim
+        self.border = _UNSEEN       # (walls | None, why | None), read once
+        self.finished = None        # (min_y, max_y) over finished chunks read
         self.accessors: dict = {}   # chunk -> Blocks | None
         self.reasons: dict = {}     # chunk -> why it was not read
         self.unread: dict = {}      # cell -> why, where its chunk was read
@@ -930,8 +1083,56 @@ class _World:
         else:
             if found is None:
                 self.reasons[chunk] = f"chunk {chunk} is not generated"
+            elif not found.legacy and found.finished:
+                low, high = found.min_y, found.max_y
+                if self.finished is not None:
+                    low = min(low, self.finished[0])
+                    high = max(high, self.finished[1])
+                self.finished = (low, high)
         self.accessors[chunk] = found
         return found
+
+    def level_heights(self, accessor):
+        """``((min_y, max_y), None)``: the dimension's floor and top, the
+        game's ``getMinY()`` and ``getMaxY()``, where ``accessor`` is the
+        chunk of the cell asked about, already read; ``(None, why)`` where
+        they are not known.
+
+        Read off nothing but what the view has already read, so an ask of
+        the heights opens no region and decodes no chunk the view's own
+        reads did not: a dimension of chunks Minecraft 1.13 to 1.17 saved
+        holds no chunk to read them off, and searching it for one would be
+        a pass over the whole world. A data pack can give a dimension any
+        height, so the finished chunks the 1.18 or later game saved that
+        the view has read (``Blocks.min_y``, the floor the chunk records,
+        and ``max_y``, the top of its highest section) speak first. In a
+        vanilla dimension (:data:`_VANILLA_HEIGHTS`) a floor those chunks
+        agree with is the vanilla floor, and the top is the vanilla top or
+        any higher one they hold, since a chunk another tool stored without
+        its upper sections tops out at the highest it stored; a floor they
+        do not agree with is a data pack's, and they are all there is. A
+        dimension that is not vanilla is what those chunks say; where the
+        view has read none, a chunk of the 1.18 or later game's own
+        heights are answered, and a chunk Minecraft 1.13 to 1.17 saved,
+        whose ``(0, 255)`` is no level's but the game's then, answers none,
+        with why."""
+        read = self.finished
+        vanilla = _VANILLA_HEIGHTS.get(self.dim.name)
+        if vanilla is not None:
+            if read is None:
+                return vanilla, None
+            if read[0] == vanilla[0]:
+                return (vanilla[0], max(vanilla[1], read[1])), None
+            return read, None
+        if read is not None:
+            return read, None
+        if not accessor.legacy:
+            return (accessor.min_y, accessor.max_y), None
+        return None, (f"{self.dim.name} has no vanilla height, and no "
+                      f"finished chunk the 1.18 or later game saved has been "
+                      f"read in it to read one off; a chunk Minecraft 1.13 "
+                      f"to 1.17 saved stores its own 0 to 255, not the "
+                      f"level's")
 
     def state(self, cell):
         found = self.states.get(cell, _UNSEEN)
@@ -958,6 +1159,13 @@ class _World:
 
     def why(self, cell):
         return self.unread.get(cell) or self.reasons.get((cell[0] >> 4, cell[2] >> 4))
+
+    def walls(self):
+        """``(walls, why)`` of the dimension's world border
+        (:func:`_read_border`), read at the first ask and kept."""
+        if self.border is _UNSEEN:
+            self.border = _read_border(self.save, self.dim.name)
+        return self.border
 
     def block_entity(self, cell):
         chunk = (cell[0] >> 4, cell[2] >> 4)
@@ -1032,6 +1240,13 @@ class PlanView:
       :meth:`chunk_version` -- the DataVersion of the chunk a cell stands
       in, which that reading is made at;
     * :meth:`entities` -- the plan's entities in a box, then the world's;
+    * :meth:`y_range` -- the level's floor and top, the dimension's
+      heights, where the chunk holding a cell is read (and
+      :meth:`y_range_why` why they are not known where they are not), and
+      :meth:`in_border` -- whether a cell is inside the dimension's world
+      border, with :meth:`border_why` saying
+      why that is not known where it is not: the world's bounds, which a
+      plan alone (:meth:`of`) has only where it is given them;
     * :attr:`flags` and :attr:`experimental` -- what the world's
       ``level.dat`` turns on (:func:`read_flags`).
 
@@ -1044,12 +1259,14 @@ class PlanView:
     """
 
     __slots__ = ("_world", "_overlay", "_tiles", "_beings", "_paste", "_flags",
-                 "_elsewhere", "_base", "_sorted")
+                 "_elsewhere", "_base", "_sorted", "_y_range", "_walls")
 
     def __init__(self, world, overlay, tiles, beings, paste, flags, elsewhere,
-                 base=None):
+                 base=None, y_range=None, walls=None):
         """Made by :meth:`over`, :meth:`of` or :meth:`with_cells`, which
-        check what they are given; nothing here does."""
+        check what they are given; nothing here does. ``y_range`` and
+        ``walls`` are a plan alone's: the bounds :meth:`of` was given, the
+        border as :func:`border_walls` stands it."""
         self._world = world
         self._overlay = overlay
         self._tiles = tiles
@@ -1057,6 +1274,8 @@ class PlanView:
         self._paste = paste
         self._flags = flags
         self._elsewhere = elsewhere
+        self._y_range = y_range
+        self._walls = walls
         # The view whose block entities this one answers with: itself, or
         # the one it was made from by with_cells.
         self._base = self if base is None else base
@@ -1100,19 +1319,50 @@ class PlanView:
     @classmethod
     def of(cls, cells, *, block_entities=None, entities=(),
            elsewhere="minecraft:air",
-           flags: WorldFlags = VANILLA_FLAGS) -> "PlanView":
+           flags: WorldFlags = VANILLA_FLAGS, y_range=None,
+           border=None) -> "PlanView":
         """``cells``, the whole of a plan, with no world under it.
 
         A cell the plan does not lay reads as ``elsewhere`` -- air, by
         default: a plan alone in empty space, as the game's test server
         places one -- or, with ``elsewhere=None``, as not read: ``None``,
         with :meth:`why` saying so. ``flags`` stands for the world's
-        ``level.dat``. Refused as :meth:`over` refuses a plan, and
-        ``elsewhere`` that is no block state (``NBTError``).
+        ``level.dat``. ``y_range=(lo, hi)`` stands for the world's lowest
+        and highest y, which :meth:`y_range` answers at every cell, and
+        ``border=(center_x, center_z, size)`` for its world border, which
+        :meth:`in_border` judges by; with neither, the plan has no floor,
+        no top and no border. Refused as :meth:`over` refuses a plan, and as
+        ``NBTError`` ``elsewhere`` that is no block state, a ``y_range``
+        that is not two whole numbers, the lower first, and a ``border``
+        that is not three finite numbers with a size above 0.
         """
         plan = _plan_of(cells)
         tiles = _plan_tiles(block_entities, plan)
         beings = _plan_entities(entities)
+        if y_range is not None:
+            if not (isinstance(y_range, (tuple, list)) and len(y_range) == 2
+                    and all(isinstance(v, int) and not isinstance(v, bool)
+                            for v in y_range)
+                    and y_range[0] <= y_range[1]):
+                raise NBTError(f"y_range={y_range!r}: give the world's lowest "
+                               f"and highest y, two whole numbers")
+            y_range = (int(y_range[0]), int(y_range[1]))
+        walls = None
+        if border is not None:
+            figures = None
+            if (isinstance(border, (tuple, list)) and len(border) == 3
+                    and all(_number(v) for v in border)):
+                try:
+                    # A whole number too large for a float overflows here.
+                    figures = tuple(float(v) for v in border)
+                except OverflowError:
+                    figures = None
+            if not (figures is not None
+                    and all(math.isfinite(v) for v in figures)
+                    and figures[2] > 0):
+                raise NBTError(f"border={border!r}: give the border's center "
+                               f"x, center z and size, three numbers")
+            walls = border_walls(*figures)
         if elsewhere is not None:
             refuse_many(elsewhere)
             try:
@@ -1127,13 +1377,15 @@ class PlanView:
         if not isinstance(flags, WorldFlags):
             raise NBTError(f"flags={flags!r} is no WorldFlags: read a world's "
                            f"with read_flags(save), or pass VANILLA_FLAGS")
-        return cls(None, plan, tiles, beings, True, flags, elsewhere)
+        return cls(None, plan, tiles, beings, True, flags, elsewhere,
+                   y_range=y_range, walls=walls)
 
     def with_cells(self, cells) -> "PlanView":
         """This view with ``cells`` laid over its plan, later cells winning.
 
         The new view shares this one's world and all of it read so far, its
-        flags, its plan's entities and its block entities: a cell laid here
+        flags, its bounds (:meth:`y_range`, :meth:`in_border`), its plan's
+        entities and its block entities: a cell laid here
         keeps the block entity this view answered there, since a reader that
         lays cells to work out where a plan settles changes how a block
         stands, never which block it is. Refused as :meth:`over` refuses an
@@ -1142,7 +1394,8 @@ class PlanView:
         laid = _plan_of(cells)
         return PlanView(self._world, {**self._overlay, **laid}, self._tiles,
                         self._beings, self._paste, self._flags,
-                        self._elsewhere, base=self._base)
+                        self._elsewhere, base=self._base,
+                        y_range=self._y_range, walls=self._walls)
 
     # -- reading -------------------------------------------------------------
 
@@ -1360,6 +1613,109 @@ class PlanView:
             return None
         accessor = self._world.accessor((x >> 4, z >> 4))
         return None if accessor is None else accessor.data_version
+
+    # -- the world's bounds --------------------------------------------------
+
+    def y_range(self, cell) -> tuple[int, int] | None:
+        """``(min_y, max_y)``: the level's floor and top where ``cell``
+        stands, the game's ``Level.getMinY()`` and ``getMaxY()``
+        (``LevelHeightAccessor``; ``getMaxY`` is ``getMinY + getHeight -
+        1``), which are the dimension's and not the chunk's: ``(-64, 319)``
+        in a vanilla overworld, ``(0, 255)`` in the nether and the end.
+
+        Over a save, for a cell whose chunk is read, the dimension's
+        heights as :meth:`_World.level_heights` reads them off what the view
+        has read and nothing else: never a region the view did not open.
+        A chunk's own ``Blocks.min_y`` and ``max_y`` are the level's only
+        for a chunk the 1.18 or later game saved whole: a chunk Minecraft
+        1.13 to 1.17 saved stores ``(0, 255)`` where the game loading it
+        stands the overworld's ``-64`` floor, and a chunk some other tool
+        stored without its upper sections tops out at the highest one it
+        stored. In a vanilla dimension the vanilla heights stand unless a
+        finished chunk read says a data pack moved them; in a dimension a
+        data pack made, the finished chunks read say them, and with none
+        read, the cell's own chunk does where the 1.18 or later game saved
+        it, and nothing does where Minecraft 1.13 to 1.17 did
+        (:meth:`y_range_why`).
+
+        ``None`` for a chunk not read -- never generated, or not readable
+        -- or whose dimension's heights are not known, and for a plan alone
+        (:meth:`of`) made with no ``y_range=``, which has no floor and no
+        top unless it is given them; a plan alone made with one answers it
+        at every cell. A malformed cell is an ``NBTError``."""
+        x, _, z = _cell(cell)
+        if self._world is None:
+            return self._y_range
+        accessor = self._world.accessor((x >> 4, z >> 4))
+        if accessor is None:
+            return None
+        return self._world.level_heights(accessor)[0]
+
+    def y_range_why(self, cell) -> str | None:
+        """Why :meth:`y_range` is ``None`` at ``cell`` over a save: the
+        chunk holding it is not read (:meth:`why` names how), or the
+        dimension's heights are not known, in words saying why. ``None``
+        where :meth:`y_range` answers, and for a plan alone (:meth:`of`),
+        whose heights are what it was given or none. A malformed cell is an
+        ``NBTError``."""
+        x, _, z = _cell(cell)
+        if self._world is None:
+            return None
+        accessor = self._world.accessor((x >> 4, z >> 4))
+        if accessor is None:
+            return "the chunk holding it is not read"
+        return self._world.level_heights(accessor)[1]
+
+    def in_border(self, cell) -> bool | None:
+        """Whether ``cell`` is inside the world border: the game's
+        ``WorldBorder.isWithinBounds(BlockPos)`` (javap, 26.3,
+        ``isWithinBounds(DDD)`` 0-53), ``min_x <= x < max_x`` and ``min_z <=
+        z < max_z``, the walls :func:`border_walls` of the border's center
+        and size, each clamped to :data:`BORDER_REACH`
+        (``StaticBorderExtent.updateBox``). y is not asked.
+
+        Over a save, the border of the dimension read
+        (``save.world_border``), read once at the first ask; ``None`` where
+        that is not known -- the border is on the move, its file could not
+        be read, or it holds a figure the game's own reading refuses that
+        the view finds (a center or a size that is no number, a center past
+        :data:`BORDER_CENTER_REACH`: the game stands its default border in
+        place of such a file, and the view does not read that default as
+        the save's) -- which :meth:`border_why` then says. A key missing
+        from the file, or a figure stored as numeric text, the game also
+        refuses and the view does not find: it judges by the walls the
+        lower tier reads there (:func:`_read_border`). A plan alone
+        (:meth:`of`) with no ``border=`` has no border, so every cell is
+        inside it: ``True``, as it has no floor and no top; with one, the
+        rule above.
+
+        :data:`BORDER_REACH` is the game's default reach, not a constant of
+        the game's: a dedicated server sets its own from ``max-world-size``
+        in its ``server.properties``, a file no save holds, and that is not
+        read, so a cell this answers ``True`` for may be outside the border
+        of a server that lowers it. A malformed cell is an ``NBTError``."""
+        x, _, z = _cell(cell)
+        if self._world is None:
+            walls = self._walls
+            if walls is None:
+                return True
+        else:
+            walls, _ = self._world.walls()
+            if walls is None:
+                return None
+        min_x, max_x, min_z, max_z = walls
+        return min_x <= x < max_x and min_z <= z < max_z
+
+    def border_why(self) -> str | None:
+        """Why :meth:`in_border` is ``None``, in words naming the dimension
+        and the figure: the border's file could not be read (the lower
+        tier's own words), a figure of it the game's reading refuses, or
+        the border is on the move. ``None`` where the border is known, and
+        for a plan alone (:meth:`of`), whose border is what it was given or
+        none."""
+        if self._world is None:
+            return None
+        return self._world.walls()[1]
 
     # -- what it is ------------------------------------------------------------
 

@@ -1,7 +1,10 @@
 """The static signal model, held to the game's own rules with no game.
 
-``craft.redstone`` ports the game's signal code for nine families, and the
-rest rules of five containers beside them. What is held here:
+``craft.redstone`` ports the game's signal code for ten families -- the
+nine of phase 2 and the piston (``PistonBaseBlock``), with its arm
+(``PistonHeadBlock``) and the moving piston (``MovingPistonBlock``) in a
+table of their own -- and the rest rules of five containers beside them.
+What is held here:
 :class:`Unknown`, a value that refuses to be read as a number; the compass
 and the families; local power (``SignalGetter``'s defaults, which
 ``Level`` overrides none of); the wire (``RedstoneWireBlock``'s connection
@@ -114,6 +117,7 @@ from heaton_voxel.craft.block_registry import BLOCK_IDS, properties_of
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.redstone import (
     ANALOG_RULES,
+    ARM_RESTS,
     CLOCKWISE,
     CONTAINER_RESTS,
     FAMILIES,
@@ -125,6 +129,7 @@ from heaton_voxel.craft.redstone import (
     WIRE,
     Driver,
     Finding,
+    Jammed,
     ItemContainer,
     ItemRoute,
     Reach,
@@ -217,6 +222,22 @@ ITEM_FAMILY_IDS = ("minecraft:comparator", "minecraft:hopper",
 
 HOPPER = "minecraft:hopper[enabled=true,facing=down]"
 CHEST = "minecraft:chest[facing=north,type=single,waterlogged=false]"
+OBSIDIAN = "minecraft:obsidian"
+#: A moving piston facing east, with no block entity unless one is given.
+MOVING_EAST = "minecraft:moving_piston[facing=east,type=normal]"
+
+
+def piston_of(facing="east", *, extended=False, sticky=False):
+    """A piston, or with ``sticky=True`` a sticky one, facing ``facing``."""
+    block = "sticky_piston" if sticky else "piston"
+    return f"minecraft:{block}[extended={_text(extended)},facing={facing}]"
+
+
+def arm_of(facing="east", *, sticky=False, short=False):
+    """A piston's arm facing ``facing``, of the sticky piston's type with
+    ``sticky=True``."""
+    kind = "sticky" if sticky else "normal"
+    return f"minecraft:piston_head[facing={facing},short={_text(short)},type={kind}]"
 
 #: A world that runs the experimental redstone, as level.dat would say it.
 EXPERIMENTAL = WorldFlags(VANILLA_FLAGS.features,
@@ -436,12 +457,17 @@ class ConstantTests(unittest.TestCase):
 
 
 class FamilyTests(unittest.TestCase):
-    """The nine families, and the five containers judged at rest beside
-    them, each by its block's own class."""
+    """The ten families, the five containers judged at rest beside them,
+    and the arm and the moving piston in a table of their own, each by its
+    block's own class."""
 
-    def test_each_family_class_makes_exactly_one_block(self):
+    def test_each_family_class_makes_exactly_one_block_but_the_pistons(self):
         """Read off ``block_facts.classes_of``: the dropper's chain holds
-        ``DispenserBlock`` too, whose family its own class shadows."""
+        ``DispenserBlock`` too, whose family its own class shadows. The
+        piston's family is the stated exception: ``PistonBaseBlock`` is the
+        own class of exactly the two pistons, which one rule judges. And
+        the piston is the one family ``fixtures/redstone.json`` holds no
+        block of: its cases are ``fixtures/level_stage.json``'s."""
         found = {}
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -458,8 +484,44 @@ class FamilyTests(unittest.TestCase):
             "HopperBlock": ["minecraft:hopper"],
             "DispenserBlock": ["minecraft:dispenser"],
             "DropperBlock": ["minecraft:dropper"],
+            "PistonBaseBlock": ["minecraft:piston", "minecraft:sticky_piston"],
         })
+        self.assertEqual(len(FAMILIES), 11)
+        self.assertEqual(len(set(FAMILIES.values())), 11)
+        self.assertEqual(FAMILIES["PistonBaseBlock"], "piston")
+        self.assertEqual(redstone.PISTONS, tuple(found["PistonBaseBlock"]))
         self.assertIn("DispenserBlock", classes_of("minecraft:dropper"))
+        held = {cell_state.name for case in _committed().document.cases
+                for cell_state in case.cells.values()}
+        self.assertEqual(held & set(redstone.PISTONS), set())
+
+    def test_the_arm_and_the_moving_piston_are_a_table_of_their_own(self):
+        """``ARM_RESTS``: each class the own class of one block, neither a
+        signal reader (``family_of`` None, so no family), and no class or
+        word in two tables."""
+        found = {}
+        for name in sorted(BLOCK_IDS):
+            chain = classes_of(name)
+            if chain and chain[0] in ARM_RESTS:
+                found.setdefault(chain[0], []).append(name)
+        self.assertEqual(found, {"PistonHeadBlock": [redstone.ARM],
+                                 "MovingPistonBlock": [redstone.MOVING]})
+        self.assertEqual(dict(ARM_RESTS), {"PistonHeadBlock": "piston arm",
+                                           "MovingPistonBlock": "moving piston"})
+        self.assertIsInstance(ARM_RESTS, MappingProxyType)
+        for name in (redstone.ARM, redstone.MOVING):
+            self.assertIsNone(family_of(name), name)
+        tables = (FAMILIES, CONTAINER_RESTS, ARM_RESTS)
+        classes = [key for table in tables for key in table]
+        words = [word for table in tables for word in set(table.values())]
+        self.assertEqual(len(classes), len(set(classes)))
+        self.assertEqual(len(words), len(set(words)))
+        # Read by a block's own class: no block's chain holds either class
+        # without it being its own.
+        strays = sorted(name for name in BLOCK_IDS
+                        if classes_of(name) and classes_of(name)[0] not in ARM_RESTS
+                        and set(classes_of(name)) & set(ARM_RESTS))
+        self.assertEqual(strays, [])
 
     def test_no_other_block_is_made_by_a_family_class(self):
         """A block whose classes hold a family's, its own class being none
@@ -2715,6 +2777,473 @@ class LocalPowerTests(unittest.TestCase):
         self.assertIs(powered(view, lamp), True)
 
 
+class QuasiPowerTests(unittest.TestCase):
+    """``quasi_powered``: ``PistonBaseBlock.getNeighborSignal`` (javap,
+    26.3, 0-141), each row the game's answer (run, 26.3, over
+    ``tools/probe_level.py``'s grid level, whose hand cases ``power_*`` ask
+    the same): a piston at the origin with a block of redstone where each
+    row puts it."""
+
+    @staticmethod
+    def piston(facing):
+        return f"minecraft:piston[extended=false,facing={facing}]"
+
+    def ask(self, facing, cells):
+        view = view_of({O: self.piston(facing), **cells})
+        return redstone.quasi_powered(view, O, facing)
+
+    def test_a_block_at_its_face_never_powers_it(self):
+        self.assertIs(self.ask("east", {(1, 0, 0): BLOCK}), False)
+
+    def test_a_block_behind_it_powers_it(self):
+        self.assertIs(self.ask("east", {(-1, 0, 0): BLOCK}), True)
+
+    def test_a_block_two_above_it_powers_it(self):
+        self.assertIs(self.ask("east", {(0, 2, 0): BLOCK}), True)
+
+    def test_a_block_beside_the_cell_above_it_powers_it(self):
+        self.assertIs(self.ask("east", {(0, 1, -1): BLOCK}), True)
+
+    def test_a_block_before_its_face_a_row_up_powers_it(self):
+        self.assertIs(self.ask("east", {(1, 1, 0): BLOCK}), True)
+
+    def test_facing_up_the_block_at_its_face_is_no_neighbor_of_the_cell_above(self):
+        """Its own cell skips the face, and the cell above is not its own
+        neighbor."""
+        self.assertIs(self.ask("up", {(0, 1, 0): BLOCK}), False)
+
+    def test_facing_up_a_block_two_above_it_powers_it(self):
+        self.assertIs(self.ask("up", {(0, 2, 0): BLOCK}), True)
+
+    def test_a_block_below_it_powers_it_unless_it_faces_down(self):
+        """The cell below is read once, as its own neighbor: facing down it
+        is the face, and the own-cell read and the cell above's neighbors
+        do not reach it."""
+        self.assertIs(self.ask("east", {(0, -1, 0): BLOCK}), True)
+        self.assertIs(self.ask("down", {(0, -1, 0): BLOCK}), False)
+
+    def test_a_lever_powers_it_through_a_conductor_above(self):
+        """A wall lever hung on stone two above strongly powers the stone,
+        which hands it on to the cell above the piston's neighbor read; on
+        glass, which conducts nothing, the lever reaches nothing it reads."""
+        lever = "minecraft:lever[face=wall,facing=south,powered=true]"
+        self.assertIs(self.ask("east", {(0, 2, 0): STONE, (0, 2, 1): lever}), True)
+        self.assertIs(self.ask("east", {(0, 2, 0): GLASS, (0, 2, 1): lever}), False)
+
+    def test_a_known_signal_beats_an_unknown_elsewhere(self):
+        view = view_of({O: self.piston("east"), (-1, 0, 0): BLOCK}, elsewhere=None)
+        self.assertIs(redstone.quasi_powered(view, O, "east"), True)
+
+    def test_with_no_known_signal_a_cell_not_read_is_unknown(self):
+        view = view_of({O: self.piston("east"), (-1, 0, 0): AIR}, elsewhere=None)
+        found = redstone.quasi_powered(view, O, "east")
+        self.assertIsInstance(found, Unknown)
+        self.assertEqual((found.low, found.high), (0, 1))
+        self.assertIn((0, -1, 0), found.cells)
+        self.assertNotIn((1, 0, 0), found.cells)    # its face is never read
+
+    def test_it_is_asked_of_any_cell_whatever_stands_there(self):
+        view = view_of({O: STONE, (-1, 0, 0): BLOCK})
+        self.assertIs(redstone.quasi_powered(view, O, "east"), True)
+        view = view_of({O: STONE, (1, 0, 0): BLOCK})
+        self.assertIs(redstone.quasi_powered(view, O, "east"), False)
+
+    REPEATER = "minecraft:repeater[delay=1,facing={},locked=false,powered=true]"
+
+    def test_a_repeater_powers_it_only_pointing_at_it(self):
+        """A powered repeater behind it gives the side it points to: facing
+        west, its input west, it points east at the piston; facing east it
+        points away (run, 26.3)."""
+        self.assertIs(self.ask("east", {(-1, 0, 0): self.REPEATER.format("west")}), True)
+        self.assertIs(self.ask("east", {(-1, 0, 0): self.REPEATER.format("east")}), False)
+
+    def test_a_repeater_at_its_face_powers_a_conductor_standing_there(self):
+        """Its own cell is read as its own neighbor below
+        (``hasSignal(pos, DOWN)``, 58-72), which is the strong signal into
+        that cell where its block conducts (``SignalGetter.getSignal``): a
+        piston does not, so a repeater at its face is never read (run,
+        26.3), while asked of stone the repeater powers the stone."""
+        repeater = {(1, 0, 0): self.REPEATER.format("east")}
+        self.assertIs(self.ask("east", repeater), False)
+        view = view_of({O: STONE, **repeater})
+        self.assertIs(redstone.quasi_powered(view, O, "east"), True)
+
+    def test_what_it_is_given_is_checked(self):
+        view = view_of({O: self.piston("east")})
+        with self.assertRaises(NBTError):
+            redstone.quasi_powered(view, O, "sideways")
+        with self.assertRaises(NBTError):
+            redstone.quasi_powered(view, (0, 0), "east")
+
+    def test_an_experimental_world_is_refused(self):
+        view = view_of({O: self.piston("east")}, flags=EXPERIMENTAL)
+        with self.assertRaises(Refused):
+            redstone.quasi_powered(view, O, "east")
+
+
+def _probe_level():
+    """``tools/probe_level.py``, for its hand cases, imported as
+    :func:`_probe` imports the signal model's probe."""
+    sys.path.insert(0, _TOOLS)
+    try:
+        return importlib.import_module("probe_level")
+    finally:
+        sys.path.remove(_TOOLS)
+
+
+class PistonUpdateTests(unittest.TestCase):
+    """A piston's next update: ``PistonBaseBlock`` declares no
+    ``updateShape``, and its ``neighborChanged`` is ``checkIfExtend``
+    (javap, 26.3, 0-223). Each answer is the game's (run, 26.3, over the
+    level stage's grid level; the hand cases of ``tools/probe_level.py``
+    ask the same)."""
+
+    #: A redstone block behind a piston facing east: it powers it.
+    BEHIND = (-1, 0, 0)
+
+    def update(self, cells, cell=O, **kwargs):
+        found = next_update(view_of(cells, **kwargs), cell)
+        self.assertIsInstance(found, Update, getattr(found, "reason", found))
+        return found
+
+    def test_at_rest_both_ways(self):
+        """Retracted with nothing powering it, and extended, powered, its
+        own arm before it: no update changes either, and nothing is noted."""
+        rest = self.update({O: piston_of()})
+        self.assertEqual((rest.shape, rest.neighbor, rest.note), ((), (), ()))
+        self.assertEqual(rest.after, rest.stored)
+        self.assertTrue(rest.at_rest)
+        out = self.update({O: piston_of(extended=True), (1, 0, 0): arm_of(),
+                           self.BEHIND: BLOCK})
+        self.assertEqual((out.shape, out.neighbor, out.note), ((), (), ()))
+        self.assertTrue(out.at_rest)
+        sticky = self.update({O: piston_of("up", extended=True, sticky=True),
+                              (0, 1, 0): arm_of("up", sticky=True), self.BEHIND: BLOCK})
+        self.assertTrue(sticky.at_rest)
+        self.assertEqual(sticky.note, ())
+
+    def test_powered_and_free_it_extends(self):
+        found = self.update({O: piston_of(), self.BEHIND: BLOCK, (1, 0, 0): STONE})
+        self.assertEqual(found.neighbor, ("event", 0, "east"))
+        self.assertEqual(found.after, BlockState.parse(piston_of(extended=True)))
+        self.assertEqual((found.shape, found.note), ((), ()))
+        self.assertFalse(found.at_rest)
+        # Powered two above it, facing up: the cell above is its face.
+        found = self.update({O: piston_of("up"), (0, 2, 0): BLOCK})
+        self.assertEqual(found.neighbor, ("event", 0, "up"))
+        self.assertEqual(found.after, BlockState.parse(piston_of("up", extended=True)))
+
+    def test_unpowered_and_extended_it_contracts(self):
+        found = self.update({O: piston_of(extended=True), (1, 0, 0): arm_of()})
+        self.assertEqual(found.neighbor, ("event", 1, "east"))
+        self.assertEqual(found.after, BlockState.parse(piston_of()))
+        self.assertFalse(found.at_rest)
+        # Headless and unpowered, it contracts all the same.
+        found = self.update({O: piston_of(extended=True)})
+        self.assertEqual((found.neighbor, found.note), (("event", 1, "east"), ()))
+
+    def test_powered_and_held_back_it_is_jammed_and_at_rest(self):
+        """The resolver fails at the obsidian, and ``checkIfExtend`` queues
+        nothing (43-58): at rest, the note naming the obsidian's cell."""
+        cells = {O: piston_of(), self.BEHIND: BLOCK, (1, 0, 0): STONE, (2, 0, 0): OBSIDIAN}
+        found = self.update(cells)
+        self.assertTrue(found.at_rest)
+        self.assertEqual(found.after, found.stored)
+        kind, at, words = found.note
+        self.assertEqual((kind, at), ("jammed", (2, 0, 0)))
+        self.assertEqual(words, "is powered and stays retracted: the line the piston "
+                         "at (0, 0, 0) pushes meets minecraft:obsidian at (2, 0, 0): "
+                         "it is IMMOVEABLE")
+        # At its start, past the count, and against the piston itself.
+        cells = {O: piston_of(), self.BEHIND: BLOCK, (1, 0, 0): CHEST}
+        self.assertEqual(self.update(cells).note[2], (
+            f"is powered and stays retracted: the piston at (0, 0, 0) cannot push "
+            f"{BlockState.parse(CHEST)} at (1, 0, 0): it holds a block entity"))
+        cells = {O: piston_of(), self.BEHIND: BLOCK,
+                 **{(x, 0, 0): STONE for x in range(1, 14)}}
+        self.assertEqual(self.update(cells).note, (
+            "jammed", (13, 0, 0), "is powered and stays retracted: the piston at "
+            "(0, 0, 0) would move more than 12 blocks: the count passes 12 at "
+            "(13, 0, 0)"))
+        slime = "minecraft:slime_block"
+        cells = {O: piston_of(), (0, -1, 0): BLOCK, (1, 0, 0): slime, (1, 1, 0): slime,
+                 (0, 1, 0): slime, (-1, 1, 0): slime, self.BEHIND: STONE}
+        found = self.update(cells)
+        self.assertEqual(found.note[:2], ("jammed", O))
+        self.assertTrue(found.note[2].endswith("pushes meets the piston itself"),
+                        found.note[2])
+        self.assertTrue(found.note[2].startswith("is powered and stays retracted: "
+                                                 "the line the piston at (0, 0, 0) "))
+
+    def test_extended_with_no_arm_before_it_is_headless(self):
+        """Powered and extended with air, or an arm that is not its own,
+        before it: no update of the game's changes it, and the note says
+        so."""
+        for ahead, shown in ((None, "minecraft:air"),
+                             (arm_of(sticky=True), arm_of(sticky=True)),
+                             (arm_of("west"), arm_of("west")), (STONE, STONE)):
+            cells = {O: piston_of(extended=True), self.BEHIND: BLOCK}
+            if ahead is not None:
+                cells[(1, 0, 0)] = ahead
+            with self.subTest(ahead=shown):
+                found = self.update(cells)
+                self.assertTrue(found.at_rest)
+                self.assertEqual(found.note, (
+                    "headless", (1, 0, 0),
+                    f"is extended with no arm before it: (1, 0, 0) holds "
+                    f"{BlockState.parse(shown)}; no update gives it one, and what "
+                    f"its return leaves in that cell is the block's and the "
+                    f"piston's to decide"))
+
+    def test_a_moving_piston_two_before_it(self):
+        """Unpowered and extended: with no block entity stored there the
+        game makes none (``MovingPistonBlock.newBlockEntity`` 0-1) and sends
+        event 1; with one, whether it lets go of its block reads a travel
+        in progress (117-207), which is not judged; with one that cannot
+        be read, neither."""
+        cells = {O: piston_of(extended=True), (1, 0, 0): arm_of(), (2, 0, 0): MOVING_EAST}
+        self.assertEqual(self.update(cells).neighbor, ("event", 1, "east"))
+        view = view_of(cells, block_entities={(2, 0, 0): bare("piston")})
+        found = next_update(view, O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, "the piston at (0, 0, 0) would retract with a "
+                         "moving piston two before it at (2, 0, 0): whether it lets "
+                         "go of its block reads a travel in progress")
+        unread = view_of({}, elsewhere=None).with_cells(
+            {O: piston_of(extended=True), (2, 0, 0): MOVING_EAST})
+        self.assertIsNotNone(unread.block_entity_why((2, 0, 0)))
+        quiet = {cell: AIR for cell in _quasi_cells(O, "east")}
+        found = next_update(unread.with_cells({**quiet, (1, 0, 0): arm_of()}), O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertIn("reads a travel in progress", found.reason)
+        # Facing another way, it is no travel of this piston's.
+        cells[(2, 0, 0)] = "minecraft:moving_piston[facing=up,type=normal]"
+        view = view_of(cells, block_entities={(2, 0, 0): bare("piston")})
+        self.assertEqual(next_update(view, O).neighbor, ("event", 1, "east"))
+
+    def test_a_cell_it_reads_that_was_not_read_is_not_judged(self):
+        """An arm cell not read, where the piston is powered and extended;
+        and the cell two ahead, where it is not."""
+        quiet = {cell: AIR for cell in _quasi_cells(O, "east")}
+        view = view_of({O: piston_of(extended=True), self.BEHIND: BLOCK}, elsewhere=None)
+        found = next_update(view, O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, view.why((1, 0, 0)))
+        view = view_of({**quiet, O: piston_of(extended=True), (1, 0, 0): arm_of()},
+                       elsewhere=None)
+        found = next_update(view, O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, view.why((2, 0, 0)))
+        # With nothing it reads for its power known, its power is unknown.
+        view = view_of({O: piston_of()}, elsewhere=None)
+        self.assertIsInstance(next_update(view, O), Unjudged)
+
+    def test_no_shape_update_changes_it_and_it_gives_and_joins_nothing(self):
+        """It declares no ``updateShape``, ``getSignal`` or
+        ``isSignalSource`` (javap, 26.3, its member list): the generated
+        facts give every state of both no signal any way, and no dust
+        joins it."""
+        for name in redstone.PISTONS:
+            for props in _states_of(name):
+                with self.subTest(block=name, props=props):
+                    record = mechanics(name, props)
+                    self.assertFalse(record.source)
+                    self.assertEqual((record.weak, record.strong), ((0,) * 6, (0,) * 6))
+                    self.assertFalse(any(record.connects))
+                    self.assertEqual(footing(name, props), ())
+                    state = BlockState(name, props)
+                    found = next_update(view_of({O: state}), O)
+                    self.assertEqual(found.shape, ())
+        self.assertEqual(survives(view_of({O: piston_of()}), O), True)
+
+    def test_a_fault_says_it_would_extend_or_retract(self):
+        report = rest_state(view_of({O: piston_of(), self.BEHIND: BLOCK}), [O])
+        fault, = report.faults
+        self.assertEqual((fault.kind, fault.props, fault.by, fault.delay),
+                         ("stale", ("extended",), "neighbor", 0))
+        self.assertEqual(fault.reason, "would extend at its next neighbor update: it "
+                         "is powered")
+        report = rest_state(view_of({O: piston_of(extended=True), (1, 0, 0): arm_of()}),
+                            [O])
+        self.assertEqual(report.faults[0].reason, "would retract at its next neighbor "
+                         "update: nothing powers it")
+
+    def test_the_hand_cases_answers(self):
+        """Every ``neighbor``, ``shape`` and ``survives`` question of
+        ``tools/probe_level.py``'s hand cases, answered through the level
+        stage's one adapter as the game answered it (cases 47 and 48 as
+        predicted, which gate L2 holds to the game)."""
+        probe = _probe_level()
+        from fixtures import level_cases
+        asked = 0
+        for name, _twin, cells, expected, center in probe._hand_list():
+            view = level_cases.view_of(probe.pr._laid(cells))
+            for token, said in expected:
+                if token.split(":")[0] not in ("neighbor", "shape", "survives"):
+                    continue
+                with self.subTest(case=name, token=token):
+                    self.assertEqual(level_cases.answer(view, token, center), said)
+                asked += 1
+        self.assertGreaterEqual(asked, 20)
+
+
+def _quasi_cells(cell, facing) -> list:
+    """The cells ``quasi_powered`` reads for a piston at ``cell`` facing
+    ``facing``: each neighbor but its face, then each neighbor of the cell
+    above but ``cell``."""
+    above = (cell[0], cell[1] + 1, cell[2])
+    found = [tuple(a + b for a, b in zip(cell, STEP[side])) for side in SIDES
+             if side != facing]
+    found += [tuple(a + b for a, b in zip(above, STEP[side])) for side in SIDES
+              if side != "down"]
+    return found
+
+
+class PistonArmTests(unittest.TestCase):
+    """A piston's arm (``PistonHeadBlock``): it breaks at a shape update
+    from its base's side unless that base fits it or is a moving piston
+    facing its way (``updateShape`` 0-49, ``canSurvive`` 0-69,
+    ``isFittingBase`` 0-69, javap, 26.3). What the game was asked of it is
+    four hand cases of ``tools/probe_level.py``, whose answers
+    ``fixtures/level_stage.json`` keeps: ``a_head_on_its_base_stands``,
+    ``a_lone_head_breaks``, ``a_head_of_the_other_type_breaks`` and
+    ``a_head_on_a_retracted_base_breaks`` -- on a base of the other type,
+    or a retracted one, ``air`` from the base's side and ``same`` from the
+    other five. The rows of :meth:`bases` for a moving piston, facing its
+    way or another, and for its own piston facing another way are read off
+    the bytecode alone (``PistonHeadBlock.canSurvive`` 0-69, which asks a
+    moving piston's facing and nothing else of it) and were not asked of
+    the game."""
+
+    ARM = (1, 0, 0)
+
+    def bases(self):
+        """``(name, base at the origin or None, stands)``."""
+        return (("its own extended piston", piston_of(extended=True), True),
+                ("a sticky piston, the other type", piston_of(extended=True, sticky=True),
+                 False),
+                ("its own piston, retracted", piston_of(), False),
+                ("its own piston, facing another way", piston_of("up", extended=True),
+                 False),
+                ("a moving piston facing its way", MOVING_EAST, True),
+                ("a moving piston facing another way",
+                 "minecraft:moving_piston[facing=west,type=normal]", False),
+                ("nothing", None, False),
+                ("stone", STONE, False))
+
+    def test_each_base(self):
+        for name, base, stands in self.bases():
+            cells = {self.ARM: arm_of()}
+            if base is not None:
+                cells[O] = base
+            view = view_of(cells)
+            with self.subTest(base=name):
+                found = next_update(view, self.ARM)
+                self.assertIsInstance(found, Update)
+                self.assertEqual(found.neighbor, ())
+                self.assertEqual(found.note, ())
+                self.assertIs(survives(view, self.ARM), stands)
+                if stands:
+                    self.assertTrue(found.at_rest)
+                    self.assertEqual(found.after, found.stored)
+                else:
+                    self.assertEqual(found.shape, (("west", None),))
+                    self.assertIsNone(found.after)
+        # The sticky type on a sticky piston stands, on a plain one not.
+        view = view_of({O: piston_of(extended=True, sticky=True),
+                        self.ARM: arm_of(sticky=True)})
+        self.assertTrue(next_update(view, self.ARM).at_rest)
+        view = view_of({O: piston_of(extended=True), self.ARM: arm_of(sticky=True)})
+        self.assertFalse(next_update(view, self.ARM).at_rest)
+
+    def test_only_its_bases_side_asks(self):
+        """With its base gone, the shape update from its base's side
+        breaks it and the other five change nothing, whatever stands
+        there; ``short`` changes nothing either."""
+        for facing in SIDES:
+            back = OPPOSITE[facing]
+            arm = arm_of(facing, short=True)
+            cells = {O: arm, **{STEP[side]: STONE for side in SIDES if side != back}}
+            with self.subTest(facing=facing):
+                found = next_update(view_of(cells), O)
+                self.assertEqual(found.shape, ((back, None),))
+                self.assertEqual(found.neighbor, ())
+
+    def test_its_neighbor_update_does_nothing(self):
+        view = view_of({self.ARM: arm_of(), O: piston_of(extended=True),
+                        (2, 0, 0): BLOCK, (1, 1, 0): LEVER_ON})
+        found = next_update(view, self.ARM)
+        self.assertEqual((found.shape, found.neighbor), ((), ()))
+
+    def test_a_base_not_read_is_not_judged(self):
+        view = view_of({self.ARM: arm_of()}, elsewhere=None)
+        found = next_update(view, self.ARM)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, view.why(O))
+        answer = survives(view, self.ARM)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual((answer.low, answer.high, answer.cells), (0, 1, (O,)))
+
+    def test_its_fault_names_what_stands_behind_it(self):
+        report = rest_state(view_of({O: piston_of(), self.ARM: arm_of()}))
+        fault = next(each for each in report.faults if each.cell == self.ARM)
+        self.assertEqual((fault.kind, fault.by, fault.derived), ("breaks", "shape:west", None))
+        self.assertEqual(fault.reason, (
+            "would break at a shape update from west: a piston arm needs its own "
+            f"extended piston behind it, and (0, 0, 0) holds "
+            f"{BlockState.parse(piston_of())}"))
+
+
+class MovingPistonTests(unittest.TestCase):
+    """A moving piston: ``MovingPistonBlock`` declares no ``updateShape``
+    and no ``neighborChanged`` (javap, 26.3, its member list), so a shape
+    update leaves it as it is and a neighbor update does nothing -- read off
+    the bytecode, and not asked of the game: ``fixtures/level_stage.json``
+    holds a moving piston only ahead of a piston, never as the cell asked
+    -- and it is never a machine at rest: a fault though no update changes
+    it."""
+
+    def test_with_a_block_entity_it_is_a_travel_in_progress(self):
+        view = view_of({O: MOVING_EAST}, block_entities={O: bare("piston")})
+        found = next_update(view, O)
+        self.assertEqual((found.shape, found.neighbor), ((), ()))
+        self.assertTrue(found.at_rest)
+        self.assertEqual(found.note, ("moving", O, "is a travel in progress: its block "
+                                      "entity sets down what it carries within 2 ticks"))
+        fault, = rest_state(view).faults
+        self.assertEqual((fault.kind, fault.props, fault.derived, fault.by, fault.delay),
+                         ("moving", (), BlockState.parse(MOVING_EAST), "", 0))
+        self.assertEqual(str(fault), f"{O} {BlockState.parse(MOVING_EAST)}: is a travel "
+                         f"in progress: its block entity sets down what it carries "
+                         f"within 2 ticks")
+
+    def test_with_none_stored_the_game_never_clears_it(self):
+        view = view_of({O: MOVING_EAST})
+        fault, = rest_state(view).faults
+        self.assertEqual(fault.kind, "moving")
+        self.assertEqual(fault.reason, "is a moving piston with no block entity: the "
+                         "game makes it none and never clears it")
+
+    def test_a_block_entity_that_cannot_be_read_is_not_judged(self):
+        view = view_of({}, elsewhere=None).with_cells({O: MOVING_EAST})
+        found = next_update(view, O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, view.block_entity_why(O))
+
+    def test_a_block_entity_of_another_type_is_not_judged(self):
+        view = view_of({O: MOVING_EAST}, block_entities={O: bare("chest")})
+        found = next_update(view, O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.cell, O)
+        self.assertIn("is a minecraft:chest", found.reason)
+        self.assertIn("holds a minecraft:piston", found.reason)
+
+    def test_it_is_no_family_and_survives_is_not_asked_of_it(self):
+        self.assertIsNone(_family(BlockState.parse(MOVING_EAST)))
+        with self.assertRaises(NBTError):
+            survives(view_of({O: MOVING_EAST}), O)
+
+
 class GameWrittenTests(unittest.TestCase):
     """A machine the game generated, in the 26.3 fixture: a lit redstone
     wall torch at (-196, 54, 318), hung west on stone, over a powered rail.
@@ -3413,7 +3942,8 @@ class UpdateTests(unittest.TestCase):
             self.assertIn(words, found.reason)
         self.assertIn("only to dust, a repeater, a redstone torch, a lamp, a lever, "
                       "a comparator, a hopper, a dispenser, a dropper, a chest, a "
-                      "barrel, a furnace, a smoker or a blast furnace",
+                      "barrel, a furnace, a smoker, a blast furnace, a piston, a "
+                      "piston arm or a moving piston",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -3499,20 +4029,22 @@ class RestReportTests(unittest.TestCase):
                           report.intended, report.unjudged), (3, 0, (), (), ()))
 
     def test_each_block_not_judged_is_named_with_the_phase_that_judges_it(self):
-        """The phase each rest rule comes in is ``redstone._RULE_PHASES``':
-        the piston and the sticky piston in phase 3, every other block no
-        rule here judges in phase 4 -- a composter, a double or a
-        waterlogged chest, a trapped chest, a lit furnace among them. The
-        comparator, the dropper and a single dry chest are judged, and sit
-        at rest here. A block a comparator reads (``Mechanics.analog``: a
-        composter, a chest, a cake) is named though it gives no signal and
-        reads none; and a cell not judged is printed with the block it
-        holds."""
+        """The phase each rest rule comes in is ``redstone._RULE_PHASES``',
+        which phase 3 emptied: every block no rule here judges names phase
+        4 -- an observer, a composter, a double or a waterlogged chest, a
+        trapped chest, a lit furnace among them -- and no message names
+        phase 3. The piston and the sticky piston, the comparator, the
+        dropper and a single dry chest are judged, and sit at rest here. A
+        block a comparator reads (``Mechanics.analog``: a composter, a
+        chest, a cake) is named though it gives no signal and reads none;
+        and a cell not judged is printed with the block it holds."""
         composter = "minecraft:composter[level=3]"
+        observer = "minecraft:observer[facing=up,powered=false]"
         cells = floored({
             O: "minecraft:piston[extended=false,facing=up]",
             (1, 0, 0): "minecraft:sticky_piston[extended=false,facing=north]",
             (2, 0, 0): composter,
+            (16, 0, 0): observer,
             (3, 0, 0): CHEST,
             (4, 0, 0): comparator("north"),
             (5, 0, 0): "minecraft:dropper[facing=up,triggered=false]",
@@ -3525,17 +4057,19 @@ class RestReportTests(unittest.TestCase):
         })
         report = rest_state(view_of(cells), sorted(c for c in cells if c[1] == 0))
         self.assertEqual([(each.cell, each.reason) for each in report.unjudged], [
-            (O, "no rest rule for a piston before phase 3"),
-            ((1, 0, 0), "no rest rule for a sticky piston before phase 3"),
             ((2, 0, 0), "no rest rule for a composter before phase 4"),
             ((8, 0, 0), "no rest rule for a double chest before phase 4"),
             ((10, 0, 0), "no rest rule for a waterlogged chest before phase 4"),
             ((12, 0, 0), "no rest rule for a trapped chest before phase 4"),
             ((14, 0, 0), "what its block entity's ticker burns is not followed "
-                         "before phase 4")])
-        self.assertEqual((report.read, report.judged, report.faults), (11, 3, ()))
-        self.assertEqual(str(report.unjudged[2]), f"(2, 0, 0) {composter}: not "
+                         "before phase 4"),
+            ((16, 0, 0), "no rest rule for an observer before phase 4")])
+        self.assertEqual((report.read, report.judged, report.faults, report.jammed),
+                         (12, 5, (), ()))
+        self.assertEqual(str(report.unjudged[0]), f"(2, 0, 0) {composter}: not "
                          f"judged: no rest rule for a composter before phase 4")
+        self.assertNotIn("phase 3", report.text())
+        self.assertEqual(redstone._RULE_PHASES, ())
         for name in ("minecraft:composter", "minecraft:chest", "minecraft:cake"):
             with self.subTest(block=name):
                 self.assertFalse(mechanics(name, {}).source)
@@ -3726,6 +4260,136 @@ class RestReportTests(unittest.TestCase):
         texts.append(rest_state(view_of(self.scene())).text())
         for text in texts:
             self.assertEqual(barred_words(text), [], text)
+
+    def pistons(self):
+        """A jammed piston (powered, obsidian before it), a headless one
+        (powered, extended, air before it), an arm on a retracted piston, a
+        moving piston with no block entity, and a piston at rest."""
+        return {
+            O: piston_of(), (-1, 0, 0): BLOCK, (1, 0, 0): OBSIDIAN,
+            (0, 0, 3): piston_of(extended=True), (-1, 0, 3): BLOCK,
+            (0, 0, 6): piston_of(), (1, 0, 6): arm_of(),
+            (0, 0, 9): MOVING_EAST,
+            (0, 0, 12): piston_of(),
+        }
+
+    def test_a_jammed_piston_is_listed_and_printed(self):
+        cells = self.pistons()
+        report = rest_state(view_of(cells))
+        jam = Jammed(O, BlockState.parse(piston_of()), (1, 0, 0),
+                     "is powered and stays retracted: the piston at (0, 0, 0) cannot "
+                     "push minecraft:obsidian at (1, 0, 0): it is IMMOVEABLE")
+        self.assertEqual(report.jammed, (jam,))
+        self.assertEqual(str(jam), f"(0, 0, 0) {BlockState.parse(piston_of())}: "
+                         f"{jam.reason}")
+        self.assertEqual([(each.cell, each.kind) for each in report.faults],
+                         [((0, 0, 3), "headless"), ((0, 0, 9), "moving"),
+                          ((1, 0, 6), "breaks")])
+        self.assertEqual([each.cell for each in report.unjudged],
+                         [(-1, 0, 0), (-1, 0, 3)])  # the two blocks of redstone
+        text = report.text().splitlines()
+        self.assertEqual(text[0], "read 9 cells: 4 pistons, 1 piston arm, 1 moving "
+                         "piston; 3 others")
+        at = text.index("0 declared not at rest")
+        self.assertEqual(text[at + 1:at + 3], ["1 jammed:", f"  {jam}"])
+        self.assertEqual(text[at + 3], "2 not judged:")
+        self.assertEqual(repr(report), "<RestReport 6 judged, 3 would change, 1 jammed, "
+                         "2 not judged>")
+        headless = report.faults[0]
+        self.assertEqual((headless.props, headless.derived, headless.by, headless.delay),
+                         ((), BlockState.parse(piston_of(extended=True)), "", 0))
+        self.assertEqual(headless.reason, "is extended with no arm before it: (1, 0, 3) "
+                         "holds minecraft:air; no update gives it one, and what its "
+                         "return leaves in that cell is the block's and the piston's "
+                         "to decide")
+
+    def test_a_report_with_no_jam_reads_as_it_did(self):
+        """No ``jammed`` line, the repr as it was, and ``jammed`` empty."""
+        report = rest_state(view_of(self.scene()))
+        self.assertEqual(report.jammed, ())
+        self.assertNotIn("jammed", report.text())
+        self.assertNotIn("jammed", repr(report))
+
+    def test_a_jam_on_an_intended_cell_stays_jammed(self):
+        """It is at rest, whatever the caller declares; a headless piston
+        declared not at rest is listed under ``intended``."""
+        cells = self.pistons()
+        report = rest_state(view_of(cells), intended=[O, (0, 0, 3)])
+        self.assertEqual([each.cell for each in report.jammed], [O])
+        self.assertEqual([(each.cell, each.kind) for each in report.intended],
+                         [((0, 0, 3), "headless")])
+        self.assertNotIn((0, 0, 3), [each.cell for each in report.faults])
+
+    def test_equality_and_hash_hold_the_jams(self):
+        cells = self.pistons()
+        one, two = rest_state(view_of(cells)), rest_state(view_of(cells))
+        self.assertEqual(one, two)
+        self.assertEqual(hash(one), hash(two))
+        freed = rest_state(view_of({**cells, (1, 0, 0): STONE}))
+        self.assertEqual(freed.jammed, ())
+        self.assertNotEqual(one, freed)
+        self.assertEqual([each.cell for each in freed.faults][:1], [O])
+        self.assertIn("jammed", RestReport.__slots__)
+        bare_report = RestReport(1, 1, (), (), (), one._counts)
+        self.assertEqual(bare_report.jammed, ())
+
+    def test_no_message_of_the_pistons_says_a_word_only_a_verdict_may_say(self):
+        report = rest_state(view_of(self.pistons()))
+        texts = [report.text(), repr(report)]
+        texts += [str(each) for each in report.faults + report.jammed]
+        for text in texts:
+            self.assertEqual(barred_words(text), [], text)
+
+
+class PhaseWordTests(unittest.TestCase):
+    """The phase a message names for a block no rule here judges
+    (``redstone._phase_of``): phase 3 brought the piston's, so every such
+    block names phase 4, which completes the model."""
+
+    def test_every_block_analog_unruled_names_is_phase_4(self):
+        for name in sorted(BLOCK_IDS):
+            chain = classes_of(name)
+            if set(chain) & set(redstone._ANALOG_UNRULED):
+                with self.subTest(block=name):
+                    self.assertEqual(redstone._phase_of(BlockState(name, {})), 4)
+        self.assertEqual(set(redstone._ANALOG_UNRULED.values()), {4})
+
+    def test_every_considered_block_outside_the_tables_is_phase_4(self):
+        """Every block one of whose states a rest report must name, and
+        that no table judges -- an observer, a button, a trapped chest."""
+        tables = set(FAMILIES) | set(CONTAINER_RESTS) | set(ARM_RESTS)
+        named = []
+        for name in sorted(BLOCK_IDS):
+            chain = classes_of(name)
+            if chain and chain[0] in tables:
+                continue
+            state = _considered_blocks().get(name)
+            if state is None:
+                continue
+            named.append(name)
+            with self.subTest(block=name):
+                self.assertIs(considered(state), True)
+                self.assertEqual(redstone._phase_of(state), 4)
+                found = next_update(view_of({O: state}), O)
+                self.assertIsInstance(found, Unjudged)
+                self.assertNotIn("phase 3", found.reason)
+        self.assertIn("minecraft:observer", named)
+        self.assertNotIn("minecraft:piston", named)
+        self.assertGreater(len(named), 50)
+
+    def test_the_memo_of_considered_blocks_is_what_considered_finds(self):
+        """``_considered_blocks`` held to :func:`considered` walked over every
+        state, uncached, for every sixteenth block and every one it names
+        among them -- the memo's first state the walk's first."""
+        memo = _considered_blocks()
+        for name in sorted(BLOCK_IDS)[::16]:
+            with self.subTest(block=name):
+                walked = next((BlockState(name, props) for props in _states_of(name)
+                               if considered(BlockState(name, props))), None)
+                self.assertEqual(memo.get(name), walked)
+        self.assertIn("minecraft:observer", memo)
+        self.assertIn("minecraft:piston", memo)
+        self.assertNotIn("minecraft:stone", memo)
 
 
 class PowerViewTests(unittest.TestCase):
@@ -4025,6 +4689,500 @@ class SettleTests(unittest.TestCase):
                                 for near in found.changed), cell)
             self.assertEqual(view.why(cell), next(each.reason for each in found.unjudged
                                                   if each.cell == cell))
+
+    #: A piston facing east at the end of a lever's dust, and the cell
+    #: before it, which nothing fills.
+    PISTON = (3, 0, 0)
+
+    def piston_line(self, **extra):
+        """A floor lever at the origin, two dust, and a plain piston facing
+        east, retracted, at :attr:`PISTON`, all on a stone floor: the end
+        dust points into it, so the lever thrown powers it."""
+        return floored({O: LEVER_OFF, (1, 0, 0): dust(0), (2, 0, 0): dust(0),
+                        self.PISTON: piston_of(), **extra})
+
+    def test_a_piston_settles_to_its_pose_and_is_named_since_its_travel_is_not_followed(self):
+        """A lever, dust and a piston settle with the piston extended and
+        named in ``unjudged``, nothing laid before it; at rest it stays as
+        laid and is named nowhere; and held back by obsidian it stays
+        retracted, jammed, which is a rest by the game."""
+        cells = self.piston_line()
+        rest = settle(view_of(cells), list(cells))
+        self.assertEqual(rest.states[self.PISTON], BlockState.parse(piston_of()))
+        self.assertNotIn(self.PISTON, rest.changed, "only the dust's shapes settle")
+        self.assertEqual(rest.unjudged, ())
+        thrown = settle(view_of(cells), list(cells), forced={O: _worked_lever()})
+        self.assertEqual(thrown.states[self.PISTON],
+                         BlockState.parse(piston_of(extended=True)))
+        self.assertIn(self.PISTON, thrown.changed)
+        self.assertNotIn((4, 0, 0), thrown.states, "no arm is laid")
+        self.assertEqual(thrown.unjudged, (Unjudged(
+            self.PISTON, BlockState.parse(piston_of()),
+            "the piston at (3, 0, 0) would extend as the circuit settles: what its "
+            "travel moves is not followed here"),))
+        # Laid extended with its arm and the lever off, it retracts.
+        out = {**cells, self.PISTON: piston_of(extended=True), (4, 0, 0): arm_of()}
+        found = settle(view_of(out), list(out))
+        self.assertEqual(found.states[self.PISTON], BlockState.parse(piston_of()))
+        self.assertEqual([each.reason for each in found.unjudged], [
+            "the piston at (3, 0, 0) would retract as the circuit settles: what its "
+            "travel moves is not followed here"])
+        # Jammed: powered, obsidian before it, held as laid and named nowhere.
+        jammed = {**cells, (4, 0, 0): OBSIDIAN}
+        found = settle(view_of(jammed), list(jammed), forced={O: _worked_lever()})
+        self.assertEqual(found.states[self.PISTON], BlockState.parse(piston_of()))
+        self.assertNotIn(self.PISTON, found.changed)
+        self.assertNotIn(self.PISTON, [each.cell for each in found.unjudged])
+        self.assertEqual(rest_state(view_of({**jammed, **found.states}), list(jammed))
+                         .jammed[0].cell, self.PISTON)
+
+    def test_a_piston_outside_the_cells_is_named_where_a_change_moves_it(self):
+        """A piston is a family, so one outside the cells settled, within
+        two of a change, is named in ``outside`` where the change would move
+        it, as a lamp is."""
+        cells = self.piston_line()
+        inner = [cell for cell in cells if cell != self.PISTON]
+        self.assertEqual(settle(view_of(cells), inner).outside, ())
+        thrown = settle(view_of(cells), inner, forced={O: _worked_lever()})
+        self.assertEqual([(fault.cell, fault.kind, fault.props) for fault in thrown.outside],
+                         [(self.PISTON, "stale", ("extended",))])
+        self.assertEqual(thrown.outside[0].reason,
+                         "would extend at its next neighbor update: it is powered")
+        self.assertNotIn(self.PISTON, thrown.states)
+
+    def test_an_arm_or_a_moving_piston_is_held_and_named_where_its_rule_faults(self):
+        """An arm and a moving piston are held as they stand, never among
+        the settled states, and named as a container is where their rule
+        finds a fault: an arm on a retracted piston, which breaks, and a
+        moving piston, a travel in progress. An arm on its own extended,
+        powered piston is at rest and named nowhere."""
+        cells = {O: piston_of(), (1, 0, 0): arm_of(),
+                 (0, 0, 3): MOVING_EAST,
+                 (0, 0, 6): piston_of(extended=True), (1, 0, 6): arm_of(),
+                 (-1, 0, 6): BLOCK}
+        found = settle(view_of(cells), list(cells))
+        self.assertEqual(sorted(found.states), [O, (0, 0, 6)])
+        self.assertEqual(found.changed, ())
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertEqual(sorted(named), [(-1, 0, 6), (0, 0, 3), (1, 0, 0)])
+        self.assertEqual(named[(1, 0, 0)], (
+            "would break at a shape update from west: a piston arm needs its own "
+            f"extended piston behind it, and (0, 0, 0) holds "
+            f"{BlockState.parse(piston_of())}, which settling does not follow"))
+        self.assertEqual(named[(0, 0, 3)], (
+            "is a moving piston with no block entity: the game makes it none and "
+            "never clears it, which settling does not follow"))
+        with_entity = settle(view_of(cells, block_entities={(0, 0, 3): bare("piston")}),
+                             list(cells))
+        self.assertEqual(
+            next(each.reason for each in with_entity.unjudged if each.cell == (0, 0, 3)),
+            "is a travel in progress: its block entity sets down what it carries "
+            "within 2 ticks, which settling does not follow")
+        # An arm whose base cannot be read is not judged, saying why.
+        view = view_of({(1, 0, 0): arm_of()}, elsewhere=None)
+        found = settle(view, [(1, 0, 0)])
+        self.assertEqual(found.unjudged, (Unjudged(
+            (1, 0, 0), BlockState.parse(arm_of()), view.why(O)),))
+
+    def test_a_piston_reads_what_get_neighbor_signal_reads(self):
+        """``_inputs`` for a piston: each neighbor but the one it faces,
+        then each neighbor of the cell above but the piston itself -- the
+        cells ``getNeighborSignal`` reads, and no other."""
+        around = {(x, y, z) for x in range(-1, 2) for y in range(-1, 3)
+                  for z in range(-1, 2)} - {O}
+        lever = "minecraft:lever[face=floor,facing=north,powered=false]"
+        for facing in SIDES:
+            cells = {O: piston_of(facing), **{cell: lever for cell in around}}
+            view = view_of(cells)
+
+            def gives(cell, strong_):
+                return redstone._output_sides(view, cell, view.state(cell), strong_)
+
+            found = redstone._inputs(view, O, "piston", set(cells), gives)
+            want = {redstone._at(O, side) for side in SIDES if side != facing}
+            want |= {redstone._at((0, 1, 0), side) for side in SIDES if side != "down"}
+            with self.subTest(facing=facing):
+                self.assertEqual(found, want)
+                self.assertNotIn(redstone._at(O, facing), found)
+
+    def test_reach_reads_a_piston_extended_or_retracted(self):
+        """A piston is a load, read ``"extended"`` or ``"retracted"`` where
+        it settles: the lever thrown extends it."""
+        cells = self.piston_line()
+        trial = Trial("push", (Driver(O, _worked_lever()),), (self.PISTON,))
+        report = reach(view_of(cells), list(cells), [trial])
+        self.assertEqual(report.findings, ())
+        self.assertEqual(report.reaches, (Reach("push", O, self.PISTON, True,
+                                                "retracted", "extended"),))
+        # Stone is still no load, and the refusal names the piston among them.
+        with self.assertRaises(NBTError) as caught:
+            reach(view_of(cells), list(cells),
+                  [Trial("push", (Driver(O, _worked_lever()),), ((1, -1, 0),))])
+        self.assertTrue(str(caught.exception).endswith(
+            "a load is dust, a lamp, a redstone torch, a repeater, a comparator, a "
+            "hopper, a dispenser, a dropper or a piston"), str(caught.exception))
+
+    def test_unreached_passes_a_piston_powered_through_the_cell_above_it(self):
+        """A lever two above a piston, on glass, which conducts nothing:
+        the glass is no neighbor that powers the piston, but the lever is a
+        neighbor of the cell above it, so thrown it powers the piston, and
+        the net is reached. Its twin, a lever at the piston's face, which
+        never powers a piston, is unreached."""
+        lever = (0, 2, 0)
+        cells = {O: piston_of(), (0, -1, 0): STONE, (0, 1, 0): GLASS,
+                 lever: "minecraft:lever[face=floor,facing=east,powered=false]"}
+        self.assertEqual(unreached(view_of(cells), [("push", [lever], [O])],
+                                   cells=list(cells)), [])
+        face = (1, 0, 0)
+        cells = {O: piston_of(), (0, -1, 0): STONE, (1, -1, 0): STONE,
+                 face: "minecraft:lever[face=floor,facing=east,powered=false]"}
+        self.assertEqual(unreached(view_of(cells), [("push", [face], [O])],
+                                   cells=list(cells)),
+                         [Finding("unreached", "push", O, (
+                             "with the lever at (1, 0, 0) thrown the piston at "
+                             "(0, 0, 0) stays retracted, as it is at rest"))])
+
+    def test_rest_states_refuses_a_piston_that_would_move_at_rest(self):
+        """A machine is written in the pose it rests in: a powered piston
+        laid retracted is refused, naming it, and so is an unpowered one
+        laid extended; laid in its rest pose with its arm, it is given
+        back. With a cell no rest can be named for, both are listed in cell
+        order and the words name both."""
+        cells = floored({O: piston_of(), (-1, 0, 0): BLOCK})
+        with self.assertRaises(Refused) as caught:
+            rest_states(view_of(cells), list(cells))
+        self.assertEqual(str(caught.exception), (
+            f"a machine is written at rest, and 1 of these pistons would move at "
+            f"rest, first: (0, 0, 0) {BlockState.parse(piston_of())}: not judged: "
+            f"the piston at (0, 0, 0) would extend at rest: a machine is written in "
+            f"the pose it rests in, its arm and what it has moved with it"))
+        self.assertEqual(caught.exception.faults, [Unjudged(
+            O, BlockState.parse(piston_of()),
+            "the piston at (0, 0, 0) would extend at rest: a machine is written in "
+            "the pose it rests in, its arm and what it has moved with it")])
+        laid = {**cells, O: piston_of(extended=True), (1, 0, 0): arm_of()}
+        self.assertEqual(rest_states(view_of(laid), list(laid)),
+                         {O: BlockState.parse(piston_of(extended=True))})
+        out = floored({O: piston_of(extended=True), (1, 0, 0): arm_of()})
+        with self.assertRaises(Refused) as caught:
+            rest_states(view_of(out), list(out))
+        self.assertIn("would retract at rest", caught.exception.faults[0].reason)
+        loop = _torch_loop()
+        both = {**loop, (0, 0, -3): piston_of(), (-1, 0, -3): BLOCK}
+        with self.assertRaises(Refused) as caught:
+            rest_states(view_of(both), list(both))
+        cells_named = [each.cell for each in caught.exception.faults]
+        self.assertEqual(cells_named, sorted(cells_named))
+        self.assertIn((0, 0, -3), cells_named)
+        self.assertIn("cells have no rest this model can name or are pistons that "
+                      "would move at rest", str(caught.exception))
+
+    def test_a_piston_held_back_by_one_that_travels_is_unknown(self):
+        """A lever on, three repeaters, and piston A extended with its arm;
+        piston B behind A, powered by a block of redstone, held back by A,
+        which an extended piston is. With the lever thrown off, A retracts
+        and is named; B, which the game extends once A has gone, reads A's
+        cell, which A's travel changes and the settle does not follow, so
+        it is unknown and named, never a retracted it is not -- and a net
+        to B is unjudged, never unreached. Stopped before A settles, B is
+        unknown too: its resolver reads A's pose, a pose edge."""
+        def link(powered):
+            return repeater("west", powered=powered)
+        a, b = (4, 0, 0), (4, 0, -1)
+        on = "minecraft:lever[face=floor,facing=east,powered=true]"
+        cells = floored({O: on, (1, 0, 0): link(True), (2, 0, 0): link(True),
+                         (3, 0, 0): link(True), a: piston_of("south", extended=True),
+                         (4, 0, 1): arm_of("south"), b: piston_of("south"),
+                         (4, 0, -2): BLOCK})
+        view = view_of(cells)
+        self.assertEqual(rest_state(view, list(cells)).jammed[0].cell, b)
+        found = settle(view, list(cells), forced={O: LEVER_OFF})
+        self.assertEqual(found.states[a], BlockState.parse(piston_of("south")))
+        self.assertIsInstance(found.states[b], Unknown)
+        self.assertEqual(found.states[b].reason, (
+            "whether the piston at (4, 0, -1) moves reads cells the travel of the "
+            "piston at (4, 0, 0) moves, which is not followed here"))
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertEqual(named[a], "the piston at (4, 0, 0) would retract as the "
+                                   "circuit settles: what its travel moves is not "
+                                   "followed here")
+        self.assertEqual(named[b], found.states[b].reason)
+        findings = unreached(view, [("free", [O], [b])], cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in findings],
+                         [("unjudged", b)])
+        early = settle(view, list(cells), forced={O: LEVER_OFF}, rounds=2)
+        self.assertIsInstance(early.states[a], Unknown)
+        self.assertIsInstance(early.states[b], Unknown)
+        self.assertIn("does not settle in 2 rounds", early.states[b].reason)
+        # The pose edge: B's update reads A, one piston another.
+        feeds = redstone._feeds(view, [a, b], {a: "piston", b: "piston"}, {})
+        self.assertIn(b, feeds[a])
+        self.assertIn(a, feeds[b])
+
+    def test_a_piston_that_would_travel_twice_is_unknown(self):
+        """A piston extended at rest by a wall torch, which the lever
+        thrown puts out, and two repeaters from the same lever that power
+        it again a round later: it retracts and is powered again, and
+        reads the arm its retraction would have taken away, so whether it
+        extends again is unknown, not a jam on its own arm. A torch's
+        glitch beside a plain piston extends it for a round and retracts
+        it: a pulse, which pushes its block, unknown and named, and a net
+        to it unjudged where it ends as laid."""
+        lever = (0, 1, 0)
+        piston = (3, 0, -1)
+        cells = floored({O: STONE, lever: LEVER_OFF,
+                         (0, 0, -1): "minecraft:redstone_wall_torch[facing=north,lit=true]",
+                         (1, 0, -1): dust(15), (2, 0, -1): dust(14),
+                         (1, 0, 0): repeater("west"), (2, 0, 0): repeater("west"),
+                         (3, 0, 0): STONE, piston: piston_of(extended=True),
+                         (4, 0, -1): arm_of()})
+        view = view_of(cells)
+        found = settle(view, list(cells), forced={lever: _worked_lever()})
+        self.assertIsInstance(found.states[piston], Unknown)
+        self.assertEqual(found.states[piston].reason, (
+            "the piston at (3, 0, -1) would extend as the circuit settles once it "
+            "has retracted: a second travel reads what the first moved, which is "
+            "not followed here"))
+        self.assertIn(piston, [each.cell for each in found.unjudged])
+        # The pulse: NOT lever, and the lever two repeaters late, into one
+        # block, whose wall torch glitches on for a round.
+        lever = (-1, 0, 0)
+        piston = (5, 0, 0)
+        wall_lever = "minecraft:lever[face=wall,facing=west,powered=false]"
+        cells = floored({O: STONE, lever: wall_lever,
+                         (0, 0, -1): "minecraft:redstone_wall_torch[facing=north,lit=true]",
+                         (1, 0, -1): dust(15), (2, 0, -1): dust(14),
+                         (3, 0, -1): dust(13), (3, 1, 0): dust(12),
+                         (1, 0, 0): repeater("west"), (2, 0, 0): repeater("west"),
+                         (3, 0, 0): STONE,
+                         (4, 0, 0): "minecraft:redstone_wall_torch[facing=east,lit=false]",
+                         piston: piston_of(), (6, 0, 0): STONE})
+        cells = {**cells, **settle(view_of(cells), list(cells)).states}
+        view = view_of(cells)
+        thrown = BlockState.parse("minecraft:lever[face=wall,facing=west,powered=true]")
+        found = settle(view, list(cells), forced={lever: thrown})
+        self.assertIsInstance(found.states[piston], Unknown)
+        self.assertEqual(found.states[piston].reason, (
+            "the piston at (5, 0, 0) would retract as the circuit settles once it "
+            "has extended: a second travel reads what the first moved, which is "
+            "not followed here"))
+        report = reach(view, list(cells), [Trial("pulse", (Driver(lever, thrown),),
+                                                 (piston,))])
+        self.assertEqual([(each.kind, each.cell) for each in report.findings],
+                         [("unjudged", piston)])
+
+    def test_two_pistons_whose_travels_meet_in_one_round_are_unknown(self):
+        """Two pistons facing each other, each powered by a block of
+        redstone behind it: each pushes into the other's cell in the same
+        round, and which goes first is the order the game updates them
+        in, so both are unknown, and no rest can be named."""
+        east, west = (1, 0, 0), (2, 0, 0)
+        cells = floored({O: BLOCK, east: piston_of("east"), west: piston_of("west"),
+                         (3, 0, 0): BLOCK})
+        found = settle(view_of(cells), list(cells))
+        for cell, other in ((east, west), (west, east)):
+            with self.subTest(cell=cell):
+                self.assertIsInstance(found.states[cell], Unknown)
+                self.assertEqual(found.states[cell].reason, (
+                    f"whether the piston at {cell} moves reads cells the piston at "
+                    f"{other} moves in the same round: which moves first is the "
+                    f"order the game updates them in, which this model does not "
+                    f"follow"))
+        with self.assertRaises(Refused):
+            rest_states(view_of(cells), list(cells))
+        # Side by side, facing one way, each moves only its own line.
+        apart = floored({O: BLOCK, (1, 0, 0): piston_of("north"),
+                         (2, 0, 0): piston_of("north"), (3, 0, 0): BLOCK})
+        found = settle(view_of(apart), list(apart))
+        for cell in ((1, 0, 0), (2, 0, 0)):
+            self.assertEqual(found.states[cell],
+                             BlockState.parse(piston_of("north", extended=True)))
+
+    # -- which cells a travel changes, as the settle counts them ----------
+    #
+    # The vectors below hold _piston_reads, _piston_moves and _meets: the
+    # model's own rule for when a piston that read a cell another piston's
+    # travel changes is unknown, not a game answer -- no game run asks a
+    # settle with a piston in it. Each is a pair: the second piston where
+    # what it reads is a cell the travel changes, and one cell off, where
+    # it is not and its state is named.
+
+    def _met(self, cells, cell, mover, forced=None, *, view=None):
+        """Assert that ``cell`` settles unknown, naming the travel of the
+        piston at ``mover``, as the settle's own words say it."""
+        found = settle(view or view_of(cells), list(cells), forced=forced or {})
+        self.assertIsInstance(found.states[cell], Unknown)
+        self.assertEqual(found.states[cell].reason, (
+            f"whether the piston at {cell} moves reads cells the travel of the "
+            f"piston at {mover} moves, which is not followed here"))
+        self.assertEqual(set(found.states[cell].cells), {cell, mover})
+        return found
+
+    def _named(self, cells, cell, state, forced=None, *, view=None):
+        """Assert that ``cell`` settles to ``state``."""
+        found = settle(view or view_of(cells), list(cells), forced=forced or {})
+        self.assertEqual(found.states[cell], BlockState.parse(state))
+        return found
+
+    def test_a_piston_whose_power_reads_where_a_pushed_block_lands_is_unknown(self):
+        """A lever thrown behind a piston facing east, which pushes a block
+        of redstone a cell east; a second piston two cells past the block,
+        facing up, reads for its power the cell the block lands in, so it
+        is unknown -- the game would extend it -- and one cell further off
+        it reads nothing the travel moves and is named retracted."""
+        thrown = BlockState.parse("minecraft:lever[face=wall,facing=west,powered=true]")
+        for second, met in (((3, 0, 0), True), ((4, 0, 0), False)):
+            with self.subTest(second=second):
+                cells = {O: piston_of("east"), (1, 0, 0): BLOCK,
+                         second: piston_of("up"), (-1, 0, 0): STONE,
+                         (-2, 0, 0): "minecraft:lever[face=wall,facing=west,powered=false]"}
+                forced = {(-2, 0, 0): thrown}
+                if met:
+                    found = self._met(cells, second, O, forced)
+                else:
+                    found = self._named(cells, second, piston_of("up"), forced)
+                self.assertEqual(found.states[O], BlockState.parse(piston_of(
+                    "east", extended=True)))
+
+    def test_a_piston_whose_power_reads_where_a_block_is_popped_is_unknown(self):
+        """A piston extending into a cobweb, which the game pops: the cell
+        it is popped in is one the travel changes, so a piston over it,
+        whose power reads it, is unknown, and one a cell higher is named."""
+        thrown = BlockState.parse("minecraft:lever[face=wall,facing=west,powered=true]")
+        for second, met in (((1, 1, 0), True), ((1, 2, 0), False)):
+            with self.subTest(second=second):
+                cells = {O: piston_of("east"), (1, 0, 0): "minecraft:cobweb",
+                         second: piston_of("up"), (-1, 0, 0): STONE,
+                         (-2, 0, 0): "minecraft:lever[face=wall,facing=west,powered=false]"}
+                forced = {(-2, 0, 0): thrown}
+                if met:
+                    self._met(cells, second, O, forced)
+                else:
+                    self._named(cells, second, piston_of("up"), forced)
+
+    def test_a_returning_piston_reads_the_cell_beyond_its_arm(self):
+        """A piston extended east, fed through a repeater from a lever
+        thrown off, retracts a round after a second piston, powered by a
+        block of redstone, pushes stone into the cell beyond its arm: its
+        return reads its arm's cell and the one beyond, so it is unknown;
+        with the stone pushed a cell further east it is named retracted."""
+        for column, met in ((2, True), (3, False)):
+            with self.subTest(column=column):
+                mover = (column, 0, 7)
+                cells = floored({
+                    (-2, 0, 5): "minecraft:lever[face=floor,facing=east,powered=true]",
+                    (-1, 0, 5): repeater("west", powered=True),
+                    (0, 0, 5): piston_of("east", extended=True), (1, 0, 5): arm_of("east"),
+                    mover: piston_of("north"), (column, 0, 6): STONE,
+                    (column + 1, 0, 7): BLOCK})
+                forced = {(-2, 0, 5): BlockState.parse(LEVER_OFF)}
+                if met:
+                    self._met(cells, (0, 0, 5), mover, forced)
+                else:
+                    self._named(cells, (0, 0, 5), piston_of("east"), forced)
+
+    def test_an_extended_piston_at_rest_reads_its_arms_cell(self):
+        """A piston extended and powered with stone where its arm should
+        be, held as laid; a second piston pushes that stone south, so the
+        first, whose pose reads its arm's cell, is unknown. With the second
+        pushing the stone beside it instead, the first is held as laid."""
+        for column, met in ((1, True), (2, False)):
+            with self.subTest(column=column):
+                mover = (column, 0, -1)
+                cells = {O: piston_of("east", extended=True), (-1, 0, 0): BLOCK,
+                         (1, 0, 0): STONE, (column, 0, 0): STONE,
+                         mover: piston_of("south"), (column, 1, -1): BLOCK}
+                if met:
+                    self._met(cells, O, mover)
+                else:
+                    self._named(cells, O, piston_of("east", extended=True))
+
+    def test_a_sticky_return_pulls_over_its_arms_cell_cleared(self):
+        """A sticky piston extended east with nothing powering it retracts
+        and pulls the stone before its arm into the arm's cell -- resolved
+        with the arm taken away, as the game takes it away first -- so a
+        piston beside the stone, whose power reads that cell, is unknown;
+        a cell further off it is named. A plain piston's return moves no
+        block, so the same second piston beside it is named."""
+        for sticky, second, met in ((True, (2, 0, 1), True), (True, (2, 0, 2), False),
+                                    (False, (2, 0, 1), False)):
+            with self.subTest(sticky=sticky, second=second):
+                cells = {O: piston_of("east", extended=True, sticky=sticky),
+                         (1, 0, 0): arm_of("east", sticky=sticky), (2, 0, 0): STONE,
+                         second: piston_of("south")}
+                if met:
+                    found = self._met(cells, second, O)
+                else:
+                    found = self._named(cells, second, piston_of("south"))
+                self.assertEqual(found.states[O],
+                                 BlockState.parse(piston_of("east", sticky=sticky)))
+
+    def test_a_sticky_return_that_pulls_nothing_moves_nothing(self):
+        """A sticky piston retracting before obsidian, which it cannot
+        pull: its travel's structure does not resolve, so it moves no
+        block, and a piston beside the obsidian is named."""
+        cells = {O: piston_of("east", extended=True, sticky=True),
+                 (1, 0, 0): arm_of("east", sticky=True), (2, 0, 0): "minecraft:obsidian",
+                 (2, 0, 1): piston_of("south")}
+        found = self._named(cells, (2, 0, 1), piston_of("south"))
+        self.assertEqual(found.states[O],
+                         BlockState.parse(piston_of("east", sticky=True)))
+
+    def test_a_travel_whose_structure_cannot_be_said_meets_every_piston(self):
+        """A sticky piston retracting before a slime block, one of whose
+        neighbors is not read: what its travel moves cannot be said, so a
+        piston six cells off, reading nothing near it, is unknown. With
+        that neighbor read, the same piston is named."""
+        for read_all in (False, True):
+            with self.subTest(read_all=read_all):
+                cells = {(x, y, z): AIR for x in range(-3, 12) for y in range(-2, 4)
+                         for z in range(-3, 4)}
+                cells.update({O: piston_of("east", extended=True, sticky=True),
+                              (1, 0, 0): arm_of("east", sticky=True),
+                              (2, 0, 0): "minecraft:slime_block",
+                              (8, 0, 0): piston_of("up")})
+                if not read_all:
+                    del cells[(3, 0, 0)]
+                view = view_of(cells, elsewhere=None)
+                ask = {O: cells[O], (8, 0, 0): cells[(8, 0, 0)]}
+                if read_all:
+                    self._named(ask, (8, 0, 0), piston_of("up"), view=view)
+                else:
+                    self._met(ask, (8, 0, 0), O, view=view)
+
+    def test_a_headless_piston_is_named_and_refused(self):
+        """A piston laid extended and powered with no arm before it is
+        held as laid -- no update gives it an arm -- and named, and
+        ``rest_states`` refuses it. A piston forced to a pose is held there
+        and named nowhere, whatever its update would say."""
+        cells = floored({O: BLOCK, (1, 0, 0): piston_of(extended=True)})
+        found = settle(view_of(cells), list(cells))
+        self.assertEqual(found.states[(1, 0, 0)],
+                         BlockState.parse(piston_of(extended=True)))
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertEqual(named[(1, 0, 0)], (
+            "is extended with no arm before it: (2, 0, 0) holds minecraft:air; no "
+            "update gives it one, and what its return leaves in that cell is the "
+            "block's and the piston's to decide, which settling does not follow"))
+        with self.assertRaises(Refused) as caught:
+            rest_states(view_of(cells), list(cells))
+        self.assertIn("1 of these pistons stand extended with no arm before them",
+                      str(caught.exception))
+        self.assertEqual([each.cell for each in caught.exception.faults], [(1, 0, 0)])
+        bare_piston = floored({O: piston_of()})
+        found = settle(view_of(bare_piston), list(bare_piston),
+                       forced={O: BlockState.parse(piston_of(extended=True))})
+        self.assertEqual(found.unjudged, ())
+        self.assertEqual(found.states[O], BlockState.parse(piston_of(extended=True)))
+
+    def test_a_piston_still_changing_past_the_rounds_is_unknown(self):
+        """A piston whose feed is still settling when the rounds run out is
+        unknown, saying so."""
+        cells = self.piston_line()
+        found = settle(view_of(cells), list(cells), forced={O: _worked_lever()},
+                       rounds=0)
+        self.assertIsInstance(found.states[self.PISTON], Unknown)
+        self.assertIn("does not settle in 0 rounds", found.states[self.PISTON].reason)
 
 
 class SettleItemTests(unittest.TestCase):
@@ -5273,7 +6431,8 @@ class ExampleTests(unittest.TestCase):
         plurals = {"dust": "dust", "repeater": "repeaters", "torch": "redstone torches",
                    "wall torch": "redstone torches", "lamp": "lamps", "lever": "levers",
                    "comparator": "comparators", "hopper": "hoppers",
-                   "dispenser": "dispensers", "dropper": "droppers"}
+                   "dispenser": "dispensers", "dropper": "droppers",
+                   "piston": "pistons"}
         self.assertEqual(sorted(set(FAMILIES.values())), sorted(plurals))
         for family, plural in plurals.items():
             with self.subTest(family=family):
@@ -5291,6 +6450,13 @@ class ExampleTests(unittest.TestCase):
                 self.assertIs(next_update(view, O).at_rest, at_rest)
         self.assertIn("a hopper's block entity moves items on its own, and what "
                       "it moves is not judged", doc)
+        # The arm, the moving piston and the two piston findings, as the
+        # report names them.
+        self.assertIn("a piston's arm", doc)
+        self.assertIn("a moving piston", doc)
+        self.assertIn("a piston extended with no arm before it is named as a fault",
+                      doc)
+        self.assertIn("is named as jammed", doc)
 
     def test_an_experimental_world_is_refused(self):
         code, out, err = self.run_example([self.world(experimental=True), "--box",
@@ -5313,7 +6479,7 @@ class RefusalTests(unittest.TestCase):
     #: A value for every parameter a public function asks for without a
     #: default: a later function with another parameter adds it here.
     ARGUMENTS = {"cell": O, "toward": "north", "side": "north", "cells": [O],
-                 "diodes_only": False, "trials": [], "nets": []}
+                 "diodes_only": False, "trials": [], "nets": [], "facing": "north"}
 
     def test_an_experimental_world_is_refused_by_every_public_function(self):
         view = view_of(floored({O: dust(3)}), flags=EXPERIMENTAL)
@@ -5387,15 +6553,17 @@ class RefusalTests(unittest.TestCase):
 
     def test_each_familys_rule_is_asked_of_its_own_blocks(self):
         view = view_of(floored({O: STONE, (1, 0, 0): LAMP, (2, 0, 0): dust(0),
-                                (3, 0, 0): repeater("north"), (4, 0, 0): CHEST}))
+                                (3, 0, 0): repeater("north"), (4, 0, 0): CHEST,
+                                (5, 0, 0): MOVING_EAST}))
         diodes = "not a repeater or a comparator"
         cases = ((alternate, O, diodes), (locked, (1, 0, 0), diodes),
                  (diode_input, (2, 0, 0), diodes),
                  (prioritized, O, diodes), (turns_on, (4, 0, 0), diodes),
                  (torch_fed, (1, 0, 0), "not a redstone torch"),
                  (survives, O, "not dust, a repeater, a redstone torch, a lamp, a "
-                               "lever, a comparator, a hopper, a dispenser or a "
-                               "dropper"),
+                               "lever, a comparator, a hopper, a dispenser, a "
+                               "dropper, a piston or a piston arm"),
+                 (survives, (5, 0, 0), "not dust"),
                  (survives, (4, 0, 0), "not dust"),
                  (comparator_output, (3, 0, 0), "not a comparator"),
                  (stored_output, (3, 0, 0), "not a comparator"),
@@ -5578,9 +6746,10 @@ class CommittedSampleTests(unittest.TestCase):
         the getter stage ran over the grid level -- a ``Level`` that answers
         a case's blocks, the block entities the game's own loader made from
         its tiles and every entity query with none, with no server -- and
-        says so in the probe's own words, its why naming the phase that asks
-        the update, item_update and analog sweeps again inside the test
-        server; the level stage did not run, and says what waits for it."""
+        says so in the probe's own words, its why naming the tool that asks
+        the committed update, item_update and analog cases again inside the
+        test server; the level stage did not run here, and says where it is
+        recorded (``tools/probe_level.py``, ``fixtures/level_stage.json``)."""
         document = _committed().document
         probe = _probe()
         self.assertEqual((document.game, document.data_version, document.facts_game),
@@ -5592,11 +6761,12 @@ class CommittedSampleTests(unittest.TestCase):
                                   "entities": probe.ENTITIES_WHY,
                                   "why": probe.GETTER_WHY})
         self.assertEqual(level, {"ran": False, "why": probe.LEVEL_WHY})
-        self.assertIn("Phase 3 re-asks a sample of the update, item_update and analog "
-                      "sweeps inside the test server", getter["why"])
+        self.assertIn("tools/probe_level.py re-asks the committed update, item_update "
+                      "and analog cases inside the test server", getter["why"])
         self.assertIn("BlockEntity.loadStatic", getter["block_entities"])
         self.assertIn("recorded where it was asked", getter["entities"])
-        self.assertIn("phase 3", level["why"])
+        self.assertIn("asked by tools/probe_level.py, which records it in "
+                      "fixtures/level_stage.json", level["why"])
 
     def test_the_premises_digest_every_method_the_model_ports(self):
         """``premises`` holds a sha256 of the bytecode of every overload of
@@ -7439,6 +8609,27 @@ def _states_of(name: str) -> list:
     keys = sorted(takes)
     return [dict(zip(keys, combo))
             for combo in itertools.product(*(takes[key] for key in keys))]
+
+
+@functools.cache
+def _considered_blocks() -> MappingProxyType:
+    """Each block one of whose states :func:`considered` holds, to the first
+    such state, found once a process from the generated facts it reads --
+    any state of a block ``family_of`` names, else the first that is a
+    source or that a comparator reads -- rather than by loading every state
+    of every block."""
+    found = {}
+    for name in sorted(BLOCK_IDS):
+        states = _states_of(name)
+        if family_of(name) is not None:
+            found[name] = BlockState(name, states[0])
+            continue
+        for props in states:
+            record = mechanics(name, props)
+            if record.source or record.analog:
+                found[name] = BlockState(name, props)
+                break
+    return MappingProxyType(found)
 
 
 def _phases(text: str) -> set:

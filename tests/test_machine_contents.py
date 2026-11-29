@@ -427,15 +427,18 @@ class ContentsCase(MachineSceneCase):
     """A test of the writer with contents, over verdict and play tables it
     patches: both empty unless the test fills ``self.verdicts`` or
     ``self.played``, so the shipped ``proven.py``, which a new run of the
-    game moves, is never what a test reads."""
+    game moves, is never what a test reads -- and its casing classes
+    patched empty beside them (``proven.CLASSES``, made where the shipped
+    table has none yet), so no rule in a casing the game has not run is
+    ``equivalent`` from the shipped table."""
 
     def setUp(self):
         super().setUp()
         self.verdicts: dict = {}
         self.played: dict = {}
         for name, table in (("VERDICTS", self.verdicts),
-                            ("PLAYED", self.played)):
-            patcher = mock.patch.object(proven, name, table)
+                            ("PLAYED", self.played), ("CLASSES", {})):
+            patcher = mock.patch.object(proven, name, table, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -3007,11 +3010,16 @@ class SignalContentsTests(ContentsCase):
 
 class VerdictFileTests(MachineSceneCase):
     """``Builder(verdicts=)`` and ``Builder.verdicts`` over the shipped
-    table as it stands, nothing patched: a verdict file -- written here, in
-    the format ``tools/bench_machine.py --record`` writes -- merged frame by
-    frame, a frame only it holds taken, one the shipped table holds the
-    same way united, its seamed residues and classes added, and any other
-    difference refused."""
+    table as it stands, but its casing classes: a verdict file -- written
+    here, in the format ``tools/bench_machine.py --record`` writes --
+    merged frame by frame, a frame only it holds taken, one the shipped
+    table holds the same way united, its seamed residues and classes
+    added, and any other difference refused. ``proven.CLASSES`` is patched
+    empty (made where the shipped table has none yet): stone, smooth stone
+    and diorite are one casing class, and once the game has run a second
+    layout of it a re-skinned switch would be ``equivalent`` from the
+    shipped table, where these tests hold what a verdict file alone
+    earns."""
 
     #: The lamp switch as the catalog's entry lays it, and in a casing the
     #: game has not run: a re-skinned rule.
@@ -3026,6 +3034,9 @@ class VerdictFileTests(MachineSceneCase):
         super().setUp()
         self.folder = tempfile.mkdtemp(prefix="verdict-files-")
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        patcher = mock.patch.object(proven, "CLASSES", {}, create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def shipped(self):
         """The shipped verdict for the switch facing south, read now."""
@@ -3249,7 +3260,10 @@ class VerdictFileTests(MachineSceneCase):
         merged when the Builder was made is held as it was merged. Setting
         None goes back to the shipped table, and setting a second file --
         a switch in a third casing, another layout -- merges it into what
-        the first gave, both named and both layouts' verdicts held."""
+        the first gave, both named and both layouts' verdicts held. The
+        third casing is diorite: andesite is the stone switch's cross-run
+        member, whose own verdicts the shipped table holds in every frame
+        once the game has run it."""
         path, placed = self.reskinned()
         made = self.RESKINNED.circuit()
         _, save = self.scene()
@@ -3264,7 +3278,7 @@ class VerdictFileTests(MachineSceneCase):
             with self.assertRaises(Refused):
                 held.machine(placed, doorstep=self.DOOR, dig=True)
         self.assertEqual(live.verdicts, None)
-        third = LampSwitch(casing="minecraft:andesite")
+        third = LampSwitch(casing="minecraft:diorite")
         second, _ = self.reskinned(name="second.json", rule=third)
         b = Builder(save, verdicts=path)
         b.verdicts = second

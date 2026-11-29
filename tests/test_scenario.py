@@ -31,6 +31,7 @@ import json
 import os
 import pickle
 import random
+import collections.abc
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -38,15 +39,17 @@ from unittest import mock
 
 from heaton_voxel.blocks import BlockState
 from heaton_voxel.craft import block_facts, block_registry, item_registry, iteminfo
-from heaton_voxel.craft.build.machines import LampSwitch, proven, rigs
+from heaton_voxel.craft.build.machines import HopperRun, LampSwitch, proven, rigs
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.layout import layout_digest, layout_text
 from heaton_voxel.craft.build.machines.scenario import (
     FACINGS, FRAMES, Case, Delay, Drop, Expect, Holds, Lying, Press, Pulse, Put,
-    Sample, Scenario, SetTime, Snapshot, Step, Unchanged, Use, Wait, WaitUntil, Wake)
+    Sample, Scenario, SetTime, Snapshot, Step, Still, Unchanged, Use, Wait, WaitUntil,
+    Wake)
 from heaton_voxel.craft.contents import Contents, Occupant, Stack
 from heaton_voxel.craft.errors import IllegalItem
 from heaton_voxel.craft.geometry import COMPASS, Frame
+from heaton_voxel.craft.noise import cell_hash
 from heaton_voxel.nbt import (NBTError, TagByte, TagCompound, TagFloat, TagInt,
                               TagIntArray, TagList, TagString)
 from heaton_voxel.schem import Schematic
@@ -71,10 +74,13 @@ def shipped(name: str):
     return json.loads(_committed(os.path.join(MACHINES, name)).decode("utf-8"))
 
 
-#: The family fixtures committed, by file name: the three phase 1 vendored,
-#: and ``itemways.json``, HopperRun and its twin, which phase 2 added. A
-#: phase that vendors a family adds it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "itemways.json", "parts.json")
+#: The family fixtures committed, by file name: the three phase 1 vendored;
+#: ``itemways.json``, HopperRun and its twin, which phase 2 added; and
+#: ``motion.json``, the piston rigs, and ``pistons.json``,
+#: RetractableBridge and its twin, which phase 3 added. A phase that
+#: vendors a family adds it here.
+FAMILY_FILES = ("amenities.json", "bench.json", "itemways.json", "motion.json",
+                "parts.json", "pistons.json")
 
 
 def shipped_names() -> list:
@@ -1193,7 +1199,7 @@ class ItemStepTests(unittest.TestCase):
             (["lying", {"count": 0, "from": [0, 0, 0]}],
              "step 'lying' needs the parameter 'to'"),
             (["put", {"at": [0, 0, 0], "item": "minecraft:stone", "within": 2}],
-             "step 'put' has no parameter 'within' in scenario format 2"),
+             "step 'put' has no parameter 'within' in scenario format 3"),
             (["holds", {"at": [0, 0, 0], "count": 0, "slot": 1}], "no parameter 'slot'"),
             (["lying", {"at": [0, 0, 0], "count": 0, "from": [0, 0, 0],
                         "to": [0, 0, 0]}], "no parameter 'at'"),
@@ -1465,15 +1471,16 @@ class ItemStepTests(unittest.TestCase):
 
 
 class FormatTests(unittest.TestCase):
-    """Format 2 is format 1's steps and three more, and moves no digest: the
-    header a scenario's digest is taken after has said ``scenario 1`` since
-    format 1. So the scenarios the game was given before it digest as they
-    did -- to the digests the vendored fixtures hold, read here and never
-    written -- and a format-2 step moves the digest of a scenario it joins,
-    as any step does."""
+    """Format 2 is format 1's steps and three more, format 3 is format 2's
+    and :class:`Still`, and neither moves a digest: the header a scenario's
+    digest is taken after has said ``scenario 1`` since format 1. So the
+    scenarios the game was given before it digest as they did -- to the
+    digests the vendored fixtures hold, read here and never written -- and
+    a later format's step moves the digest of a scenario it joins, as any
+    step does."""
 
-    def test_the_format_is_two_and_its_digest_is_taken_after_format_ones_header(self):
-        self.assertEqual(sc.SCENARIO_FORMAT, 2)
+    def test_the_format_is_three_and_its_digest_is_taken_after_format_ones_header(self):
+        self.assertEqual(sc.SCENARIO_FORMAT, 3)
         scenario = Scenario("carry", [
             Snapshot("rest"), Wake(), Put((0, 0, 0), "minecraft:iron_ingot", 64),
             Holds((2, 0, 3), "minecraft:iron_ingot", 64, within=640, name="all_in_chest"),
@@ -1487,14 +1494,15 @@ class FormatTests(unittest.TestCase):
         self.assertEqual((read, read.digest()), (scenario, scenario.digest()))
 
     def test_lamp_switchs_scenario_digests_as_the_game_was_given_it(self):
-        """Every case ``amenities.json`` vendored -- the switch and its twin,
-        in all eight frames -- was asked the one scenario LampSwitch writes,
-        and its digest is the one the fixture holds."""
+        """Every case ``amenities.json`` vendored -- the switch, its twin
+        and its cross-run on the casing class's second member, in all eight
+        frames -- was asked the one scenario LampSwitch writes, and its
+        digest is the one the fixture holds."""
         records = shipped("amenities.json")["cases"]
         given = {scenario.name: scenario
                  for scenario in LampSwitch(casing="minecraft:stone").scenarios()}
         self.assertEqual({record["rule"] for record in records},
-                         {"lamp_switch", "lamp_switch_twin"})
+                         {"lamp_switch", "lamp_switch_twin", "lamp_switch_cross"})
         self.assertEqual({record["scenario_name"] for record in records}, set(given))
         for record in records:
             with self.subTest(rule=record["rule"],
@@ -1533,7 +1541,7 @@ class FormatTests(unittest.TestCase):
                     Step.from_json([op, {}])
                 self.assertIn(f"the step {op!r} is reserved", str(caught.exception))
                 self.assertIn(phase, str(caught.exception))
-                self.assertIn("scenario format 2 has no such step", str(caught.exception))
+                self.assertIn("scenario format 3 has no such step", str(caught.exception))
         with self.assertRaises(NBTError) as caught:
             Step.from_json(["sweep", {}])
         for op in ("'sweep'", "holds", "lying", "put", "use", "expect"):
@@ -1541,22 +1549,23 @@ class FormatTests(unittest.TestCase):
 
 
 class RigVerbTests(unittest.TestCase):
-    """The thirteen verbs a rig's steps are written in: the six the phase-1
-    rigs spoke, which compile to the steps they always did, and seven more
-    for what a container holds, what lies loose, a wait, a snapshot and a
-    comparison with one. Each verb's tuple is exactly one of its lengths,
-    and the four that may name their measure take the name last."""
+    """The fourteen verbs a rig's steps are written in: the six the phase-1
+    rigs spoke, which compile to the steps they always did, seven more for
+    what a container holds, what lies loose, a wait, a snapshot and a
+    comparison with one, and ``still``, format 3's, for a box no piston is
+    moving in. Each verb's tuple is exactly one of its lengths, and the
+    five that may name their measure take the name last."""
 
     #: Each verb with its lengths, in the order ``rigs.STEP_VERBS`` lists
     #: them: the format's own table of the verbs.
     LENGTHS = (("wake", (2,)), ("use", (2,)), ("press", (2,)), ("drop", (4,)),
                ("delay", (6,)), ("expect", (4, 5)), ("put", (5,)), ("holds", (5, 6)),
                ("block", (4, 5)), ("lies", (6, 7)), ("wait", (2,)),
-               ("snapshot", (2,)), ("unchanged", (2,)))
+               ("snapshot", (2,)), ("unchanged", (2,)), ("still", (2, 3)))
 
     #: How a refusal says each verb's lengths.
     SAID = {(2,): "2", (4,): "4", (5,): "5", (6,): "6", (4, 5): "4 or 5",
-            (5, 6): "5 or 6", (6, 7): "6 or 7"}
+            (5, 6): "5 or 6", (6, 7): "6 or 7", (2, 3): "2 or 3"}
 
     #: One tuple of each verb at its shortest, each made after a snapshot
     #: named ``before``.
@@ -1570,14 +1579,38 @@ class RigVerbTests(unittest.TestCase):
         "block": ("block", (1, 0, 0), "minecraft:shulker_box", 10),
         "lies": ("lies", (6, 1, 2), (1, 0, -2), "minecraft:stone", 1, 40),
         "wait": ("wait", 16), "snapshot": ("snapshot", "rest"),
-        "unchanged": ("unchanged", "before")}
+        "unchanged": ("unchanged", "before"), "still": ("still", 20)}
 
-    def test_each_of_the_thirteen_verbs_compiles_to_its_step(self):
+    def test_the_fourteen_verbs_are_written_out(self):
+        """The verbs, in order, written out here and nowhere else: the
+        rigs module's table is held equal to the format's, and both to this
+        list."""
+        verbs = ("wake", "use", "press", "drop", "delay", "expect", "put", "holds",
+                 "block", "lies", "wait", "snapshot", "unchanged", "still")
+        self.assertEqual(len(verbs), 14)
+        self.assertEqual(tuple(sc._RIG_VERBS), verbs)
+        self.assertEqual(rigs.STEP_VERBS, verbs)
+        self.assertEqual(tuple(verb for verb, _ in self.LENGTHS), verbs)
+
+    def test_the_motion_rigs_names_are_the_rigs_modules_own(self):
+        for name in ("motion_cases", "MOTION_TRAVELS", "MOTION_HELD",
+                     "MOTION_TWIN_FAILS"):
+            with self.subTest(name=name):
+                self.assertIn(name, rigs.__all__)
+        self.assertIsInstance(rigs.motion_cases(), tuple)
+        self.assertIs(rigs.motion_cases(), rigs.motion_cases())
+        for table in (rigs.MOTION_TRAVELS, rigs.MOTION_HELD, rigs.MOTION_TWIN_FAILS):
+            self.assertIsInstance(table, collections.abc.Mapping)
+        # The rigs of family parts stay the 146.
+        self.assertEqual(len(rigs.cases()), 146)
+
+    def test_each_of_the_fourteen_verbs_compiles_to_its_step(self):
         self.assertEqual(tuple(sc._RIG_VERBS.items()), self.LENGTHS)
         named = [("expect", (1, 0, 0), {"lit": "true"}, 2, "lit"),
                  ("holds", (0, 0, 0), "minecraft:stone", 1, 4, "pulled"),
                  ("block", (1, 0, 0), "minecraft:shulker_box", 10, "placed"),
-                 ("lies", (6, 1, 2), (1, 0, -2), "minecraft:stone", 1, 40, "spilled")]
+                 ("lies", (6, 1, 2), (1, 0, -2), "minecraft:stone", 1, 40, "spilled"),
+                 ("still", 30, "settled")]
         # A put and a drop with each field off its step's default, so a verb
         # that passed one of them on as its default is told apart.
         off_default = [("put", (0, 1, 0), "minecraft:iron_ingot", 3, 2),
@@ -1595,11 +1628,13 @@ class RigVerbTests(unittest.TestCase):
             Expect((1, 0, 0), block="minecraft:shulker_box", within=10),
             Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1, within=40),
             Wait(16), Snapshot("rest"), Unchanged("before", block_entities=True),
+            Still(timeout=20),
             Expect((1, 0, 0), {"lit": "true"}, within=2, name="lit"),
             Holds((0, 0, 0), "minecraft:stone", 1, within=4, name="pulled"),
             Expect((1, 0, 0), block="minecraft:shulker_box", within=10, name="placed"),
             Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1, within=40,
                   name="spilled"),
+            Still(timeout=30, name="settled"),
             Put((0, 1, 0), "minecraft:iron_ingot", 3, slot=2),
             Drop((0, 0, 0), "minecraft:iron_ingot", 5)]))
 
@@ -1620,9 +1655,9 @@ class RigVerbTests(unittest.TestCase):
                     self.assertIn(f"rig step 1, {verb!r}, is {self.SAID[lengths]} "
                                   f"long, not {length}", str(caught.exception))
 
-    def test_a_verb_it_does_not_have_is_refused_naming_the_thirteen(self):
+    def test_a_verb_it_does_not_have_is_refused_naming_the_fourteen(self):
         listed = ("a rig's verbs are wake, use, press, drop, delay, expect, put, holds, "
-                  "block, lies, wait, snapshot, unchanged")
+                  "block, lies, wait, snapshot, unchanged, still")
         for step in (("pulse", (0, 0, 0), 4), ("lying", (0, 0, 0), (1, 1, 1), None, 0, 0),
                      ("sample", (0, 0, 0)), ("Wake", 0), ("time", 13000)):
             with self.subTest(verb=step[0]):
@@ -1673,6 +1708,196 @@ class RigVerbTests(unittest.TestCase):
                 self.assertEqual(sc.compile_rig_steps(steps).digest(), record["scenario"])
                 self.assertNotEqual(sc.compile_rig_steps(steps + (("wait", 1),)).digest(),
                                     record["scenario"])
+
+
+# --------------------------------------------------------------------------
+# Format 3: Still, and the poses it gives
+# --------------------------------------------------------------------------
+
+#: The scenario digests the game was given for LampSwitch's ``on_off`` and
+#: HopperRun's ``carry``, as ``amenities.json`` and ``itemways.json`` record
+#: them: format 3 moves neither.
+ON_OFF_DIGEST = "e7f30f8e7346833b02e1be398890b9e8b2730d7ac8e17655dfb240b33b1bd408"
+CARRY_DIGEST = "91845595bdc6da90684d227a8e4bd383f5744c4d5b4563b6adc562fffe17a704"
+
+
+class StillTests(unittest.TestCase):
+    """:class:`Still`, format 3's one step: a value with a timeout and an
+    optional name, no cell, an observation and never a stimulus, which a
+    scenario names once among its observations and which moves no digest
+    of a scenario that does not hold it."""
+
+    def test_it_is_a_value_equal_and_hashable_by_its_fields(self):
+        self.assertEqual(Still(timeout=20), Still(timeout=20))
+        self.assertNotEqual(Still(timeout=20), Still(timeout=21))
+        self.assertNotEqual(Still(timeout=20), Still(timeout=20, name="out"))
+        self.assertNotEqual(Still(timeout=20), Wait(20))
+        self.assertEqual(len({Still(timeout=20), Still(timeout=20),
+                              Still(timeout=20, name="out")}), 2)
+        step = Still(timeout=40, name="extended")
+        self.assertEqual((step.timeout, step.name, step.measure, step.op, step.stimulus),
+                         (40, "extended", "extended", "still", False))
+        self.assertIsNone(Still(timeout=0).measure)
+        self.assertIs(copy.deepcopy(step), step)
+        self.assertEqual(pickle.loads(pickle.dumps(step)), step)
+        with self.assertRaises(AttributeError):
+            step.extra = 1
+        self.assertEqual(eval(repr(step), vars(sc)), step)
+        self.assertEqual(repr(Still(timeout=20)), "Still(timeout=20)")
+
+    def test_it_writes_its_json_its_name_left_out_at_none(self):
+        self.assertEqual(Still(timeout=20).to_json(), ["still", {"timeout": 20}])
+        self.assertEqual(Still(timeout=20, name="out").to_json(),
+                         ["still", {"name": "out", "timeout": 20}])
+        for step in (Still(timeout=0), Still(timeout=72000, name="settled")):
+            with self.subTest(step=step):
+                data = json.loads(json.dumps(step.to_json()))
+                self.assertEqual(Step.from_json(data), step)
+                self.assertEqual(Still.from_json(data), step)
+        refusal(self, lambda: Still.from_json(["wait", {"ticks": 3}]),
+                "describes a Wait, not a Still")
+        refusal(self, lambda: Step.from_json(["still", {}]),
+                "step 'still' needs the parameter 'timeout'")
+        refusal(self, lambda: Step.from_json(["still", {"timeout": 2, "at": [0, 0, 0]}]),
+                "step 'still' has no parameter 'at' in scenario format 3")
+
+    def test_its_refusals_name_its_field(self):
+        for value in (72001, -1, True, 2.0, "20", None):
+            with self.subTest(timeout=value):
+                refusal(self, lambda: Still(timeout=value),
+                        f"Still: timeout is a whole number from 0 to 72000, not "
+                        f"{value!r}")
+        for value in ("Out", "", 3):
+            with self.subTest(name=value):
+                refusal(self, lambda: Still(timeout=1, name=value), "Still: name")
+        with self.assertRaises(TypeError):
+            Still(20)
+
+    def test_it_names_no_cell_and_holds_one_tick_past_its_timeout(self):
+        step = Still(timeout=20)
+        self.assertEqual(step.cells(), ())
+        self.assertEqual(step._span(), (21, 0))
+        scenario = Scenario("s", [Wake(), Use("lever"), step])
+        self.assertEqual(scenario.cells(), ("lever",))
+        self.assertEqual(scenario.resolved({"lever": (0, 1, 0)}).steps[2], step)
+        self.assertEqual(scenario.resolved({"lever": (0, 1, 0)})
+                         .mapped(lambda c: (c[0] + 1, c[1], c[2])).steps[2], step)
+        self.assertEqual(scenario.length(), 20 + 21)
+
+    def test_it_is_an_observation_and_no_stimulus(self):
+        self.assertIn(Still, sc._OBSERVATIONS)
+        self.assertNotIn(Still, sc.STIMULI)
+        self.assertIn("still", sc._OBSERVATION_OPS)
+        self.assertNotIn("still", sc._STIMULUS_OPS)
+        self.assertEqual(sc.TRAVELS, ("extend", "retract"))
+        self.assertEqual(sc.SCENARIO_FORMAT, 3)
+
+    def test_a_format_two_scenarios_digest_is_what_it_was(self):
+        on_off, = LampSwitch(casing="minecraft:stone").scenarios()
+        carry, = HopperRun(casing="minecraft:stone").scenarios()
+        self.assertEqual((on_off.name, on_off.digest()), ("on_off", ON_OFF_DIGEST))
+        self.assertEqual((carry.name, carry.digest()), ("carry", CARRY_DIGEST))
+        joined = Scenario("on_off", on_off.steps + (Still(timeout=20),))
+        self.assertNotEqual(joined.digest(), ON_OFF_DIGEST)
+
+    def test_a_scenario_of_a_still_digests_apart_from_another_timeout(self):
+        def scenario(timeout, name=None):
+            return Scenario("s", [Wake(), Use((0, 1, 0)),
+                                  Still(timeout=timeout, name=name), Snapshot("out")])
+        self.assertEqual(scenario(20).digest(), scenario(20).digest())
+        self.assertNotEqual(scenario(20).digest(), scenario(21).digest())
+        self.assertNotEqual(scenario(20).digest(), scenario(20, "out").digest())
+        text = json.dumps({"steps": [step.to_json() for step in scenario(20).steps]},
+                          sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        self.assertEqual(scenario(20).digest(), hashlib.sha256(
+            b"heaton-voxel scenario 1\n" + text.encode("ascii")).hexdigest())
+
+    def test_two_observations_named_alike_one_a_still_are_refused(self):
+        for steps in ([Still(timeout=1, name="out"),
+                       Expect((0, 0, 0), {"lit": "true"}, name="out")],
+                      [Still(timeout=1, name="out"), Still(timeout=2, name="out")],
+                      [Holds((0, 0, 0), None, 0, name="out"),
+                       Still(timeout=2, name="out")]):
+            with self.subTest(steps=steps):
+                refusal(self, lambda: Scenario("s", steps),
+                        "scenario 's' names two observations 'out'")
+        # Unnamed, two may stand in one scenario, as two unnamed Expects may.
+        Scenario("s", [Still(timeout=1), Still(timeout=1)])
+
+
+class PoseTests(unittest.TestCase):
+    """:meth:`Scenario.poses`: a snapshot is a pose where the nearest
+    earlier step that is neither a snapshot nor an observation read at once
+    is a :class:`Still`, so every step between them is done in the tick the
+    Still ends."""
+
+    LEVER, LAMP = (0, 1, 0), (1, 1, 0)
+
+    def test_a_snapshot_right_after_a_still_is_a_pose(self):
+        scenario = Scenario("s", [Wake(), Use(self.LEVER),
+                                  Still(timeout=20, name="extended"), Snapshot("out")])
+        self.assertEqual(scenario.poses(), ((2, 3, "out"),))
+
+    def test_observations_read_at_once_may_stand_between(self):
+        at_once = (Expect(self.LAMP, {"lit": "true"}),
+                   Expect(self.LAMP, block="minecraft:redstone_lamp", name="lit"),
+                   Unchanged("rest"), Holds((0, 0, 0), None, 0),
+                   Lying((0, 0, 0), (1, 1, 1), None, 0), Snapshot("between"))
+        for step in at_once:
+            with self.subTest(step=step):
+                scenario = Scenario("s", [Snapshot("rest"), Use(self.LEVER),
+                                          Still(timeout=20), step, Snapshot("out")])
+                found = scenario.poses()
+                self.assertEqual(found[-1], (2, 4, "out"))
+                if isinstance(step, Snapshot):
+                    self.assertEqual(found, ((2, 3, "between"), (2, 4, "out")))
+        scenario = Scenario("s", [Use(self.LEVER), Still(timeout=20),
+                                  Expect(self.LAMP, {"lit": "true"}),
+                                  Holds((0, 0, 0), None, 0), Snapshot("a"),
+                                  Snapshot("b")])
+        self.assertEqual(scenario.poses(), ((1, 4, "a"), (1, 5, "b")))
+
+    def test_a_step_that_holds_or_works_the_machine_breaks_it(self):
+        between = (Wait(1), Use(self.LEVER), Wake(),
+                   Expect(self.LAMP, {"lit": "true"}, within=5),
+                   WaitUntil(self.LAMP, {"lit": "true"}, timeout=8, name="lit"),
+                   Holds((0, 0, 0), None, 0, within=3),
+                   Lying((0, 0, 0), (1, 1, 1), None, 0, within=1),
+                   Sample([self.LAMP], every=1, ticks=4, name="clock"),
+                   Pulse(self.LEVER, 2))
+        for step in between:
+            with self.subTest(step=step):
+                scenario = Scenario("s", [Use(self.LEVER), Still(timeout=20), step,
+                                          Snapshot("out")])
+                self.assertEqual(scenario.poses(), ())
+
+    def test_a_scenario_without_a_still_has_none(self):
+        self.assertEqual(toggle().poses(), ())
+        self.assertEqual(Scenario("s", [Snapshot("first"), Wake()]).poses(), ())
+        on_off, = LampSwitch(casing="minecraft:stone").scenarios()
+        self.assertEqual(on_off.poses(), ())
+
+    def test_indices_and_names_in_step_order(self):
+        """The bridge's shape (``pistons._toggle``): a snapshot one tick after the use is
+        no pose, being read while the deck moves; the two after each Still
+        are."""
+        lever, deck = self.LEVER, (0, 3, 1)
+        scenario = Scenario("toggle", [
+            Wake(), Use(lever), Wait(1), Snapshot("mid"),
+            Still(timeout=40, name="extended"),
+            Expect(deck, block="minecraft:slime_block"), Snapshot("out"),
+            Use(lever), Still(timeout=40, name="retracted"), Snapshot("back")])
+        self.assertEqual(scenario.poses(), ((4, 6, "out"), (8, 9, "back")))
+
+    def test_a_rigs_steps_compile_to_the_same_poses(self):
+        scenario = sc.compile_rig_steps([
+            ("wake", 0), ("use", self.LEVER), ("still", 20, "extended"),
+            ("block", self.LAMP, "minecraft:piston_head", 0), ("snapshot", "out"),
+            ("use", self.LEVER), ("still", 20, "retracted"),
+            ("block", self.LAMP, "minecraft:air", 0, "arm_gone"), ("snapshot", "back")])
+        self.assertEqual(scenario.poses(), ((2, 4, "out"), (6, 8, "back")))
+        self.assertEqual([step.measure for step in scenario.steps if step.measure],
+                         ["extended", "retracted", "arm_gone"])
 
 
 # --------------------------------------------------------------------------
@@ -2713,6 +2938,155 @@ class HashTests(unittest.TestCase):
         self.assertEqual(sc.nearest_interior((500, 0, 0), (11, 2, 12))[0], (0, 0, 1))
 
 
+#: Each of the wire evaluator's seven cells by its name: the wire and
+#: ``Direction.values()``' offsets.
+OFFSETS = {"self": (0, 0, 0), "down": (0, -1, 0), "up": (0, 1, 0),
+           "north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0),
+           "east": (1, 0, 0)}
+
+
+def java_bucket(cell) -> int:
+    """A 16-bucket ``HashMap``'s bucket of ``cell``, from :func:`java_hash`:
+    ``(h ^ h >>> 16) & 15``."""
+    h = java_hash(*cell) & 0xFFFFFFFF
+    return (h ^ (h >> 16)) & 15
+
+
+class MapOrderTests(unittest.TestCase):
+    """:func:`map_order`, the order a 16-bucket ``HashMap`` filled with
+    cells is walked in: buckets ascending, each chain in the order added.
+    The wire evaluator's set is such a map, so its order at a wire's seven
+    cells is ``wire_set_order``'s; and the two cases that would grow the
+    table past 16 buckets, where no hash class fixes the order, are
+    refused."""
+
+    def test_a_wires_seven_cells_come_in_the_wire_sets_order(self):
+        """At 64 sites drawn by ``cell_hash``, 8 of them seamed, so a
+        carry across bits 16 to 19 is crossed as well."""
+        interior, seamed = [], []
+        index = 0
+        while len(interior) < 56 or len(seamed) < 8:
+            roll = [cell_hash(index, axis, 0, 0x5EED) for axis in range(3)]
+            site = (roll[0] % 60_000_000 - 30_000_000, roll[1] % 384 - 64,
+                    roll[2] % 60_000_000 - 30_000_000)
+            kept = seamed if not sc.hash_class(site, (1, 1, 1)).interior else interior
+            if len(kept) < (8 if kept is seamed else 56):
+                kept.append(site)
+            index += 1
+        for site in interior + seamed:
+            with self.subTest(site=site):
+                cells = [tuple(a + b for a, b in zip(site, OFFSETS[name]))
+                         for name in DIRECTIONS]
+                expected = [tuple(a + b for a, b in zip(site, OFFSETS[name]))
+                            for name in sc.wire_set_order(*site)]
+                self.assertEqual(list(sc.map_order(cells)), expected)
+
+    def test_buckets_ascend_and_each_chain_keeps_the_order_given(self):
+        # x + 16 keeps bits 0 to 19 of the hash's bucket: one bucket.
+        given = [(32, 5, 7), (1, 5, 7), (0, 5, 7), (16, 5, 7), (17, 5, 7), (0, 6, 7)]
+        found = sc.map_order(given)
+        self.assertEqual(sorted(found), sorted(given))
+        buckets = [java_bucket(cell) for cell in found]
+        self.assertEqual(buckets, sorted(buckets))
+        for number in set(buckets):
+            with self.subTest(bucket=number):
+                self.assertEqual([c for c in found if java_bucket(c) == number],
+                                 [c for c in given if java_bucket(c) == number])
+        self.assertEqual(sc.map_order([(16, 5, 7), (0, 5, 7)]), ((16, 5, 7), (0, 5, 7)))
+        self.assertEqual(sc.map_order([(0, 5, 7), (16, 5, 7)]), ((0, 5, 7), (16, 5, 7)))
+        self.assertEqual(sc.map_order([]), ())
+        self.assertEqual(sc.map_order([[1, 2, 3]]), ((1, 2, 3),))
+
+    def test_thirteen_cells_and_nine_in_a_bucket_are_refused_by_their_words(self):
+        twelve = [(x, 0, 0) for x in range(12)]
+        self.assertEqual(len(sc.map_order(twelve)), 12)
+        refusal(self, lambda: sc.map_order(twelve + [(12, 0, 0)]),
+                "a piston's map holds at most 12 cells (MAX_PUSH_DEPTH), not 13: past "
+                "12 a HashMap grows beyond the 16 buckets a hash class speaks for")
+        one_bucket = [(16 * k, 0, 0) for k in range(9)]
+        self.assertEqual({java_bucket(cell) for cell in one_bucket}, {0})
+        self.assertEqual(sc.map_order(one_bucket[:8]), tuple(one_bucket[:8]))
+        refusal(self, lambda: sc.map_order(one_bucket),
+                "9 of these cells fall in bucket 0: a HashMap grows at nine, and its "
+                "order is then no function of a hash class")
+        refusal(self, lambda: sc.map_order(one_bucket + [(1, 0, 0)]),
+                "9 of these cells fall in bucket 0")
+
+    def test_a_cell_twice_or_no_cell_is_refused(self):
+        refusal(self, lambda: sc.map_order([(0, 0, 0), (1, 0, 0), (0, 0, 0)]),
+                "map_order: the cell (0, 0, 0) is given twice")
+        for cells in ([(0, 0)], [(0, 0, True)], ["abc"], [(0.5, 0, 0)]):
+            with self.subTest(cells=cells):
+                refusal(self, lambda: sc.map_order(cells), "map_order: a cell")
+        # A set's order is nobody's, and a value that is no collection is
+        # refused in the same words, never a bare TypeError.
+        for cells in ("abc", b"abc", {(0, 0, 0): 1}, {(0, 0, 0), (1, 0, 0)},
+                      frozenset({(0, 0, 0)}), None, 7):
+            with self.subTest(cells=cells):
+                refusal(self, lambda: sc.map_order(cells),
+                        "map_order takes a sequence of cells")
+        # A generator is an order somebody gave.
+        self.assertEqual(sc.map_order(cell for cell in [(0, 0, 0)]), ((0, 0, 0),))
+
+    #: ``bench.clear_order``'s cells its sticky piston's pull vacates, in
+    #: its layout's own cells: the slime and the granite on it and the one
+    #: south of it, as the resolver lists them and so as the map is filled
+    #: -- the slime first, then its branches as ``Direction.values()``
+    #: walks them, up before south (``addBranchingBlocks``, javap 26.3).
+    #: The observer watching the upper granite fires the piston facing
+    #: down, the one watching the southern granite the piston facing north.
+    CLEAR_VACATED = ((3, 2, 2), (3, 3, 2), (3, 2, 3))
+
+    def test_bench_clear_orders_winner_at_every_copy_is_the_map_order_of_its_cells(self):
+        """The game's own answer, ``bench.json``: at the reference of every
+        copy of ``bench.clear_order`` -- each interior class its two groups
+        name, and each seamed residue at the cell its ``seam_refs`` names
+        -- the granite whose cell :func:`map_order` puts first among the
+        three the pull vacates names the piston that won the cell between
+        the two in that copy's trace: the first thing sampled there that
+        is no air, a moving piston facing ``down`` or ``north``. The race
+        split two ways, 128 classes each, every copy as the order says."""
+        data = shipped("bench.json")
+        record, = [r for r in data["cases"] if r["rule"] == "bench.clear_order"]
+        self.assertEqual((record["verdict"], len(record["groups"])), ("varies", 2))
+        size = tuple(record["size"])
+        named = dict(zip(record["seams"], map(tuple, record["seam_refs"])))
+        winners, classes, residues = [], [], []
+        for group in record["groups"]:
+            sample = data["traces"][group["trace"]]["samples"]["x"]
+            shown = [BlockState.parse(sample["palette"][slots[0]])
+                     for _, _, slots in sample["runs"]]
+            first = next(state for state in shown if state.name != "minecraft:air")
+            self.assertEqual(first.name, "minecraft:moving_piston")
+            winner = first.properties["facing"]
+            winners.append(winner)
+            ran = list(range(256)) if group["classes"] == "all" else group["classes"]
+            sites = []
+            for index in ran:
+                reference = (4096 + 65536 * (index >> 4) + (index & 15), 0, 0)
+                site = sc.hash_class(reference, size)
+                self.assertEqual((site.interior, site.index), (True, index))
+                sites.append(reference)
+            for residue in group["seams"]:
+                site = sc.hash_class(named[residue], size)
+                self.assertEqual((site.interior, site.residue), (False, residue))
+                sites.append(named[residue])
+            for reference in sites:
+                with self.subTest(winner=winner, reference=reference):
+                    cells = [tuple(r + c for r, c in zip(reference, cell))
+                             for cell in self.CLEAR_VACATED]
+                    granite = next(cell for cell in sc.map_order(cells)
+                                   if cell != cells[0])
+                    self.assertEqual("down" if granite == cells[1] else "north", winner)
+            classes += ran
+            residues += group["seams"]
+            if group["classes"] != "all":
+                self.assertEqual(len(ran), 128, winner)
+        self.assertEqual(sorted(winners), ["down", "north"])
+        self.assertEqual(sorted(classes), list(range(256)))
+        self.assertEqual(sorted(residues), record["seams"])
+
+
 # --------------------------------------------------------------------------
 # Verdicts
 # --------------------------------------------------------------------------
@@ -2821,8 +3195,8 @@ class VerdictTests(unittest.TestCase):
     def test_the_shipped_table_is_read_as_it_stands(self):
         """``proven.py`` answers for the family fixtures it was composed
         from, verdict for verdict, and every family vendored is there to
-        hold it to -- the bench's self-tests, the part rigs, LampSwitch and
-        HopperRun -- so a fixture lost, or the whole directory, fails here
+        hold it to -- the bench's self-tests, the part rigs, the piston
+        rigs, LampSwitch, HopperRun and RetractableBridge -- so a fixture lost, or the whole directory, fails here
         rather than reading as nothing to hold: silence is never approval. A
         phase that vendors a family adds it to the list."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))
@@ -2883,7 +3257,11 @@ class VerdictTests(unittest.TestCase):
                     wake_changes=case["wake_changes"], measures=case["measures"],
                     game=data["game"], rendered=case.get("rendered"),
                     seam_refs=None if case.get("seam_refs") is None
-                    else tuple(map(tuple, case["seam_refs"])))
+                    else tuple(map(tuple, case["seam_refs"])),
+                    travels=None if case.get("travels") is None
+                    else tuple((pose, tuple(((x, y, z), word) for x, y, z, word in seen))
+                               for pose, seen in case["travels"]),
+                    klass=case.get("class"), placed_class=case.get("placed_class"))
                     for case in data["cases"]))
                 for pin, found in table.items():
                     self.assertEqual({verdict.family for verdict in found}, {data["family"]})
@@ -2928,6 +3306,13 @@ class VerdictTests(unittest.TestCase):
     PHASE_TWO_BENCH = ("bench.hopper_cooldown", "bench.hopper_cooldown_rest",
                        "bench.ticker_race")
 
+    #: The bench's self-tests phase 3 added -- the cells a sticky piston's
+    #: pull vacates cleared in its map's order, which a site's position
+    #: sets, and the hopper race whose side hoppers stand apart along x and
+    #: z both -- which ``tests/test_motion_runs.py`` holds as the game
+    #: judged them.
+    PHASE_THREE_BENCH = ("bench.clear_order", "bench.ticker_race_2")
+
     def test_the_bench_fixture_holds_each_self_test_as_the_game_judged_it(self):
         """``bench.json``, the bench's own self-tests, through both loaders:
         ``bench.lamp_line`` passed in all eight frames, every copy
@@ -2936,15 +3321,16 @@ class VerdictTests(unittest.TestCase):
         use; its twin failed in every copy; the observer pair passed, the
         one at rest at a copy an execution, the one firing by its wake's
         own change; and the race varied, every copy holding. It holds the
-        five phase 1 vendored, and no rule but those and the three phase 2
-        added (:data:`PHASE_TWO_BENCH`), before the run that vendors every
-        family again and after it."""
+        five phase 1 vendored, the three phase 2 added
+        (:data:`PHASE_TWO_BENCH`) and the two phase 3 added
+        (:data:`PHASE_THREE_BENCH`), and no rule but those: every family was
+        vendored again by phase 3's run, so none is missing."""
         table, read = loaded("bench.json")
         records: dict = {}
         for record in read:
             records.setdefault(record.rule, []).append(record)
-        self.assertLessEqual(set(self.PHASE_ONE_BENCH), set(records))
-        self.assertLessEqual(set(records), set(self.PHASE_ONE_BENCH + self.PHASE_TWO_BENCH))
+        self.assertEqual(sorted(records), sorted(self.PHASE_ONE_BENCH + self.PHASE_TWO_BENCH
+                                                 + self.PHASE_THREE_BENCH))
         lamp = records["bench.lamp_line"]
         self.assertEqual([(r.facing, r.mirrored) for r in lamp], list(FRAMES))
         for record in lamp:
@@ -3258,6 +3644,109 @@ class VerdictTests(unittest.TestCase):
                        "open", "enabled"):
             self.assertNotIn(played, sc.NEVER_PLAY)
 
+    def traveled(self) -> dict:
+        """The synthetic fixture with its first case holding travels and a
+        class digest each way, its trace holding the two poses' snapshots."""
+        data = synthetic_fixture()
+        data["traces"][digest_of("trace")]["snapshots"] = {"out": {}, "back": {},
+                                                           "after": {}}
+        data["cases"][0].update(
+            travels=[["out", [[0, 0, 0, "extend"], [2, 0, 0, "extend"]]],
+                     ["back", [[0, 0, 0, "retract"]]], ["after", []]],
+            **{"class": digest_of("class"), "placed_class": digest_of("placed class")})
+        return data
+
+    def test_a_record_reads_its_travels_and_class_digests_or_none(self):
+        data = self.traveled()
+        path = self.write(data)
+        records = sc.read_cases(path)
+        self.assertEqual(records[0].travels, (
+            ("out", (((0, 0, 0), "extend"), ((2, 0, 0), "extend"))),
+            ("back", (((0, 0, 0), "retract"),)), ("after", ())))
+        self.assertEqual((records[0].klass, records[0].placed_class),
+                         (digest_of("class"), digest_of("placed class")))
+        for record in records[1:]:
+            with self.subTest(rule=record.rule, frame=record.facing):
+                self.assertEqual((record.travels, record.klass, record.placed_class),
+                                 (None, None, None))
+        # The verdicts and the other records read as they did without them.
+        self.assertEqual(sc.read_verdicts(path), sc.fixture_verdicts(synthetic_fixture()))
+        self.assertEqual(records[1:], sc.read_cases(self.write(synthetic_fixture()))[1:])
+        # A record holding them as null reads as one without.
+        data = synthetic_fixture()
+        data["cases"][0].update(travels=None, **{"class": None, "placed_class": None})
+        self.assertEqual(sc.read_cases(self.write(data))[0],
+                         sc.read_cases(self.write(synthetic_fixture()))[0])
+
+    def test_a_malformed_travels_or_class_is_refused_by_both_loaders(self):
+        shape = 'travels is a list of [pose, [[x, y, z, "extend" or "retract"], ...]], not'
+        mutations = [
+            (dict(travels={"out": []}), shape),
+            (dict(travels="out"), shape),
+            (dict(travels=[["out"]]), shape),
+            (dict(travels=[["out", [], []]]), shape),
+            (dict(travels=[["Out", []]]), shape),
+            (dict(travels=[[1, []]]), shape),
+            (dict(travels=[["out", {}]]), shape),
+            (dict(travels=[["out", [[0, 0, "extend"]]]]), shape),
+            (dict(travels=[["out", [[0, 0, 0, "push"]]]]), shape),
+            (dict(travels=[["out", [[0, 0, True, "extend"]]]]), shape),
+            (dict(travels=[["out", [[0, 0, 0.0, "extend"]]]]), shape),
+            (dict(travels=[["out", [(0, 0, 0, "extend")]]]), None),
+            (dict(travels=[["gone", []]]),
+             "travels names the pose 'gone', and no snapshot of that name is in the "
+             "case's trace"),
+            ({"class": "abc"}, "class is a digest, 64 hex digits, or absent, not 'abc'"),
+            ({"class": 7}, "class is a digest"),
+            ({"placed_class": "A" * 64}, "placed_class is a digest, 64 hex digits"),
+            ({"class": None}, "class and placed_class are written together"),
+            ({"placed_class": None}, "class and placed_class are written together"),
+            (dict(travels=[["out", []], ["back", []], ["out", []]]),
+             "travels names a pose twice, in ['out', 'back', 'out']"),
+        ]
+        for change, words in mutations:
+            data = self.traveled()
+            data["cases"][0].update(change)
+            path = self.write(data)
+            for loader in (sc.read_verdicts, sc.read_cases):
+                with self.subTest(change=change, loader=loader.__name__):
+                    if words is None:
+                        # A tuple is written to JSON as a list: read as one.
+                        loader(path)
+                        continue
+                    refusal(self, lambda: loader(path), path, "case 0 ", words)
+
+    def test_travels_are_read_off_a_trace_the_fixture_holds(self):
+        data = self.traveled()
+        data["cases"][0].update(trace=None, deterministic=False)
+        path = self.write(data)
+        for loader in (sc.read_verdicts, sc.read_cases):
+            with self.subTest(loader=loader.__name__):
+                refusal(self, lambda: loader(path), "case 0 ",
+                        "it holds travels and vendors no trace the fixture holds")
+        data = self.traveled()
+        data["cases"][0]["trace"] = digest_of("elsewhere")
+        refusal(self, lambda: sc.read_cases(self.write(data)), "it holds travels and "
+                "vendors no trace the fixture holds")
+        # A case that varied holds its traces in its groups: travels are
+        # read off the first in digest order, east's here, and only it is
+        # held to them, since copies that split may reach other poses.
+        self.assertLess(digest_of("east"), digest_of("west"))
+        data = synthetic_fixture()
+        snapshots = {"out": {}}
+        data["traces"][digest_of("east")] = {"events": [], "snapshots": snapshots}
+        data["traces"][digest_of("west")] = {"events": [], "snapshots": snapshots}
+        data["cases"][4]["travels"] = [["out", [[0, 0, 0, "extend"]]]]
+        self.assertEqual(sc.read_cases(self.write(data))[4].travels,
+                         (("out", (((0, 0, 0), "extend"),)),))
+        data["traces"][digest_of("west")] = {"events": [], "snapshots": {}}
+        self.assertEqual(sc.read_cases(self.write(data))[4].travels,
+                         (("out", (((0, 0, 0), "extend"),)),))
+        data["traces"][digest_of("west")] = {"events": [], "snapshots": snapshots}
+        data["traces"][digest_of("east")] = {"events": [], "snapshots": {}}
+        refusal(self, lambda: sc.read_cases(self.write(data)),
+                "case 4 ('bench.locational'): travels names the pose 'out'")
+
 
 def written(test, data) -> str:
     """``data`` written as a fixture file the loaders read, removed when
@@ -3498,6 +3987,24 @@ class LocalVerdictTests(unittest.TestCase):
         data["cases"][1]["groups"].pop()
         self.assertEqual(sc.read_local_verdicts(self.write(data))[PIN][1].outcome, "pass")
 
+
+    def test_a_still_after_a_stimulus_puts_the_machine_to_work(self):
+        """A ``still`` event is an observation: a piston thrown by a lever
+        and then held until it stops shows the machine at work, while a
+        ``still`` with no stimulus before it is rest."""
+        for events in ([[0, "wake", {}], [20, "use", {}], [23, "still", {}]],
+                       [[0, "press", {}], [3, "still", {}], [3, "snapshot", {}]]):
+            with self.subTest(events=events):
+                data = local_fixture()
+                data["traces"][digest_of("worked")]["events"] = events
+                self.assertTrue(sc.read_local_verdicts(self.write(data)))
+        for events in ([[0, "wake", {}], [20, "still", {}]],
+                       [[0, "still", {}], [1, "use", {}]]):
+            with self.subTest(events=events):
+                data = local_fixture()
+                data["traces"][digest_of("worked")]["events"] = events
+                self.refused(data, "case lamp (south): ",
+                             "its scenario on_off puts the machine to no work")
 
 class RecordedSiteTests(unittest.TestCase):
     """What a case record keeps beside its verdict for a layout holding

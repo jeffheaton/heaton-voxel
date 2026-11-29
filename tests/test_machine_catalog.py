@@ -10,7 +10,9 @@ The registry of rules is held to its form: each entry names a class, a
 module, a family and its samples well. Whether an entry's samples build
 what its rule lays and its family's fixture is vendored is the rule's own
 test (``tests/test_lamp_switch.py`` for ``LampSwitch``,
-``tests/test_hopper_run.py`` for ``HopperRun``).
+``tests/test_hopper_run.py`` for ``HopperRun``,
+``tests/test_retractable_bridge.py`` for ``RetractableBridge``, the first
+entry that answers a request).
 
 What the rules and the part rigs write is held here
 (``ContentsCaseTests``): every block entity and every entity a rule's
@@ -323,6 +325,11 @@ class RuleEntryTests(unittest.TestCase):
                             ((("casing", "minecraft:stone"),),), "F", ())
     HOPPER_RUN = RuleEntry("HopperRun", "itemways", "itemways",
                            ((("casing", "minecraft:stone"),),), "F", ())
+    RETRACTABLE_BRIDGE = RuleEntry(
+        "RetractableBridge", "pistons", "pistons",
+        ((("span", 1), ("casing", "minecraft:stone"),
+          ("deck", "minecraft:smooth_stone")),), "F",
+        ("retractable bridges",))
 
     def test_the_lamp_switch_entry(self):
         self.assertIn(self.LAMP_SWITCH, RULES)
@@ -339,6 +346,44 @@ class RuleEntryTests(unittest.TestCase):
         self.assertNotEqual(self.HOPPER_RUN.family, self.LAMP_SWITCH.family)
         with self.assertRaises(NBTError):
             row("HopperRun")
+
+    def test_the_retractable_bridge_entry(self):
+        """Phase 3's rule, the first entry that answers a row: one sample,
+        span 1 on stone with a smooth-stone deck, run functionally in a
+        family no other rule's, ``pistons``, named for its module; the
+        request it answers is the row ``row("RetractableBridge")`` names,
+        and its samples build the rule."""
+        from heaton_voxel.craft.build.machines.pistons import (
+            RetractableBridge,
+        )
+
+        entry = self.RETRACTABLE_BRIDGE
+        self.assertIn(entry, RULES)
+        self.assertEqual([found for found in RULES
+                          if found.rule == "RetractableBridge"], [entry])
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "pistons"],
+                         ["RetractableBridge"])
+        self.assertEqual(entry.requested,
+                         (row("RetractableBridge").requested,))
+        self.assertEqual(row("RetractableBridge").depth, entry.depth)
+        self.assertIs(rule_class(entry), RetractableBridge)
+        self.assertEqual(samples(entry), (RetractableBridge(
+            1, casing="minecraft:stone", deck="minecraft:smooth_stone"),))
+
+    def test_a_request_an_entry_answers_names_its_rule(self):
+        """Each request an entry says it answers is a row of the catalog
+        naming that rule, by an expression or the name one starts with. Not
+        held of nothing: the bridge answers one."""
+        for entry in RULES:
+            for requested in entry.requested:
+                with self.subTest(rule=entry.rule, requested=requested):
+                    found, = [found for found in CATALOG
+                              if found.requested == requested]
+                    self.assertIn(entry.rule,
+                                  {expression.partition("(")[0]
+                                   for expression in found.rules})
+        self.assertTrue(any(entry.requested for entry in RULES))
 
     def test_every_entry_has_its_form(self):
         requested = {found.requested for found in CATALOG}

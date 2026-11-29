@@ -37,9 +37,10 @@ draws each block by the game's own class (:data:`MACHINE_GLYPHS`) with an
 arrow for the way it points; its ``power`` view, the signal each cell
 shows by :mod:`heaton_voxel.craft.redstone`'s static model; its ``fault``
 view, the cells that model says would change at their next update with no
-stimulus. The last two say what they read and what they did not judge,
-and end saying that nothing here has run the machine: only a verdict of
-the game's says a machine ran.
+stimulus, and a piston it holds back, powered and jammed. The last two
+say what they read and what they did not judge, and end saying that
+nothing here has run the machine: only a verdict of the game's says a
+machine ran.
 :meth:`~heaton_voxel.craft.build.machines.circuit.Circuit.text` is the
 same view of a circuit alone.
 
@@ -689,6 +690,8 @@ _ARROW_WORDS = "arrows: ^ north, v south, > east, < west, u up, d down"
 _UNREAD_WORDS = "?? a cell that could not be read"
 _LEVEL_WORDS = "levels: . none, 1 to f the signal in hex, ? not judged"
 _MARK_WORDS = "marks: ! would change at its next update, ? not judged"
+_JAM_WORDS = ("# a piston powered and held back: it extends at its next "
+              "update once what holds it has gone")
 
 #: What every static view ends with (D7): it says what it read, never that
 #: anything ran.
@@ -824,7 +827,11 @@ def machine_text(view, y: int, corner1, corner2, *, mode: str = "kind",
       :func:`~heaton_voxel.craft.redstone.rest_state` over every cell of the
       cut that holds a block or could not be read: ``!`` a cell that would
       change at its next update with no stimulus, ``?`` one no rule here
-      judged.
+      judged, and ``#`` a piston powered and held back
+      (:class:`~heaton_voxel.craft.redstone.Jammed`): its structure does not
+      resolve, so it stays retracted until what holds it has gone. A jam is
+      neither a cell that would change nor one not judged, and the writer
+      refuses one, so it is marked rather than drawn as approved.
 
     A cell that could not be read is ``??``, and air two spaces. The power
     and fault views end with a line saying how many cells were read and how
@@ -832,7 +839,10 @@ def machine_text(view, y: int, corner1, corner2, *, mode: str = "kind",
     that nothing here has run the machine: only a verdict of the game's
     says a machine ran. ``legend=True`` adds what each character or mark
     means, and in the fault view each cell that would change and each cell
-    not judged, with why.
+    not judged, with why. Only where the report holds a jam does the fault
+    view's footer count the pistons ``held back`` after the cells not
+    judged, and its legend say what ``#`` means and, for each jam, its cell
+    and what holds it; a report with none prints as it always did.
 
     Refused: a ``mode`` it does not draw (``ValueError``); a ``y`` or a
     corner that is not whole numbers, a ``legend`` that is not a bool, and
@@ -906,13 +916,18 @@ def machine_text(view, y: int, corner1, corner2, *, mode: str = "kind",
             if state is None or (x, z) in blocks))
         faults = {fault.cell for fault in report.faults}
         unjudged = {entry.cell for entry in report.unjudged}
+        jammed = {jam.cell for jam in report.jammed}
         for (x, z), state in blocks.items():
             mark = ("!" if (x, y, z) in faults
-                    else "?" if (x, y, z) in unjudged else " ")
+                    else "?" if (x, y, z) in unjudged
+                    else "#" if (x, y, z) in jammed else " ")
             drawn[(x, z)] = _kind(state)[1] + mark
+        held = (f", {len(report.jammed)} held back" if report.jammed
+                else "")
         footer.append(f"{_counted(report.read, 'cell', 'cells')} read, "
                       f"{report.judged} judged, {len(report.faults)} would "
-                      f"change, {len(report.unjudged)} not judged. {_D7}")
+                      f"change, {len(report.unjudged)} not judged{held}. "
+                      f"{_D7}")
         said = [(fault.cell, f"{fault.cell} {_bare(fault.block.name)}: "
                              f"{fault.reason}") for fault in report.faults]
         said += [(entry.cell, f"{entry.cell}"
@@ -920,7 +935,10 @@ def machine_text(view, y: int, corner1, corner2, *, mode: str = "kind",
                      else f" {_bare(entry.block.name)}")
                   + f": not judged ({entry.reason})")
                  for entry in report.unjudged]
-        notes = [_MARK_WORDS] + [text for _, text in sorted(said)]
+        said += [(jam.cell, f"{jam.cell} {_bare(jam.block.name)}: "
+                            f"{jam.reason}") for jam in report.jammed]
+        notes = ([_MARK_WORDS] + ([_JAM_WORDS] if report.jammed else [])
+                 + [text for _, text in sorted(said)])
     if unread:
         notes.insert(0, _UNREAD_WORDS)
 

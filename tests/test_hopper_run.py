@@ -10,16 +10,21 @@ back from the code under test, so a change to any of them, which reruns its
 family in the game, fails here by name.
 
 * ``RuleTests`` hold the rule: its cells, contents, port, net and casing
-  marks; the twin differing in the corner's cell alone; every refusal of a
-  casing the run cannot stand on as it is written -- among them one that
-  does not stand anywhere, one whose sides its neighbors set, a snowy one,
-  and one its class changes in a course of itself, each read off the jar
+  marks, each in the role ``course``; the twin differing in the corner's
+  cell alone; every refusal of a casing the run cannot stand on as it is
+  written -- among them one that does not stand anywhere, one whose sides
+  its neighbors set, a snowy one, and one its class changes in a course of
+  itself, each read off the jar
   -- each in its words and the first that applies said, and the casings it
   takes; its value semantics; its scenario and cases as the probe reads
   them, the scenario's windows against the hoppers' timing as the bytecode
   gives it (javap, 26.3); its catalog entry; and what the static signal
   model reads of it -- both circuits at rest, the run's items net reaching
   its chest and the twin's not.
+* ``MixRuleTests`` hold a run on a Mix: each casing cell the Mix's pick at
+  the world cell it stands in, turned by the frame; one site one circuit;
+  its layout not stone's and its casing class stone's; and no unplaced
+  circuit, twin or case.
 * ``FrameTests`` hold its eight frames: each lays the local cells through
   the frame, one row up, with the frame's turn of each state, its port,
   its net and what its blocks hold moving with them and nothing it holds
@@ -53,7 +58,9 @@ family in the game, fails here by name.
   taken; a seamed site says a verdict of it covers every site; and its
   options reach the rule, its frame and its name.
 * ``ShippedTests`` hold the writer over the shipped table, nothing
-  patched: the run written in every frame at ``run, 26.3``, at a seamed
+  patched: the family's fixture holding twenty-four cases on three pins,
+  the cross-run on andesite among them; the run written in every frame at
+  ``run, 26.3``, at a seamed
   site as at an interior one, and by the example; and the twin, which the
   game failed in every frame, refused as failed whatever ``proof=`` says.
 
@@ -97,6 +104,7 @@ from heaton_voxel.craft.block_facts import classes_of, footing  # noqa: E402
 from heaton_voxel.craft.blockinfo import check_state  # noqa: E402
 from heaton_voxel.craft.build import Builder  # noqa: E402
 from heaton_voxel.craft.build.machines import (  # noqa: E402
+    casing as casing_roles,
     catalog,
     itemways,
     proven,
@@ -124,6 +132,8 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     Holds,
     layout_cells,
     Put,
+    read_cases,
+    read_verdicts,
     Scenario,
     schematic_digest,
     site_class,
@@ -305,6 +315,8 @@ class RuleTests(SequenceAssertions):
         self.assertEqual(dict(made.volume), {})
         self.assertEqual(made.casing, frozenset(CASING))
         self.assertEqual(len(made.casing), 6)
+        self.assertEqual(made.roles, dict.fromkeys(sorted(CASING), "course"))
+        self.assertEqual(self.RUN.twin().roles, made.roles)
         self.assertEqual(made.needs, ())
         self.assertFalse(made.destructive)
 
@@ -410,17 +422,42 @@ class RuleTests(SequenceAssertions):
             "minecraft:oak_fence[east=false,north=true,south=true,"
             "waterlogged=false,west=false]")
 
-    def test_a_mix_a_material_or_a_palette_is_refused(self):
-        for casing in (Mix([(STONE, 1), ("minecraft:andesite", 1)]),
-                       Material("minecraft:stone_bricks"), FROM_PALETTE, None,
-                       5, ["minecraft:stone", {}]):
+    def test_a_palette_none_or_what_is_no_block_is_refused(self):
+        """``casing.keep``'s words, the rule's own (pinned here as words);
+        the last gains "a Mix of them or a Material", which it takes."""
+        for casing, words in (
+                (FROM_PALETTE,
+                 "HopperRun's casing is named at the call, not read from a "
+                 "Builder's palette: a machine has no material default, so "
+                 "pass the block's id"),
+                (None,
+                 "HopperRun's casing is None, which names no block: name "
+                 "the block its hoppers and chest stand on, as "
+                 "casing='minecraft:stone'"),
+                (5,
+                 "HopperRun's casing is a block -- an id, a BlockState or "
+                 "(name, properties) -- a Mix of them or a Material, not 5"),
+                (["minecraft:stone", {}],
+                 "HopperRun's casing is a block -- an id, a BlockState or "
+                 "(name, properties) -- a Mix of them or a Material, not "
+                 "['minecraft:stone', {}]")):
             with self.subTest(casing=casing):
-                with self.assertRaises(TypeError):
+                with self.assertRaises(TypeError) as caught:
                     HopperRun(casing=casing)
+                self.assertEqual(str(caught.exception), words)
         with self.assertRaises(TypeError):
             HopperRun()
         with self.assertRaises(TypeError):
             HopperRun(STONE)
+
+    def test_a_material_is_its_block(self):
+        oak = HopperRun(casing=Material("minecraft:oak_slab"))
+        self.assertEqual(oak, HopperRun(casing="minecraft:oak_planks"))
+        self.assertEqual(oak.casing, BlockState("minecraft:oak_planks"))
+        self.assertEqual(oak.circuit(),
+                         HopperRun(casing="minecraft:oak_planks").circuit())
+        self.assertRefused(Material("minecraft:sand"),
+                           "it falls where nothing holds it up")
 
     def test_text_that_does_not_parse_is_the_parsers_error(self):
         for text in ("minecraft:stone[", "minecraft:stone[a"):
@@ -532,16 +569,19 @@ class RuleTests(SequenceAssertions):
         """``Part.block``'s own refusals, said after every row of the
         run's: a piston arm, which ``Part.block`` refuses too, stands only
         with its piston, so its footing refuses it first
-        (``test_a_casing_that_does_not_stand_anywhere_is_refused``)."""
+        (``test_a_casing_that_does_not_stand_anywhere_is_refused``). Each
+        reason ends the message, so a tail after it -- the phase pointer
+        the slime and honey rows once carried -- fails."""
         for block, why in (
-                ("minecraft:slime_block", "use Part.slime or Part.honey"),
-                ("minecraft:honey_block", "use Part.slime or Part.honey"),
+                ("minecraft:slime_block", "is not one: use Part.slime"),
+                ("minecraft:honey_block", "is not one: use Part.honey"),
                 ("minecraft:oak_stairs[half=top,shape=outer_left]",
                  "it names shape, which the circuit derives from its "
                  "neighbors")):
             with self.subTest(block=block):
                 message = self.assertRefused(block, why)
                 self.assertIn("Part.block takes a plain block", message)
+                self.assertTrue(message.endswith(why), message)
 
     def test_a_casing_that_does_not_stand_anywhere_is_refused(self):
         """The casing must stand as it is written whatever stands round
@@ -671,7 +711,7 @@ class RuleTests(SequenceAssertions):
         four stands anywhere, as the table says, so the footing row never
         speaks first for one: a game that gives one a footing fails here
         by name, its row's place to be looked at again."""
-        self.assertEqual(sorted(itemways._CHANGED),
+        self.assertEqual(sorted(casing_roles.CHANGED),
                          ["AbstractBedBlock", "CoralBlock", "FrostedIceBlock",
                           "SpongeBlock"])
         bed = ("it is one half of a bed, which the game takes away without "
@@ -700,7 +740,7 @@ class RuleTests(SequenceAssertions):
         # the game has, so no footing speaks for one before its class does.
         held = []
         for name in sorted(block_registry.BLOCK_IDS):
-            if not set(classes_of(name)) & set(itemways._CHANGED):
+            if not set(classes_of(name)) & set(casing_roles.CHANGED):
                 continue
             values = block_registry.properties_of(name)
             keys = sorted(values)
@@ -817,20 +857,6 @@ class RuleTests(SequenceAssertions):
         self.assertLess(last, windows["all_in_chest"])
         self.assertGreater(windows["first_in_chest"] - first, 7)
         self.assertGreater(windows["all_in_chest"] - last, 7 * hops)
-
-    def test_its_cases_are_the_run_to_pass_and_the_twin_to_fail(self):
-        cases = self.RUN.cases()
-        self.assertEqual([len(case) for case in cases], [4, 4])
-        self.assertEqual([(rule, expect) for rule, _, _, expect in cases],
-                         [("hopper_run", "pass"),
-                          ("hopper_run_twin", "fail")])
-        self.assertEqual(cases[0][1], self.RUN.circuit())
-        self.assertEqual(cases[1][1], self.RUN.twin())
-        for rule, made, scenarios, expect in cases:
-            with self.subTest(rule=rule):
-                self.assertIsNone(made.frame)
-                self.assertIsInstance(scenarios, tuple)
-                self.assertEqual(scenarios, self.RUN.scenarios())
 
     def test_its_catalog_entry_builds_it(self):
         entry, = [found for found in catalog.RULES
@@ -993,6 +1019,252 @@ def run_verdicts(made: Circuit) -> dict:
             repeats=5, game=proven.GAME_VERSION,
             data_version=proven.DATA_VERSION))
     return {made.layout_digest(): tuple(found)}
+
+
+class MixRuleTests(SequenceAssertions):
+    """A run on a Mix: picked at the world cells it stands in."""
+
+    MIX = Mix([(STONE, 1), ("minecraft:cobblestone", 1),
+               ("minecraft:andesite", 1)])
+    RUN = HopperRun(casing=MIX)
+    FRAMES = (Frame(ORIGIN), Frame(ORIGIN, "east", mirrored=True))
+
+    def test_each_casing_cell_is_the_picks_at_its_world_cell(self):
+        """In two frames, every casing cell is the Mix's own pick at the
+        world cell it stands in, every other cell and what it holds the
+        stone run's, and the picks are more than one block of the Mix."""
+        for frame in self.FRAMES:
+            with self.subTest(frame=frame):
+                mixed = self.RUN.turned(frame)
+                placed = mixed.world_cells()
+                stone = RuleTests.RUN.turned(frame)
+                stood = stone.world_cells()
+                picks = set()
+                for cell in CASING:
+                    world = stone.world_cell(cell)
+                    picked = BlockState(self.MIX.pick(*world))
+                    self.assertEqual(placed[world], picked, world)
+                    picks.add(str(picked))
+                self.assertGreater(len(picks), 1)
+                self.assertLessEqual(picks, {STONE, "minecraft:cobblestone",
+                                             "minecraft:andesite"})
+                casing = {stone.world_cell(cell) for cell in CASING}
+                self.assertEqual(sorted(placed), sorted(stood))
+                self.assertEqual(
+                    {cell: state for cell, state in placed.items()
+                     if cell not in casing},
+                    {cell: state for cell, state in stood.items()
+                     if cell not in casing})
+                self.assertEqual(mixed.world_block_entities(),
+                                 stone.world_block_entities())
+                self.assertEqual(mixed.roles, stone.roles)
+
+    def test_a_pick_is_in_the_rules_terms_and_the_frame_turns_it(self):
+        """A log lying along across in the rule lies along across in every
+        frame: where the Mix picks it, the cell is the log-cased run's own
+        turn of it."""
+        log = "minecraft:oak_log[axis=x]"
+        frame = Frame(ORIGIN, "west")
+        laid = HopperRun(casing=log).turned(frame)
+        found = set()
+        for seed in range(4):
+            mix = Mix([(STONE, 1), (log, 1)], seed=seed)
+            placed = HopperRun(casing=mix).turned(frame).world_cells()
+            for cell in CASING:
+                world = laid.world_cell(cell)
+                if str(placed[world]) != STONE:
+                    self.assertEqual(placed[world], laid.world_cells()[world])
+                    found.add(str(placed[world]))
+        self.assertEqual(found, {"minecraft:oak_log[axis=z]"})
+
+    def test_one_site_is_one_circuit(self):
+        first = self.RUN.at(*ORIGIN)
+        self.assertEqual(HopperRun(casing=self.MIX).at(*ORIGIN), first)
+        self.assertEqual(self.RUN.turned(Frame(ORIGIN)), first)
+        self.assertEqual(first.frame, Frame(ORIGIN))
+        self.assertEqual(first.name, "hopper run")
+
+    def test_its_layout_is_not_stones_and_its_casing_class_is(self):
+        placed = self.RUN.at(*ORIGIN)
+        stone = RuleTests.RUN.circuit()
+        self.assertNotEqual(placed.layout_digest(), stone.layout_digest())
+        self.assertEqual(placed.class_digest(), stone.class_digest())
+        glassy = HopperRun(casing=Mix([(STONE, 1), ("minecraft:glass", 1)]))
+        self.assertNotEqual(glassy.at(*ORIGIN).class_digest(),
+                            stone.class_digest())
+
+    def test_it_has_no_unplaced_circuit_twin_or_case(self):
+        words = ("HopperRun on a Mix is picked at the world cells it stands "
+                 "in: place it with at(x, y, z) or turned(frame)")
+        for ask in (self.RUN.circuit, self.RUN.twin, self.RUN.cases):
+            with self.subTest(ask=ask.__name__):
+                with self.assertRaises(NBTError) as caught:
+                    ask()
+                self.assertEqual(str(caught.exception), words)
+        self.assertEqual(self.RUN.scenarios(), RuleTests.RUN.scenarios())
+        with self.assertRaises(NBTError):
+            self.RUN.turned((0, 0, 0))
+
+    def test_cases_refuses_a_mix_before_it_asks_anything_else(self):
+        """``cases()`` names the Mix before it reaches the circuit, the
+        twin or the scenarios, so a case added to it later cannot be
+        consulted for a Mix first."""
+        words = ("HopperRun on a Mix is picked at the world cells it stands "
+                 "in: place it with at(x, y, z) or turned(frame)")
+        asked = AssertionError("cases() asked before refusing the Mix")
+        with mock.patch.object(HopperRun, "circuit", side_effect=asked), \
+                mock.patch.object(HopperRun, "twin", side_effect=asked), \
+                mock.patch.object(HopperRun, "scenarios", side_effect=asked), \
+                mock.patch.object(HopperRun, "cross", side_effect=asked), \
+                mock.patch.object(itemways, "cross_of", side_effect=asked):
+            with self.assertRaises(NBTError) as caught:
+                self.RUN.cases()
+        self.assertEqual(str(caught.exception), words)
+
+    def test_an_entry_the_run_cannot_stand_on_is_refused_by_name(self):
+        for entry, why in (
+                ("minecraft:sand", "it falls where nothing holds it up"),
+                ("minecraft:sponge",
+                 "a change beside it makes it soak up any water near it and "
+                 "turn wet (SpongeBlock.neighborChanged)")):
+            mix = Mix([(STONE, 3), (entry, 1)])
+            with self.subTest(entry=entry):
+                with self.assertRaises(NBTError) as caught:
+                    HopperRun(casing=mix)
+                self.assertEqual(str(caught.exception),
+                                 f"HopperRun refuses casing={mix!r}: its "
+                                 f"entry {entry}: {why}")
+
+    def test_a_value_by_its_mix(self):
+        spelled = HopperRun(casing=Mix([(BlockState(STONE), 1),
+                                        ("minecraft:cobblestone", 1),
+                                        ("minecraft:andesite", 1)]))
+        self.assertIs(self.RUN.casing, self.MIX)
+        self.assertEqual(spelled, self.RUN)
+        self.assertEqual(hash(spelled), hash(self.RUN))
+        self.assertNotEqual(self.RUN, RuleTests.RUN)
+        self.assertNotEqual(self.RUN, LampSwitch(casing=self.MIX))
+        self.assertEqual(repr(self.RUN), f"<HopperRun casing={self.MIX!r}>")
+        back = pickle.loads(pickle.dumps(self.RUN))
+        self.assertEqual(back, self.RUN)
+        self.assertEqual(back.at(*ORIGIN), self.RUN.at(*ORIGIN))
+        self.assertIs(copy.copy(self.RUN), self.RUN)
+
+
+class CaseTests(SequenceAssertions):
+    """What the probe runs for the rule: the run to pass, its twin
+    to fail, and the cross-run, the same run on the second member of its
+    casing's class, to pass -- which is how a casing class is opened to
+    ``equivalent``. The second member is read off the generated facts by
+    ``casing.cross_of`` (stone's is andesite, the first other member of its
+    class in sorted order that the course stands on), so these pin this
+    library's own choice of it, not anything the game said."""
+
+    RUN = HopperRun(casing=STONE)
+    ANDESITE = "minecraft:andesite"
+
+    def test_its_cases_are_the_run_its_twin_and_its_cross(self):
+        cases = self.RUN.cases()
+        self.assertEqual([len(case) for case in cases], [4, 4, 4])
+        self.assertEqual([(rule, expect) for rule, _, _, expect in cases],
+                         [("hopper_run", "pass"),
+                          ("hopper_run_twin", "fail"),
+                          ("hopper_run_cross", "pass")])
+        self.assertEqual(cases[0][1], self.RUN.circuit())
+        self.assertEqual(cases[1][1], self.RUN.twin())
+        self.assertEqual(cases[2][1],
+                         HopperRun(casing=self.ANDESITE).circuit())
+        for rule, made, scenarios, expect in cases:
+            with self.subTest(rule=rule):
+                self.assertIsNone(made.frame)
+                self.assertEqual(made.name, "hopper run" if expect == "pass"
+                                 else "hopper run, corner turned away")
+                self.assertIsInstance(scenarios, tuple)
+                self.assertEqual(scenarios, self.RUN.scenarios())
+
+    def test_the_cross_is_andesite_of_stones_class(self):
+        """The cross is andesite, a block of stone's casing class: the
+        cross case's class digest is the run's and its layout digest is
+        not, and it differs from the run at the six casing cells alone,
+        each andesite playing the course role, its hoppers and chest
+        holding what the run's hold."""
+        self.assertEqual(self.RUN.cross(), BlockState(self.ANDESITE))
+        self.assertEqual(self.RUN.cross(),
+                         casing_roles.cross_of(STONE, "course"))
+        made, _, cross = (case[1] for case in self.RUN.cases())
+        self.assertEqual(cross.class_digest(), made.class_digest())
+        self.assertNotEqual(cross.layout_digest(), made.layout_digest())
+        self.assertEqual(made.layout_digest(), LAYOUT_DIGEST)
+        ours, theirs = dict(made.blocks), dict(cross.blocks)
+        self.assertEqual(sorted(ours), sorted(theirs))
+        self.assertEqual(sorted(cell for cell in ours
+                                if ours[cell] != theirs[cell]),
+                         sorted(CASING))
+        self.assertEqual({str(theirs[cell]) for cell in CASING},
+                         {self.ANDESITE})
+        self.assertEqual(cross.block_entities, made.block_entities)
+        self.assertEqual(cross.roles, made.roles)
+        self.assertEqual(set(cross.roles.values()), {"course"})
+
+    def test_a_casing_of_stones_class_crosses_to_andesite_too(self):
+        for casing in ("minecraft:smooth_stone", "minecraft:stone_bricks"):
+            with self.subTest(casing=casing):
+                run = HopperRun(casing=casing)
+                self.assertEqual(run.cross(), BlockState(self.ANDESITE))
+                self.assertEqual(run.cases()[2][1],
+                                 HopperRun(casing=self.ANDESITE).circuit())
+        # Andesite's own cross is the next member in the class's order,
+        # never itself.
+        self.assertEqual(HopperRun(casing=self.ANDESITE).cross(),
+                         BlockState("minecraft:black_concrete"))
+
+    def test_a_class_of_one_has_no_cross_and_two_cases(self):
+        """Glass is the one member of its casing class, so there is no
+        second member to cross to: ``cross()`` is None and the rule runs
+        the run and its twin alone."""
+        from heaton_voxel.craft.build.machines.circuit import casing_members
+        glass = HopperRun(casing="minecraft:glass")
+        self.assertEqual([str(member) for member
+                          in casing_members("minecraft:glass")],
+                         ["minecraft:glass"])
+        self.assertIsNone(glass.cross())
+        self.assertEqual([case[0] for case in glass.cases()],
+                         ["hopper_run", "hopper_run_twin"])
+
+    def test_a_mix_has_no_cross_and_its_cases_are_refused(self):
+        run = HopperRun(casing=MixRuleTests.MIX)
+        self.assertIsNone(run.cross())
+        with self.assertRaises(NBTError) as caught:
+            run.cases()
+        self.assertEqual(str(caught.exception),
+                         "HopperRun on a Mix is picked at the world cells "
+                         "it stands in: place it with at(x, y, z) or "
+                         "turned(frame)")
+
+    def test_the_cross_is_asked_for_the_course_role(self):
+        """The second member is the course's, never another role's: a
+        flower pot crosses to a potted acacia sapling as a course stands
+        on it, while a line or a leaf on a flower pot has no second member
+        at all."""
+        pot = "minecraft:flower_pot"
+        run = HopperRun(casing=pot)
+        self.assertEqual(run.cross(),
+                         BlockState("minecraft:potted_acacia_sapling"))
+        self.assertEqual(run.cross(), casing_roles.cross_of(pot, "course"))
+        for role in ("line", "leaf"):
+            with self.subTest(role=role):
+                self.assertIsNone(casing_roles.cross_of(pot, role))
+        self.assertEqual([case[0] for case in run.cases()],
+                         ["hopper_run", "hopper_run_twin",
+                          "hopper_run_cross"])
+
+    def test_the_cross_is_read_once_a_value(self):
+        run = HopperRun(casing=STONE)
+        first = run.cross()
+        with mock.patch.object(itemways, "cross_of",
+                               side_effect=AssertionError("read again")):
+            self.assertIs(run.cross(), first)
+            run.cases()
 
 
 class FrameTests(SequenceAssertions):
@@ -1215,9 +1487,11 @@ class _PatchedTables(MachineSceneCase):
         super().setUp()
         self.verdicts: dict = {}
         self.played: dict = {}
+        self.classes: dict = {}
         for name, table in (("VERDICTS", self.verdicts),
-                            ("PLAYED", self.played)):
-            patcher = mock.patch.object(proven, name, table)
+                            ("PLAYED", self.played),
+                            ("CLASSES", self.classes)):
+            patcher = mock.patch.object(proven, name, table, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -1235,6 +1509,16 @@ class WriteTests(_PatchedTables):
 
     #: Where the frames are laid in a scene: room for the run every way.
     AT = (20, 63, 20)
+
+    def test_the_class_table_is_patched_beside_the_verdicts(self):
+        """``proven.CLASSES`` is the test's own empty table while
+        ``VERDICTS`` and ``PLAYED`` are, so a smooth-stone run is never
+        ``equivalent`` from the shipped table once a run opens stone's
+        class: ``proof.proof_of`` reads the table at the call."""
+        self.assertIs(proven.CLASSES, self.classes)
+        self.assertEqual(proven.CLASSES, {})
+        self.assertIs(proven.VERDICTS, self.verdicts)
+        self.assertIs(proven.PLAYED, self.played)
 
     def test_every_frame_is_written_at_run_and_stands_as_planned(self):
         """In each frame: written at ``run``, its five hoppers and its
@@ -1459,7 +1743,7 @@ class ExampleTests(_PatchedTables):
         self.assertEqual((code, said), (2, ""))
         self.assertIn("error: the name is the worksite's directory under the "
                       "world's worksites, so a plain name such as "
-                      "lamp-switch, not 'a/b', which holds '/'", err)
+                      "hopper-run, not 'a/b', which holds '/'", err)
         self.assertNotIn("HopperRun refuses", err)
         hand = os.path.join(os.path.abspath(directory), "worksites",
                             "hopper-run")
@@ -1471,6 +1755,37 @@ class ExampleTests(_PatchedTables):
                       f"worksite", err)
         self.assertNotIn("HopperRun refuses", err)
         self.assertEqual(os.listdir(hand), [])
+
+    def test_the_name_it_offers_is_its_label_hyphenated(self):
+        """Its default ``--name`` is its label hyphenated, ``hopper-run``,
+        and a name that is no plain name is refused offering that, not the
+        lamp switch's: ``lay`` offers the label of the session it runs."""
+        calls = []
+
+        def recorded(world, rule, x, z, **keywords):
+            calls.append(keywords)
+            return {"problems": []}
+
+        with mock.patch.object(hopper_run, "lay", recorded):
+            code, said, err = self.main("a world", "--at", "3", "4")
+        self.assertEqual((code, said, err), (0, "", ""))
+        keywords, = calls
+        self.assertEqual(keywords["name"], "hopper-run")
+        self.assertEqual(keywords["name"],
+                         keywords["label"].replace(" ", "-"))
+        directory, _ = self.scene()
+        before = regions(directory)
+        printed: list = []
+        with self.assertRaises(NBTError) as caught:
+            hopper_run.run(directory, *self.AT, name="a/b", write=True,
+                           out=printed.append)
+        self.assertEqual(
+            str(caught.exception),
+            "the name is the worksite's directory under the world's "
+            "worksites, so a plain name such as hopper-run, not 'a/b', "
+            "which holds '/'")
+        self.assertEqual(printed, [])
+        self.assertLeftAsFound(directory, before)
 
     def test_a_dry_run_saves_nothing(self):
         directory, _ = self.scene()
@@ -1616,7 +1931,7 @@ class ExampleTests(_PatchedTables):
         before = regions(directory)
         fault = "machine 'hopper-run': (8, 64, 8) holds what nothing planned"
         with mock.patch.object(MachineMixin, "_machines_checked_again",
-                               return_value=([fault], [])):
+                               return_value=([fault], [], [])):
             code, said, err = self.main(directory, "--at", "8", "8",
                                         "--write")
         self.assertEqual((code, err), (1, ""))
@@ -1745,7 +2060,7 @@ class ExampleTests(_PatchedTables):
                  "only where the block under it holds it"),
                 (("--name", "a/b"),
                  "error: the name is the worksite's directory under the "
-                 "world's worksites, so a plain name such as lamp-switch, "
+                 "world's worksites, so a plain name such as hopper-run, "
                  "not 'a/b', which holds '/'")):
             with self.subTest(argv=argv):
                 code, said, err = self.main(directory, "--at", "8", "8",
@@ -1853,6 +2168,86 @@ class ShippedTests(MachineSceneCase):
         back = MinecraftSave.load(directory)
         self.assertEqual(placed.verify(back, at_rest=True), [])
         self.assertEqual(placed.verify(back), [])
+
+    def test_its_familys_fixture_holds_its_twenty_four_cases(self):
+        """The catalog entry's family is the fixture the game's run
+        vendored: twenty-four cases, the run, its cross-run and its twin in
+        each of the eight frames, in the fixture's order -- by rule name,
+        then the frames -- on the three layouts they lay, each the scenario
+        the rule asks today, ``carry``, for the game the shipped table
+        names. The cross-run is the run on andesite, ``cross()``, the
+        second member of stone's casing class: its class digest is the
+        run's and its layout digest is not, and its record carries the
+        run's class digest unturned and as placed at every frame. And the
+        shipped table, composed from every vendored family, answers for all
+        three layouts as the fixture does, the twin failing at every frame.
+
+        Shown before the game's run of phase 3: the fixture holding the run
+        and its twin alone, sixteen cases on two pins, fails the pins and
+        the records here."""
+        rerun = ("to run the family again: python tools/probe_machines.py "
+                 "--version 26.3 --rule HopperRun")
+        entry, = [found for found in catalog.RULES
+                  if found.rule == "HopperRun"]
+        fixture = os.path.join(_ROOT, "fixtures", "machines",
+                               f"{entry.family}.json")
+        self.assertEqual(entry.family, "itemways")
+        table, records = read_verdicts(fixture), read_cases(fixture)
+        made, twin = self.RUN.circuit(), self.RUN.twin()
+        self.assertEqual(self.RUN.cross(), BlockState("minecraft:andesite"))
+        crossed = HopperRun(casing=self.RUN.cross()).circuit()
+        self.assertEqual([(case[0], case[1].layout_digest(), case[3])
+                          for case in self.RUN.cases()],
+                         [("hopper_run", made.layout_digest(), "pass"),
+                          ("hopper_run_twin", twin.layout_digest(), "fail"),
+                          ("hopper_run_cross", crossed.layout_digest(),
+                           "pass")])
+        pins = {"hopper_run": LAYOUT_DIGEST,
+                "hopper_run_cross": crossed.layout_digest(),
+                "hopper_run_twin": TWIN_DIGEST}
+        self.assertEqual((made.layout_digest(), twin.layout_digest()),
+                         (LAYOUT_DIGEST, TWIN_DIGEST))
+        self.assertEqual(len(set(pins.values())), 3)
+        self.assertEqual(crossed.class_digest(), made.class_digest())
+        self.assertEqual(sorted(table), sorted(pins.values()), rerun)
+        self.assertEqual(len(records), 24, rerun)
+        self.assertEqual(
+            [(record.rule, record.facing, record.mirrored,
+              record.scenario_name) for record in records],
+            [(rule, facing, mirrored, "carry")
+             for rule in ("hopper_run", "hopper_run_cross", "hopper_run_twin")
+             for facing, mirrored in FRAMES], rerun)
+        asked = self.RUN.scenarios()[0].digest()
+        self.assertEqual(asked, CARRY_DIGEST)
+        circuits = {"hopper_run": made, "hopper_run_cross": crossed,
+                    "hopper_run_twin": twin}
+        for record in records:
+            with self.subTest(rule=record.rule, facing=record.facing,
+                              mirrored=record.mirrored):
+                self.assertEqual(record.pin, pins[record.rule], rerun)
+                self.assertEqual(record.scenario, asked, rerun)
+                self.assertEqual(record.game, proven.GAME_VERSION)
+                laid = circuits[record.rule]
+                turned = laid.turned(Frame((0, 0, 0), record.facing,
+                                           mirrored=record.mirrored))
+                self.assertEqual(record.placed, turned.placed_digest(), rerun)
+                self.assertEqual(
+                    (record.klass, record.placed_class),
+                    (laid.class_digest(), turned.placed_class_digest()),
+                    rerun)
+        outcomes = {"hopper_run": "pass", "hopper_run_cross": "pass",
+                    "hopper_run_twin": "fail"}
+        for rule, pin in pins.items():
+            with self.subTest(rule=rule):
+                self.assertEqual([(verdict.facing, verdict.mirrored)
+                                  for verdict in table[pin]], list(FRAMES))
+                self.assertEqual({(verdict.rule, verdict.outcome)
+                                  for verdict in table[pin]},
+                                 {(rule, outcomes[rule])})
+                self.assertEqual(proven.VERDICTS.get(pin), table[pin],
+                                 "the shipped table answers as the fixture")
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION),
+                         ("26.3", DATA_VERSION))
 
     def test_the_twin_is_refused_as_failed_whatever_proof_says(self):
         """In each of the eight frames, at each of the five proof levels --

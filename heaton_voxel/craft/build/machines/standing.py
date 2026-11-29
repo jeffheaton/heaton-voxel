@@ -48,12 +48,16 @@ again by ``finish()`` over every machine a session wrote, in three parts:
      (``block_facts.footing``), a footing no rule here reads being a
      fault as much as one nothing holds. A state play changes sends
      updates, and water or lava a script wrote, or sand left over a hole,
-     stands only until an update reaches it;
+     stands only until an update reaches it. Every cell a declared stroke
+     touches changes in play, and with each stroke out, a block of the
+     world's that stands on what the stroke moves away -- a torch on the
+     side of the block a piston pushes on -- is a fault too;
    * no sculk sensor hears a control a player uses -- a lever, a button
      or a pressure plate, each of which sends a vibration when it is used
-     -- from within its hearing, 8 blocks, or 16 for a calibrated one:
-     it answers with a signal of its own, past the two blocks the skin
-     reaches;
+     -- or a piston of the machine, which sends one from its base as it
+     moves, from within its hearing, 8 blocks, or 16 for a calibrated
+     one: it answers with a signal of its own, past the two blocks the
+     skin reaches;
 
    * what the machine's items reach: no container the machine does not
      own -- a block whose block entity has slots, or a composter -- stands
@@ -77,12 +81,20 @@ again by ``finish()`` over every machine a session wrote, in three parts:
    modded world may load as something else;
 2. **rest** -- every cell of the families the model knows (dust, a
    repeater, a torch, a lamp, a lever, a comparator, a hopper, a dropper,
-   a dispenser) and the containers it judges at rest (a chest, a barrel,
-   a furnace, a smoker, a blast furnace) as its next update leaves it
-   (:func:`~heaton_voxel.craft.redstone.rest_state`), each block entity as
-   the plan stores it;
+   a dispenser, a piston) and the containers it judges at rest (a chest,
+   a barrel, a furnace, a smoker, a blast furnace) as its next update
+   leaves it (:func:`~heaton_voxel.craft.redstone.rest_state`), each block
+   entity as the plan stores it; and a piston of the machine's held back
+   at rest -- powered, and jammed by what stands before it -- is a fault,
+   since it extends at its next update once what holds it has gone and no
+   rule declares one;
 3. **the declared nets** -- each sink of each signal net reached from its
-   levers (:func:`~heaton_voxel.craft.redstone.unreached`), and each sink
+   levers (:func:`~heaton_voxel.craft.redstone.unreached`) -- a piston
+   sink beside another piston of the machine's, or one a redstone torch or
+   a comparator of it may pulse, named as not judged, since the model's
+   settle reads a cell a carried block reaches as laid wherever another
+   cell reads it, and counts no delay, so a pulse of unequal paths goes
+   unseen -- and each sink
    of each items net reached by the hoppers' routes from its sources, with
    none of its items let out of the machine or taken into it, nor left
    where no route goes on (:func:`~heaton_voxel.craft.redstone.
@@ -95,8 +107,17 @@ entry costs is the caller's to say, which is a fault unless the game has
 run the layout. A circuit with nothing to drive a net -- no signal source
 and no ``power_in`` port -- is not named for declaring none.
 
+**The motion check** (:func:`motion_check`) is the writer's check 13:
+each piston of the machine, from the rule's rest, its extension and its
+return replayed by the motion model (``motion.replay``, ``motion.check``),
+held to the stroke its rule declares -- what it pushes, where it leaves it
+and whether it brings it back -- and a piston that declares none named as
+not judged. :func:`stroke_poses` says how each declared stroke stands:
+at rest, out, moving or neither.
+
 :func:`verify` is ``Circuit.verify``'s body: every reason a placed
-circuit does not stand as its rule says, as complaints -- each of its
+circuit does not stand as its rule says, as complaints -- each stroke by
+its pose, each of its
 entities standing in its cell, one of its id and an item frame facing its
 way, and with ``at_rest=True`` each block entity's contents and each
 entity's among them, read as this library reads a stored block entity at
@@ -116,10 +137,12 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
-from ....blocks import AIR_BLOCKS, LEGACY_ENTITY_STORAGE_DATA_VERSION
+from ....blocks import (AIR_BLOCKS, LEGACY_ENTITY_STORAGE_DATA_VERSION,
+                        BlockState)
 from ....nbt import NBTError, TagCompound, TagIntArray
 from ....snbt import to_snbt
 from ... import item_registry
+from ... import motion as _motion
 from ..._plan import PlanView, loads_as, read_overlay
 from ...block_facts import (analog_of, block_entity_of, classes_of, facts,
                             family_of, footing, holds_fluid, holds_water,
@@ -127,14 +150,15 @@ from ...block_facts import (analog_of, block_entity_of, classes_of, facts,
 from ...contents import FACINGS, Contents, Occupant, noun
 from ...errors import Refused
 from ...light import MELT_ICE, MELT_SNOW
-from ...redstone import (OPPOSITE, SIDES, STEP, considered, rest_state,
-                         unreached, unreached_items)
+from ...redstone import (FAMILIES, OPPOSITE, SIDES, STEP, Finding, Jammed,
+                         considered, rest_state, unreached, unreached_items)
 from ...survey import _fragile, contained, unsupported
 from .._common import (_empty, _same_crown, _same_standing, _spill,
                        _state_matches)
 from . import proven
 
-__all__ = ["SignalCheck", "played", "signal_check", "verify"]
+__all__ = ["MotionCheck", "SignalCheck", "motion_check", "played",
+           "signal_check", "stroke_poses", "verify"]
 
 #: (block id, property) -> why: properties the game changes in play that
 #: no vendored scenario has changed yet. A test fails an entry once
@@ -142,10 +166,14 @@ __all__ = ["SignalCheck", "played", "signal_check", "verify"]
 #: block does not have. A hopper's ``enabled`` and a dropper's
 #: ``triggered`` stood here until the vendored traces of the part rigs
 #: showed the game changing each after its wake, and proven.PLAYED holds
-#: them now. A dispenser's ``triggered``, a comparator's ``powered`` and a
-#: furnace's ``lit`` stand: no rig's trace sees those cells change after
-#: its wake, since each watches its control and what its part acts on, and
-#: a furnace only as it is filled, before it lights.
+#: them now. A piston's and a sticky piston's ``extended``
+#: (``PistonBaseBlock.triggerEvent``) stood here until the game's runs of
+#: the motion rigs and the retractable bridge, vendored on 2026-11-29,
+#: showed the game changing each, and proven.PLAYED holds them now. A
+#: dispenser's ``triggered``, a comparator's ``powered`` and a furnace's
+#: ``lit`` stand: no rig's trace sees those cells change after its wake,
+#: since each watches its control and what its part acts on, and a
+#: furnace only as it is filled, before it lights.
 _PLAY_CHOICES = {
     ("minecraft:redstone_torch", "lit"):
         "a torch goes out while the block it stands on is powered, and "
@@ -198,9 +226,10 @@ class SignalCheck(NamedTuple):
     """What :func:`signal_check` found."""
 
     #: The surroundings rule's faults, as strings, then the model's: a
-    #: ``RestFault`` for each machine cell its next update would change,
-    #: and a ``Finding`` for each declared sink no lever reaches. Never an
-    #: entry it could not judge.
+    #: ``RestFault`` for each machine cell its next update would change, a
+    #: ``_JammedFault`` for each piston of the machine's held back at rest,
+    #: and a ``Finding`` for each declared sink no lever reaches. Only the
+    #: surroundings rule's are strings. Never an entry it could not judge.
     faults: tuple
     #: ``"<cell or aspect>: <why>"`` for everything it read and could not
     #: judge.
@@ -264,8 +293,15 @@ _MELTS = (("FrostedIceBlock", MELT_ICE, _FROST_REACH),
 #: and again when it lets go on its own tick (``ButtonBlock``), and a
 #: pressure plate pressed and left (``BasePressurePlateBlock.
 #: checkPressed``), javap 26.3. Dust, a repeater, a torch, a lamp and an
-#: observer send none.
-_HEARD = ("LeverBlock", "ButtonBlock", "BasePressurePlateBlock")
+#: observer send none. A piston sends the same two from its base as it
+#: extends and as it retracts (``PistonBaseBlock.triggerEvent``, javap
+#: 26.3), which a sensor hears as it hears a lever: not a control a player
+#: uses, so a fault says it is heard when it moves (:data:`_MOVES`).
+_HEARD = ("LeverBlock", "ButtonBlock", "BasePressurePlateBlock",
+          "PistonBaseBlock")
+
+#: The class of the heard parts whose vibration is a stroke, not a use.
+_MOVES = "PistonBaseBlock"
 
 #: How far a sculk sensor hears a vibration, by its class -- the calibrated
 #: one first, whose classes hold the plain one's too: its block entity's
@@ -410,6 +446,10 @@ def _lava_enters(state) -> bool:
         return False
     found = facts(state.name, state.properties)
     return found.enters and not found.container
+
+
+#: Plain air, as a cell a pose leaves empty reads.
+_AIR = BlockState("minecraft:air")
 
 
 def _blocks(n: int) -> str:
@@ -660,8 +700,13 @@ def _surroundings(placed, planned: dict, claim, round_: _Round, spill,
 
     # 3. A part that changes in play updates what stands beside it: water
     # or lava standing within two blocks runs, and a block the game would
-    # not keep within one goes.
-    moving = [cell for cell in cells if considered(planned[cell])]
+    # not keep within one goes. Every cell a declared stroke touches
+    # changes in play: its base, its arm's cell, each block it moves and
+    # the cell each lands in.
+    strokes = placed.world_strokes()
+    moving = sorted({cell for cell in cells if considered(planned[cell])}
+                    | {cell for stroke in strokes
+                       for cell in placed.world_stroke_cells(stroke.name)})
     if moving:
         laid = {}
         for cell in sorted(claim):
@@ -684,6 +729,8 @@ def _surroundings(placed, planned: dict, claim, round_: _Round, spill,
                               f"{_what_runs(leak)}")
         faults += _lava(moving, claim, round_, spill)
         faults += _unkept(moving, claim, round_, laid)
+        for stroke in strokes:
+            faults += _unkept_out(placed, stroke.name, claim, round_, laid)
 
     # 4. A control a player uses sends a vibration, and a sculk sensor that
     # hears it answers with a signal of its own.
@@ -743,7 +790,46 @@ def _unkept(moving, claim, round_: _Round, laid: dict) -> list:
     and one whose footing names a rule no table here reads, or none, as a
     block whose keeping is not judged. A fault each, as strings, in cell
     order."""
+    found_at = _unkept_found(moving, claim, round_, laid)
+    return [f"a shape update from {near} in play reaches {cell}: {block} -- "
+            f"{why}" for cell in sorted(found_at)
+            for near, block, why in found_at[cell]]
+
+
+def _unkept_out(placed, name: str, claim, round_: _Round, laid: dict) -> list:
+    """Clause 3 with stroke ``name`` out: every block of the world's within
+    one of the cells the stroke touches that the game keeps with the
+    machine at rest -- the plan ``laid`` -- and would not keep with the
+    stroke's pose (``world_pose(name)``) laid over its cells, since it
+    stands on what the stroke moves away: a torch on the side of the block
+    a piston pushes on, which the arm's side does not hold. A fault each,
+    as strings, in cell order."""
+    cells = placed.world_stroke_cells(name)
+    pose = placed.world_pose(name)
+    out = dict(laid)
+    out.update((cell, pose.get(cell, _AIR)) for cell in cells)
+    at_rest = _unkept_found(cells, claim, round_, laid)
+    posed = _unkept_found(cells, claim, round_, out)
+    faults = []
+    for cell in sorted(posed):
+        kept = {(block, why) for _, block, why in at_rest.get(cell, ())}
+        for _, block, why in posed[cell]:
+            if (block, why) not in kept:
+                faults.append(f"{block} at {cell} stands on what stroke "
+                              f"{name!r} moves away: {why}")
+    return list(dict.fromkeys(faults))
+
+
+def _unkept_found(moving, claim, round_: _Round, laid: dict) -> dict:
+    """``{cell: [(moving cell, block, why), ...]}``: what :func:`_unkept`
+    finds over the plan ``laid``, each block outside ``claim`` within one
+    of a cell of ``moving`` that the game would not keep, the nearest
+    moving cell beside it, the block as the plan laid reads it and why."""
     found_at: dict = {}
+
+    def read(cell):
+        return laid[cell] if cell in laid else round_.state(cell)
+
     low = tuple(min(c[i] for c in moving) - 1 for i in range(3))
     high = tuple(max(c[i] for c in moving) + 1 for i in range(3))
     for fault in unsupported(round_.save, low, high, overlay=laid,
@@ -754,8 +840,7 @@ def _unkept(moving, claim, round_: _Round, laid: dict) -> list:
         near, apart = _nearest(fault.cell, moving)
         if apart <= 1:
             found_at.setdefault(fault.cell, []).append(
-                f"a shape update from {near} in play reaches {fault.cell}: "
-                f"{fault.block} -- {fault.reason}")
+                (near, str(fault.block), fault.reason))
     for cell in sorted({_plus(c, STEP[side]) for c in moving
                         for side in SIDES} - claim):
         if not round_.known(cell):
@@ -763,21 +848,21 @@ def _unkept(moving, claim, round_: _Round, laid: dict) -> list:
         found = round_.state(cell)
         if _empty(found) or _fragile(found.name):
             continue
-        why = _not_kept(found, cell, round_)
+        why = _not_kept(found, cell, round_, read)
         if why is not None:
             near, _ = _nearest(cell, moving)
-            found_at.setdefault(cell, []).append(
-                f"a shape update from {near} in play reaches {cell}: "
-                f"{found} -- {why}")
-    return [fault for cell in sorted(found_at) for fault in found_at[cell]]
+            found_at.setdefault(cell, []).append((near, str(found), why))
+    return found_at
 
 
-def _not_kept(found, cell, round_: _Round) -> str | None:
+def _not_kept(found, cell, round_: _Round, read=None) -> str | None:
     """Why the game may not keep ``found`` at ``cell`` past a shape update,
     by its generated footing, for a block ``survey.unsupported`` never
     looks at: None where it stands anywhere, where one side its footing
     names holds it, or where a side stands in a chunk not there to read,
-    which that chunk's own fault says."""
+    which that chunk's own fault says. ``read`` reads a neighbor, the
+    view's own (``round_.state``) where None."""
+    read = round_.state if read is None else read
     rule = footing(found.name, found.properties)
     if rule == ():
         return None
@@ -789,7 +874,7 @@ def _not_kept(found, cell, round_: _Round) -> str | None:
         support = _plus(cell, STEP[side])
         if not round_.known(support):
             return None
-        held = _held(round_.state(support), side, kind)
+        held = _held(read(support), side, kind)
         if held:
             return None
         if held is None:
@@ -804,9 +889,10 @@ def _not_kept(found, cell, round_: _Round) -> str | None:
 def _heard(cells, planned: dict, claim, round_: _Round, flagged) -> list:
     """Clause 4: every sculk sensor outside the machine's ``claim``, and
     not faulted already (``flagged``), that hears a control of the machine
-    a player uses -- a part of :data:`_HEARD`'s classes -- from within its
-    hearing (:data:`_HEARS`), each chunk that hearing could reach read
-    first. A fault each, as strings."""
+    a player uses, or a piston of it as it moves -- a part of
+    :data:`_HEARD`'s classes -- from within its hearing (:data:`_HEARS`),
+    each chunk that hearing could reach read first, the nearest part heard
+    named. A fault each, as strings."""
     controls = [cell for cell in cells
                 if any(kind in classes_of(planned[cell].name)
                        for kind in _HEARD)]
@@ -837,9 +923,12 @@ def _heard(cells, planned: dict, claim, round_: _Round, flagged) -> list:
                        if _distance2(cell, control) <= radius * radius)
         if heard:
             control = heard[0][1]
+            when = ("when it moves"
+                    if _MOVES in classes_of(planned[control].name)
+                    else "when it is used")
             faults.append(f"{found} at {cell} hears the "
                           f"{_noun(planned[control].name)} at {control} "
-                          f"when it is used, and answers what it hears "
+                          f"{when}, and answers what it hears "
                           f"within {_blocks(radius)} with a signal of its "
                           f"own")
     return faults
@@ -1099,6 +1188,142 @@ def _items_reach(placed, planned: dict, round_: _Round, meets: dict) -> tuple:
     return faults, named
 
 
+#: What a jammed piston of the machine's own is, as the rest check's fault
+#: says it: one the game holds at rest powered, since its structure does
+#: not resolve, and which no rule declares. Taking away what holds it
+#: sends the piston no update -- ``checkIfExtend`` is called from
+#: ``neighborChanged``, ``onPlace`` and ``setPlacedBy`` alone (javap,
+#: 26.3) -- so it stays retracted until one reaches it, which is at once
+#: only where what held it stood beside it.
+_JAMMED = ("a piston held back at rest extends at its next update once "
+           "what holds it has gone -- at once where that stands beside it "
+           "-- and no rule here declares one")
+
+
+class _JammedFault(NamedTuple):
+    """The rest check's fault for a piston of the machine's held back at
+    rest: ``jam``, the rest report's ``Jammed``, and in words that note
+    and then :data:`_JAMMED`. A type of its own, so a caller tells it
+    from the surroundings rule's faults, which are strings, by its type
+    and never by its words; ``cell`` is the piston's."""
+
+    jam: Jammed
+
+    @property
+    def cell(self) -> tuple:
+        return self.jam.cell
+
+    def __str__(self) -> str:
+        return f"{self.jam}: {_JAMMED}"
+
+
+#: The families whose output can fall while what feeds them rises, or rise
+#: while it falls: a redstone torch inverts, and a comparator subtracts its
+#: side or compares against it. Without one among a circuit's cells a
+#: lever's throw only raises every signal it reaches (or only lowers it),
+#: a repeater's lock only engaging where nothing falls, so a piston it
+#: feeds settles once and is never pulsed. With one, the model's settle
+#: names a pulse its rounds make -- a piston that would travel a second
+#: time is unknown -- but it counts every family's update as one round and
+#: never its delay, so a pulse made by two paths of unequal delay meeting
+#: at a piston (a lever into a repeater at delay 4 and into a wall torch,
+#: both feeding it: the torch drops the piston's power once its own two
+#: game ticks have passed, and the repeater's eight restore it) settles to
+#: the pose it ends in with nothing unjudged. A narrower guard -- only
+#: where such paths meet -- would be a timing rule of this module's own,
+#: which the model does not keep.
+_INVERTERS = ("torch", "wall torch", "comparator")
+
+
+def _own_family(state) -> str | None:
+    """The signal model's family of ``state``'s block, by its own class, as
+    :mod:`~heaton_voxel.craft.redstone` reads it: one of
+    :data:`~heaton_voxel.craft.redstone.FAMILIES`' words, or None."""
+    chain = classes_of(state.name)
+    return FAMILIES.get(chain[0]) if chain else None
+
+
+def _piston_sinks_unsettled(planned: dict, signals) -> dict:
+    """``{(net, sink): why}`` for each piston sink of a signal net whose
+    reading the signal model's settle does not vouch for. The settle
+    follows no stroke. It makes unknown a piston whose own update reads a
+    cell another piston's travel changes -- its resolver, its arm's cell
+    or the cell beyond, its power read through a cell a block moves
+    through -- and so ``unreached`` names that sink unjudged itself; but
+    every other cell that reads a cell a block moves into or through is
+    read as laid, so a block of redstone carried up to dust that feeds the
+    sink is not seen. And it names a pulse only where its rounds make one,
+    never one made by unequal delays (:data:`_INVERTERS`). So a piston
+    sink is not judged -- reached or not -- where another piston of the
+    machine's stands among its cells, which may travel in the same settle,
+    or where a redstone torch or a comparator of the machine's may pulse
+    it. A circuit with one piston and neither, as the retractable bridge
+    is, keeps the model's answer.
+
+    Neither clause is narrowed to the cases the settle misses: each
+    residual is a path through cells the settle reads as laid or a timing
+    it does not count, and telling them apart here would be a second
+    signal model."""
+    pistons = sorted((cell for cell, state in planned.items()
+                      if _own_family(state) == "piston"), key=_yzx)
+    if not pistons:
+        return {}
+    inverters = sorted((cell for cell, state in planned.items()
+                        if _own_family(state) in _INVERTERS), key=_yzx)
+    found: dict = {}
+    for name, _, sinks in signals:
+        for sink in sinks:
+            if sink not in pistons:
+                continue
+            others = [cell for cell in pistons if cell != sink]
+            if others:
+                why = (f"another piston of the machine's, at "
+                       f"{_cells_words(others)}, may travel as the circuit "
+                       f"settles, and the signal model, which follows no "
+                       f"stroke, reads a cell a block is carried into as it "
+                       f"was laid wherever another cell reads it -- dust "
+                       f"beside a block of redstone carried up to it, say")
+            elif inverters:
+                why = (f"a redstone torch or a comparator of the machine's, "
+                       f"at {_cells_words(inverters)}, may pulse it as the "
+                       f"circuit settles, and the signal model counts each "
+                       f"update as one round and never its delay, so a "
+                       f"pulse made by paths of unequal delay meeting at "
+                       f"the piston is not seen")
+            else:
+                continue
+            found[(name, sink)] = (f"whether the net reaches the piston at "
+                                   f"{sink} is not judged: {why}")
+    return found
+
+
+def _piston_findings(findings: list, planned: dict, signals) -> list:
+    """``findings`` with each piston sink :func:`_piston_sinks_unsettled`
+    names made an ``"unjudged"`` finding: an ``"unreached"`` one replaced,
+    saying what the model alone read, and one added for a sink the model
+    reads as reached; a sink already unjudged keeps its own."""
+    unsettled = _piston_sinks_unsettled(planned, signals)
+    if not unsettled:
+        return findings
+    kept = []
+    said = set()
+    for finding in findings:
+        key = (finding.net, finding.cell)
+        if key in unsettled and finding.kind == "unreached":
+            kept.append(Finding("unjudged", finding.net, finding.cell, (
+                f"{unsettled[key]}; the model alone reads: "
+                f"{finding.reason}")))
+            said.add(key)
+        else:
+            if key in unsettled and finding.kind == "unjudged":
+                said.add(key)
+            kept.append(finding)
+    for key in sorted(unsettled):
+        if key not in said:
+            kept.append(Finding("unjudged", key[0], key[1], unsettled[key]))
+    return kept
+
+
 def _experimental(view) -> None:
     if view.experimental:
         raise Refused("the world enables the redstone_experiments pack, whose "
@@ -1128,23 +1353,30 @@ def signal_check(placed, save, *, overlay=None, block_entities=None,
     and entity is read as the game loads it, the plan's in place of the
     world's in every cell it writes.
 
-    Three parts, in order (the module docstring has each): the
-    surroundings rule, whose faults are strings; rest, a ``RestFault`` for
-    each machine cell its next update would change; and the declared nets,
-    a ``Finding`` for each sink no lever of its signal net reaches, and
-    for each fault of its items nets (``redstone.unreached_items``: a sink
-    unreached, items that escape the machine or join it from the world, or
-    are stranded). ``unjudged`` names, as ``"<cell or aspect>: <why>"``,
-    the world each item port meets where something stands there, each
-    machine cell the rest rule does not judge, each sink, source or route
-    it could not try, each net's least strength (``level``), which is not
-    judged, and a circuit that declares no net but holds something to
-    drive one -- a signal source, or a ``power_in`` port. A hopper of an
-    items net taking items out of the cell an ``item_in`` port meets the
-    world by, or putting them into the one an ``item_out`` port does, is
-    the port's: the world it meets is named there, as the surroundings
-    rule names it, and never a fault. ``judged`` names the parts that
-    judged something.
+    Three parts, in order (the module docstring has each): the surroundings
+    rule, whose faults are strings; rest, a ``RestFault`` for each machine
+    cell its next update would change, and for each piston of the machine's
+    the rest report holds back (``RestReport.jammed``) a ``_JammedFault``,
+    which reads ``"<jammed>: a piston held back at rest extends at its next
+    update once what holds it has gone -- at once where that stands beside
+    it -- and no rule here declares one"``; and the declared nets, a
+    ``Finding`` for each sink no lever of its signal net reaches -- a piston
+    sink the model's settle does not vouch for, beside another piston of the
+    machine's or a redstone torch or a comparator that may pulse it, named
+    in ``unjudged`` instead, reached or not
+    (:func:`_piston_sinks_unsettled`) -- and for each fault of its items
+    nets (``redstone.unreached_items``: a sink unreached, items that escape
+    the machine or join it from the world, or are stranded). ``unjudged``
+    names, as ``"<cell or aspect>: <why>"``, the world each item port meets
+    where something stands there, each machine cell the rest rule does not
+    judge, each sink, source or route it could not try, each net's least
+    strength (``level``), which is not judged, and a circuit that declares
+    no net but holds something to drive one -- a signal source, or a
+    ``power_in`` port. A hopper of an items net taking items out of the cell
+    an ``item_in`` port meets the world by, or putting them into the one an
+    ``item_out`` port does, is the port's: the world it meets is named
+    there, as the surroundings rule names it, and never a fault. ``judged``
+    names the parts that judged something.
 
     Refused for a world that enables the experimental redstone, before
     anything is judged; an unreadable chunk, or entity storage that cannot
@@ -1164,6 +1396,8 @@ def signal_check(placed, save, *, overlay=None, block_entities=None,
     cells = sorted(planned)
     rest = rest_state(view, cells)
     faults += list(rest.faults)
+    faults += [_JammedFault(jam) for jam in rest.jammed
+               if jam.cell in planned]
     unjudged = [f"{entry.cell}: {entry.reason}" if entry.block is None
                 else f"{entry.cell} {entry.block}: {entry.reason}"
                 for entry in rest.unjudged]
@@ -1173,6 +1407,7 @@ def signal_check(placed, save, *, overlay=None, block_entities=None,
     items = [(net.name, net.sources, net.sinks) for net in nets
              if net.kind == "items"]
     findings = unreached(view, signals, cells=cells) if signals else []
+    findings = _piston_findings(findings, planned, signals)
     if items:
         findings += unreached_items(view, items, cells=cells)
     findings.sort(key=lambda each: (each.net, each.cell, each.kind,
@@ -1210,6 +1445,345 @@ def _drives(placed, planned: dict) -> bool:
 
 
 # --------------------------------------------------------------------------
+# Motion: the writer's check 13, and how a stroke stands
+# --------------------------------------------------------------------------
+
+class MotionCheck(NamedTuple):
+    """What :func:`motion_check` found."""
+
+    #: Its faults, as strings, in the order made.
+    faults: tuple
+    #: ``"<stroke or piston>: <why>"`` for what it read and could not
+    #: judge, in the order made.
+    unjudged: tuple
+    #: ``("motion",)`` where a piston was judged, else ``()``.
+    judged: tuple
+    #: ``((stroke name, pose), ...)`` in name order, each pose ``"rest"``,
+    #: ``"out"``, ``"moving"`` or ``"neither"`` (:func:`stroke_poses`).
+    poses: tuple
+    #: Every world cell an extension it judged enters
+    #: (``PushSet.swept``).
+    swept: frozenset
+
+
+#: The class a piston's base is of, by which a machine's pistons are found.
+_PISTON = "PistonBaseBlock"
+
+#: The class of a moving piston, a travel in progress.
+_MOVING = "MovingPistonBlock"
+
+#: The block entity type a moving piston keeps what it carries in.
+_CARRIER = "minecraft:piston"
+
+
+def _side(state) -> str:
+    """The way a piston's arm pushes out: its ``facing``."""
+    return state.canonical().properties.get("facing", "north")
+
+
+def _cells_words(cells) -> str:
+    """Cells in a message, sorted, or ``none``."""
+    return ", ".join(str(cell) for cell in sorted(cells)) or "none"
+
+
+def _held_as(found, want) -> bool:
+    """Whether ``found`` -- as the game loads a cell, or None where it
+    could not be read -- stands as ``want`` stands there in play, None
+    being a cell the rule leaves empty."""
+    if found is None:
+        return False
+    if want is None:
+        return _empty(found)
+    return _same_standing(found, want, played(want.name))
+
+
+def _exactly(found, want) -> bool:
+    """Whether ``found`` is ``want`` state for state, each canonical, None
+    being a cell left empty: the motion model's cells against a pose."""
+    if found is None or want is None:
+        return (found is None or _empty(found)) and (want is None
+                                                     or _empty(want))
+    return found.canonical() == want.canonical()
+
+
+def _found_words(state) -> str:
+    """What a cell holds, in a fault: its block, air included, or that
+    nothing could be read there."""
+    return "nothing read" if state is None else str(state)
+
+
+def _want_words(state) -> str:
+    """What a rule lays in a cell, in a fault: its block, or nothing."""
+    return "nothing" if state is None else str(state)
+
+
+def stroke_poses(placed, view) -> dict:
+    """``{stroke name: (pose, cell or None)}`` in name order: how each
+    declared stroke of the placed circuit ``placed`` stands in ``view``,
+    over the world cells it touches (``world_stroke_cells``):
+
+    * ``"moving"`` where a cell holds a moving piston, with the first such
+      cell -- a travel in progress;
+    * else ``"rest"`` where every cell holds what the rule lays there
+      (``world_cells()``), as it may stand in play (``_same_standing``
+      with :func:`played`), and every other cell of it is empty;
+    * else ``"out"`` where every cell holds what the stroke's pose
+      (``world_pose(name)``) has there, the same way;
+    * else ``"neither"``, with the first cell that holds neither -- or,
+      where each holds one of the two and they are not one pose, the
+      first that does not hold the rest.
+
+    A cell that cannot be read holds neither. Geometry against the rule,
+    never the game: what a stroke does is :func:`motion_check`'s."""
+    rest = placed.world_cells()
+    poses: dict = {}
+    for stroke in placed.world_strokes():
+        cells = placed.world_stroke_cells(stroke.name)
+        found = {cell: view.state(cell) for cell in cells}
+        moving = next((cell for cell in cells if found[cell] is not None
+                       and _MOVING in classes_of(found[cell].name)), None)
+        if moving is not None:
+            poses[stroke.name] = ("moving", moving)
+            continue
+        if all(_held_as(found[cell], rest.get(cell)) for cell in cells):
+            poses[stroke.name] = ("rest", None)
+            continue
+        out = placed.world_pose(stroke.name)
+        if all(_held_as(found[cell], out.get(cell)) for cell in cells):
+            poses[stroke.name] = ("out", None)
+            continue
+        astray = [cell for cell in cells
+                  if not _held_as(found[cell], rest.get(cell))]
+        poses[stroke.name] = ("neither", next(
+            (cell for cell in astray
+             if not _held_as(found[cell], out.get(cell))), astray[0]))
+    return poses
+
+
+def _motion_view(placed, save, overlay, block_entities, entities, dimension):
+    """The view check 13 reads: ``save`` with ``overlay`` laid as
+    :func:`signal_check` reads it, or with no save the plan alone in empty
+    space (``PlanView.of``): ``overlay``, or the placed circuit's cells
+    where none is given."""
+    if save is None:
+        cells = placed.world_cells() if overlay is None else overlay
+        return PlanView.of(cells, block_entities=block_entities,
+                           entities=entities)
+    return PlanView.over(save, overlay=overlay, block_entities=block_entities,
+                         entities=entities, dimension=dimension)
+
+
+def motion_check(placed, save=None, *, overlay=None, block_entities=None,
+                 entities=(), dimension=None) -> MotionCheck:
+    """The writer's check 13: what each piston of the placed circuit
+    ``placed`` would move, by the motion model, over ``save`` with
+    ``overlay`` laid as :func:`signal_check` reads it -- or, with no save,
+    the circuit alone in empty space (``PlanView.of``), which is how a
+    rule's own test asks it.
+
+    Each piston, in ``(y, z, x)`` order of its world cell, is judged from
+    the rule's rest: over the view as it stands, but a declared stroke
+    found ``out``, whose cells are laid as the rule lays them at rest
+    first, and one found ``moving``, which is named as not judged and
+    judged no further -- so a block of the world's standing in a stroke's
+    way is met as the stroke would meet it. Its
+    extension and its return are replayed (``motion.replay``) and the
+    model's faults found (``motion.check``, claimed the circuit's
+    ``claim()``, popping nothing) -- once what stands in the piston's own
+    cell is read: nothing readable there, or a moving piston, is named as
+    not judged, and any block but the rule's piston is a fault, the model
+    asked nothing: a travel the game does not make, one
+    that writes a cell the machine does not claim and one that pops a
+    block are faults, each opened ``stroke '<name>': `` for a declared
+    stroke; a travel the model cannot judge is named, as is a piston with
+    no stroke that would not move. Where the extension does not happen its
+    return is not judged. Then what only a declaration can say:
+
+    * a block the extension pushes that is no block of the machine, a
+      fault;
+    * for a declared stroke, a push set other than ``stroke.moves``, a
+      fault; and where they agree, the cells the extension leaves other
+      than ``world_pose(name)`` over the stroke's cells, state for state,
+      and the return: a block it pulls back that the extension did not
+      move, so a sticky return dragging another of the machine's blocks
+      along is a fault inside the claim too; then with ``returns`` the
+      stroke's cells after it other than the rest, and
+      without it each moved block not standing where the extension left
+      it -- each a fault naming the first cell;
+    * for a piston with no stroke, what it would move, named and not
+      judged;
+    * two pistons whose cells -- their own, and every cell either travel
+      writes -- meet: named, once a pair, since the order strokes fire in
+      is not judged.
+
+    ``faults`` and ``unjudged`` are strings in the order made; an unjudged
+    entry is a fault unless the proof is ``run`` or ``equivalent``, which
+    is the caller's to say. ``poses`` is :func:`stroke_poses` over the view,
+    and ``swept`` every cell an extension judged enters. A circuit with no
+    piston judges nothing. Nothing here has run it: see
+    :data:`~heaton_voxel.craft.motion.D7`."""
+    planned = placed.world_cells()
+    pistons = sorted((cell for cell, state in planned.items()
+                      if _PISTON in classes_of(state.name)), key=_yzx)
+    if not pistons:
+        return MotionCheck((), (), (), (), frozenset())
+    view = _motion_view(placed, save, overlay, block_entities, entities,
+                        dimension)
+    poses = stroke_poses(placed, view)
+    declared = {stroke.piston: stroke for stroke in placed.world_strokes()}
+    claim = placed.claim()
+    faults: list = []
+    unjudged: list = []
+    swept: set = set()
+    touched: list = []
+    judged = False
+    for piston in pistons:
+        stroke = declared.get(piston)
+        base = planned[piston]
+        side = _side(base)
+        if stroke is not None:
+            name = stroke.name
+            label = f"stroke {name!r}"
+            pose, at = poses[name]
+            if pose == "moving":
+                unjudged.append(f"{label}: mid-stroke, a moving piston at "
+                                f"{at}: what it moves is judged once it has "
+                                f"come to rest")
+                continue
+            cells = placed.world_stroke_cells(name)
+        else:
+            name = None
+            label = f"the piston at {piston}"
+            cells = (piston,)
+            pose = None
+        # A stroke found out is judged from its rest; every other one over
+        # the world as it stands, a block of the world's in its sweep and
+        # all.
+        laid = (view.with_cells({cell: planned.get(cell, _AIR)
+                                 for cell in cells})
+                if pose == "out" else view)
+        # The model asks a travel only of a piston's own cell, so what
+        # stands there is read first: a piston broken, replaced or mid-
+        # travel is said, never raised.
+        at_base = laid.state(piston)
+        if at_base is None:
+            unjudged.append(f"{label}: {piston}: nothing to read -- "
+                            f"{laid.why(piston) or 'it could not be read'}")
+            continue
+        if _MOVING in classes_of(at_base.name):
+            unjudged.append(f"{label}: mid-stroke, a moving piston at "
+                            f"{piston}: what it moves is judged once it has "
+                            f"come to rest")
+            continue
+        judged = True
+        if at_base.name != base.name:
+            faults.append(f"{label}: {piston} holds {at_base}, where the "
+                          f"rule has its {base}")
+            continue
+        travels = (_motion.Travel(piston, True),
+                   _motion.Travel(piston, False))
+        replayed = _motion.replay(laid, travels)
+        pushed = replayed[0].result
+        for fault in _motion.check(laid, travels, claimed=claim, pops=()):
+            if fault.travel and not isinstance(pushed, _motion.PushSet):
+                continue                    # no extension, nothing to return
+            if fault.kind == "unjudged":
+                unjudged.append(f"{label}: {fault.words}")
+            elif fault.kind == "blocked" and name is None:
+                unjudged.append(f"{label} declares no stroke: pushed {side} "
+                                f"it would not move -- {fault.words} -- and "
+                                f"whether it should is not judged")
+            elif name is None:
+                faults.append(fault.words)
+            else:
+                faults.append(f"{label}: {fault.words}")
+        if not isinstance(pushed, _motion.PushSet):
+            touched.append((label, {piston}))
+            continue
+        swept.update(pushed.swept())
+        mine = {piston, *pushed.swept()}
+        back = replayed[1].result
+        if isinstance(back, _motion.PushSet):
+            mine.update(back.swept())
+        touched.append((label, mine))
+        strangers = [cell for cell in pushed.to_push if cell not in planned]
+        for cell in sorted(strangers):
+            faults.append(f"{label} would move {laid.state(cell)} at {cell}, "
+                          f"which is not the machine's")
+        if name is None:
+            unjudged.append(f"{label} declares no stroke: pushed {side} it "
+                            f"would move {_blocks(len(pushed.to_push))}, and "
+                            f"whether it should is not judged")
+            continue
+        if set(pushed.to_push) != set(stroke.moves):
+            faults.append(f"{label} would move "
+                          f"{_blocks(len(pushed.to_push))} -- "
+                          f"{_cells_words(pushed.to_push)} -- where its rule "
+                          f"declares {_cells_words(stroke.moves)}")
+            continue
+        if strangers:
+            continue
+        out = replayed[0].view
+        pose_of = placed.world_pose(name)
+        for cell in cells:
+            found, want = out.state(cell), pose_of.get(cell)
+            if not _exactly(found, want):
+                faults.append(f"{label} leaves {cell} holding "
+                              f"{_found_words(found)} once out, where its "
+                              f"rule's pose has {_want_words(want)}")
+                break
+        if not isinstance(back, _motion.PushSet):
+            continue
+        # The return pulls back no block but those the extension left out,
+        # so a sticky return that drags another of the machine's blocks
+        # along is a fault even where it stays inside the claim. A block
+        # the extension left out and the return should or should not bring
+        # back is the two checks after this one's.
+        landed = {_plus(cell, STEP[side]) for cell in stroke.moves}
+        dragged = set(back.to_push) - landed
+        if dragged:
+            faults.append(f"{label} would pull back "
+                          f"{_blocks(len(dragged))} its extension did not "
+                          f"move -- {_cells_words(dragged)} -- where its rule "
+                          f"moves {_cells_words(landed)}")
+            continue
+        home = replayed[1].view
+        if stroke.returns:
+            for cell in cells:
+                found, want = home.state(cell), planned.get(cell)
+                if not _exactly(found, want):
+                    faults.append(f"{label} does not come back as its rule "
+                                  f"declares: pulled back, {cell} holds "
+                                  f"{_found_words(found)}, where its rest has "
+                                  f"{_want_words(want)}")
+                    break
+        else:
+            for cell in sorted(stroke.moves):
+                landed = _plus(cell, STEP[side])
+                found, want = home.state(landed), pose_of.get(landed)
+                if not _exactly(found, want):
+                    faults.append(f"{label} does not leave its blocks out as "
+                                  f"its rule declares: pulled back, {landed} "
+                                  f"holds {_found_words(found)}, where its "
+                                  f"extension left {_want_words(want)}")
+                    break
+    for index, (first, mine) in enumerate(touched):
+        for second, theirs in touched[index + 1:]:
+            met = sorted(mine & theirs)
+            if met:
+                unjudged.append(f"{first} and {second} move through one "
+                                f"cell, {met[0]}: the order they fire in is "
+                                f"not judged until strokes are programmed "
+                                f"(M2)")
+    names = tuple((name, poses[name][0]) for name in sorted(poses))
+    # A return sweeps the arm's cell its extension swept: said once.
+    return MotionCheck(tuple(dict.fromkeys(faults)),
+                       tuple(dict.fromkeys(unjudged)),
+                       ("motion",) if judged else (), names,
+                       frozenset(swept))
+
+
+# --------------------------------------------------------------------------
 # verify
 # --------------------------------------------------------------------------
 
@@ -1223,10 +1797,6 @@ def _type_of(tile) -> str:
     none."""
     found = str(tile.get("id", ""))
     return found if ":" in found or not found else f"minecraft:{found}"
-
-
-#: The classes whose blocks move other blocks, which nothing judges yet.
-_MOVERS = ("PistonBaseBlock", "PistonHeadBlock", "MovingPistonBlock")
 
 
 def _contents_said(cell, want, tile, rule, version) -> list:
@@ -1488,7 +2058,8 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
 
 
 def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
-           dimension=None, at_rest=False, signals=False) -> list[str]:
+           dimension=None, at_rest=False, signals=False,
+           motion=False) -> list[str]:
     """Circuit.verify's body.
 
     Every reason the placed ``circuit`` does not stand as its rule says,
@@ -1510,11 +2081,21 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       with ``at_rest=False`` what a container holds is not compared; and a
       block entity this library reads raw, or cannot read, holds other
       contents than the rule's;
-    * a piston, its arm or a moving piston is a complaint of its own:
-      motion is not judged yet, and an aspect nothing judged is never
-      passed over in silence;
-    * each ``world_volume()`` cell is empty, and each ``world_expects()``
-      cell holds what it expects;
+    * each declared stroke is read by its pose (:func:`stroke_poses`): at
+      rest, or neither, its cells are compared as every cell is; out, its
+      cells are not compared with the rest, and with ``at_rest=True`` it
+      is one complaint, ``"stroke '<name>': not at rest -- the <piston> at
+      <cell> stands with its arm out"``; moving, its blocks must be
+      conserved -- over its cells the blocks standing and those the moving
+      pistons there carry, each carried block read by its block entity's
+      ``blockState`` alone, exactly one base, at most one arm and the
+      blocks it moves, each once, every other cell empty -- a complaint in
+      either mode where they are not, or where a moving piston keeps no
+      block entity saying what it carries, and with ``at_rest=True`` one
+      saying it is mid-stroke where they are. A piston with no stroke is
+      compared cell by cell, its ``extended`` a property play moves;
+    * each ``world_volume()`` cell is empty, but one of a stroke found out
+      or moving, and each ``world_expects()`` cell holds what it expects;
     * each cell an entity of the rule stands or hangs in
       (``world_entities()``) holds no block, and exactly one entity of its
       id stands there, by the cell its ``Pos`` falls in -- an item frame
@@ -1529,11 +2110,15 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       not hold -- an item, a mob, a cart of nobody's -- is a complaint;
     * with ``signals=True``, each fault of :func:`signal_check` over the
       world and ``overlay``, and each entry it did not judge, as ``"not
-      judged: ..."``.
+      judged: ..."``;
+    * with ``motion=True``, each fault of :func:`motion_check` over the
+      world and ``overlay``, then each entry it did not judge, the same
+      way.
 
     In a total order: cells sorted, each cell's complaints together, then
-    the volume, the expects, the entities' cells sorted, the entities the
-    rule does not hold and the signals. An unplaced circuit, and a flag
+    each stroke found out or moving, by name, the volume, the expects, the
+    entities' cells sorted, the entities the rule does not hold, the
+    signals and the motion. An unplaced circuit, and a flag
     that is no bool, are an ``NBTError``; entity storage in the claim's box
     that cannot be read raises its ``NBTError``, and with ``at_rest=True``
     so does what stores an entity of the rule, where what it holds is read
@@ -1541,6 +2126,7 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     (:func:`_entity_version`)."""
     _flag(at_rest, "at_rest=")
     _flag(signals, "signals=")
+    _flag(motion, "motion=")
     planned = circuit.world_cells()
     contents = circuit.world_block_entities()
     view = PlanView.over(save, overlay=overlay, block_entities=block_entities,
@@ -1559,7 +2145,31 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
             return None, f"{cell}: nothing to read -- y is outside the world"
         return found, None
 
+    # Each declared stroke by its pose: one out, or moving, is compared as
+    # a stroke stands, never cell by cell against the rest.
+    moved: set = set()
+    posed: list = []
+    poses = stroke_poses(circuit, view) if circuit.strokes else {}
+    for stroke in circuit.world_strokes():
+        pose, at = poses[stroke.name]
+        if pose not in ("out", "moving"):
+            continue
+        moved.update(circuit.world_stroke_cells(stroke.name))
+        if pose == "out":
+            if at_rest:
+                posed.append(f"stroke {stroke.name!r}: not at rest -- the "
+                             f"{_noun(planned[stroke.piston].name)} at "
+                             f"{stroke.piston} stands with its arm out")
+            continue
+        said = _conserved(circuit, stroke, view)
+        posed += said
+        if at_rest and not said:
+            posed.append(f"stroke {stroke.name!r}: not at rest -- "
+                         f"mid-stroke, a moving piston at {at}")
+
     for cell in sorted(planned):
+        if cell in moved:
+            continue
         want = planned[cell]
         found, nothing = read(cell)
         if nothing is not None:
@@ -1580,11 +2190,12 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
                     complaints += _contents_said(cell, want, tile,
                                                  contents[cell],
                                                  view.chunk_version(cell))
-        if any(mover in classes_of(want.name) for mover in _MOVERS):
-            complaints.append(f"{cell}: motion is not judged yet: the "
-                              f"{_noun(want.name)} at {cell}")
+
+    complaints += posed
 
     for cell, kind in sorted(circuit.world_volume().items()):
+        if cell in moved:
+            continue
         found, nothing = read(cell)
         if nothing is not None:
             complaints.append(nothing)
@@ -1621,4 +2232,84 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
                              dimension=dimension)
         complaints += [str(fault) for fault in check.faults]
         complaints += [f"not judged: {entry}" for entry in check.unjudged]
+    if motion:
+        moves = motion_check(circuit, save, overlay=overlay,
+                             block_entities=block_entities, entities=entities,
+                             dimension=dimension)
+        complaints += list(moves.faults)
+        complaints += [f"not judged: {entry}" for entry in moves.unjudged]
     return complaints
+
+
+def _carried(view, cell) -> tuple:
+    """``(state, complaint)``: the block the moving piston at ``cell``
+    carries, by its block entity's ``blockState`` alone, read as a palette
+    entry is (``BlockState.from_nbt``) and as the game loads it -- a base,
+    an arm or a moved block, whatever its ``source`` says -- or None and
+    why it cannot be said."""
+    tile = view.block_entity(cell)
+    if tile is None or _type_of(tile) != _CARRIER:
+        return None, (f"{cell}: a moving piston with no {_CARRIER} block "
+                      f"entity to say what it carries")
+    try:
+        carried = loads_as(BlockState.from_nbt(tile["blockState"]))
+    except (KeyError, NBTError, TypeError, ValueError,
+            AttributeError) as error:
+        return None, (f"{cell}: the moving piston there says nothing this "
+                      f"library reads of what it carries: {error}")
+    return carried, None
+
+
+def _conserved(circuit, stroke, view) -> list:
+    """The complaints, if any, that stroke ``stroke`` of the placed
+    ``circuit``, found mid-stroke in ``view``, has not kept its blocks:
+    over the cells it touches, the blocks standing and the blocks the
+    moving pistons there carry (:func:`_carried`) must be exactly one base
+    -- its piston's block, facing its way, standing or carried -- at most
+    one arm, standing or carried, and the blocks it moves, each once, as
+    each may stand in play (``_same_standing`` with :func:`played`); every
+    other cell empty. A moving piston whose carried block cannot be read is
+    a complaint of its own."""
+    rest = circuit.world_cells()
+    base = rest[stroke.piston]
+    side = _side(base)
+    complaints: list = []
+    held: list = []
+    for cell in circuit.world_stroke_cells(stroke.name):
+        found = view.state(cell)
+        if found is None:
+            complaints.append(f"{cell}: nothing to read -- "
+                              f"{view.why(cell) or 'it could not be read'}")
+            continue
+        if _MOVING in classes_of(found.name):
+            found, why = _carried(view, cell)
+            if why is not None:
+                complaints.append(why)
+                continue
+        if not _empty(found):
+            held.append(found)
+    if complaints:
+        return complaints
+    bases = [state for state in held
+             if state.name == base.name and _side(state) == side]
+    arms = [state for state in held if state.name == _motion.ARM]
+    others = [state for state in held
+              if not any(state is each for each in bases[:1] + arms[:1])]
+    want = [rest[cell] for cell in stroke.moves]
+    left = list(others)
+    kept = len(bases) >= 1 and len(arms) <= 1
+    for state in want:
+        match = next((each for each in left
+                      if _same_standing(each, state, played(state.name))),
+                     None)
+        if match is None:
+            kept = False
+            break
+        left.remove(match)
+    if kept and not left:
+        return []
+    holds = ", ".join(str(state) for state in held) or "nothing"
+    moves = ", ".join(str(state) for state in want) or "nothing else"
+    return [f"stroke {stroke.name!r}: mid-stroke, and the cells it moves hold "
+            f"{holds}, where its rule moves {base}, at most its arm, and "
+            f"{moves}"]

@@ -9,12 +9,18 @@ the dust, its port and net, its layout text and digest, its scenario --
 never read back from the code under test, so a change to any of them,
 which reruns its family in the game, fails here by name.
 
-* ``RuleTests`` hold the rule: its cells, port, net and casing marks; the
-  twin differing in the repeater's cell alone; every refusal of a casing
-  the line cannot stand on, and the casings it takes; its value
+* ``RuleTests`` hold the rule: its cells, port, net and casing marks, each
+  in the role ``line``; the twin differing in the repeater's cell alone;
+  every refusal of a casing the line cannot stand on, in the words it was
+  refused in before roles, and the twelve blocks the role ``line`` refuses
+  besides; the casings it takes, a Material as its block; its value
   semantics; its scenario and cases as the probe reads them; its catalog
   entry; and what the static signal model reads of the line, the power
   falling along it and the twin's lamp unreached.
+* ``MixRuleTests`` hold a switch on a Mix: each casing cell the Mix's pick
+  at the world cell it stands in, turned by the frame; one site one
+  circuit; its layout not stone's and its casing class stone's; and no
+  unplaced circuit, twin or case.
 * ``FrameTests`` hold its eight frames: each lays the local cells through
   the frame, one row up, with the frame's turn of each state; the eight
   are eight layouts; the schematic route -- the lower tier's flip and
@@ -55,10 +61,12 @@ they read. What the game answered is held by two classes that read
 the shipped ``proven.py`` and ``fixtures/machines/amenities.json``, its
 family's fixture, and patch nothing:
 
-* ``ProofTests`` hold the verdicts: the switch ``run`` at hash classes 0,
-  137 and 255 in every frame, each verdict over all 256 classes and
-  pinned to the turned layout the game placed; the twin failed in every
-  frame and in every copy; the measures and the wake no verdict keeps,
+* ``ProofTests`` hold the verdicts: the family's twenty-four cases, the
+  switch, its cross-run on andesite and its twin in every frame, on three
+  pins; the switch ``run`` at hash classes 0, 137 and 255 in every frame,
+  each verdict over all 256 classes and pinned to the turned layout the
+  game placed; the twin failed in every frame and in every copy; the
+  measures and the wake no verdict keeps,
   read per case through ``scenario.read_cases`` -- ``lit_after`` 2 and
   ``dark_after`` 6 in every turn, inside the scenario's windows; a
   repeater at delay 2 no verdict pins, and a seamed site, each static;
@@ -109,6 +117,7 @@ from heaton_voxel.craft.build import Builder  # noqa: E402
 from heaton_voxel.craft.build._common import _same_standing  # noqa: E402
 from heaton_voxel.craft.build.machines import (  # noqa: E402
     amenities,
+    casing as casing_roles,
     catalog,
     proven,
 )
@@ -324,6 +333,8 @@ class RuleTests(SequenceAssertions):
         self.assertEqual(dict(made.volume), {})
         self.assertEqual(made.casing, frozenset(CASING))
         self.assertEqual(len(made.casing), 22)
+        self.assertEqual(made.roles, dict.fromkeys(sorted(CASING), "line"))
+        self.assertEqual(self.SWITCH.twin().roles, made.roles)
         self.assertEqual(made.needs, ())
         self.assertFalse(made.destructive)
 
@@ -399,17 +410,42 @@ class RuleTests(SequenceAssertions):
             {"minecraft:oak_stairs[facing=north,half=top,shape=straight,"
              "waterlogged=false]"})
 
-    def test_a_mix_a_material_or_a_palette_is_refused(self):
-        for casing in (Mix([(STONE, 1), ("minecraft:andesite", 1)]),
-                       Material("minecraft:stone_bricks"), FROM_PALETTE, None,
-                       5, ["minecraft:stone", {}]):
+    def test_a_palette_none_or_what_is_no_block_is_refused(self):
+        """``casing.keep``'s words, the rule's own (pinned here as words);
+        the last gains "a Mix of them or a Material", which it takes."""
+        for casing, words in (
+                (FROM_PALETTE,
+                 "LampSwitch's casing is named at the call, not read from a "
+                 "Builder's palette: a machine has no material default, so "
+                 "pass the block's id"),
+                (None,
+                 "LampSwitch's casing is None, which names no block: name "
+                 "the block its line stands on, as "
+                 "casing='minecraft:stone'"),
+                (5,
+                 "LampSwitch's casing is a block -- an id, a BlockState or "
+                 "(name, properties) -- a Mix of them or a Material, not 5"),
+                (["minecraft:stone", {}],
+                 "LampSwitch's casing is a block -- an id, a BlockState or "
+                 "(name, properties) -- a Mix of them or a Material, not "
+                 "['minecraft:stone', {}]")):
             with self.subTest(casing=casing):
-                with self.assertRaises(TypeError):
+                with self.assertRaises(TypeError) as caught:
                     LampSwitch(casing=casing)
+                self.assertEqual(str(caught.exception), words)
         with self.assertRaises(TypeError):
             LampSwitch()
         with self.assertRaises(TypeError):
             LampSwitch(STONE)
+
+    def test_a_material_is_its_block(self):
+        bricks = LampSwitch(casing=Material("minecraft:stone_brick_stairs"))
+        self.assertEqual(bricks, LampSwitch(casing="minecraft:stone_bricks"))
+        self.assertEqual(bricks.casing, BlockState("minecraft:stone_bricks"))
+        self.assertEqual(bricks.circuit(),
+                         LampSwitch(casing="minecraft:stone_bricks").circuit())
+        self.assertRefused(Material("minecraft:sand"),
+                           "it falls where nothing holds it up")
 
     def test_text_that_does_not_parse_is_the_parsers_error(self):
         for text in ("minecraft:stone[", "minecraft:stone[a"):
@@ -460,15 +496,19 @@ class RuleTests(SequenceAssertions):
         """No state the game has stands dust on a top that is not rigid (a
         full top is a rigid one, and the hopper's rim is rigid), so the
         rule is reached with the facts told otherwise."""
-        real = amenities.mechanics
+        real = casing_roles.mechanics
 
         def soft(name, properties=None):
             found = real(name, properties)
             return found._replace(rigid=False) if name == STONE else found
 
-        with mock.patch.object(amenities, "mechanics", side_effect=soft):
+        # The role's answers are memoized, so the memo is emptied for the
+        # stand-in and put back after it.
+        with mock.patch.object(casing_roles, "mechanics", side_effect=soft), \
+                mock.patch.dict(casing_roles._MEMO, clear=True):
             self.assertRefused(
                 STONE, "a repeater does not stand on it: its top is not rigid")
+        self.assertEqual(LampSwitch(casing=STONE), self.SWITCH)
 
     def test_a_top_that_is_not_full_is_refused_for_the_lever(self):
         """The hopper alone: dust stands on its rim, and a repeater, but a
@@ -513,17 +553,80 @@ class RuleTests(SequenceAssertions):
                 self.assertRefused(
                     block, "it changes by itself (it takes random ticks)")
 
-    def test_a_casing_that_is_no_plain_block_is_refused_as_parts_are(self):
+    def test_the_twelve_blocks_the_line_refuses_besides(self):
+        """The role ``line`` refuses twelve blocks the lamp switch took
+        before roles, in rows of its own (``casing.unfit``): what their
+        neighbors set at a block update -- a huge mushroom block's sides,
+        scaffolding's distance -- a snowy podzol, which the block over it
+        sets, and the four classes that change in a course of themselves.
+        The words are this library's own, pinned as words."""
+        sides = ("its sides are set by its neighbors at a block update, "
+                 "which the circuit does not settle")
+        coral = ("it is live coral, which the game turns dead with no water "
+                 "beside it (CoralBlock.updateShape schedules the tick), and "
+                 "the line holds none")
         for block, why in (
-                ("minecraft:slime_block", "use Part.slime or Part.honey"),
+                ("minecraft:brown_mushroom_block", sides),
+                ("minecraft:red_mushroom_block[up=false]", sides),
+                ("minecraft:mushroom_stem", sides),
+                ("minecraft:podzol[snowy=true]",
+                 "the block over it sets snowy (SnowyBlock.updateShape), and "
+                 "nothing a line stands on it is snow"),
+                ("minecraft:brain_coral_block", coral),
+                ("minecraft:bubble_coral_block", coral),
+                ("minecraft:fire_coral_block", coral),
+                ("minecraft:horn_coral_block", coral),
+                ("minecraft:tube_coral_block", coral),
+                ("minecraft:frosted_ice",
+                 "it melts when frosted ice beside it changes and fewer than "
+                 "two stand beside it (FrostedIceBlock.neighborChanged), as "
+                 "at either end of the course"),
+                ("minecraft:sponge",
+                 "a change beside it makes it soak up any water near it and "
+                 "turn wet (SpongeBlock.neighborChanged)"),
+                ("minecraft:scaffolding",
+                 "its distance is set by its neighbors at a block update, "
+                 "which the circuit does not settle")):
+            with self.subTest(block=block):
+                message = self.assertRefused(block, why)
+                self.assertTrue(message.endswith(why), message)
+        # The same blocks bare of what refuses them are taken.
+        for block in ("minecraft:podzol", "minecraft:dead_brain_coral_block",
+                      "minecraft:wet_sponge"):
+            with self.subTest(block=block):
+                self.assertIsInstance(LampSwitch(casing=block), LampSwitch)
+
+    def test_what_stands_on_soil_is_taken_and_an_arm_is_no_plain_block(self):
+        """``line`` asks no footing, so an azalea, which stands only on
+        soil, is the writer's survival audit's to judge where it stands;
+        a piston's arm is refused by ``Part.block`` as it was."""
+        self.assertEqual(LampSwitch(casing="minecraft:azalea").casing,
+                         BlockState("minecraft:azalea"))
+        message = self.assertRefused(
+            "minecraft:piston_head[facing=up]",
+            "a piston's arm stands only while its piston is out, and a part "
+            "writes a piston retracted")
+        self.assertIn("Part.block takes a plain block", message)
+
+    def test_a_casing_that_is_no_plain_block_is_refused_as_parts_are(self):
+        """``Part.block``'s own refusals, in its words: slime is
+        ``Part.slime``'s, and a piston's arm stands only while its piston
+        is out, which no part writes. (Honey is refused before, by the
+        dust that cannot stand on it.) Each reason ends the message, so
+        a tail after it -- the phase pointer the slime row once carried --
+        fails."""
+        for block, why in (
+                ("minecraft:slime_block", "is not one: use Part.slime"),
                 ("minecraft:piston_head[facing=up]",
-                 "a piston arm stands with its piston"),
+                 "a piston's arm stands only while its piston is out, and a "
+                 "part writes a piston retracted"),
                 ("minecraft:oak_stairs[half=top,shape=outer_left]",
                  "it names shape, which the circuit derives from its "
                  "neighbors")):
             with self.subTest(block=block):
                 message = self.assertRefused(block, why)
                 self.assertIn("Part.block takes a plain block", message)
+                self.assertTrue(message.endswith(why), message)
 
     # -- a value -------------------------------------------------------------
 
@@ -601,20 +704,6 @@ class RuleTests(SequenceAssertions):
         self.assertEqual(LampSwitch(casing="minecraft:glass").scenarios(),
                          found)
 
-    def test_its_cases_are_the_switch_to_pass_and_the_twin_to_fail(self):
-        cases = self.SWITCH.cases()
-        self.assertEqual([len(case) for case in cases], [4, 4])
-        self.assertEqual([(rule, expect) for rule, _, _, expect in cases],
-                         [("lamp_switch", "pass"),
-                          ("lamp_switch_twin", "fail")])
-        self.assertEqual(cases[0][1], self.SWITCH.circuit())
-        self.assertEqual(cases[1][1], self.SWITCH.twin())
-        for rule, made, scenarios, expect in cases:
-            with self.subTest(rule=rule):
-                self.assertIsNone(made.frame)
-                self.assertIsInstance(scenarios, tuple)
-                self.assertEqual(scenarios, self.SWITCH.scenarios())
-
     def test_its_catalog_entry_builds_it(self):
         entry, = [found for found in catalog.RULES
                   if found.rule == "LampSwitch"]
@@ -680,6 +769,254 @@ class RuleTests(SequenceAssertions):
                 self.assertEqual(report.judged, 22)
                 self.assertEqual(report.faults, ())
                 self.assertEqual(report.unjudged, ())
+
+
+class MixRuleTests(SequenceAssertions):
+    """A switch on a Mix: picked at the world cells it stands in."""
+
+    MIX = Mix([(STONE, 1), ("minecraft:cobblestone", 1),
+               ("minecraft:andesite", 1)])
+    SWITCH = LampSwitch(casing=MIX)
+    FRAMES = (Frame(ORIGIN), Frame(ORIGIN, "west", mirrored=True))
+
+    def test_each_casing_cell_is_the_picks_at_its_world_cell(self):
+        """In two frames, every casing cell is the Mix's own pick at the
+        world cell it stands in, every other cell the stone switch's, and
+        the picks are the Mix's three blocks, not one of them."""
+        for frame in self.FRAMES:
+            with self.subTest(frame=frame):
+                placed = self.SWITCH.turned(frame).world_cells()
+                stone = RuleTests.SWITCH.turned(frame)
+                stood = stone.world_cells()
+                picks = set()
+                for cell in CASING:
+                    world = stone.world_cell(cell)
+                    picked = BlockState(self.MIX.pick(*world))
+                    self.assertEqual(placed[world], picked, world)
+                    picks.add(str(picked))
+                self.assertEqual(picks, {STONE, "minecraft:cobblestone",
+                                         "minecraft:andesite"})
+                casing = {stone.world_cell(cell) for cell in CASING}
+                self.assertEqual(sorted(placed), sorted(stood))
+                self.assertEqual(
+                    {cell: state for cell, state in placed.items()
+                     if cell not in casing},
+                    {cell: state for cell, state in stood.items()
+                     if cell not in casing})
+                self.assertEqual(self.SWITCH.turned(frame).roles,
+                                 stone.roles)
+
+    def test_a_pick_is_in_the_rules_terms_and_the_frame_turns_it(self):
+        """A log lying along across in the rule lies along across in every
+        frame: where the Mix picks it, the cell is the log-cased switch's
+        own turn of it."""
+        log = "minecraft:oak_log[axis=x]"
+        switch = LampSwitch(casing=Mix([(STONE, 1), (log, 1)]))
+        logged = LampSwitch(casing=log)
+        frame = self.FRAMES[1]
+        placed = switch.turned(frame).world_cells()
+        laid = logged.turned(frame)
+        found = set()
+        for cell in CASING:
+            world = laid.world_cell(cell)
+            if str(placed[world]) != STONE:
+                self.assertEqual(placed[world], laid.world_cells()[world])
+                found.add(str(placed[world]))
+        self.assertEqual(found, {"minecraft:oak_log[axis=z]"})
+
+    def test_one_site_is_one_circuit(self):
+        first = self.SWITCH.at(*ORIGIN)
+        self.assertEqual(LampSwitch(casing=self.MIX).at(*ORIGIN), first)
+        self.assertEqual(self.SWITCH.turned(Frame(ORIGIN)), first)
+        self.assertEqual(first.frame, Frame(ORIGIN))
+        self.assertEqual(first.name, "lamp switch")
+
+    def test_its_layout_is_not_stones_and_its_casing_class_is(self):
+        placed = self.SWITCH.at(*ORIGIN)
+        stone = RuleTests.SWITCH.circuit()
+        self.assertNotEqual(placed.layout_digest(), stone.layout_digest())
+        self.assertEqual(placed.class_digest(), stone.class_digest())
+        glassy = LampSwitch(casing=Mix([(STONE, 1), ("minecraft:glass", 1)]))
+        self.assertNotEqual(glassy.at(*ORIGIN).class_digest(),
+                            stone.class_digest())
+
+    def test_it_has_no_unplaced_circuit_twin_or_case(self):
+        words = ("LampSwitch on a Mix is picked at the world cells it stands "
+                 "in: place it with at(x, y, z) or turned(frame)")
+        for ask in (self.SWITCH.circuit, self.SWITCH.twin, self.SWITCH.cases):
+            with self.subTest(ask=ask.__name__):
+                with self.assertRaises(NBTError) as caught:
+                    ask()
+                self.assertEqual(str(caught.exception), words)
+        self.assertEqual(self.SWITCH.scenarios(), RuleTests.SWITCH.scenarios())
+        with self.assertRaises(NBTError):
+            self.SWITCH.turned((0, 0, 0))
+
+    def test_cases_refuses_a_mix_before_it_asks_anything_else(self):
+        """``cases()`` names the Mix before it reaches the circuit, the
+        twin or the scenarios, so a case added to it later cannot be
+        consulted for a Mix first."""
+        words = ("LampSwitch on a Mix is picked at the world cells it stands "
+                 "in: place it with at(x, y, z) or turned(frame)")
+        asked = AssertionError("cases() asked before refusing the Mix")
+        with mock.patch.object(LampSwitch, "circuit", side_effect=asked), \
+                mock.patch.object(LampSwitch, "twin", side_effect=asked), \
+                mock.patch.object(LampSwitch, "scenarios",
+                                  side_effect=asked), \
+                mock.patch.object(LampSwitch, "cross", side_effect=asked), \
+                mock.patch.object(amenities, "cross_of", side_effect=asked):
+            with self.assertRaises(NBTError) as caught:
+                self.SWITCH.cases()
+        self.assertEqual(str(caught.exception), words)
+
+    def test_an_entry_the_line_cannot_stand_on_is_refused_by_name(self):
+        for entry, why in (
+                ("minecraft:sand", "it falls where nothing holds it up"),
+                ("minecraft:sponge",
+                 "a change beside it makes it soak up any water near it and "
+                 "turn wet (SpongeBlock.neighborChanged)")):
+            mix = Mix([(STONE, 3), (entry, 1)])
+            with self.subTest(entry=entry):
+                with self.assertRaises(NBTError) as caught:
+                    LampSwitch(casing=mix)
+                self.assertEqual(str(caught.exception),
+                                 f"LampSwitch refuses casing={mix!r}: its "
+                                 f"entry {entry}: {why}")
+
+    def test_a_value_by_its_mix(self):
+        spelled = LampSwitch(casing=Mix([(BlockState(STONE), 1),
+                                         ("minecraft:cobblestone", 1),
+                                         ("minecraft:andesite", 1)]))
+        self.assertIs(self.SWITCH.casing, self.MIX)
+        self.assertEqual(spelled, self.SWITCH)
+        self.assertEqual(hash(spelled), hash(self.SWITCH))
+        self.assertNotEqual(self.SWITCH, RuleTests.SWITCH)
+        self.assertNotEqual(self.SWITCH, LampSwitch(casing=Mix(
+            [(STONE, 1), ("minecraft:cobblestone", 1),
+             ("minecraft:andesite", 1)], seed=1)))
+        self.assertEqual(repr(self.SWITCH),
+                         f"<LampSwitch casing={self.MIX!r}>")
+        back = pickle.loads(pickle.dumps(self.SWITCH))
+        self.assertEqual(back, self.SWITCH)
+        self.assertEqual(back.at(*ORIGIN), self.SWITCH.at(*ORIGIN))
+        self.assertIs(copy.copy(self.SWITCH), self.SWITCH)
+
+
+class CaseTests(SequenceAssertions):
+    """What the probe runs for the rule: the switch to pass, its
+    twin to fail, and the cross-run, the same switch on the second member
+    of its casing's class, to pass -- which is how a casing class is
+    opened to ``equivalent``. The second member is read off the generated
+    facts by ``casing.cross_of`` (stone's is andesite, the first other
+    member of its class in sorted order that the line stands on), so these
+    pin this library's own choice of it, not anything the game said."""
+
+    SWITCH = LampSwitch(casing=STONE)
+    ANDESITE = "minecraft:andesite"
+
+    def test_its_cases_are_the_switch_its_twin_and_its_cross(self):
+        cases = self.SWITCH.cases()
+        self.assertEqual([len(case) for case in cases], [4, 4, 4])
+        self.assertEqual([(rule, expect) for rule, _, _, expect in cases],
+                         [("lamp_switch", "pass"),
+                          ("lamp_switch_twin", "fail"),
+                          ("lamp_switch_cross", "pass")])
+        self.assertEqual(cases[0][1], self.SWITCH.circuit())
+        self.assertEqual(cases[1][1], self.SWITCH.twin())
+        self.assertEqual(cases[2][1],
+                         LampSwitch(casing=self.ANDESITE).circuit())
+        for rule, made, scenarios, expect in cases:
+            with self.subTest(rule=rule):
+                self.assertIsNone(made.frame)
+                self.assertEqual(made.name, "lamp switch" if expect == "pass"
+                                 else "lamp switch, repeater reversed")
+                self.assertIsInstance(scenarios, tuple)
+                self.assertEqual(scenarios, self.SWITCH.scenarios())
+
+    def test_the_cross_is_andesite_of_stones_class(self):
+        """The cross is andesite, a block of stone's casing class: the
+        cross case's class digest is the switch's and its layout digest
+        is not, and it differs from the switch at the 22 casing cells
+        alone, each andesite playing the line role."""
+        self.assertEqual(self.SWITCH.cross(), BlockState(self.ANDESITE))
+        self.assertEqual(self.SWITCH.cross(),
+                         casing_roles.cross_of(STONE, "line"))
+        made, _, cross = (case[1] for case in self.SWITCH.cases())
+        self.assertEqual(cross.class_digest(), made.class_digest())
+        self.assertNotEqual(cross.layout_digest(), made.layout_digest())
+        self.assertNotEqual(cross.layout_digest(), LAYOUT_DIGEST)
+        self.assertEqual(made.layout_digest(), LAYOUT_DIGEST)
+        ours, theirs = dict(made.blocks), dict(cross.blocks)
+        self.assertEqual(sorted(ours), sorted(theirs))
+        self.assertEqual(sorted(cell for cell in ours
+                                if ours[cell] != theirs[cell]),
+                         sorted(CASING))
+        self.assertEqual({str(theirs[cell]) for cell in CASING},
+                         {self.ANDESITE})
+        self.assertEqual(cross.roles, made.roles)
+        self.assertEqual(set(cross.roles.values()), {"line"})
+
+    def test_a_casing_of_stones_class_crosses_to_andesite_too(self):
+        for casing in ("minecraft:smooth_stone", "minecraft:stone_bricks"):
+            with self.subTest(casing=casing):
+                switch = LampSwitch(casing=casing)
+                self.assertEqual(switch.cross(), BlockState(self.ANDESITE))
+                self.assertEqual(switch.cases()[2][1],
+                                 LampSwitch(casing=self.ANDESITE).circuit())
+        # Andesite's own cross is the next member in the class's order,
+        # never itself.
+        andesite = LampSwitch(casing=self.ANDESITE)
+        self.assertEqual(andesite.cross(),
+                         BlockState("minecraft:black_concrete"))
+
+    def test_a_class_of_one_has_no_cross_and_two_cases(self):
+        """Glass is the one member of its casing class, so there is no
+        second member to cross to: ``cross()`` is None and the rule runs
+        the switch and its twin alone."""
+        from heaton_voxel.craft.build.machines.circuit import casing_members
+        glass = LampSwitch(casing="minecraft:glass")
+        self.assertEqual([str(member) for member
+                          in casing_members("minecraft:glass")],
+                         ["minecraft:glass"])
+        self.assertIsNone(glass.cross())
+        self.assertEqual([case[0] for case in glass.cases()],
+                         ["lamp_switch", "lamp_switch_twin"])
+
+    def test_a_mix_has_no_cross_and_its_cases_are_refused(self):
+        switch = LampSwitch(casing=MixRuleTests.MIX)
+        self.assertIsNone(switch.cross())
+        with self.assertRaises(NBTError) as caught:
+            switch.cases()
+        self.assertEqual(str(caught.exception),
+                         "LampSwitch on a Mix is picked at the world cells "
+                         "it stands in: place it with at(x, y, z) or "
+                         "turned(frame)")
+
+    def test_the_cross_is_asked_for_the_line_role(self):
+        """The second member is the line's, never another role's: an
+        azalea crosses to a flowering azalea as a line stands on it, while
+        a course or a leaf on an azalea has no second member at all."""
+        azalea = "minecraft:azalea"
+        switch = LampSwitch(casing=azalea)
+        self.assertEqual(switch.cross(),
+                         BlockState("minecraft:flowering_azalea"))
+        self.assertEqual(switch.cross(),
+                         casing_roles.cross_of(azalea, "line"))
+        for role in ("course", "leaf"):
+            with self.subTest(role=role):
+                self.assertNotEqual(casing_roles.cross_of(azalea, role),
+                                    switch.cross())
+        self.assertEqual([case[0] for case in switch.cases()],
+                         ["lamp_switch", "lamp_switch_twin",
+                          "lamp_switch_cross"])
+
+    def test_the_cross_is_read_once_a_value(self):
+        switch = LampSwitch(casing=STONE)
+        first = switch.cross()
+        with mock.patch.object(amenities, "cross_of",
+                               side_effect=AssertionError("read again")):
+            self.assertIs(switch.cross(), first)
+            switch.cases()
 
 
 class FrameTests(SequenceAssertions):
@@ -870,9 +1207,11 @@ class _PatchedTables(MachineSceneCase):
         super().setUp()
         self.verdicts: dict = {}
         self.played: dict = {}
+        self.classes: dict = {}
         for name, table in (("VERDICTS", self.verdicts),
-                            ("PLAYED", self.played)):
-            patcher = mock.patch.object(proven, name, table)
+                            ("PLAYED", self.played),
+                            ("CLASSES", self.classes)):
+            patcher = mock.patch.object(proven, name, table, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -888,6 +1227,16 @@ class WriteTests(_PatchedTables):
     #: Where the frames are laid in a scene: room for the switch every way,
     #: and an interior site in every frame.
     AT = (20, 63, 20)
+
+    def test_the_class_table_is_patched_beside_the_verdicts(self):
+        """``proven.CLASSES`` is the test's own empty table while
+        ``VERDICTS`` and ``PLAYED`` are, so a smooth-stone switch is never
+        ``equivalent`` from the shipped table once a run opens stone's
+        class: ``proof.proof_of`` reads the table at the call."""
+        self.assertIs(proven.CLASSES, self.classes)
+        self.assertEqual(proven.CLASSES, {})
+        self.assertIs(proven.VERDICTS, self.verdicts)
+        self.assertIs(proven.PLAYED, self.played)
 
     def test_every_frame_is_written_at_run_and_stands_as_planned(self):
         self.verdicts.update(switch_verdicts(self.SWITCH.circuit()))
@@ -1056,6 +1405,59 @@ class ExampleTests(_PatchedTables):
                              self.said(found, "dry run: nothing was saved"))
             said.append(printed)
         self.assertEqual(said[0], said[1])
+
+    def test_the_name_it_offers_is_its_label_hyphenated(self):
+        """A name that is no plain name is refused offering the example's
+        own default in its place, which is its label hyphenated: the
+        command line's default ``--name`` is ``lamp-switch``, the label
+        ``lamp switch`` with its space a hyphen; ``worksite_directory``
+        offers whatever ``example=`` names, and ``lamp-switch`` when it
+        names none; and ``lay`` offers its label hyphenated, whatever rule
+        it lays, so a session labeled ``retractable bridge`` offers
+        ``retractable-bridge`` with no argument of its own -- before it
+        makes the rule, which here would fail if it were made."""
+        calls = []
+
+        def recorded(world, rule, x, z, **keywords):
+            calls.append(keywords)
+            return {"problems": []}
+
+        with mock.patch.object(lamp_switch, "lay", recorded):
+            code, said, err = self.main("a world", "--at", "3", "4")
+        self.assertEqual((code, said, err), (0, "", ""))
+        keywords, = calls
+        self.assertEqual(keywords["name"], "lamp-switch")
+        self.assertEqual(keywords["name"],
+                         keywords["label"].replace(" ", "-"))
+        world = os.path.abspath("World")
+        for example, words in (({}, "lamp-switch"), ({"example": "x"}, "x")):
+            with self.subTest(example=example):
+                with self.assertRaises(NBTError) as caught:
+                    lamp_switch.worksite_directory(world, "a/b", **example)
+                self.assertEqual(
+                    str(caught.exception),
+                    f"the name is the worksite's directory under the "
+                    f"world's worksites, so a plain name such as {words}, "
+                    f"not 'a/b', which holds '/'")
+
+        def unmade():
+            raise AssertionError("the rule is made only once the name is "
+                                 "checked")
+
+        directory, _ = self.scene()
+        before = regions(directory)
+        for label in ("retractable bridge", "hopper run", "lamp switch"):
+            with self.subTest(label=label):
+                printed: list = []
+                with self.assertRaises(NBTError) as caught:
+                    lamp_switch.lay(directory, unmade, *self.AT, label=label,
+                                    name="a/b", write=True,
+                                    out=printed.append)
+                self.assertIn(f"so a plain name such as "
+                              f"{label.replace(' ', '-')}, not 'a/b', which "
+                              f"holds '/'", str(caught.exception))
+                self.assertEqual(printed, [])
+                self.assertLeftAsFound(directory, before)
 
     def test_a_dry_run_saves_nothing(self):
         directory, _ = self.scene()
@@ -1361,7 +1763,7 @@ class ExampleTests(_PatchedTables):
                     return unlink(path, *args, **kwargs)
 
                 with mock.patch.object(MachineMixin, "_machines_checked_again",
-                                       return_value=([fault], [])), \
+                                       return_value=([fault], [], [])), \
                         mock.patch("os.unlink", stuck):
                     found, printed = self.run_example(directory, write=True)
                 self.assertEqual(found["problems"], [f"finish(): {fault}"])
@@ -1740,7 +2142,7 @@ class ExampleTests(_PatchedTables):
         before = regions(directory)
         fault = "machine 'lamp-switch': (8, 64, 9) holds what nothing planned"
         with mock.patch.object(MachineMixin, "_machines_checked_again",
-                               return_value=([fault], [])):
+                               return_value=([fault], [], [])):
             found, _ = self.run_example(directory, write=True)
             self.assertEqual(found["problems"], [f"finish(): {fault}"])
             self.assertFalse(found["saved"])
@@ -1915,7 +2317,8 @@ def cells_size(placed: Circuit) -> tuple:
 class ProofTests(MachineSceneCase):
     """What the game answered for the switch and its twin, as the shipped
     ``proven.py`` and ``fixtures/machines/amenities.json`` hold it, nothing
-    patched: the switch run in every frame at every hash class, each
+    patched: the family's three layouts, the cross-run on andesite among
+    them; the switch run in every frame at every hash class, each
     verdict pinned to the turned layout the game placed; the twin failed
     in every frame and in every copy; the measures and the wake, which no
     verdict keeps, read per case through ``scenario.read_cases``; a cell
@@ -1998,39 +2401,73 @@ class ProofTests(MachineSceneCase):
         with self.assertRaises(TypeError):
             snapshots[("lamp_switch", "south", False)]["on"][(0, 0, 0)] = ""
 
-    def test_its_familys_fixture_holds_its_sixteen_cases(self):
+    def test_its_familys_fixture_holds_its_twenty_four_cases(self):
         """The catalog entry's family is the fixture the game's run
-        vendored: sixteen cases, the switch and its twin in each of the
-        eight frames in the fixture's order, on the two layouts they lay,
-        each the scenario the rule asks today, for the game the shipped
-        table names; and that table, composed from every vendored family,
-        answers for both layouts as the fixture does."""
+        vendored: twenty-four cases, the switch, its cross-run and its twin
+        in each of the eight frames, in the fixture's order -- by rule
+        name, then the frames -- on the three layouts they lay, each the
+        scenario the rule asks today, for the game the shipped table names.
+        The cross-run is the switch on andesite, ``cross()``, the second
+        member of stone's casing class: its class digest is the switch's
+        and its layout digest is not, and its record carries the switch's
+        class digest unturned and as placed at every frame. And the shipped
+        table, composed from every vendored family, answers for all three
+        layouts as the fixture does.
+
+        Shown before the game's run of phase 3: the fixture holding the
+        switch and its twin alone, sixteen cases on two pins, fails the
+        pins and the records here."""
         entry, = [found for found in catalog.RULES
                   if found.rule == "LampSwitch"]
         self.assertEqual(os.path.join(_ROOT, "fixtures", "machines",
                                       f"{entry.family}.json"), AMENITIES)
         table, records, _ = vendored()
         made, twin = self.SWITCH.circuit(), self.SWITCH.twin()
+        self.assertEqual(self.SWITCH.cross(), BlockState("minecraft:andesite"))
+        crossed = LampSwitch(casing=self.SWITCH.cross()).circuit()
+        self.assertEqual([(name, case[1].layout_digest(), case[3])
+                          for case in self.SWITCH.cases()
+                          for name in (case[0],)],
+                         [("lamp_switch", made.layout_digest(), "pass"),
+                          ("lamp_switch_twin", twin.layout_digest(), "fail"),
+                          ("lamp_switch_cross", crossed.layout_digest(),
+                           "pass")])
         pins = {"lamp_switch": made.layout_digest(),
+                "lamp_switch_cross": crossed.layout_digest(),
                 "lamp_switch_twin": twin.layout_digest()}
+        self.assertEqual(len(set(pins.values())), 3)
+        self.assertEqual(crossed.class_digest(), made.class_digest())
         self.assertEqual(sorted(table), sorted(pins.values()), RERUN)
+        self.assertEqual(len(records), 24, RERUN)
         self.assertEqual(
             [(record.rule, record.facing, record.mirrored,
               record.scenario_name) for record in records],
             [(rule, facing, mirrored, "on_off")
-             for rule in ("lamp_switch", "lamp_switch_twin")
+             for rule in ("lamp_switch", "lamp_switch_cross",
+                          "lamp_switch_twin")
              for facing, mirrored in FRAMES], RERUN)
         asked = self.SWITCH.scenarios()[0].digest()
+        circuits = {"lamp_switch": made, "lamp_switch_cross": crossed,
+                    "lamp_switch_twin": twin}
         for record in records:
             with self.subTest(rule=record.rule, facing=record.facing,
                               mirrored=record.mirrored):
                 self.assertEqual(record.pin, pins[record.rule], RERUN)
                 self.assertEqual(record.scenario, asked, RERUN)
                 self.assertEqual(record.game, proven.GAME_VERSION)
+                laid = circuits[record.rule]
+                turned = laid.turned(Frame((0, 0, 0), record.facing,
+                                           mirrored=record.mirrored))
+                self.assertEqual(
+                    (record.klass, record.placed_class),
+                    (laid.class_digest(), turned.placed_class_digest()),
+                    RERUN)
         for rule, pin in pins.items():
             with self.subTest(rule=rule):
                 self.assertEqual([(verdict.facing, verdict.mirrored)
                                   for verdict in table[pin]], list(FRAMES))
+                self.assertEqual({verdict.rule for verdict in table[pin]},
+                                 {rule})
                 self.assertEqual(proven.VERDICTS.get(pin), table[pin],
                                  "the shipped table answers as the fixture")
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION),

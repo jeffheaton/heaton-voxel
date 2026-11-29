@@ -31,7 +31,7 @@ one, so a barred word in a vendored ``failed`` line stops the run that
 would have written it; ``craft/redstone.py``, ``craft/_plan.py`` and the
 plan-entry reader split out of it, ``craft/_plan_entry.py``,
 ``craft/render.py``, ``contents.py``, ``item_registry.py``,
-``iteminfo.py`` and ``contents_facts.py``, and later ``motion.py``; the
+``iteminfo.py``, ``contents_facts.py`` and ``motion.py``; the
 examples that print the static reports and the machines' results, and
 ``tools/bench_machine.py``, which prints what the bench read beside what
 the game did, whole; and of the two Builder files only the
@@ -97,7 +97,8 @@ WHOLE = ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
          "heaton_voxel/craft/iteminfo.py",
          "heaton_voxel/craft/contents_facts.py", "examples/lamp_switch.py",
          "examples/circuits.py", "examples/redstone_rest.py",
-         "examples/hopper_run.py", "tools/bench_machine.py")
+         "examples/hopper_run.py", "tools/bench_machine.py",
+         "examples/retractable_bridge.py")
 
 #: The program's text inside files it does not own: only these definitions
 #: are read, a method as ``Class.method`` and a module-level helper by its
@@ -398,7 +399,8 @@ class MachineWordTests(unittest.TestCase):
             "heaton_voxel/craft/iteminfo.py",
             "heaton_voxel/craft/contents_facts.py", "examples/lamp_switch.py",
             "examples/circuits.py", "examples/redstone_rest.py",
-            "examples/hopper_run.py", "tools/bench_machine.py"})
+            "examples/hopper_run.py", "tools/bench_machine.py",
+            "examples/retractable_bridge.py"})
         self.assertEqual(SCOPED, {
             "heaton_voxel/craft/build/builder.py": (
                 "BuildFinish", "_verdict_source", "Builder.__init__",
@@ -434,7 +436,7 @@ class MachineWordTests(unittest.TestCase):
             if os.path.exists(os.path.join(ROOT, path)):
                 self.assertIn((path, None), files)
         # The files read whole at this checkout, whichever later ones exist:
-        # every one phases 1 and 2 landed, so a file moved, renamed or split
+        # every one phases 1 to 3 landed, so a file moved, renamed or split
         # out of the list fails here by name rather than going unread.
         for path in ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
                      "heaton_voxel/craft/_plan_entry.py", "heaton_voxel/craft/render.py",
@@ -444,7 +446,9 @@ class MachineWordTests(unittest.TestCase):
                      "heaton_voxel/craft/item_registry.py",
                      "heaton_voxel/craft/contents_facts.py",
                      "heaton_voxel/craft/iteminfo.py",
-                     "examples/hopper_run.py", "tools/bench_machine.py"):
+                     "examples/hopper_run.py", "tools/bench_machine.py",
+                     "heaton_voxel/craft/motion.py",
+                     "examples/retractable_bridge.py"):
             self.assertIn((path, None), files)
         for path, scope in SCOPED.items():
             self.assertIn((path, scope), files)

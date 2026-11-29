@@ -40,6 +40,7 @@ import importlib
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -47,10 +48,10 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from fixtures import MODERN_LEVEL_DAT, MODERN_REGION
 from heaton_voxel.blocks import BlockState
 from heaton_voxel.craft import Builder, redstone
-from heaton_voxel.craft.build.machines import proven
+from heaton_voxel.craft import contents as craft_contents
+from heaton_voxel.craft.build.machines import catalog, proven
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines import stock
 from heaton_voxel.craft.build.machines.amenities import LampSwitch
@@ -60,10 +61,11 @@ from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.parts import Part
 from heaton_voxel.craft.build.machines.proof import proof_of
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, LOCAL_FAMILY, Holds, Put, Scenario, Snapshot, Unchanged, Wait,
-    Wake, hash_class, position_hash, read_local_verdicts, verdict_for,
+    FACINGS, FRAMES, LOCAL_FAMILY, Holds, Put, Scenario, Snapshot, Still, Unchanged, Use,
+    Wait, Wake, hash_class, position_hash, read_local_verdicts, verdict_for,
     wire_set_order)
 from heaton_voxel.craft.contents import Occupant, Stack, kind_of
+from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
 from heaton_voxel.nbt import (NBT, TAG_DOUBLE, TAG_FLOAT, TAG_INT, TAG_STRING, NBTError,
                               TagByte, TagCompound, TagDouble, TagFloat, TagInt, TagList,
@@ -77,7 +79,6 @@ from tests.machine_scene import scene as stone_scene
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _TOOLS = os.path.join(_ROOT, "tools")
-_EXAMPLES = os.path.join(_ROOT, "examples")
 
 
 def _load(name: str, directory: str = _TOOLS):
@@ -962,6 +963,24 @@ class CompareTests(unittest.TestCase):
         self.assertEqual([(d.kind, d.cell) for d in counted.disagreements],
                          [("game_moves", HopperRun.INTAKE)])
 
+    def test_a_piston_its_arm_and_a_moving_piston_each_have_a_rest_rule(self):
+        """The rest rules a cell is judged by, by its block's own class: the
+        piston base by its family, its arm and a moving piston by
+        ``redstone.ARM_RESTS`` beside the families and the containers; a
+        block no rule reads has none."""
+        for text, kind in (
+                ("minecraft:piston[extended=true,facing=up]", "piston"),
+                ("minecraft:sticky_piston[extended=false,facing=north]", "piston"),
+                ("minecraft:piston_head[facing=up,short=false,type=normal]",
+                 redstone.ARM_RESTS["PistonHeadBlock"]),
+                ("minecraft:moving_piston[facing=up,type=sticky]",
+                 redstone.ARM_RESTS["MovingPistonBlock"]),
+                ("minecraft:chest[facing=north,type=single,waterlogged=false]", "chest"),
+                ("minecraft:stone", None)):
+            with self.subTest(state=text):
+                self.assertEqual(bm._rule_kind(BlockState.parse(text)), kind)
+        self.assertEqual(sorted(redstone.ARM_RESTS.values()), ["moving piston", "piston arm"])
+
     def test_the_text_says_the_counts_each_line_and_ends_with_the_d7_sentence(self):
         """This code's own words: the counts first, each disagreement, the
         two lists, and the D7 sentence last."""
@@ -1472,10 +1491,9 @@ class RunTests(BenchCase):
 
     def test_a_fault_of_the_harness_refuses_the_run_and_writes_nothing(self):
         """A fault the harness reports, a copy the plan stood that never came
-        back, results run under other feature flags than the rest, and a
-        layout the protocol cannot run -- a piston in the box -- each refuse
-        the run with exit 2, and the bench file ``--record`` names is never
-        written."""
+        back, and results run under other feature flags than the rest each
+        refuse the run with exit 2, and the bench file ``--record`` names is
+        never written."""
         for name, harness, words in (
                 ("harness", Altered(_with_faults), "fault: the test server exited 1"),
                 ("count", Altered(_one_copy_lost), "9 copies came back judged"),
@@ -1489,17 +1507,153 @@ class RunTests(BenchCase):
                 self.assertIn("nothing is judged and nothing written", out)
                 self.assertEqual(len(harness.calls), pm.LAUNCHES)
                 self.assertFalse(os.path.exists(self.out))
+
+    def test_a_piston_in_the_box_is_run_and_held_to_gate_8(self):
+        """A piston standing in the box is no longer refused before the
+        launches (``runnable_faults`` runs one in any family): the model
+        reads it as a piston, the launch is made, and each case judged is
+        handed to gate 8 once, with the run's account. ``carry`` reads no
+        pose, so gate 8 compares nothing and the run prints no closing line
+        of it, saying instead that the motion model was held to nothing;
+        the case holds, and the run exits 0. Run ``--quick``: what a clean
+        gate 8 records is held by the test after this one."""
         low, high = self.placed.box()
         piston = BlockState.parse("minecraft:piston[extended=false,facing=up]")
         self.assertTrue(self.save.set_block(high[0], high[1], low[2], piston))
         self.save.save()
-        code, out, harness = self.run_main(self.world("--scenario", self.carry,
-                                                      "--record", self.out))
-        self.assertEqual(code, 2, out)
-        self.assertIn("its layout holds minecraft:piston, and a piston's footprint is phase "
-                      "3's to compute", out)
-        self.assertEqual(harness.calls, [])
-        self.assertFalse(os.path.exists(self.out))
+        with mock.patch.object(pm, "motion_faults", wraps=pm.motion_faults) as gate:
+            code, out, harness = self.run_main(self.world("--scenario", self.carry,
+                                                          "--quick"))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("piston's footprint", out)
+        self.assertIn("1 piston", out)
+        self.assertEqual(len(harness.calls), 1)
+        (call,) = gate.call_args_list
+        judgment, account = call.args
+        self.assertEqual(judgment.case.local.name, "carry")
+        self.assertEqual(account, {})
+        self.assertEqual([line for line in out.splitlines() if "gate 8" in line],
+                         ["  gate 8: the layout holds a piston and carry reads no pose, "
+                          "so the motion model was held to nothing in it"])
+
+    def test_the_real_gate_8_follows_a_piston_through_its_poses(self):
+        """A lever, a piston and a block it pushes, read from a schematic,
+        under a scenario that snapshots a pose after each throw of the
+        lever, answered with the game's poses: the real gate 8 replays the
+        motion model between them and closes with what it compared, exit 0.
+        With the block left where the push put it after the retraction, the
+        gate names the pose and the cell, and the run exits 1."""
+        parts = [Part.block((x, -1, 0), "minecraft:stone") for x in range(4)]
+        parts += [Part.lever((0, 0, 0), on="down"), Part.piston((1, 0, 0), pushing="east"),
+                  Part.block((2, 0, 0), "minecraft:polished_granite")]
+        schem = os.path.join(self.files, "shove.schem")
+        Circuit(parts, name="shove").to_schematic(DV).save(schem)
+        toggle = Scenario("toggle", (Wake(), Use((0, 0, 0)),
+                                     Still(timeout=20, name="extended"), Snapshot("out"),
+                                     Use((0, 0, 0)),
+                                     Still(timeout=20, name="retracted"), Snapshot("back")))
+        path = scenario_file(self.files, "toggle.json", (toggle,))
+
+        def answer(test, plan, *, wrong):
+            texts = _box_texts(test.structure)
+            lever = next(i for i, t in enumerate(texts) if t.startswith("minecraft:lever"))
+            base = next(i for i, t in enumerate(texts) if t.startswith("minecraft:piston"))
+            block = next(i for i, t in enumerate(texts) if "granite" in t)
+            facing = texts[base].split("facing=")[1].rstrip("]")
+            ahead = block + (block - base)
+            out = list(texts)
+            out[lever] = texts[lever].replace("powered=false", "powered=true")
+            out[base] = texts[base].replace("extended=false", "extended=true")
+            out[block] = f"minecraft:piston_head[facing={facing},short=false,type=normal]"
+            out[ahead] = texts[block]
+            back = list(out)
+            back[lever], back[base], back[block] = texts[lever], texts[base], "minecraft:air"
+            if wrong:
+                back[block], back[ahead] = texts[block], "minecraft:air"
+            poses = iter((out, back))
+            events, snapshots = [], {"_placed": _shot(texts, {}, 0)}
+            tick = last = 0
+            for step in test.steps:
+                op = step["op"]
+                if op == "wake":
+                    events.append({"tick": 0, "op": "wake", "immediate": [], "settle": [],
+                                   "pending": 0})
+                    tick = 20
+                elif op == "use":
+                    found = texts if len(snapshots) == 1 else out
+                    events.append({"tick": tick, "op": "use", "at": step["at"],
+                                   "done": True, "found": found[lever]})
+                    last = tick
+                elif op == "still":
+                    events.append({"tick": tick, "op": "still", "label": step["label"],
+                                   "since": last, "satisfied": last + 3, "moving": 0,
+                                   "pending": 0})
+                    tick = last + 4
+                elif op == "snapshot":
+                    snapshots[step["name"]] = _shot(next(poses), {}, tick)
+                else:
+                    raise AssertionError(f"no answer written for the op {op}")
+            reference = tuple(plan["reference"])
+            return {"label": plan["label"], "at": list(plan["at"]),
+                    "reference": list(reference), "hash": position_hash(*reference),
+                    "set_order": list(wire_set_order(*reference)), "occupied_before": 0,
+                    "events": events, "snapshots": snapshots, "samples": {}}
+
+        argv = ["--schematic", schem, "--scenario", path, "--site", "100", "64", "100",
+                "--quick"]
+        code, out, _ = self.run_main(argv, Harness(functools.partial(answer, wrong=False)))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("  gate 8:", out)
+        self.assertEqual(out.splitlines()[-1],
+                         "gate 8: 2 travels of 1 cases replayed, 0 still poses with none")
+        code, out, _ = self.run_main(argv, Harness(functools.partial(answer, wrong=True)))
+        self.assertEqual(code, 1, out)
+        (fault,) = [line for line in out.splitlines() if line.startswith("  gate 8:")]
+        self.assertIn("pose back: at (2, 0, 0) the game left minecraft:polished_granite "
+                      "and the motion model minecraft:air", fault)
+
+    def test_a_fault_gate_8_finds_exits_1_and_refuses_record(self):
+        """Gate 8 stood in for, as for a case whose scenario reads poses: a
+        fault it finds is printed, the run exits 1, and ``--record`` writes
+        nothing, saying why; with none the case is recorded. Either way the
+        run ends with the probe's closing line over the account gate 8 kept,
+        the case judged handed to it once."""
+        def gate(found):
+            def motion_faults(judgment, account=None):
+                handed.append(judgment.case.local.name)
+                account["cases"] = account.get("cases", 0) + 1
+                account["travels"] = account.get("travels", 0) + 2
+                account["none"] = account.get("none", 0) + 1
+                return list(found), ()
+            return motion_faults
+
+        fault = "carry: the game let the piston at (1, 0, 0) go and the motion model gives none"
+        for found, code_wanted in (((fault,), 1), ((), 0)):
+            with self.subTest(found=found):
+                handed: list = []
+                if os.path.exists(self.out):
+                    os.remove(self.out)
+                with mock.patch.object(pm, "motion_faults", gate(found)):
+                    code, out, harness = self.run_main(self.world(
+                        "--scenario", self.carry, "--record", self.out))
+                self.assertEqual(code, code_wanted, out)
+                self.assertEqual(len(harness.calls), pm.LAUNCHES)
+                self.assertEqual(handed, ["carry"])
+                self.assertEqual(out.splitlines()[-1], pm.account_line(
+                    {"cases": 1, "travels": 2, "none": 1}))
+                self.assertEqual(out.splitlines()[-1],
+                                 "gate 8: 2 travels of 1 cases replayed, 1 still poses "
+                                 "with none")
+                if found:
+                    self.assertIn(f"  gate 8: {fault}\n", out)
+                    self.assertIn("not recorded: gate 8 found 1 fault in this run, and a "
+                                  "verdict is recorded only where the motion model "
+                                  "follows every pose the game left; v.json left as it "
+                                  "stands", out)
+                    self.assertFalse(os.path.exists(self.out))
+                else:
+                    self.assertNotIn("not recorded", out)
+                    self.assertEqual(len(read_back_cases(self.out)), 1)
 
     def test_a_world_box_runs_at_the_residue_of_the_site_it_stands_at(self):
         """A lamp line, positional, stamped where its footprint crosses a hash
@@ -1695,6 +1849,44 @@ def game_result(save, boxes, dimension=None) -> dict:
             "dimension": dim.name, "events": events, "snapshots": snapshots}
 
 
+def with_reads(result, count, then) -> dict:
+    """``result``, a seeded run's that took only its first and last reads of
+    ``count`` boxes, as the driver would write the run that took ``then``
+    after its puts as well: a ``pull_abs`` event a use, finding a lever and
+    working it; nothing a wait, which records no event; and a read a
+    snapshot ``<name>_<i>`` of each box and an entity read of each, every one
+    as the first read found the box -- so a run in which nothing moved."""
+    found = json.loads(json.dumps(result))
+    events = found["events"]
+    entity_reads = [index for index, event in enumerate(events)
+                    if event["op"] == "entities_abs"]
+    assert len(entity_reads) == 2 * count, entity_reads
+    split = entity_reads[count]
+    firsts = [events[index] for index in entity_reads[:count]]
+    middle = []
+    for verb, value in then:
+        if verb == "use":
+            middle.append({"tick": 3, "op": "pull_abs", "at": list(value),
+                           "state": "minecraft:lever[face=floor,facing=north,powered=false]",
+                           "pulled": True})
+        elif verb == "read":
+            for index in range(count):
+                found["snapshots"][f"{value}_{index}"] = json.loads(json.dumps(
+                    found["snapshots"][f"first_{index}"]))
+            middle += json.loads(json.dumps(firsts))
+    found["events"] = events[:split] + middle + events[split:]
+    return found
+
+
+def with_cell(shot, cell, text) -> None:
+    """The snapshot ``shot`` holding ``text`` at ``cell``, in place."""
+    cells = list(bm._snapshot_cells(shot))
+    palette = shot["palette"]
+    if text not in palette:
+        palette.append(text)
+    shot["cells"][cells.index(tuple(cell))] = palette.index(text)
+
+
 class SeededJudgeTests(MachineSceneCase):
     """``seeded_faults`` over synthetic results: what the game held of a
     world this library wrote, block entity by block entity and entity by
@@ -1764,6 +1956,33 @@ class SeededJudgeTests(MachineSceneCase):
         self.assertIn(f"{cart}: the world stores a minecraft:hopper_minecart there, and "
                       f"the game's last entity read holds none there", found)
         self.assertEqual(len(found), 1, found)
+
+    def test_an_entity_stood_away_is_no_fault_and_one_moved_out_of_its_cell_is(self):
+        """A world whose frame and cart ``stand_away`` has stood away from
+        rest -- the frame at its cell's center, its yaw turned, the cart
+        lifted within its cell and off the ground -- held to a game that
+        answers each at rest finds nothing, since each reads as the occupant
+        it stored in its own cell; the cart answered in the next cell is
+        found, as it is of the world at rest."""
+        directory, save = self.scene()
+        laid(save, RUN.circuit(), ORIGIN)
+        laid(save, FRAME_AND_CART, (10, FLOOR, 0))
+        moved = bm.stand_away(save, [self.pair_placed.box()])
+        cart = self.pair_placed.world_cell((1, 0, 0))
+        frame = self.pair_placed.world_cell((0, 0, 0))
+        self.assertEqual([line.split(":")[0] for line in moved], [str(frame), str(cart)])
+        self.assertEqual(bm.seeded_faults(self.result, save, self.boxes, holds=self.holds),
+                         [])
+
+        def rolled(tag):
+            tag["Pos"] = TagList([TagDouble(float(tag["Pos"][0]) + 1.0), tag["Pos"][1],
+                                  tag["Pos"][2]], element_type=TAG_DOUBLE)
+
+        self.assertEqual(bm.seeded_faults(
+            self.entity_read(self.PAIR_LAST, "minecraft:hopper_minecart", rolled), save,
+            self.boxes, holds=self.holds), [
+            f"{cart}: the world stores a minecraft:hopper_minecart there, and the game's "
+            f"last entity read holds none there"])
 
     def test_an_entity_that_reads_otherwise_in_its_own_cell_is_found(self):
         """An entity the game holds in its own cell that ``Occupant.read``
@@ -2051,6 +2270,178 @@ class SeededJudgeTests(MachineSceneCase):
         near["origin"] = list(self.chest)
         self.assertEqual(len(self.faults(near)), 1)
 
+    def stepped(self):
+        """``(then, result)``: a use at the hopper run's intake, a wait of 2
+        and a read named ``lit``, and ``self.result`` as the run that took
+        them would come back with nothing moved."""
+        then = [("use", self.run_placed.world_cell(HopperRun.INTAKE)), ("wait", 2),
+                ("read", "lit")]
+        return then, with_reads(self.result, len(self.boxes), then)
+
+    def test_a_named_read_is_counted_and_judged_in_its_place(self):
+        """A read named among the steps is a third read of every box, found
+        by its place among the entity reads: the run that took it, held as
+        stored, finds nothing; judged as though no read were named, or a
+        result without it judged as though one were, the count is found, in
+        this code's words; and a box with no snapshot of it is found."""
+        then, result = self.stepped()
+        self.assertEqual(bm.read_names(then), ("first", "lit", "last"))
+        self.assertEqual(bm.seeded_faults(result, self.save, self.boxes,
+                                          holds=self.holds, then=then), [])
+        self.assertEqual(self.faults(result), [
+            "the run made 6 entity reads, and a seeded run makes 4, two a box"])
+        low, high = self.boxes[1]
+        self.assertEqual(bm.seeded_faults(self.result, self.save, self.boxes,
+                                          holds=self.holds, then=then), [
+            "the run made 4 entity reads, and a seeded run of these steps makes 6, "
+            "three a box",
+            f"the run took no lit snapshot of the box {self.boxes[0][0]}.."
+            f"{self.boxes[0][1]}",
+            f"the run took no lit snapshot of the box {low}..{high}"])
+        del result["snapshots"]["lit_1"]
+        self.assertEqual(bm.seeded_faults(result, self.save, self.boxes,
+                                          holds=self.holds, then=then), [
+            f"the run took no lit snapshot of the box {low}..{high}"])
+
+    def test_a_use_that_found_no_lever_is_found(self):
+        then, result = self.stepped()
+        (pull,) = [event for event in result["events"] if event["op"] == "pull_abs"]
+        pull.update(state="minecraft:hopper[enabled=true,facing=south]", pulled=False)
+        intake = self.run_placed.world_cell(HopperRun.INTAKE)
+        self.assertEqual(bm.seeded_faults(result, self.save, self.boxes,
+                                          holds=self.holds, then=then), [
+            f"the use at {intake} found minecraft:hopper[enabled=true,facing=south], "
+            f"which is no lever: nothing was pulled there"])
+
+    def test_a_first_read_state_other_than_the_world_stores_is_found(self):
+        """Every cell of the game's first snapshot is held to what the world
+        stores, its defaults filled in: one cell of air changed there is
+        found, in this code's words; the same change in the last snapshot,
+        which play follows, is not held to the world."""
+        written = self.run_placed.world_cells()
+        cell = next(cell for cell in bm._snapshot_cells(self.result["snapshots"]["first_0"])
+                    if cell not in written)
+        stored = self.save.get_block(*cell).canonical()
+        self.assertEqual(stored.name, "minecraft:air")
+        changed = json.loads(json.dumps(self.result))
+        with_cell(changed["snapshots"]["first_0"], cell, "minecraft:stone")
+        self.assertEqual(self.faults(changed), [
+            f"{cell}: the world stores {stored} there, and the game's first snapshot "
+            f"holds minecraft:stone"])
+        changed = json.loads(json.dumps(self.result))
+        with_cell(changed["snapshots"]["last_0"], cell, "minecraft:stone")
+        self.assertEqual(self.faults(changed), [])
+
+    def test_an_expect_that_fails_is_found_in_words(self):
+        """An ``--expect`` asks the block the named read holds at a cell and
+        each property it names, and nothing it leaves out: the chest named
+        bare, or with the facing it has, holds; named as another block, or
+        with a property at another value, it is found, naming what the game
+        held; a cell in no box is found as that."""
+        then, result = self.stepped()
+        held = bm._snapshot_cells(result["snapshots"]["lit_0"])[self.chest]
+        facing = BlockState.parse(held).properties["facing"]
+
+        def found(*expects):
+            return bm.seeded_faults(result, self.save, self.boxes, holds=self.holds,
+                                    then=then, expects=expects)
+
+        chest = BlockState.parse("minecraft:chest")
+        self.assertEqual(found(("lit", self.chest, chest)), [])
+        self.assertEqual(found(("lit", self.chest, BlockState.parse(
+            f"minecraft:chest[facing={facing}]"))), [])
+        for asked in ("minecraft:barrel", "minecraft:chest[type=left]"):
+            with self.subTest(asked=asked):
+                self.assertEqual(found(("lit", self.chest, BlockState.parse(asked))), [
+                    f"{self.chest}: --expect asked {asked} in the read lit, and the "
+                    f"game held {BlockState.parse(held)} there"])
+        outside = (9000, FLOOR, 9000)
+        self.assertEqual(found(("first", outside, chest)), [
+            f"{outside}: --expect asks the read first of a cell in no box"])
+
+    def test_a_same_that_differs_is_found_in_words(self):
+        """A ``--same`` holds two reads of one box equal cell for cell: as
+        taken, nothing; a state changed in the second, a block entity's text
+        changed there, and an entity's text changed in its entity read are
+        each named, in this code's words; a box the run did not read is
+        found as that."""
+        then, result = self.stepped()
+        run_box, pair_box = self.boxes
+
+        def found(changed, box):
+            return bm.seeded_faults(changed, self.save, self.boxes, holds=self.holds,
+                                    then=then, same=[("first", "lit", box)])
+
+        self.assertEqual(found(result, run_box), [])
+        self.assertEqual(found(result, pair_box), [])
+        low, high = run_box
+        cell = self.run_placed.world_cell(HopperRun.CORNER)
+        was = bm._snapshot_cells(result["snapshots"]["first_0"])[cell]
+        changed = json.loads(json.dumps(result))
+        with_cell(changed["snapshots"]["lit_0"], cell, "minecraft:stone")
+        self.assertEqual(found(changed, run_box), [
+            f"the box {low}..{high} in the read lit is not as in the read first: "
+            f"{cell} {was} in first, minecraft:stone in lit"])
+        changed = json.loads(json.dumps(result))
+        key = ",".join(str(c) for c in self.chest)
+        one = changed["snapshots"]["lit_0"]["block_entities"][key]
+        two = one.replace("}", ",Lock:1b}", 1) if "}" in one else one + "x"
+        changed["snapshots"]["lit_0"]["block_entities"][key] = two
+        self.assertEqual(found(changed, run_box), [
+            f"the box {low}..{high} in the read lit is not as in the read first: "
+            f"{self.chest} its block entity {one} in first, {two} in lit"])
+        cart = self.pair_placed.world_cell((1, 0, 0))
+        lit_reads = [event for event in result["events"]
+                     if event["op"] == "entities_abs"][2:4]
+        changed = json.loads(json.dumps(result))
+        index = changed["events"].index(lit_reads[1])
+        for entry in changed["events"][index]["entities"]:
+            if entry["id"] == "minecraft:hopper_minecart":
+                tag = parse_snbt(entry["nbt"])
+                tag["fall_distance"] = TagDouble(0.5)
+                entry["nbt"] = to_snbt(tag)
+        low, high = pair_box
+        self.assertEqual(found(changed, pair_box), [
+            f"the box {low}..{high} in the read lit is not as in the read first: "
+            f"{cart} a minecraft:hopper_minecart in first that lit does not hold as it "
+            f"stood; {cart} a minecraft:hopper_minecart in lit that first does not hold "
+            f"as it stands there"])
+        elsewhere = ((9000, FLOOR, 9000), (9001, FLOOR, 9001))
+        self.assertEqual(found(result, elsewhere), [
+            f"--same asks of the box {elsewhere[0]}..{elsewhere[1]}, which the run did "
+            f"not read"])
+
+    def test_an_expect_or_same_of_a_read_the_steps_do_not_take_is_found(self):
+        """An ``--expect`` or a ``--same`` naming a read the steps do not
+        take is found by name, and judged no further, whether or not the
+        result happens to hold a snapshot of that name: a read no step
+        takes is counted nowhere else, so an expectation nothing judged
+        would otherwise pass without a word."""
+        then, result = self.stepped()
+        chest = BlockState.parse("minecraft:chest")
+        run_box = self.boxes[0]
+        for steps, taken in (((), "first, last"), (then, "first, lit, last")):
+            with self.subTest(then=steps):
+                self.assertEqual(bm.seeded_faults(
+                    result, self.save, self.boxes, holds=self.holds, then=steps,
+                    expects=[("back", self.chest, chest)]
+                    + ([] if steps else [("lit", self.chest, chest)])), [
+                    *(["the run made 6 entity reads, and a seeded run makes 4, two "
+                       "a box"] if not steps else []),
+                    f"--expect asks the read 'back', which the run's steps do not "
+                    f"take: its reads are {taken}",
+                    *([f"--expect asks the read 'lit', which the run's steps do not "
+                       f"take: its reads are {taken}"] if not steps else [])])
+        self.assertEqual(bm.seeded_faults(
+            result, self.save, self.boxes, holds=self.holds, then=then,
+            same=[("first", "back", run_box), ("mid", "out", run_box)]), [
+            "--same asks the read 'back', which the run's steps do not take: its "
+            "reads are first, lit, last",
+            "--same asks the read 'mid', which the run's steps do not take: its "
+            "reads are first, lit, last",
+            "--same asks the read 'out', which the run's steps do not take: its "
+            "reads are first, lit, last"])
+
     def test_a_vendored_result_keeps_no_timing(self):
         record = bm.seeded_record(self.result)
         self.assertNotIn("origin", record)
@@ -2237,6 +2628,209 @@ class SeededRunTests(MachineSceneCase):
             "dimensions", "minecraft", "overworld", "region", "r.0.0.mca")])
 
 
+class SeededStepTests(MachineSceneCase):
+    """A seeded run's steps after its puts (``--then``): each in the order
+    given, a read named among them taken of every box as the first reads
+    are, the ticks they wait bounded with the rest; on the command line
+    kept in order, the run judged by them, ``--expect`` and ``--same``
+    held; and a malformed step, a read named twice or as the run's own, and
+    an ``--expect`` or ``--same`` of a read not taken, each a parser error,
+    nothing seeded."""
+
+    BOXES = [((0, 64, 0), (2, 65, 3)), ((10, 64, 0), (11, 65, 1))]
+
+    def test_the_steps_run_in_the_order_given_after_the_puts(self):
+        then = [("use", (0, 65, 0)), ("wait", 2), ("read", "lit"), ("use", (10, 65, 1)),
+                ("wait", 1), ("read", "mid")]
+        steps = bm.seeded_steps(self.BOXES, puts=[((1, 65, 0), CARGO, 64, 0)], then=then,
+                                wait=600)
+
+        def reads(word):
+            return ([("snapshot_abs", f"{word}_0"), ("snapshot_abs", f"{word}_1")]
+                    + [("entities_abs", None)] * 2)
+
+        self.assertEqual([(step["op"], step.get("name")) for step in steps], [
+            ("force_abs", None), ("force_abs", None), ("player_abs", None),
+            ("await_ticking", None), ("await_ticking", None), *reads("first"),
+            ("put_abs", None), ("pull_abs", None), ("wait", None), *reads("lit"),
+            ("pull_abs", None), ("wait", None), *reads("mid"), ("wait", None),
+            *reads("last")])
+        self.assertEqual([step for step in steps if step["op"] in ("pull_abs", "wait")], [
+            {"op": "pull_abs", "at": [0, 65, 0]}, {"op": "wait", "ticks": 2},
+            {"op": "pull_abs", "at": [10, 65, 1]}, {"op": "wait", "ticks": 1},
+            {"op": "wait", "ticks": 600}])
+        for word in ("lit", "mid"):
+            for index, (low, high) in enumerate(self.BOXES):
+                (shot,) = [step for step in steps if step.get("name") == f"{word}_{index}"]
+                self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+        self.assertEqual(bm.read_names(then), ("first", "lit", "mid", "last"))
+        self.assertEqual(bm.read_names(), ("first", "last"))
+        # With no steps the run is what it was.
+        self.assertEqual(bm.seeded_steps(self.BOXES, wait=600, then=()),
+                         bm.seeded_steps(self.BOXES, wait=600))
+        for bad in ([("read", "first")], [("read", "lit"), ("read", "lit")],
+                    [("read", "Lit")], [("jump", 1)], [("wait", -3)], [("wait", 0)],
+                    [("wait", "x")], [("wait", 2.5)], [("wait", True)],
+                    [("use", (1, 2))], [("use", "abc")], [("use", (1, 2, 3.0))],
+                    [("use", (1, True, 3))]):
+            with self.subTest(then=bad), self.assertRaises(NBTError):
+                bm.seeded_steps(self.BOXES, then=bad)
+        with self.assertRaisesRegex(NBTError, "a whole number of ticks, 1 or more"):
+            bm.seeded_case(self.BOXES, then=[("wait", "x")])
+        case = bm.seeded_case(self.BOXES, then=then, wait=600)
+        self.assertEqual(case.steps, bm.seeded_steps(self.BOXES, then=then, wait=600))
+        self.assertEqual(case.max_ticks, bm.AWAIT_TICKS * 2 + 600 + 3 + 200)
+
+    def run_main(self, directory, low, high, *more, result=None):
+        """``main --seeded`` over the box ``low..high`` of ``directory`` and
+        ``more``, the harness a fake answering ``result``: ``(code, out,
+        err, handed)``, ``handed`` the steps it was given, empty where it
+        was not run."""
+        handed = {}
+
+        def run(cases, version="26.3", *, seed=None, keep=False, **_):
+            (case,) = cases
+            handed["steps"] = case.steps
+            return gh.HarnessRun(returncode=0, seconds=0.0, workdir="",
+                                 results={case.id: [result]})
+
+        err = io.StringIO()
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", run), quiet() as out, \
+                contextlib.redirect_stderr(err):
+            try:
+                code = bm.main([directory, "--seeded", "--box", *(str(v) for v in low),
+                                *(str(v) for v in high), *(str(v) for v in more)])
+            except SystemExit as stopped:
+                code = stopped.code
+        return code, out.getvalue(), err.getvalue(), handed
+
+    def test_then_on_the_command_line_is_kept_in_order_and_judged_by(self):
+        """``--then`` steps reach the driver in the order given; the result
+        of a run that took them is judged by them, ``--expect`` and
+        ``--same`` held, and vendored; an ``--expect`` that fails and a
+        ``--same`` that differs are found, in this code's words, and
+        nothing vendored."""
+        directory, save = self.scene()
+        placed = laid(save, RUN.circuit(), ORIGIN)
+        save.save()
+        low, high = placed.box()
+        intake = placed.world_cell(HopperRun.INTAKE)
+        chest = placed.world_cell(HopperRun.CHEST)
+        then = [("use", intake), ("wait", 2), ("read", "lit")]
+        result = with_reads(game_result(save, [placed.box()]), 1, then)
+        files = tempfile.mkdtemp(prefix="bench-seeded-then-")
+        self.addCleanup(shutil.rmtree, files, ignore_errors=True)
+        vendor = os.path.join(files, "slices.json")
+        steps = ["--then", "use", *intake, "--then", "wait", "2", "--then", "read", "lit"]
+        held = bm._snapshot_cells(result["snapshots"]["lit_0"])[chest]
+        code, out, err, handed = self.run_main(
+            directory, low, high, *steps, "--expect", "lit", *chest, "minecraft:chest",
+            "--same", "first", "lit", *low, *high, "--vendor", vendor, result=result)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([step["op"] for step in handed["steps"]
+                          if step["op"] in ("pull_abs", "wait", "snapshot_abs")], [
+            "snapshot_abs", "pull_abs", "wait", "snapshot_abs", "wait", "snapshot_abs"])
+        self.assertIn("1 box in minecraft:overworld, 1 file seeded, 0 puts, 3 steps after "
+                      "them, a wait of 20 ticks", out)
+        with open(vendor, encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle),
+                             json.loads(json.dumps(bm.seeded_record(result))))
+        os.unlink(vendor)
+        changed = json.loads(json.dumps(result))
+        corner = placed.world_cell(HopperRun.CORNER)
+        was = bm._snapshot_cells(changed["snapshots"]["first_0"])[corner]
+        with_cell(changed["snapshots"]["lit_0"], corner, "minecraft:air")
+        code, out, err, handed = self.run_main(
+            directory, low, high, *steps, "--expect", "lit", *chest, "minecraft:barrel",
+            "--same", "first", "lit", *low, *high, "--vendor", vendor, result=changed)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f"  found: {chest}: --expect asked minecraft:barrel in the read lit, "
+                      f"and the game held {BlockState.parse(held)} there\n", out)
+        self.assertIn(f"  found: the box {low}..{high} in the read lit is not as in the "
+                      f"read first: {corner} {was} in first, minecraft:air in lit\n", out)
+        self.assertFalse(os.path.exists(vendor))
+
+    def test_a_wait_of_one_tick_or_more_is_taken(self):
+        """``--then wait N`` is taken from 1 tick on -- the slices' run waits
+        a single tick for the bridge's ``mid`` read -- and refused at 0."""
+        parser = bm._parser()
+        for ticks in (1, 2, 600):
+            with self.subTest(ticks=ticks):
+                self.assertEqual(bm._then([["wait", str(ticks)]], parser),
+                                 [("wait", ticks)])
+        with contextlib.redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit):
+            bm._then([["wait", "0"]], parser)
+        self.assertIn("--then wait is 1 tick or more, not 0", err.getvalue())
+
+    def test_a_malformed_step_is_a_parser_error_and_nothing_is_seeded(self):
+        directory, save = self.scene()
+        placed = laid(save, RUN.circuit(), ORIGIN)
+        save.save()
+        low, high = placed.box()
+        box = [*low, *high]
+        for more, words in (
+                (["--then", "jump", "1"],
+                 "--then is 'use X Y Z', 'wait N' or 'read NAME', not jump 1"),
+                (["--then", "use", "1", "2"],
+                 "--then use takes X Y Z, the lever's cell, not use 1 2"),
+                (["--then", "use", "a", "2", "3"],
+                 "--then use takes X Y Z, three whole numbers, not use a 2 3"),
+                (["--then", "wait"], "--then wait takes N, a number of ticks, not wait"),
+                (["--then", "wait", "x"],
+                 "--then wait takes N, a whole number of ticks, not wait x"),
+                (["--then", "wait", "0"], "--then wait is 1 tick or more, not 0"),
+                (["--then", "read", "Lit"],
+                 "--then read: a read's name is a letter, then letters, digits and "
+                 "underscores, not 'Lit'"),
+                (["--then", "read", "last"],
+                 "--then read: first and last are the seeded run's own reads, taken "
+                 "whatever the steps; name another, not 'last'"),
+                (["--then", "read", "lit", "--then", "read", "lit"],
+                 "--then read: the read 'lit' is named twice"),
+                (["--expect", "lit", *low, "minecraft:stone"],
+                 "--expect names the read 'lit', which the run does not take: its reads "
+                 "are first, last"),
+                (["--then", "read", "lit", "--same", "first", "out", *box],
+                 "--same names the read 'out', which the run does not take: its reads "
+                 "are first, lit, last"),
+                (["--same", "first", "first", *box],
+                 "--same compares two reads, not 'first' with itself")):
+            with self.subTest(more=more):
+                code, out, err, handed = self.run_main(directory, low, high, *more)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn(f"error: {words}\n", err)
+                self.assertEqual(handed, {})
+        outside = (high[0] + 5, high[1], high[2])
+        for more, words in (
+                (["--then", "use", *outside], f"--then use at {outside}: the cell lies in "
+                                              f"no box"),
+                (["--expect", "first", *outside, "minecraft:stone"],
+                 f"--expect first at {outside}: the cell lies in no box"),
+                (["--same", "first", "last", *outside, *outside],
+                 f"--same first last: the box {outside}..{outside} is none of the --box "
+                 f"boxes")):
+            with self.subTest(more=more):
+                code, out, err, handed = self.run_main(directory, low, high, *more)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn(f"refused: {words}\n", out)
+                self.assertEqual(handed, {})
+        code, out, err, handed = self.run_main(directory, low, high, "--expect", "first",
+                                               *low, "minecraft:stone[lit=true]")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("refused: minecraft:stone[lit=true] is not a state Minecraft", out)
+        self.assertEqual(handed, {})
+        for flag, more in (("--then", ["wait", "2"]), ("--expect", ["first", *low, "a"]),
+                           ("--same", ["first", "last", *box])):
+            with self.subTest(flag=flag), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit):
+                    bm.main([directory, "--box", *(str(v) for v in box), flag,
+                             *(str(v) for v in more)])
+                self.assertIn(f"{flag} goes with --seeded", err.getvalue())
+
+
 # -- the seeded read-back the game ran -----------------------------------------
 
 #: The seeded results the test server vendored (``bench_machine.py --seeded
@@ -2244,55 +2838,61 @@ class SeededRunTests(MachineSceneCase):
 #: and the frame-and-cart sample.
 SEEDED_DIR = os.path.join(_ROOT, "fixtures", "machines", "seeded")
 SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
-#: The floor blocks the seeded world's two machines stand on, unturned: a
-#: hopper run cased in stone, and the frame-and-cart sample five blocks east
-#: of its chest, four blocks of air between them, so no hopper of the run
-#: reaches the cart.
-#: Both stand in the 26.3 fixture's finished chunk (-30, 0), each casing
-#: course laid on its grass, whose top is y=62, so every cell of each box
-#: that a machine does not write is air.
-SEEDED_RUN_AT = (-474, 63, 9)
-SEEDED_PAIR_AT = (-467, 63, 10)
-#: The finished air chunks the seeded world is padded with round the
-#: fixture's own: x -32..-29, z -1..1.
-SEEDED_PADDING = ((-512, 0, -16), (-449, 0, 31))
-#: The stack the seeded run put into the hopper run's intake, as a player
-#: puts one, after its first reads.
-SEEDED_PUT = 64
+#: Every file ``seeded/`` may hold, each judged by a class here:
+#: ``hopper_run.json`` by :class:`SeededTests`, ``away.json``, the run of
+#: the world ``bm.seeded_world(away=True)`` makes, by
+#: :class:`SeededAwayTests`, and ``slices.json``, the run of the world
+#: ``bm.slices_world`` makes, by :class:`SeededSlicesTests`.
+SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
+                os.path.basename(bm.SLICES_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
 #: ``BlockEntity.saveWithFullMetadata`` adds, and the ``keepPacked``
 #: ``LevelChunk.getBlockEntityNbtForSaving`` adds after it (javap, 26.3).
 _CHUNK_KEYS = ("id", "x", "y", "z", "keepPacked")
+#: The run of the world stood away from rest (``bm.AWAY_VENDOR``).
+AWAY_RESULT = os.path.join(_ROOT, *bm.AWAY_VENDOR.split("/"))
+#: The keys of the cart, stood :data:`bm.AWAY_LIFT` up and off the ground,
+#: whose values the game's last entity read holds otherwise than a writer
+#: writes a cart at rest: none. None was predicted, with which play-state
+#: keys a landing might keep left open -- a ``Rotation`` the fall set, a
+#: ``Motion`` y of -0.0 -- and the seeded run vendored as
+#: ``fixtures/machines/seeded/away.json`` (2026-11-29) showed none: the cart
+#: came to rest on its cell's floor as the writer's own bytes.
+AWAY_CART_KEPT = frozenset()
+#: The seeded world ``bm.seeded_world`` makes, once a process for each
+#: ``away``: ``{away: (listing, given)}``, the directories and files it
+#: wrote (:func:`_listing`) and what the call gave.
+_SEEDED: dict = {}
 
 
-def seeded_world(directory) -> tuple:
-    """The world the seeded run seeded, made again in ``directory`` as that
-    run made it: ``fixtures/modern/``'s ``level.dat`` and region, padded
-    with finished air chunks (:data:`SEEDED_PADDING`) and saved; then,
-    loaded afresh, a hopper run cased in stone written by
-    ``Builder.machine`` on :data:`SEEDED_RUN_AT` at ``run``, from the
-    shipped table, and ``examples/circuits.py``'s frame-and-cart sample on
-    :data:`SEEDED_PAIR_AT` with ``proof="static"``, since no verdict pins
-    it; the session finished, and saved. Gives ``(run, pair, results,
-    finished)``: the two placed, their two machine results and what
-    ``finish()`` found."""
-    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
-    os.makedirs(region)
-    shutil.copyfile(MODERN_LEVEL_DAT, os.path.join(directory, "level.dat"))
-    shutil.copyfile(MODERN_REGION, os.path.join(region, os.path.basename(MODERN_REGION)))
-    save = MinecraftSave.load(directory)
-    save.create_chunks(*SEEDED_PADDING, dimension=OVERWORLD)
-    save.save()
-    save = MinecraftSave.load(directory)
-    run = RUN.at(*SEEDED_RUN_AT)
-    pair = _load("circuits", _EXAMPLES).SAMPLES["frame and cart"].at(*SEEDED_PAIR_AT)
-    b = Builder(save, dimension=OVERWORLD)
-    results = (b.machine(run, proof="run"), b.machine(pair, proof="static"))
-    finished = b.finish()
-    save.save()
-    return run, pair, results, finished
+def _seeded_made(away) -> tuple:
+    """``(listing, given)``: the seeded world ``bm.seeded_world(away=away)``
+    makes, made once a process (:data:`_SEEDED`)."""
+    if away not in _SEEDED:
+        made = tempfile.mkdtemp(prefix="bench-seeded-made-")
+        try:
+            world = os.path.join(made, "world")
+            given = bm.seeded_world(world, away=away)
+            _SEEDED[away] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _SEEDED[away]
+
+
+def seeded_copy(directory, *, away=False) -> tuple:
+    """The seeded world, as ``bm.seeded_world(away=away)`` makes it, written
+    into ``directory``, and what that call gave. The world is made once a
+    process for each ``away`` and its files written out afresh for every
+    caller, so a caller that changes its copy changes no other."""
+    (folders, files), given = _seeded_made(away)
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
 
 
 class SeededTests(MachineSceneCase):
@@ -2306,7 +2906,8 @@ class SeededTests(MachineSceneCase):
     is ``fixtures/machines/seeded/hopper_run.json``.
 
     The oracle is that result, the game's own answer. The world is made
-    again here as the run made it (:func:`seeded_world`), its entities given
+    again here as the run made it, by the function the run's world was
+    made by (``bm.seeded_world``, :func:`seeded_copy`), its entities given
     fresh identities by the paste as they were then, so what the writer
     stores now is held to what the game held of it then: the judge the run
     was held by finds nothing in it again; every block entity and entity
@@ -2327,7 +2928,7 @@ class SeededTests(MachineSceneCase):
         cls.directory = tempfile.mkdtemp(prefix="bench-seeded-world-")
         cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
         cls.run_placed, cls.pair_placed, cls.results, cls.finished = \
-            seeded_world(cls.directory)
+            seeded_copy(cls.directory)
         cls.save = MinecraftSave.load(cls.directory)
         cls.placed = (cls.run_placed, cls.pair_placed)
         cls.boxes = [placed.box() for placed in cls.placed]
@@ -2335,7 +2936,7 @@ class SeededTests(MachineSceneCase):
         cls.chest = cls.run_placed.world_cell(HopperRun.CHEST)
         # What the run asked of its last snapshot: every ingot put in the
         # chest, and none left behind in a hopper.
-        cls.holds = [(cls.chest, CARGO, SEEDED_PUT)] + [
+        cls.holds = [(cls.chest, CARGO, bm.SEEDED_PUT)] + [
             (cls.run_placed.world_cell(h), CARGO, 0) for h in HopperRun.HOPPERS]
 
     def setUp(self):
@@ -2349,7 +2950,8 @@ class SeededTests(MachineSceneCase):
     def test_the_vendored_result_is_the_seeded_run_of_the_two_machines(self):
         """The result is what the bench vendors of a seeded run of the two
         boxes and that put, and nothing else under ``seeded/`` goes
-        unjudged: the run's id and dimension, no timing kept and no corner
+        unjudged but what a class here judges once it is vendored
+        (:data:`SEEDED_FILES`): the run's id and dimension, no timing kept and no corner
         the test server drew for itself; each event the driver recorded the
         step the bench handed it, in order, holding what that step asked --
         the snapshots and the wait record none, and how long the wait was is
@@ -2358,14 +2960,14 @@ class SeededTests(MachineSceneCase):
         written and air where a machine writes none. The world made again
         is the one that was seeded: the run written at ``run``, the sample
         static, and nothing ``finish()`` found."""
-        self.assertEqual(sorted(name for name in os.listdir(SEEDED_DIR)
-                                if name.endswith(".json")),
-                         [os.path.basename(SEEDED_RESULT)])
+        found = sorted(name for name in os.listdir(SEEDED_DIR) if name.endswith(".json"))
+        self.assertIn(os.path.basename(SEEDED_RESULT), found)
+        self.assertLessEqual(set(found), set(SEEDED_FILES))
         self.assertEqual((self.result["id"], self.result["dimension"]),
                          (bm.SEEDED_ID, OVERWORLD))
         self.assertEqual(bm.seeded_record(self.result), self.result)
         steps = [step for step in bm.seeded_steps(
-            self.boxes, puts=[(self.intake, CARGO, SEEDED_PUT, 0)])
+            self.boxes, puts=[(self.intake, CARGO, bm.SEEDED_PUT, 0)])
             if step["op"] not in ("snapshot_abs", "wait")]
         events = self.result["events"]
         self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
@@ -2415,7 +3017,7 @@ class SeededTests(MachineSceneCase):
                                           holds=[(self.chest, CARGO, 0)],
                                           dimension=OVERWORLD), [
             f"{self.chest}: 0 {CARGO} was asked, and the game's last snapshot holds "
-            f"{SEEDED_PUT}"])
+            f"{bm.SEEDED_PUT}"])
 
     def test_what_the_writer_stores_is_the_games_own_text_of_it(self):
         """What the writer stores is the game's own text of it, byte for
@@ -2581,7 +3183,7 @@ class SeededTests(MachineSceneCase):
         stored[at] = TagCompound([*parse_snbt(after[",".join(str(c) for c in self.chest)])
                                   .items(), *chunk_keys])
         self.assertEqual(self.run_placed.verify(save, at_rest=True, dimension=OVERWORLD), [
-            f"{self.chest}: its minecraft:chest holds {Stack(CARGO, SEEDED_PUT).describe()} "
+            f"{self.chest}: its minecraft:chest holds {Stack(CARGO, bm.SEEDED_PUT).describe()} "
             f"in slot 0, where the rule has empty"])
 
     def hold_as_the_game_held(self, save) -> None:
@@ -2624,6 +3226,1242 @@ class SeededTests(MachineSceneCase):
                 listed = storage.data["Entities"]
                 listed[:] = [tag for tag in listed
                              if not bm._inside(bm._floor_of(tag), low, high)] + here
+
+
+
+class SeededAwayTests(MachineSceneCase):
+    """The seeded run of entities stood away from rest, judged again. The
+    world ``bm.seeded_world(away=True)`` makes -- the hopper run and the
+    frame-and-cart sample written by ``Builder.machine``, then the sample's
+    frame stood at its cell's center with its yaw turned a quarter and its
+    cart lifted ``AWAY_LIFT`` within its cell and off the ground
+    (``bm.stand_away``) -- was seeded into the game's test server and the
+    sample's box read, waited on ``AWAY_WAIT`` ticks, and read again; the
+    result, less its timings, is ``fixtures/machines/seeded/away.json``.
+
+    The oracle is that result, the game's own answer to what it makes of an
+    occupant stored otherwise than at rest, which ``Occupant.read`` reads as
+    play: the frame, rewritten from its ``Facing`` and its cell as the game
+    loads it, is in the first entity read byte for byte what a writer
+    writes; and the cart, which had not yet fallen at the first read, by the
+    last stands on its cell's floor, every key as a writer writes a cart at
+    rest but those of :data:`AWAY_CART_KEPT`. The world is made again here
+    by the function the run's world was made by, its entities given fresh
+    identities by the paste, so each comparison holds the game's text with
+    the game's own ``UUID``."""
+
+    FRAME = "minecraft:item_frame"
+    CART = "minecraft:hopper_minecart"
+
+    @classmethod
+    def setUpClass(cls):
+        with open(AWAY_RESULT, encoding="utf-8") as handle:
+            cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-seeded-away-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.run_placed, cls.pair_placed, _, _, cls.moved = seeded_copy(
+            cls.directory, away=True)
+        cls.save = MinecraftSave.load(cls.directory)
+        cls.box = cls.pair_placed.box()
+        cls.written = cls.pair_placed.world_entities()
+        cls.frame = cls.pair_placed.world_cell((0, 0, 0))
+        cls.cart = cls.pair_placed.world_cell((1, 0, 0))
+
+    def setUp(self):
+        self.result = json.loads(self.text)
+
+    def reads(self) -> tuple:
+        """The result's two entity reads of the box: the first once its
+        chunk ticked, the last ``AWAY_WAIT`` ticks on."""
+        first, last = [event for event in self.result["events"]
+                       if event["op"] == "entities_abs"]
+        return first, last
+
+    def game_entity(self, event, ident) -> TagCompound:
+        """The tag the game read for ``ident`` in ``event``, once its text
+        reads back to itself."""
+        (entry,) = [entry for entry in event["entities"] if entry["id"] == ident]
+        self.assertEqual(to_snbt(parse_snbt(entry["nbt"])), entry["nbt"])
+        return parse_snbt(entry["nbt"])
+
+    def at_rest(self, ident, game) -> TagCompound:
+        """What a writer writes of the sample's ``ident`` at rest in its
+        cell, under the ``UUID`` the game read in ``game``."""
+        cell = self.frame if ident == self.FRAME else self.cart
+        return self.written[cell].nbt(DV, cell=cell, uuid=Occupant.read(game, DV).uuid)
+
+    def test_the_stored_world_stands_each_away_and_reads_as_the_sample(self):
+        """The world made again stores the frame at its cell's center with a
+        ``Rotation`` other than the one a writer writes, and the cart
+        ``AWAY_LIFT`` over its cell's floor with ``OnGround`` 0b; each reads
+        typed, in its own cell, as the sample's occupant. The result is the
+        seeded run of that one box: its id and dimension, no timing kept,
+        each event the step the bench handed the driver with what that step
+        asked, and a first and a last snapshot of the box holding every cell
+        as written and air where the sample writes none."""
+        self.assertEqual([line.split(": the ")[0] for line in self.moved],
+                         [str(self.frame), str(self.cart)])
+        stored = {ident: parse_snbt(text) for ident, text in
+                  _stored_in(self.save, self.box).items()}
+        self.assertEqual(sorted(stored), [self.CART, self.FRAME])
+        frame, cart = stored[self.FRAME], stored[self.CART]
+        rest_frame = self.at_rest(self.FRAME, frame)
+        self.assertEqual([float(v) for v in frame["Pos"]], [v + 0.5 for v in self.frame])
+        self.assertNotEqual([float(v) for v in frame["Rotation"]],
+                            [float(v) for v in rest_frame["Rotation"]])
+        x, y, z = (float(v) for v in cart["Pos"])
+        self.assertEqual(y, self.cart[1] + bm.AWAY_LIFT)
+        self.assertEqual(int(cart["OnGround"]), 0)
+        for cell, tag in ((self.frame, frame), (self.cart, cart)):
+            placed = Occupant.read(tag, DV)
+            self.assertFalse(placed.occupant.raw)
+            self.assertEqual(placed.cell, cell)
+            self.assertEqual(placed.occupant, self.written[cell])
+
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        steps = [step for step in bm.seeded_steps([self.box], wait=bm.AWAY_WAIT)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for event, step in zip(events, steps):
+            for key in sorted(set(event) & set(step)):
+                self.assertEqual(event[key], step[key], key)
+        self.assertEqual(sorted(self.result["snapshots"]), ["first_0", "last_0"])
+        low, high = self.box
+        cells = self.pair_placed.world_cells()
+        for word in ("first", "last"):
+            shot = self.result["snapshots"][f"{word}_0"]
+            self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+            held = bm._snapshot_cells(shot)
+            self.assertEqual(len(held), (high[0] - low[0] + 1) * (high[1] - low[1] + 1)
+                             * (high[2] - low[2] + 1))
+            for cell, text in sorted(held.items()):
+                want = cells.get(cell, BlockState.parse("minecraft:air"))
+                self.assertEqual(BlockState.parse(text).canonical(), want.canonical(), cell)
+
+    def test_seeded_faults_finds_nothing_in_the_vendored_result(self):
+        """The judge the run was held by finds nothing over the world made
+        again: both entities found by id in their cells, each reading as
+        stored -- typed, its play state apart -- in the first entity read
+        and in the last, and nothing extra; though by the last the cart the
+        game set down on its floor no longer stands where it was stored."""
+        self.assertEqual(bm.seeded_faults(self.result, self.save, [self.box],
+                                          dimension=OVERWORLD), [])
+        _, last = self.reads()
+        self.assertNotEqual(to_snbt(self.game_entity(last, self.CART)["Pos"]),
+                            to_snbt(_stored_tag(self.save, self.box, self.CART)["Pos"]))
+
+    def test_the_game_hung_the_frame_as_a_writer_writes_it(self):
+        """The frame stored at its cell's center with its yaw turned is, in
+        the game's first entity read -- as it loaded it, before any tick
+        could move it -- byte for byte what ``Occupant.nbt`` writes of it at
+        rest under the game's ``UUID``: ``Pos`` on the face it hangs on and
+        ``Rotation`` from its ``Facing``. So is it in the last."""
+        stored = _stored_tag(self.save, self.box, self.FRAME)
+        for event in self.reads():
+            game = self.game_entity(event, self.FRAME)
+            rest = self.at_rest(self.FRAME, game)
+            self.assertEqual(to_snbt(game), to_snbt(rest))
+            for key in ("Pos", "Rotation"):
+                self.assertNotEqual(to_snbt(game[key]), to_snbt(stored[key]), key)
+
+    def test_the_cart_came_to_rest_on_its_cells_floor(self):
+        """In the first entity read the cart stands as stored, lifted and
+        off the ground, but for the game's ``UUID``: it had not yet fallen.
+        In the last its ``Pos`` y is its cell's floor and ``OnGround`` 1b,
+        and the keys whose values differ from what a writer writes of it at
+        rest are among the play-state keys ``Occupant.read`` sets apart and
+        are exactly :data:`AWAY_CART_KEPT`."""
+        first, last = self.reads()
+        stored = _stored_tag(self.save, self.box, self.CART)
+        game = self.game_entity(first, self.CART)
+        self.assertEqual(to_snbt(TagCompound((k, v) for k, v in game.items() if k != "UUID")),
+                         to_snbt(TagCompound((k, v) for k, v in stored.items()
+                                             if k != "UUID")))
+        game = self.game_entity(last, self.CART)
+        self.assertEqual(float(game["Pos"][1]), float(self.cart[1]))
+        self.assertEqual(int(game["OnGround"]), 1)
+        rest = self.at_rest(self.CART, game)
+        self.assertEqual(sorted(game), sorted(rest))
+        differ = frozenset(key for key in game if to_snbt(game[key]) != to_snbt(rest[key]))
+        self.assertLessEqual(differ, frozenset((*craft_contents._PLAY_STATE, "Pos")))
+        self.assertEqual(differ, AWAY_CART_KEPT)
+
+
+def _stored_tag(save, box, ident) -> TagCompound:
+    """The tag ``save`` stores for ``ident`` in ``box``, its one entity of
+    that id."""
+    (tag,) = [parse_snbt(text) for found, text in _stored_in(save, box).items()
+              if found == ident]
+    return tag
+
+
+def _stored_in(save, box, *, uuid=True) -> dict:
+    """``{id: text}`` of every entity ``save`` stores in ``box``, one an
+    id, each its SNBT text; less its ``UUID``, which a paste mints afresh,
+    where ``uuid`` is false."""
+    dim = save.dimension(OVERWORLD)
+    found = {}
+    for chunk in bm._chunks(*box):
+        version, listed, unread = bm._stored_entities(dim, chunk, *box)
+        assert unread is None, unread
+        for _, tag in listed:
+            assert str(tag["id"]) not in found
+            found[str(tag["id"])] = to_snbt(tag if uuid else TagCompound(
+                (key, value) for key, value in tag.items() if key != "UUID"))
+    return found
+
+
+def _numbers(values) -> str:
+    return "[" + ", ".join(f"{float(v):g}" for v in values) + "]"
+
+
+class StandAwayTests(unittest.TestCase):
+    """``stand_away`` over the seeded world (``bm.seeded_world``): what it
+    moves, cell by cell, each still reading as the occupant written; each
+    refusal, with nothing changed; that it saves nothing itself; and
+    ``--make-seeded``, which makes the world and prints the ``--seeded``
+    command that runs it, refused into a directory that holds a file."""
+
+    FRAME = "minecraft:item_frame"
+    CART = "minecraft:hopper_minecart"
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-stand-away-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+        self.run_placed, self.pair_placed = seeded_copy(self.directory)[:2]
+        self.save = MinecraftSave.load(self.directory)
+        self.box = self.pair_placed.box()
+        self.frame = self.pair_placed.world_cell((0, 0, 0))
+        self.cart = self.pair_placed.world_cell((1, 0, 0))
+        self.before = _stored_in(self.save, self.box)
+
+    def entity(self, ident):
+        """The tag ``self.save`` stores for ``ident`` in the sample's box."""
+        dim = self.save.dimension(OVERWORLD)
+        for chunk in bm._chunks(*self.box):
+            for _, tag in bm._stored_entities(dim, chunk, *self.box)[1]:
+                if str(tag["id"]) == ident:
+                    return tag
+        raise AssertionError(f"no {ident} stored")
+
+    def assertRefused(self, boxes, words):
+        with self.assertRaises(NBTError) as caught:
+            bm.stand_away(self.save, boxes)
+        self.assertEqual(str(caught.exception), words)
+        self.assertEqual(_stored_in(self.save, self.box), self.before,
+                         "a refusal changed what the save stores")
+
+    def test_what_it_moves_cell_by_cell(self):
+        """The frame stood at its cell's center with its yaw turned a
+        quarter, wrapped into [-180, 180), and its pitch kept; the cart
+        lifted ``AWAY_LIFT`` within its cell, ``OnGround`` 0b; every other
+        key of each as it was; one line each, in cell order; and each reads
+        as the occupant the sample wrote, typed, in its own cell."""
+        frame_before = parse_snbt(self.before[self.FRAME])
+        cart_before = parse_snbt(self.before[self.CART])
+        yaw, pitch = (float(v) for v in frame_before["Rotation"])
+        self.assertEqual((yaw, pitch), (180.0, 0.0))
+        center = [value + 0.5 for value in self.frame]
+        x, y, z = (float(v) for v in cart_before["Pos"])
+        self.assertEqual(y, float(self.cart[1]))
+        moved = bm.stand_away(self.save, [self.box])
+        self.assertEqual(moved, [
+            f"{self.frame}: the {self.FRAME} stood at its cell's center, "
+            f"{_numbers(center)}, its Rotation [180, 0] turned to [-90, 0]",
+            f"{self.cart}: the {self.CART} lifted 0.5 within its cell, its Pos y "
+            f"{y:g} to {y + 0.5:g}, OnGround 0b"])
+        self.assertEqual(bm.AWAY_LIFT, 0.5)
+        frame, cart = self.entity(self.FRAME), self.entity(self.CART)
+        self.assertEqual([float(v) for v in frame["Pos"]], center)
+        self.assertEqual([float(v) for v in frame["Rotation"]], [-90.0, 0.0])
+        self.assertEqual([float(v) for v in cart["Pos"]], [x, y + bm.AWAY_LIFT, z])
+        self.assertEqual(int(cart["OnGround"]), 0)
+        for tag, before, changed in ((frame, frame_before, ("Pos", "Rotation")),
+                                     (cart, cart_before, ("Pos", "OnGround"))):
+            self.assertEqual(list(tag), list(before))
+            self.assertEqual({key: to_snbt(value) for key, value in tag.items()
+                              if key not in changed},
+                             {key: to_snbt(value) for key, value in before.items()
+                              if key not in changed})
+            self.assertTrue(all(to_snbt(tag[key]) != to_snbt(before[key])
+                                for key in changed))
+        written = self.pair_placed.world_entities()
+        for cell, tag in ((self.frame, frame), (self.cart, cart)):
+            placed = Occupant.read(tag, DV)
+            self.assertFalse(placed.occupant.raw)
+            self.assertEqual(placed.cell, cell)
+            self.assertEqual(placed.occupant, written[cell])
+
+    def test_a_yaw_turned_past_a_half_turn_wraps(self):
+        """A yaw of 135 turned a quarter is -135, never 225."""
+        frame = self.entity(self.FRAME)
+        frame["Rotation"] = TagList([TagFloat(135.0), TagFloat(0.0)],
+                                    element_type=TAG_FLOAT)
+        bm.stand_away(self.save, [self.box])
+        self.assertEqual([float(v) for v in self.entity(self.FRAME)["Rotation"]],
+                         [-135.0, 0.0])
+
+    def test_it_saves_nothing_itself_and_the_world_stood_away_is_the_one_made(self):
+        """Nothing on disk moves until the save is saved; saved, it stores
+        what ``seeded_world(away=True)`` makes, which gives what moved."""
+        listing = _listing(self.directory)
+        moved = bm.stand_away(self.save, [self.box])
+        self.assertEqual(_listing(self.directory), listing)
+        self.assertEqual(_stored_in(MinecraftSave.load(self.directory), self.box),
+                         self.before)
+        self.save.save()
+        stood = _stored_in(MinecraftSave.load(self.directory), self.box)
+        self.assertNotEqual(stood, self.before)
+        away = tempfile.mkdtemp(prefix="bench-stand-away-made-")
+        self.addCleanup(shutil.rmtree, away, ignore_errors=True)
+        given = seeded_copy(away, away=True)
+        self.assertEqual(len(given), 5)
+        self.assertEqual(given[4], moved)
+        self.assertEqual(_stored_in(MinecraftSave.load(away), self.box, uuid=False),
+                         _stored_in(MinecraftSave.load(self.directory), self.box,
+                                    uuid=False))
+        self.assertEqual(_stored_in(MinecraftSave.load(away), self.run_placed.box()), {})
+
+    def test_a_box_holding_no_frame_and_no_cart_is_refused(self):
+        low, high = self.run_placed.box()
+        words = (f"the box {low}..{high} holds no item frame and no minecart to "
+                 f"stand away")
+        self.assertRefused([(low, high)], words)
+        self.assertRefused([self.box, (low, high)], words)
+
+    def test_a_cart_with_a_block_over_it_is_refused(self):
+        above = (self.cart[0], self.cart[1] + 1, self.cart[2])
+        self.save.set_block(*above, "minecraft:stone", dimension=OVERWORLD)
+        self.assertRefused([self.box], (
+            f"the {self.CART} at {self.cart} has minecraft:stone over it, and a cart "
+            f"lifted into a block stands inside it, which no play leaves and no "
+            f"run here has read"))
+
+    def test_an_entity_that_does_not_read_typed_once_moved_is_refused(self):
+        """A cart standing in the top of its cell, lifted, stands in the cell
+        over it; a frame holding a key no frame writes reads raw."""
+        cart = self.entity(self.CART)
+        x, y, z = (float(v) for v in cart["Pos"])
+        cart["Pos"] = TagList([TagDouble(x), TagDouble(y + 0.75), TagDouble(z)],
+                              element_type=TAG_DOUBLE)
+        self.before = _stored_in(self.save, self.box)
+        over = (self.cart[0], self.cart[1] + 1, self.cart[2])
+        self.assertRefused([self.box], (
+            f"the {self.CART} at {self.cart} does not read as an occupant once "
+            f"moved: it stands in {over}, not {self.cart}"))
+        cart["Pos"] = TagList([TagDouble(x), TagDouble(y), TagDouble(z)],
+                              element_type=TAG_DOUBLE)
+        self.entity(self.FRAME)["Silent"] = TagByte(1)
+        self.before = _stored_in(self.save, self.box)
+        self.assertRefused([self.box], (
+            f"the {self.FRAME} at {self.frame} does not read as an occupant once "
+            f"moved: it reads raw, kept as stored"))
+        del self.entity(self.FRAME)["Silent"]
+        for rotation in ([float("nan"), 0.0], [0.0, float("inf")]):
+            with self.subTest(rotation=rotation):
+                self.entity(self.FRAME)["Rotation"] = TagList(
+                    [TagFloat(v) for v in rotation], element_type=TAG_FLOAT)
+                self.before = _stored_in(self.save, self.box)
+                self.assertRefused([self.box], (
+                    f"the {self.FRAME} at {self.frame} does not read as an "
+                    f"occupant once moved: its Rotation is not two finite numbers, "
+                    f"which the game discards as it loads it"))
+
+    def test_an_entity_that_reads_as_another_occupant_once_moved_is_refused(self):
+        """Typed and in its own cell, but read as another occupant than the
+        one it stored: refused, naming both."""
+        stored = {id(self.entity(self.FRAME)), id(self.entity(self.CART))}
+        other = Occupant.minecart("plain")
+        original = Occupant.read
+
+        def read(tag, data_version, **kw):
+            placed = original(tag, data_version, **kw)
+            if id(tag) not in stored and str(tag["id"]) == self.FRAME:
+                return placed._replace(occupant=other)
+            return placed
+
+        written = self.pair_placed.world_entities()[self.frame]
+        with mock.patch.object(Occupant, "read", staticmethod(read)):
+            self.assertRefused([self.box], (
+                f"the {self.FRAME} at {self.frame} does not read as an occupant "
+                f"once moved: it reads as {other.describe()}, not "
+                f"{written.describe()}"))
+
+    def make_seeded(self, *argv):
+        with quiet() as out:
+            code = bm.main(["--make-seeded", *argv])
+        return code, out.getvalue()
+
+    def test_make_seeded_into_a_directory_that_holds_a_file_is_refused(self):
+        held = os.path.join(self.directory, "keep.txt")
+        with open(held, "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        for more in ((), ("--away",)):
+            with self.subTest(more=more):
+                code, out = self.make_seeded(self.directory, *more)
+                self.assertEqual(code, 2, out)
+                self.assertIn(f"refused: {self.directory} is there and is not empty: a "
+                              f"seeded world is made in a new directory", out)
+                self.assertEqual(_listing(self.directory), listing)
+        with self.assertRaises(NBTError) as caught:
+            bm.seeded_world(self.directory)
+        self.assertEqual(str(caught.exception), (
+            f"{self.directory} is there and is not empty: a seeded world is made in "
+            f"a new directory"))
+
+    def test_make_seeded_goes_with_no_other_mode(self):
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--box", "0", "0", "0", "1", "1", "1"],
+                     ["--wait", "100"], [self.directory]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    bm.main(["--make-seeded", new, *more])
+                self.assertEqual(caught.exception.code, 2)
+        self.assertFalse(os.path.exists(new))
+        with quiet(), contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit):
+                bm.main([self.directory, "--seeded", "--box", *(
+                    str(v) for v in (*self.box[0], *self.box[1])), "--away"])
+        self.assertIn("--away does not go with --seeded", err.getvalue())
+
+    def printed_command(self, out):
+        """The ``--seeded`` command ``--make-seeded`` printed, parsed as
+        the bench parses its own command line."""
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        words = shlex.split(line)
+        self.assertEqual(words[:2], ["python", "tools/bench_machine.py"])
+        return bm._parser().parse_args(words[2:])
+
+    def test_make_seeded_prints_the_command_of_each_seeded_run(self):
+        """Alone: both boxes, the put, the wait and every count the vendored
+        run asked, vendored where ``hopper_run.json`` stands. With
+        ``--away``: what moved, and the sample's box alone, waiting 100
+        ticks, vendored as ``away.json``; the world it made stores the
+        entities stood away."""
+        # main makes each world through bm.seeded_world, which seeded_copy
+        # memoizes: the world written is the one that call makes, and
+        # nothing is built twice.
+        for away in (False, True):
+            _seeded_made(away)
+        patcher = mock.patch.object(bm, "seeded_world", side_effect=(
+            lambda directory, *, away=False: seeded_copy(directory, away=away)))
+        made = patcher.start()
+        self.addCleanup(patcher.stop)
+        world = os.path.join(self.directory, "made")
+        code, out = self.make_seeded(world)
+        self.assertEqual(code, 0, out)
+        args = self.printed_command(out)
+        run_box = self.run_placed.box()
+        self.assertEqual((args.world, args.seeded), (world, True))
+        self.assertEqual(args.box, [[*run_box[0], *run_box[1]],
+                                    [*self.box[0], *self.box[1]]])
+        intake = self.run_placed.world_cell(HopperRun.INTAKE)
+        chest = self.run_placed.world_cell(HopperRun.CHEST)
+        self.assertEqual(args.put, [[*(str(v) for v in intake), CARGO, "64"]])
+        self.assertEqual((args.wait, args.vendor),
+                         (600, "fixtures/machines/seeded/hopper_run.json"))
+        self.assertEqual(bm._holds(args.holds), [(chest, CARGO, bm.SEEDED_PUT)] + [
+            (self.run_placed.world_cell(h), CARGO, 0) for h in HopperRun.HOPPERS])
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(SEEDED_RESULT))
+        self.assertEqual(_stored_in(MinecraftSave.load(world), self.box, uuid=False),
+                         _stored_in(self.save, self.box, uuid=False))
+
+        away = os.path.join(self.directory, "away")
+        code, out = self.make_seeded(away, "--away")
+        self.assertEqual(code, 0, out)
+        args = self.printed_command(out)
+        self.assertEqual((args.world, args.seeded, args.box, args.put, args.holds),
+                         (away, True, [[*self.box[0], *self.box[1]]], [], []))
+        self.assertEqual((args.wait, args.vendor),
+                         (100, "fixtures/machines/seeded/away.json"))
+        for line in bm.stand_away(self.save, [self.box]):
+            self.assertIn(f"  {line}\n", out)
+        self.assertEqual(_stored_in(MinecraftSave.load(away), self.box, uuid=False),
+                         _stored_in(self.save, self.box, uuid=False))
+        self.assertEqual(made.call_args_list,
+                         [mock.call(world, away=False), mock.call(away, away=True)])
+
+
+# -- the slices' world ---------------------------------------------------------
+
+#: The catalog's samples, by name, as the slices' world writes them.
+SLICE_RULES = {entry.rule: catalog.samples(entry)[0] for entry in catalog.RULES}
+#: The pistons family's fixture, which holds the bridge's records.
+PISTONS = os.path.join(_ROOT, "fixtures", "machines", "pistons.json")
+
+
+@contextlib.contextmanager
+def slice_tables(verdicts=None):
+    """The tables the slices' world is written under: the shipped ones,
+    nothing patched, as ``--make-slices`` reads them -- the bridge's
+    verdicts among them, vendored with the pistons family -- or the
+    verdict table patched to ``verdicts``, and the class table patched
+    empty beside it, as every test that patches the verdicts does. The
+    shipped table is read rather than a stand-in for the bridge, so a run
+    of the game that moves the bridge's verdicts moves these tests with
+    it, as it moves the command G-slices runs."""
+    if verdicts is None:
+        yield
+        return
+    with mock.patch.object(proven, "VERDICTS", verdicts), \
+            mock.patch.object(proven, "CLASSES", {}, create=True):
+        yield
+
+
+def bridge_record():
+    """The pistons family's record of the slices' bridge in its scenario
+    ``toggle`` facing south, as ``fixtures/machines/pistons.json`` holds
+    it: what ``slice_measures`` reads its ticks from."""
+    pin = SLICE_RULES["RetractableBridge"].circuit().layout_digest()
+    (record,) = [record for record in sc.read_cases(PISTONS)
+                 if record.pin == pin and record.scenario_name == "toggle"
+                 and (record.facing, record.mirrored) == ("south", False)]
+    return record
+
+
+def family_cases(records):
+    """``bm._family_cases`` with the pistons family answered by ``records``
+    -- the bridge's vendored record changed in one thing -- every other
+    family read from its fixture."""
+    real = bm._family_cases
+    answered = tuple(records)
+
+    def cases(family):
+        return answered if family == "pistons" else real(family)
+    return cases
+
+
+#: The slices' world ``bm.slices_world`` makes under :func:`slice_tables`,
+#: once a process: ``(listing, given)``.
+_SLICES: dict = {}
+
+
+def _slices_made() -> tuple:
+    if not _SLICES:
+        made = tempfile.mkdtemp(prefix="bench-slices-made-")
+        try:
+            world = os.path.join(made, "world")
+            with slice_tables():
+                given = bm.slices_world(world)
+            _SLICES["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _SLICES["made"]
+
+
+def slices_copy(directory) -> dict:
+    """The slices' world, as ``bm.slices_world`` makes it under
+    :func:`slice_tables`, written into ``directory``, and what that call
+    gave; made once a process and written out afresh for every caller."""
+    (folders, files), given = _slices_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+class SlicesWorldTests(unittest.TestCase):
+    """``slices_world`` and ``--make-slices``, under the shipped tables, the
+    bridge's verdicts vendored with the pistons family among them
+    (:func:`slice_tables`): the three slices written at ``run`` where the
+    hand test writes them, each box holding its slice and air; ``finish()``
+    leaving every machine cell as written; the ``--seeded`` command printed,
+    naming each box, lever and tick, the ticks the vendored measures, and
+    taken by the bench's own readers of each argument; and over an empty
+    table, refused as the writer refuses."""
+
+    def test_the_shipped_table_holds_the_bridges_verdicts(self):
+        """The slices are written over the shipped table, which holds the
+        game's pass of the slices' bridge in all eight frames, at all 256
+        hash classes, and the pistons family's record of it facing south."""
+        made = SLICE_RULES["RetractableBridge"].circuit()
+        found = proven.VERDICTS.get(made.layout_digest(), ())
+        self.assertEqual([(v.facing, v.mirrored) for v in found], list(FRAMES))
+        for verdict in found:
+            with self.subTest(facing=verdict.facing, mirrored=verdict.mirrored):
+                self.assertEqual((verdict.outcome, verdict.family, verdict.classes),
+                                 ("pass", "pistons", proven.ALL_CLASSES))
+        record = bridge_record()
+        self.assertEqual((record.verdict, record.rule),
+                         ("pass", "retractable_bridge"))
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-slices-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_three_are_written_at_run_each_box_its_slice_and_air(self):
+        given = slices_copy(self.directory)
+        self.assertEqual(list(given), [name for name, _ in bm.SLICES_AT])
+        self.assertEqual(list(given), ["HopperRun", "RetractableBridge", "LampSwitch"])
+        for name, at in bm.SLICES_AT:
+            with self.subTest(slice=name):
+                made = given[name]
+                self.assertEqual(made["rule"], SLICE_RULES[name])
+                self.assertEqual(made["placed"], SLICE_RULES[name].at(*at))
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                self.assertTrue(sc.hash_class(made["placed"].corner(), size).interior)
+        cells = {name: given[name]["cells"] for name, _ in bm.SLICES_AT}
+        placed = {name: given[name]["placed"] for name, _ in bm.SLICES_AT}
+        self.assertEqual(cells["HopperRun"], {
+            "intake": placed["HopperRun"].world_cell(HopperRun.INTAKE),
+            "chest": placed["HopperRun"].world_cell(HopperRun.CHEST)})
+        self.assertEqual(cells["LampSwitch"], {
+            "lever": placed["LampSwitch"].world_cell(LampSwitch.LEVER),
+            "lamp": placed["LampSwitch"].world_cell(LampSwitch.LAMP)})
+        bridge = type(SLICE_RULES["RetractableBridge"])
+        self.assertEqual(cells["RetractableBridge"], {
+            role: placed["RetractableBridge"].world_cell(getattr(bridge, role.upper()))
+            for role in ("lever", "deck", "home", "piston")})
+        boxes = [given[name]["box"] for name, _ in bm.SLICES_AT]
+        for one in range(len(boxes)):
+            for two in range(one + 1, len(boxes)):
+                (a0, a1), (b0, b1) = boxes[one], boxes[two]
+                self.assertFalse(all(a0[i] <= b1[i] and b0[i] <= a1[i] for i in range(3)))
+
+    def test_finish_leaves_every_machine_cell_as_written(self):
+        """Read back from what was saved, every cell of each slice is the
+        state the circuit settled, each block entity it declares stands
+        there and no other, its volume and every other cell of its box is
+        air, and a bench read of the box in the slice's frame pins the
+        rule's own layout."""
+        given = slices_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for name, _ in bm.SLICES_AT:
+            placed = given[name]["placed"]
+            low, high = given[name]["box"]
+            written = placed.world_cells()
+            with self.subTest(slice=name):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            want = written.get((x, y, z), BlockState.parse("minecraft:air"))
+                            self.assertEqual(standing.canonical(), want.canonical(),
+                                             (x, y, z))
+                held = set()
+                for chunk in bm._chunks(low, high):
+                    placed_entities, unplaced = bm._stored_block_entities(dim, chunk,
+                                                                          low, high)
+                    self.assertEqual(unplaced, [])
+                    held |= {cell for cell, _ in placed_entities}
+                self.assertEqual(held, set(placed.world_block_entities()))
+                read = bm.read_box(save, low, high, frame=placed.frame, dimension=OVERWORLD)
+                self.assertEqual(read.layout_digest(), placed.layout_digest())
+
+    def make_slices(self, *more):
+        with quiet() as out, slice_tables(), \
+                mock.patch.object(bm, "slices_world", side_effect=slices_copy) as made:
+            code = bm.main(["--make-slices", *more])
+        return code, out.getvalue(), made
+
+    def test_make_slices_prints_the_command_naming_each_box_lever_and_tick(self):
+        """The printed command: the three boxes; 64 ingots put into the run's
+        intake; the switch's lever used, a wait of its vendored ``lit_after``
+        and a read ``lit``; the bridge's lever used, a wait of 1, a read
+        ``mid``, a wait to its ``extended``, a read ``out``, its lever used
+        again, a wait of its ``retracted`` and a read ``back``; a wait of
+        600; every ingot in the chest; the four expects and the one same of
+        the slices' run; vendored at ``slices.json``. Each box, lever and measure is
+        printed beside it, and the world it made is the one
+        ``slices_world`` makes. Every argument is taken by the bench's own
+        reader of it (``_then``, ``read_names``, ``_box``, ``_puts``,
+        ``_expects``, ``_sames``), and every use, put, expect and same lies
+        in a printed box, as ``run_seeded`` asks before it seeds."""
+        _slices_made()
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_slices(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = slices_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        words = shlex.split(line)
+        args = bm._parser().parse_args(words[2:])
+        boxes = [given[name]["box"] for name, _ in bm.SLICES_AT]
+        self.assertEqual((args.world, args.seeded), (world, True))
+        self.assertEqual(args.box, [[*low, *high] for low, high in boxes])
+        run = given["HopperRun"]["cells"]
+        switch = given["LampSwitch"]["cells"]
+        bridge = given["RetractableBridge"]["cells"]
+        lamps = [record for record in sc.read_cases(
+            os.path.join(_ROOT, "fixtures", "machines", "amenities.json"))
+            if record.pin == given["LampSwitch"]["placed"].layout_digest()
+            and (record.facing, record.mirrored) == ("south", False)]
+        (lamp,) = lamps
+        lit = lamp.measures["lit_after"]
+        measured = bridge_record().measures
+        self.assertEqual(args.put, [[*(str(v) for v in run["intake"]), CARGO, "64"]])
+
+        def cell(at):
+            return [str(v) for v in at]
+
+        self.assertEqual(args.then, [
+            ["use", *cell(switch["lever"])], ["wait", str(lit)], ["read", "lit"],
+            ["use", *cell(bridge["lever"])], ["wait", "1"], ["read", "mid"],
+            ["wait", str(measured["extended"] - 1)], ["read", "out"],
+            ["use", *cell(bridge["lever"])], ["wait", str(measured["retracted"])],
+            ["read", "back"]])
+        self.assertEqual(args.wait, 600)
+        self.assertEqual(bm._holds(args.holds), [(run["chest"], None, 64)])
+        deck = str(SLICE_RULES["RetractableBridge"].deck)
+        self.assertEqual(args.expect, [
+            ["lit", *cell(switch["lamp"]), "minecraft:redstone_lamp[lit=true]"],
+            ["mid", *cell(bridge["deck"]), "minecraft:moving_piston"],
+            ["out", *cell(bridge["deck"]), deck],
+            ["out", *cell(bridge["piston"]), "minecraft:sticky_piston[extended=true]"]])
+        low, high = given["RetractableBridge"]["box"]
+        self.assertEqual(args.same, [["first", "back", *cell(low), *cell(high)]])
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/slices.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "slices.json")))
+        for name, label in (("HopperRun", "the hopper run"),
+                            ("RetractableBridge", "the retractable bridge"),
+                            ("LampSwitch", "the lamp switch")):
+            low, high = given[name]["box"]
+            self.assertIn(f"  {label}: --box {' '.join(str(v) for v in (*low, *high))}; ",
+                          out)
+        self.assertIn(f"its lever at {switch['lever']}, its lamp at {switch['lamp']}; "
+                      f"measured lit_after {lit} ticks", out)
+        self.assertIn(f"its lever at {bridge['lever']}, its deck at {bridge['deck']}, "
+                      f"its home at {bridge['home']}, its piston at {bridge['piston']}; "
+                      f"measured extended {measured['extended']}, retracted "
+                      f"{measured['retracted']} ticks", out)
+        # The printed command is the one the steward runs: every argument
+        # goes through the bench's own reader of it, as run_seeded reads
+        # it, and every use, put, expect and same lies in a printed box.
+        parser = bm._parser()
+        then = bm._then(args.then, parser)
+        self.assertEqual(then, [
+            ("use", switch["lever"]), ("wait", lit), ("read", "lit"),
+            ("use", bridge["lever"]), ("wait", 1), ("read", "mid"),
+            ("wait", measured["extended"] - 1), ("read", "out"),
+            ("use", bridge["lever"]), ("wait", measured["retracted"]),
+            ("read", "back")])
+        names = bm.read_names(then)
+        self.assertEqual(names, ("first", "lit", "mid", "out", "back", "last"))
+        read_boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual(read_boxes, boxes)
+        puts = bm._puts(args.put)
+        expects = bm._expects(args.expect, names, parser)
+        self.assertEqual([(name, at) for name, at, _ in expects], [
+            ("lit", switch["lamp"]), ("mid", bridge["deck"]), ("out", bridge["deck"]),
+            ("out", bridge["piston"])])
+        same = bm._sames(args.same, names, parser)
+        self.assertEqual(same, [("first", "back", given["RetractableBridge"]["box"])])
+        for at, *_ in puts:
+            self.assertTrue(any(bm._inside(at, lo, hi) for lo, hi in read_boxes), at)
+        for verb, at in then:
+            if verb == "use":
+                self.assertIsNotNone(bm._box_index(read_boxes, at), at)
+        for name, at, _ in expects:
+            self.assertIsNotNone(bm._box_index(read_boxes, at), (name, at))
+        for _, _, box in same:
+            self.assertIn(box, read_boxes)
+        self.assertIn("HopperRun at run, RetractableBridge at run, LampSwitch at run; "
+                      "finish() found nothing", out)
+
+    def test_over_an_empty_table_it_is_refused_as_the_writer_refuses(self):
+        """Over an empty verdict table the first slice is refused by the
+        writer, in the writer's own words, nothing of it saved; the command
+        line says so and exits 2."""
+        world = os.path.join(self.directory, "world")
+        with slice_tables({}), self.assertRaises(Refused) as caught:
+            bm.slices_world(world)
+        save = MinecraftSave.load(world)
+        name, at = bm.SLICES_AT[0]
+        for chunk in bm._chunks(*SLICE_RULES[name].at(*at).box()):
+            self.assertIsNotNone(save.dimension(OVERWORLD).blocks(*chunk))
+        placed = SLICE_RULES[name].at(*at)
+        self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                            for cell in placed.world_cells()))
+        with slice_tables({}), self.assertRaises(Refused) as writer:
+            Builder(save, dimension=OVERWORLD).machine(placed, walk=False)
+        self.assertEqual(str(caught.exception), str(writer.exception))
+        self.assertIn("has not been run in the game as it would stand here",
+                      str(caught.exception))
+        again = os.path.join(self.directory, "again")
+        with quiet() as out, slice_tables({}):
+            code = bm.main(["--make-slices", again])
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertIn(f"refused: {caught.exception}\n", out.getvalue())
+        self.assertIn(f"what was made before the refusal is in {again}", out.getvalue())
+
+    def test_a_slice_written_below_run_is_refused_naming_the_probe(self):
+        """A slice the writer wrote at a level the default ``proof=`` takes
+        and below ``run`` is refused, in this code's words, naming the run
+        that vendors its family; the later slices are not written."""
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="model")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with slice_tables(), mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.slices_world(world)
+        name = bm.SLICES_AT[0][0]
+        self.assertTrue(str(caught.exception).startswith(f"the {name} slice was written "
+                                                         f"at model, "))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the slices' seeded run is asked only of a slice written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --all)"))
+        save = MinecraftSave.load(world)
+        for later, at in bm.SLICES_AT[1:]:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in SLICE_RULES[later].at(*at).world_cells()))
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a machine not judged or not at rest -- is refused in
+        this code's words, every finding named, and the slices are not
+        saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_not_at_rest.append("a dust that moves")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with slice_tables(), mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.slices_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a slices' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not judged: a cell nobody "
+            "judged; not at rest: a dust that moves"))
+        save = MinecraftSave.load(world)
+        for name, at in bm.SLICES_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in SLICE_RULES[name].at(*at).world_cells()))
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_slices(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the slices' "
+                      f"world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        with self.assertRaises(NBTError) as caught:
+            bm.slices_world(self.directory)
+        self.assertEqual(str(caught.exception), (
+            f"{self.directory} is there and is not empty: the slices' world is made in "
+            f"a new directory"))
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--away"], ["--make-seeded", new + "2"],
+                     ["--wait", "100"], [self.directory]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-slices", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+            self.assertFalse(os.path.exists(new))
+
+    def test_the_measures_are_the_vendored_records_or_refused(self):
+        """Each slice's measures are its family fixture's record of its
+        layout facing south; refused, in this code's words: a family not
+        vendored, no record of the layout, a measure that timed out, and a
+        record that is no pass."""
+        given = slices_copy(self.directory)
+        measures = bm.slice_measures(given)
+        self.assertEqual(sorted(measures), ["LampSwitch", "RetractableBridge"])
+        self.assertEqual(measures["RetractableBridge"], bridge_record().measures)
+        self.assertEqual(sorted(measures["LampSwitch"]), ["lit_after"])
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.slice_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/amenities.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --all)"))
+        pin = given["RetractableBridge"]["placed"].layout_digest()
+        with mock.patch.object(bm, "_family_cases", family_cases(records=())), \
+                self.assertRaises(NBTError) as caught:
+            bm.slice_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/pistons.json holds no record of the RetractableBridge "
+            f"slice's layout {pin[:12]}... facing south in its scenario toggle"))
+        timed_out = bridge_record()._replace(measures={"extended": None, "retracted": 3})
+        with mock.patch.object(bm, "_family_cases", family_cases(records=[timed_out])), \
+                self.assertRaises(NBTError) as caught:
+            bm.slice_measures(given)
+        self.assertEqual(str(caught.exception), (
+            "fixtures/machines/pistons.json measures extended of the RetractableBridge "
+            "slice as None, and its run waits a whole number of ticks, 1 or more, by "
+            "it"))
+        failed = bridge_record()._replace(verdict="fail")
+        with mock.patch.object(bm, "_family_cases", family_cases(records=[failed])), \
+                self.assertRaises(NBTError) as caught:
+            bm.slice_measures(given)
+        self.assertEqual(str(caught.exception), (
+            "fixtures/machines/pistons.json records the RetractableBridge slice's "
+            "scenario toggle as fail, not a pass"))
+
+
+# -- the slices' seeded run -----------------------------------------------------
+
+#: The slices' seeded run the test server vendored (``bm.SLICES_VENDOR``).
+SLICES_RESULT = os.path.join(_ROOT, *bm.SLICES_VENDOR.split("/"))
+
+
+class SeededSlicesTests(unittest.TestCase):
+    """The slices' seeded run the game made, judged again. The world
+    ``bm.slices_world`` makes -- a padded copy of the 26.3 fixture into
+    which ``Builder.machine`` wrote ``HopperRun``, ``RetractableBridge`` and
+    ``LampSwitch`` at the default ``proof=``, ``finish()`` run -- was seeded
+    into the game's test server by the command ``--make-slices`` printed and
+    worked in place: its three boxes read (``first``), 64 iron ingots put
+    into the run's intake, the switch's lever used and the boxes read at
+    its measure (``lit``), the bridge's lever used and the boxes read a tick
+    on (``mid``) and at its ``extended`` (``out``), its lever used again
+    and the boxes read at its ``retracted`` (``back``), a wait, and a last
+    read (``last``); the result, less its timings, is
+    ``fixtures/machines/seeded/slices.json``.
+
+    The oracle is that file alone. The world is made again here, in pure
+    Python, by the function the run's world was made by (:func:`slices_copy`
+    over ``bm.slices_world``, under the shipped tables), and the run's
+    arguments are those ``bm.slices_command`` prints for it, read by the
+    bench's own readers: so the first read is held byte for byte to what
+    the writer stores now, and each slice's motion to what the game did
+    then -- the lamp lit at its measure, every ingot in the chest, the
+    bridge's deck a moving piston one tick after its lever, the deck block
+    there with the piston extended at three, and its box, three ticks after
+    the second pull, as first read. No text of this library is held as the
+    game's."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(SLICES_RESULT, encoding="utf-8") as handle:
+            cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-slices-seeded-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.given = slices_copy(cls.directory)
+        cls.save = MinecraftSave.load(cls.directory)
+        cls.measures = bm.slice_measures(cls.given)
+        # The run's own arguments: the command --make-slices prints, each
+        # read as run_seeded reads it.
+        parser = bm._parser()
+        command = bm.slices_command(cls.directory, cls.given, cls.measures)
+        cls.args = parser.parse_args(shlex.split(command)[2:])
+        cls.then = bm._then(cls.args.then, parser)
+        cls.names = bm.read_names(cls.then)
+        cls.boxes = [bm._box(box[:3], box[3:]) for box in cls.args.box]
+        cls.puts = bm._puts(cls.args.put)
+        cls.holds = bm._holds(cls.args.holds)
+        cls.expects = bm._expects(cls.args.expect, cls.names, parser)
+        cls.same = bm._sames(cls.args.same, cls.names, parser)
+        cls.index = {name: index for index, (name, _) in enumerate(bm.SLICES_AT)}
+        cls.run_cells = cls.given["HopperRun"]["cells"]
+        cls.switch = cls.given["LampSwitch"]["cells"]
+        cls.bridge = cls.given["RetractableBridge"]["cells"]
+        cls.deck = str(cls.given["RetractableBridge"]["rule"].deck)
+
+    def setUp(self):
+        self.result = json.loads(self.text)
+
+    def shot(self, name, word) -> dict:
+        """The read ``word``'s snapshot of the slice ``name``'s box."""
+        return self.result["snapshots"][f"{word}_{self.index[name]}"]
+
+    def cells(self, name, word) -> dict:
+        """``{cell: state text}`` the read ``word`` holds of the slice
+        ``name``'s box."""
+        return bm._snapshot_cells(self.shot(name, word))
+
+    def faults(self, **changed) -> list:
+        """``seeded_faults`` over the result and the world made again, with
+        the run's own arguments but those ``changed`` names."""
+        asked = {"holds": self.holds, "then": self.then, "expects": self.expects,
+                 "same": self.same, **changed}
+        return bm.seeded_faults(self.result, self.save, self.boxes,
+                                dimension=OVERWORLD, **asked)
+
+    def test_the_vendored_result_is_the_seeded_run_the_command_names(self):
+        """The result is what the bench vendors of the seeded run of the
+        printed command, and the world made again is the one seeded: the
+        file is one ``seeded/`` may hold (:data:`SEEDED_FILES`); its id and
+        dimension, no timing kept; each event the step the bench handed the
+        driver, in order, holding what that step asked -- each box's chunks
+        forced, the put done into the intake, each use finding a lever and
+        pulling it, off, off and on again -- the snapshots and waits
+        recording none; a snapshot of each box at each of the six reads,
+        the whole box; and no entity in any box in any read, as the world
+        stores none. Each slice was written at ``run`` and ``finish()``
+        found nothing, or ``slices_world`` would have refused."""
+        self.assertTrue(os.path.exists(SLICES_RESULT))
+        self.assertIn(os.path.basename(SLICES_RESULT), SEEDED_FILES)
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        self.assertEqual(self.names, ("first", *bm.SLICE_READS, "last"))
+        self.assertEqual(self.boxes, [self.given[name]["box"] for name, _ in bm.SLICES_AT])
+        self.assertEqual(self.args.wait, bm.SEEDED_RUN_WAIT)
+        self.assertEqual(self.puts, [(self.run_cells["intake"], CARGO, bm.SEEDED_PUT, 0)])
+        steps = [step for step in bm.seeded_steps(self.boxes, puts=self.puts,
+                                                  then=self.then, wait=self.args.wait)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for order, (event, step) in enumerate(zip(events, steps)):
+            with self.subTest(event=order, op=event["op"]):
+                for key in sorted(set(event) & set(step)):
+                    self.assertEqual(event[key], step[key], key)
+        forced = [event["chunks"] for event in events if event["op"] == "force_abs"]
+        self.assertEqual(forced, [[list(chunk) for chunk in bm._chunks(low, high)]
+                                  for low, high in self.boxes])
+        (put,) = [event for event in events if event["op"] == "put_abs"]
+        self.assertEqual((put["done"], tuple(put["at"]), put["item"], put["count"]),
+                         (True, self.run_cells["intake"], CARGO, bm.SEEDED_PUT))
+        pulls = [(tuple(event["at"]), event["pulled"],
+                  BlockState.parse(event["state"]).name,
+                  BlockState.parse(event["state"]).properties["powered"])
+                 for event in events if event["op"] == "pull_abs"]
+        self.assertEqual(pulls, [
+            (self.switch["lever"], True, "minecraft:lever", "false"),
+            (self.bridge["lever"], True, "minecraft:lever", "false"),
+            (self.bridge["lever"], True, "minecraft:lever", "true")])
+        self.assertEqual(sorted(self.result["snapshots"]),
+                         sorted(f"{word}_{index}" for index in range(len(self.boxes))
+                                for word in self.names))
+        for word in self.names:
+            for index, (low, high) in enumerate(self.boxes):
+                with self.subTest(snapshot=f"{word}_{index}"):
+                    shot = self.result["snapshots"][f"{word}_{index}"]
+                    self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+                    self.assertEqual(len(shot["cells"]), (high[0] - low[0] + 1)
+                                     * (high[1] - low[1] + 1) * (high[2] - low[2] + 1))
+        reads = [event for event in events if event["op"] == "entities_abs"]
+        self.assertEqual(len(reads), len(self.names) * len(self.boxes))
+        self.assertEqual([event["entities"] for event in reads], [[]] * len(reads))
+        dim = self.save.dimension(OVERWORLD)
+        for low, high in self.boxes:
+            for chunk in bm._chunks(low, high):
+                version, found, unread = bm._stored_entities(dim, chunk, low, high)
+                self.assertIsNone(unread)
+                self.assertEqual(found, [])
+        self.assertEqual([self.given[name]["result"].proof.level for name, _ in bm.SLICES_AT],
+                         ["run"] * 3)
+
+    def test_seeded_faults_finds_nothing_again_and_finds_what_is_asked_otherwise(self):
+        """The judge the run was held by finds nothing in the game's result
+        over the world made again, with every count, expect and same the
+        command asked. Asked otherwise, it finds what the game held, in
+        words this code's own: none in the chest where the game holds 64;
+        the lamp unlit at ``lit``; and the bridge's box at ``out`` as at
+        ``first``."""
+        self.assertEqual(self.faults(), [])
+        chest = self.run_cells["chest"]
+        self.assertEqual(self.faults(holds=[(chest, None, 0)]), [
+            f"{chest}: 0 of any item was asked, and the game's last snapshot holds "
+            f"{bm.SEEDED_PUT}"])
+        lamp = self.switch["lamp"]
+        unlit = BlockState.parse("minecraft:redstone_lamp[lit=false]")
+        held = BlockState.parse(self.cells("LampSwitch", "lit")[lamp])
+        self.assertEqual(self.faults(expects=[("lit", lamp, unlit)]), [
+            f"{lamp}: --expect asked {unlit} in the read lit, and the game held {held} "
+            f"there"])
+        low, high = self.given["RetractableBridge"]["box"]
+        (fault,) = self.faults(same=[("first", "out", (low, high))])
+        self.assertTrue(fault.startswith(
+            f"the box {low}..{high} in the read out is not as in the read first: "), fault)
+        self.assertIn(f"{self.bridge['deck']} minecraft:air in first, {self.deck} in out",
+                      fault)
+
+    def test_the_first_read_is_byte_for_byte_what_the_writer_stored(self):
+        """Before the put or any use, the game held each box as the writer
+        stored it, byte for byte: every cell's state the game's own text of
+        the state stored there, each property named, and that state the one
+        the circuit settled, air where it writes none; every block entity
+        stored in a box, less the keys a chunk adds (:data:`_CHUNK_KEYS`),
+        the game's text of it, which reads back to itself -- the run's five
+        hoppers at ``TransferCooldown`` 0 and its empty chest, the bridge
+        and the switch holding none -- and the game holding none the world
+        does not store."""
+        dim = self.save.dimension(OVERWORLD)
+        compared = {"cells": 0, "block entities": 0}
+        for name, _ in bm.SLICES_AT:
+            low, high = self.given[name]["box"]
+            written = self.given[name]["placed"].world_cells()
+            first = self.cells(name, "first")
+            with self.subTest(slice=name):
+                for cell, text in sorted(first.items(), key=lambda item: bm._yzx(item[0])):
+                    stored = self.save.get_block(*cell, dimension=OVERWORLD)
+                    self.assertEqual(str(stored.canonical()), text, cell)
+                    want = written.get(cell, BlockState.parse("minecraft:air"))
+                    self.assertEqual(stored.canonical(), want.canonical(), cell)
+                    compared["cells"] += 1
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    placed, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(placed)
+                texts = self.shot(name, "first")["block_entities"]
+                self.assertEqual(sorted(texts), sorted(
+                    ",".join(str(c) for c in cell) for cell in stored))
+                for cell, tag in sorted(stored.items()):
+                    game = texts[",".join(str(c) for c in cell)]
+                    self.assertEqual(to_snbt(parse_snbt(game)), game, cell)
+                    self.assertEqual(to_snbt(TagCompound(
+                        (key, value) for key, value in tag.items()
+                        if key not in _CHUNK_KEYS)), game, cell)
+                    compared["block entities"] += 1
+        # Every cell of the three boxes; six block entities, the run's five
+        # hoppers and its chest.
+        self.assertEqual(compared, {"cells": sum(
+            len(self.result["snapshots"][f"first_{index}"]["cells"])
+            for index in range(len(self.boxes))), "block entities": 6})
+        hoppers = sorted(",".join(str(c) for c in
+                                  self.given["HopperRun"]["placed"].world_cell(h))
+                         for h in HopperRun.HOPPERS)
+        texts = self.shot("HopperRun", "first")["block_entities"]
+        self.assertEqual([texts[key] for key in hoppers],
+                         ["{Items:[],TransferCooldown:0,components:{}}"] * len(hoppers))
+
+    def test_the_lamp_lit_at_its_measure(self):
+        """The switch's lever was used and the boxes read ``lit`` its
+        vendored ``lit_after`` on, and at that read the game held the lamp
+        lit and the lever on, where at the first read it held both off; the
+        lamp stays lit at every read after, the lever left on.
+
+        The steps name the wait, and the vendored file keeps no timing, so
+        the read is held to the game's own clock as well: the intake
+        hopper's. The put and the lever's use are one step after another
+        with no wait between, so the driver makes them in one tick; the
+        put leaves the hopper at ``TransferCooldown`` 0, and
+        ``HopperBlockEntity.pushItemsTick`` (javap, 26.3) counts the
+        cooldown down first and then, finding it spent, moves an item on and
+        sets it to 8. So on the first tick after the put the intake holds
+        63 at 8, and a read ``lit_after`` ticks after the put finds it at
+        ``9 - lit_after``: a read made later finds it lower."""
+        (lamp_record,) = [record for record in sc.read_cases(
+            os.path.join(_ROOT, "fixtures", "machines", "amenities.json"))
+            if record.pin == self.given["LampSwitch"]["placed"].layout_digest()
+            and (record.facing, record.mirrored) == ("south", False)]
+        lit = lamp_record.measures["lit_after"]
+        self.assertEqual(self.measures["LampSwitch"], {"lit_after": lit})
+        self.assertEqual(self.then[:3], [("use", self.switch["lever"]), ("wait", lit),
+                                         ("read", "lit")])
+        lamp, lever = self.switch["lamp"], self.switch["lever"]
+        first = self.cells("LampSwitch", "first")
+        self.assertEqual(first[lamp], "minecraft:redstone_lamp[lit=false]")
+        self.assertEqual(BlockState.parse(first[lever]).properties["powered"], "false")
+        for word in self.names[1:]:
+            with self.subTest(read=word):
+                held = self.cells("LampSwitch", word)
+                self.assertEqual(held[lamp], "minecraft:redstone_lamp[lit=true]")
+                self.assertEqual(BlockState.parse(held[lever]).properties["powered"], "true")
+        self.assertEqual(self.then[:1], [("use", self.switch["lever"])])
+        self.assertEqual(self.puts, [(self.run_cells["intake"], CARGO, bm.SEEDED_PUT, 0)])
+        intake = parse_snbt(self.shot("HopperRun", "lit")["block_entities"][
+            ",".join(str(c) for c in self.run_cells["intake"])])
+        self.assertEqual(([(str(stack["id"]), int(stack["count"]))
+                           for stack in intake.get("Items") or []],
+                          int(intake["TransferCooldown"])),
+                         ([(CARGO, bm.SEEDED_PUT - 1)], 9 - lit))
+
+    def test_every_ingot_is_in_the_chest_at_the_last_read(self):
+        """At the last read the run's chest holds all 64 ingots put into
+        its intake, and no hopper holds any; at the first, before the put,
+        none held anything."""
+        placed = self.given["HopperRun"]["placed"]
+        chest = ",".join(str(c) for c in self.run_cells["chest"])
+        hoppers = [",".join(str(c) for c in placed.world_cell(h)) for h in HopperRun.HOPPERS]
+
+        def held(word, key):
+            stacks = parse_snbt(self.shot("HopperRun", word)["block_entities"][key])
+            return [(str(stack["id"]), int(stack["count"]))
+                    for stack in stacks.get("Items") or []]
+
+        self.assertEqual(held("last", chest), [(CARGO, bm.SEEDED_PUT)])
+        self.assertEqual([held("last", key) for key in hoppers], [[]] * len(hoppers))
+        self.assertEqual([held("first", key) for key in [chest, *hoppers]],
+                         [[]] * (len(hoppers) + 1))
+        self.assertEqual(self.holds, [(self.run_cells["chest"], None, bm.SEEDED_PUT)])
+
+    def test_the_bridge_moves_at_one_tick_is_out_at_three_and_back_three_after(self):
+        """The bridge's lever was used and the boxes read a tick on
+        (``mid``), at its vendored ``extended`` of 3 (``out``), its lever
+        used again and the boxes read at its ``retracted`` of 3
+        (``back``). At ``mid`` the game held the deck's cell a moving
+        piston carrying the deck block outward; at ``out`` the deck block
+        there, the arm's head at home and the piston ``extended=true``, and
+        no block entity left in the box; at ``back`` the box as at
+        ``first``, cell for cell, block entity and entity. The intake
+        hopper, counting its cooldown down a game tick at a time, holds the
+        reads those ticks apart: 1 from ``lit`` to ``mid``, 2 to ``out``,
+        and 3 to ``back``."""
+        measured = bridge_record().measures
+        self.assertEqual(self.measures["RetractableBridge"], {
+            "extended": measured["extended"], "retracted": measured["retracted"]})
+        self.assertEqual((measured["extended"], measured["retracted"]), (3, 3))
+        self.assertEqual(self.then[3:], [
+            ("use", self.bridge["lever"]), ("wait", 1), ("read", "mid"),
+            ("wait", measured["extended"] - 1), ("read", "out"),
+            ("use", self.bridge["lever"]), ("wait", measured["retracted"]),
+            ("read", "back")])
+        deck, home, piston = self.bridge["deck"], self.bridge["home"], self.bridge["piston"]
+        first = self.cells("RetractableBridge", "first")
+        self.assertEqual((first[deck], first[home]), ("minecraft:air", self.deck))
+        self.assertEqual(BlockState.parse(first[piston]).properties["extended"], "false")
+        self.assertEqual(self.shot("RetractableBridge", "first")["block_entities"], {})
+
+        mid = self.cells("RetractableBridge", "mid")
+        self.assertEqual(BlockState.parse(mid[deck]).name, "minecraft:moving_piston")
+        moving = parse_snbt(self.shot("RetractableBridge", "mid")["block_entities"][
+            ",".join(str(c) for c in deck)])
+        self.assertEqual((to_snbt(moving["blockState"]), int(moving["extending"]),
+                          int(moving["source"])),
+                         (to_snbt(TagString(self.deck)), 1, 0))
+
+        out = self.cells("RetractableBridge", "out")
+        self.assertEqual(out[deck], self.deck)
+        self.assertEqual(out[piston], "minecraft:sticky_piston[extended=true,facing=up]")
+        self.assertEqual(BlockState.parse(out[home]).name, "minecraft:piston_head")
+        self.assertEqual(self.shot("RetractableBridge", "out")["block_entities"], {})
+
+        self.assertEqual(self.cells("RetractableBridge", "back"), first)
+        self.assertEqual(self.shot("RetractableBridge", "back")["block_entities"],
+                         self.shot("RetractableBridge", "first")["block_entities"])
+        reads, faults = bm._entity_reads(self.result, self.boxes, self.names)
+        self.assertEqual(faults, [])
+        at = self.index["RetractableBridge"]
+        self.assertEqual(reads["back"][at], reads["first"][at])
+
+        intake = ",".join(str(c) for c in self.run_cells["intake"])
+
+        def cooldown(word):
+            return int(parse_snbt(self.shot("HopperRun", word)["block_entities"][intake])
+                       ["TransferCooldown"])
+
+        self.assertEqual([cooldown("lit") - cooldown("mid"), cooldown("mid") - cooldown("out"),
+                          cooldown("out") - cooldown("back")],
+                         [1, measured["extended"] - 1, measured["retracted"]])
 
 
 if __name__ == "__main__":

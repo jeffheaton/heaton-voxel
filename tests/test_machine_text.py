@@ -14,8 +14,9 @@ The power and fault views are 1d's static model, printed: their texts for
 the sample lamp line are written out literally, unplaced and placed facing
 west, with and without the legend, beside the same line with its lever
 pulled; a stale dust and a lamp lit with nothing to light it are marked as
-cells that would change, and a block no rule here judges is marked as not
-judged. Both views end saying what they read and that nothing has run the
+cells that would change, a block no rule here judges is marked as not
+judged, and a piston powered and held back by what it cannot push is
+marked ``#``, counted and said only where the report holds one. Both views end saying what they read and that nothing has run the
 machine, and both refuse a world that runs the experimental redstone,
 which the kind view still draws. Over a save, the world round a machine is
 drawn with it, a chunk that is not there as ``??``, a plan not yet written
@@ -596,6 +597,143 @@ class FaultTests(MachineSceneCase):
         kind = machine_text(save, 64, (3, 0, 3), (10, 0, 5))
         self.assertIn("4   Ld.   O   Ev", kind.splitlines(),
                       "the kind view draws the stale dot as the dot it is")
+
+
+#: What the fault view's legend says of ``#``, written out here and held
+#: equal to ``render._JAM_WORDS`` by the legend texts below, which print it
+#: only where the report holds a jam.
+_JAM = ("\n# a piston powered and held back: it extends at its next update "
+        "once what holds it has gone")
+
+
+def jammed() -> Circuit:
+    """A lever pulled beside a piston that pushes east into obsidian, which
+    is IMMOVEABLE: the piston is powered and its structure does not
+    resolve, so the game leaves it retracted, at rest and held back."""
+    return Circuit(
+        [Part.block((a, -1, 0), "minecraft:smooth_stone", casing=True)
+         for a in range(3)]
+        + [Part.lever((0, 0, 0), on="down", powered=True),
+           Part.piston((1, 0, 0), pushing="east"),
+           Part.block((2, 0, 0), "minecraft:obsidian")],
+        name="jammed")
+
+
+class JamTests(unittest.TestCase):
+    """A jammed piston in the fault view: drawn ``#``, counted in the
+    footer as held back, and said in the legend, each only where the rest
+    report holds a jam, so a report with none prints as it always did."""
+
+    held = ("is powered and stays retracted: the piston at {at} cannot push "
+            "minecraft:obsidian at {by}: it is IMMOVEABLE")
+
+    def test_a_jammed_piston_is_drawn_with_its_line(self):
+        cells = {(0, 0, 0): "minecraft:observer[facing=south,powered=false]",
+                 (1, 0, 0): "minecraft:redstone_block",
+                 (2, 0, 0): "minecraft:sticky_piston[facing=east,"
+                            "extended=false]",
+                 (3, 0, 0): "minecraft:obsidian",
+                 (0, 0, 1): "minecraft:redstone_lamp[lit=true]",
+                 (3, 0, 1): "minecraft:piston[facing=south,extended=false]",
+                 (1, 0, 2): "minecraft:piston[facing=down,extended=false]"}
+        view = PlanView.of({cell: BlockState.parse(state)
+                            for cell, state in cells.items()})
+        text = machine_text(view, 0, (0, 0, 0), (3, 0, 2), mode="fault")
+        footer = ("7 cells read, 4 judged, 1 would change, 2 not judged, "
+                  "1 held back. " + D7)
+        self.assertEqual(text, "   0 0 0 0\n   0 1 2 3\n0 E?*?Q##\n"
+                               "1 O!    P\n2   P\ny=0, fault\n" + footer,
+                         "the sticky piston is marked #, the obsidian "
+                         "holding it unmarked, the pistons at rest bare")
+        self.assertEqual(
+            machine_text(view, 0, (0, 0, 0), (3, 0, 2), mode="fault",
+                         legend=True),
+            text + _MARKS + _JAM
+            + "\n(0, 0, 0) observer: not judged (no rest rule for an "
+              "observer before phase 4)"
+              "\n(0, 0, 1) redstone_lamp: would go dark 4 ticks after its "
+              "next neighbor update: nothing powers it"
+              "\n(1, 0, 0) redstone_block: not judged (no rest rule for a "
+              "redstone block before phase 4)"
+              "\n(2, 0, 0) sticky_piston: "
+            + self.held.format(at=(2, 0, 0), by=(3, 0, 0)),
+            "the jam is said in cell order among the rest, its cell and "
+            "what holds it")
+        self.assertEqual(barred_words(text), [])
+
+    def test_the_marks_are_the_rest_reports_jams(self):
+        view = PlanView.of({
+            (0, 0, 0): BlockState.parse("minecraft:redstone_block"),
+            (1, 0, 0): BlockState.parse("minecraft:piston[facing=east,"
+                                        "extended=false]"),
+            (2, 0, 0): BlockState.parse("minecraft:obsidian")})
+        report = redstone.rest_state(view, [(0, 0, 0), (1, 0, 0),
+                                            (2, 0, 0)])
+        self.assertEqual([(jam.cell, jam.at) for jam in report.jammed],
+                         [((1, 0, 0), (2, 0, 0))])
+        self.assertEqual((report.faults, len(report.unjudged)), ((), 1))
+        row = machine_text(view, 0, (0, 0, 0), (2, 0, 0),
+                           mode="fault").splitlines()[2]
+        self.assertEqual(row, "0 *?P##", "the second # is the obsidian's "
+                         "kind, a conductor; the first, the piston's mark")
+
+    def test_a_report_with_none_prints_what_it_printed(self):
+        """A piston at rest and one that would extend: no ``#`` mark, no
+        ``held back`` and no line for ``#``, the footer and the legend
+        word for word as they read before pistons were judged."""
+        cases = {
+            "at rest": ({(1, 0, 0): "minecraft:piston[facing=east,"
+                                    "extended=false]",
+                         (2, 0, 0): "minecraft:obsidian"},
+                        "0   P #",
+                        "2 cells read, 1 judged, 0 would change, 0 not "
+                        "judged. ", ""),
+            "would extend": ({(0, 0, 0): "minecraft:redstone_block",
+                              (1, 0, 0): "minecraft:piston[facing=east,"
+                                         "extended=false]"},
+                             "0 *?P!",
+                             "2 cells read, 1 judged, 1 would change, 1 not "
+                             "judged. ",
+                             "\n(0, 0, 0) redstone_block: not judged (no "
+                             "rest rule for a redstone block before phase "
+                             "4)\n(1, 0, 0) piston: would extend at its "
+                             "next neighbor update: it is powered"),
+        }
+        for name, (cells, row, footer, said) in cases.items():
+            with self.subTest(name):
+                view = PlanView.of({cell: BlockState.parse(state)
+                                    for cell, state in cells.items()})
+                self.assertEqual(
+                    machine_text(view, 0, (0, 0, 0), (2, 0, 0), mode="fault",
+                                 legend=True),
+                    "   0 0 0\n   0 1 2\n" + row + "\ny=0, fault\n" + footer
+                    + D7 + _MARKS + said)
+        for (mode, where), want in GOLDEN.items():
+            with self.subTest(mode=mode, where=where):
+                self.assertNotIn("held back", want)
+
+    def test_a_circuits_text_of_a_jammed_circuit(self):
+        circuit = jammed()
+        line = self.held.format(at=(1, 0, 0), by=(2, 0, 0))
+        self.assertEqual(circuit.text(0, mode="fault", legend=True), (
+            "   0 0 0\n   0 1 2\n0 L P##\ny=0, fault\n"
+            "3 cells read, 2 judged, 0 would change, 0 not judged, 1 held "
+            "back. " + D7 + _MARKS + _JAM + "\n(1, 0, 0) piston: " + line))
+        placed = circuit.turned(WEST)
+        line = self.held.format(at=(12, 64, -2), by=(12, 64, -1))
+        self.assertEqual(placed.text(0, mode="fault", legend=True), (
+            _WEST_RULERS + "-3 L\n-2 P#\n-1 #\ny=64, fault\n"
+            "3 cells read, 2 judged, 0 would change, 0 not judged, 1 held "
+            "back. " + D7 + _MARKS + _JAM + "\n(12, 64, -2) piston: "
+            + line), "placed, in world cells, the line along z")
+        self.assertEqual(circuit.text(0), "   0 0 0\n   0 1 2\n0 LdP>##\n"
+                                          "y=0, kind",
+                         "the kind view marks nothing: a jam is the fault "
+                         "view's")
+        self.assertEqual(circuit.text(-1, mode="fault"), (
+            "   0 0 0\n   0 1 2\n0 # # #\ny=-1, fault\n"
+            "3 cells read, 0 judged, 0 would change, 0 not judged. " + D7),
+            "a row with no jam says none")
 
 
 class RefusalTests(MachineSceneCase):

@@ -5,7 +5,7 @@ machine and nowhere else. Everything around the launches is plain Python
 over values -- the cases a circuit or a layout compiles to, where every
 copy stands and who stands near it, the steps the driver is handed, the
 answers a sweep comes back with, the trace a copy's result normalizes to,
-the verdict over every copy, the seven gates, the fixture and
+the verdict over every copy, the eight gates, the fixture and
 ``proven.py`` it composes, and the write that puts them on disk -- and a
 refusal there could quietly become a verdict nobody earned. Each of those
 is driven here over inputs built in the test: stub cases, a stub circuit
@@ -39,11 +39,13 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import hashlib
 import importlib
 import io
 import json
 import os
 import random
+import re
 import shutil
 import stat
 import sys
@@ -60,7 +62,7 @@ from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.layout import layout_digest
 from heaton_voxel.craft.build.machines.scenario import (
     FACINGS, FRAMES, Delay, Drop, Expect, Holds, Lying, Press, Pulse, Put, Sample,
-    Scenario, SetTime, Snapshot, Unchanged, Use, Wait, WaitUntil, Wake)
+    Scenario, SetTime, Snapshot, Still, Unchanged, Use, Wait, WaitUntil, Wake)
 from heaton_voxel.craft.contents import Contents, Occupant, Stack
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
@@ -290,6 +292,33 @@ def stub_circuit():
         volume=((0, 1, 0),))
 
 
+class CasedCircuit(StubCircuit):
+    """A stub circuit that marks its stone cells casing, as the probe reads
+    one: its class digest the ``klass`` given, and its placed class digest
+    a digest of the turn alone (:meth:`turned_digest`), so that layouts of
+    one class turn alike."""
+
+    def __init__(self, cells, klass, frame=None):
+        super().__init__(cells, frame=frame)
+        self.klass = klass
+        self.casing = frozenset(cell for cell, state in self.cells.items()
+                                if state.name == STONE)
+
+    def turned(self, frame):
+        return CasedCircuit({cell: str(state) for cell, state in self.cells.items()},
+                            self.klass, frame)
+
+    def class_digest(self):
+        return self.klass
+
+    def placed_class_digest(self):
+        return self.turned_digest(self.frame.facing, self.frame.mirrored)
+
+    @staticmethod
+    def turned_digest(facing, mirrored) -> str:
+        return hashlib.sha256(f"{facing} {mirrored}".encode("ascii")).hexdigest()
+
+
 @contextlib.contextmanager
 def quiet():
     out = io.StringIO()
@@ -343,6 +372,24 @@ def race_copy(case, reference, winner, label=None):
     return driver_copy(case, reference, label=label, events=events, snapshots={
         "rest": snapshot(box(case), 0, held), "_unchanged_2": snapshot(box(case), 20, held),
         "after": snapshot(box(case, changes), 24, after)})
+
+
+def clear_copy(case, reference, winner, label=None):
+    """One copy of ``bench.clear_order`` as the driver writes it: at rest
+    through its wake, the lever used, and the cell between the two pistons
+    sampled air until a moving piston pushed by ``winner``, ``"down"`` or
+    ``"north"``, takes it."""
+    raced = [c + 1 for c in pm._CLEAR_RACED]
+    moving = f"minecraft:moving_piston[facing={winner},type=normal]"
+    events = [{"tick": 0, "op": "wake", "immediate": [], "settle": [], "pending": 0},
+              {"tick": 0, "op": "use", "at": list(pm._CLEAR_LEVER), "done": True,
+               "found": cell_text(case, pm._CLEAR_LEVER)}]
+    return driver_copy(case, reference, label=label, events=events,
+                       snapshots={"after": snapshot(box(case), 12)},
+                       samples={"x": {"every": 1, "cells": [raced],
+                                      "palette": ["minecraft:air", moving],
+                                      "rows": [[tick, [0 if tick < 3 else 1]]
+                                               for tick in range(14)]}})
 
 
 def item_case(steps, *, cells=None, block_entities=None, family="stubs", size=(3, 2, 3),
@@ -423,10 +470,12 @@ def shipped(*parts: str):
     return json.loads(committed(os.path.join(MACHINES, *parts)).decode("utf-8"))
 
 
-#: The family fixtures committed: the three phase 1 vendored, and
-#: ``itemways``, HopperRun and its twin, which phase 2 added. A phase that
+#: The family fixtures committed: the three phase 1 vendored;
+#: ``itemways``, HopperRun and its twin, which phase 2 added; and
+#: ``motion``, the piston rigs of ``rigs.motion_cases()``, and ``pistons``,
+#: RetractableBridge and its twin, which phase 3 added. A phase that
 #: vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "itemways", "parts")
+FAMILIES = ("amenities", "bench", "itemways", "motion", "parts", "pistons")
 
 
 def shipped_families() -> dict:
@@ -455,14 +504,49 @@ def shipped_case(data, rule, facing="south", mirrored=False) -> dict:
 @functools.lru_cache(maxsize=None)
 def compiled_cases():
     """Every case the code compiles now -- the bench's self-tests, the part
-    rigs, and each catalog rule's cases in all eight frames -- by ``(rule,
-    facing, mirrored, scenario name)``: compiled once a process, since a
-    case is immutable -- every read of its layout is a fresh copy, so no
-    reader can change the layout another reads -- and read as one by
-    :class:`PinTests` and by ``tests/test_item_runs.py``."""
+    rigs, the piston rigs, and each catalog rule's cases in all eight
+    frames -- by ``(rule, facing, mirrored, scenario name)``: compiled once
+    a process, since a case is immutable -- every read of its layout is a
+    fresh copy, so no reader can change the layout another reads -- and
+    read as one by :class:`PinTests`, by ``tests/test_item_runs.py`` and by
+    ``tests/test_motion_runs.py``."""
     return MappingProxyType({(case.rule, case.facing, case.mirrored, case.local.name): case
                              for case in SELF_TESTS + pm.rig_cases()
+                             + pm.rig_cases(family=pm.MOTION)
                              + pm.catalog_cases(pm.catalog_entries())})
+
+
+@functools.lru_cache(maxsize=None)
+def casing_classes() -> MappingProxyType:
+    """``{(rule, facing, mirrored): (class, placed_class) or None}`` for
+    every circuit the code compiles now -- the part rigs and the piston
+    rigs facing south, each catalog rule's cases in all eight frames --
+    worked out here from the circuits themselves and not from what the
+    probe kept of them: the unturned circuit's ``class_digest()`` and the
+    turned one's ``placed_class_digest()`` where the circuit marks any
+    casing cell, and None where it marks none. The bench's self-tests are
+    layouts with no circuit, so none of theirs is here, and each reads as
+    marking no casing cell."""
+    found: dict = {}
+
+    def add(rule, circuit, frames):
+        for facing, mirrored in frames:
+            if not getattr(circuit, "casing", None):
+                found[(rule, facing, mirrored)] = None
+                continue
+            turned = circuit.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
+            found[(rule, facing, mirrored)] = (circuit.class_digest(),
+                                               turned.placed_class_digest())
+
+    rigs = pm._module("rigs")
+    for rig in rigs.cases() + rigs.motion_cases():
+        add(rig.id, rig.circuit, (("south", False),))
+    catalog = pm._module("catalog")
+    for entry in catalog.RULES:
+        for instance in catalog.samples(entry):
+            for rule, circuit, _, _ in instance.cases():
+                add(rule, circuit, FRAMES)
+    return MappingProxyType(found)
 
 
 @functools.lru_cache(maxsize=None)
@@ -1431,23 +1515,140 @@ def docstring_tables(text: str) -> list:
     return tables
 
 
+def bench_java_method(name: str) -> str:
+    """The text of one method of ``tools/gametest/Bench.java``, from its
+    signature (``name`` up to its opening brace, which must be the only
+    such line) to its closing brace, by counting braces outside string and
+    character literals and comments."""
+    with open(gh.BENCH_JAVA, encoding="utf-8") as handle:
+        text = handle.read()
+    starts = [i for i in range(len(text)) if text.startswith(name, i)
+              and text[i:text.find("\n", i)].rstrip().endswith("{")]
+    if len(starts) != 1:
+        raise AssertionError(f"{name!r} opens {len(starts)} blocks in Bench.java, not one")
+    depth, i = 0, text.index("{", starts[0])
+    while True:
+        if text.startswith("//", i):
+            i = text.index("\n", i)
+            continue
+        char = text[i]
+        if char in "\"'":
+            end = i + 1
+            while text[end] != char:
+                end += 2 if text[end] == "\\" else 1
+            i = end + 1
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[starts[0]:i + 1]
+        i += 1
+
+
+def java_code(text: str) -> str:
+    """Java text with its ``//`` comments taken out, line by line (the
+    driver writes no ``//`` inside a string literal that matters here)."""
+    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+
+
 class ProtocolTests(unittest.TestCase):
     def test_put_and_loose_are_steps_and_put_is_no_longer_reserved(self):
         """Phase 2's two ops are protocol 2's steps after phase 1's: ``put``,
         a player's put into a container, and ``loose``, the item entities in
-        a box. ``put`` is off the reserved list, which keeps the three ops
-        later phases bring, and no op is both. The module docstring's first
-        table lists the steps in ``STEP_OPS`` order, and its second names
-        protocol 1's two new ops. This pins the harness's own lists and
-        text, which ``Bench.java`` keeps alike by hand."""
+        a box; phase 3's ``still``, the box come still, follows them. ``put``
+        is off the reserved list, which keeps the three ops later phases
+        bring, and no op is both. The module docstring's first table lists
+        the steps in ``STEP_OPS`` order, and its second names protocol 1's
+        two new ops. This pins the harness's own lists and text, which
+        ``Bench.java`` keeps alike by hand (held below)."""
         self.assertEqual(gh.STEP_OPS, (
             "snapshot", "wake", "record", "wait_until", "watch", "use", "press", "pulse",
-            "drop", "time", "wait", "sample", "put", "loose"))
+            "drop", "time", "wait", "sample", "put", "loose", "still"))
         self.assertEqual(gh.RESERVED_OPS, {"spawn": "4", "player": "5", "random_tick": "MC"})
         self.assertFalse(set(gh.STEP_OPS) & set(gh.RESERVED_OPS))
         steps, protocol_one = docstring_tables(gh.__doc__)
         self.assertEqual(tuple(steps), gh.STEP_OPS)
         self.assertEqual(protocol_one, ["put_abs", "entities_abs"])
+
+    def test_the_driver_checks_and_performs_every_step_and_no_other(self):
+        """``Bench.java`` keeps ``STEP_OPS`` by hand: the switch that checks
+        a step and the one that performs it each name every op of it and no
+        other, ``still`` among them. This pins the driver's own text."""
+        label = re.compile(r'case\s+((?:"[a-z_]+"\s*,\s*)*"[a-z_]+")\s*->')
+        for method in ("void check(JsonObject step)", "Hold perform(JsonObject step, long now)"):
+            with self.subTest(method=method):
+                ops = set()
+                for found in label.findall(java_code(bench_java_method(method))):
+                    ops.update(re.findall(r'"([a-z_]+)"', found))
+                self.assertEqual(ops, set(gh.STEP_OPS))
+                self.assertIn("still", ops)
+
+    def test_still_reads_the_box_twice_running_and_records_its_counts(self):
+        """The driver's ``still``: its timeout refused outside 0 to 72000 in
+        the driver's own words; one event a copy, op ``still``, holding
+        its ``since``, then its ``satisfied``, ``moving`` and ``pending``; a
+        reading counting the moving pistons in the box and the block and
+        fluid ticks scheduled there, the wake's own count of what is
+        pending. This pins the driver's own text."""
+        check = bench_java_method("void check(JsonObject step)")
+        self.assertIn('", not an integer from 0 to 72000"', check)
+        still = java_code(bench_java_method("Hold still(JsonObject step, long now)"))
+        self.assertIn('event(now, "still")', still)
+        self.assertIn("step.get(\"timeout\")", still)
+        self.assertIn("copy.lastStimulus", still)
+        keys = [still.index(f'"{key}"') for key in ("since", "satisfied", "moving", "pending")]
+        self.assertEqual(keys, sorted(keys))
+        self.assertIn("copy.moving()", still)
+        self.assertIn("copy.pending()", still)
+        self.assertIn("Blocks.MOVING_PISTON", java_code(bench_java_method("int moving()")))
+        pending = java_code(bench_java_method("int pending()"))
+        self.assertIn("getBlockTicks()", pending)
+        self.assertIn("getFluidTicks()", pending)
+        self.assertIn('copy.wake.addProperty("pending", copy.pending());',
+                      java_code(bench_java_method("void endWake()")))
+
+    def test_every_sweep_kind_but_entities_is_the_level_stages_loaded_by_name(self):
+        """A sweep of kind ``entities`` is the driver's own; any other is
+        handed to ``LevelStage.create(String, Input, GameTestHelper, Path,
+        int)``, found by ``Class.forName`` and never named in code anywhere
+        else, so ``Bench.java`` compiles alone; a null answer or a
+        reflective failure is today's refusal, in its words. ``Execution``
+        and ``Input`` stay nested and not private, with the members the
+        level stage builds on. This pins the driver's own text."""
+        create = java_code(bench_java_method(
+            "static Execution create(Input input, GameTestHelper helper, Path out, int run)"))
+        self.assertIn('kind.equals("entities") ? new EntitySweep(input, helper, out, run)', create)
+        self.assertIn(": levelStage(kind, input, helper, out, run);", create)
+        self.assertNotIn("no such kind", create)
+        stage = java_code(bench_java_method("static Execution levelStage("))
+        self.assertIn('Class.forName("LevelStage")', stage)
+        self.assertIn('.getDeclaredMethod("create", String.class, Input.class, '
+                      'GameTestHelper.class,', stage)
+        self.assertIn("Path.class, int.class)", stage)
+        self.assertIn(".invoke(null, kind, input, helper, out, run)", stage)
+        self.assertIn("catch (ReflectiveOperationException error)", stage)
+        self.assertIn('answered != null ? answered', stage)
+        self.assertIn('"sweep kind " + kind + ": no such kind"', stage)
+        with open(gh.BENCH_JAVA, encoding="utf-8") as handle:
+            code = java_code(handle.read())
+        self.assertEqual(code.count("LevelStage"), 1)
+        execution = bench_java_method("abstract static class Execution")
+        self.assertIn("\n    static final class Input {", code)
+        for member in ("final Input input;", "final GameTestHelper helper;",
+                       "final ServerLevel level;", "final Path out;", "final int run;",
+                       "final JsonObject result =", "void fault(String text) {",
+                       "void finish() {", "void acquire(long chunk) {", "abstract void begin();",
+                       "abstract void call(long tick);", "abstract void complete();",
+                       "static final int PLACE_FLAGS = 818;",
+                       "static JsonArray list(JsonObject json, String key) {",
+                       "static JsonObject object(JsonElement element, String what) {",
+                       "static String string(JsonObject json, String key) {",
+                       "static int integer(JsonElement element, String what, long min, long max) {",
+                       "static int[] cell(JsonElement element, String what) {"):
+            with self.subTest(member=member):
+                self.assertIn("\n        " + member, execution)
 
     def test_each_step(self):
         steps = (Snapshot("rest"), Wake(), Wake(settle=0, changes=None),
@@ -1541,6 +1742,20 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse({step["op"] for step in steps} & set(gh.RESERVED_OPS))
         self.assertLessEqual({"put", "loose"}, {step["op"] for step in steps})
 
+    def test_a_still_compiles_to_its_op_with_its_timeout_and_label(self):
+        """A ``Still`` is the driver's ``still``, its timeout as given and
+        its label its name, or ``_still_<i>`` unnamed; every op
+        ``protocol_steps`` writes for a scenario holding one is one of
+        ``STEP_OPS``, and ``still`` is among them."""
+        steps = pm.protocol_steps(Scenario("held", (
+            Wake(), Use((0, 0, 0)), Still(timeout=20, name="extended"),
+            Snapshot("out"), Use((0, 0, 0)), Still(timeout=0))))
+        self.assertEqual(steps[2], {"op": "still", "label": "extended", "timeout": 20})
+        self.assertEqual(steps[5], {"op": "still", "label": "_still_5", "timeout": 0})
+        ops = {step["op"] for step in steps}
+        self.assertLessEqual(ops, set(gh.STEP_OPS))
+        self.assertIn("still", ops)
+
     def test_a_put_and_a_count_each_go_to_their_op(self):
         """A ``Put`` is a ``put``, its count and slot always written; a
         ``Holds`` at once a ``record`` at its cell, whose container's items
@@ -1608,6 +1823,10 @@ ENTITY_CASES = (
 #: The keys of every answer the driver gives an entity sweep, as its
 #: protocol fixes them.
 ENTITY_ANSWER_KEYS = ("name", "once", "twice", "saved", "problems", "signal", "error")
+#: The level stage's answer to a case of kind ``asks``, as
+#: ``game_harness.SWEEP_ANSWERS`` gives it.
+ASKS_ANSWER_KEYS = ("name", "dimension", "floor", "top", "border", "states", "cases", "asks",
+                    "real", "error")
 
 
 class SweepReportTests(unittest.TestCase):
@@ -1617,7 +1836,8 @@ class SweepReportTests(unittest.TestCase):
     order asked, each holding the seven keys of an answer, holds, a null
     value a key held; and each way one can be otherwise -- an answer
     missing, one more, two in another order, a key left out -- is found by
-    itself alone."""
+    itself alone. Its last two tests hold the level stage's ``asks`` the
+    same way."""
 
     LABEL = "contents_entities#1"
 
@@ -1652,7 +1872,8 @@ class SweepReportTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(self.sweep().scenario())), {
             "protocol": 2, "id": "contents_entities", "mode": "sweep", "kind": "entities",
             "cases": [dict(case) for case in ENTITY_CASES]})
-        self.assertEqual(gh.SWEEP_ANSWERS, {"entities": ENTITY_ANSWER_KEYS})
+        self.assertEqual(gh.SWEEP_ANSWERS, {"entities": ENTITY_ANSWER_KEYS,
+                                            "asks": ASKS_ANSWER_KEYS})
         self.assertEqual(self.faults(self.answers()), [])
         answers = self.answers()
         answers[1].update(once=None, twice=None, saved=False, problems=["no such item"],
@@ -1715,8 +1936,9 @@ class SweepReportTests(unittest.TestCase):
         """As a copies result that placed nothing is: the driver's fault
         says what happened, and the answers it never gave are not counted
         again. One that answered part of the sweep is held to the rest too.
-        A kind the driver answers no case of -- the level stage's, until
-        phase 3 brings it -- comes back with the fault naming it alone."""
+        A kind nobody answers -- one the level stage does not answer, or any
+        kind where it is not beside the driver -- comes back with the fault
+        naming it alone."""
         stopped = "an execution stopped before its first case"
         self.assertEqual(self.faults(None, faults=[stopped]), [f"{self.LABEL}: {stopped}"])
         self.assertEqual(self.faults([], faults=[stopped]), [f"{self.LABEL}: {stopped}"])
@@ -1726,6 +1948,60 @@ class SweepReportTests(unittest.TestCase):
         self.assertEqual(self.faults(self.answers()[:1], faults=[stopped]), [
             f"{self.LABEL}: {stopped}", f"{self.LABEL}: no answer for 'frame.item'",
             f"{self.LABEL}: no answer for 'cart.hopper_items'"])
+
+    # The level stage's kind, ``asks``: ``tools/probe_level.py`` asks it and
+    # ``tools/gametest/LevelStage.java`` answers it through the driver.
+    ASKS_LABEL = "level_stage#1"
+    ASKS_CASES = ({"name": "overworld", "dir": "x/overworld", "dimension": "minecraft:overworld"},
+                  {"name": "nether", "dir": "x/nether", "dimension": "minecraft:the_nether"})
+
+    def asks_sweep(self):
+        return gh.SweepCase(id="level_stage", kind="asks",
+                            cases=[dict(case) for case in self.ASKS_CASES],
+                            environment="heaton_voxel:level")
+
+    def asks_answers(self) -> list:
+        """An answer for each case of the ``asks`` sweep, in order: every
+        key held."""
+        return [{"name": case["name"], "dimension": case["dimension"], "floor": -64,
+                 "top": 319, "border": [0.0, 0.0, 59999968.0], "states": 35723, "cases": 3,
+                 "asks": 40, "real": 2, "error": None} for case in self.ASKS_CASES]
+
+    def asks_faults(self, answers) -> list:
+        result = FakeHarness().result("level_stage", 1, "sweep", answers=answers)
+        run = gh.HarnessRun(returncode=0, seconds=0.1, workdir="",
+                            report=[gh.TestReport("heaton_voxel:level_stage", 0.0)],
+                            results={"level_stage": [result]})
+        return gh.check_run(run, [self.asks_sweep()], 1, VERSION)
+
+    def test_an_asks_sweep_answered_a_case_each_with_every_key_holds(self):
+        """The level stage's sweep as the driver reads it, and one answer a
+        case, in the order asked, holding the ten keys of an answer, holds,
+        a null value a key held."""
+        self.assertEqual(gh.SWEEP_ANSWERS["asks"], ASKS_ANSWER_KEYS)
+        self.assertEqual(json.loads(json.dumps(self.asks_sweep().scenario())), {
+            "protocol": 2, "id": "level_stage", "mode": "sweep", "kind": "asks",
+            "cases": [dict(case) for case in self.ASKS_CASES]})
+        self.assertEqual(self.asks_faults(self.asks_answers()), [])
+        answers = self.asks_answers()
+        answers[1].update(floor=None, top=None, border=None, error="thrown")
+        self.assertEqual(self.asks_faults(answers), [])
+
+    def test_an_asks_answer_short_a_key_or_out_of_order_is_found(self):
+        """Each way an ``asks`` answer can be otherwise is found by itself
+        alone: a key left out, two answers in another order, one missing."""
+        for key in ASKS_ANSWER_KEYS[1:]:
+            with self.subTest(key=key):
+                answers = self.asks_answers()
+                del answers[0][key]
+                self.assertEqual(self.asks_faults(answers),
+                                 [f"{self.ASKS_LABEL}: answer 0 ('overworld') lacks {key}"])
+        overworld, nether = self.asks_answers()
+        self.assertEqual(self.asks_faults([nether, overworld]), [
+            f"{self.ASKS_LABEL}: answer 0 is for 'nether' and case 0 is 'overworld': "
+            f"answered in another order than asked"])
+        self.assertEqual(self.asks_faults([overworld]),
+                         [f"{self.ASKS_LABEL}: no answer for 'nether'"])
 
 
 class TraceTests(unittest.TestCase):
@@ -2769,6 +3045,133 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(sc.failed_text(record), twin.failed)
 
 
+class StillJudgeTests(unittest.TestCase):
+    """``_assess`` over a ``Still``'s event as the driver writes it: ``since``
+    the last stimulus, ``satisfied`` the first of two still readings or
+    null, and the moving pistons and pending ticks of its last reading;
+    the event's own tick is its first reading. A named one measures
+    ``satisfied - since`` wherever that first reading came at or before
+    ``since`` or was not still, and nothing only where it came after
+    ``since`` and was itself the first still one. The failure's words
+    are this code's own."""
+
+    LEVER = (0, 1, 1)
+
+    def case(self, *steps, name="toggle"):
+        layout = pm._layout((3, 2, 3), {
+            self.LEVER: LEVER_OFF,
+            (1, 1, 1): "minecraft:piston[extended=false,facing=east]"}, DV)
+        scenario = Scenario(name, (Wake(), Use(self.LEVER), *steps))
+        return pm.compile_layout_cases("still.test", "stubs", layout, (scenario,),
+                                       frames=(("south", False),))[0]
+
+    def judged(self, case, still, *, tick=20, snapshots=None):
+        """``case`` judged over one copy whose lever is pulled at 20 and
+        whose ``Still`` writes ``still`` at ``tick``."""
+        lever = list(case.scenario.steps[1].at)
+        events = [WOKEN, {"tick": 20, "op": "use", "at": lever, "done": True,
+                          "found": LEVER_OFF},
+                  {"tick": tick, "op": "still", **still}]
+        shots = {name: snapshot(box(case), at) for name, at in (snapshots or {}).items()}
+        return pm.evaluate(case, driver_copy(case, interior_reference(case),
+                                             events=events, snapshots=shots))
+
+    def held_still(self, label, since, satisfied):
+        return {"label": label, "since": since, "satisfied": satisfied, "moving": 0,
+                "pending": 0}
+
+    def test_a_first_reading_at_the_stimulus_measures_exactly(self):
+        """Read at the lever's own tick, a box already still there -- a
+        piston that cannot move -- measures 0, not nothing."""
+        case = self.case(Still(timeout=20, name="extended"), Snapshot("out"))
+        result = self.judged(case, self.held_still("extended", 20, 20),
+                             snapshots={"out": 21})
+        self.assertTrue(result.held, result.failures)
+        self.assertEqual(result.measures, {"extended": 0})
+
+    def test_a_first_reading_after_the_stimulus_seeing_it_move_measures_exactly(self):
+        """``Use, Wait(1), Snapshot, Still``, the bridge's: the first
+        reading, at 21, shows the box moving, so the first still reading,
+        23, is when it came still: 3."""
+        case = self.case(Wait(1), Snapshot("mid"), Still(timeout=20, name="extended"),
+                         Snapshot("out"))
+        result = self.judged(case, self.held_still("extended", 20, 23), tick=21,
+                             snapshots={"mid": 21, "out": 24})
+        self.assertTrue(result.held, result.failures)
+        self.assertEqual(result.measures, {"extended": 3})
+
+    def test_a_first_reading_after_the_stimulus_already_still_measures_nothing(self):
+        """The same scenario, its first reading at 21 already the first
+        still one: the box may have come still at 20 or 21, so the measure
+        is unknown, and the step still holds."""
+        case = self.case(Wait(1), Snapshot("mid"), Still(timeout=20, name="extended"),
+                         Snapshot("out"))
+        result = self.judged(case, self.held_still("extended", 20, 21), tick=21,
+                             snapshots={"mid": 21, "out": 22})
+        self.assertTrue(result.held, result.failures)
+        self.assertEqual(result.measures, {"extended": None})
+
+    def test_toggle_lever_at_20_moving_21_and_22_still_23_and_24_measures_3(self):
+        """A synthetic trace of ``toggle``: the lever at 20, the box read
+        still at 20, moving at 21 and 22 and still at 23 and 24, so the
+        driver writes ``satisfied`` 23: ``extended`` 3. A pose's snapshot
+        is taken a tick on, at 24."""
+        case = self.case(Still(timeout=20, name="extended"), Snapshot("out"))
+        self.assertEqual(case.scenario.poses(), ((2, 3, "out"),))
+        result = self.judged(case, self.held_still("extended", 20, 23),
+                             snapshots={"out": 24})
+        self.assertTrue(result.held, result.failures)
+        self.assertEqual(result.measures, {"extended": 3})
+        self.assertEqual(result.failures, ())
+
+    def test_never_still_fails_with_its_counts(self):
+        """Satisfied null, the step fails, saying what its window asked and
+        the moving pistons and pending ticks of its last reading, a tick
+        past the window, as a record renders it; read first past its window,
+        at that reading. A
+        named one measures nothing, and an unnamed one is ``still #i``."""
+        case = self.case(Still(timeout=20, name="extended"), Snapshot("out"))
+        result = self.judged(case, {"label": "extended", "since": 20, "satisfied": None,
+                                    "moving": 2, "pending": 1}, snapshots={"out": 41})
+        self.assertFalse(result.held)
+        self.assertEqual(result.measures, {"extended": None})
+        self.assertEqual(len(result.failures), 1)
+        record = pm.failure_record(result.failures[0], 1, 1, "c000")
+        self.assertEqual((record["expect"], record["observed"], record["tick"]), (
+            "extended asked the box still within 20 ticks",
+            "2 moving pistons and 1 scheduled ticks", 41))
+        self.assertEqual(sc.failed_text({"verdict": "fail", "scenario_name": "toggle",
+                                         "failures": [record]}),
+                         "toggle: extended asked the box still within 20 ticks, found 2 "
+                         "moving pistons and 1 scheduled ticks at tick 41")
+        late = self.case(Wait(3), Still(timeout=1))
+        result = self.judged(late, {"label": "_still_3", "since": 20, "satisfied": None,
+                                    "moving": 1, "pending": 0}, tick=23)
+        record = pm.failure_record(result.failures[0], 1, 1, "c000")
+        self.assertEqual((record["expect"], record["observed"], record["tick"]), (
+            "still #3 asked the box still within 1 tick",
+            "1 moving pistons and 0 scheduled ticks", 23))
+
+    def test_a_since_that_is_not_the_last_stimulus_is_the_harnesss(self):
+        """A ``since`` other than the last stimulus's tick, or a
+        ``satisfied`` before the step's first reading or past its window, is
+        the trace not following the scenario: ``ValueError``."""
+        case = self.case(Still(timeout=20, name="extended"), Snapshot("out"))
+        for still, tick in ((self.held_still("extended", 19, 23), 20),
+                            (self.held_still("extended", 20, 22), 23),
+                            (self.held_still("extended", 20, 41), 20)):
+            with self.subTest(still=still, tick=tick), self.assertRaises(ValueError) as caught:
+                self.judged(case, still, tick=tick, snapshots={"out": 42})
+            if still["since"] == 19:
+                self.assertIn("step 2 counted from tick 19, and the last stimulus was "
+                              "at tick 20", str(caught.exception))
+        with self.assertRaises(ValueError) as caught:
+            self.judged(case, {"label": "extended", "since": 20, "satisfied": None},
+                        snapshots={"out": 41})
+        self.assertIn("recorded no 'moving'", str(caught.exception))
+
+
+
 class DeterministicTests(unittest.TestCase):
     """Which cases must leave one trace in every copy: each way a layout's
     item blocks draw on the level's random or spawn an entity makes a case
@@ -3240,14 +3643,22 @@ class GateTests(unittest.TestCase):
         self.assertEqual(pm.expectation_faults(all_failing), ([], []))
 
     def test_a_parts_rig_that_fails(self):
-        rig = box_case((3, 2, 3), family="parts")
-        failure = pm.Failure("rest", "the wake", None, "the wake changed 1 cells, first "
-                             "(0, 0, 2) from a to b", None, None, "wake")
-        judgment = self.judgment(rig, [(r, outcome("f", held=False, failures=[failure]))
-                                       for r in self.references(rig, 2)])
-        faults, findings = pm.expectation_faults(judgment)
-        self.assertEqual(len(faults), 1)
-        self.assertIn("expects pass", faults[0])
+        """A rig of either family, ``parts`` or ``motion``, whose verdict is
+        not the one it expects is a fault, never a finding."""
+        for family in ("parts", "motion"):
+            with self.subTest(family=family):
+                rig = box_case((3, 2, 3), family=family)
+                failure = pm.Failure("rest", "the wake", None, "the wake changed 1 cells, "
+                                     "first (0, 0, 2) from a to b", None, None, "wake")
+                judgment = self.judgment(rig, [(r, outcome("f", held=False,
+                                                           failures=[failure]))
+                                               for r in self.references(rig, 2)])
+                self.assertEqual(judgment.verdict, "fail")
+                faults, findings = pm.expectation_faults(judgment)
+                self.assertEqual(len(faults), 1)
+                self.assertIn("the game's verdict is fail, and the case expects pass",
+                              faults[0])
+                self.assertEqual(findings, [])
 
     def test_a_catalog_case_that_fails_is_a_finding_not_a_fault(self):
         rule = box_case((3, 2, 3), family="amenities")
@@ -3526,13 +3937,6 @@ class GateTests(unittest.TestCase):
             self.assertEqual(os.listdir(scratch), [])
         return out.getvalue()
 
-    def test_a_parts_case_holding_a_piston_is_refused_before_any_launch(self):
-        case = box_case((3, 2, 3), family="parts",
-                        block="minecraft:piston[extended=false,facing=up]")
-        printed = self.refused_through_main(case)
-        self.assertIn("plan.test (south): its layout holds minecraft:piston", printed)
-        self.assertIn("before any launch", printed)
-
     def test_a_layout_of_another_data_version_is_refused_before_any_launch(self):
         case = box_case((3, 2, 3), family="parts", data_version=4903)
         printed = self.refused_through_main(case)
@@ -3568,7 +3972,8 @@ class GateTests(unittest.TestCase):
         bench case holding no block entity builds at it, its pin, placed
         layout and test the ones it has at 26.3's, and a dry run of one
         plans, as a circuit holding none builds there. Every case holding a
-        hopper is refused: the ticker race's eight and the cooldown pair's,
+        hopper is refused: the two ticker races' eight each and the cooldown
+        pair's,
         each named, and a circuit's that builds at 26.3's, its refusal the
         circuit's own kept whole, faults and all. Since what the contents
         values say of a hopper they cannot store names only where one was
@@ -3585,8 +3990,9 @@ class GateTests(unittest.TestCase):
         plain = {c.rule for c in SELF_TESTS if not c.layout.block_entities}
         holding = sorted({c.rule for c in SELF_TESTS if c.layout.block_entities})
         self.assertEqual(holding, ["bench.hopper_cooldown", "bench.hopper_cooldown_rest",
-                                   "bench.ticker_race"])
+                                   "bench.ticker_race", "bench.ticker_race_2"])
         self.assertEqual(sum(c.rule == "bench.ticker_race" for c in SELF_TESTS), 8)
+        self.assertEqual(sum(c.rule == "bench.ticker_race_2" for c in SELF_TESTS), 8)
         cases = pm.self_tests(5100, rules=plain)
         self.assertEqual({case.layout.data_version for case in cases}, {5100})
         self.assertEqual([(c.pin, c.placed, c.id) for c in cases],
@@ -3596,6 +4002,7 @@ class GateTests(unittest.TestCase):
             pm.self_tests(5100)
         refused = str(caught.exception)
         for words in ("bench.ticker_race in all eight frames",
+                      "bench.ticker_race_2 in all eight frames",
                       "bench.hopper_cooldown facing south",
                       "bench.hopper_cooldown_rest facing south",
                       "a hopper cannot be stored at DataVersion 5100",
@@ -3928,6 +4335,435 @@ class RaceTests(unittest.TestCase):
                                     "named above")
         self.assertEqual(pm.expectation_faults(judgment), ([], []))
 
+    RACES_2 = [case for case in SELF_TESTS if case.rule == "bench.ticker_race_2"]
+
+    def test_the_second_race_tells_x_before_z_in_four_frames(self):
+        """``bench.ticker_race_2`` compiles in all eight frames; in each its
+        two side hoppers stand apart along x and along z both, so sorting
+        them by ``(y, x, z)`` and by ``(y, z, x)`` -- each written out here
+        -- names different items in exactly four frames, and the prediction
+        is the first of those sorts in every frame: stone facing south,
+        west, west mirrored and north mirrored, dirt in the other four. The
+        layout is ticker-ordered, which the bench alone runs, and stands at
+        rest through its wake as the first race does."""
+        self.assertEqual([(c.facing, c.mirrored) for c in self.RACES_2], list(FRAMES))
+        differ = []
+        for case in self.RACES_2:
+            frame = (case.facing, case.mirrored)
+            with self.subTest(frame=frame):
+                middle, sides = pm._race_hoppers(case)
+                a, b = sides
+                self.assertNotEqual(a[0], b[0])
+                self.assertNotEqual(a[2], b[2])
+                held = {cell: Contents.read(case.layout.block_entities[cell], DV)
+                        .items[0][1].item for cell in sides}
+                by_x = held[min(sides, key=lambda c: (c[1], c[0], c[2]))]
+                by_z = held[min(sides, key=lambda c: (c[1], c[2], c[0]))]
+                self.assertEqual(pm.predict_ticker(case), by_x)
+                if by_x != by_z:
+                    differ.append(frame)
+                self.assertIsNotNone(sc.ticker_ordered(case.layout))
+                self.assertEqual(pm.runnable_faults(case, DV), [])
+                self.assertTrue(pm.evaluate(case, race_copy(case, interior_reference(case),
+                                                            by_x)).held)
+        self.assertEqual(len(differ), 4, differ)
+        self.assertEqual({(c.facing, c.mirrored): pm.predict_ticker(c) for c in self.RACES_2}, {
+            ("south", False): STONE, ("west", False): STONE, ("west", True): STONE,
+            ("north", True): STONE, ("north", False): DIRT, ("east", False): DIRT,
+            ("south", True): DIRT, ("east", True): DIRT})
+
+    def test_the_second_races_scenario_step_for_step(self):
+        """The box at rest through its wake, block entities and all, then
+        the lever by the stone hopper used before the one by the dirt
+        hopper, and the box four ticks later; facing south unmirrored the
+        compiled case's steps are these, in these cells."""
+        written = Scenario("race", (
+            Snapshot("rest"), Wake(), Unchanged("rest", block_entities=True),
+            Use((0, 1, 2)), Use((2, 1, 0)), Wait(4), Snapshot("after")))
+        self.assertEqual(pm.ticker_race_2(), written)
+        self.assertEqual(pm.ticker_race_2().steps, written.steps)
+        south = next(c for c in self.RACES_2 if (c.facing, c.mirrored) == ("south", False))
+        self.assertEqual(south.scenario.steps, written.steps)
+
+    def test_ticker_faults_hold_the_second_race_as_the_first(self):
+        """A frame of ``bench.ticker_race_2`` whose copies took the
+        predicted item passes the gate; one whose copy took the item
+        ``(y, z, x)`` would name is a fault, in the first race's words, and
+        gate 3's verdict check leaves both races to this gate."""
+        case = next(c for c in self.RACES_2 if (c.facing, c.mirrored) == ("south", False))
+        judgment, observed = self.judged(case, [STONE] * 3)
+        self.assertEqual(pm.ticker_faults(judgment, observed), [])
+        judgment, observed = self.judged(case, [STONE, DIRT, STONE])
+        self.assertEqual(judgment.verdict, "varies")
+        self.assertEqual(pm.expectation_faults(judgment), ([], []))
+        found = pm.ticker_faults(judgment, observed)
+        self.assertEqual(found[1], f"bench.ticker_race_2 (south), copy {observed[1].label} "
+                                   f"of 1.2: the middle hopper took minecraft:dirt, and "
+                                   f"template order puts the stone hopper first")
+
+
+
+class ClearOrderTests(unittest.TestCase):
+    """``bench.clear_order``: a sticky piston pulls a slime block and the
+    two granites on it, and the cells they leave are cleared in the order
+    of its ``moveBlocks`` map; two observers watch the granites' cells, and
+    the piston behind the one updated first takes the cell between the
+    two. The 256 interior classes are counted here from ``scenario.bucket``,
+    never from the predictor; the gate's words are this code's own."""
+
+    CASE = bench("bench.clear_order")
+
+    @staticmethod
+    def reference(index):
+        """A reference of interior class ``index``: the cell ``(x, 0, 0)``
+        hashes to ``x``, and 4096 more keeps every cell of the layout from
+        carrying out of the low sixteen bits."""
+        low, high = index % 16, index // 16
+        return (low + 4096 + (high << 16), 0, 0)
+
+    def test_the_layout_and_its_scenario(self):
+        """South alone, expecting ``varies``, positional; its two granites
+        on the slime, each watched by an observer facing west, a piston
+        behind each, facing down and north, into the one cell between them;
+        the sticky piston written extended and on; and its scenario samples
+        that cell every tick from the wake, pulls the lever and snapshots
+        the box twelve ticks later."""
+        cases = [c for c in SELF_TESTS if c.rule == "bench.clear_order"]
+        self.assertEqual([(c.facing, c.mirrored, c.expect) for c in cases],
+                         [("south", False, "varies")])
+        case = cases[0]
+        self.assertTrue(case.positional)
+        self.assertEqual(case.reference, (0, 0, 0))
+        cells = sc.layout_cells(case.layout)
+        named = {cell: cells[cell].canonical().name for cell in (
+            (0, 3, 2), (1, 2, 2), (2, 2, 2), (3, 2, 2), (3, 3, 2), (3, 2, 3), (4, 3, 2),
+            (4, 2, 3), (5, 3, 2), (5, 2, 3))}
+        self.assertEqual(named, {
+            (0, 3, 2): "minecraft:lever", (1, 2, 2): "minecraft:sticky_piston",
+            (2, 2, 2): "minecraft:piston_head", (3, 2, 2): "minecraft:slime_block",
+            (3, 3, 2): "minecraft:granite", (3, 2, 3): "minecraft:granite",
+            (4, 3, 2): "minecraft:observer", (4, 2, 3): "minecraft:observer",
+            (5, 3, 2): "minecraft:piston", (5, 2, 3): "minecraft:piston"})
+        self.assertNotIn((5, 2, 2), cells)
+        facing = {cell: cells[cell].canonical().properties["facing"]
+                  for cell in ((4, 3, 2), (4, 2, 3), (5, 3, 2), (5, 2, 3))}
+        self.assertEqual(facing, {(4, 3, 2): "west", (4, 2, 3): "west",
+                                  (5, 3, 2): "down", (5, 2, 3): "north"})
+        self.assertEqual(cells[(1, 2, 2)].canonical().properties["extended"], "true")
+        self.assertEqual(cells[(0, 3, 2)].canonical().properties["powered"], "true")
+        self.assertEqual(cells[(0, 2, 2)].canonical().name, "minecraft:stone")
+        steps = pm.protocol_steps(case.scenario)
+        self.assertEqual([step["op"] for step in steps],
+                         ["wake", "sample", "use", "wait", "snapshot"])
+        self.assertEqual((steps[1]["every"], steps[1]["ticks"], steps[1]["name"]),
+                         (1, 14, "x"))
+        # Step for step: the raced cell sampled, never a piston's own, and
+        # the box read twelve ticks after the pull.
+        written = Scenario("clear", (
+            Wake(), Sample([(5, 2, 2)], every=1, ticks=14, name="x"), Use((0, 3, 2)),
+            Wait(12), Snapshot("after")))
+        self.assertEqual(pm.clear_race(), written)
+        self.assertEqual(pm.clear_race().steps, written.steps)
+        self.assertEqual(case.scenario.steps, written.steps)
+        self.assertEqual(pm.runnable_faults(case, DV), [])
+
+    def test_the_256_classes_split_128_each_way_as_the_buckets_say(self):
+        """Over the 256 interior classes the upper granite's cell falls in a
+        lower bucket than the southern one's at exactly 128, never the same
+        one, and the prediction is ``down`` at exactly those -- which is the
+        order ``scenario.map_order`` gives the three vacated cells put
+        slime, upper, south."""
+        size = self.CASE.size
+        down = 0
+        for index in range(256):
+            reference = self.reference(index)
+            site = sc.hash_class(reference, size)
+            self.assertEqual((site.interior, site.index), (True, index))
+            x, y, z = reference
+            upper, south = sc.bucket(x + 3, y + 3, z + 2), sc.bucket(x + 3, y + 2, z + 3)
+            self.assertNotEqual(upper, south)
+            down += upper < south
+            self.assertEqual(pm.predict_clear(reference), "down" if upper < south else "north")
+            order = sc.map_order([(x + 3, y + 2, z + 2), (x + 3, y + 3, z + 2),
+                                  (x + 3, y + 2, z + 3)])
+            first = "down" if order.index((x + 3, y + 3, z + 2)) < \
+                order.index((x + 3, y + 2, z + 3)) else "north"
+            self.assertEqual(pm.predict_clear(reference), first)
+        self.assertEqual(down, 128)
+
+    def test_a_tie_goes_to_the_upper_cell(self):
+        """Where the two cells share a bucket -- a seamed site alone can --
+        the upper one, put first, comes first: ``down``."""
+        with mock.patch.object(pm, "bucket", lambda x, y, z: 7):
+            self.assertEqual(pm.predict_clear((0, 0, 0)), "down")
+
+    def sample_trace(self, *states):
+        """A trace whose sample ``x`` holds ``states`` from tick 0, a tick
+        each, as the driver writes it and the trace normalizes it."""
+        palette = sorted(set(states))
+        return {"events": [], "snapshots": {}, "samples": {"x": pm._sample({
+            "every": 1, "cells": [[6, 3, 3]], "palette": palette,
+            "rows": [[tick, [palette.index(state)]] for tick, state in enumerate(states)]})}}
+
+    def test_the_winner_is_the_first_moving_piston_in_the_cell(self):
+        air = "minecraft:air"
+        down = "minecraft:moving_piston[facing=down,type=normal]"
+        north = "minecraft:moving_piston[facing=north,type=normal]"
+        head = "minecraft:piston_head[facing=north,short=false,type=normal]"
+        self.assertEqual(pm.clear_winner(self.sample_trace(air, air, down, down, head)),
+                         "down")
+        self.assertEqual(pm.clear_winner(self.sample_trace(air, north, head)), "north")
+        self.assertIsNone(pm.clear_winner(self.sample_trace(air, air, air)))
+        self.assertIsNone(pm.clear_winner(self.sample_trace(air, head, down)))
+        self.assertIsNone(pm.clear_winner({"events": [], "snapshots": {}, "samples": {}}))
+
+    def judged(self, winners):
+        """``bench.clear_order`` judged over copies at the first classes,
+        each leaving the winner ``winners`` gives it: ``"predicted"``, or a
+        piston's word."""
+        case = self.CASE
+        observed, traces = [], {}
+        for index, word in enumerate(winners):
+            reference = self.reference(index)
+            winner = pm.predict_clear(reference) if word == "predicted" else word
+            trace = self.sample_trace(
+                "minecraft:air", f"minecraft:moving_piston[facing={winner},type=normal]")
+            digest = pm.trace_digest(trace)
+            traces[digest] = trace
+            label = f"c{index:03d}"
+            observed.append(pm.Observed(1, 1, label, reference, outcome(digest)))
+        return pm.verdict_of(case, observed, traces), observed
+
+    def test_clear_faults_hold_each_copy_to_its_prediction(self):
+        """Copies whose winners are the ones their sites predict, over sites
+        predicting both, vary in two traces and pass the gate, gate 3's
+        verdict check leaving the race to it; a copy against its prediction
+        is named, and a run whose sites predicted both and that came out a
+        pass is told it should vary, in ``locational_faults``' words."""
+        predicted = {pm.predict_clear(self.reference(i)) for i in range(16)}
+        self.assertEqual(predicted, {"down", "north"})
+        judgment, observed = self.judged(["predicted"] * 16)
+        self.assertEqual(judgment.verdict, "varies")
+        self.assertEqual(pm.clear_faults(judgment, observed), [])
+        self.assertEqual(pm.expectation_faults(judgment), ([], []))
+        wrong = {"down": "north", "north": "down"}[pm.predict_clear(self.reference(3))]
+        judgment, observed = self.judged(["predicted"] * 3 + [wrong] + ["predicted"] * 12)
+        found = pm.clear_faults(judgment, observed)
+        self.assertEqual(found, [
+            f"bench.clear_order (south): 1 copies split against the prediction, the "
+            f"first c003 of 1.1 ({wrong}, predicted {pm.predict_clear(self.reference(3))})"])
+        forced = judgment._replace(verdict="pass")
+        self.assertIn("bench.clear_order (south): the game's verdict is pass, and sites "
+                      "predicting down and north make it varies",
+                      pm.clear_faults(forced, observed))
+
+
+class FamilyTests(unittest.TestCase):
+    """The rig families -- ``parts`` from ``rigs.cases()`` and ``motion``
+    from ``rigs.motion_cases()`` -- the selectors that reach them, the
+    piston no longer refused, and ``--heap``."""
+
+    def setUp(self):
+        self.circuit = stub_circuit()
+
+    def rigs(self, parts=("part_stub",), motion=("part_piston_stub",)):
+        def rig(name):
+            return SimpleNamespace(id=name, circuit=self.circuit, outcome="pass",
+                                   steps=(("wake", 0),))
+        return SimpleNamespace(cases=lambda: tuple(rig(n) for n in parts),
+                               motion_cases=lambda: tuple(rig(n) for n in motion))
+
+    def args(self, **given):
+        values = {"all": False, "family": None, "rule": None, "facing": None,
+                  "mirrored": False}
+        values.update(given)
+        return SimpleNamespace(**values)
+
+    def test_the_motion_family_is_the_piston_rigs_in_the_identity_frame(self):
+        fake = self.rigs()
+        with mock.patch.object(pm, "_module", lambda name: fake):
+            motion = pm.family_cases("motion")
+            parts = pm.family_cases("parts")
+            self.assertEqual(motion, pm.rig_cases(family="motion"))
+            with self.assertRaises(NBTError) as caught:
+                pm.rig_cases(family="lots")
+        self.assertEqual([(c.rule, c.family, c.facing, c.mirrored) for c in motion],
+                         [("part_piston_stub", "motion", "south", False)])
+        self.assertEqual([(c.rule, c.family) for c in parts], [("part_stub", "parts")])
+        self.assertIn("the rig families are parts and motion, not 'lots'",
+                      str(caught.exception))
+
+    def test_family_motion_and_a_motion_rigs_id_are_selectors(self):
+        """``--family motion`` is a family with no catalog entry naming it;
+        with no piston rig yet it picks no case and says so, rather than
+        calling it no family; ``--rule`` finds a piston rig by its id."""
+        with mock.patch.object(pm, "_module", lambda name: self.rigs()), \
+                mock.patch.object(pm, "catalog_entries", lambda: ()):
+            cases, families = pm.select(self.args(family="motion"))
+            self.assertEqual(([c.rule for c in cases], families),
+                             (["part_piston_stub"], ("motion",)))
+            cases, families = pm.select(self.args(rule="part_piston_stub"))
+            self.assertEqual(([c.family for c in cases], families), (["motion"], ("motion",)))
+        with mock.patch.object(pm, "_module", lambda name: self.rigs(motion=())), \
+                mock.patch.object(pm, "catalog_entries", lambda: ()), \
+                self.assertRaises(NBTError) as caught:
+            pm.select(self.args(family="motion"))
+        self.assertEqual(str(caught.exception), "--family motion picks no case")
+        with mock.patch.object(pm, "catalog_entries", lambda: ()), \
+                self.assertRaises(NBTError) as caught:
+            pm.select(self.args(family="lots"))
+        self.assertIn("the families are bench, parts, motion and those of",
+                      str(caught.exception))
+
+    def test_all_runs_every_family_once(self):
+        """``--all``: bench and parts, then motion and the catalog's families
+        in name order, motion once though a catalog entry names it too."""
+        entries = (SimpleNamespace(family="pistons"), SimpleNamespace(family="amenities"),
+                   SimpleNamespace(family="motion"))
+        asked = []
+
+        def cases(family, data_version=None):
+            asked.append(family)
+            return (family,)
+
+        with mock.patch.object(pm, "_module", lambda name: object()), \
+                mock.patch.object(pm, "catalog_entries", lambda: entries), \
+                mock.patch.object(pm, "family_cases", cases):
+            _, families = pm.select(self.args(all=True))
+        self.assertEqual(families, ("bench", "parts", "amenities", "motion", "pistons"))
+        self.assertEqual(asked, list(families))
+        # No catalog entry names motion, as none does in the shipped catalog
+        # (the bridge's family is pistons): motion is still run, once.
+        asked.clear()
+        entries = (SimpleNamespace(family="pistons"), SimpleNamespace(family="amenities"))
+        with mock.patch.object(pm, "_module", lambda name: object()), \
+                mock.patch.object(pm, "catalog_entries", lambda: entries), \
+                mock.patch.object(pm, "family_cases", cases):
+            _, families = pm.select(self.args(all=True))
+        self.assertEqual(families, ("bench", "parts", "amenities", "motion", "pistons"))
+        self.assertEqual(asked, list(families))
+        self.assertEqual(asked.count("motion"), 1)
+
+    def test_all_with_a_family_of_no_case_says_so_and_will_not_vendor_it(self):
+        """``--all`` composes every family once: while ``rigs.motion_cases()``
+        is empty, a run that vendors nothing notes that ``motion.json`` would
+        be composed empty, and one that would vendor refuses before any
+        launch, so no fixture of nothing is written and no family's verdicts
+        drop from the table."""
+        parts = box_case((3, 2, 3), family="parts")
+
+        def cases(family, data_version=None):
+            if family == "bench":
+                return (bench("bench.observer_rest"),)
+            return (parts,) if family == "parts" else ()
+
+        note = ("--all: the family motion has no case yet, so "
+                "fixtures/machines/motion.json would be composed empty and its verdicts "
+                "dropped from proven.py")
+        for argv, code, said in ((["--dry-run"], 0, f"  note: {note}"),
+                                 ([], 1, f"  refused: {note}")):
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as scratch, \
+                    mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                    mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
+                    mock.patch.object(pm, "family_cases", cases), \
+                    mock.patch.object(pm, "catalog_entries", lambda: ()), \
+                    mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
+                    mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                    mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+                found = pm.main(["--version", "26.3", "--all", *argv])
+            self.assertEqual(found, code, out.getvalue())
+            self.assertIn(said, out.getvalue().splitlines())
+            self.assertNotIn("family parts", out.getvalue())
+
+    def test_a_piston_runs_outside_the_bench_and_a_ticker_race_still_does_not(self):
+        """``runnable_faults`` no longer refuses a piston in any family, so
+        a rig holding one plans; two hoppers acting on one chest are still
+        refused outside the bench."""
+        for family in ("parts", "motion", "amenities"):
+            case = box_case((3, 2, 3), family=family,
+                            block="minecraft:sticky_piston[extended=false,facing=up]")
+            self.assertEqual(pm.runnable_faults(case, DV), [], family)
+        case = box_case((3, 2, 3), family="parts",
+                        block="minecraft:piston[extended=false,facing=up]")
+        with tempfile.TemporaryDirectory() as scratch, \
+                mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
+                mock.patch.object(pm, "rig_cases", lambda data_version=None: (case,)), \
+                mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
+                mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+            code = pm.main(["--version", "26.3", "--family", "parts", "--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("a dry run: nothing run, nothing written", out.getvalue())
+        self.assertNotIn("refused", out.getvalue())
+        cells = {(0, 1, 1): "minecraft:hopper[enabled=true,facing=east]", (1, 1, 1): CHEST,
+                 (2, 1, 1): "minecraft:hopper[enabled=true,facing=west]"}
+        held = {(0, 1, 1): Contents.hopper(cooldown=0), (1, 1, 1): Contents.chest(),
+                (2, 1, 1): Contents.hopper(cooldown=0)}
+        raced = item_case((Wake(),), cells=cells, block_entities=held, family="motion")
+        self.assertEqual(pm.runnable_faults(raced, DV),
+                         [f"items.test (south): {sc.ticker_ordered(raced.layout)}"])
+
+    def test_heap_reaches_every_launch_and_a_size_that_is_none_is_refused(self):
+        """``--heap 24G`` is the ``memory`` of both calibrations and both
+        launches; a heap that is no whole number and M or G is the parser's
+        error, before anything runs."""
+        heaps = []
+        fake = FakeHarness()
+
+        def harness(cases, version="26.3", **options):
+            heaps.append(options.get("memory"))
+            return fake(cases, version, **options)
+
+        with tempfile.TemporaryDirectory() as scratch, \
+                mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", harness), \
+                mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
+                mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+            code = pm.main(["--version", "26.3", "--rule", "bench.observer_rest",
+                            "--heap", "24G"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(heaps, ["24G"] * 4)
+        # ``--calibrate`` alone, both its launches.
+        heaps.clear()
+        with mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", harness), quiet() as out:
+            code = pm.main(["--version", "26.3", "--calibrate", "--heap", "24G"])
+        self.assertEqual(code, 0, out.getvalue())
+        path = out.getvalue().split("the table is kept at ")[1].splitlines()[0]
+        self.addCleanup(os.remove, path)
+        self.assertEqual(heaps, ["24G"] * 2)
+        # ``--canned --check``'s one launch: a harness that brings nothing
+        # back, so the capture is refused and nothing is compared.
+        heaps.clear()
+
+        def empty(cases, version="26.3", **options):
+            heaps.append(options.get("memory"))
+            return gh.HarnessRun(returncode=0, seconds=0.1, workdir=tempfile.mkdtemp())
+
+        with tempfile.TemporaryDirectory() as scratch, \
+                mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", empty), \
+                mock.patch.object(pm, "CANNED", os.path.join(scratch, "canned")), \
+                mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+            code = pm.main(["--version", "26.3", "--canned", "--check", "--heap", "24G"])
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("the canned case: no copy came back", out.getvalue())
+        self.assertEqual(heaps, ["24G"])
+        self.assertEqual(pm.heap_size("24576M"), "24576M")
+        for given in ("lots", "24", "24g", "0G", "1.5G", "24GB"):
+            with self.subTest(given=given), \
+                    mock.patch.object(pm.game_harness, "run", side_effect=AssertionError), \
+                    contextlib.redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit) as caught:
+                pm.main(["--version", "26.3", "--rule", "bench.observer_rest",
+                         "--heap", given])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn(f"a heap is a whole number and M or G, such as 16G, not "
+                          f"{given!r}", err.getvalue())
+
+
 
 class ComposeTests(unittest.TestCase):
     """What the composer makes of synthetic judgments, and of the shipped
@@ -4180,6 +5016,211 @@ class ComposeTests(unittest.TestCase):
         broken = text.replace("FORMAT = 1", "FORMAT = 1\nVERDICTS_ = 1\nraise SystemExit")
         self.assertTrue(pm.readback_faults(broken, {"bench": data}))
 
+    def test_a_record_of_a_case_with_poses_carries_its_travels(self):
+        """A case whose scenario has a pose records ``travels``: each pose of
+        the trace it vendors, with what the game showed since the pose
+        before, in local cells; the readers read it back as
+        ``CaseRecord.travels``. A record of a case with no pose holds none,
+        as every record before phase 3 was written."""
+        case = piston_case()
+        copy = toggle_copy(case)
+        judgment = pm.judge(case, [(1, 1, {"copies": [copy]})])
+        self.assertEqual(judgment.verdict, "pass")
+        record = pm.case_record(judgment)
+        self.assertEqual(record["travels"], [["out", [[1, 1, 1, "extend"]]],
+                                             ["back", [[1, 1, 1, "retract"]]]])
+        self.assertNotIn("class", record)
+        data = {"format": 1, "family": "stubs", **HEADER, "cases": [record],
+                "traces": judgment.traces}
+        self.assertEqual(sc.fixture_cases(data)[0].travels,
+                         (("out", (((1, 1, 1), "extend"),)),
+                          ("back", (((1, 1, 1), "retract"),))))
+        # Copies that split record the travels of the first trace their
+        # groups name, in digest order.
+        varied = pm.judge(case, [(1, 1, {"copies": [copy, toggle_copy(case, back=OUT)]})])
+        self.assertEqual(varied.verdict, "varies")
+        record = pm.case_record(varied)
+        first = min(group["trace"] for group in record["groups"])
+        self.assertEqual(record["travels"], [
+            [pose, [[*cell, word] for cell, word in seen]]
+            for pose, seen in pm._trace_travels(case, varied.traces[first])])
+        lamp = bench("bench.lamp_line")
+        plain = pm.case_record(pm.judge(lamp, [(1, 1, {"copies": [lamp_line_copy(lamp)]})]))
+        self.assertFalse({"travels", "class", "placed_class"} & set(plain))
+
+    def cased(self, cells, klass="c" * 64):
+        """A stub circuit marking its course casing, its class digest
+        ``klass`` and its placed one a digest of the turn alone."""
+        return CasedCircuit(cells, klass)
+
+    def cased_judgments(self, circuit, family="parts", rule="part_cased", frames=FRAMES[:2]):
+        cases = pm.compile_circuit_cases(rule, family, circuit, (Scenario("rest", (Wake(),)),),
+                                         expect="pass", frames=frames)
+        return [pm.judge(case, [(1, 1, {"copies": [driver_copy(
+            case, (0, 5, 0), label="c000", events=[dict(WOKEN)])]})]) for case in cases]
+
+    def test_a_record_of_a_cased_circuit_carries_its_class_digests(self):
+        """Where a circuit marks any casing cell, each record carries the
+        circuit's class digest and the placed layout's, which the readers
+        read back as ``CaseRecord.klass`` and ``placed_class``; a circuit
+        marking none writes neither."""
+        circuit = self.cased({(0, -1, 0): STONE, (1, -1, 0): STONE, (0, 0, 0): LEVER_OFF})
+        judgments = self.cased_judgments(circuit)
+        records = [pm.case_record(j) for j in judgments]
+        self.assertEqual([(r["class"], r["placed_class"]) for r in records],
+                         [("c" * 64, CasedCircuit.turned_digest(facing, mirrored))
+                          for facing, mirrored in FRAMES[:2]])
+        data = json.loads(pm.compose_family("parts", HEADER, judgments))
+        read = sc.fixture_cases(data)
+        self.assertEqual([(r.klass, r.placed_class) for r in read],
+                         [(r["class"], r["placed_class"]) for r in records])
+        plain = StubCircuit({(0, -1, 0): STONE, (1, -1, 0): STONE, (0, 0, 0): LEVER_OFF})
+        record = pm.case_record(self.cased_judgments(plain)[0])
+        self.assertFalse({"class", "placed_class"} & set(record))
+
+    def test_a_layout_compiled_after_a_circuit_of_its_id_carries_none_of_its_entries(self):
+        """A case id names no casing or stroke, so a layout compiled under
+        the id a cased circuit's case had carries neither its class digests
+        nor its strokes."""
+        circuit = self.cased({(0, -1, 0): STONE, (1, -1, 0): STONE, (0, 0, 0): LEVER_OFF})
+        circuit.strokes = (SimpleNamespace(name="arm", piston=(0, 0, 0), returns=True),)
+        [case] = pm.compile_circuit_cases("part_cased", "parts", circuit,
+                                          (Scenario("rest", (Wake(),)),), expect="pass",
+                                          frames=FRAMES[:1])
+        self.assertIn(case.id, pm._CASING)
+        self.assertIn(case.id, pm._STROKES)
+        [again] = pm.compile_layout_cases(case.rule, case.family, case.layout,
+                                          (case.local,), frames=FRAMES[:1])
+        self.assertEqual(again.id, case.id)
+        self.assertNotIn(case.id, pm._CASING)
+        self.assertNotIn(case.id, pm._STROKES)
+        judgment = pm.judge(again, [(1, 1, {"copies": [driver_copy(
+            again, (0, 5, 0), label="c000", events=[dict(WOKEN)])]})])
+        self.assertFalse({"class", "placed_class"} & set(pm.case_record(judgment)))
+
+    def classed_fixture(self, frames=FRAMES[:2]):
+        """Three cased layouts in two families: two of one class, one of
+        another, each placed at ``frames``."""
+        first = self.cased({(0, -1, 0): STONE, (1, -1, 0): STONE, (0, 0, 0): LEVER_OFF})
+        second = self.cased({(0, -1, 0): STONE, (1, -1, 0): STONE, (1, 0, 0): LEVER_OFF})
+        alone = self.cased({(0, -1, 0): STONE, (0, 0, 0): LEVER_OFF}, klass="e" * 64)
+        parts = (self.cased_judgments(first, frames=frames)
+                 + self.cased_judgments(alone, rule="part_alone", frames=frames))
+        other = self.cased_judgments(second, family="others", rule="other_cased",
+                                     frames=frames)
+        return {"parts": json.loads(pm.compose_family("parts", HEADER, parts)),
+                "others": json.loads(pm.compose_family("others", HEADER, other))}
+
+    def test_classes_are_composed_from_two_or_more_pins_and_read_back(self):
+        """``CLASSES`` lists each class two or more pins carry, its members
+        sorted and its turned class digest at each frame in ``FRAMES``
+        order, after ``PLAYED``; gate 7 holds it, and its text passes the
+        word scan. Fixtures whose records carry no class compose no class
+        table, as before any did."""
+        families = self.classed_fixture()
+        text = pm.compose_proven(families, HEADER)
+        self.assertLess(text.index("PLAYED: dict"), text.index("CLASSES: dict"))
+        pins = sorted({r["pin"] for data in families.values() for r in data["cases"]
+                       if r["class"] == "c" * 64})
+        self.assertEqual(len(pins), 2)
+        wanted = {"c" * 64: pm.CasingClass(tuple(pins), tuple(
+            (facing, mirrored, CasedCircuit.turned_digest(facing, mirrored))
+            for facing, mirrored in FRAMES[:2]))}
+        self.assertEqual(pm.class_table(families), wanted)
+        # Placed in FRAMES order, which is not the frames' sorted order.
+        frames = FRAMES[:4]
+        self.assertNotEqual(sorted(frames), list(frames))
+        [placed] = [v.placed for v in pm.class_table(self.classed_fixture(frames)).values()]
+        self.assertEqual([(facing, mirrored) for facing, mirrored, _ in placed],
+                         list(frames))
+        module = pm._composed(text)
+        self.assertEqual({k: tuple(v) for k, v in module.CLASSES.items()},
+                         {k: tuple(v) for k, v in wanted.items()})
+        self.assertEqual(module.CasingClass._fields, ("members", "placed"))
+        self.assertEqual(pm.readback_faults(text, families), [])
+        self.assertEqual(unexcused(scan_source(text, path=pm.PROVEN_PATH)), [])
+        bare = {family: dict(data, cases=[{k: v for k, v in r.items()
+                                           if k not in ("class", "placed_class")}
+                                          for r in data["cases"]])
+                for family, data in families.items()}
+        plain = pm.compose_proven(bare, HEADER)
+        self.assertNotIn("CLASSES: dict", plain)
+        self.assertNotIn("CasingClass", plain)
+        self.assertTrue(text.startswith(plain))
+        self.assertEqual(pm.readback_faults(plain, bare), [])
+        # Gate 7 reads the table: a member changed, or the table gone.
+        member = f'\n            "{pins[0]}",\n'
+        self.assertEqual(text.count(member), 1)
+        for broken in (text.replace(member, f'\n            "{"f" * 64}",\n'),
+                       text[:text.index("\n\nclass CasingClass")] + "\n"):
+            with self.subTest(broken=broken[-60:]):
+                self.assertTrue(pm.readback_faults(broken, families))
+
+    def test_a_class_whose_members_turned_otherwise_is_refused(self):
+        families = self.classed_fixture()
+        record = next(r for r in families["others"]["cases"] if r["facing"] == "west")
+        record["placed_class"] = "d" * 64
+        with self.assertRaises(NBTError) as caught:
+            pm.compose_proven(families, HEADER)
+        pins = sorted({r["pin"] for data in families.values() for r in data["cases"]
+                       if r["class"] == "c" * 64})
+        mine = record["pin"]
+        theirs = next(p for p in pins if p != mine)
+        self.assertEqual(str(caught.exception), (
+            f"class {'c' * 64}: {theirs} and {mine} were placed facing west as "
+            f"{CasedCircuit.turned_digest('west', False)} and {'d' * 64}: the layouts of "
+            f"one class turn alike, so these are not of one class")
+            if theirs < mine else (
+            f"class {'c' * 64}: {mine} and {theirs} were placed facing west as "
+            f"{'d' * 64} and {CasedCircuit.turned_digest('west', False)}: the layouts of "
+            f"one class turn alike, so these are not of one class"))
+
+    def test_two_passing_members_that_did_not_do_the_same_thing_are_refused(self):
+        """The members of a class are blocks of one class with the same
+        facts, so two that passed at a frame must have done the same thing
+        there: a measure that differs, a scenario of another digest, or
+        another set of scenarios, refuses the composition, naming both
+        pins."""
+        for change, what in (
+                ({"measures": {"lit": 3}}, "scenario rest measured nothing in the one and "
+                                           "lit 3 in the other"),
+                ({"scenario": "a" * 64}, None),
+                ({"scenario_name": "other"}, "names")):
+            with self.subTest(change=change):
+                families = self.classed_fixture()
+                record = next(r for r in families["others"]["cases"]
+                              if r["facing"] == "south")
+                before = record["scenario"]
+                record.update(change)
+                pins = sorted({r["pin"] for data in families.values()
+                               for r in data["cases"] if r["class"] == "c" * 64})
+                with self.assertRaises(NBTError) as caught:
+                    pm.class_table(families)
+                if what is None:
+                    ours, theirs = ((before, "a" * 64) if pins[1] == record["pin"]
+                                    else ("a" * 64, before))
+                    what = f"scenario rest is {ours} in the one and {theirs} in the other"
+                elif what == "names":
+                    ours, theirs = (("rest", "other") if pins[1] == record["pin"]
+                                    else ("other", "rest"))
+                    what = f"the one holds the scenarios {ours} and the other {theirs}"
+                elif pins[0] == record["pin"]:
+                    what = ("scenario rest measured lit 3 in the one and nothing in the "
+                            "other")
+                self.assertEqual(str(caught.exception), (
+                    f"class {'c' * 64}: {pins[0]} and {pins[1]} both passed facing south "
+                    f"and did not do the same thing: {what}"))
+                with self.assertRaises(NBTError):
+                    pm.compose_proven(families, HEADER)
+        # A member that failed there is not asked: its class is closed by
+        # the proof, not refused here.
+        families = self.classed_fixture()
+        record = next(r for r in families["others"]["cases"] if r["facing"] == "south")
+        record.update(measures={"lit": 3}, verdict="fail", held=0, failures=[
+            {"scenario": "rest", "expect": "x", "launch": 1, "repeat": 1, "copy": "c",
+             "observed": None, "tick": None}])
+        self.assertIn("c" * 64, pm.class_table(families))
+
     def test_each_shipped_fixture_composes_again_from_its_own_cases(self):
         """Every committed family fixture, its cases shuffled first so no
         order leaks in, composes from its own header, cases and traces to
@@ -4284,12 +5325,15 @@ class FakeHarness:
     """``game_harness.run``, answered from scripts: each copy of each case
     as the driver would write it, the calibration all ready."""
 
-    def __init__(self, fired=2, extra=None, race_winner=None):
+    def __init__(self, fired=2, extra=None, race_winner=None, clear_against=False):
         self.fired = fired
         self.extra = extra
-        # The item the ticker race's middle hopper takes in every copy:
+        # The item either ticker race's middle hopper takes in every copy:
         # where None, the one template order puts first.
         self.race_winner = race_winner
+        # Whether every copy of the clear-order race is won by the piston
+        # its site does not predict.
+        self.clear_against = clear_against
         self.calls = []
         self.cases = {case.id: case for case in SELF_TESTS}
 
@@ -4308,9 +5352,14 @@ class FakeHarness:
 
     def copy(self, case, plan):
         reference = tuple(plan["reference"])
-        if case.rule == "bench.ticker_race":
+        if case.rule in ("bench.ticker_race", "bench.ticker_race_2"):
             return race_copy(case, reference, self.race_winner or pm.predict_ticker(case),
                              label=plan["label"])
+        if case.rule == "bench.clear_order":
+            winner = pm.predict_clear(reference)
+            if self.clear_against:
+                winner = {"down": "north", "north": "down"}[winner]
+            return clear_copy(case, reference, winner, label=plan["label"])
         if case.rule == "bench.observer_rest":
             events = [{"tick": 0, "op": "wake", "immediate": [], "settle": [],
                        "pending": 0}]
@@ -4345,6 +5394,822 @@ class FakeHarness:
                     self.copy(case, plan) for plan in test.runs[run - 1]["copies"]])
                 for run in range(1, repeat + 1)]
         return gh.HarnessRun(returncode=0, seconds=0.1, workdir="", results=results)
+
+
+PISTON_OFF = "minecraft:piston[extended=false,facing=east]"
+PISTON_ON = "minecraft:piston[extended=true,facing=east]"
+HEAD = "minecraft:piston_head[facing=east,short=false,type=normal]"
+GRANITE = "minecraft:polished_granite"
+AIR = "minecraft:air"
+
+
+class StubPushSet(NamedTuple):
+    """The stub model's travel: the cells its ``apply`` writes."""
+    piston: tuple
+    cells: tuple
+    to_push: tuple = ()
+
+
+class StubBlocked(NamedTuple):
+    piston: tuple
+    reason: str
+    at: tuple
+    block: object = None
+
+
+class StubUnknown(NamedTuple):
+    reasons: tuple
+
+
+class StubMotion:
+    """``heaton_voxel.craft.motion`` as gate 8 calls it, answered from a
+    table, ``{(piston, extending): answer}``: a callable answer is asked of
+    the view first, a ``{cell: state}`` mapping is a ``StubPushSet`` whose
+    ``apply`` writes those cells, anything else is returned as it is. Every ask is recorded with the base's state as the
+    view held it."""
+
+    PushSet = StubPushSet
+    Blocked = StubBlocked
+
+    def __init__(self, answers):
+        self.answers = dict(answers)
+        self.asked = []
+
+    def resolve(self, view, piston, *, extending):
+        piston = tuple(piston)
+        self.asked.append((piston, extending, str(view.state(piston))))
+        found = self.answers[(piston, extending)]
+        if callable(found):
+            found = found(view)
+        if isinstance(found, dict):
+            return StubPushSet(piston, tuple(sorted(found.items())),
+                               tuple(sorted(found))[:1])
+        return found
+
+    @staticmethod
+    def apply(view, pushset):
+        return dict(pushset.cells)
+
+
+#: The stub model's answers for the plain rig: the piston at (1, 1, 1)
+#: pushes the granite at (2, 1, 1) east and leaves it on the way back.
+EXTENDS = {(1, 1, 1): PISTON_ON, (2, 1, 1): HEAD, (3, 1, 1): GRANITE}
+RETRACTS = {(1, 1, 1): PISTON_OFF, (2, 1, 1): AIR}
+#: The game's poses of it, as the cells over the layout as placed.
+OUT = {(0, 1, 1): LEVER_ON, (1, 1, 1): PISTON_ON, (2, 1, 1): HEAD, (3, 1, 1): GRANITE}
+BACK = {(0, 1, 1): LEVER_OFF, (1, 1, 1): PISTON_OFF, (2, 1, 1): AIR, (3, 1, 1): GRANITE}
+
+
+def piston_case(*steps, family="stubs", rule="part_test", cells=None, frame=FRAMES[0],
+                expect="pass"):
+    """A lever at (0, 1, 1) and a piston at (1, 1, 1) facing east before
+    polished granite, in a box four rows tall, and by default ``toggle``
+    written on ``Still``: out and back, a pose after each."""
+    layout = pm._layout((5, 4, 3), cells or {
+        (0, 1, 1): LEVER_OFF, (1, 1, 1): PISTON_OFF, (2, 1, 1): GRANITE}, DV)
+    steps = steps or (Wake(), Use((0, 1, 1)), Still(timeout=20, name="extended"),
+                      Snapshot("out"), Use((0, 1, 1)), Still(timeout=20, name="retracted"),
+                      Snapshot("back"))
+    return pm.compile_layout_cases(rule, family, layout, (Scenario("toggle", steps),),
+                                   expect=expect, frames=(frame,))[0]
+
+
+#: The events a copy of ``piston_case``'s ``toggle`` records: the lever at
+#: 20, the box still at 23, the lever again at 24, still at 27.
+TOGGLE_EVENTS = (
+    {"tick": 0, "op": "wake", "immediate": [], "settle": [], "pending": 0},
+    {"tick": 20, "op": "use", "at": [0, 1, 1], "done": True, "found": LEVER_OFF},
+    {"tick": 20, "op": "still", "label": "extended", "since": 20, "satisfied": 23,
+     "moving": 0, "pending": 0},
+    {"tick": 24, "op": "use", "at": [0, 1, 1], "done": True, "found": LEVER_ON},
+    {"tick": 24, "op": "still", "label": "retracted", "since": 24, "satisfied": 27,
+     "moving": 0, "pending": 0})
+
+
+def toggle_copy(case, out=None, back=None):
+    """One copy of ``piston_case``'s ``toggle`` as the driver writes it,
+    its poses read a tick after each ``Still``."""
+    return driver_copy(case, interior_reference(case), events=TOGGLE_EVENTS, snapshots={
+        "out": snapshot(box(case, OUT if out is None else out), 24),
+        "back": snapshot(box(case, BACK if back is None else back), 28)})
+
+
+class MotionHarness(FakeHarness):
+    """The fake harness, answering one motion case's copies from a script:
+    every copy the same events and snapshots."""
+
+    def __init__(self, case, events, snapshots):
+        super().__init__()
+        self.case, self.events, self.snapshots = case, events, snapshots
+        self.cases[case.id] = case
+
+    def copy(self, case, plan):
+        if case.id != self.case.id:
+            return super().copy(case, plan)
+        return driver_copy(case, tuple(plan["reference"]), label=plan["label"],
+                           events=self.events, snapshots=self.snapshots)
+
+
+class MotionGateTests(unittest.TestCase):
+    """Gate 8, ``motion_faults``, over synthetic traces with a stub motion
+    model patched in by name and stub rig tables: each fault 8.1 to 8.10
+    from a trace built to show it, by its words -- this code's own -- the
+    travels it hands back, and the account it keeps. A lever at (0, 1, 1)
+    throws a piston at (1, 1, 1) facing east, which pushes polished granite
+    from (2, 1, 1) to (3, 1, 1) and leaves it there on its return; the box
+    is four rows tall, so its top row lies outside the footprint."""
+
+    LEVER = (0, 1, 1)
+
+    def setUp(self):
+        from heaton_voxel.craft.build.machines import rigs
+        self.rigs = rigs
+        self.motion = StubMotion({((1, 1, 1), True): EXTENDS,
+                                  ((1, 1, 1), False): RETRACTS})
+
+    def case(self, *steps, **given):
+        return piston_case(*steps, **given)
+
+    def trace(self, case, poses=None, *, off=1, shots=None, events=None):
+        """One copy's trace: each pose ``(name, label, since, satisfied,
+        changes)`` a ``still`` event and a snapshot taken ``off`` ticks
+        after its satisfaction (one: as the driver takes a pose), the box as
+        placed with ``changes`` over it; ``shots`` other snapshots, ``{name:
+        (tick, changes)}``."""
+        if poses is None:
+            poses = (("out", "extended", 20, 23, OUT), ("back", "retracted", 24, 27, BACK))
+        found = [dict(WOKEN)] + list(events or ())
+        snapshots = {}
+        for name, label, since, satisfied, changes in poses:
+            found.append({"tick": since, "op": "still", "label": label, "since": since,
+                          "satisfied": satisfied, "moving": 0, "pending": 0})
+            if satisfied is not None:
+                snapshots[name] = snapshot(box(case, changes), satisfied + off)
+        for name, (tick, changes) in (shots or {}).items():
+            snapshots[name] = snapshot(box(case, changes), tick)
+        return pm.normalize(driver_copy(case, interior_reference(case), events=found,
+                                        snapshots=snapshots))
+
+    def gate(self, case, *traces, account=None, motion=None):
+        judgment = SimpleNamespace(case=case, traces={pm.trace_digest(t): t for t in traces})
+        with mock.patch.dict(sys.modules,
+                             {"heaton_voxel.craft.motion": motion or self.motion}):
+            return pm.motion_faults(judgment, account)
+
+    def test_poses_the_model_agrees_with_give_no_fault_and_their_travels(self):
+        """Each pose read a tick after its ``Still`` was satisfied, replayed
+        through the model from the layout as placed: no fault, the travels
+        in local cells, and the account counting what was compared."""
+        case = self.case()
+        account = {}
+        faults, travels = self.gate(case, self.trace(case), account=account)
+        self.assertEqual(faults, [])
+        self.assertEqual(travels, (("out", (((1, 1, 1), "extend"),)),
+                                   ("back", (((1, 1, 1), "retract"),))))
+        self.assertEqual(account, {"cases": 1, "poses": 2, "pairs": 2, "travels": 2,
+                                   "none": 0})
+        self.assertEqual(pm.account_line(account),
+                         "gate 8: 2 travels of 1 cases replayed, 0 still poses with none")
+        # The extension is asked over the layout as placed, the return over
+        # the pose before it.
+        self.assertEqual(self.motion.asked, [((1, 1, 1), True, PISTON_OFF),
+                                             ((1, 1, 1), False, PISTON_ON)])
+        self.assertEqual(pm.observed_travels({(1, 1, 1): PISTON_OFF}, {(1, 1, 1): PISTON_ON}),
+                         (((1, 1, 1), "extend"),))
+        self.assertEqual(pm.observed_travels({(1, 1, 1): PISTON_ON}, {(1, 1, 1): AIR}), ())
+
+    def test_a_case_with_no_pose_is_not_asked(self):
+        """No pose, no gate: ``([], None)``, the model never imported."""
+        case = self.case(Wake(), Use(self.LEVER), Wait(3), Snapshot("out"))
+        self.assertEqual(case.scenario.poses(), ())
+        account = {}
+        with mock.patch.object(pm.importlib, "import_module",
+                               side_effect=AssertionError("imported")):
+            judgment = SimpleNamespace(case=case, traces={})
+            self.assertEqual(pm.motion_faults(judgment, account), ([], None))
+        self.assertEqual(account, {})
+
+    def test_8_1_cells_that_changed_block_with_no_piston_seen(self):
+        case = self.case()
+        moved = {**OUT, (1, 1, 1): PISTON_OFF, (2, 1, 1): AIR}
+        faults, travels = self.gate(case, self.trace(
+            case, (("out", "extended", 20, 23, moved), ("back", "retracted", 24, 27, moved))))
+        self.assertEqual(faults, [
+            "part_test (south), pose out: 2 cells changed block with no piston seen to "
+            "travel, the first (2, 1, 1) from minecraft:polished_granite to "
+            "minecraft:air: a piston that goes out and back between two poses shows none "
+            "-- put a Still and a Snapshot after each travel"])
+        self.assertEqual(travels, (("out", ()), ("back", ())))
+
+    def test_8_1_excuses_the_cell_a_pulse_writes(self):
+        """A ``Pulse``'s cell changes block by the scenario's own doing."""
+        case = self.case(Wake(), Pulse((4, 1, 1), 4), Still(timeout=20, name="settled"),
+                         Snapshot("out"))
+        pulsed = {(4, 1, 1): "minecraft:redstone_block"}
+        faults, travels = self.gate(case, self.trace(
+            case, (("out", "settled", 20, 20, pulsed),)))
+        self.assertEqual((faults, travels), ([], (("out", ()),)))
+
+    def test_8_2_a_travel_the_model_calls_blocked_or_cannot_judge(self):
+        case = self.case()
+        blocked = StubMotion({((1, 1, 1), True): StubBlocked((1, 1, 1), "start", (2, 1, 1)),
+                              ((1, 1, 1), False): RETRACTS})
+        faults, _ = self.gate(case, self.trace(case), motion=blocked)
+        self.assertEqual(faults, [
+            "part_test (south), pose out: the game moved the piston at (1, 1, 1) (extend), "
+            "and the motion model calls it blocked: start"])
+        unknown = StubMotion({((1, 1, 1), True): EXTENDS,
+                              ((1, 1, 1), False): StubUnknown(("a chunk not read",))})
+        faults, _ = self.gate(case, self.trace(case), motion=unknown)
+        self.assertEqual(faults, [
+            "part_test (south), pose back: the game moved the piston at (1, 1, 1) "
+            "(retract), and the motion model cannot judge it: a chunk not read"])
+
+    def test_8_3_a_cell_the_game_and_the_model_leave_otherwise(self):
+        """Compared whole where the travel moved, at its own cell and where
+        the model wrote; the first in (y, z, x) order, and how many."""
+        case = self.case()
+        far = StubMotion({((1, 1, 1), True): {(1, 1, 1): PISTON_ON, (2, 1, 1): HEAD,
+                                              (4, 1, 1): GRANITE},
+                          ((1, 1, 1), False): RETRACTS})
+        faults, _ = self.gate(case, self.trace(case), motion=far)
+        self.assertEqual(faults, [
+            "part_test (south), pose out: at (3, 1, 1) the game left "
+            "minecraft:polished_granite and the motion model minecraft:air, after extend "
+            "at (1, 1, 1); 2 cells differ in all"])
+        # A property the travel set: the base, compared whole.
+        short = StubMotion({((1, 1, 1), True): {
+            **EXTENDS, (2, 1, 1): "minecraft:piston_head[facing=east,short=true,type=normal]"},
+            ((1, 1, 1), False): RETRACTS})
+        faults, _ = self.gate(case, self.trace(case), motion=short)
+        self.assertEqual(faults, [
+            f"part_test (south), pose out: at (2, 1, 1) the game left {HEAD} and the "
+            f"motion model minecraft:piston_head[facing=east,short=true,type=normal], "
+            f"after extend at (1, 1, 1)"])
+
+    def test_8_4_two_travels_whose_order_decides(self):
+        """Two pistons out between one pair of poses, each writing one cell:
+        the game's pose agrees with one order, and the other ends
+        otherwise."""
+        cells = {self.LEVER: LEVER_OFF, (1, 1, 0): PISTON_OFF, (1, 1, 2): PISTON_OFF}
+        case = self.case(Wake(), Use(self.LEVER), Still(timeout=20, name="extended"),
+                         Snapshot("out"), cells=cells)
+        both = StubMotion({
+            ((1, 1, 0), True): {(1, 1, 0): PISTON_ON, (3, 1, 1): "minecraft:stone"},
+            ((1, 1, 2), True): {(1, 1, 2): PISTON_ON, (3, 1, 1): "minecraft:dirt"}})
+        out = {(1, 1, 0): PISTON_ON, (1, 1, 2): PISTON_ON, (3, 1, 1): "minecraft:dirt"}
+        faults, travels = self.gate(case, self.trace(
+            case, (("out", "extended", 20, 23, out),)), motion=both)
+        self.assertEqual(faults, [
+            "part_test (south), pose out: the order of extend at (1, 1, 0), extend at "
+            "(1, 1, 2) decides what moves, and no order is the rule's until a rule declares "
+            "its strokes: pose after each"])
+        self.assertEqual(travels, (("out", (((1, 1, 0), "extend"), ((1, 1, 2), "extend"))),))
+        self.assertEqual([a[:2] for a in both.asked],
+                         [((1, 1, 0), True), ((1, 1, 2), True), ((1, 1, 2), True),
+                          ((1, 1, 0), True)])
+        # Two travels in one pose are two travels in the account.
+        account = {}
+        self.gate(case, self.trace(case, (("out", "extended", 20, 23, out),)), motion=both,
+                  account=account)
+        self.assertEqual(account, {"cases": 1, "poses": 1, "pairs": 1, "travels": 2,
+                                   "none": 0})
+
+    def test_8_4_an_order_the_model_blocks_ends_otherwise(self):
+        """The order the game's pose agrees with replays whole, and the
+        reverse is blocked at its first travel: that order does not end as
+        the other did, so the order decides."""
+        cells = {self.LEVER: LEVER_OFF, (1, 1, 0): PISTON_OFF, (1, 1, 2): PISTON_OFF}
+        case = self.case(Wake(), Use(self.LEVER), Still(timeout=20, name="extended"),
+                         Snapshot("out"), cells=cells)
+
+        def after_stone(view):
+            if str(view.state((3, 1, 1))) == "minecraft:stone":
+                return {(1, 1, 2): PISTON_ON, (3, 1, 1): "minecraft:dirt"}
+            return StubBlocked((1, 1, 2), "start", (3, 1, 1))
+
+        ordered = StubMotion({
+            ((1, 1, 0), True): {(1, 1, 0): PISTON_ON, (3, 1, 1): "minecraft:stone"},
+            ((1, 1, 2), True): after_stone})
+        out = {(1, 1, 0): PISTON_ON, (1, 1, 2): PISTON_ON, (3, 1, 1): "minecraft:dirt"}
+        faults, _ = self.gate(case, self.trace(case, (("out", "extended", 20, 23, out),)),
+                              motion=ordered)
+        self.assertEqual(faults, [
+            "part_test (south), pose out: the order of extend at (1, 1, 0), extend at "
+            "(1, 1, 2) decides what moves, and no order is the rule's until a rule declares "
+            "its strokes: pose after each"])
+        self.assertEqual([a[:2] for a in ordered.asked],
+                         [((1, 1, 0), True), ((1, 1, 2), True), ((1, 1, 2), True)])
+
+    def test_8_5_and_8_6_a_block_outside_the_footprint_or_in_the_margin(self):
+        case = self.case(Wake(), Snapshot("start"), Use(self.LEVER),
+                         Still(timeout=20, name="extended"), Snapshot("out"))
+        self.assertEqual((case.reference, case.size), ((0, 0, 0), (5, 2, 3)))
+        faults, _ = self.gate(case, self.trace(
+            case, (("out", "extended", 20, 23, OUT),),
+            shots={"start": (0, {(2, 3, 1): "minecraft:stone"})}))
+        self.assertEqual(faults, [
+            "part_test (south), snapshot start: minecraft:stone stands at (2, 3, 1), "
+            "outside the footprint the hash classes were taken with"])
+        faults, _ = self.gate(case, self.trace(
+            case, (("out", "extended", 20, 23, OUT),),
+            shots={"start": (0, {(-1, 1, 1): "minecraft:stone"})}))
+        self.assertEqual(faults, [
+            "part_test (south), snapshot start: minecraft:stone stands at (-1, 1, 1), in "
+            "the one cell kept inert round the layout: give the layout that cell as "
+            "volume"])
+
+    def test_8_7_two_traces_that_show_different_travels_at_a_pose(self):
+        case = self.case()
+        stuck = self.trace(case, (("out", "extended", 20, 23, OUT),
+                                  ("back", "retracted", 24, 27, OUT)))
+        faults, _ = self.gate(case, self.trace(case), stuck)
+        self.assertEqual(faults, ["part_test (south): its copies showed different "
+                                  "travels at pose back"])
+
+    def test_8_7_a_pose_one_copy_read_and_another_did_not_in_either_order(self):
+        """Every copy is held, never the first alone: a copy whose last
+        ``Still`` was not satisfied read one pose fewer, which is a
+        difference whichever of the two traces sorts first, and what the rig
+        declares is asked of each, so the faults are the same in both
+        orders."""
+        case = self.case(family="motion")
+        full = self.trace(case)
+        declared = {"part_test": (("out", (((1, 1, 1), "extend"),)),
+                                  ("back", (((1, 1, 1), "retract"),)))}
+        orders = {}
+        for since in range(24, 400):
+            short = self.trace(case, (("out", "extended", 20, 23, OUT),
+                                      ("back", "retracted", since, None, BACK)))
+            orders.setdefault(pm.trace_digest(full) < pm.trace_digest(short), short)
+            if len(orders) == 2:
+                break
+        self.assertEqual(set(orders), {True, False})
+        wanted = ["part_test (south): its copies showed different travels at pose back",
+                  "part_test (south), pose back: the rig says retract at (1, 1, 1) and the "
+                  "game showed no pose read"]
+        for full_first, short in sorted(orders.items()):
+            with self.subTest(full_first=full_first), \
+                    mock.patch.object(self.rigs, "MOTION_TRAVELS", declared):
+                faults, _ = self.gate(case, full, short)
+                self.assertEqual(faults, wanted)
+
+    def test_8_8_a_judge_one_tick_off_on_every_pose_is_a_fault_never_silence(self):
+        """A snapshot read at the tick its ``Still`` was satisfied, or two on,
+        is no pose: nothing is compared at it, which is the fault, at every
+        pose; no travel is handed back and none counted."""
+        case = self.case()
+        for off in (0, 2):
+            with self.subTest(off=off):
+                account = {}
+                faults, travels = self.gate(case, self.trace(case, off=off),
+                                            account=account)
+                self.assertEqual(faults, [
+                    f"part_test (south), pose out: its Still was satisfied at tick 23 "
+                    f"and its snapshot taken at {23 + off}: a pose is read one tick on, "
+                    f"so nothing here was compared",
+                    f"part_test (south), pose back: its Still was satisfied at tick 27 "
+                    f"and its snapshot taken at {27 + off}: a pose is read one tick on, "
+                    f"so nothing here was compared"])
+                self.assertEqual(travels, ())
+                self.assertEqual(self.motion.asked, [])
+                self.assertEqual((account["travels"], account["poses"]), (0, 2))
+
+    def test_a_failed_still_ends_the_poses(self):
+        """The first ``Still`` not satisfied ends the poses: a pose after it
+        is not read, though the copy left its snapshot."""
+        case = self.case(Wake(), Use(self.LEVER), Still(timeout=20, name="extended"),
+                         Snapshot("out"), Use(self.LEVER),
+                         Still(timeout=20, name="retracted"), Snapshot("back"),
+                         Use(self.LEVER), Still(timeout=20, name="again"),
+                         Snapshot("again"))
+        account = {}
+        faults, travels = self.gate(case, self.trace(
+            case, (("out", "extended", 20, 23, OUT), ("back", "retracted", 24, None, BACK),
+                   ("again", "again", 28, 31, OUT))),
+            account=account)
+        self.assertEqual((faults, travels), ([], (("out", (((1, 1, 1), "extend"),)),)))
+        self.assertEqual(account["poses"], 1)
+
+    def test_8_9_a_motion_rigs_poses_against_its_table(self):
+        case = self.case(family="motion")
+        declared = {"part_test": (("out", (((1, 1, 1), "extend"),)), ("back", ()))}
+        with mock.patch.object(self.rigs, "MOTION_TRAVELS", declared):
+            faults, _ = self.gate(case, self.trace(case))
+        self.assertEqual(faults, ["part_test (south), pose back: the rig says none and "
+                                  "the game showed retract at (1, 1, 1)"])
+        declared = {"part_test": (("out", (((1, 1, 1), "extend"),)),
+                                  ("back", (((1, 1, 1), "retract"),)))}
+        with mock.patch.object(self.rigs, "MOTION_TRAVELS", declared):
+            self.assertEqual(self.gate(case, self.trace(case))[0], [])
+            faults, _ = self.gate(case, self.trace(
+                case, (("out", "extended", 20, 23, OUT), ("back", "retracted", 24, None,
+                                                          BACK))))
+        self.assertEqual(faults, ["part_test (south), pose back: the rig says retract at "
+                                  "(1, 1, 1) and the game showed no pose read"])
+        with mock.patch.object(self.rigs, "MOTION_TRAVELS", {}):
+            faults, _ = self.gate(case, self.trace(case))
+        self.assertEqual(faults, ["part_test (south): rigs.MOTION_TRAVELS lists no poses "
+                                  "for it, so nothing says what the game should show"])
+        declared = {"part_test": (("out", (((1, 1, 1), "extend"),)),)}
+        with mock.patch.object(self.rigs, "MOTION_TRAVELS", declared):
+            faults, _ = self.gate(case, self.trace(case))
+        self.assertEqual(faults, ["part_test (south), pose back: the rig says no such pose "
+                                  "and the game showed retract at (1, 1, 1)"])
+
+    def test_8_9_a_catalog_cases_declared_stroke_shown_out_and_back(self):
+        case = self.case(family="stubs")
+        stroke = SimpleNamespace(name="arm", piston=(1, 1, 1), returns=True)
+        held = (("out", "extended", 20, 23, OUT), ("back", "retracted", 24, 27, OUT))
+        with mock.patch.dict(pm._STROKES, {case.id: (stroke,)}):
+            self.assertEqual(self.gate(case, self.trace(case))[0], [])
+            faults, _ = self.gate(case, self.trace(case, held))
+            self.assertEqual(faults, ["part_test (south): stroke 'arm' is declared and no "
+                                      "pose shows the piston at (1, 1, 1) retract"])
+        one_way = SimpleNamespace(name="arm", piston=(1, 1, 1), returns=False)
+        with mock.patch.dict(pm._STROKES, {case.id: (one_way,)}):
+            self.assertEqual(self.gate(case, self.trace(case, held))[0], [])
+        nowhere = SimpleNamespace(name="other", piston=(4, 1, 1), returns=True)
+        with mock.patch.dict(pm._STROKES, {case.id: (nowhere,)}):
+            faults, _ = self.gate(case, self.trace(case))
+        self.assertEqual(faults, ["part_test (south): stroke 'other' is declared and no "
+                                  "pose shows the piston at (4, 1, 1) extend"])
+        expected_fail = self.case(family="stubs", expect="fail")
+        with mock.patch.dict(pm._STROKES, {expected_fail.id: (nowhere,)}):
+            self.assertEqual(self.gate(expected_fail, self.trace(expected_fail))[0], [])
+
+    def test_8_9_a_return_counts_only_after_the_stroke_goes_out(self):
+        """A piston placed out comes back at the first pose and goes out at
+        the second: its retract came before its extend, so the stroke's
+        return is shown at no later pose."""
+        cells = {self.LEVER: LEVER_ON, (1, 1, 1): PISTON_ON, (2, 1, 1): HEAD}
+        case = self.case(Wake(), Use(self.LEVER), Still(timeout=20, name="retracted"),
+                         Snapshot("in"), Use(self.LEVER), Still(timeout=20, name="extended"),
+                         Snapshot("out"), family="stubs", cells=cells)
+        model = StubMotion({((1, 1, 1), False): {(1, 1, 1): PISTON_OFF, (2, 1, 1): AIR},
+                            ((1, 1, 1), True): {(1, 1, 1): PISTON_ON, (2, 1, 1): HEAD}})
+        trace = self.trace(case, (
+            ("in", "retracted", 20, 23, {self.LEVER: LEVER_OFF, (1, 1, 1): PISTON_OFF,
+                                         (2, 1, 1): AIR}),
+            ("out", "extended", 24, 27, {self.LEVER: LEVER_ON, (1, 1, 1): PISTON_ON,
+                                         (2, 1, 1): HEAD})))
+        stroke = SimpleNamespace(name="arm", piston=(1, 1, 1), returns=True)
+        with mock.patch.dict(pm._STROKES, {case.id: (stroke,)}):
+            faults, travels = self.gate(case, trace, motion=model)
+        self.assertEqual(travels, (("in", (((1, 1, 1), "retract"),)),
+                                   ("out", (((1, 1, 1), "extend"),))))
+        self.assertEqual(faults, ["part_test (south): stroke 'arm' is declared and no "
+                                  "pose shows the piston at (1, 1, 1) retract"])
+
+    def test_8_9_a_declaration_is_asked_of_a_case_with_no_pose(self):
+        """A scenario that reads no pose shows nothing of what was
+        declared, which is the fault, never ``[]``: a catalog case expected
+        to pass whose circuit declares a stroke is told no pose shows its
+        piston go out, and a ``motion`` rig that no pose shows those
+        ``rigs.MOTION_TRAVELS`` lists, each in the words of a case whose
+        poses show nothing; the model is never imported and the account is
+        not touched. A case expected to fail, and one declaring nothing,
+        are no fault, as with poses."""
+        steps = (Wake(), Use(self.LEVER), Wait(5), Snapshot("out"))
+        case = self.case(*steps, family="stubs")
+        self.assertEqual(case.scenario.poses(), ())
+        stroke = SimpleNamespace(name="arm", piston=(1, 1, 1), returns=True)
+        rig = self.case(*steps, family="motion")
+        declared = {"part_test": (("out", (((1, 1, 1), "extend"),)),)}
+        account = {}
+
+        def unposed(target):
+            with mock.patch.object(pm.importlib, "import_module", wraps=pm.importlib
+                                   .import_module) as imported:
+                found = pm.motion_faults(SimpleNamespace(case=target, traces={}), account)
+            self.assertNotIn(mock.call("heaton_voxel.craft.motion"),
+                             imported.call_args_list)
+            return found
+
+        with mock.patch.dict(pm._STROKES, {case.id: (stroke,)}):
+            self.assertEqual(unposed(case), (
+                ["part_test (south): stroke 'arm' is declared and no pose shows the "
+                 "piston at (1, 1, 1) extend"], None))
+        self.assertEqual(unposed(case), ([], None))
+        expected_fail = self.case(*steps, family="stubs", expect="fail")
+        with mock.patch.dict(pm._STROKES, {expected_fail.id: (stroke,)}):
+            self.assertEqual(unposed(expected_fail), ([], None))
+        with mock.patch.object(self.rigs, "MOTION_TRAVELS", declared):
+            self.assertEqual(unposed(rig), (
+                ["part_test (south), pose out: the rig says extend at (1, 1, 1) and the "
+                 "game showed no pose read"], None))
+        self.assertEqual(account, {})
+
+    def test_a_trace_whose_poses_do_not_read_is_a_fault(self):
+        """A trace that left no event for a pose's ``Still``, or no
+        snapshot of its name, does not follow the scenario: the fault says
+        so, never compares nothing in silence, and that trace is not
+        counted."""
+        case = self.case()
+        no_still = self.trace(case, (("out", "extended", 20, 23, OUT),))
+        no_still["snapshots"]["back"] = snapshot(box(case, BACK), 28)
+        no_shot = self.trace(case)
+        del no_shot["snapshots"]["back"]
+        for trace in (no_still, no_shot):
+            with self.subTest(snapshots=sorted(trace["snapshots"])):
+                account = {}
+                faults, travels = self.gate(case, trace, account=account)
+                self.assertEqual(len(faults), 1, faults)
+                self.assertTrue(faults[0].startswith(
+                    "part_test (south): its poses do not read: "), faults)
+                self.assertIsNone(travels)
+                self.assertEqual(account, {})
+        faults, _ = self.gate(case, no_still)
+        self.assertEqual(faults, ["part_test (south): its poses do not read: toggle: "
+                                  "step 5, still, left no event"])
+
+    def test_8_10_a_travel_the_game_refused_and_its_partner(self):
+        """Asked of the layout as placed, extending: the held rig's answer a
+        ``Blocked`` with the table's reason and cell, its partner's a
+        travel."""
+        case = self.case(Wake(), Use(self.LEVER), Still(timeout=20, name="settled"),
+                         Snapshot("held"))
+        trace = self.trace(case, (("held", "settled", 20, 20, {self.LEVER: LEVER_ON}),))
+        blocked = StubBlocked((1, 1, 1), "start", (2, 1, 1))
+        # A pose showing no travel is a still pose with none.
+        account = {}
+        with mock.patch.object(self.rigs, "MOTION_HELD", {"part_test": ("start", (2, 1, 1))}):
+            self.gate(case, trace, motion=StubMotion({((1, 1, 1), True): blocked}),
+                      account=account)
+        self.assertEqual(account, {"cases": 1, "poses": 1, "pairs": 0, "travels": 0,
+                                   "none": 1})
+        self.assertEqual(pm.account_line(account),
+                         "gate 8: 0 travels of 1 cases replayed, 1 still poses with none")
+        for answer, held, words in (
+                (blocked, {"part_test": ("start", (2, 1, 1))}, []),
+                (EXTENDS, {"part_test": ("start", (2, 1, 1))},
+                 ["part_test (south): the game held the piston at (1, 1, 1) back and the "
+                  "motion model gives a travel moving 1 block, where the rig says blocked "
+                  "(start) at (2, 1, 1)"]),
+                (StubBlocked((1, 1, 1), "limit", (2, 1, 1)),
+                 {"part_test": ("start", (2, 1, 1))},
+                 ["part_test (south): the game held the piston at (1, 1, 1) back and the "
+                  "motion model gives blocked (limit) at (2, 1, 1), where the rig says "
+                  "blocked (start) at (2, 1, 1)"]),
+                (StubBlocked((1, 1, 1), "start", (3, 1, 1)),
+                 {"part_test": ("start", (2, 1, 1))},
+                 ["part_test (south): the game held the piston at (1, 1, 1) back and the "
+                  "motion model gives blocked (start) at (3, 1, 1), where the rig says "
+                  "blocked (start) at (2, 1, 1)"]),
+                (EXTENDS, {"part_test_twin": ("start", (2, 1, 1))}, []),
+                (blocked, {"part_test_twin": ("start", (2, 1, 1))},
+                 ["part_test (south): the game let the piston at (1, 1, 1) go and the "
+                  "motion model gives blocked (start) at (2, 1, 1)"])):
+            with self.subTest(held=held, answer=answer), \
+                    mock.patch.object(self.rigs, "MOTION_HELD", held):
+                motion = StubMotion({((1, 1, 1), True): answer})
+                faults, _ = self.gate(case, trace, motion=motion)
+                self.assertEqual(faults, words)
+                self.assertEqual(motion.asked, [((1, 1, 1), True, PISTON_OFF)])
+
+    def test_cells_are_named_in_the_scenarios_own_in_a_turned_frame(self):
+        """Facing west the layout is turned, and every cell a fault names is
+        the one the scenario was written in."""
+        case = self.case(Wake(), Use(self.LEVER), Still(timeout=20, name="extended"),
+                         Snapshot("out"), frame=("west", False))
+        where = {pm.local_cell(case, cell): cell
+                 for cell in pm._placed_states(case, None, pm._structure_size(case))}
+        piston = where[(1, 1, 1)]
+        placed = pm._placed_states(case, None, pm._structure_size(case))
+        self.assertNotEqual(where[(2, 1, 1)], (2, 1, 1))
+        out = {piston: placed[piston].replace("extended=false", "extended=true"),
+               where[(2, 1, 1)]: AIR, where[(3, 1, 1)]: GRANITE}
+        blocked = StubMotion({(piston, True): StubBlocked(piston, "start", where[(2, 1, 1)])})
+        faults, travels = self.gate(case, self.trace(case, (("out", "extended", 20, 23,
+                                                             out),)), motion=blocked)
+        self.assertEqual(faults, [
+            "part_test (west), pose out: the game moved the piston at (1, 1, 1) (extend), "
+            "and the motion model calls it blocked: start"])
+        self.assertEqual(travels, (("out", (((1, 1, 1), "extend"),)),))
+        moved = {where[(2, 1, 1)]: AIR, where[(3, 1, 1)]: GRANITE}
+        faults, _ = self.gate(case, self.trace(case, (("out", "extended", 20, 23, moved),)))
+        self.assertIn("pose out: 2 cells changed block with no piston seen to travel, the "
+                      "first (2, 1, 1) from", faults[0])
+
+    def run_main(self, case, motion, *argv):
+        shots = {"out": snapshot(box(case, OUT), 24), "back": snapshot(box(case, BACK), 28)}
+        harness = MotionHarness(case, TOGGLE_EVENTS, shots)
+        declared = {"part_test": (("out", (((1, 1, 1), "extend"),)),
+                                  ("back", (((1, 1, 1), "retract"),)))}
+
+        def rig_cases(data_version=None, *, family=pm.PARTS):
+            return (case,) if family == pm.MOTION else ()
+
+        with tempfile.TemporaryDirectory() as scratch, \
+                mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                mock.patch.object(pm.game_harness, "run", harness), \
+                mock.patch.object(pm, "rig_cases", rig_cases), \
+                mock.patch.object(self.rigs, "MOTION_TRAVELS", declared), \
+                mock.patch.dict(sys.modules, {"heaton_voxel.craft.motion": motion}), \
+                mock.patch.object(pm, "FIXTURES", os.path.join(scratch, "machines")), \
+                mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+            code = pm.main(["--version", "26.3", "--rule", "part_test", "--quick", *argv])
+        return code, out.getvalue()
+
+    def test_a_run_with_poses_ends_with_the_account(self):
+        """A development run that judged a case with a pose ends with what
+        gate 8 compared; a fault of the gate refuses it, and the account
+        still ends it."""
+        case = self.case(family="motion")
+        code, printed = self.run_main(case, self.motion)
+        self.assertEqual(code, 0, printed)
+        lines = printed.splitlines()
+        self.assertEqual(lines[-2:], [
+            "a development run: nothing written (2 files would change)",
+            "gate 8: 2 travels of 1 cases replayed, 0 still poses with none"])
+        blocked = StubMotion({((1, 1, 1), True): StubBlocked((1, 1, 1), "start", (2, 1, 1)),
+                              ((1, 1, 1), False): RETRACTS})
+        code, printed = self.run_main(case, blocked)
+        self.assertEqual(code, 1, printed)
+        self.assertIn("  fault: part_test (south), pose out: the game moved the piston at "
+                      "(1, 1, 1) (extend), and the motion model calls it blocked: start",
+                      printed)
+        self.assertEqual(printed.splitlines()[-2:], [
+            "refused: 1 faults, nothing written",
+            "gate 8: 2 travels of 1 cases replayed, 0 still poses with none"])
+
+    def test_a_motion_model_without_the_names_is_the_fault(self):
+        case = self.case()
+        faults, travels = self.gate(case, self.trace(case),
+                                    motion=SimpleNamespace(resolve=None))
+        self.assertEqual(faults, [
+            "part_test (south): heaton_voxel.craft.motion has no apply, PushSet, Blocked "
+            "yet, so gate 8 replays none of its poses"])
+        self.assertIsNone(travels)
+
+
+class TwinFailureTests(unittest.TestCase):
+    """Gate 3's clause for the motion twins: each copy's first failure is
+    the step, cell and finding ``rigs.MOTION_TWIN_FAILS`` names, or the twin
+    shows nothing of what it was built to show. The words are this code's
+    own."""
+
+    LEVER = (0, 1, 1)
+
+    def setUp(self):
+        from heaton_voxel.craft.build.machines import rigs
+        self.rigs = rigs
+        layout = pm._layout((5, 2, 3), {self.LEVER: LEVER_OFF, (1, 1, 1): PISTON_OFF,
+                                        (2, 1, 1): GRANITE}, DV)
+        scenario = Scenario("push", (Wake(), Use(self.LEVER),
+                                     Expect((3, 1, 1), block=GRANITE, name="pushed")))
+        self.case = pm.compile_layout_cases("part_test_twin", "motion", layout,
+                                            (scenario,), expect="fail",
+                                            frames=(FRAMES[0],))[0]
+
+    def judged(self, *, done=True, found=AIR):
+        events = [dict(WOKEN), {"tick": 20, "op": "use", "at": list(self.LEVER),
+                                "done": done, "found": LEVER_OFF if done else AIR},
+                  {"tick": 20, "op": "record", "label": "pushed", "at": [3, 1, 1],
+                   "state": found}]
+        copy = driver_copy(self.case, interior_reference(self.case), events=events)
+        return pm.judge(self.case, [(1, 1, {"copies": [copy]})])
+
+    def test_a_twin_failing_where_it_was_built_to_is_no_fault(self):
+        table = {"part_test_twin": ("pushed", (3, 1, 1), AIR)}
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS", table):
+            judgment = self.judged()
+            self.assertEqual(judgment.verdict, "fail")
+            self.assertEqual(pm.expectation_faults(judgment), ([], []))
+
+    #: The wake's failure in :meth:`wake_judged`, in the judge's words.
+    WAKE_SAID = "the wake changed 0 cells, where 3 were asked"
+
+    def wake_judged(self):
+        """A twin asking ``wake 3`` of a box the wake changes nothing in."""
+        layout = pm._layout((5, 2, 3), {self.LEVER: LEVER_OFF, (1, 1, 1): PISTON_OFF}, DV)
+        case = pm.compile_layout_cases("part_test_twin", "motion", layout,
+                                       (Scenario("rest", (Wake(changes=3),)),),
+                                       expect="fail", frames=(FRAMES[0],))[0]
+        return pm.judge(case, [(1, 1, {"copies": [driver_copy(
+            case, interior_reference(case), events=[dict(WOKEN)])]})])
+
+    def test_a_twin_built_to_fail_at_its_wake_is_held_to_the_wakes_failure(self):
+        """A wake's failure names no cell and records nothing found, its
+        words in what it asked: the table says ``("the wake", None,
+        <those words>)``, as ``rigs.MOTION_TWIN_FAILS`` writes its two wake
+        twins, and a twin whose first failure is another step's is
+        refused, its words then the wake's own."""
+        judgment = self.wake_judged()
+        [(digest, trace)] = judgment.traces.items()
+        first = pm._outcome(judgment.case, trace, digest, None).failures[0]
+        self.assertEqual((first.step, first.cell, first.found, first.asked),
+                         ("the wake", None, None, self.WAKE_SAID))
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS",
+                               {"part_test_twin": ("the wake", None, self.WAKE_SAID)}):
+            self.assertEqual(pm.expectation_faults(judgment), ([], []))
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS",
+                               {"part_test_twin": ("pushed", (3, 1, 1), AIR)}):
+            faults, _ = pm.expectation_faults(judgment)
+        self.assertEqual(faults, [
+            "part_test_twin (south): built to fail at pushed on (3, 1, 1), and its first "
+            "failure is the wake on no cell: the wake changed 0 cells, where 3 were "
+            "asked"])
+
+    def test_a_wake_twin_is_held_to_its_count(self):
+        """A wake twin failing at its wake by another count than the table's
+        shows nothing of what it was built to show, and a table naming no
+        words for it holds it to nothing a wake records, so both are
+        refused."""
+        judgment = self.wake_judged()
+        said = "the wake changed 3 cells, first (0, 0, 0) from a to b"
+        for found in ("the wake changed 1 cells, where 3 were asked", said, None):
+            with self.subTest(found=found), mock.patch.object(
+                    self.rigs, "MOTION_TWIN_FAILS",
+                    {"part_test_twin": ("the wake", None, found)}):
+                faults, _ = pm.expectation_faults(judgment)
+                self.assertEqual(faults, [
+                    "part_test_twin (south): built to fail at the wake on no cell, and "
+                    "its first failure is the wake on no cell: the wake changed 0 "
+                    "cells, where 3 were asked"])
+
+    def test_a_twin_failing_at_another_step_is_refused(self):
+        table = {"part_test_twin": ("pushed", (3, 1, 1), AIR)}
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS", table):
+            faults, _ = pm.expectation_faults(self.judged(done=False))
+            self.assertEqual(faults, [
+                "part_test_twin (south): built to fail at pushed on (3, 1, 1), and its "
+                "first failure is the use on (0, 1, 1): minecraft:air"])
+            faults, _ = pm.expectation_faults(self.judged(found="minecraft:stone"))
+            self.assertEqual(faults, [
+                "part_test_twin (south): built to fail at pushed on (3, 1, 1), and its "
+                "first failure is pushed on (3, 1, 1): minecraft:stone"])
+        table = {"part_test_twin": ("the wake", None, self.WAKE_SAID)}
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS", table):
+            faults, _ = pm.expectation_faults(self.judged())
+        self.assertEqual(faults, [
+            "part_test_twin (south): built to fail at the wake on no cell, and its first "
+            "failure is pushed on (3, 1, 1): minecraft:air"])
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS", {}):
+            faults, _ = pm.expectation_faults(self.judged())
+        self.assertEqual(faults, ["part_test_twin (south): rigs.MOTION_TWIN_FAILS names no "
+                                  "failure it is built to show, so its failing shows "
+                                  "nothing"])
+
+    def test_every_distinct_trace_is_held_whichever_sorts_first(self):
+        """Two copies of one twin, the one failing where it was built to and
+        the other at its use: two distinct traces, and the second's first
+        failure is refused whichever of the two digests it is filed under,
+        so no copy is held to nothing behind another that sorts first."""
+        def events(done):
+            return [dict(WOKEN), {"tick": 20, "op": "use", "at": list(self.LEVER),
+                                  "done": done, "found": LEVER_OFF if done else AIR},
+                    {"tick": 20, "op": "record", "label": "pushed", "at": [3, 1, 1],
+                     "state": AIR}]
+        judgment = pm.judge(self.case, [(1, 1, {"copies": [
+            driver_copy(self.case, interior_reference(self.case, index), events=events(done))
+            for index, done in ((0, True), (1, False))]})])
+        self.assertEqual(len(judgment.traces), 2)
+        first, second = sorted(judgment.traces)
+        swapped = judgment._replace(traces={first: judgment.traces[second],
+                                            second: judgment.traces[first]})
+        words = ["part_test_twin (south): built to fail at pushed on (3, 1, 1), and its "
+                 "first failure is the use on (0, 1, 1): minecraft:air"]
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS",
+                               {"part_test_twin": ("pushed", (3, 1, 1), AIR)}):
+            for given in (judgment, swapped):
+                with self.subTest(first=given.traces[first] is judgment.traces[first]):
+                    self.assertEqual(pm.twin_faults(given), words)
+                    self.assertEqual(pm.expectation_faults(given)[0], words)
+
+    def test_the_step_and_the_cell_are_each_held_alone(self):
+        """The step is held where the cell and the finding agree -- two
+        named expectations of one cell, the copy failing the first, where
+        the table names the second -- and the cell where the step and the
+        finding agree."""
+        scenario = Scenario("push", (Wake(), Use(self.LEVER),
+                                     Expect((3, 1, 1), block=GRANITE, name="early"),
+                                     Expect((3, 1, 1), block=GRANITE, name="pushed")))
+        layout = pm._layout((5, 2, 3), {self.LEVER: LEVER_OFF, (1, 1, 1): PISTON_OFF,
+                                        (2, 1, 1): GRANITE}, DV)
+        case = pm.compile_layout_cases("part_test_twin", "motion", layout, (scenario,),
+                                       expect="fail", frames=(FRAMES[0],))[0]
+        events = [dict(WOKEN), {"tick": 20, "op": "use", "at": list(self.LEVER),
+                                "done": True, "found": LEVER_OFF}]
+        events += [{"tick": 20, "op": "record", "label": label, "at": [3, 1, 1],
+                    "state": AIR} for label in ("early", "pushed")]
+        judgment = pm.judge(case, [(1, 1, {"copies": [driver_copy(
+            case, interior_reference(case), events=events)]})])
+        for table, words in (
+                (("pushed", (3, 1, 1), AIR),
+                 "built to fail at pushed on (3, 1, 1), and its first failure is early on "
+                 "(3, 1, 1): minecraft:air"),
+                (("early", (2, 1, 1), AIR),
+                 "built to fail at early on (2, 1, 1), and its first failure is early on "
+                 "(3, 1, 1): minecraft:air")):
+            with self.subTest(table=table), mock.patch.object(
+                    self.rigs, "MOTION_TWIN_FAILS", {"part_test_twin": table}):
+                faults, _ = pm.expectation_faults(judgment)
+                self.assertEqual(faults, [f"part_test_twin (south): {words}"])
+        with mock.patch.object(self.rigs, "MOTION_TWIN_FAILS",
+                               {"part_test_twin": ("early", (3, 1, 1), AIR)}):
+            self.assertEqual(pm.expectation_faults(judgment), ([], []))
 
 
 class MainTests(unittest.TestCase):
@@ -4576,6 +6441,41 @@ class MainTests(unittest.TestCase):
                                           "bench.ticker_race (east, mirrored)"]))
         self.assertIn("the middle hopper took minecraft:dirt, and template order puts the "
                       "stone hopper first", printed)
+        self.assertFalse(os.path.exists(self.fixtures))
+
+    def test_the_second_ticker_race_is_held_to_template_order(self):
+        """``main`` holds ``bench.ticker_race_2`` by the same gate as the
+        first race: copies that took each frame's predicted item pass, and
+        copies that all took dirt fault in exactly the four frames whose
+        ``(y, x, z)`` order puts the stone hopper first."""
+        code, printed = self.main(FakeHarness(), "--rule", "bench.ticker_race_2", "--quick")
+        self.assertEqual(code, 0, printed)
+        self.assertNotIn("the middle hopper took", printed)
+        code, printed = self.main(FakeHarness(race_winner=DIRT), "--rule",
+                                  "bench.ticker_race_2", "--quick")
+        self.assertEqual(code, 1, printed)
+        faulted = sorted({line.split(", copy ")[0].split("fault: ")[1]
+                          for line in printed.splitlines()
+                          if "the middle hopper took" in line})
+        self.assertEqual(faulted, sorted([
+            "bench.ticker_race_2 (south)", "bench.ticker_race_2 (west)",
+            "bench.ticker_race_2 (west, mirrored)", "bench.ticker_race_2 (north, mirrored)"]))
+        self.assertFalse(os.path.exists(self.fixtures))
+
+    def test_the_clear_order_race_is_held_to_its_prediction(self):
+        """``main`` holds every copy of ``bench.clear_order`` to the piston
+        :func:`predict_clear` names at its site, which no other gate does,
+        since gate 3's verdict check leaves the race to it: copies won as
+        predicted pass, and copies won by the other piston are refused in
+        :func:`clear_faults`' words."""
+        code, printed = self.main(FakeHarness(), "--rule", "bench.clear_order", "--quick")
+        self.assertEqual(code, 0, printed)
+        self.assertNotIn("split against the prediction", printed)
+        code, printed = self.main(FakeHarness(clear_against=True), "--rule",
+                                  "bench.clear_order", "--quick")
+        self.assertEqual(code, 1, printed)
+        self.assertIn("fault: bench.clear_order (south): ", printed)
+        self.assertIn("copies split against the prediction, the first ", printed)
         self.assertFalse(os.path.exists(self.fixtures))
 
     def test_calibrate_alone_writes_only_a_temporary_table(self):
@@ -5070,11 +6970,13 @@ class PinTests(unittest.TestCase):
     """The verdicts, pinned to their layouts: each self-test rebuilt here,
     in pure Python, finds the verdict the shipped ``proven.py`` holds for
     it; every case of every family fixture -- the bench's, the part rigs',
-    LampSwitch's and HopperRun's -- is the case the code compiles now, and
-    its record is what its traces, judged again, say, at sites the planner
-    stands copies at; one block changed finds no verdict, and says so by
-    name; and a record that keeps no trace is refused by name wherever a
-    trace would be read."""
+    the piston rigs', LampSwitch's, HopperRun's and RetractableBridge's --
+    is the case the code compiles now, and its record is what its traces,
+    judged again, say, at sites the planner stands copies at, its casing
+    class its circuit's or none, and its travels what its first trace's
+    poses show; one block changed finds no verdict, and says so by name;
+    and a record that keeps no trace is refused by name wherever a trace
+    would be read."""
 
     def test_every_self_test_finds_the_verdict_the_fixture_holds(self):
         """Each case ``self_tests()`` builds finds, by its pin and frame,
@@ -5145,7 +7047,8 @@ class PinTests(unittest.TestCase):
 
     def test_the_vendored_traces_judge_as_their_records_say(self):
         """Every case of every family fixture -- the bench's self-tests,
-        the part rigs, LampSwitch and HopperRun, whose records are where
+        the part rigs, the piston rigs, LampSwitch, HopperRun and
+        RetractableBridge, whose records are where
         ``Builder.machine``'s run proofs come from -- is the case the code
         compiles now (its pin, the layout placed, its scenario local and
         compiled, its size, what it was expected to come out as, and
@@ -5177,6 +7080,78 @@ class PinTests(unittest.TestCase):
         unrecorded = sorted(set(compiled) - recorded)
         self.assertEqual(unrecorded, [], sc.pin_message(compiled[unrecorded[0]])
                          if unrecorded else "")
+
+    def test_every_record_names_the_casing_class_of_its_circuit_or_none(self):
+        """Every record of every family fixture carries ``class`` and
+        ``placed_class`` exactly where the circuit it was compiled from
+        marks a casing cell, each the digest that circuit gives now --
+        its ``class_digest()``, and its turn's ``placed_class_digest()``
+        for the record's frame (:func:`casing_classes`, worked out from the
+        circuits and not from what the probe kept) -- and neither where it
+        marks none: the bench's layouts, the part rigs and the piston rigs
+        today, LampSwitch, HopperRun, their cross-runs and twins and
+        RetractableBridge and its twin each carrying both. A class digest
+        is what opens a casing class to ``equivalent`` (``proven.CLASSES``),
+        so a record whose class is not its circuit's would open a class to
+        a layout the game never ran."""
+        classes = casing_classes()
+        compiled = compiled_cases()
+        carried = {True: 0, False: 0}
+        for family, data in sorted(shipped_families().items()):
+            for record in data["cases"]:
+                key = (record["rule"], record["facing"], record["mirrored"])
+                with self.subTest(family=family, rule=record["rule"],
+                                  frame=key[1:]):
+                    case = compiled.get(key + (record["scenario_name"],))
+                    self.assertIsNotNone(case, f"no case the code compiles now is {key}")
+                    said = sc.pin_message(case)
+                    if family == "bench":
+                        self.assertNotIn(key, classes, said)
+                    else:
+                        self.assertIn(key, classes, said)
+                    wanted = classes.get(key)
+                    found = (record.get("class"), record.get("placed_class"))
+                    self.assertEqual(found, (None, None) if wanted is None else wanted,
+                                     f"{said}: its class keys are not its circuit's")
+                    carried[wanted is not None] += 1
+        # Both kinds stand among the records, so neither half of the rule
+        # goes unasked: 64 cased records (the catalog's 64 cases) and the
+        # 227 of the bench and the rigs, which mark no casing cell.
+        self.assertEqual((carried[True], carried[False]), (64, 227))
+
+    def test_every_records_travels_are_what_its_first_traces_poses_show(self):
+        """Every record of every family fixture whose case's scenario reads
+        a pose -- the piston rigs and RetractableBridge, and nothing of the
+        families before them -- holds ``travels``: the poses of the first
+        trace it vendors in digest order, each with the travels its poses
+        show since the pose before, read again here from that trace
+        (``probe_machines._trace_travels``) and held equal, in the local
+        cells its scenario names; and a record whose scenario reads no pose
+        holds none. 79 travels over the 50 piston rigs and 32 over the
+        bridge's 16 cases, as the run's gate 8 counted them."""
+        compiled = compiled_cases()
+        counted: dict = {}
+        for family, data in sorted(shipped_families().items()):
+            for record in data["cases"]:
+                key = (record["rule"], record["facing"], record["mirrored"],
+                       record["scenario_name"])
+                with self.subTest(family=family, rule=record["rule"], frame=key[1:3]):
+                    case = compiled.get(key)
+                    self.assertIsNotNone(case, f"no case the code compiles now is {key}")
+                    said = sc.pin_message(case)
+                    if not case.scenario.poses():
+                        self.assertNotIn("travels", record, said)
+                        continue
+                    vendored = sorted([record["trace"]] if record["groups"] is None
+                                      else [group["trace"] for group in record["groups"]])
+                    shown = pm._trace_travels(case, data["traces"][vendored[0]])
+                    self.assertEqual(
+                        record.get("travels"),
+                        [[pose, [[*cell, word] for cell, word in seen]]
+                         for pose, seen in shown], said)
+                    counted[family] = counted.get(family, 0) + sum(
+                        len(seen) for _, seen in shown)
+        self.assertEqual(counted, {"motion": 79, "pistons": 32})
 
     def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
         """A pass that may differ by chance and left several traces keeps
@@ -5317,8 +7292,12 @@ class PinTests(unittest.TestCase):
         give, fails naming the command that runs its rule again; and every
         positional record must name its ``seam_refs``."""
         compiled = compiled_cases()
-        # A sweep's sites follow the layout's size and reference alone (a
-        # layout's box is its cells' box), so records of one size share one.
+        # A sweep's sites follow the blocks' box and its reference, and the
+        # structure's size, whose width sets the pitch of a row and whose
+        # depth the step between rows: a layout's volume can make it wider
+        # than its blocks' box (a piston rig's arm and sweep cells do), so
+        # two layouts of one blocks' box need not share a sweep, and only
+        # records alike in all three share one.
         sweeps: dict = {}
         held = {True: 0, False: 0}
         unnamed = []
@@ -5330,7 +7309,8 @@ class PinTests(unittest.TestCase):
                                   frame=(record["facing"], record["mirrored"])):
                     case = compiled.get(key)
                     self.assertIsNotNone(case, f"no case the code compiles now is {key}")
-                    shape = (tuple(case.size), tuple(case.reference))
+                    shape = (tuple(case.size), tuple(case.reference),
+                             pm._structure_size(case))
                     if shape not in sweeps:
                         sweeps[shape] = pm.plan_sweep(
                             case, (0, pm.FLOOR + pm.MARGIN + case.reference[1], 0))

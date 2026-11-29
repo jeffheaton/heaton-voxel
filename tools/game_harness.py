@@ -48,10 +48,15 @@ bench's, which ``tools/probe_machines.py`` drives:
   players, and times how long each cluster takes to pass the runner's own
   readiness test, which is what the planner's player spacing is set from;
 * a :class:`SweepCase` asks one question of each of its cases, in one
-  execution that places nothing. The driver answers the kinds
-  ``SWEEP_ANSWERS`` lists -- ``entities``, which ``tools/probe_contents.py``
-  asks -- and refuses any other by name, the level stage's among them until
-  phase 3 brings it.
+  execution. ``SWEEP_ANSWERS`` lists the kinds there are: ``entities``,
+  which ``tools/probe_contents.py`` asks and the driver answers itself,
+  placing nothing, and ``asks``, the level stage's, which
+  ``tools/probe_level.py`` asks and ``tools/gametest/LevelStage.java``
+  answers. The driver hands every kind but ``entities`` to that file's
+  ``LevelStage.create``, loaded by name beside ``Bench.java``, so the
+  driver compiles alone and a launch that asks no such kind never compiles
+  the level stage; a kind it answers with nothing, or where it is not
+  there, is refused by name.
 
 A protocol-2 execution forces every chunk under its copies and each
 player's own chunk, stands its players (each move registered with the chunk
@@ -89,6 +94,10 @@ put           ``at``, ``item``, ``count``, ``slot``      a player's put into the
                                                          container there
 loose         ``from``, ``to``                           the item entities in the
                                                          box, counted by item
+still         ``timeout``                                holds until the box reads
+                                                         still twice running, or
+                                                         ``timeout`` ticks after the
+                                                         last stimulus
 ============  =========================================  ==============================
 
 A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
@@ -97,13 +106,32 @@ A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
 ``from`` to ``to``. Items are counted by their ids, components aside.
 
 ``use``, ``press``, ``pulse``, ``drop``, ``time`` and ``put`` are stimuli:
-each copy's last stimulus becomes that tick, and a ``wait_until`` or
-``watch`` counts its window from it. A use or press that finds no lever or
-button, a pulse at a block entity, or a put that finds no container or one
-that does not take the stack, is recorded as not done (a put saying why):
-the machine's failure, never the harness's. The ops in ``RESERVED_OPS``
-arrive with the phase each names and are refused by name, as is any op not
-listed.
+each copy's last stimulus becomes that tick, and a ``wait_until``,
+``watch`` or ``still`` counts its window from it. A use or press that
+finds no lever or button, a pulse at a block entity, or a put that finds
+no container or one that does not take the stack, is recorded as not done
+(a put saying why): the machine's failure, never the harness's. The ops in
+``RESERVED_OPS`` arrive with the phase each names and are refused by name,
+as is any op not listed.
+
+A copy reads *still* when no cell of its box, margin included, holds a
+``moving_piston`` and no block or fluid tick is scheduled in the box. A
+``still`` takes its first reading in the tick it is performed and one each
+tick after, and is satisfied at the first of two still readings running,
+if that falls no later than ``timeout`` ticks after the copy's last
+stimulus; the copy is then done a tick after it, and otherwise a tick past
+the window, unsatisfied (where the first reading already falls past the
+window, it is done at once). Two readings, because a block event the
+stimulus queues runs at the next level tick and no reading can see the
+queue: what it starts shows at the next reading as a moving piston or a
+scheduled tick, so a still reading followed by another is a box nothing is
+about to move. A lever beside a piston, pulled at tick 20, reads still at
+20, moving at 21 and 22, and still at 23 and 24: satisfied at 23. It does
+not see what a container holds, an entity in flight (a pushed block of
+sand falling among them), or a ``pulse`` still standing; a scenario that
+needs those waits for them by their own steps. Its event gives ``since``,
+``satisfied`` (the tick, or null) and the ``moving`` pistons and
+``pending`` ticks at the copy's last reading.
 
 A protocol-2 result, ``out/<id>#<run>.json``, is compact JSON: a header
 (``protocol``, ``id``, ``run``, ``mode``, ``game``, ``data_version``,
@@ -210,15 +238,21 @@ OUT_OF_MEMORY = b"java.lang.OutOfMemoryError"
 _STAMP = re.compile(r"\[[^\]]*\](?: \[[^\]]*\])?")
 #: The steps protocol 2 performs, in the order the module docstring lists them.
 STEP_OPS = ("snapshot", "wake", "record", "wait_until", "watch", "use", "press",
-            "pulse", "drop", "time", "wait", "sample", "put", "loose")
+            "pulse", "drop", "time", "wait", "sample", "put", "loose", "still")
 #: The ops a later phase brings, each with that phase; the driver refuses
 #: them by name until then.
 RESERVED_OPS = {"spawn": "4", "player": "5", "random_tick": "MC"}
 #: The sweep kinds the driver answers, each with the keys of every answer it
-#: gives: one answer a case, in the order the cases were asked. It refuses
-#: any other kind by name.
+#: gives: one answer a case, in the order the cases were asked. ``entities``
+#: is the driver's own; ``asks`` is the level stage's
+#: (``tools/gametest/LevelStage.java``, loaded by name), each answer the
+#: level's own floor, top and border, the count of block states the game
+#: has, the cases answered, the asks answered through the recorder and of
+#: the real level, and what was thrown. It refuses any other kind by name.
 SWEEP_ANSWERS = {"entities": ("name", "once", "twice", "saved", "problems", "signal",
-                              "error")}
+                              "error"),
+                 "asks": ("name", "dimension", "floor", "top", "border", "states", "cases",
+                          "asks", "real", "error")}
 #: The game rules of every bench environment, by the game's 26.3 ids. No
 #: natural spawning (the sweep's mock players and seed 0's slime chunks would
 #: put mobs on machines and pressure plates), no random ticks (a copper bulb
@@ -373,12 +407,15 @@ class CalibrationCase:
 @dataclass
 class SweepCase:
     """One protocol-2 sweep: ``kind`` names the question and ``cases`` its
-    inputs, all asked in one execution that places nothing.
+    inputs, all asked in one execution.
 
     The driver answers the kinds ``SWEEP_ANSWERS`` lists, and any other
-    with the fault ``"sweep kind <kind>: no such kind"`` -- the level
-    stage's, until phase 3 brings it. Kind ``entities`` takes cases
-    ``{"name": str, "given": SNBT}``, each an entity as a chunk saves one:
+    with the fault ``"sweep kind <kind>: no such kind"``: every kind but
+    ``entities`` is asked of ``tools/gametest/LevelStage.java`` by name,
+    and one it answers with nothing, or asked where the file is not, is
+    refused so. Kind ``asks`` is the level stage's, whose cases and answers
+    ``tools/probe_level.py`` writes and reads. Kind ``entities`` places
+    nothing, and takes cases ``{"name": str, "given": SNBT}``, each an entity as a chunk saves one:
     the driver parses it, loads it as the game loads an entity from a chunk
     (never adding it to the level), saves it, then loads and saves that
     again, with one problem reporter a case. Its ``answers`` are one a

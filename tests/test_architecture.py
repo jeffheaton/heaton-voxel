@@ -303,6 +303,8 @@ class ExportTests(unittest.TestCase):
         "heaton_voxel.craft.build.machines": {
             "HopperRun": "heaton_voxel.craft.build.machines.itemways",
             "NET_KINDS": "heaton_voxel.craft.build.machines.circuit",
+            "RetractableBridge": "heaton_voxel.craft.build.machines.pistons",
+            "Stroke": "heaton_voxel.craft.build.machines.circuit",
         },
     }
 
@@ -456,6 +458,23 @@ class SignalModelImportTests(unittest.TestCase):
             found = {m for m in _imports_of(os.path.join(PACKAGE, rel))
                      if m.startswith(".")}
             self.assertLessEqual(found, allowed, rel)
+
+    #: What ``craft/motion.py`` may import: the signal model, which holds
+    #: the ported bodies its public names answer by, and what stands below
+    #: that. Never ``survey``, which stands above it.
+    MOTION = frozenset({"..blocks", "..nbt", "._plan", ".block_facts",
+                        ".block_registry", ".errors", ".redstone"})
+
+    def test_the_motion_model_imports_only_what_stands_below_it(self):
+        """Every module of the package it imports, by a relative name or
+        an absolute one, is one of ``MOTION``, each named whole: ``from .
+        import survey`` reads as ``.`` and ``import
+        heaton_voxel.craft.survey`` by its full name, and neither is
+        listed, so each import is written ``from .module import name``.
+        The module must be there: a rule over a file that is not there
+        checks nothing, so a motion model renamed or moved fails by name."""
+        path = _present(self, "motion.py")
+        self.assertLessEqual(_inward(path), self.MOTION, "craft/motion.py")
 
 
 def _present(test, *parts) -> str:

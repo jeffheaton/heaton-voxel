@@ -17,6 +17,8 @@ this code's rule held as the game's. The registry's own answers are held to
 from __future__ import annotations
 
 import difflib
+import json
+import os
 import unittest
 from unittest import mock
 
@@ -61,6 +63,10 @@ UNREADABLE = (" is not an id the game can read: an id is a lowercase "
               "namespace and path, of a-z, 0-9, '_', '-' and '.', with '/' "
               "in the path too")
 
+#: The vendored fixtures.
+FIXTURES = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "fixtures")
+
 #: A DataVersion no game the registry was read from has.
 UNREAD = 4671
 
@@ -84,6 +90,14 @@ def _older_had(full: str, kind: str, version: int) -> str:
     return (f"{full} is not {WORDS[kind]} Minecraft {GAME_VERSION} has; "
             f"Minecraft {game_of(version)} (DataVersion {version}) had one by "
             f"that name")
+
+
+def _older_chunk(full: str, kind: str, held: int, version) -> str:
+    """The words for an id only an older game read had, asked of a chunk at
+    ``version``, which is not that game's: the words
+    ``iteminfo.check_id`` gives, which are this library's own."""
+    return (f"{_older_had(full, kind, held)}, and only a chunk at "
+            f"DataVersion {held} takes it, not one at {version}")
 
 
 def _best(name: str, kind: str) -> float:
@@ -406,6 +420,140 @@ class CheckTests(unittest.TestCase):
                                      _older_had(name, kind, held))
         self.assertEqual(found, sum(len(item_registry._LAST_HELD[kind])
                                     for kind in KINDS))
+
+    def test_an_id_only_an_older_game_had_is_taken_in_a_chunk_of_that_game(
+            self):
+        """Every id the registry says only an older game read had is taken
+        in a chunk at that game's DataVersion and refused in any other: with
+        no DataVersion in the words it always had, and with this game's or
+        one never read in those words and the chunk that takes it. Its
+        reach is the check alone: nothing here writes such an id."""
+        found = 0
+        for kind in KINDS:
+            for name in sorted(item_registry._LAST_HELD[kind]):
+                found += 1
+                held = last_held(kind, name)
+                bare = name.partition(":")[2]
+                with self.subTest(kind=kind, name=name):
+                    self.assertIn(held, VERSIONS)
+                    self.assertNotIn(name, ids(kind))
+                    self.assertEqual(
+                        check_id(name, kind, data_version=held), name)
+                    self.assertEqual(
+                        check_id(bare, kind, data_version=held), name)
+                    self.assertEqual(str(self.refusal(name, kind)),
+                                     _older_had(name, kind, held))
+                    for version in (DATA_VERSION, UNREAD):
+                        error = self.refusal(name, kind,
+                                             data_version=version)
+                        self.assertEqual(
+                            str(error),
+                            _older_chunk(name, kind, held, version))
+                        self.assertEqual(error.suggestions, ())
+        self.assertGreater(found, 0, "an older game read had an id this one "
+                                     "lacks: 26.2's map_color and "
+                                     "swing_animation")
+        # Each kind alike: an id only the older game had, put in a patched
+        # table, is taken at its DataVersion and refused at this one.
+        older = VERSIONS[0]
+        self.assertLess(older, DATA_VERSION)
+        for kind in KINDS:
+            with self.subTest(kind=kind), mock.patch.dict(
+                    item_registry._LAST_HELD[kind], {"minecraft:gone": older}):
+                self.assertEqual(check_id("gone", kind, data_version=older),
+                                 "minecraft:gone")
+                self.assertEqual(
+                    str(self.refusal("gone", kind, data_version=DATA_VERSION)),
+                    _older_chunk("minecraft:gone", kind, older, DATA_VERSION))
+                # Only a whole number is a DataVersion that takes it: one
+                # that merely compares equal is refused, quoted as given.
+                for version in (float(older), str(older), True):
+                    self.assertEqual(
+                        str(self.refusal("gone", kind, data_version=version)),
+                        f"{_older_had('minecraft:gone', kind, older)}, and "
+                        f"only a chunk at DataVersion {older} takes it, not "
+                        f"one at {version!r}")
+        with mock.patch.dict(item_registry._LAST_HELD["component"],
+                             {"minecraft:gone": older}):
+            self.assertEqual(check_component("gone", data_version=older),
+                             "minecraft:gone")
+
+    def test_every_id_only_an_older_game_had_is_one_that_game_saves(self):
+        """What the check takes in an older game's chunk is what that game
+        keeps there: every id the registry says only an older game read had
+        is, in that game's own section of ``fixtures/items.json``, an item,
+        a block entity type, an entity type it saves or a data component it
+        saves, and absent from this game's. An update that leaves one the
+        older game never saved fails here by name, before the check takes
+        it."""
+        with open(os.path.join(FIXTURES, "items.json"),
+                  encoding="utf-8") as handle:
+            read = json.load(handle)
+        found = 0
+        for kind in KINDS:
+            for name in sorted(item_registry._LAST_HELD[kind]):
+                found += 1
+                held = last_held(kind, name)
+                game = game_of(held)
+                with self.subTest(kind=kind, name=name, game=game):
+                    self.assertIn(game, read["games"])
+                    section = read[game]
+                    self.assertEqual(section["data_version"], held)
+                    current = read[read["game"]]
+                    if kind == "item":
+                        self.assertIn(name, section["items"])
+                        self.assertNotIn(name, current["items"])
+                    elif kind == "block_entity":
+                        self.assertIn(name, section["block_entities"])
+                        self.assertNotIn(name, current["block_entities"])
+                    elif kind == "entity":
+                        self.assertEqual(section["entities"].get(name),
+                                         "saved")
+                        self.assertNotIn(name, current["entities"])
+                    else:
+                        self.assertEqual(section["components"].get(name),
+                                         "persistent")
+                        self.assertNotIn(name, current["components"])
+                    self.assertEqual(
+                        check_id(name, kind, data_version=held), name)
+        self.assertGreater(found, 0)
+
+    def test_the_stack_size_of_an_item_only_an_older_game_had_is_refused(
+            self):
+        """An item only an older game had is taken in that game's chunk, but
+        its stack size there was not read, so asking it is a plain
+        ``Refused`` in the words ``iteminfo.stack_size`` gives (this
+        library's own), never None; with no DataVersion it is refused as
+        ``check_item`` refuses it. No such item exists today, so the table
+        is patched."""
+        older = VERSIONS[0]
+        self.assertLess(older, DATA_VERSION)
+        self.assertEqual(item_registry._LAST_HELD["item"], {},
+                         "the premise: no item is only an older game's today")
+        with mock.patch.dict(item_registry._LAST_HELD["item"],
+                             {"minecraft:gone": older}):
+            self.assertEqual(check_item("gone", data_version=older),
+                             "minecraft:gone")
+            with self.assertRaises(Refused) as caught:
+                stack_size("gone", data_version=older)
+            error = caught.exception
+            self.assertNotIsInstance(error, IllegalItem)
+            words = (f"minecraft:gone is an item only Minecraft "
+                     f"{game_of(older)} (DataVersion {older}) had, and its "
+                     f"stack size there was not read")
+            self.assertEqual(str(error), words)
+            self.assertEqual(error.faults, [words])
+            with self.assertRaises(IllegalItem) as stacked:
+                stack_size("gone")
+            self.assertEqual(str(stacked.exception),
+                             _older_had("minecraft:gone", "item", older))
+            with self.assertRaises(IllegalItem) as stacked:
+                stack_size("gone", data_version=DATA_VERSION)
+            self.assertEqual(
+                str(stacked.exception),
+                _older_chunk("minecraft:gone", "item", older, DATA_VERSION))
+        # An item this game has is sized as before.
+        self.assertEqual(stack_size("ender_pearl", data_version=older), 16)
 
     def test_an_id_the_chunks_game_lacks_is_refused_with_its_version(self):
         never = UNSAVED_ENTITIES | TRANSIENT_COMPONENTS

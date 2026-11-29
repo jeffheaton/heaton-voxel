@@ -15,10 +15,14 @@ the lowest index first, then index order, and a cap below the strata
 refused), the fixture (composed, read back and composed again byte for
 byte, each committed case made again from its index and the stored pools),
 the tiles a case carries (sent to the Java and kept in the fixture as the
-game writes a tag, a case with none keeping its line), gate 4 (the phase 1
-sweeps refused where they come out otherwise than the fixture of the same
-game holds them) and the freeze it rests on (the phase 1 sweeps classify by
-families written out in the probe, whatever the model judges). And the
+game writes a tag, a case with none keeping its line), gate 4 (every one of
+the ten sweeps refused where it comes out otherwise than the fixture of the
+same game holds it) and the freeze it rests on (the phase 1 sweeps and the
+phase 2 sweeps classify by families written out in the probe, whatever the
+model judges). The Java half is a file of its own, read whole and run
+itself, and the exchange it reads states the level its cases are asked in
+where a run gives one (``level.txt``, ``virtual.txt``), the getter stage's
+exchange as it always was. And the
 sweeps that ask of items: their hand cases written down whole (the chest's
 pairing condition by condition, the float32 product where it decides), the
 item pools the game's own, every block entity given its tile, the questions
@@ -47,9 +51,11 @@ from __future__ import annotations
 import contextlib
 import functools
 import importlib
+import importlib.util
 import io
 import itertools
 import json
+import ast
 import ntpath
 import os
 import re
@@ -59,6 +65,7 @@ import sys
 import tempfile
 import unittest
 from types import MappingProxyType
+from typing import NamedTuple
 from unittest import mock
 
 from fixtures import redstone_cases
@@ -94,6 +101,21 @@ def _load_probe():
 
 
 probe = _load_probe()
+
+
+def _fresh_probe():
+    """A copy of the probe of its own, made now: every table it binds at
+    import read afresh from whatever stands patched while it is made."""
+    spec = importlib.util.spec_from_file_location(
+        "probe_redstone_fresh", os.path.join(_TOOLS, "probe_redstone.py"))
+    module = importlib.util.module_from_spec(spec)
+    saved = list(sys.path)
+    sys.path.insert(0, _TOOLS)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved
+    return module
 
 O = (0, 0, 0)
 
@@ -557,7 +579,8 @@ class TokenTests(unittest.TestCase):
                      "code.ldc(type.descriptorString());",
                      "ENTITY_QUERIES.contains(name + descriptor)",
                      'saw("Entity", box);', "saw(type.getSimpleName(), box);",
-                     '"+saw:" + query.kind() + "@" + query.x() + "," + query.y()',
+                     '"+saw:" + query.kind() + "@"\n',
+                     "rel(new BlockPos(query.x(), query.y(), query.z()))",
                      "thenComparingInt(Seen::x).thenComparingInt(Seen::y)",
                      "BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup)",
                      "throw new WorldRead(describe(name, args));"):
@@ -1078,7 +1101,8 @@ class CompositionTests(_Scratch):
         self.assertEqual(getter["why"], probe.GETTER_WHY)
         for words in ("block entities the game loaded from the case's tags",
                       "every entity query with none", "every other read throws",
-                      "No server", "the update, item_update and analog sweeps"):
+                      "No server", "tools/probe_level.py re-asks the committed update, "
+                      "item_update and analog cases inside the test server"):
             self.assertIn(words, getter["why"])
         # Every sweep is there, each hand sweep whole.
         self.assertEqual(list(document.sweeps), list(probe.SWEEPS))
@@ -1086,9 +1110,16 @@ class CompositionTests(_Scratch):
                          len(probe.hand_item_cases()))
         self.assertEqual(sorted(document.pools), sorted(
             ["side", "signal", "footing", *probe.ITEM_POOLS]))
-        # A run with no fixture at its target holds the phase 1 sweeps to
-        # nothing, and says so.
+        # And the level stage says where it is asked and recorded.
+        self.assertEqual(document.stages["level"], {"ran": False, "why": probe.LEVEL_WHY})
+        for words in ("tools/probe_level.py", "fixtures/level_stage.json",
+                      "update, item_update and analog cases asked again inside the test "
+                      "server"):
+            self.assertIn(words, probe.LEVEL_WHY)
+        # A run with no fixture at its target holds the sweeps to nothing,
+        # and says so.
         self.assertIn("gate 4: no fixture at", self.out)
+        self.assertIn("so nothing holds the sweeps", self.out)
 
     def test_each_committed_case_is_made_again_from_its_index_and_the_pools(self):
         pools = probe.pools_from_json(self.document.pools)
@@ -1203,8 +1234,10 @@ class CompositionTests(_Scratch):
     def test_check_writes_nothing_and_prints_a_moved_premise_that_decides_nothing(self):
         """The fixture at the target is the game's own, as a run of these
         sweeps wrote it, but for its premises: ``--check`` prints each
-        premise that moved, holds the phase 1 sweeps to the fixture and
-        finds every one as it holds them (gate 4), and writes nothing."""
+        premise that moved, holds all ten sweeps to the fixture and finds
+        every one as it holds them (gate 4), and writes nothing. The run
+        asks every hand case of the items, as the run that wrote it did: a
+        hand sweep cut short is a sweep that moved."""
         with open(self.written, encoding="utf-8") as handle:
             document = json.load(handle)
         document["premises"] = {"net.minecraft.Probe.method()V": "1" * 64,
@@ -1213,13 +1246,15 @@ class CompositionTests(_Scratch):
         with open(self.target, "wb") as handle:
             handle.write(before)
         code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out",
-                                self.target])
+                                self.target], hand_items=None)
         self.assertEqual(code, 0, out)
         self.assertIn("nothing written", out)
         self.assertIn("Probe.method changed since the fixture: the sweep decides", out)
         self.assertIn("Gone.away changed since the fixture", out)
-        for name in probe.PHASE1_SWEEPS:
-            self.assertIn(f"gate 4: the phase 1 sweep {name} came out as committed\n", out)
+        self.assertEqual(probe.HELD_SWEEPS, probe.SWEEPS)
+        self.assertEqual(len(probe.HELD_SWEEPS), 10)
+        for name in probe.HELD_SWEEPS:
+            self.assertIn(f"gate 4: the sweep {name} came out as committed\n", out)
         with open(self.target, "rb") as handle:
             self.assertEqual(handle.read(), before)
 
@@ -1449,9 +1484,11 @@ class TileTests(_Scratch):
         # the game's own loader, afresh before each question, giving it the
         # grid as its level.
         for java in ('line.split("\\t", 4)', "TagParser.parseCompoundFully(fields[3])",
-                     "BlockEntity.loadStatic(tile.pos(), state, tile.tag().copy(),",
-                     "entity.setLevel(level);",
-                     "blockEntities = made(dir, fields, caseTiles);"):
+                     "BlockPos pos = tile.pos().offset(origin);",
+                     "BlockEntity.loadStatic(pos, state, tile.tag().copy(), lookup);",
+                     "entity.setLevel(given);",
+                     "blockEntities = hooks.tiles(asked, level);",
+                     "return made(asked, given);"):
             self.assertIn(java, probe.PROBE)
 
     def test_a_case_holding_no_block_entity_sends_none(self):
@@ -1563,7 +1600,7 @@ class TileTests(_Scratch):
 
 class GateTests(_Scratch):
     """Gate 4: while the game asked is the one the fixture at the target was
-    asked of, each phase 1 sweep must come out as that fixture holds it --
+    asked of, each of the ten sweeps must come out as that fixture holds it --
     its record and its committed cases, read back -- or nothing is written;
     a fixture of another game, or none, holds nothing, and one that cannot
     be read refuses. And a tile the game's loader makes nothing of is the
@@ -1600,19 +1637,32 @@ class GateTests(_Scratch):
         with open(self.target, "rb") as handle:
             self.assertEqual(handle.read(), data)
 
-    def test_a_moved_phase_1_sweep_refuses_under_the_same_game_and_not_another(self):
+    def test_a_moved_sweep_refuses_under_the_same_game_and_not_another(self):
+        self.assertEqual(probe.MOVED.format(name="signal"),
+                         "the sweep signal came out otherwise than committed: find why "
+                         "before writing")
+        # A phase 1 sweep and a phase 2 one, each moved alone, run whole;
+        # ``sweeps_moved`` is held to every sweep below.
+        for name in ("signal", "containers"):
+            with self.subTest(sweep=name):
+                def moved(document):
+                    document["sweeps"][name]["answers"] = "0" * 64
+
+                data = self._target(moved)
+                code, out, _err = _run(["--version", GAME_VERSION, "--out", self.target],
+                                       counts=GATE_COUNTS, caps=GATE_COUNTS)
+                self.assertEqual(code, 1, out)
+                self.assertIn(probe.MOVED.format(name=name) + "\n  its record's answers: '"
+                              + "0" * 64 + "' committed", out)
+                for other in probe.SWEEPS:
+                    if other != name:
+                        self.assertNotIn(probe.MOVED.format(name=other), out)
+                self.assertNotIn("came out as committed", out)
+                self.assertIn("nothing written", out)
+                self._unchanged(data)
+
         def moved(document):
             document["sweeps"]["signal"]["answers"] = "0" * 64
-
-        data = self._target(moved)
-        code, out, _err = _run(["--version", GAME_VERSION, "--out", self.target],
-                               counts=GATE_COUNTS, caps=GATE_COUNTS)
-        self.assertEqual(code, 1, out)
-        self.assertIn(probe.MOVED.format(name="signal") + "\n  its record's answers: '"
-                      + "0" * 64 + "' committed", out)
-        self.assertNotIn("the phase 1 sweep update came out otherwise", out)
-        self.assertIn("nothing written", out)
-        self._unchanged(data)
 
         def elsewhere(document):
             moved(document)
@@ -1622,19 +1672,19 @@ class GateTests(_Scratch):
         code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out",
                                 self.target], counts=GATE_COUNTS, caps=GATE_COUNTS)
         self.assertEqual(code, 0, out)
-        self.assertIn("is 26.2's, not " + GAME_VERSION + "'s: the phase 1 sweeps are held "
+        self.assertIn("is 26.2's, not " + GAME_VERSION + "'s: the sweeps are held "
                       "only to a fixture of the game asked", out)
         self.assertNotIn("came out", out)
         self._unchanged(data)
 
     def test_each_way_a_sweep_can_move_is_named(self):
-        """``phase1_moved`` names the first thing each moved sweep parts
-        at: a record's field, its strata, a committed case's field, a case
-        gone, a record gone; a sweep that did not move is not named, and a
-        state table numbered otherwise moves nothing, since a case holds
-        states rather than their numbers."""
+        """``sweeps_moved`` names the first thing each moved sweep parts
+        at, of all ten: a record's field, its strata, a committed case's
+        field, a case gone, a record gone; a sweep that did not move is not
+        named, and a state table numbered otherwise moves nothing, since a
+        case holds states rather than their numbers."""
         now = self.document
-        self.assertEqual(probe.phase1_moved(now, now), [])
+        self.assertEqual(probe.sweeps_moved(now, now), [])
 
         def committed(edit):
             document = json.loads(self.text)
@@ -1650,10 +1700,12 @@ class GateTests(_Scratch):
                     for cell in case.get(key) or ():
                         cell[3] = number[cell[3]]
 
-        self.assertEqual(probe.phase1_moved(now, committed(renumbered)), [])
+        self.assertEqual(probe.sweeps_moved(now, committed(renumbered)), [])
         update = [case for case in now.cases if case.sweep == "update"]
         settle = [case for case in now.cases if case.sweep == "settle"]
         first, last = update[0], settle[-1]
+        analog = [case for case in now.cases if case.sweep == "analog"][0]
+        items = [case for case in now.cases if case.sweep == "item_settle"][-1]
         position = {(case.sweep, case.index): n for n, case in enumerate(now.cases)}
 
         def answered(document):
@@ -1668,6 +1720,18 @@ class GateTests(_Scratch):
             document["cases"] = [case for case in document["cases"]
                                  if case["sweep"] != "hand"]
 
+        def item_answered(document):
+            case = document["cases"][position[("analog", analog.index)]]
+            case["game"][0] = "changed"
+
+        def item_gone(document):
+            del document["cases"][position[("item_settle", items.index)]]
+
+        def item_unrecorded(document):
+            document["sweeps"].pop("hand_items")
+            document["cases"] = [case for case in document["cases"]
+                                 if case["sweep"] != "hand_items"]
+
         cases = {
             "a count": (lambda d: d["sweeps"]["update"].__setitem__("count", 41),
                         [("update", f"its record's count: 41 committed, "
@@ -1679,24 +1743,44 @@ class GateTests(_Scratch):
             "a case": (gone, "settle"),
             "a record": (unrecorded,
                          [("hand", "the committed fixture holds no record of it")]),
+            "an item count": (lambda d: d["sweeps"]["containers"].__setitem__("count", 41),
+                              [("containers", f"its record's count: 41 committed, "
+                                              f"{now.sweeps['containers']['count']} now")]),
+            "an item stratum": (lambda d: d["sweeps"]["item_update"]["strata"].pop(),
+                                "item_update"),
+            "an item answer": (item_answered, [("analog", f"its committed case "
+                                                          f"{analog.index}: its game")]),
+            "an item case": (item_gone, "item_settle"),
+            "an item record": (item_unrecorded,
+                               [("hand_items",
+                                 "the committed fixture holds no record of it")]),
         }
         for what, (edit, expected) in cases.items():
             with self.subTest(what=what):
-                found = probe.phase1_moved(now, committed(edit))
+                found = probe.sweeps_moved(now, committed(edit))
                 if isinstance(expected, str):
                     self.assertEqual([name for name, _where in found], [expected])
                 else:
                     self.assertEqual(found, expected)
-        found = probe.phase1_moved(now, committed(cases["a stratum"][0]))
+        for name in probe.SWEEPS:
+            with self.subTest(gone=name):
+                def dropped(document):
+                    document["sweeps"].pop(name)
+                    document["cases"] = [case for case in document["cases"]
+                                         if case["sweep"] != name]
+
+                self.assertEqual(probe.sweeps_moved(now, committed(dropped)),
+                                 [(name, "the committed fixture holds no record of it")])
+        found = probe.sweeps_moved(now, committed(cases["a stratum"][0]))
         self.assertRegex(found[0][1], r"\Aits strata: \d+ committed, \d+ now; new \[")
-        found = probe.phase1_moved(now, committed(gone))
+        found = probe.sweeps_moved(now, committed(gone))
         self.assertRegex(found[0][1], r"\Aits committed cases: \d+ committed, \d+ now, "
                                       r"parting at the sample's case \d+\Z")
 
     def test_a_fixture_it_cannot_read_refuses_and_none_or_another_games_holds_nothing(self):
         held, note = probe.held_fixture(os.path.join(self.dir, "none.json"), GAME_VERSION)
         self.assertIsNone(held)
-        self.assertIn("so nothing holds the phase 1 sweeps", note)
+        self.assertIn("so nothing holds the sweeps", note)
         self._target(lambda document: document.__setitem__("game", "26.1"))
         held, note = probe.held_fixture(self.target, GAME_VERSION)
         self.assertIsNone(held)
@@ -1784,7 +1868,10 @@ class FreezeTests(unittest.TestCase):
     classes and the container rests beside them, and grown to all fifteen.
     A probe that read the model's table would move the committed ``signal``
     cases centered on a hopper, ``inert`` when they were vendored, into a
-    stratum of their own the fixture does not record."""
+    stratum of their own the fixture does not record. The phase 2 sweeps
+    classify theirs by ``PHASE2_FAMILIES``, written out the same way, so a
+    family the model gains after them -- the piston -- moves none of them
+    either."""
 
     @classmethod
     def setUpClass(cls):
@@ -1849,6 +1936,89 @@ class FreezeTests(unittest.TestCase):
         self.assertEqual({probe._family_word(probe._state(block))
                           for _family, block, _weight in probe.UPDATE_CENTERS},
                          set(probe.PHASE1_FAMILIES.values()))
+
+    def test_the_phase_2_families_are_a_copy_written_out(self):
+        """``PHASE2_FAMILIES`` is a copy written out, the ten classes of the
+        nine families and the five container rests with their words, not the
+        model's tables; ``ITEM_FAMILIES`` is it; each entry is what the model
+        judges that class by today, and its words are the ones the vendored
+        ``item_update`` strata name. And no line of the probe's code reads
+        the model's family tables (its docstrings may name them), which is
+        what keeps a family the model gains out of the phase 2 sweeps."""
+        frozen = probe.PHASE2_FAMILIES
+        self.assertIsNot(frozen, redstone.FAMILIES)
+        self.assertIs(probe.ITEM_FAMILIES, frozen)
+        self.assertEqual(sorted(frozen), sorted([*TEN_FAMILIES, *CONTAINER_RESTS]))
+        self.assertEqual(dict(frozen), {**TEN_FAMILIES, **CONTAINER_RESTS})
+        self.assertEqual(sorted(probe.PHASE2_CONTAINERS), sorted(CONTAINER_RESTS))
+        for name, word in frozen.items():
+            self.assertEqual(redstone.FAMILIES.get(name, redstone.CONTAINER_RESTS.get(name)),
+                             word, name)
+        named = {stratum.split(",")[0]
+                 for stratum in self.document.sweeps["item_update"]["strata"]}
+        self.assertEqual(named, {word for word in frozen.values()
+                                 if word in {kind for kind, _block, _w in probe.ITEM_CENTERS}})
+        with open(os.path.join(_TOOLS, "probe_redstone.py"), encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        reads = sorted(node.lineno for node in ast.walk(tree)
+                       if isinstance(node, ast.Attribute)
+                       and isinstance(node.value, ast.Name) and node.value.id == "redstone"
+                       and node.attr in ("FAMILIES", "CONTAINER_RESTS"))
+        self.assertEqual(reads, [], "tools/probe_redstone.py reads the model's family "
+                                    "tables at these lines")
+
+    def test_the_phase_2_sweeps_stand_as_committed_whatever_the_model_judges(self):
+        """With the model's tables grown -- by the piston and by a class the
+        committed item settle cells hold (glass, ``TransparentBlock``), so
+        that a table read from the model would move them -- a copy of the
+        probe made while they stand grown, and asked while they still do,
+        classifies every committed phase 2 case as the vendored fixture holds
+        it: each stratum one its sweep records and each recorded stratum some
+        committed case's, and every case's questions the ones the probe asks
+        of it (an item settle case by its cells, a hand case by the hand
+        list, a drawn case made again from its index and the stored pools).
+        One table holding both is asked, the check being most of what this
+        costs: a probe that read either at import or at a call would move."""
+        grown = MappingProxyType({**TEN_FAMILIES, "PistonBaseBlock": "piston",
+                                  "TransparentBlock": "glass"})
+        self.assertTrue(any(classes_of(state.name)[:1] == ("TransparentBlock",)
+                            for case in self._sweep("item_settle")
+                            for state in case.cells.values()),
+                        "no committed item settle cell is glass, so the grown table "
+                        "would move nothing")
+        with mock.patch.object(redstone, "FAMILIES", grown), \
+                mock.patch.object(redstone, "CONTAINER_RESTS", CONTAINER_RESTS):
+            fresh = _fresh_probe()
+            self.assertNotIn("PistonBaseBlock", fresh.ITEM_FAMILIES)
+            self.assertNotIn("TransparentBlock", fresh.ITEM_FAMILIES)
+            self.assertAsCommittedItems(fresh, "the piston and glass")
+
+    def assertAsCommittedItems(self, fresh, where):
+        for sweep in ("analog", "item_update", "containers"):
+            recorded = self.document.sweeps[sweep]["strata"]
+            found = set()
+            for case in self._sweep(sweep):
+                stratum = fresh.stratum(case, case.game)
+                if stratum not in recorded:
+                    self.fail(f"{where}: {sweep} {case.index} comes out {stratum!r}, a "
+                              f"stratum the fixture does not record")
+                found.add(stratum)
+            self.assertEqual(sorted(found), sorted(recorded), f"{where}: {sweep}")
+        pools = fresh.pools_from_json(self.document.pools)
+        hand = fresh.hand_item_cases()
+        asked = {"analog": lambda case: fresh.case("analog", case.index, pools).asks,
+                 "item_update": lambda case: fresh.case("item_update", case.index,
+                                                        pools).asks,
+                 "containers": lambda case: fresh.case("containers", case.index,
+                                                       pools).asks,
+                 "item_settle": lambda case: fresh.item_settle_asks(case.cells),
+                 "hand_items": lambda case: hand[case.index].asks}
+        for sweep, asks in asked.items():
+            cases = self._sweep(sweep)
+            self.assertTrue(cases, sweep)
+            for case in cases:
+                assert_sequences_equal(self, asks(case), case.asks,
+                                       f"{where}: {sweep} {case.index}'s questions")
 
 
 # --------------------------------------------------------------------------
@@ -2320,6 +2490,229 @@ class PremiseTests(unittest.TestCase):
 # --------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------
+# The Java half, a file of its own, and the level it asks in
+# --------------------------------------------------------------------------
+
+
+class JavaFileTests(_Scratch):
+    """The Java half is ``tools/gametest/RedstoneProbe.java``: the probe
+    reads its text whole at import and runs the file itself, its work
+    directory the exchange's and no copy of the source written there. And
+    it is grown, read off its text, which no test here can run: the
+    piston's three questions -- ``push``, ``resolve`` with both of its lists
+    whether or not it resolved, ``quasi`` -- a block event recorded as a
+    write, the world border and the level's floor and height answered from
+    ``level.txt``, every cell a token names written in the case's own
+    coordinates, and one loop, ``askAll``, that the grid asks through."""
+
+    def test_the_java_is_the_files_text(self):
+        self.assertEqual(os.path.relpath(probe.PROBE_JAVA, _ROOT),
+                         os.path.join("tools", "gametest", "RedstoneProbe.java"))
+        with open(probe.PROBE_JAVA, "rb") as handle:
+            data = handle.read()
+        self.assertEqual(probe.PROBE.encode("utf-8"), data)
+        self.assertNotIn(b"\r", data)
+        self.assertTrue(probe.PROBE.startswith("import java.io.BufferedWriter;\n"))
+        self.assertIn("public class RedstoneProbe {", probe.PROBE)
+        with open(os.path.join(_TOOLS, "probe_redstone.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertNotIn("public class RedstoneProbe", source)
+        # It names no other source file's class, so the launcher compiles it
+        # alone.
+        self.assertIsNone(re.search(r"\b(?:Bench|LevelStage)\.(?!java)", probe.PROBE))
+
+    def test_ask_game_runs_the_file_and_writes_no_copy(self):
+        seen = {}
+
+        def run(command, cwd, **_kwargs):
+            seen["command"], seen["cwd"] = command, cwd
+            seen["files"] = sorted(os.listdir(cwd))
+            for name, body in (("answers.tsv", "virtual\t0\t1\n"),
+                               ("premises.tsv", "a.b()V\tabc\n"),
+                               ("overridden.txt", "getBlockState\n")):
+                with open(os.path.join(cwd, name), "w", encoding="utf-8") as handle:
+                    handle.write(body)
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        made = probe.Generated("virtual", 0, O, {O: BlockState.parse("minecraft:stone")},
+                               ("push:east:0:east",))
+        with mock.patch.object(probe.subprocess, "run", run):
+            asked = probe.ask_game([made], ["a.jar"], self.dir, world=_World(-64, 319),
+                                   virtual=("virtual",))
+        self.assertEqual(asked, probe.Asked([("1",)], {"a.b()V": "abc"}, 1))
+        self.assertEqual(seen["cwd"], self.dir)
+        self.assertEqual(seen["command"][-2:], [probe.PROBE_JAVA, self.dir])
+        self.assertEqual(seen["command"][0], probe.JRE)
+        self.assertEqual(seen["files"], ["cases.tsv", "level.txt", "premises.txt",
+                                         "states.txt", "tiles.tsv", "virtual.txt"])
+
+    def test_the_piston_is_asked_its_three_questions(self):
+        for java in ('case "push":', 'case "resolve": {', 'case "quasi": {',
+                     "PistonBaseBlock.isPushable(s, L, c, direction(parts[1]),\n"
+                     '                    flag(parts[2], "1", "0", token), direction(parts[3]))',
+                     "new PistonStructureResolver(\n"
+                     '                    L, c, direction(parts[1]), flag(parts[2], "e", "r", token))',
+                     "boolean moves = resolver.resolve();",
+                     'quasi = reflect(PistonBaseBlock.class, "getNeighborSignal",\n'
+                     "                        SignalGetter.class, BlockPos.class, Direction.class);",
+                     "quasi.invoke(s.getBlock(), L, c, direction(parts[1]))"):
+            self.assertIn(java, probe.PROBE)
+
+    def test_a_resolve_answer_gives_both_lists_whether_or_not_it_resolved(self):
+        """The answer is ``1|pushed|destroyed`` or ``0|pushed|destroyed``:
+        one return, after the resolve, with no branch on what it found."""
+        body = probe.PROBE.split('case "resolve": {', 1)[1].split('case "quasi"', 1)[0]
+        self.assertEqual(body.count("return "), 1)
+        self.assertIn('return yes(moves) + "|" + cells(resolver.getToPush()) + "|"\n'
+                      "                    + cells(resolver.getToDestroy());", body)
+        self.assertNotIn("if (", body)
+        self.assertNotIn("?", body)
+
+    def test_the_grid_answers_its_border_and_records_a_block_event(self):
+        for java in ('"getWorldBorder", "scheduleTick"', '"blockEvent", "updateNeighborsAt"',
+                     "if (args.length == 0) return border;",
+                     "if (args.length == 0) return Integer.valueOf(minY);",
+                     "if (args.length == 0) return Integer.valueOf(height);",
+                     'writes.add("event" + where(pos) + ":" + type + ":"\n'
+                     "                               + Direction.from3DDataValue(data).getName());",
+                     "&& args[1] instanceof PistonBaseBlock && args[2] instanceof Integer type\n"
+                     "                        && args[3] instanceof Integer data && data >= 0 "
+                     "&& data < 6) {",
+                     "border = new WorldBorder();", "border.setCenter(centerX, centerZ);",
+                     "border.setSize(size);", "minY = -64;", "height = 384;",
+                     'Path file = dir.resolve("level.txt");',
+                     'Path file = dir.resolve("virtual.txt");'):
+            self.assertIn(java, probe.PROBE)
+
+    def test_a_cell_a_token_names_is_the_cases_own(self):
+        for java in ("static String rel(BlockPos pos) {",
+                     'return pos.equals(asked) ? "" : "@" + rel(pos);',
+                     "return rel(entity.getBlockPos());", "out.append(rel(pos));",
+                     "return parse(text).offset(origin);",
+                     "BlockPos center = asked.center().offset(origin);",
+                     "static BlockPos origin = BlockPos.ZERO;"):
+            self.assertIn(java, probe.PROBE)
+        # No cell is written from its own coordinates but by rel.
+        self.assertEqual(re.findall(r"getX\(\) \+ \",\"", probe.PROBE), [])
+
+    def test_the_grid_asks_through_one_loop(self):
+        for java in ("static void askAll(Path dir, Hooks hooks) throws Throwable {",
+                     "interface Hooks {", "void place(Case asked);",
+                     "Map<BlockPos, BlockEntity> tiles(Case asked, Level level);",
+                     "void clear(Case asked);", "hooks.place(asked);", "hooks.clear(asked);",
+                     "static final Hooks GRID = new Hooks() {", "askAll(dir, GRID);"):
+            self.assertIn(java, probe.PROBE)
+        self.assertEqual(probe.PROBE.count("askAll("), 2)
+
+
+class _World(NamedTuple):
+    """A level as a run states it: what ``write_exchange`` reads of one."""
+
+    floor: int
+    top: int
+    border: tuple = (0.0, 0.0, 59999968.0)
+
+
+class ExchangeTests(_Scratch):
+    """The exchange a run states its level in: ``level.txt``, one line of
+    the floor, the height and the border, and ``virtual.txt``, a sweep a
+    line; with no world and no virtual sweep neither is written, so the
+    getter stage's exchange is the four files it always was."""
+
+    def _files(self):
+        return sorted(os.listdir(self.dir))
+
+    def _read(self, name):
+        with open(os.path.join(self.dir, name), "rb") as handle:
+            return handle.read().decode("utf-8")
+
+    def test_no_world_writes_neither(self):
+        probe.write_exchange(self.dir, probe.hand_cases())
+        self.assertEqual(self._files(), ["cases.tsv", "premises.txt", "states.txt",
+                                         "tiles.tsv"])
+        self.assertEqual(self._read("premises.txt"),
+                         "".join(f"{owner} {name}\n" for owner, names in probe.PREMISES
+                                 for name in names))
+
+    def test_a_world_or_a_virtual_sweep_an_earlier_exchange_left_is_removed(self):
+        stone = {O: BlockState.parse("minecraft:stone")}
+        pushes = [probe.Generated("rows", 0, O, stone, ("push:east:0:east",))]
+        probe.write_exchange(self.dir, pushes, world=_World(0, 255, (0.5, 0.5, 5.0)),
+                             virtual=("rows",))
+        self.assertIn("level.txt", self._files())
+        probe.write_exchange(self.dir, pushes, virtual=("rows",))
+        self.assertNotIn("level.txt", self._files())
+        self.assertEqual(self._read("virtual.txt"), "rows\n")
+        probe.write_exchange(self.dir, probe.hand_cases())
+        self.assertEqual(self._files(), ["cases.tsv", "premises.txt", "states.txt",
+                                         "tiles.tsv"])
+
+    def test_virtual_sweeps_are_names(self):
+        for virtual in ("rows", b"rows", ("rows", ""), ("rows", 3), ("ro\nws",),
+                        ("ro\tws",)):
+            with self.subTest(virtual=virtual):
+                with self.assertRaises(SystemExit) as caught:
+                    probe.write_exchange(self.dir, probe.hand_cases()[:1], virtual=virtual)
+                self.assertIn("virtual sweeps", str(caught.exception))
+                self.assertEqual(self._files(), [])
+
+    def test_each_world_is_its_floor_its_height_and_its_border(self):
+        for world, line in ((_World(-64, 319), "-64 384 0.0 0.0 59999968.0"),
+                            (_World(0, 255), "0 256 0.0 0.0 59999968.0"),
+                            (_World(-64, 319, (0.5, 0.5, 5.0)), "-64 384 0.5 0.5 5.0"),
+                            (_World(16, 16, (-3, 7, 1)), "16 1 -3.0 7.0 1.0")):
+            with self.subTest(world=world):
+                self.assertEqual(probe.level_line(world), line)
+                probe.write_exchange(self.dir, probe.hand_cases()[:1], world=world)
+                self.assertEqual(self._read("level.txt"), line + "\n")
+                self.assertEqual(self._read("virtual.txt"), "")
+                fields = line.split(" ")
+                self.assertEqual(len(fields), 5)
+                int(fields[0]), int(fields[1])
+                for figure in fields[2:]:
+                    self.assertEqual(repr(float(figure)), figure)
+
+    def test_the_virtual_sweeps_are_a_sweep_a_line_and_ask_push_alone(self):
+        stone = {O: BlockState.parse("minecraft:stone")}
+        pushes = [probe.Generated("pushable", 0, O, stone,
+                                  ("push:east:0:east", "push:up:1:down")),
+                  probe.Generated("rows", 3, O, stone, ("push:west:0:west",))]
+        probe.write_exchange(self.dir, pushes, virtual=("pushable", "rows"))
+        self.assertEqual(self._read("virtual.txt"), "pushable\nrows\n")
+        self.assertNotIn("level.txt", self._files())
+        asking = probe.Generated("rows", 4, O, stone, ("push:west:0:west", "resolve:east:e"))
+        with self.assertRaises(SystemExit) as caught:
+            probe.write_exchange(self.dir, [*pushes, asking], virtual=("rows",))
+        self.assertEqual(str(caught.exception),
+                         "rows 4: a virtual case asks resolve:east:e: only push is asked "
+                         "of a state nothing placed")
+        # A case of a sweep that is not virtual asks what it asks.
+        probe.write_exchange(self.dir, [asking], virtual=("pushable",))
+
+    def test_the_premises_given_are_the_ones_written(self):
+        premises = (("net.minecraft.world.level.block.piston.PistonBaseBlock",
+                     ("isPushable", "getNeighborSignal")),)
+        probe.write_exchange(self.dir, probe.hand_cases()[:1], premises=premises)
+        self.assertEqual(self._read("premises.txt"),
+                         "net.minecraft.world.level.block.piston.PistonBaseBlock isPushable\n"
+                         "net.minecraft.world.level.block.piston.PistonBaseBlock "
+                         "getNeighborSignal\n")
+
+    def test_a_world_that_is_none_refuses(self):
+        for world in (_World(5, 4), _World(0.0, 255), _World(0, 255, (0.0, 0.0, 0.0)),
+                      _World(0, 255, (0.0, 0.0)), _World(0, 255, (float("nan"), 0.0, 1.0)),
+                      _World(0, 255, (0.0, float("inf"), 1.0)),
+                      _World(0, 255, (True, 0.0, 1.0)), _World(0, 255, ("0", 0.0, 1.0)),
+                      _World(0, 255, (0, 0, 10 ** 400)), _World(0, 255, (-10 ** 400, 0, 1))):
+            with self.subTest(world=world):
+                with self.assertRaises(SystemExit) as caught:
+                    probe.write_exchange(self.dir, probe.hand_cases()[:1], world=world)
+                self.assertIn("the border's center x, center z and size, three numbers",
+                              str(caught.exception))
+                self.assertNotIn("level.txt", self._files())
+
+
 class CitationTests(unittest.TestCase):
     """The probe, its reader and the tests of both cite nothing outside the
     repository -- no phase's design notes, their sections or paths, no
@@ -2329,23 +2722,32 @@ class CitationTests(unittest.TestCase):
     jar (javap). The fixture's ``stages`` take their words from the probe,
     so they follow it."""
 
-    FILES = ("tools/probe_redstone.py", "fixtures/redstone_cases.py",
-             "tests/test_redstone.py", "tests/test_probe_redstone.py")
+    FILES = ("tools/probe_redstone.py", "tools/gametest/RedstoneProbe.java",
+             "fixtures/redstone_cases.py", "tests/test_redstone.py",
+             "tests/test_probe_redstone.py")
 
     #: What a citation of a document outside the repository looks like:
-    #: a phase's notes by their name (``<phase><part> spec``), a path into
-    #: them or to a scratch directory, a notes file by name, and the words
-    #: that point at one.
+    #: a phase's notes by their name (``<phase><part> spec``) or by a part
+    #: and a section of them alone (a digit, a letter a to e and a dotted
+    #: section number), a path into them or to a scratch directory, a notes
+    #: file by name, and the words that point at one -- among them a section
+    #: cited after the word for a document of terms, by number or by
+    #: possession ("(<word> 5.4)", "<word>'s 3.5"), with no article before it.
     BARRED = tuple(re.compile(pattern) for pattern in (
-        r"\b[0-9][a-e] spec\b", r"\bspecs?/", r"machines-note[s]",
+        r"\b[0-9][a-e] spec\b", r"\b[0-9][a-e] [0-9]+\.[0-9]", r"\bspecs?/",
+        r"machines-note[s]",
         r"\b(?:CONTRACT|PLAN|REPORT)\.md\b", r"/tm[p]/", r"\bthe\s+spec\b",
-        r"(?i:\b(?:the|this)\s+contract\b)", r"(?i:\bdesign\s+documents?\b)"))
+        r"(?i:\b(?:the|this)\s+contract\b)", r"(?i:\bdesign\s+documents?\b)",
+        r"(?i:\bcontract(?:'s)?\s+[0-9])", r"(?i:\bcontract's\b)"))
     #: The same patterns as one, so that each line is searched once: a line
     #: matches it exactly where it matches one of them.
     ANY = re.compile("|".join(f"(?:{pattern.pattern})" for pattern in BARRED))
     #: A word whatever each pattern matches holds, lowered: a line that holds
     #: none of them, lowered, matches no pattern, so it is not searched.
-    WORDS = ("spec", "machines-note", ".md", "/tm" + "p/", "contract", "document")
+    #: A part and a section alone hold no fixed word, so each part's name
+    #: and the space after it is one: ``0a `` to ``9e ``.
+    WORDS = ("spec", "machines-note", ".md", "/tm" + "p/", "contract", "document",
+             *(f"{digit}{letter} " for digit in "0123456789" for letter in "abcde"))
 
     def test_no_file_cites_a_document_outside_the_repository(self):
         for path in self.FILES:
@@ -2361,12 +2763,15 @@ class CitationTests(unittest.TestCase):
         """Each kind of citation is found; the samples are put together
         here, since written out whole they would be citations in this
         file."""
-        spec, notes = " spec", "s/"
+        spec, notes, word = " spec", "s/", "con" + "tract"
         for cited in (f"the 1d{spec}, 6.2", f"see phase1/spec{notes}1d.md",
                       "CONTRACT" + ".md 1.4", f"as the{spec} says",
                       "/" + "tmp/claude-501/phase2/c5", "this " + "contract",
                       "The " + "Contract", "the design " + "Documents",
-                      "heaton-voxel-machines-note" + "s/phase2", "REPORT" + ".md"):
+                      "heaton-voxel-machines-note" + "s/phase2", "REPORT" + ".md",
+                      '"""3' + 'b 3.3, 5.1 to 5.4', "(3" + "a 3.6)", "9" + "e 12.40",
+                      f"Setup only ({word} 5.4)", f"as {word}'s 3.5 says",
+                      f"the rule is {word}'s", f"{word.upper()} 1.13"):
             self.assertTrue(any(pattern.search(cited) for pattern in self.BARRED), cited)
             self.assertTrue(self.ANY.search(cited), cited)
             for pattern in self.BARRED:
@@ -2374,7 +2779,9 @@ class CitationTests(unittest.TestCase):
                     self.assertTrue(any(word in found.group().lower() for word in self.WORDS),
                                     (pattern.pattern, found.group()))
         for plain in ("a contract of the game's", "the spectator", "design notes",
-                      "phase 1d"):
+                      "phase 1d", "phase 3b, 3.3 blocks", "0x3b 3.5", "a 2f 3.5",
+                      "3b 35", "1.13.6", f"1 to {word} and 2 to {word} where",
+                      f"{word}ing", f"{word}s 3"):
             self.assertFalse(self.ANY.search(plain), plain)
         self.assertFalse(any(pattern.search(probe.GETTER_WHY) for pattern in self.BARRED))
         self.assertFalse(self.ANY.search(probe.GETTER_WHY))

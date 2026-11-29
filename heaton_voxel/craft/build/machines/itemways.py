@@ -26,19 +26,10 @@ from functools import lru_cache
 
 from ....blocks import BlockState
 from ....nbt import NBTError
-from ....schem.structure import STRUCTURE_VOID
-from ..._plan import refuse_many
-from ...block_facts import (
-    classes_of,
-    family_of,
-    footing,
-    holds_fluid,
-    mechanics,
-)
-from ...blockinfo import check_state, falls
-from ...style import FROM_PALETTE
-from .._common import _derived, _empty
+from ...geometry import Frame
+from ...style import Mix
 from . import stock
+from .casing import at_cell, cross_of, keep
 from .circuit import Circuit, Net, Port
 from .parts import Part
 from .scenario import Holds, Put, Scenario, Snapshot, Unchanged, Wake
@@ -53,182 +44,17 @@ _TWIN_NAME = "hopper run, corner turned away"
 _ITEM_IN = "item_in"
 
 
-#: Where the block a footing's side names stands, from the block it holds.
-_WHERE = {"down": "the block under it", "up": "the block over it",
-          "north": "the block to its north", "south": "the block to its south",
-          "west": "the block to its west", "east": "the block to its east"}
-
-#: The properties a state's neighbors set at a block update, each mapped
-#: to the word a refusal says for it: the six sides -- a huge mushroom
-#: block's faces, each set false toward one of its own kind
-#: (``HugeMushroomBlock.updateShape``), a tripwire's joins
-#: (``TripWireBlock.updateShape``), the joins of bars
-#: (``IronBarsBlock.updateShape``) -- and a leaf's distance from a log,
-#: which ``LeavesBlock.updateShape`` schedules the tick to set from the
-#: logs and leaves round it (javap 26.3). A property
-#: :func:`~.._common._derived` names for its block -- a fence's, a pane's,
-#: a wall's or bars' sides, iron or copper -- is the circuit's to settle, as
-#: the lower tier's ``connect_blocks`` settles it, and refuses nothing.
-_SET_BY_NEIGHBORS = {"north": "sides", "south": "sides", "west": "sides",
-                     "east": "sides", "up": "sides", "down": "sides",
-                     "distance": "distance"}
-
-#: What the game does to a block of each of these classes standing in a
-#: casing course -- more of itself beside it, a hopper or the chest over
-#: it, no water of the run's anywhere -- at the block update that reaches
-#: it, which no generated fact says, each read off the jar (javap 26.3).
-#: These are the blocks that stand anywhere (``block_facts.footing`` gives
-#: them ``()``) and still change in a course; the others of their kind --
-#: a tall plant's lower half, an attached stem, live coral on a floor or a
-#: wall -- need something to stand on, and are refused before this is read.
-_CHANGED = {
-    "AbstractBedBlock": ("it is one half of a bed, which the game takes "
-                         "away without its other half beside it "
-                         "(AbstractBedBlock.updateShape)"),
-    "CoralBlock": ("it is live coral, which the game turns dead with no "
-                   "water beside it (CoralBlock.updateShape schedules the "
-                   "tick), and the run holds none"),
-    "FrostedIceBlock": ("it melts when frosted ice beside it changes and "
-                        "fewer than two stand beside it "
-                        "(FrostedIceBlock.neighborChanged), as at either "
-                        "end of the course"),
-    "SpongeBlock": ("a change beside it makes it soak up any water near it "
-                    "and turn wet (SpongeBlock.neighborChanged)"),
-}
+#: The casing role of every cell of the floor course (``casing.ROLES``).
+_ROLE = "course"
 
 
-def _held_by(held) -> str:
-    """The words for a casing whose footing is not ``()``: the sides it
-    names, any one of which holds the block, or the rule the generated
-    facts do not model."""
-    if isinstance(held, str):
-        return (f"what holds it up is a rule the generated facts do not "
-                f"model (block_facts.footing: {held.partition(':')[2]}), "
-                f"and a casing must stand by itself, whatever stands round "
-                f"it")
-    where = " or ".join(_WHERE[side] for side, _ in held)
-    return (f"it stands only where {where} holds it (block_facts.footing), "
-            f"and a casing must stand by itself, whatever stands round it")
-
-
-def _unfit(state: BlockState) -> str | None:
-    """Why ``state``, complete and canonical, cannot be a hopper run's
-    casing course, or None: the first of these that applies, read off the
-    generated facts (:mod:`~heaton_voxel.craft.block_facts`), or off the
-    game's own code where a row names it (javap 26.3).
-
-    1. any of the game's airs or a structure void: nothing for the run to
-       stand on;
-    2. a state holding fluid, a waterlogged one included;
-    3. a signal source: a hopper it powers is locked, and moves nothing
-       (``HopperBlock.checkPoweredState`` sets ``enabled`` from
-       ``Level.hasNeighborSignal``, javap 26.3);
-    4. it reads a signal (``family_of``), so a signal reaching the casing
-       would change it;
-    5. it holds a block entity;
-    6. it falls where nothing holds it up (``blockinfo.falls``);
-    7. it takes random ticks: it changes by itself;
-    8. it does not stand anywhere: a casing's footing must be ``()``, and
-       ``block_facts.footing`` names the sides that hold it -- the block
-       under it, over it or beside it -- or a rule the generated facts do
-       not model;
-    9. it holds what its neighbors set at a block update and the circuit
-       does not settle (:data:`_SET_BY_NEIGHBORS`): its sides, or a leaf's
-       distance;
-    10. it is snowy, which the block over it sets
-        (``SnowyBlock.updateShape``), and a hopper or the chest is no snow;
-    11. its class changes it in a course of itself (:data:`_CHANGED`): a
-        bed's half, live coral, frosted ice, a sponge.
-
-    A hopper and a chest stand on anything (``block_facts.footing`` gives
-    each ``()``), so unlike a lamp switch's line the run asks nothing of
-    the casing's top: a bottom slab, a fence or glass carries it. What it
-    asks is that the casing stand as it is written whatever stands round
-    it: more of the course beside it, a hopper or the chest over it, and
-    under it and to its sides whatever the world has. So a casing stands
-    anywhere (row 8). A block the world's ground holds up -- a torch, a
-    carpet, a candle -- would be kept only where the ground holds it, and
-    the writer's survival audit judges that only for the blocks it has a
-    rule for (``survey.unsupported``: a torch and a carpet, not a candle);
-    a block held from over it or beside it hangs on the run's own cells.
-    Rows 9 to 11 are blocks that do stand anywhere and still change in a
-    course. The rule is each block's, not each state's, so a state the
-    game happens to leave -- a huge mushroom block with every face false
-    -- is refused with the rest of its block."""
-    name, properties = state.name, state.properties
-    if _empty(state) or name == STRUCTURE_VOID:
-        return "it is nothing for the run to stand on"
-    if holds_fluid(name, properties):
-        return "it holds fluid, which is nothing for the run to stand on"
-    found = mechanics(name, properties)
-    if found.source:
-        return ("it gives a signal of its own, and a hopper it powers is "
-                "locked (HopperBlock.checkPoweredState)")
-    family = family_of(name)
-    if family is not None:
-        return (f"it reads a signal ({family}), so a signal reaching the "
-                f"casing would change it")
-    if found.block_entity:
-        return "it holds a block entity"
-    if falls(name):
-        return "it falls where nothing holds it up"
-    if found.random_ticks:
-        return "it changes by itself (it takes random ticks)"
-    held = footing(name, properties)
-    if held != ():
-        return _held_by(held)
-    settled = _derived(name)
-    neighbors = sorted({_SET_BY_NEIGHBORS[key] for key in properties
-                        if key in _SET_BY_NEIGHBORS and key not in settled})
-    if neighbors:
-        verb = "is" if neighbors == ["distance"] else "are"
-        return (f"its {' and '.join(neighbors)} {verb} set by its neighbors "
-                f"at a block update, which the circuit does not settle")
-    if properties.get("snowy") == "true":
-        return ("the block over it sets snowy (SnowyBlock.updateShape), and "
-                "a hopper or a chest is no snow")
-    for kind in classes_of(name):
-        why = _CHANGED.get(kind)
-        if why is not None:
-            return why
-    return None
-
-
-def _casing(casing) -> BlockState:
-    """``casing`` as a hopper run keeps it, or the refusal saying why it
-    cannot be one: a block named at the call -- an id, a
-    :class:`~heaton_voxel.blocks.BlockState` or ``(name, properties)`` --
-    that the game has (:func:`~heaton_voxel.craft.blockinfo.check_state`),
-    fit to be the run's course (:func:`_unfit`) and a plain block
-    (:meth:`~.parts.Part.block`). Kept as its canonical state less the
-    properties a block update derives, which the circuit settles: so two
-    spellings of one block are one casing."""
-    if casing is FROM_PALETTE:
-        raise TypeError("HopperRun's casing is named at the call, not read "
-                        "from a Builder's palette: a machine has no material "
-                        "default, so pass the block's id")
-    if casing is None:
-        raise TypeError("HopperRun's casing is None, which names no block: "
-                        "name the block its hoppers and chest stand on, as "
-                        "casing='minecraft:stone'")
-    refuse_many(casing)
-    if not isinstance(casing, (str, BlockState, tuple)):
-        raise TypeError(f"HopperRun's casing is a block -- an id, a "
-                        f"BlockState or (name, properties) -- not {casing!r}")
-    given = check_state(casing)
-    written = given.canonical()
-    why = _unfit(written)
-    if why is not None:
-        raise NBTError(f"HopperRun refuses casing={written}: {why}")
-    try:
-        Part.block((0, -1, 0), given, casing=True)
-    except NBTError as error:
-        raise NBTError(f"HopperRun refuses casing={written}: "
-                       f"{error}") from None
-    skip = _derived(written.name)
-    return BlockState(written.name, {key: value for key, value
-                                     in written.properties.items()
-                                     if key not in skip})
+def _casing_cells(chest_across: int, corner_out: int) -> tuple:
+    """The local cells of the casing course, in the order its parts are
+    made: along out from the intake's floor to the corner, then along
+    across to the chest's floor."""
+    return (tuple((0, -1, out) for out in range(corner_out + 1))
+            + tuple((across, -1, corner_out)
+                    for across in range(1, chest_across + 1)))
 
 
 class HopperRun:
@@ -239,10 +65,15 @@ class HopperRun:
 
     ``casing`` names the block the run stands on, every cell of its floor
     course: an id, a :class:`~heaton_voxel.blocks.BlockState` or ``(name,
-    properties)``. It is always named, since a machine has no material
-    default, and :attr:`casing` keeps its canonical state less what a block
-    update derives (so ``minecraft:oak_slab[type=top]`` and
-    ``minecraft:oak_slab[type=top,waterlogged=false]`` are one casing).
+    properties)``, a :class:`~heaton_voxel.craft.style.Material`, kept as
+    its block form, or a :class:`~heaton_voxel.craft.style.Mix` of blocks.
+    It is always named, since a machine has no material default, and
+    :attr:`casing` keeps a block's canonical state less what a block update
+    derives (so ``minecraft:oak_slab[type=top]`` and
+    ``minecraft:oak_slab[type=top,waterlogged=false]`` are one casing), or
+    the Mix itself. Every cell of the course plays the casing role
+    ``course`` (:mod:`.casing`), which :func:`.casing.keep` holds the
+    casing to as the rule is made.
 
     **The layout**, local ``(across, up, out)`` designed facing south --
     across +x, out +z -- with ``up=0`` the feet cell and ``up=-1`` the
@@ -252,7 +83,8 @@ class HopperRun:
     cells                                       part
     ==========================================  ========================
     ``(0, -1, o)``, o 0..3; ``(a, -1, 3)``,     the casing, marked
-    a 1..2                                      ``casing=True``: 6 cells
+    a 1..2                                      ``casing="course"``: 6
+                                                cells
     ``(0, 0, 0)`` (:attr:`INTAKE`),             a hopper into south,
     ``(0, 0, 1)``, ``(0, 0, 2)``                empty
     ``(0, 0, 3)`` (:attr:`CORNER`),             a hopper into east, empty
@@ -288,9 +120,10 @@ class HopperRun:
     numbers are the bytecode's: 29 and 533 in each of the eight turns, in
     every copy of two launches of five repeats, as its family's fixture
     holds them (``fixtures/machines/itemways.json``, vendored on 2026-11-28
-    by ``python tools/probe_machines.py --version 26.3 --all``). Its windows
-    are 60 for the first and 640 for all 64: 64 x 8 for the line's
-    throughput, 8 x 5 for its latency, and 88 to spare.
+    by ``python tools/probe_machines.py --version 26.3 --all``, and again on
+    2026-11-29 by the same command, every trace and measure as before).
+    Its windows are 60 for the first and 640 for all 64: 64 x 8 for the
+    line's throughput, 8 x 5 for its latency, and 88 to spare.
 
     **Why an L whose arms differ.** The run's arms are four and three cells
     long, so no turn of it is its mirror image: its eight turns are eight
@@ -307,32 +140,66 @@ class HopperRun:
     it; the static check of its items net finds the chest unreached and
     the hoppers of the first arm stranded.
 
+    **The cross-run** (:meth:`cross`) is the same run on the second member
+    of its casing's class, which must pass as the run does: on stone it is
+    andesite. In the game it did what the run on stone did in every frame
+    -- the same scenario, the first and the last item in the chest after as
+    many ticks -- and so it is the second member that opens the class to
+    ``equivalent`` (:meth:`cases`). It does not show that the class's facts
+    are complete: a behavior no generated record carries, which the two
+    members happen to share, would split a third member of the class, and
+    nothing run here could see it (``API.md``, what an open class shows).
+
     :meth:`circuit` and :meth:`twin` are unplaced circuits, built once a
     value; :meth:`at` and :meth:`turned` place the first, as
     :meth:`.circuit.Circuit.at` and :meth:`.circuit.Circuit.turned` do.
 
-    Refused as it is made, with nothing read: a ``Mix`` or a ``Material``
-    (a ``TypeError``, as every machine role refuses one in phase 2),
-    ``FROM_PALETTE``, ``None`` or anything that is no block (a
-    ``TypeError``); text that does not parse (the parser's ``ValueError``);
-    a block, property or value the game does not have (``check_state``'s
-    :class:`~heaton_voxel.craft.errors.IllegalBlock`); and, as an
-    ``NBTError`` naming why, a casing the run cannot stand on as it is
-    written, or one that is no plain block (:meth:`.parts.Part.block`:
-    slime, a piston arm, a stair naming its shape). :func:`_unfit` says
-    which casings the run cannot stand on: nothing, fluid, a signal source,
-    a signal reader, a block entity, a block that falls, one that changes
-    by itself; one that does not stand anywhere, as a torch, a carpet, a
-    ladder or a dirt path does not; one whose sides or distance its
-    neighbors set; a snowy one; and a bed's half, live coral, frosted ice
-    and a sponge. Stone, smooth stone, stone bricks, glass, dirt, podzol,
-    planks, a log, a slab, a stair, a fence, a pane, a wall and bars --
-    iron, or copper that weathers no further, waxed or oxidized -- all carry
-    it.
+    **On a Mix** each casing cell is the Mix's pick at the world cell it
+    stands in (:func:`.casing.at_cell`), in the rule's own terms, and the
+    frame turns it as it turns every state: so a Mix-cased run has no
+    unplaced circuit, and :meth:`circuit`, :meth:`twin` and :meth:`cases`
+    refuse it, while :meth:`at` and :meth:`turned` lay it, the world cells
+    found by the same run placed on the Mix's first entry. The picks
+    are those of the frame it is given, and a circuit placed again keeps
+    them at its new cells (``Circuit.turned`` composes the frames), where
+    they are no longer the Mix's picks: place it once, by the frame it is
+    to stand in, composed beforehand. Its layout differs from site to
+    site, so no verdict of the game pins it: the most it earns is
+    ``equivalent``, where every pick is of one casing class the verdict
+    table holds open (``Circuit.class_digest``), and a Mix of blocks of
+    two classes is ``static``, which the writer's default ``proof=``
+    refuses.
 
-    Immutable and hashable: equal to another when their casings are. A
-    copy is the value itself, and a pickle rebuilds it through its
-    constructor.
+    Refused as it is made, with nothing read: ``FROM_PALETTE``, ``None``
+    or anything that is no block, Mix or Material (a ``TypeError``); text
+    that does not parse (the parser's ``ValueError``); a block, property
+    or value the game does not have (``check_state``'s
+    :class:`~heaton_voxel.craft.errors.IllegalBlock`), a Material's family
+    with no block among its forms included; and, as an ``NBTError`` naming
+    why -- a Mix's naming the entry -- a casing the run cannot stand on as
+    it is written, or one that is no plain block
+    (:meth:`.parts.Part.block`: slime, a piston arm, a stair naming its
+    shape). :func:`.casing.unfit`, role ``course``, says which casings the
+    run cannot stand on: nothing, fluid, a signal source, a signal reader,
+    a block entity, a block that falls, one that changes by itself; one
+    that does not stand anywhere, as a torch, a carpet, a ladder or a dirt
+    path does not; one whose sides or distance its neighbors set; a snowy
+    one; and a bed's half, live coral, frosted ice and a sponge. Stone,
+    smooth stone, stone bricks, glass, dirt, podzol, planks, a log, a
+    slab, a stair, a fence, a pane, a wall and bars -- iron, or copper that
+    weathers no further, waxed or oxidized -- all carry it. A hopper and a
+    chest stand on anything, so unlike a lamp switch's line the run asks
+    nothing of the casing's top: a bottom slab, a fence or glass carries
+    it. What it asks is that the casing stand as it is written whatever
+    stands round it -- more of the course beside it, a hopper or the chest
+    over it, and under it and to its sides whatever the world has -- and
+    the rule is each block's, not each state's, so a state the game
+    happens to leave (a huge mushroom block with every face false) is
+    refused with the rest of its block.
+
+    Immutable and hashable: equal to another when their casings are, a
+    Mix by its own equality. A copy is the value itself, and a pickle
+    rebuilds it through its constructor.
     """
 
     #: The hopper items are put in: local (across, up, out), designed
@@ -352,7 +219,8 @@ class HopperRun:
 
     def __init__(self, *, casing):
         set_ = object.__setattr__
-        set_(self, "_casing", _casing(casing))
+        set_(self, "_casing", keep(casing, _ROLE, rule="HopperRun",
+                                   stands="its hoppers and chest stand on"))
         set_(self, "_memo", {})
 
     def __setattr__(self, name, value):
@@ -376,14 +244,16 @@ class HopperRun:
     # -- what it is ----------------------------------------------------------
 
     @property
-    def casing(self) -> BlockState:
+    def casing(self) -> BlockState | Mix:
         """The block of the casing course: its canonical state less the
-        properties a block update derives."""
+        properties a block update derives; or the Mix it is picked from."""
         return self._casing
 
     def _key(self) -> tuple:
-        return (self._casing.name,
-                tuple(sorted(self._casing.properties.items())))
+        casing = self._casing
+        if isinstance(casing, Mix):
+            return (Mix, casing)
+        return (casing.name, tuple(sorted(casing.properties.items())))
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, HopperRun):
@@ -398,15 +268,16 @@ class HopperRun:
 
     # -- its circuits --------------------------------------------------------
 
-    def _made(self, name: str, corner: str) -> Circuit:
+    def _made(self, name: str, corner: str, picks=None) -> Circuit:
         """The L of :class:`HopperRun`'s docstring on this casing, its
-        corner hopper sending its items ``corner``."""
+        corner hopper sending its items ``corner``; with ``picks``,
+        ``{local cell: BlockState}``, each casing cell the block it
+        names."""
         chest_across, _, corner_out = self.CHEST
         casing = self._casing
-        parts = [Part.block((0, -1, out), casing, casing=True)
-                 for out in range(corner_out + 1)]
-        parts += [Part.block((across, -1, corner_out), casing, casing=True)
-                  for across in range(1, chest_across + 1)]
+        parts = [Part.block(cell, casing if picks is None else picks[cell],
+                            casing=_ROLE)
+                 for cell in _casing_cells(chest_across, corner_out)]
         first, second, third, _, last = self.HOPPERS
         parts += [Part.hopper(cell, into="south")
                   for cell in (first, second, third)]
@@ -424,9 +295,18 @@ class HopperRun:
             found = self._memo[key] = make()
         return found
 
+    def _unmixed(self) -> None:
+        """The refusal of an unplaced circuit of a Mix-cased run."""
+        if isinstance(self._casing, Mix):
+            raise NBTError("HopperRun on a Mix is picked at the world cells "
+                           "it stands in: place it with at(x, y, z) or "
+                           "turned(frame)")
+
     def circuit(self) -> Circuit:
         """The hopper run, unplaced, named ``"hopper run"``: what a session
-        places and what the game runs (:meth:`cases`)."""
+        places and what the game runs (:meth:`cases`). A run on a Mix has
+        none, and is refused (``NBTError``)."""
+        self._unmixed()
         return self._memoized("circuit", lambda: self._made(_NAME, "east"))
 
     def twin(self) -> Circuit:
@@ -434,7 +314,9 @@ class HopperRun:
         turned away"``: the same parts with the corner hopper sending its
         items west, out of the run, where it finds no container, so nothing
         put in the intake reaches the chest. It differs from :meth:`circuit`
-        in the corner's cell alone."""
+        in the corner's cell alone. A run on a Mix has none, and is refused
+        (``NBTError``)."""
+        self._unmixed()
         return self._memoized("twin",
                               lambda: self._made(_TWIN_NAME, "west"))
 
@@ -461,26 +343,73 @@ class HopperRun:
         sky or a dimension."""
         return (_carry(),)
 
+    def cross(self) -> BlockState | None:
+        """The block of the cross-run: the second member of this casing's
+        class (:func:`.casing.cross_of`, role ``course``) -- the first
+        other state in the class's sorted order that the run can stand on,
+        a different block or the same block in another state its class
+        holds, with the same facts in the same Java class -- or None where
+        the class has no other such member, and for a Mix, which has no one
+        class. For ``minecraft:stone`` it is ``minecraft:andesite``. It
+        reads the block registry, once a value."""
+        return self._memoized(
+            "cross", lambda: (cross_of(self._casing, _ROLE),))[0]
+
     def cases(self) -> tuple:
         """What ``tools/probe_machines.py`` runs for this rule, each
         ``(case id, unplaced circuit, scenarios, expect)``: the run, which
-        must pass, and its twin, which must fail, in every frame."""
+        must pass, and its twin, which must fail, in every frame; then,
+        where :meth:`cross` names a block, ``hopper_run_cross``, the same
+        run on that block, which must pass too. The cross-run is what opens
+        the casing class to ``equivalent``: two layouts that differ only in
+        casing of one class, each doing what the rule says in every frame,
+        and a failing member closes the class (``proven.CLASSES``,
+        ``proof.proof_of``). A run on a Mix is run as no case, and is
+        refused (``NBTError``) before anything else is asked."""
+        self._unmixed()
         scenarios = self.scenarios()
-        return (("hopper_run", self.circuit(), scenarios, "pass"),
-                ("hopper_run_twin", self.twin(), scenarios, "fail"))
+        found = (("hopper_run", self.circuit(), scenarios, "pass"),
+                 ("hopper_run_twin", self.twin(), scenarios, "fail"))
+        cross = self.cross()
+        if cross is None:
+            return found
+        return found + (("hopper_run_cross",
+                         type(self)(casing=cross).circuit(), scenarios,
+                         "pass"),)
 
     # -- placing it ----------------------------------------------------------
 
     def at(self, x: int, y: int, z: int) -> Circuit:
         """The hopper run stood on the floor block ``(x, y, z)``, unturned:
-        ``self.circuit().at(x, y, z)``, its intake at ``(x, y + 1, z)``."""
+        ``self.circuit().at(x, y, z)``, its intake at ``(x, y + 1, z)``; on
+        a Mix, :meth:`turned` by ``Frame((x, y, z))``."""
+        if isinstance(self._casing, Mix):
+            return self._picked(Frame((x, y, z)))
         return self.circuit().at(x, y, z)
 
     def turned(self, frame) -> Circuit:
         """The hopper run placed by ``frame``, a
         :class:`~heaton_voxel.craft.geometry.Frame` whose origin is the
-        floor block under its intake: ``self.circuit().turned(frame)``."""
+        floor block under its intake: ``self.circuit().turned(frame)``. On
+        a Mix, each casing cell is the Mix's pick at the world cell it
+        stands in, read in the rule's own terms and turned by the frame."""
+        if isinstance(self._casing, Mix):
+            return self._picked(frame)
         return self.circuit().turned(frame)
+
+    def _picked(self, frame) -> Circuit:
+        """The run on a Mix placed by ``frame``: each casing cell
+        :func:`.casing.at_cell` at its world cell, the world cell where
+        the same run on the Mix's first entry stands it, so the one rule
+        of where a local cell lands stays the circuit's."""
+        mix = self._casing
+        stand = self._memoized(
+            "stand", lambda: type(self)(casing=mix.entries[0][0]).circuit())
+        stood = stand.turned(frame)
+        chest_across, _, corner_out = self.CHEST
+        picks = {cell: at_cell(mix, stood.world_cell(cell))
+                 for cell in _casing_cells(chest_across, corner_out)}
+        return self._made(_NAME, "east", picks).turned(frame)
 
 
 @lru_cache(maxsize=None)

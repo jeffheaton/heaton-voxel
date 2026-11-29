@@ -1540,14 +1540,13 @@ def _angles(value) -> bool:
 def _frame_read(tag: TagCompound, kind: str):
     """The frame a stored entity holds, and the keys whose stored values
     are not compared, or ``(None, ())`` where it is none a value here
-    writes. The one such key is ``Rotation``, which the game sets from
-    ``Facing`` as it loads the frame. It sets ``Pos`` then as well, from
-    ``block_pos`` and ``Facing`` (:meth:`Occupant.read` says how), and
-    ``Pos`` is compared all the same: every writer here and the game put
-    it where :meth:`Occupant.placement` does, so a frame stored at any
-    other ``Pos`` reads raw, though the game would load one within 16
-    blocks of its ``block_pos`` as this frame: a read that errs one way
-    only, since a raw read is looked at, never taken for the frame."""
+    writes. ``Rotation`` is always such a key, since the game sets it from
+    ``Facing`` as it loads the frame. ``Pos`` is one too wherever the game
+    takes the frame's ``block_pos`` (:func:`_takes_block_pos`), since it
+    then sets ``Pos`` from ``block_pos`` and ``Facing``
+    (:meth:`Occupant.read` says how). Where it would not take the
+    ``block_pos``, ``Pos`` is compared, so such a frame reads raw: what the
+    game makes of it is not followed."""
     facing = tag.get("Facing")
     if not (isinstance(facing, TagByte) and 0 <= facing < len(FACINGS)
             and _angles(tag.get("Rotation"))):
@@ -1562,7 +1561,43 @@ def _frame_read(tag: TagCompound, kind: str):
     frame = Occupant.item_frame(stack, on=OPPOSITE[FACINGS[int(facing)]],
                                 rotation=turned, glow=kind == _GLOW_FRAME,
                                 fixed=bool(fixed), invisible=bool(invisible))
-    return frame, ("Rotation",)
+    return frame, (("Rotation", "Pos") if _takes_block_pos(tag) else ("Rotation",))
+
+
+def _takes_block_pos(tag: TagCompound) -> bool:
+    """Whether the game takes a stored frame's ``block_pos`` as it loads
+    it: ``block_pos`` three ints, ``Pos`` three finite doubles, and the
+    squared distance between ``block_pos`` and the cell the clamped
+    ``Pos`` falls in under 256.
+
+    ``Entity.load`` reads ``Pos``, clamps it -- x and z to
+    +/-3.0000512E7, y to +/-2.0E7, each by ``Mth.clamp`` -- and sets it
+    raw; ``BlockAttachedEntity.readAdditionalSaveData`` then takes
+    ``block_pos`` only where ``blockPos.closerThan(blockPosition(),
+    16.0)``, which is ``Vec3i.distSqr`` under ``Mth.square(16.0)``, and
+    otherwise logs ``Block-attached entity at invalid position`` and
+    returns without taking it; ``ItemFrame.readAdditionalSaveData`` then
+    calls ``setDirection``, whose ``recalculateBoundingBox`` sets ``Pos``
+    from the frame's cell and facing (javap, 26.3). What the game makes of
+    a frame whose ``block_pos`` it refused is not followed here: this
+    answers false of it, so that frame reads raw. So it does of a ``Pos``
+    that does not read here -- absent, of floats, of another length, not
+    finite."""
+    block = tag.get("block_pos")
+    pos = tag.get("Pos")
+    if not (isinstance(block, TagIntArray) and len(block) == 3
+            and isinstance(pos, TagList) and len(pos) == 3
+            and all(isinstance(axis, TagDouble) and math.isfinite(axis)
+                    for axis in pos)):
+        return False
+    cell = [math.floor(max(-limit, min(limit, float(axis))))
+            for axis, limit in zip(pos, _POS_CLAMP)]
+    return sum((int(at) - value) ** 2 for at, value in zip(block, cell)) < 256
+
+
+# The bounds ``Entity.load`` clamps a stored ``Pos`` to, axis by axis
+# (javap, 26.3): every floor of a clamped axis is a 32-bit int.
+_POS_CLAMP = (3.0000512e7, 2.0e7, 3.0000512e7)
 
 
 def _cart_read(tag: TagCompound, kind: str):
@@ -2054,21 +2089,20 @@ class Occupant:
         DataVersion and cell, so a cart that rolled to another cell reads
         where it now stands.
 
-        The game rewrites a frame's ``Pos`` as well, and it is compared all
-        the same. Loading a frame, the game keeps its ``block_pos`` where
-        that lies within 16 blocks of the stored ``Pos``
-        (``BlockAttachedEntity.readAdditionalSaveData``) and then sets its
-        ``Pos`` from ``block_pos`` and ``Facing``
+        The game rewrites a frame's ``Pos`` as well. Loading a frame, it
+        keeps its ``block_pos`` where that lies within 16 blocks of the
+        cell the stored ``Pos`` falls in once ``Entity.load`` has clamped
+        it -- the squared distance between the two cells under 256
+        (``BlockAttachedEntity.readAdditionalSaveData``) -- and then sets
+        its ``Pos`` from ``block_pos`` and ``Facing``
         (``ItemFrame.setDirection``, through
         ``HangingEntity.recalculateBoundingBox``, javap, 26.3), so wherever
-        that holds the ``Pos`` stored is not kept. But every writer here,
-        the lower tier's turns and the game's own save put a frame's
-        ``Pos`` exactly where :meth:`placement` does, so a frame stored at
-        any other ``Pos`` -- its ``block_pos`` and ``Pos`` disagreeing --
-        reads raw, though within those 16 blocks the game would load it as
-        the frame its other keys describe. That errs one way only: a frame
-        some other tool wrote is taken for an occupant only where it stands
-        exactly as one is written, and is otherwise a raw read to look at.
+        that holds the ``Pos`` stored is not kept, and it is not compared:
+        the frame reads as the frame its other keys describe, at its
+        ``block_pos``. A frame whose ``block_pos`` is 16 or more from its
+        clamped ``Pos``, or whose ``Pos`` is not three finite doubles,
+        reads raw,
+        since what the game makes of it is not followed here.
 
         No value holds a yaw, so the lower tier's turns
         (``Schematic.rotated``, ``Schematic.flipped``), which take an

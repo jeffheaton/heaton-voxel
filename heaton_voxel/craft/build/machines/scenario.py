@@ -10,7 +10,8 @@ is that loop's vocabulary, with no game and no world in it:
   :class:`Pulse`, :class:`Drop`, :class:`SetTime`, :class:`Put`), the holds
   (:class:`Wait`, :class:`Wake`) and the observations (:class:`Snapshot`,
   :class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`, :class:`Delay`,
-  :class:`Sample`, :class:`Holds`, :class:`Lying`), as immutable values
+  :class:`Sample`, :class:`Holds`, :class:`Lying`, :class:`Still`), as
+  immutable values
   that write themselves as JSON and digest to the same hex on every
   platform, and a rig's neutral steps compiled into them
   (:func:`compile_rig_steps`);
@@ -40,7 +41,10 @@ a port's name -- ``[a-z][a-z0-9_]*`` -- may stand for a cell.
 left out (``Wake()`` is ``["wake", {}]``), so a later format can add a step
 or a defaulted parameter without moving any digest; a default, once
 written, never changes. Format 2 is format 1's steps and three more:
-:class:`Put`, :class:`Holds` and :class:`Lying`. Every item a step names
+:class:`Put`, :class:`Holds` and :class:`Lying`; format 3 is format 2's and
+:class:`Still`, which holds until no piston of the box is moving, and whose
+snapshots taken at once after it are the scenario's poses
+(:meth:`Scenario.poses`). Every item a step names
 is held by the item checks (``craft.iteminfo``) and kept as the whole id
 they give back, a bare name being minecraft's. The ops ``spawn`` (phase 4),
 ``player`` (5) and ``random_tick`` (MC) are reserved, and refused naming
@@ -87,14 +91,20 @@ step             op            what it does
 ``Lying``        lying         the item entities in a box of cells hold
                                exactly ``count`` of ``item``, as ``Holds``
                                asks of a container; named, a measure
+``Still``        still         hold until no cell of the box holds a moving
+                               piston and no scheduled tick is pending in
+                               it, two readings running, or ``timeout``
+                               ticks after the last stimulus; an
+                               assertion, and named, a measure
 ===============  ============  ============================================
 
 **A scenario's digest** is the hex sha256 of ``b"heaton-voxel scenario
 1\\n"`` and the canonical JSON of ``{"steps": [...]}`` (keys sorted, no
 spaces, ASCII): the scenario's own name is not in it, so renaming one
 reruns nothing, while a step's name is, since it names an observation. The
-header has said ``scenario 1`` since format 1, and format 2 only adds
-steps, so no scenario written in format 1's steps digests otherwise.
+header has said ``scenario 1`` since format 1, and formats 2 and 3 only add
+steps, so no scenario written in an earlier format's steps digests
+otherwise.
 
 **Cases.** :func:`compile_cases` turns a layout schematic and its
 scenarios through each frame -- the layout flipped along x when mirrored,
@@ -133,7 +143,14 @@ grown by one) carries across a multiple of ``2**16``, an interior site, as
 a function of the 256 classes ``low + 16 * high``. A site whose footprint
 crosses a carry is seamed, and in none of them (:func:`seamed_fraction`).
 Only a layout holding dust or a piston reaches such a collection, so only
-its verdicts depend on the site at all.
+its verdicts depend on the site at all. A piston's ``moveBlocks`` keeps the
+cells a travel vacates in a ``HashMap`` and walks them in its buckets'
+order (:func:`map_order`), and since a push set is at most 12 cells
+(``MAX_PUSH_DEPTH``) and such a map grows only at its 13th entry or at a
+ninth in one bucket, its order is a function of the 16-bucket index alone,
+which a site's class fixes -- at a seamed site, of its residue, for every
+push set phase 3 writes (a line, or a carrier with one or two blocks), no
+site putting more than two of a line's cells in one bucket.
 
 **Verdicts.** A verdict aggregates one rule's scenarios at one turn and
 hand: a pass only where every scenario's case passed. It names them in name
@@ -153,7 +170,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
 from ....blocks import AIR_BLOCKS, BlockState
@@ -163,7 +180,7 @@ from ....schem import (Schematic, directional_leftovers, properties_mirrored,
                        properties_rotated_cw)
 from ....schem.structure import STRUCTURE_VOID
 from ....snbt import to_snbt
-from ...block_facts import block_entity_of, classes_of
+from ...block_facts import MAX_PUSH_DEPTH, block_entity_of, classes_of
 from ...contents import (Contents, Occupant, entity_version_fault, kind_of, noun,
                          version_fault)
 from ...errors import IllegalItem
@@ -177,22 +194,27 @@ __all__ = [
     "FOOTPRINT_LOW", "FRAMES", "HashClass", "Holds", "INTERIOR_CLASSES",
     "LOCAL_FAMILY", "Lying", "NEVER_PLAY", "POSITIONAL_BLOCKS", "Press", "Pulse",
     "Put", "SCENARIO_FORMAT", "Sample", "Scenario", "SetTime", "Snapshot", "Step",
-    "STIMULI", "Unchanged", "Use", "Wait", "WaitUntil", "Wake", "bucket",
-    "compile_cases", "compile_rig_steps", "covers",
+    "STIMULI", "Still", "TRAVELS", "Unchanged", "Use", "Wait", "WaitUntil", "Wake",
+    "bucket", "compile_cases", "compile_rig_steps", "covers",
     "failed_text", "fixture_cases", "fixture_verdicts", "hash_class",
-    "layout_block_entities", "layout_cells", "layout_entities",
+    "layout_block_entities", "layout_cells", "layout_entities", "map_order",
     "nearest_interior", "pin_message", "position_hash", "read_cases",
     "read_local_verdicts", "read_verdicts", "rendering_digest",
     "schematic_digest", "seamed_fraction", "site_class", "ticker_ordered",
     "verdict_for", "verdicts", "wire_set_order",
 ]
 
-#: The scenario format this module writes and reads: format 1's steps, and
-#: :class:`Put`, :class:`Holds` and :class:`Lying`. A format that only adds
-#: steps or defaulted parameters moves no digest, since the digest's header
-#: stays format 1's; a change to what a step already means is a new format,
-#: and every verdict pinned to the old one reruns.
-SCENARIO_FORMAT = 2
+#: The scenario format this module writes and reads: format 1's steps,
+#: :class:`Put`, :class:`Holds` and :class:`Lying` (format 2), and
+#: :class:`Still` (format 3). A format that only adds steps or defaulted
+#: parameters moves no digest, since the digest's header stays format 1's;
+#: a change to what a step already means is a new format, and every verdict
+#: pinned to the old one reruns.
+SCENARIO_FORMAT = 3
+
+#: The words a fixture record's ``travels`` gives each travel it saw: one
+#: extension or one retraction of the piston in a cell.
+TRAVELS = ("extend", "retract")
 
 #: What a scenario's digest is taken after: fixed since format 1, so a
 #: format that adds a step moves no digest.
@@ -1314,6 +1336,75 @@ class Lying(_CountStep):
                      within=self._within, name=self._name)
 
 
+class Still(Step):
+    """An assertion: hold the steps until the box is still -- no cell of
+    it, its margin included, holds a moving piston and no scheduled block
+    or fluid tick is pending in it, on two readings running -- or until
+    ``timeout`` ticks (0 to 72000) after the **last stimulus** before this
+    step, the scenario's tick 0 if none has run; the box not still by then
+    is the case's failure. It names no cell: it asks the whole box. Not a
+    stimulus.
+
+    Why two readings: a block event the driver's own stimulus queues, or
+    one a block entity queues as it ticks after the level's block events
+    have run, is run at the next level tick (``ServerLevel.tick`` drains
+    ``runBlockEvents`` once a tick: javap, 26.3), and that queue is a
+    private field no reading sees; what it starts shows at the next reading
+    as a moving piston or a pending tick, so a still reading followed by
+    another is a box nothing is about to move.
+
+    Named, its count of ticks from the last stimulus to the first of the two
+    still readings is the measure ``name``. That count is exact wherever the
+    step's first reading was taken at or before the stimulus, or showed the
+    box not yet still; where the first reading came after the stimulus and
+    was itself the first still one, the box may have gone still earlier
+    unseen, so the measure is unknown (None) while the step still holds.
+
+    What it does not see: what a container holds or a hopper's cooldown;
+    an entity in flight, a pushed block of sand falling as one among them;
+    a :class:`Pulse` still standing. A scenario that needs those waits for
+    them by their own steps. A :class:`Snapshot` taken at once after it is
+    a pose (:meth:`Scenario.poses`)."""
+
+    __slots__ = ("_timeout", "_name")
+    op = "still"
+    _fields = ("timeout", "name")
+
+    def __init__(self, *, timeout, name=None):
+        self._set(timeout=_ranged(timeout, 0, _MAX_TICKS, "Still: timeout"),
+                  name=_maybe_named(name, "Still: name"))
+
+    timeout = property(lambda self: self._timeout,
+                       doc="Ticks after the last stimulus it waits at most.")
+    name = property(lambda self: self._name, doc="Its measure's name, or None.")
+
+    @property
+    def measure(self):
+        return self._name
+
+    def _repr_parts(self) -> list:
+        parts = [f"timeout={self._timeout!r}"]
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"timeout": self._timeout}
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("name", "timeout"), ("timeout",))
+        return cls(timeout=params["timeout"], name=params.get("name"))
+
+    def _span(self):
+        # Its last reading may fall one tick past the timeout: the second
+        # of two still readings.
+        return (self._timeout + 1, 0)
+
+
 #: The steps that work a machine. A window counts from the last of them.
 STIMULI = (Use, Press, Pulse, Drop, SetTime, Put)
 
@@ -1322,13 +1413,22 @@ _RESERVED = {"spawn": "4", "player": "5", "random_tick": "MC"}
 
 _BY_OP = {step.op: step for step in (Use, Press, Drop, Pulse, SetTime, Wait, Wake,
                                      Snapshot, WaitUntil, Delay, Sample, Put, Holds,
-                                     Lying)}
+                                     Lying, Still)}
 
 #: The observations a step's name tells apart, so a scenario names each once.
-_OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying)
+_OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying, Still)
 
 #: What the steps share, which no scenario holds as a step.
 _ABSTRACT = (Step, _AtStep, _StateCheck, _CountStep)
+
+
+def _read_at_once(step) -> bool:
+    """Whether ``step`` is an observation the driver reads in the tick it
+    comes to, holding nothing: an :class:`Expect`, :class:`Holds` or
+    :class:`Lying` with ``within=0``, or an :class:`Unchanged`."""
+    if isinstance(step, Unchanged):
+        return True
+    return isinstance(step, (Expect, Holds, Lying)) and step.within == 0
 
 
 def _step_from_json(data) -> Step:
@@ -1365,8 +1465,9 @@ class Scenario:
     that is not a step (a TypeError); two snapshots of one name; an
     :class:`Unchanged` naming no earlier snapshot; two named observations
     (:class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`,
-    :class:`Delay`, :class:`Holds`, :class:`Lying`) of one name, since a
-    failure is told apart by its step's name; two samples of one name.
+    :class:`Delay`, :class:`Holds`, :class:`Lying`, :class:`Still`) of one
+    name, since a failure is told apart by its step's name; two samples of
+    one name.
     Equal and hashable by name and steps.
     """
 
@@ -1445,6 +1546,28 @@ class Scenario:
 
     def __repr__(self) -> str:
         return f"Scenario({self._name!r}, {len(self._steps)} steps)"
+
+    def poses(self) -> tuple:
+        """The scenario's poses, ``((still_index, snapshot_index, name),
+        ...)`` in step order: each :class:`Snapshot` whose nearest earlier
+        step that is neither a snapshot nor an observation read at once --
+        an :class:`Expect`, a :class:`Holds` or a :class:`Lying` with
+        ``within=0``, or an :class:`Unchanged` -- is a :class:`Still`, with
+        that step's index. Every step between the two is performed in the
+        tick the ``Still`` ends, so the snapshot is of the still box. A
+        scenario with no ``Still`` has none."""
+        found = []
+        for index, step in enumerate(self._steps):
+            if not isinstance(step, Snapshot):
+                continue
+            for earlier in range(index - 1, -1, -1):
+                prior = self._steps[earlier]
+                if isinstance(prior, Snapshot) or _read_at_once(prior):
+                    continue
+                if isinstance(prior, Still):
+                    found.append((earlier, index, step.name))
+                break
+        return tuple(found)
 
     def ports(self) -> tuple:
         """The port names its steps name, sorted: empty once resolved."""
@@ -1559,7 +1682,8 @@ class Scenario:
 #: longer with the name, written last.
 _RIG_VERBS = {"wake": (2,), "use": (2,), "press": (2,), "drop": (4,), "delay": (6,),
               "expect": (4, 5), "put": (5,), "holds": (5, 6), "block": (4, 5),
-              "lies": (6, 7), "wait": (2,), "snapshot": (2,), "unchanged": (2,)}
+              "lies": (6, 7), "wait": (2,), "snapshot": (2,), "unchanged": (2,),
+              "still": (2, 3)}
 
 
 def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
@@ -1590,9 +1714,11 @@ def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
     ``("snapshot", name)``                              ``Snapshot(name)``
     ``("unchanged", since)``                            ``Unchanged(since,
                                                         block_entities=True)``
+    ``("still", t)``, or with ``name``                  ``Still(timeout=t,
+                                                        name=name)``
     ==================================================  ===========================
 
-    Each verb's tuple is exactly one of its lengths: the four that may name
+    Each verb's tuple is exactly one of its lengths: the five that may name
     their measure take the name last, one longer, and a name given that way
     is a name, never None. ``i`` counts the rig's delay steps from 1, so
     each delay is a recorded measure: a rig's first is ``delay_1``. An
@@ -1602,8 +1728,8 @@ def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
     it is not cooling down (``HopperBlockEntity.pushItemsTick``, javap,
     26.3), so it holds still through a wake. The six verbs the rigs first
     spoke compile to the steps they always did, so no verdict pinned to a
-    rig's scenario moves; ``rigs.STEP_VERBS`` lists the thirteen in this
-    table's order. Raises :class:`NBTError` naming a verb it does not have,
+    rig's scenario moves, and so do the seven format 2 added beside them;
+    ``rigs.STEP_VERBS`` lists the fourteen in this table's order. Raises :class:`NBTError` naming a verb it does not have,
     a step of none of its verb's lengths, and anything the step it compiles
     to refuses.
     """
@@ -1655,6 +1781,8 @@ def compile_rig_steps(steps, *, name: str = "rig") -> Scenario:
             out.append(Wait(step[1]))
         elif verb == "snapshot":
             out.append(Snapshot(step[1]))
+        elif verb == "still":
+            out.append(Still(timeout=step[1], name=label))
         else:
             out.append(Unchanged(step[1], block_entities=True))
     return Scenario(name, out)
@@ -2385,6 +2513,60 @@ def wire_set_order(x: int, y: int, z: int) -> tuple:
     return tuple(name for _, _, name in sorted(entries))
 
 
+#: How many entries one bucket of a ``HashMap`` of fewer than 64 buckets
+#: holds before the next one grows the table: ``TREEIFY_THRESHOLD``, 8,
+#: under ``MIN_TREEIFY_CAPACITY``, 64 (``java.util.HashMap``, javap, the
+#: launcher's JDK).
+_CHAIN_MOST = 8
+
+
+def map_order(cells) -> tuple:
+    """The cells in the order a 16-bucket ``HashMap`` filled with them, in
+    the order given, is iterated: buckets ascending (:func:`bucket`), each
+    bucket's chain in the order added -- the order a piston's
+    ``moveBlocks`` walks the cells a travel vacates (javap, 26.3).
+    :func:`wire_set_order` is this of a wire's seven cells.
+
+    Raises :class:`NBTError` for a cell that is not three whole numbers, a
+    cell given twice (a map holds each key once), more than
+    ``MAX_PUSH_DEPTH`` (12) cells, and nine or more cells in one bucket:
+    either would grow the table past 16 buckets (its 13th entry passes
+    three quarters of 16; a ninth in one bucket resizes it), and its order
+    would then be no function of a hash class. A set is refused with the
+    rest that are no sequence: its order is nobody's.
+
+    Pass every cell put, in the order put -- ``moveBlocks`` puts each cell
+    of its ``getToPush`` before removing any, and the table grows on the
+    puts -- and not only the cells left after its removes: those come out
+    in the same order relative to one another, but a caller who passes
+    only them is not checked for the growth its puts made."""
+    if isinstance(cells, (str, bytes, Mapping, set, frozenset)) or not \
+            isinstance(cells, Iterable):
+        raise NBTError(f"map_order takes a sequence of cells, not {cells!r}")
+    given = [_cell(cell, "map_order: a cell") for cell in cells]
+    seen: set = set()
+    for cell in given:
+        if cell in seen:
+            raise NBTError(f"map_order: the cell {cell} is given twice, and a "
+                           f"map holds each key once")
+        seen.add(cell)
+    if len(given) > MAX_PUSH_DEPTH:
+        raise NBTError(f"a piston's map holds at most {MAX_PUSH_DEPTH} cells "
+                       f"(MAX_PUSH_DEPTH), not {len(given)}: past "
+                       f"{MAX_PUSH_DEPTH} a HashMap grows beyond the 16 buckets "
+                       f"a hash class speaks for")
+    entries = [(bucket(*cell), index, cell) for index, cell in enumerate(given)]
+    counts: dict = {}
+    for number, _, _ in entries:
+        counts[number] = counts.get(number, 0) + 1
+    for number in sorted(counts):
+        if counts[number] > _CHAIN_MOST:
+            raise NBTError(f"{counts[number]} of these cells fall in bucket "
+                           f"{number}: a HashMap grows at nine, and its order "
+                           f"is then no function of a hash class")
+    return tuple(cell for _, _, cell in sorted(entries))
+
+
 class HashClass(NamedTuple):
     """Where a site falls among the orders the game's position-ordered
     collections can take. ``str`` gives ``"class 137"`` or ``"seamed,
@@ -2726,6 +2908,19 @@ class CaseRecord(NamedTuple):
     #: each of the record's ``seams`` and in their order; None where the
     #: record holds none.
     seam_refs: tuple | None = None
+    #: For each pose of the case's scenario the game brought still, in
+    #: order, its name and the travels the game showed since the pose
+    #: before: ``((pose, (((x, y, z), word), ...)), ...)``, each cell the
+    #: scenario's local one and each word one of :data:`TRAVELS`; None
+    #: where the record holds none, as no record of a scenario without a
+    #: pose does.
+    travels: tuple | None = None
+    #: The digest of the casing class of the rule's layout (the record's
+    #: ``class``), or None where it holds none.
+    klass: str | None = None
+    #: The same of the layout as placed at the record's frame (its
+    #: ``placed_class``), or None.
+    placed_class: str | None = None
 
 
 def verdicts(pin) -> tuple:
@@ -2850,6 +3045,20 @@ def _check_case(case, index: int, source) -> None:
              f"reference cell its copy stood at")
     need(classes or seams, "the case names no class and no seam, and every copy "
          "stood at an interior class or a seamed residue")
+    for field in ("class", "placed_class"):
+        value = case.get(field)
+        need(value is None or _hex(value), f"{field} is a digest, 64 hex "
+             f"digits, or absent, not {value!r}")
+    need((case.get("class") is None) == (case.get("placed_class") is None),
+         "class and placed_class are written together, or neither is: a "
+         "class is looked up by both")
+    if case.get("travels") is not None:
+        need(_travels_shaped(case["travels"]), f"travels is a list of [pose, "
+             f"[[x, y, z, \"extend\" or \"retract\"], ...]], not "
+             f"{case['travels']!r}")
+        poses = [pose for pose, _ in case["travels"]]
+        need(len(poses) == len(set(poses)), f"travels names a pose twice, in "
+             f"{poses}, and it holds one entry a pose, in order")
     runs = case["runs"]
     need(isinstance(runs, Mapping) and all(_whole(runs.get(k)) for k in
                                            ("launches", "repeats", "copies")),
@@ -2906,6 +3115,56 @@ def _check_case(case, index: int, source) -> None:
              f"the run that wrote this would have stopped on it")
 
 
+def _travels_shaped(value) -> bool:
+    """Whether a record's ``travels`` is a list of ``[pose, [[x, y, z,
+    word], ...]]``, each pose a name and each word one of
+    :data:`TRAVELS`."""
+    if not isinstance(value, list):
+        return False
+    for pose in value:
+        if not (isinstance(pose, list) and len(pose) == 2
+                and isinstance(pose[0], str) and _NAME.match(pose[0])
+                and isinstance(pose[1], list)):
+            return False
+        for seen in pose[1]:
+            if not (isinstance(seen, list) and len(seen) == 4
+                    and all(_whole(v) for v in seen[:3]) and seen[3] in TRAVELS):
+                return False
+    return True
+
+
+def _check_poses(case, index: int, source, traces) -> None:
+    """Every pose a record's ``travels`` names is a snapshot of the trace
+    they were read off: the first, in digest order, of the traces the
+    record vendors (its ``trace``, and each group's) that the fixture
+    holds, as the probe reads them (``tools/probe_machines.py``,
+    ``record_travels``), so a record holding travels vendors at least one.
+    The other traces are not asked: copies that
+    showed different travels at a pose are the probe's fault 8.7, and a
+    case whose copies split may have reached different poses. A record
+    holds no scenario, so any snapshot passes for a pose here; that it is
+    one :meth:`Scenario.poses` names is the probe's to hold."""
+    found = case.get("travels")
+    if found is None:
+        return
+    where = f"case {index} ({case['rule']!r}): "
+    named = [case["trace"]] if case["trace"] is not None else []
+    named += [group.get("trace") for group in case["groups"] or ()
+              if isinstance(group, Mapping) and group.get("trace") is not None]
+    held = sorted(digest for digest in named
+                  if isinstance(digest, str) and isinstance(traces.get(digest), Mapping))
+    if not held:
+        _refuse(source, where, "it holds travels and vendors no trace the "
+                "fixture holds, and travels are what a trace's poses show")
+    snapshots = traces[held[0]].get("snapshots")
+    snapshots = snapshots if isinstance(snapshots, Mapping) else {}
+    for name, _ in found:
+        if name not in snapshots:
+            _refuse(source, where, f"travels names the pose {name!r}, and "
+                    f"no snapshot of that name is in the case's trace: a "
+                    f"pose is a snapshot its compiled scenario took")
+
+
 def _check_record(case, index: int, source) -> None:
     """What :func:`read_cases` reads besides."""
     where = f"case {index} ({case['rule']!r}): "
@@ -2928,6 +3187,7 @@ def _fixture(data, source) -> dict:
     grouped: dict = {}
     for index, case in enumerate(data["cases"]):
         _check_case(case, index, source)
+        _check_poses(case, index, source, data["traces"])
         grouped.setdefault((case["pin"], case["facing"], case["mirrored"]),
                            []).append((index, case))
     for (pin, facing, mirrored), members in grouped.items():
@@ -3025,8 +3285,12 @@ def fixture_verdicts(data, *, source="a verdict fixture") -> dict:
     case whose counts say otherwise than its verdict -- ``runs.copies``
     below 1, ``held`` outside 0 to it, a pass or a split that did not hold
     in every copy or that names a failure, a failure that held in every
-    copy, a case expected to fail that held in any; and for two rule ids
-    pinning one layout at one frame."""
+    copy, a case expected to fail that held in any; for a ``class`` or a
+    ``placed_class`` that is no digest, or one written without the other;
+    for a ``travels`` that is no list of ``[pose, [[x, y, z, word], ...]]``
+    with each word one of :data:`TRAVELS`, that names a pose twice, or that
+    names a pose the trace it was read off (:func:`_check_poses`) holds no
+    snapshot of; and for two rule ids pinning one layout at one frame."""
     grouped = _fixture(data, source)
     every = frozenset(range(INTERIOR_CLASSES))
     table: dict = {}
@@ -3082,13 +3346,24 @@ def fixture_cases(data, *, source="a verdict fixture") -> tuple:
         deterministic=case["deterministic"], held=case["held"],
         copies=case["runs"]["copies"], wake_changes=case["wake_changes"],
         measures=dict(case["measures"] or {}), game=data["game"],
-        rendered=case.get("rendered"), seam_refs=_refs(case.get("seam_refs")))
+        rendered=case.get("rendered"), seam_refs=_refs(case.get("seam_refs")),
+        travels=_travels(case.get("travels")), klass=case.get("class"),
+        placed_class=case.get("placed_class"))
         for case in cases)
 
 
 def _refs(refs):
     """A record's ``seam_refs`` as cells, or None where it holds none."""
     return None if refs is None else tuple(tuple(ref) for ref in refs)
+
+
+def _travels(found):
+    """A record's ``travels`` as ``((pose, (((x, y, z), word), ...)),
+    ...)``, or None where it holds none."""
+    if found is None:
+        return None
+    return tuple((name, tuple(((x, y, z), word) for x, y, z, word in seen))
+                 for name, seen in found)
 
 
 def _load(path):
@@ -3127,7 +3402,7 @@ LOCAL_FAMILY = "local"
 #: The trace events that work a machine, and those that observe it: a pass
 #: says what a machine does only where an observation follows a stimulus.
 _STIMULUS_OPS = frozenset({"use", "press", "pulse", "drop", "time", "put"})
-_OBSERVATION_OPS = frozenset({"record", "wait_until", "watch", "loose"})
+_OBSERVATION_OPS = frozenset({"record", "wait_until", "watch", "loose", "still"})
 
 
 def _flags(names) -> str:
@@ -3176,7 +3451,7 @@ def read_local_verdicts(path) -> dict:
     bench file's own); and a case that does not show its machine put to
     work: it must vendor a trace, every trace it names must be in the
     file, and each must hold an observation (``record``, ``wait_until``,
-    ``watch``, ``loose``) after a stimulus (``use``, ``press``, ``pulse``,
+    ``watch``, ``loose``, ``still``) after a stimulus (``use``, ``press``, ``pulse``,
     ``drop``, ``time``, ``put``), since a pass of rest alone -- the
     bench's default ``idle`` -- says nothing a machine does, and a case
     that vendors no trace (a pass whose copies split) shows nothing.

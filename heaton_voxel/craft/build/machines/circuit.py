@@ -22,7 +22,21 @@ declares:
   containers they must reach, each one a hopper's route runs through
   (:data:`~heaton_voxel.craft.redstone.ROUTED_CONTAINERS`);
 * its **volume**: the cells it keeps clear, each for one of
-  :data:`VOLUMES`.
+  :data:`VOLUMES`;
+* its **strokes** (:class:`Stroke`): for a piston of it, the cells whose
+  blocks its extension pushes one cell on, and whether its retraction
+  brings them back.
+
+**A stroke is intent**, as a port, a net and the volume are: no layout
+text and no digest reads one. A circuit holds each stroke, as it is made,
+to its own cells alone -- every cell its extension enters is a cell it
+moves or one the volume keeps clear for ``sweep``, and it moves no more
+than a piston pushes -- and asks nothing of whether the game would move
+those blocks, which is the writer's check against the motion model. A
+piston with no stroke is allowed, and said: a circuit read off a world or
+a file cannot know its strokes. :meth:`Circuit.pose` is the geometry of a
+stroke out -- the base extended, its arm before it and each block it moves
+one cell on -- and no model of the game's.
 
 **What its blocks hold, and what stands in it.** A part whose block keeps
 a block entity carries its contents -- what a hopper, a chest or a furnace
@@ -93,9 +107,10 @@ structure placement leave as the world has it. Each block entity is what
 its contents store at the schematic's DataVersion, and each entity what
 its occupant stores at its cell there, under a placeholder ``UUID`` that a
 paste replaces with a fresh one. Its offset lays it as the circuit places
-it, and its metadata carries its intent -- name, casing, volume, ports and
-nets -- which :meth:`~Circuit.from_schematic` takes back while the cells
-and offset are the ones written. :meth:`~Circuit.read` takes the machine
+it, and its metadata carries its intent -- name, casing and the role each
+casing cell names, volume, ports, nets and strokes -- which
+:meth:`~Circuit.from_schematic` takes back while the cells and offset are
+the ones written. :meth:`~Circuit.read` takes the machine
 standing in a world box as its circuit, and refuses one whose dust does
 not stand as the wire rule derives it over the box: a cut connection, a
 moved cell, dust written with no block update. Both read what a block
@@ -113,13 +128,18 @@ cells, the same placed or unplaced; :meth:`Circuit.placed_digest`, of the
 layout as placed -- what a structure in the game is; and
 :meth:`Circuit.class_digest`, with each casing cell said as its facts class
 (:func:`casing_class`), so a casing swapped for a block the generated facts
-cannot tell from it keeps the class digest and moves the layout one. A
-circuit holding block entities or entities is written in the layout's
-format 2, a line for each after its cells: a block entity's type and the
-canonical text of its contents, an entity's type, the side of its cell a
-frame hangs on (``-`` for a cart) and the canonical text of the occupant
--- what each is meant to hold, never the bytes a game version renders from
-it. With neither, the text is format 1's, byte for byte.
+cannot tell from it keeps the class digest and moves the layout one;
+:meth:`Circuit.placed_class_digest` is the class text of the layout as
+placed, to the class digest what the placed digest is to the layout one.
+A casing cell's role (:attr:`Circuit.roles`) is in none of these texts: it says
+what the casing must be, which :mod:`.casing` holds the block to as the circuit
+is made, and the game is never asked it; nor is a stroke in any of them. A
+circuit holding block entities or entities is written in the layout's format 2,
+a line for each after its cells: a block entity's type and the canonical text
+of its contents, an entity's type, the side of its cell a frame hangs on (``-``
+for a cart) and the canonical text of the occupant -- what each is meant to
+hold, never the bytes a game version renders from it. With neither, the text is
+format 1's, byte for byte.
 
 **In words and as text**, :meth:`Circuit.describe` says a circuit one fact
 a line, and :meth:`Circuit.text` draws one row of it alone as
@@ -128,8 +148,9 @@ characters a cell: what stands in each and which way it points, the signal
 each shows, or what would change at its next update.
 
 Immutable and hashable, as every rule value in craft is: two circuits are
-equal when their names, settled cells, casing, volume, ports, nets, block
-entities, occupants and frames are, and how one was made -- joined,
+equal when their names, settled cells, casing, roles, volume, ports, nets,
+strokes, block entities, occupants and frames are, and how one was made --
+joined,
 tiled, read -- is history, not value. A copy is the circuit itself, and a
 pickle rebuilds it through its constructor.
 
@@ -149,14 +170,15 @@ from ....blocks import BlockState
 from ....connect import _derived_state
 from ....connect_faces import full_sides
 from ....nbt import (NBTError, TAG_COMPOUND, TAG_END, TAG_INT_ARRAY,
-                     TagCompound, TagInt, TagIntArray, TagList, TagString)
+                     TagByte, TagCompound, TagInt, TagIntArray, TagList,
+                     TagString)
 from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
 from ....wall_cover import wall_cover
 from ...block_facts import (analog_of, block_entity_of, classes_of, FACES,
                             facts, footing, holds_fluid, holds_water,
-                            in_heightmap, instrument_of, mechanics,
-                            works_above_note_block)
+                            in_heightmap, instrument_of, MAX_PUSH_DEPTH,
+                            mechanics, works_above_note_block)
 from ...block_registry import (BLOCK_IDS, FALLS, FLUIDS, properties_of,
                                WATER_FLUIDS)
 from ...blockinfo import check_state, is_natural_ground, is_vegetation
@@ -166,13 +188,14 @@ from ...errors import Refused
 from ...geometry import CLOCKWISE, Frame
 from ...redstone import ROUTED_CONTAINERS
 from .._common import _derived, _empty
+from .casing import ROLES, unfit as _unfit_as
 from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
                      layout_format, layout_text, state_text)
 from .parts import (_bare, _cell, _CONTENTS_CLASSES, _entity_part, _inferred,
                     _keeper, _rebuilt_part, Part, PART_KINDS)
 
 __all__ = ["Circuit", "Found", "HAND", "Joined", "LAYOUT_FORMAT", "Net",
-           "NET_KINDS", "Port", "PORT_KINDS", "Tiled", "VOLUMES",
+           "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled", "VOLUMES",
            "casing_class", "casing_members"]
 
 #: What goes through a port: power in or out, items in or out, entities in
@@ -248,6 +271,9 @@ _KIND_WORDS = {
     "comparator": ("comparator", "comparators"),
     "frame": ("frame", "frames"),
     "cart": ("cart", "carts"),
+    "piston": ("piston", "pistons"),
+    "slime": ("slime block", "slime blocks"),
+    "honey": ("honey block", "honey blocks"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -265,6 +291,17 @@ _MIRROR = Frame((0, 0, 0), "south", mirrored=True)
 #: Each out port's kind, and the in port's it meets.
 _MEETS = MappingProxyType({"power_out": "power_in", "item_out": "item_in",
                            "entity_out": "entity_in"})
+
+#: A piston's and a sticky piston's own class: the block a stroke is a
+#: piston's by.
+_PISTON_BASE = "PistonBaseBlock"
+
+#: A piston's arm, which stands before its piston while it is out.
+_ARM = "minecraft:piston_head"
+
+#: The two pistons, by the ``type`` of the arm each puts out.
+_ARM_TYPES = MappingProxyType({"minecraft:piston": "normal",
+                               "minecraft:sticky_piston": "sticky"})
 
 #: Each face's opposite.
 _FACING_BACK = MappingProxyType({
@@ -311,6 +348,24 @@ class Net(NamedTuple):
     kind: str = "signal"
 
 
+class Stroke(NamedTuple):
+    """What a circuit declares of one of its pistons: the blocks its
+    extension pushes one cell on, and whether its retraction brings them
+    back. Intent alone: no layout text and no digest reads one. Cells
+    only, so a stroke can be read as plain tuples."""
+
+    #: Its name, unique among its circuit's strokes.
+    name: str
+    #: The cell of a piston of the circuit, whose stroke this is.
+    piston: tuple
+    #: The cells whose blocks its extension pushes one cell on, each a
+    #: block of the circuit; ``()`` where it pushes nothing.
+    moves: tuple = ()
+    #: Whether its retraction brings every one of them back, as only a
+    #: sticky piston pulls.
+    returns: bool = True
+
+
 class Joined(NamedTuple):
     """How a joined circuit was made: its members and how they met."""
 
@@ -342,7 +397,8 @@ class Found(NamedTuple):
     source: str
     #: What a schematic's metadata gave the circuit, in this order: its
     #: ``"name"`` (where no ``name=`` was given), and its ``"casing"``,
-    #: ``"volume"``, ``"ports"`` and ``"nets"``, each where it holds one;
+    #: ``"roles"``, ``"volume"``, ``"ports"``, ``"nets"`` and
+    #: ``"strokes"``, each where it holds one;
     #: ``()`` where nothing came, as from a world, a structure file or a
     #: schematic read for its cells alone.
     taken: tuple = ()
@@ -486,21 +542,25 @@ def _anchor_order(part: Part) -> tuple:
 
 
 def _collect(given: list, name: str):
-    """The cells of ``given``, which of them are casing, the parts with
-    each set of identical ones kept once, what each block cell's block
-    entity holds and the entity part in each cell an entity stands or
-    hangs in: ``(cells, casing, parts, contents, hung)``.
+    """The cells of ``given``, which of them are casing, the role each
+    casing cell names, the parts with each set of identical ones kept
+    once, what each block cell's block entity holds and the entity part in
+    each cell an entity stands or hangs in: ``(cells, casing, roles,
+    parts, contents, hung)``.
 
     Refused: two parts that put different things in one cell -- two
     states, or one state holding two contents -- and two entity parts in
     one cell that differ, an entity part being keyed by what it puts there
     as well as its kind and cell, since it writes no block a merge could
     compare. A cell is casing only where every part in it says so, and the
-    part kept for it is then one that says what the cell is."""
+    part kept for it is then one that says what the cell is. Parts sharing
+    a cell name one role or none, and a casing cell plays the role any of
+    them names; two roles for one cell are refused."""
     cells: dict = {}
     held: dict = {}
     owners: dict = {}
     casing: dict = {}
+    named: dict = {}
     hung: dict = {}
     for part in given:
         if part.occupant is not None:
@@ -522,18 +582,34 @@ def _collect(given: list, name: str):
                                f"{owners[cell]!r} and {part!r}")
             else:
                 casing[cell] = casing[cell] and part.casing
+            role = part.role
+            if role is not None:
+                other = named.setdefault(cell, role)
+                if other != role:
+                    raise NBTError(f"circuit {name!r} names {cell} casing in "
+                                   f"two roles, {other} and {role}")
     kept: dict = {}
     for part in given:
         key = (part.kind, part.at, tuple(part.cells.items()), part.contents,
                part.occupant)
         found = kept.get(key)
-        if found is None or (found.casing and not part.casing):
+        if found is None or _says_less(part) < _says_less(found):
             kept[key] = part
     parts = tuple(sorted(kept.values(), key=_anchor_order))
     marked = frozenset(cell for cell, flag in casing.items() if flag)
+    roles = {cell: named[cell] for cell in sorted(marked) if cell in named}
     contents = {cell: value for cell, value in sorted(held.items())
                 if value is not None}
-    return cells, marked, parts, contents, hung
+    return cells, marked, roles, parts, contents, hung
+
+
+def _says_less(part: Part) -> int:
+    """Which of identical parts in one cell a circuit keeps, the least
+    first: one not casing, which makes the cell no casing; then one naming
+    the role the cell plays; then one marked casing alone."""
+    if not part.casing:
+        return 0
+    return 1 if part.role is not None else 2
 
 
 def _shapes(cells: dict) -> dict:
@@ -1023,6 +1099,128 @@ def _nets(nets, cells: dict, occupants, ports, name: str) -> tuple:
     return tuple(found[label] for label in sorted(found))
 
 
+def _facing_step(state: BlockState) -> tuple:
+    """The local step a piston's arm leaves it by: its ``facing``."""
+    return _STEP[state.properties["facing"]]
+
+
+def _strokes(strokes, blocks: dict, space, name: str) -> tuple:
+    """``strokes`` as a tuple of :class:`Stroke` in name order, each one's
+    piston a tuple of three whole numbers and its moves sorted. Refused: a
+    value that is no Stroke (a ``TypeError``); a name that is no non-empty
+    line of text, or one taken; a piston cell that holds no block of the
+    circuit, or no piston (``PistonBaseBlock``), or one another stroke
+    has; a move that is no block cell of the circuit, one named twice or
+    the piston itself, a single cell given for the moves, and more moves
+    than a piston pushes (``MAX_PUSH_DEPTH``); ``returns`` not a bool; and
+    the closure: with ``f`` the step of the piston's ``facing``, the cell
+    ``piston + f`` and each ``move + f`` is a cell of the moves or a volume
+    cell kept for ``sweep``. Nothing here asks whether the game would move
+    those blocks: that is the writer's check, against the motion model."""
+    found: dict = {}
+    owned: dict = {}
+    for stroke in _iterated(strokes, f"the strokes of circuit {name!r}"):
+        if not isinstance(stroke, Stroke):
+            raise TypeError(f"the strokes of circuit {name!r} are Stroke "
+                            f"values, Stroke(name, piston, moves), and "
+                            f"{stroke!r} is not one")
+        label = stroke.name
+        if not isinstance(label, str) or not label or "\n" in label:
+            raise NBTError(f"a stroke of circuit {name!r} is named by a "
+                           f"non-empty string with no newline in it, not "
+                           f"{label!r}")
+        if label in found:
+            raise NBTError(f"circuit {name!r} names stroke {label!r} twice")
+        piston = _cell(stroke.piston, f"the piston of stroke {label!r}")
+        state = blocks.get(piston)
+        if state is None:
+            raise NBTError(f"circuit {name!r} gives stroke {label!r} the "
+                           f"piston at {piston}, which is no cell of the "
+                           f"circuit")
+        if _PISTON_BASE not in classes_of(state.name):
+            raise NBTError(f"circuit {name!r} gives stroke {label!r} the "
+                           f"piston at {piston}, which holds {state}: a "
+                           f"stroke is a piston's")
+        if piston in owned:
+            first, second = sorted((owned[piston], label))
+            raise NBTError(f"circuit {name!r} gives the piston at {piston} "
+                           f"two strokes, {first!r} and {second!r}: a piston "
+                           f"has one")
+        values = stroke.moves
+        if (isinstance(values, (tuple, list)) and len(values) == 3
+                and all(isinstance(v, int) and not isinstance(v, bool)
+                        for v in values)):
+            raise NBTError(f"the moves of stroke {label!r} are a tuple of "
+                           f"cells, and {tuple(values)!r} is one cell: pass "
+                           f"({tuple(values)!r},)")
+        moves = []
+        for value in _iterated(values, f"the moves of stroke {label!r}"):
+            cell = _cell(value, f"a cell among the moves of stroke "
+                                f"{label!r}")
+            if cell == piston:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} move "
+                               f"{cell}, its own piston: a stroke moves what "
+                               f"stands before its piston")
+            if cell not in blocks:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} move "
+                               f"{cell}, which is no block of the circuit: a "
+                               f"stroke moves the machine's own blocks")
+            if cell in moves:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} move "
+                               f"{cell} twice")
+            moves.append(cell)
+        if len(moves) > MAX_PUSH_DEPTH:
+            raise NBTError(f"circuit {name!r} has stroke {label!r} move "
+                           f"{len(moves)} blocks, and a piston pushes "
+                           f"{MAX_PUSH_DEPTH} at most "
+                           f"(PistonStructureResolver.MAX_PUSH_DEPTH)")
+        returns = stroke.returns
+        if not isinstance(returns, bool):
+            raise NBTError(f"circuit {name!r} gives stroke {label!r} "
+                           f"returns={returns!r}: whether its retraction "
+                           f"brings its blocks back is True or False")
+        moves.sort()
+        step = _facing_step(state)
+        for cell in [piston] + moves:
+            into = _plus(cell, step)
+            if into in moves:
+                continue
+            kind = space.get(into)
+            if kind == "sweep":
+                continue
+            if into == piston:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} move "
+                               f"{cell}, which stands behind its own piston "
+                               f"and would be pushed into it: a stroke moves "
+                               f"what stands before its piston")
+            if into in blocks:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} push "
+                               f"into {into}, which holds {blocks[into]} of "
+                               f"the circuit and is none of its moves: name "
+                               f"it among them")
+            if kind is not None:
+                raise NBTError(f"circuit {name!r} has stroke {label!r} push "
+                               f"into {into}, which it keeps clear for "
+                               f"{kind}: make it 'sweep' in the volume")
+            raise NBTError(f"circuit {name!r} has stroke {label!r} push into "
+                           f"{into}, which it neither moves nor keeps clear: "
+                           f"add it to the volume as 'sweep'")
+        owned[piston] = label
+        found[label] = Stroke(label, piston, tuple(moves), returns)
+    return tuple(found[label] for label in sorted(found))
+
+
+def _stroke_cells(stroke: Stroke, blocks) -> tuple:
+    """The cells ``stroke`` touches, sorted: its piston, the cell its arm
+    enters, each move and the cell each lands in."""
+    step = _facing_step(blocks[stroke.piston])
+    cells = {stroke.piston, _plus(stroke.piston, step)}
+    for cell in stroke.moves:
+        cells.add(cell)
+        cells.add(_plus(cell, step))
+    return tuple(sorted(cells))
+
+
 def _span(cells) -> tuple:
     """``((x0, y0, z0), (x1, y1, z1))``: the bounding box of ``cells``."""
     cells = list(cells)
@@ -1060,7 +1258,7 @@ def _flipped(cell) -> tuple:
 def _mirrored_part(part: Part) -> Part:
     """``part`` in the other hand: its state as :data:`_MIRROR` turns it,
     at its cell mirrored, and the part that state is (``_inferred``) with
-    what its block entity holds, its casing mark kept. An entity part,
+    what its block entity holds, its casing mark and role kept. An entity part,
     which writes no state, is made again by its own constructor at its
     cell mirrored, a frame hung on the side :data:`_MIRROR` heads its
     ``on`` to and everything else of its intent -- what it holds, its
@@ -1077,7 +1275,8 @@ def _mirrored_part(part: Part) -> Part:
     at = _flipped(cell)
     found = _inferred(at, _MIRROR.state(state), contents=part.contents)
     if part.casing:
-        return Part.block(at, found.intent["block"], casing=True)
+        return Part.block(at, found.intent["block"],
+                          casing=True if part.role is None else part.role)
     return found
 
 
@@ -1090,9 +1289,10 @@ def _moved_part(part: Part, shift) -> Part:
 
 def _shifted(circuit: "Circuit", shift, *, name: str,
              suffix: str = "") -> "Circuit":
-    """``circuit`` with every cell, stand, net cell and volume cell moved by
-    ``shift``, each port's and net's name given ``suffix``, and named
-    ``name``: made again through the constructor, so settled afresh."""
+    """``circuit`` with every cell, stand, net cell, volume cell and stroke
+    cell moved by ``shift``, each port's, net's and stroke's name given
+    ``suffix``, and named ``name``: made again through the constructor, so
+    settled afresh."""
     return Circuit(
         [_moved_part(part, shift) for part in circuit._parts], name=name,
         ports=[Port(port.name + suffix, _plus(port.cell, shift), port.face,
@@ -1105,7 +1305,12 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                   sinks=tuple(_plus(cell, shift) for cell in net.sinks))
               for net in circuit._nets],
         volume={_plus(cell, shift): kind
-                for cell, kind in circuit._volume.items()})
+                for cell, kind in circuit._volume.items()},
+        strokes=[stroke._replace(
+                     name=stroke.name + suffix,
+                     piston=_plus(stroke.piston, shift),
+                     moves=tuple(_plus(cell, shift) for cell in stroke.moves))
+                 for stroke in circuit._strokes])
 
 
 def _mirrored_provenance(made):
@@ -1374,7 +1579,24 @@ def _told(meta: TagCompound) -> dict:
             "offset": _told_cell(meta.get("Offset"), "an offset"),
             "casing": [_told_cell(tag, "a casing cell")
                        for tag in _told_list(meta, "Casing", "the circuit")],
-            "volume": {}, "ports": [], "nets": []}
+            "roles": {}, "volume": {}, "ports": [], "nets": [],
+            "strokes": []}
+    # Roles are written only where a cell names one, so their absence is
+    # no fault: none was named.
+    if meta.get("Roles") is not None:
+        for tag in _told_list(meta, "Roles", "the circuit"):
+            entry = _told_compound(tag, "a role entry")
+            cell = _told_cell(entry.get("Pos"), "a role cell")
+            role = _told_text(entry, "Role", f"role cell {cell}")
+            if role not in ROLES:
+                _refuse_intent(f"names the role {role!r}, which is none of "
+                               f"{', '.join(ROLES)}")
+            if cell in told["roles"]:
+                _refuse_intent(f"names a role for {cell} twice")
+            if cell not in told["casing"]:
+                _refuse_intent(f"marks {cell} as {role} casing, which is no "
+                               f"casing cell")
+            told["roles"][cell] = role
     for tag in _told_list(meta, "Volume", "the circuit"):
         entry = _told_compound(tag, "a volume entry")
         cell = _told_cell(entry.get("Pos"), "a volume cell")
@@ -1409,6 +1631,23 @@ def _told(meta: TagCompound) -> dict:
             tuple(_told_cell(cell, f"a sink of net {label!r}")
                   for cell in _told_list(entry, "Sinks", f"net {label!r}")),
             None if level is None else int(level), kind))
+    # Strokes are written only where a circuit declares one, so their
+    # absence is no fault: none was declared.
+    if meta.get("Strokes") is not None:
+        for tag in _told_list(meta, "Strokes", "the circuit"):
+            entry = _told_compound(tag, "a stroke")
+            label = _told_text(entry, "Name", "a stroke")
+            returns = entry.get("Returns")
+            if not isinstance(returns, TagByte) or int(returns) not in (0, 1):
+                _refuse_intent(f"gives stroke {label!r} a Returns that is no "
+                               f"byte, 0 or 1")
+            told["strokes"].append(Stroke(
+                label,
+                _told_cell(entry.get("Piston"), f"stroke {label!r}'s piston"),
+                tuple(_told_cell(cell, f"a move of stroke {label!r}")
+                      for cell in _told_list(entry, "Moves",
+                                             f"stroke {label!r}")),
+                bool(int(returns))))
     return told
 
 
@@ -1701,9 +1940,14 @@ def _read_entities(entries) -> tuple:
     ``(standing, faults)``, ``standing`` each occupant at the cell it
     stands or hangs in, in the terms it was stored in, and ``faults`` what
     is refused, in the order of ``entries``: what :func:`_entity_read`
-    refuses, a second entity in one cell, and what its part refuses
+    refuses, a typed read whose cell is not the one it was found at -- a
+    frame whose ``block_pos`` the game takes to hang it in another cell
+    than its ``Pos`` falls in, which the game moves there as it loads it
+    -- a second entity in one cell, and what its part refuses
     (:func:`~.parts._entity_part`): a value read raw, a frame fixed or
-    invisible, a hopper cart disabled."""
+    invisible, a hopper cart disabled. Where the cell it names a fault at
+    is an entry's words, a schematic entity whose position falls in no
+    cell, nothing is compared with it."""
     standing: dict = {}
     faults: list = []
     for tag, version, stored, spot in entries:
@@ -1712,6 +1956,13 @@ def _read_entities(entries) -> tuple:
             faults.append(fault)
             continue
         cell = placed.cell
+        if (isinstance(spot, tuple) and cell != spot
+                and not placed.occupant.raw):
+            faults.append(f"{spot} holds {noun(placed.occupant.kind)} stored "
+                          f"{stored} whose block_pos hangs it at {cell}: the "
+                          f"game moves it there as it loads it, and a circuit "
+                          f"reads an entity where it is stored")
+            continue
         if cell in standing:
             faults.append(_two_in_one(cell, standing[cell], placed.occupant))
             continue
@@ -1802,11 +2053,12 @@ class Circuit:
     circuit's word for itself in every refusal; ``ports`` an iterable of
     :class:`Port`; ``nets`` an iterable of :class:`Net`; ``volume`` a
     mapping of local cells to what each is kept clear for, one of
-    :data:`VOLUMES`, or None for none.
+    :data:`VOLUMES`, or None for none; ``strokes`` an iterable of
+    :class:`Stroke`, none for a circuit whose pistons declare none.
 
     Two parts in one cell merge when they write the same state holding the
     same contents, the cell casing only if every one of them says casing,
-    and are refused when they do not; two entity parts in one cell merge
+    and are refused when they do not, or when they name two casing roles; two entity parts in one cell merge
     when they put the same entity there, and are refused when they do not.
     The circuit then settles what its neighbors decide (the module
     docstring), and holds every entity, port, net and volume cell to the
@@ -1818,38 +2070,54 @@ class Circuit:
     cells of the circuit, a signal net's sources each a signal source or
     the cell of an in port and an items net's each a container a hopper's
     route runs through or the cell of an ``item_in`` port, its sinks such
-    containers; and no volume cell is one the circuit puts a block in. A
+    containers; and no volume cell is one the circuit puts a block in. Each
+    stroke is a piston's of the circuit, one a piston, moving blocks of the
+    circuit -- no more than a piston pushes -- into cells it moves or keeps
+    clear for ``sweep`` (the closure; :func:`_strokes` has the whole). A
     refusal is an ``NBTError`` naming the circuit, the cell and what to do
-    instead; a value that is no part, port or net is a ``TypeError``.
+    instead; a value that is no part, port, net or stroke is a
+    ``TypeError``. Each
+    casing cell naming a role is held to it: its settled state must play
+    that role (:func:`~.casing.unfit`), and a cell marked ``casing=True``
+    alone is held to nothing.
 
     Immutable and hashable: equal to another when the names, settled
-    cells, casing, volume, ports, nets, block entities, occupants and
-    frames are. A copy is the circuit itself, and a pickle rebuilds it
-    through its constructor.
+    cells, casing, roles, volume, ports, nets, strokes, block entities,
+    occupants and frames are. A copy is the circuit itself, and a pickle
+    rebuilds it through its constructor.
     """
 
-    __slots__ = ("_name", "_parts", "_blocks", "_casing", "_ports", "_nets",
-                 "_volume", "_contents", "_occupants", "_frame",
-                 "_provenance", "_wire", "_memo")
+    __slots__ = ("_name", "_parts", "_blocks", "_casing", "_roles", "_ports",
+                 "_nets", "_volume", "_strokes", "_contents", "_occupants",
+                 "_frame", "_provenance", "_wire", "_memo")
 
-    def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None):
+    def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
+                 strokes=()):
         name = _named(name)
         given = _given_parts(parts, name)
-        cells, casing, kept, contents, hung = _collect(given, name)
+        cells, casing, roles, kept, contents, hung = _collect(given, name)
         owners = {cell: part for part in kept for cell in part.cells}
         blocks = _settled(name, cells, contents)
+        for cell, role in roles.items():
+            why = _unfit_as(blocks[cell], role)
+            if why is not None:
+                raise NBTError(f"circuit {name!r} holds {blocks[cell]} at "
+                               f"{cell} as {role} casing: {why}")
         space = _volume(volume, blocks, owners, name)
         occupants = _occupants(hung, blocks, owners, space, name)
         found = _ports(ports, blocks, occupants, name)
         declared = _nets(nets, blocks, occupants, found, name)
+        stated = _strokes(strokes, blocks, space, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
         set_(self, "_parts", kept)
         set_(self, "_blocks", MappingProxyType(blocks))
         set_(self, "_casing", casing)
+        set_(self, "_roles", tuple(roles.items()))
         set_(self, "_ports", found)
         set_(self, "_nets", declared)
         set_(self, "_volume", space)
+        set_(self, "_strokes", stated)
         set_(self, "_contents", MappingProxyType(contents))
         set_(self, "_occupants", occupants)
         set_(self, "_frame", None)
@@ -1877,7 +2145,7 @@ class Circuit:
         return _rebuilt_circuit, (self._parts, self._name,
                                   tuple(self._ports.values()), self._nets,
                                   dict(self._volume), self._frame,
-                                  self._provenance)
+                                  self._provenance, self._strokes)
 
     def _copy(self, *, frame=_KEEP, provenance=_KEEP) -> "Circuit":
         """This circuit with its frame or its provenance replaced. A frame
@@ -1971,6 +2239,13 @@ class Circuit:
         return self._casing
 
     @property
+    def roles(self) -> dict:
+        """``{local cell: role}``, in cell order: each casing cell that
+        names a role of :data:`~.casing.ROLES`, and no other. A fresh dict
+        each time."""
+        return dict(self._roles)
+
+    @property
     def ports(self):
         """``{name: Port}`` in name order, local. Read-only."""
         return self._ports
@@ -1986,6 +2261,74 @@ class Circuit:
         """``{local cell: kind}`` in cell order: the cells it keeps clear.
         Read-only."""
         return self._volume
+
+    @property
+    def strokes(self) -> tuple:
+        """Its :class:`Stroke` values in name order, local, each one's moves
+        sorted: ``()`` where no piston of it declares one."""
+        return self._strokes
+
+    def stroke(self, name: str) -> Stroke:
+        """Its stroke named ``name``; an ``NBTError`` for a name it lacks,
+        saying which it has."""
+        for stroke in self._strokes:
+            if stroke.name == name:
+                return stroke
+        names = _listed(repr(stroke.name) for stroke in self._strokes)
+        raise NBTError(f"circuit {self._name!r} has no stroke {name!r}: its "
+                       f"strokes are {names or 'none'}")
+
+    def stroke_cells(self, name: str) -> tuple:
+        """The local cells stroke ``name`` touches, sorted: its piston, the
+        cell its arm enters, each block it moves and the cell each lands
+        in."""
+        return _stroke_cells(self.stroke(name), self._blocks)
+
+    def pose(self, *out: str) -> dict:
+        """``{local cell: BlockState}`` in cell order: its blocks with the
+        strokes named in ``out`` out, each state complete and canonical --
+        for each, its piston's base ``extended=true``, its arm
+        (``minecraft:piston_head``, facing the way the piston does,
+        ``short=false``, ``type`` ``sticky`` for a sticky piston and
+        ``normal`` for a plain one) in the cell before it, the state of each
+        block it moves one cell on, and no block in a moved cell nothing
+        lands in. Geometry, not the game: what the motion model and the game
+        say a stroke does is the writer's and the run's. ``pose()`` is
+        ``dict(blocks)``.
+
+        Refused (``NBTError``): a name it has no stroke of, one named twice,
+        and two strokes whose cells meet, which cannot both be out."""
+        strokes = []
+        touched: dict = {}
+        for label in out:
+            stroke = self.stroke(label)
+            if stroke in strokes:
+                raise NBTError(f"a pose of circuit {self._name!r} names "
+                               f"stroke {label!r} twice")
+            for cell in _stroke_cells(stroke, self._blocks):
+                other = touched.get(cell)
+                if other is not None:
+                    first, second = sorted((other, label))
+                    raise NBTError(f"strokes {first!r} and {second!r} of "
+                                   f"circuit {self._name!r} move through "
+                                   f"one cell, {cell}, and cannot both be "
+                                   f"out")
+                touched[cell] = label
+            strokes.append(stroke)
+        posed = dict(self._blocks)
+        for stroke in strokes:
+            base = self._blocks[stroke.piston]
+            step = _facing_step(base)
+            for cell in stroke.moves:
+                del posed[cell]
+            for cell in stroke.moves:
+                posed[_plus(cell, step)] = self._blocks[cell]
+            posed[_plus(stroke.piston, step)] = BlockState(_ARM, {
+                "facing": base.properties["facing"], "short": "false",
+                "type": _ARM_TYPES[base.name]}).canonical()
+            posed[stroke.piston] = BlockState(base.name, {
+                **base.properties, "extended": "true"}).canonical()
+        return dict(sorted(posed.items()))
 
     @property
     def frame(self) -> Frame | None:
@@ -2025,8 +2368,9 @@ class Circuit:
 
     def _key(self) -> tuple:
         return (self._name, tuple(self._blocks.items()),
-                tuple(sorted(self._casing)), tuple(self._volume.items()),
-                tuple(self._ports.items()), self._nets,
+                tuple(sorted(self._casing)), self._roles,
+                tuple(self._volume.items()),
+                tuple(self._ports.items()), self._nets, self._strokes,
                 tuple(self._contents.items()), tuple(self._occupants.items()),
                 self._frame)
 
@@ -2166,6 +2510,31 @@ class Circuit:
                                                           net.sinks))))
                      for net in self._nets)
 
+    def world_strokes(self) -> tuple:
+        """Its :class:`Stroke` values in name order, each one's piston and
+        moves the world cells the frame puts them at, its moves sorted."""
+        self._placed()
+        return tuple(stroke._replace(
+            piston=self._lay(stroke.piston),
+            moves=tuple(sorted(map(self._lay, stroke.moves))))
+            for stroke in self._strokes)
+
+    def world_stroke_cells(self, name: str) -> tuple:
+        """The world cells stroke ``name`` touches, sorted:
+        :meth:`stroke_cells` where the frame puts them."""
+        self._placed()
+        return tuple(sorted(map(self._lay, self.stroke_cells(name))))
+
+    def world_pose(self, *out: str) -> dict:
+        """``{world cell: BlockState}`` in cell order: :meth:`pose` laid by
+        the frame, each cell where the frame puts it and each state turned
+        by it and made canonical -- an arm's ``facing`` turned with its
+        piston's, its ``type`` the piston's own. ``world_pose()`` is
+        :meth:`world_cells`."""
+        frame = self._placed()
+        return dict(sorted((self._lay(cell), frame.state(state).canonical())
+                           for cell, state in self.pose(*out).items()))
+
     def claim(self) -> frozenset:
         """Every world cell the placed circuit takes: its cells, its volume
         and every cell an entity of it stands or hangs in."""
@@ -2219,12 +2588,13 @@ class Circuit:
         """This circuit in the other hand: every cell ``(-a, u, o)``, every
         part the part its state is once a mirror along across has turned it
         (a repeater toward east comes back toward west, a stair corner's
-        left its right), each casing mark kept and each block entity
+        left its right), each casing mark and role kept and each block entity
         holding what it held, each entity in its cell mirrored -- a frame
         hung on the side the mirror heads its ``on`` to, what it holds and
         how far that is turned kept -- port faces east and west swapped,
-        stands, net cells and volume mirrored -- settled afresh, which for a
-        rule the game keeps symmetric is the settled circuit mirrored.
+        stands, net cells, volume and stroke cells mirrored -- settled
+        afresh, which for a rule the game keeps symmetric is the settled
+        circuit mirrored.
         ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
         its hand toggled does. How it was made is mirrored with it: a join
         of the members mirrored, a tiling of the unit mirrored stepping the
@@ -2240,14 +2610,17 @@ class Circuit:
                                sinks=tuple(map(_flipped, net.sinks)))
                   for net in self._nets],
             volume={_flipped(cell): kind
-                    for cell, kind in self._volume.items()})
+                    for cell, kind in self._volume.items()},
+            strokes=[stroke._replace(piston=_flipped(stroke.piston),
+                                     moves=tuple(map(_flipped, stroke.moves)))
+                     for stroke in self._strokes])
         return made._copy(provenance=_mirrored_provenance(self._provenance))
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
-        """This circuit with every cell, stand, net cell and volume cell
-        moved by ``(across, up, out)``, three whole numbers; how it was made
-        kept. Its digests do not move: a layout's lines count from its own
-        corner."""
+        """This circuit with every cell, stand, net cell, volume cell and
+        stroke cell moved by ``(across, up, out)``, three whole numbers;
+        how it was made kept. Its digests do not move: a layout's lines
+        count from its own corner."""
         self._composable()
         shift = _cell((across, up, out),
                       f"how far circuit {self._name!r} moves")
@@ -2266,21 +2639,22 @@ class Circuit:
         leaves the ports, and the net ending at the out port and the net
         starting at the in port become one, named by the first, from every
         source but the in port's cell to both nets' sinks, at the larger
-        level either sets. Named ``" + "`` and the members' names unless
+        level either sets. Their strokes together, each as its member
+        declared it. Named ``" + "`` and the members' names unless
         ``name`` is given; made by :class:`Joined`, which says it is a
         layout of its own: its members' verdicts are not its own.
 
         Refused (``NBTError``, each naming the members): two members putting
         different things in one cell -- two states, one state holding two
-        contents, two entities; a member's cell another keeps clear; a
-        member's block in a cell another puts an entity in, and a member's
-        entity in a cell another keeps clear; two ports or two nets of one
+        contents, two entities; a member's cell another keeps clear; a member's
+        block in a cell another puts an entity in, and a member's entity in a
+        cell another keeps clear; two ports, two nets or two strokes of one
         name (rename one with :meth:`relabeled`); a meeting naming a port no
-        member has, pairing kinds that do not meet, ports not face to face
-        in adjacent cells, or one in port met twice; nets that cannot be
-        told apart at a meeting; and a net starting at an in port whose out
-        port is on no net, which nothing declared would feed. A member that
-        is no Circuit is a ``TypeError``."""
+        member has, pairing kinds that do not meet, ports not face to face in
+        adjacent cells, or one in port met twice; nets that cannot be told
+        apart at a meeting; and a net starting at an in port whose out port is
+        on no net, which nothing declared would feed. A member that is no
+        Circuit is a ``TypeError``."""
         self._composable()
         members = (self,) + others
         for member in others:
@@ -2367,6 +2741,16 @@ class Circuit:
                                    f"{member._name!r}: rename one with "
                                    f"relabeled()")
                 nets[net.name] = (net, member)
+        strokes: dict = {}
+        for member in members:
+            for stroke in member._strokes:
+                if stroke.name in strokes:
+                    raise NBTError(f"circuit {name!r} would hold two strokes "
+                                   f"named {stroke.name!r}, of "
+                                   f"{strokes[stroke.name][1]._name!r} and of "
+                                   f"{member._name!r}: rename one with "
+                                   f"relabeled()")
+                strokes[stroke.name] = (stroke, member)
         pairs = _meetings(connect, ports, name)
         merged = _merged_nets({label: net for label, (net, _) in nets.items()},
                               pairs, ports, name)
@@ -2375,13 +2759,14 @@ class Circuit:
             [part for member in members for part in member._parts], name=name,
             ports=[port for label, (port, _) in ports.items()
                    if label not in met],
-            nets=list(merged.values()), volume=volume)
+            nets=list(merged.values()), volume=volume,
+            strokes=[stroke for stroke, _ in strokes.values()])
         return made._copy(provenance=Joined(members, pairs))
 
     def tiled(self, count: int, step, *, chain=None,
               name: str | None = None) -> "Circuit":
         """``count`` copies of this circuit, copy ``k`` moved by ``k *
-        step`` and its ports and nets named ``name[k]``, joined
+        step`` and its ports, nets and strokes named ``name[k]``, joined
         (:meth:`joined`): ``chain`` (``{out port: in port}`` of this
         circuit) meets copy ``k``'s out port to copy ``k + 1``'s in port.
         Named ``"{name} x{count}"`` unless ``name`` is given; made by
@@ -2425,23 +2810,30 @@ class Circuit:
         return made._copy(provenance=Tiled(self, count, step,
                                            tuple(sorted(links))))
 
-    def relabeled(self, *, ports=None, nets=None) -> "Circuit":
-        """This circuit with its ports and nets renamed, each by ``{old:
-        new}``; a net holds cells, so a port's new name changes no net.
-        Refused: an old name the circuit does not have, two old names
-        renamed to one, and a new name another port or net keeps (two names
-        may swap)."""
+    def relabeled(self, *, ports=None, nets=None,
+                  strokes=None) -> "Circuit":
+        """This circuit with its ports, nets and strokes renamed, each by
+        ``{old: new}``; a net holds cells, so a port's new name changes no
+        net. Refused: an old name the circuit does not have, two old names
+        renamed to one, and a new name another port, net or stroke keeps
+        (two names may swap)."""
         self._composable()
         port_names = _renames(ports, self._ports, "port", self._name)
         net_names = _renames(nets, {net.name: net for net in self._nets},
                              "net", self._name)
+        stroke_names = _renames(strokes, {stroke.name: stroke
+                                          for stroke in self._strokes},
+                                "stroke", self._name)
         made = Circuit(
             self._parts, name=self._name,
             ports=[port._replace(name=port_names.get(port.name, port.name))
                    for port in self._ports.values()],
             nets=[net._replace(name=net_names.get(net.name, net.name))
                   for net in self._nets],
-            volume=dict(self._volume))
+            volume=dict(self._volume),
+            strokes=[stroke._replace(
+                         name=stroke_names.get(stroke.name, stroke.name))
+                     for stroke in self._strokes])
         return made._copy(provenance=self._provenance)
 
     # -- schematics ----------------------------------------------------------
@@ -2482,7 +2874,9 @@ class Circuit:
         ``HeatonVoxel``: kind ``circuit``, the layout format, its name, the
         digest of the layout the schematic holds, the schematic's size and
         offset, and the casing, volume, ports and nets -- each net's kind
-        where it is no signal net -- in the schematic's own terms -- a
+        where it is no signal net, each casing cell's role, under
+        ``Roles``, where any names one, and its strokes, under ``Strokes``,
+        where it declares one -- in the schematic's own terms -- a
         schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
         - 1, offset_z + z)`` -- which :meth:`from_schematic` reads back
         while the cells and offset are still the ones written.
@@ -2608,7 +3002,8 @@ class Circuit:
 
     def _intent_tag(self, size, offset, origin) -> TagCompound:
         """The ``HeatonVoxel`` compound of this circuit's schematic: its
-        casing, volume, ports and nets in the schematic's own terms, the
+        casing, volume, ports, nets and strokes in the schematic's own
+        terms, the
         world's less ``origin`` and one row (a circuit not placed is in its
         own terms already)."""
         frame = self._frame
@@ -2647,14 +3042,24 @@ class Circuit:
         volume = sorted(((put(cell), kind)
                          for cell, kind in self._volume.items()),
                         key=lambda item: _yzx(item[0]))
-        return TagCompound({
+        tag = TagCompound({
             "Kind": TagString("circuit"),
             "Format": TagInt(self.layout_format),
             "Name": TagString(self._name),
             "Layout": TagString(self.placed_digest()),
             "Size": TagIntArray(list(size)),
             "Offset": TagIntArray(list(offset)),
-            "Casing": _cell_list(sorted(map(put, self._casing), key=_yzx)),
+            "Casing": _cell_list(sorted(map(put, self._casing), key=_yzx))})
+        # Roles are said only where a cell names one, so the schematic of a
+        # circuit naming none keeps the bytes it had before roles were.
+        if self._roles:
+            tag["Roles"] = _compounds(
+                TagCompound({"Pos": TagIntArray(list(cell)),
+                             "Role": TagString(role)})
+                for cell, role in sorted(((put(cell), role)
+                                          for cell, role in self._roles),
+                                         key=lambda item: _yzx(item[0])))
+        tag.update({
             "Volume": _compounds(
                 TagCompound({"Pos": TagIntArray(list(cell)),
                              "Kind": TagString(kind)})
@@ -2662,6 +3067,18 @@ class Circuit:
             "Ports": _compounds(ports),
             "Nets": _compounds(nets),
         })
+        # Strokes are said only where the circuit declares one, so the
+        # schematic of a circuit declaring none keeps the bytes it had
+        # before strokes were.
+        if self._strokes:
+            tag["Strokes"] = _compounds(
+                TagCompound({
+                    "Name": TagString(stroke.name),
+                    "Piston": TagIntArray(list(put(stroke.piston))),
+                    "Moves": _cell_list(sorted(map(put, stroke.moves))),
+                    "Returns": TagByte(1 if stroke.returns else 0)})
+                for stroke in self._strokes)
+        return tag
 
     @classmethod
     def from_schematic(cls, schematic, *, name: str | None = None,
@@ -2684,18 +3101,18 @@ class Circuit:
         or hang in -- a frame's ``block_pos``, otherwise the floor of its
         ``Pos``.
 
-        With ``intent`` (the default), a schematic :meth:`to_schematic`
-        wrote gives its intent back -- name, casing, volume kinds, ports and
-        nets -- once its cells, size and offset are checked to be the ones
-        written: a schematic turned or edited since keeps metadata that no
-        longer says it, and is refused naming both layouts. (A schematic
-        symmetric under a turn about its own origin keeps its digest and its
-        offset, and then its ports' faces are the ones before the turn.)
-        ``intent=False`` reads the cells alone, as it does a schematic
-        another tool wrote or a structure file, which carries no metadata.
-        ``name`` names the circuit, over the metadata's. Made by
-        :class:`Found`: ``"a schematic"``, or ``"a structure file"``, and
-        what of the intent came with it.
+        With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
+        gives its intent back -- name, casing and each casing cell's role,
+        volume kinds, ports, nets and strokes -- once its cells, size and
+        offset are checked to be the ones written: a schematic turned or edited
+        since keeps metadata that no longer says it, and is refused naming both
+        layouts. (A schematic symmetric under a turn about its own origin keeps
+        its digest and its offset, and then its ports' faces are the ones
+        before the turn.) ``intent=False`` reads the cells alone, as it does a
+        schematic another tool wrote or a structure file, which carries no
+        metadata. ``name`` names the circuit, over the metadata's. Made by
+        :class:`Found`: ``"a schematic"``, or ``"a structure file"``, and what
+        of the intent came with it.
 
         Refused (:class:`~heaton_voxel.craft.errors.Refused`, every fault
         named by its cell in the schematic -- an entity whose position falls
@@ -2709,15 +3126,18 @@ class Circuit:
         hopper counting down; an entity that names no type, one no part
         puts in a circuit -- naming the part and the phase that bring one
         where a later phase does, as for a villager or a painting -- one
-        read raw, or one no part writes as it stands; two entities in one
-        cell; a block entity held at a DataVersion no block entity was read
-        from the game at, or an entity at one no entity was read at in its
+        read raw, or one no part writes as it stands; a frame stored in one
+        cell whose ``block_pos`` the game takes to hang it in another; two
+        entities in one cell; a block entity held at a DataVersion no block
+        entity was read from the game at, or an entity at one no entity was read at in its
         test server, each named; a dust that stands other than the wire
         rule derives over the schematic's cells; and with ``intent``,
         metadata whose layout, format, size or offset is not the
         schematic's, or that is malformed or says something its cells do
-        not hold -- a name, a volume kind, a port or a net no circuit of
-        those cells takes among it. A block the game lacks is an
+        not hold -- a name, a volume kind, a port, a net or a stroke no
+        circuit of those cells takes among it, a role that is none of
+        :data:`~.casing.ROLES` or names no casing cell, or one its cell's
+        block cannot play. A block the game lacks is an
         :class:`~heaton_voxel.craft.errors.IllegalBlock`; a ``name`` that
         names no circuit an ``NBTError``, as is what the constructor
         refuses of the cells and entities read, an entity hanging on
@@ -2787,7 +3207,8 @@ class Circuit:
                     _refuse_intent(f"marks {cell} casing, which holds no "
                                    f"plain block of the schematic")
                 casing.add(cell)
-            parts = [Part.block(part.at, part.intent["block"], casing=True)
+            parts = [Part.block(part.at, part.intent["block"],
+                                casing=told["roles"].get(part.at, True))
                      if part.at in casing else part for part in parts]
             for cell in told["volume"]:
                 x, y, z = (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz)
@@ -2801,20 +3222,22 @@ class Circuit:
                                    f"holds as air")
             # The cells made a circuit above and the caller's name is one,
             # so what this refuses is the metadata's: its name, a volume
-            # kind, a port or a net.
+            # kind, a port, a net or a stroke.
             try:
                 made = Circuit(parts,
                                name=told["name"] if name is None else name,
                                ports=told["ports"], nets=told["nets"],
-                               volume=told["volume"])
+                               volume=told["volume"],
+                               strokes=told["strokes"])
             except Refused:
                 raise
             except NBTError as error:
                 _refuse_intent(f"makes no circuit of its cells: {error}")
             taken = tuple(word for word, came in (
                 ("name", name is None), ("casing", told["casing"]),
-                ("volume", told["volume"]), ("ports", told["ports"]),
-                ("nets", told["nets"])) if came)
+                ("roles", told["roles"]), ("volume", told["volume"]),
+                ("ports", told["ports"]), ("nets", told["nets"]),
+                ("strokes", told["strokes"])) if came)
         _replay(made, found,
                 lambda cell: (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz),
                 lambda state: state, source)
@@ -2857,7 +3280,10 @@ class Circuit:
         the side of its cell ``frame`` heads to the world's. A box over
         chunks of two versions reads each block entity at its own, never at
         the newest of them, which is the version the lower tier's export
-        stamps over the whole box.
+        stamps over the whole box. An entity is found by the cell its
+        ``Pos`` falls in, as that export finds one, so a frame stored with
+        its ``Pos`` outside the box and its ``block_pos`` inside it is not
+        found: no writer here and no save of the game's makes one.
 
         Refused (:class:`~heaton_voxel.craft.errors.Refused`, every fault
         named by its world cell: the cells' in ``(y, z, x)`` order, then the
@@ -2870,17 +3296,22 @@ class Circuit:
         double chest, a hopper counting down; an entity that names no type,
         one no part puts in a circuit -- naming the part and the phase that
         bring one where a later phase does, as for a villager or a painting
-        -- one read raw, or one no part writes as it stands; two entities in
-        one cell; a block entity stored in a chunk at a DataVersion no
-        block entity was read from the game at, or an entity in an entity
-        chunk at one no entity was read at in its test server, or
-        recording none, each named; a structure void standing in the world;
-        and a dust the replay finds. A box reaching a chunk not generated
-        or not readable is the lower tier's ``NBTError``; one reaching
-        entity storage that exists and cannot be read -- bytes that do not
-        decode, or ``Entities`` that is no list of entities' compounds -- an
-        ``NBTError`` naming its chunk, never a box with no entities in it,
-        since the box's may be stored there; and one the game has not
+        -- one read raw, or one no part writes as it stands; a frame stored
+        in one cell whose ``block_pos`` the game takes to hang it in
+        another, where it moves it as it loads it; two entities in one
+        cell; a block entity stored in a chunk at a DataVersion no block
+        entity was read from the game at, or an entity in an entity chunk
+        at one no entity was read at in its test server, or recording none,
+        each named; a structure void standing in the world; and a dust the
+        replay finds. A box reaching a chunk not generated or not readable
+        is the lower tier's ``NBTError``; one reaching entity storage that
+        exists and cannot be read -- bytes that do not decode, or
+        ``Entities`` that is no list of entities' compounds -- or that holds
+        an entity whose ``Pos`` is not three finite numbers, so that where
+        it stands cannot be said, an ``NBTError`` naming its chunk, never a
+        box with no entities in it, since the box's may be stored there
+        (the game loads a ``Pos`` it cannot read at the world's origin, and
+        throws on one that is not finite: ``Entity.load``, javap, 26.3); and one the game has not
         finished generating an ``NBTError`` too, as is what the constructor
         refuses of the cells and entities read -- an entity hanging on
         nothing of the box, or standing in a block's cell; a block the game
@@ -2948,7 +3379,16 @@ class Circuit:
                                    f"compound); entities may be standing "
                                    f"there")
                 spot = _spot(tag)
-                if spot is not None and inside(spot):
+                if spot is None:
+                    kind = _stored_kind(tag)
+                    what = ("an entity naming no type" if kind is None
+                            else noun(kind))
+                    raise NBTError(f"entity storage for chunk {chunk} holds "
+                                   f"{what} whose Pos is not three finite "
+                                   f"numbers ({tag.get('Pos')!r}), so where "
+                                   f"it stands cannot be read; it may be "
+                                   f"standing in the box")
+                if inside(spot):
                     entries.append((tag, version, stored, spot))
             storage.release()
         standing, entity_faults = _read_entities(entries)
@@ -3076,6 +3516,42 @@ class Circuit:
         return self._memoized("class_digest", lambda: hashlib.sha256(
             self.class_text().encode("utf-8")).hexdigest())
 
+    def placed_class_text(self) -> str:
+        """:meth:`class_text` of the layout as placed: every cell where the
+        frame puts it, each casing cell's state said as ``~`` and the
+        :func:`casing_class` of the state as the frame turns it, every
+        other state as it turns it, and what the block entities hold and
+        the entities as :meth:`placed_text` says them; unplaced,
+        :meth:`class_text`. A casing state's class can follow its turn --
+        a stair's sturdy faces follow its facing -- so this is the text of
+        what stands in the game, casing said as its class."""
+        if self._frame is None:
+            return self.class_text()
+
+        def make() -> str:
+            casing = {self._lay(cell) for cell in self._casing}
+
+            def said(cell, state) -> str:
+                if cell in casing:
+                    return "~" + casing_class(state)
+                return state_text(state)
+
+            return layout_text(
+                dict(self._memo["world"]),
+                header=f"{_CLASS_WORDS} {self.layout_format}", text=said,
+                **self._sections(placed=True))
+
+        return self._memoized("placed_class_text", make)
+
+    def placed_class_digest(self) -> str:
+        """The sha256 of :meth:`placed_class_text`, in hex: to
+        :meth:`class_digest` what :meth:`placed_digest` is to
+        :meth:`layout_digest`. Unplaced, :meth:`class_digest`."""
+        if self._frame is None:
+            return self.class_digest()
+        return self._memoized("placed_class_digest", lambda: hashlib.sha256(
+            self.placed_class_text().encode("utf-8")).hexdigest())
+
     # -- words ---------------------------------------------------------------
 
     def _owner(self, cell) -> Part:
@@ -3104,23 +3580,27 @@ class Circuit:
 
     def _counts(self) -> str:
         """Each kind of part with a count, in :data:`PART_KINDS` order, a
-        plain block by its id and whether it is casing."""
+        plain block by its id, whether it is casing and the role it plays:
+        ``5 stone (casing)``, ``5 stone (casing, line)``."""
         shown = []
         blocks: dict = {}
         kinds: dict = {}
+        roles = dict(self._roles)
         for part in self._parts:
             kinds[part.kind] = kinds.get(part.kind, 0) + 1
             if part.kind == "block":
-                key = (self._blocks[part.at].name, part.at in self._casing)
+                key = (self._blocks[part.at].name, part.at in self._casing,
+                       roles.get(part.at))
                 blocks[key] = blocks.get(key, 0) + 1
         for kind in PART_KINDS:
             n = kinds.get(kind, 0)
             if not n:
                 continue
             if kind == "block":
-                for (block, casing), count in blocks.items():
-                    shown.append(f"{count} {_bare(block)}"
-                                 + (" (casing)" if casing else ""))
+                for (block, casing, role), count in blocks.items():
+                    said = ("" if not casing else " (casing)" if role is None
+                            else f" (casing, {role})")
+                    shown.append(f"{count} {_bare(block)}{said}")
             elif kind == "dust":
                 shown.append(f"{n} dust")
             elif kind == "found":
@@ -3129,14 +3609,49 @@ class Circuit:
                 shown.append(_count(n, *_KIND_WORDS[kind]))
         return ", ".join(shown)
 
+    def _stroke_lines(self) -> list:
+        """Its strokes in words, one a line in name order, then each piston
+        that declares none, in cell order: ``stroke deck: the sticky piston
+        at (0, -3, 0) pushes up 1 block -- (0, -2, 0) -- and brings it
+        back``, and ``the piston at (0, 0, 0) declares no stroke: what it
+        moves is not judged``. A circuit with no piston says nothing."""
+        def piston(cell) -> str:
+            sticky = _ARM_TYPES[self._blocks[cell].name] == "sticky"
+            return f"the {'sticky piston' if sticky else 'piston'} at {cell}"
+
+        lines = []
+        for stroke in self._strokes:
+            facing = self._blocks[stroke.piston].properties["facing"]
+            text = f"stroke {stroke.name}: {piston(stroke.piston)} pushes "
+            n = len(stroke.moves)
+            if not n:
+                text += f"{facing} nothing"
+            else:
+                which = "it" if n == 1 else "them"
+                after = (f"brings {which} back" if stroke.returns
+                         else f"leaves {which} there")
+                cells = ", ".join(str(cell) for cell in stroke.moves)
+                text += (f"{facing} {_count(n, 'block')} -- {cells} -- and "
+                         f"{after}")
+            lines.append(text)
+        declared = {stroke.piston for stroke in self._strokes}
+        for cell, state in sorted(self._blocks.items(),
+                                  key=lambda item: _yzx(item[0])):
+            if (_PISTON_BASE in classes_of(state.name)
+                    and cell not in declared):
+                lines.append(f"{piston(cell)} declares no stroke: what it "
+                             f"moves is not judged")
+        return lines
+
     def describe(self) -> str:
         """The circuit in words, one fact a line, no ``minecraft:``
         namespace: its size, its parts by kind, each part that is not a
         plain block or dust -- each part holding contents and each entity
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
-        volume, each casing block a later earthwork takes without being
-        told, how it was made, and its digests."""
+        volume, its strokes and each piston declaring none, each casing
+        block a later earthwork takes without being told, how it was made,
+        and its digests."""
         (a0, u0, o0), (a1, u1, o1) = self.bounds(volume=False)
         head = (f"{self._name}: {_count(len(self._blocks), 'block')}, "
                 f"{a1 - a0 + 1} across by {u1 - u0 + 1} up by {o1 - o0 + 1} "
@@ -3185,6 +3700,7 @@ class Circuit:
                              if kind in kinds)
             lines.append(f"volume: {_count(len(self._volume), 'cell')} kept "
                          f"clear: {each}")
+        lines.extend(self._stroke_lines())
         ground: list = []
         for part in self._parts:
             for cell in part.cells:
@@ -3279,7 +3795,7 @@ class Circuit:
 
     def verify(self, save, *, overlay=None, block_entities=None,
                entities=None, dimension=None, at_rest=False,
-               signals=False) -> list[str]:
+               signals=False, motion=False) -> list[str]:
         """Every reason this placed circuit does not stand as its rule
         says, as readable complaints, against ``save`` -- or, with
         ``overlay`` (``{cell: block}``, any form ``read_overlay`` reads),
@@ -3302,10 +3818,19 @@ class Circuit:
         stored in, equal to the rule's value -- a hopper's
         ``TransferCooldown`` among what is compared, which the rule writes
         at 0, what an idle hopper keeps -- and one this library reads raw,
-        or cannot read, is never the rule's. Every :meth:`world_volume`
-        cell must be empty and every :meth:`world_expects` cell hold what
-        it expects, and a piston base, arm or moving piston is the
-        complaint that motion is not judged yet.
+        or cannot read, is never the rule's. Each declared stroke is read
+        by its pose (``standing.stroke_poses``): at rest, or neither, its
+        cells are compared as every cell is; out, not against the rest,
+        and with ``at_rest=True`` it is one complaint, that it is not at
+        rest; moving, its blocks must be conserved -- the blocks standing
+        in its cells and those the moving pistons there carry, each read
+        by its block entity's ``blockState``, one base, at most one arm and
+        the blocks it moves -- a complaint in either mode where they are
+        not, and with ``at_rest=True`` one that it is mid-stroke where they
+        are. A piston with no stroke is compared cell by cell, its
+        ``extended`` a property play moves. Every :meth:`world_volume` cell
+        must be empty, but one of a stroke found out or moving, and every
+        :meth:`world_expects` cell hold what it expects.
 
         Each cell an entity of the rule stands or hangs in
         (:meth:`world_entities`) must hold no block, and exactly one entity
@@ -3322,15 +3847,19 @@ class Circuit:
         item, a mob, a cart of nobody's -- is a complaint. With
         ``signals=True`` every fault of the signal check over the world
         (and ``overlay``) is one, and every aspect it did not judge is one
-        too, as "not judged: ...".
+        too, as "not judged: ...". With ``motion=True`` every fault of the
+        motion check (``standing.motion_check``) over the world (and
+        ``overlay``) is one, and every piston or stroke it did not judge is
+        one too, the same way.
 
         Complaints come in a total order: cells sorted, each cell's
-        complaints together; the volume; the expects; the blocks in the
-        entities' cells, sorted; the entities standing in them, by cell;
-        the entities the rule does not hold, by the cell each stands in;
-        and the signals. An empty list says that what the mode compares
-        stands as the rule says, and nothing of what the machine does when
-        a control is used: that is the game's to answer. An unplaced
+        complaints together; each stroke found out or moving, by name; the
+        volume; the expects; the blocks in the entities' cells, sorted; the
+        entities standing in them, by cell; the entities the rule does not
+        hold, by the cell each stands in; the signals; and the motion. An
+        empty list says that what the mode compares stands as the rule
+        says, and nothing of what the machine does when a control is used:
+        that is the game's to answer. An unplaced
         circuit, and a flag that is no bool, are an ``NBTError``; so is
         entity storage it must read and cannot -- the claim's box, for a
         rule with entities or at rest, and with ``signals=True`` what the
@@ -3343,12 +3872,16 @@ class Circuit:
         if entities is not None:
             given["entities"] = entities
         return verify(self, save, overlay=overlay, dimension=dimension,
-                      at_rest=at_rest, signals=signals, **given)
+                      at_rest=at_rest, signals=signals, motion=motion,
+                      **given)
 
 
-def _rebuilt_circuit(parts, name, ports, nets, volume, frame,
-                     provenance) -> Circuit:
+def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
+                     strokes=()) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
-    and given its provenance, which is how one unpickles."""
-    made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume)
+    and given its provenance, which is how one unpickles; a pickle made
+    before circuits had strokes holds seven arguments, and rebuilds with
+    none."""
+    made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
+                   strokes=strokes)
     return made._copy(frame=frame, provenance=provenance)

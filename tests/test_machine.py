@@ -11,8 +11,9 @@ verdict and play tables each test patches (``WriterCase``): never the
 shipped ``proven.py``, whose verdicts the game's runs vendor and which a
 new run moves; a layout no verdict covers is written with
 ``proof="static"`` said out loud. A block no part constructor admits -- a
-piston, a rail, TNT, lava, flowing water, an observer, a door -- is read
-into a circuit as a found part (``found_part``), and the writer's branches
+rail, TNT, lava, flowing water, an observer, a door -- is read into a
+circuit as a found part, and a retracted piston as its part
+(``found_part``, a column read off a schematic), and the writer's branches
 no circuit can reach yet -- a need -- by patching ``Circuit`` for the one
 test. What a machine's blocks hold, the item frames and minecarts it
 stands, and the world its items meet, are
@@ -26,9 +27,9 @@ under the shipped play table, and the stand-in verdicts the writer's tests
 patch in held to the shipped ones -- and the last three methods of
 ``PlayTableTests``: the shipped ``proven.PLAYED`` holding the slice's
 play; every play a choice ever named still played as the game's runs take
-choices over, a locked hopper and a triggered dropper standing by the
-shipped table alone; and no named choice it covers, which would be
-stale. The switch's own verdicts, measures and snapshots are
+choices over, a locked hopper, a triggered dropper and a piston's base
+found extended standing by the shipped table alone; and no named choice
+it covers, which would be stale. The switch's own verdicts, measures and snapshots are
 ``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``.
 
 Every refusal is held to the region bytes and the entity bytes of a fresh
@@ -585,21 +586,67 @@ class PlayTableTests(unittest.TestCase):
         ("minecraft:hopper", "enabled"): "HopperBlock.checkPoweredState",
     }
 
-    def test_the_choices_are_the_slices_three_and_the_containers_six(self):
+    #: The play of a piston's base, ``extended`` while its arm is out, set
+    #: by the game's method named (javap 26.3): named among the choices
+    #: until the game's runs of the motion rigs and the retractable bridge
+    #: were vendored (2026-11-29), which showed the game changing both, and
+    #: the shipped table's since.
+    PISTON_SHOWN = {
+        ("minecraft:piston", "extended"): "PistonBaseBlock.triggerEvent",
+        ("minecraft:sticky_piston", "extended"):
+            "PistonBaseBlock.triggerEvent",
+    }
+
+    def test_the_choices_are_the_slices_and_the_containers(self):
         """The three families of the model's slice whose play no vendored
         trace observes -- a torch's and a wall torch's lit, and a
         repeater's lock -- and the six of the blocks that hold something
         whose play none observes (:attr:`CONTAINER_CHOICES`); never the
-        hopper's or the dropper's, which the game's runs showed
-        (:attr:`CONTAINER_SHOWN`). A choice the shipped table comes to
+        hopper's or the dropper's (:attr:`CONTAINER_SHOWN`), nor a
+        piston's or a sticky piston's ``extended`` (:attr:`PISTON_SHOWN`),
+        which the game's runs showed. A choice the shipped table comes to
         cover is stale, and goes once the game's runs show it."""
         self.assertEqual(sorted(_PLAY_CHOICES), sorted(
             [("minecraft:redstone_torch", "lit"),
              ("minecraft:redstone_wall_torch", "lit"),
              ("minecraft:repeater", "locked"), *self.CONTAINER_CHOICES]))
-        for shown in sorted(self.CONTAINER_SHOWN):
+        for shown in sorted({**self.CONTAINER_SHOWN, **self.PISTON_SHOWN}):
             with self.subTest(shown=shown):
                 self.assertNotIn(shown, _PLAY_CHOICES)
+
+    def test_a_pistons_extended_is_the_shipped_tables_and_no_choice(self):
+        """Each of the two is ``extended``, a property its block has and
+        none of the build's (``NEVER_PLAY``), which
+        ``PistonBaseBlock.triggerEvent`` sets as the arm goes out and
+        clears as it comes back (javap 26.3). It is no named choice now:
+        the shipped ``proven.PLAYED`` lists it, from the game's runs, so
+        under the shipped table a piston found out stands, in play, as the
+        retracted one its rule laid, and at rest it does not -- while over
+        a table patched empty it is another block, since no choice keeps
+        it played. A piston turned another way is another block under
+        either."""
+        for (block, prop), method in sorted(self.PISTON_SHOWN.items()):
+            with self.subTest(block=block):
+                self.assertIn(block, BLOCK_IDS)
+                self.assertIn(prop, properties_of(block))
+                self.assertNotIn(prop, NEVER_PLAY)
+                self.assertNotIn((block, prop), _PLAY_CHOICES)
+                self.assertIn(prop, proven.PLAYED.get(block, frozenset()),
+                              f"the game's runs vendored {block}'s {prop}")
+        for block, prop in sorted(self.PISTON_SHOWN):
+            out = BlockState.parse(f"{block}[extended=true,facing=up]")
+            laid = BlockState.parse(f"{block}[extended=false,facing=up]")
+            turned = BlockState.parse(f"{block}[extended=true,facing=down]")
+            with self.subTest(stands=block, table="shipped"):
+                self.assertTrue(_same_standing(out, laid, played(laid.name)))
+                self.assertFalse(_same_crown(out, laid))
+                self.assertFalse(
+                    _same_standing(turned, laid, played(laid.name)))
+            with mock.patch.object(proven, "PLAYED", {}):
+                with self.subTest(stands=block, table="empty"):
+                    self.assertNotIn(prop, played(laid.name))
+                    self.assertFalse(
+                        _same_standing(out, laid, played(laid.name)))
 
     def test_each_container_choice_names_the_method_that_plays_it(self):
         """Each of the six is a property its block has, none of the
@@ -713,10 +760,12 @@ class PlayTableTests(unittest.TestCase):
     def test_no_play_is_lost_as_the_runs_take_choices_over(self):
         """Every play the choices named before the game's runs of the part
         rigs were vendored -- the slice's three, the containers' six and
-        the two those runs showed (:attr:`CONTAINER_SHOWN`), eleven in
-        all -- is still played under the shipped table: the nine by the
-        choices that stand, and a hopper's ``enabled`` and a dropper's
-        ``triggered`` by the shipped ``proven.PLAYED`` alone, since no
+        the two those runs showed (:attr:`CONTAINER_SHOWN`) -- and the two
+        a piston's base took on in phase 3 and the motion runs showed
+        (:attr:`PISTON_SHOWN`), thirteen in all, is still played under the
+        shipped table: the nine by the choices that stand, and a hopper's
+        ``enabled``, a dropper's ``triggered`` and the two pistons'
+        ``extended`` by the shipped ``proven.PLAYED`` alone, since no
         choice names them now. So a hopper a lever locks stands as the
         hopper a rule laid enabled, and a triggered dropper as one at
         rest, wherever the writer or ``verify`` finds one played, while at
@@ -727,8 +776,9 @@ class PlayTableTests(unittest.TestCase):
         named = [("minecraft:redstone_torch", "lit"),
                  ("minecraft:redstone_wall_torch", "lit"),
                  ("minecraft:repeater", "locked"),
-                 *self.CONTAINER_CHOICES, *self.CONTAINER_SHOWN]
-        self.assertEqual(len(set(named)), 11)
+                 *self.CONTAINER_CHOICES, *self.CONTAINER_SHOWN,
+                 *self.PISTON_SHOWN]
+        self.assertEqual(len(set(named)), 13)
         for block, prop in sorted(named):
             with self.subTest(block=block, prop=prop):
                 self.assertIn(prop, played(block),
@@ -738,7 +788,9 @@ class PlayTableTests(unittest.TestCase):
                 ("minecraft:hopper[enabled=false,facing=east]",
                  "minecraft:hopper[enabled=true,facing=east]"),
                 ("minecraft:dropper[facing=up,triggered=true]",
-                 "minecraft:dropper[facing=up,triggered=false]")):
+                 "minecraft:dropper[facing=up,triggered=false]"),
+                ("minecraft:sticky_piston[extended=true,facing=up]",
+                 "minecraft:sticky_piston[extended=false,facing=up]")):
             with self.subTest(found=found):
                 found = BlockState.parse(found)
                 laid = BlockState.parse(laid)
@@ -754,8 +806,11 @@ class PlayTableTests(unittest.TestCase):
         ``standing._PLAY_CHOICES``. The game's runs of the part rigs,
         vendored on 2026-11-28, showed two of the eleven named before
         them, a hopper's ``enabled`` and a dropper's ``triggered``, which
-        were taken out; they show none of the nine that stand
-        (``test_the_choices_are_the_slices_three_and_the_containers_six``).
+        were taken out; those of the motion rigs and the retractable
+        bridge, vendored on 2026-11-29, showed the two phase 3 named, a
+        piston's and a sticky piston's ``extended``, which were taken out
+        too; none shows any of the nine that stand
+        (``test_the_choices_are_the_slices_and_the_containers``).
         Shown on a scratch copy: the repeater's ``locked`` added to the
         shipped table fails it, naming that entry."""
         for block, prop in sorted(_PLAY_CHOICES):
@@ -1215,8 +1270,10 @@ def lay(save, placed) -> None:
 
 
 def found_part(*cells, name: str) -> Circuit:
-    """A circuit of one column of found parts, bottom up from the floor
-    course (local ``(0, -1, 0)``): blocks no constructor admits."""
+    """A circuit of one column read off a schematic, bottom up from the
+    floor course (local ``(0, -1, 0)``): blocks no constructor admits, as
+    found parts, beside the parts a read names -- a retracted piston among
+    them, which reads back as its part."""
     schematic = Schematic.new(1, len(cells), 1, 5023)
     for y, state in enumerate(cells):
         schematic.set_block(0, y, 0, state)
@@ -1744,7 +1801,7 @@ class StandingTests(MachineSceneCase):
         self.assertIn("(4, 320, 4): nothing to read -- y is outside the world",
                       top)
 
-    def test_verify_holds_the_volume_and_names_motion_it_does_not_judge(self):
+    def test_verify_holds_the_volume(self):
         _, save = self.scene()
         kept = Circuit([Part.block((0, -1, 0), STONE, casing=True)],
                        name="kept", volume={(0, 0, 0): "access",
@@ -1753,12 +1810,6 @@ class StandingTests(MachineSceneCase):
         self.assertEqual(verify(kept.at(20, 63, 20), save), [
             "(20, 64, 20): holds minecraft:gold_block, in the space the "
             "machine keeps clear (access)"])
-        pusher = found_part(STONE, "minecraft:piston[facing=up]",
-                            name="pusher").at(30, 63, 30)
-        lay(save, pusher)
-        self.assertEqual(verify(pusher, save), [
-            "(30, 64, 30): motion is not judged yet: the piston at "
-            "(30, 64, 30)"])
 
     def test_verify_holds_a_block_entity_where_its_block_keeps_one(self):
         """No phase-1 circuit holds one, so the circuit's cells are patched
@@ -1862,15 +1913,21 @@ class WriterCase(MachineSceneCase):
     """A test of the writer, over verdict and play tables it patches: both
     empty unless the test fills ``self.verdicts`` or ``self.played``, so
     the shipped ``proven.py``, which a new run of the game moves, is never
-    what a test reads."""
+    what a test reads -- and its casing classes patched empty beside them
+    (``proven.CLASSES``, made where the shipped table has none yet), since
+    stone and smooth stone are one class, and once the game has run a
+    second layout of it a smooth-stone rule would be ``equivalent`` from
+    the shipped table."""
 
     def setUp(self):
         super().setUp()
         self.verdicts: dict = {}
         self.played: dict = {}
+        self.classes: dict = {}
         for name, table in (("VERDICTS", self.verdicts),
-                            ("PLAYED", self.played)):
-            patcher = mock.patch.object(proven, name, table)
+                            ("PLAYED", self.played),
+                            ("CLASSES", self.classes)):
+            patcher = mock.patch.object(proven, name, table, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -2052,9 +2109,9 @@ class DeferredTests(WriterCase):
         keeps a block entity no part writes is none: a jukebox and a
         lectern, which no part writes yet; a trapped chest, a signal source
         while it is open, whose part comes later; and a moving piston, a
-        piston's stroke in progress, which no circuit holds -- named as the
-        stroke it is, never as a block entity. A block a part does write is
-        named by the part to use."""
+        travel in progress, which no circuit holds -- named as the travel
+        it is, never as a block entity. A block a part does write is named
+        by the part to use."""
         plain = ("Part.block takes a plain block -- casing, a carrier, a "
                  "floor, glass -- and ")
         cases = (
@@ -2066,8 +2123,8 @@ class DeferredTests(WriterCase):
              "a trapped chest is a signal source while it is open: a part "
              "for it comes with M4"),
             ("minecraft:moving_piston", "minecraft:moving_piston is not one: "
-             "a moving piston is a piston's stroke in progress, never a block "
-             "a circuit holds: phase 3's motion"),
+             "a moving piston is a travel in progress, never a block a "
+             "circuit holds"),
             ("minecraft:chest", "minecraft:chest is not one: use Part.chest"),
         )
         for block, words in cases:
@@ -2076,13 +2133,8 @@ class DeferredTests(WriterCase):
                     Part.block((0, 0, 0), block)
                 self.assertEqual(str(caught.exception), plain + words)
 
-    def test_a_piston_a_rail_lava_and_flowing_water_are_refused(self):
+    def test_a_rail_lava_and_flowing_water_are_refused(self):
         cases = (
-            ("minecraft:piston[facing=up]", Refused,
-             "it holds a piston -- the minecraft:piston at (20, 64, 20) -- "
-             "and a piston moves blocks"),
-            ("minecraft:sticky_piston[facing=north]", Refused,
-             "the minecraft:sticky_piston at (20, 64, 20)"),
             ("minecraft:rail", Refused,
              "it holds a rail -- the minecraft:rail at (20, 64, 20) -- and "
              "rails and what a cart does on them are not judged yet"),
@@ -2098,6 +2150,55 @@ class DeferredTests(WriterCase):
                     b, directory, save,
                     lambda: b.machine(placed, proof="static"), piece,
                     kind=kind)
+
+    def test_a_piston_is_not_refused_here_and_its_stroke_is_judged(self):
+        """A retracted piston passes check 2 and is judged by check 13: a
+        found piston pushing up, and a sticky one pushing north, each
+        declaring no stroke, are refused there for the cell their arm
+        would enter, which the circuit does not claim -- the motion
+        model's words -- and never for holding a piston; nothing
+        written."""
+        cases = (("minecraft:piston[facing=up]", (20, 65, 20)),
+                 ("minecraft:sticky_piston[facing=north]", (20, 64, 19)))
+        for block, enters in cases:
+            with self.subTest(block=block):
+                placed = found_part(STONE, block, name="found").at(20, 63, 20)
+                directory, save, b = self.session()
+                refused = self.assertRefused(
+                    b, directory, save,
+                    lambda: b.machine(placed, proof="static"),
+                    "machine 'found' cannot be written: its pistons would "
+                    "not move as its rule says -- ",
+                    f"the piston at (20, 64, 20) pushes into {enters}, which "
+                    f"the rule does not claim")
+                self.assertNotIn("holds a piston", str(refused))
+
+    def test_an_arm_or_a_moving_piston_is_refused_as_a_guard(self):
+        """No part writes a piston's arm or a moving piston, so check 2's
+        refusal of either is reached only through a cell map patched to
+        hold one: each named, in this library's own words, before the proof
+        is looked up, and nothing written."""
+        placed = SWITCH.at(*AT)
+        cells = placed.world_cells()
+        arm = BlockState.parse("minecraft:piston_head[facing=up]")
+        moving = BlockState.parse("minecraft:moving_piston[facing=up]")
+        patched = {**cells, (20, 64, 20): arm, (21, 64, 20): moving}
+        directory, save, b = self.session()
+        with mock.patch.object(Circuit, "world_cells",
+                               lambda self: dict(patched)):
+            refused = self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(placed, doorstep=DOOR, proof="static"),
+                "machine 'lamp switch' cannot be written yet: 2 faults, "
+                "first: it holds a piston's arm -- the minecraft:piston_head "
+                "at (20, 64, 20) -- and a machine is written at rest, its "
+                "pistons retracted. Nothing was written")
+        self.assertEqual(refused.faults, [
+            "it holds a piston's arm -- the minecraft:piston_head at (20, 64, "
+            "20) -- and a machine is written at rest, its pistons retracted",
+            "it holds a moving piston -- the minecraft:moving_piston at (21, "
+            "64, 20) -- a travel in progress, and a machine is written at "
+            "rest, its pistons retracted"])
 
     def test_what_a_machine_needs_of_where_it_stands_is_refused(self):
         directory, save, b = self.session()
@@ -2186,9 +2287,40 @@ class ProofTests(WriterCase):
             b, directory, save,
             lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
             "the world was last saved by DataVersion 4903, and the game that "
-            "ran this layout is 26.3 (5023)")
+            "ran this layout is 26.3 (5023)",
+            "This library's verdicts are of Minecraft 26.3 (DataVersion "
+            "5023) alone, and no tool here runs a layout in another game: "
+            "pass proof='static' to build it on the static checks alone. "
+            "Nothing was written")
         result = b.machine(SWITCH.at(*AT), doorstep=DOOR, proof="static")
         self.assertEqual(result.proof.level, "static")
+
+    def test_a_world_a_newer_game_saved_is_told_what_to_do(self):
+        """A world saved by a newer game than the verdicts' -- the library's
+        DataVersion patched below the scene's -- is refused saying to pass
+        ``proof='static'``, or to redo the game runs in a checkout with
+        that game, by the steps ``CLAUDE.md`` lists: never to open the world
+        in a game, which converts its chunks one way. The words are
+        ``proof.refuse_proof``'s, the writer's own since it calls it."""
+        self.verdicts.update(switch_verdicts())
+        directory, save, b = self.session()
+        with mock.patch.object(proven, "DATA_VERSION", 4903):
+            refused = self.assertRefused(
+                b, directory, save,
+                lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR),
+                "machine 'lamp switch' has not been run in the game as it "
+                "would stand here -- static, 26.3: ",
+                "This library's verdicts are of Minecraft 26.3 (DataVersion "
+                "4903), and a newer game saved the world: until a release "
+                "carries that game's verdicts, pass proof='static' to build "
+                "it on the static checks alone, which are 26.3's too; or, in "
+                "a checkout with that game installed, redo the game runs for "
+                "it (CLAUDE.md, \"Verifying\": the steps after a game "
+                "update, ending in tools/probe_machines.py --all), after "
+                "which tools/bench_machine.py --record records a layout of "
+                "your own. Nothing was written")
+        self.assertNotIn("open", str(refused).split(" -- ", 1)[1].split(
+            "This library's", 1)[1])
 
     def test_a_chunk_at_another_version_is_static_and_named(self):
         self.verdicts.update(switch_verdicts())
@@ -3228,17 +3360,33 @@ class VerifyTests(WriterCase):
             "net switch: (14, 64, 15): unreached: ")
             for complaint in complaints), complaints)
 
-    def test_a_piston_the_writer_refuses_and_verify_names_its_motion(self):
+    def test_a_piston_the_writer_refuses_and_verify_passes_at_rest(self):
+        """A piston at rest declaring no stroke is compared cell by cell,
+        as every block is, and stands as its rule laid it: no complaint
+        that motion is not judged. ``verify(motion=True)`` says what the
+        motion check finds instead: its arm would enter a cell the
+        circuit does not claim, and what it moves is not judged. The
+        writer refuses it at check 13 for that same cell, in the same
+        words, and writes nothing."""
         pusher = found_part(STONE, "minecraft:piston[facing=up]",
                             name="pusher").at(30, 63, 30)
         directory, save, b = self.session()
         self.assertRefused(b, directory, save,
                            lambda: b.machine(pusher, proof="static"),
-                           "it holds a piston")
+                           "machine 'pusher' cannot be written: its pistons "
+                           "would not move as its rule says -- 2 faults, "
+                           "first: the piston at (30, 64, 30) pushes into "
+                           "(30, 65, 30), which the rule does not claim. "
+                           "Nothing was written")
         lay(save, pusher)
-        self.assertEqual(pusher.verify(save), [
-            "(30, 64, 30): motion is not judged yet: the piston at "
-            "(30, 64, 30)"])
+        self.assertEqual(pusher.verify(save), [])
+        self.assertEqual(pusher.verify(save, at_rest=True), [])
+        self.assertEqual(pusher.verify(save, motion=True), [
+            "the piston at (30, 64, 30) pushes into (30, 65, 30), which the "
+            "rule does not claim",
+            "not judged: the piston at (30, 64, 30) declares no stroke: "
+            "pushed up it would move 0 blocks, and whether it should is not "
+            "judged"])
 
 
 class FinishTests(WriterCase):
@@ -3388,7 +3536,7 @@ class AfterWriteTests(WriterCase):
         placed = SWITCH.at(*AT)
         fault = "(4, 64, 9) holds what nothing planned"
         with mock.patch.object(MachineMixin, "_machine_faults",
-                               return_value=([fault], [])):
+                               return_value=([fault], [], [])):
             with self.assertRaises(NBTError) as caught:
                 b.machine(placed, doorstep=DOOR, proof="static",
                           name="buggy")

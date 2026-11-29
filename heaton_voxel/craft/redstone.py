@@ -1,16 +1,18 @@
 """The static signal model: what the game's own redstone code says of a plan
 laid over a world, worked out without running the game.
 
-Nine families are modeled, each by its block's own class (:data:`FAMILIES`):
+Ten families are modeled, each by its block's own class (:data:`FAMILIES`):
 dust (``RedstoneWireBlock``), the repeater, the standing and the wall
 redstone torch, the redstone lamp, the lever, the comparator, the hopper,
 the dispenser and the dropper (whose own class is a family's, shadowing the
-dispenser's it extends). Five containers are judged at rest beside them,
+dispenser's it extends), and the piston and the sticky piston
+(``PistonBaseBlock``). Five containers are judged at rest beside them,
 each by its own class too, in a table of their own
 (:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the smoker and
 the blast furnace), so no block whose classes hold ``ChestBlock`` without
 being a chest -- the trapped chest, the copper chests -- is ever taken for
-one. Every other block takes part only as the generated facts record it
+one; and so are a piston's arm and a moving piston, which read no signal,
+in a third table (:data:`ARM_RESTS`). Every other block takes part only as the generated facts record it
 (:func:`~heaton_voxel.craft.block_facts.mechanics` and
 :func:`~heaton_voxel.craft.block_facts.facts`): the signal it gives each
 way, weak and strong, whether it conducts, whether dust joins it, and what
@@ -78,15 +80,21 @@ up -- an entity standing within a block there makes the answer an
 
 **One update, and rest**: a machine is at rest when no block changes
 without a stimulus. :func:`next_update` is what one round of updates
-does to a cell of the nine families or the five containers -- a shape
-update from each side (``updateShape``) and a neighbor update
-(``handleNeighborChanged``) -- as an :class:`Update`, the state it comes
-to included, and the block entity where the update changes it;
+does to a cell of the ten families, the five containers, the arm or the
+moving piston -- a shape update from each side (``updateShape``) and a
+neighbor update (``handleNeighborChanged``) -- as an :class:`Update`, the
+state it comes to included, the block entity where the update changes it,
+and what a report must say of the cell beyond it (:attr:`Update.note`);
 :func:`rest_state` judges every cell of a plan by it into a
 :class:`RestReport`: a :class:`RestFault` for each cell that would
-change, and an :class:`Unjudged` for each cell no rule here judges
+change, or that no update changes and the game would never leave so (a
+piston extended with no arm before it, ``"headless"``; a moving piston,
+``"moving"``), a :class:`Jammed` for each powered piston held back by what
+stands before it -- at rest by the game, and named, never passed over --
+and an :class:`Unjudged` for each cell no rule here judges
 (:func:`considered`: every other source, reader or analog block), never a
-yes or no. :func:`ticker` says which of their block entities tick by
+yes or no. A piston's neighbor update sends a block event
+(``("event", n, facing)``, ``checkIfExtend``), which is a change. :func:`ticker` says which of their block entities tick by
 themselves (the one exception to rest: a hopper moves items, and nothing
 here follows what it moves).
 
@@ -126,6 +134,20 @@ reach and cannot leave toward a sink ``"strands"`` them, and a route
 through a container whose slots take items by side (a furnace, a shulker
 box, a composter) or past an entity is named, not judged;
 :func:`unreached_items` is its writer's form.
+
+**The piston's ports.** :func:`quasi_powered` is
+``PistonBaseBlock.getNeighborSignal``, what powers a piston, its reach past
+its own cell included; a piston at rest is extended only where it is
+powered, and a powered one is retracted at rest only where its structure
+does not resolve (it is jammed). ``isPushable`` and ``PistonStructureResolver`` are
+ported here line for line as private functions, ``_pushable`` and
+``_structure`` (the resolver itself the class ``_Resolver``, its
+``reorderListAtCollision`` a method of its own), because the piston's own
+rest rule asks the resolver before it extends and this module stands below
+:mod:`~heaton_voxel.craft.motion`, which gives them their public names
+(``motion.pushable``, ``motion.structure``) and owns everything built on
+them. :data:`PISTONS`, :data:`ARM` and :data:`MOVING` are the ids they
+name.
 
 Conventions:
 
@@ -182,8 +204,9 @@ entities do over time -- how many items, in what order, how fast, and
 whether a container is full; a route into or out of a container whose
 slots take items by side; a double or a waterlogged chest's rest; a block
 entity of another type than its block holds; anything in a chunk not
-read; any block but the nine families and the five containers, which a
-later phase names rather than judges quietly.
+read; what a piston's travel moves, which :mod:`~heaton_voxel.craft.motion`
+answers; any block but the ten families, the five containers, the arm and
+the moving piston, which a later phase names rather than judges quietly.
 """
 
 from __future__ import annotations
@@ -199,6 +222,7 @@ from ..nbt import NBTError, TagByte, TagInt, TagLong, TagShort
 from ._plan import _cell, _game_id, loads_as
 from .block_facts import (
     FACES,
+    MAX_PUSH_DEPTH,
     SIGNAL_MAX,
     WIRE_SIDES,
     WORLD,
@@ -285,6 +309,12 @@ __all__ = [
     "RouteReport",
     "item_routes",
     "unreached_items",
+    "quasi_powered",
+    "PISTONS",
+    "ARM",
+    "MOVING",
+    "ARM_RESTS",
+    "Jammed",
 ]
 
 
@@ -319,14 +349,18 @@ CLOCKWISE = MappingProxyType({
     "north": "east", "south": "west", "west": "north", "east": "south",
 })
 
-#: The nine families, by their block's own class (``classes_of(name)[0]``):
-#: in 26.3 each class makes exactly one block -- ``redstone_wire``,
-#: ``repeater``, ``redstone_torch``, ``redstone_wall_torch``,
-#: ``redstone_lamp``, ``lever``, ``comparator``, ``hopper``, ``dispenser``
-#: and ``dropper`` -- and no block but these ten has one among its classes:
-#: the wall torch's own class extends the torch's, and the dropper's the
-#: dispenser's, overriding none of its rest methods (javap, 26.3), so each
-#: is judged by its own class and the dropper by the dispenser's rule.
+#: The ten families, by their block's own class (``classes_of(name)[0]``):
+#: in 26.3 each of the first nine classes makes exactly one block --
+#: ``redstone_wire``, ``repeater``, ``redstone_torch``,
+#: ``redstone_wall_torch``, ``redstone_lamp``, ``lever``, ``comparator``,
+#: ``hopper``, ``dispenser`` and ``dropper`` -- and ``PistonBaseBlock``
+#: makes two, the piston and the sticky piston, which one rule judges (its
+#: ``isSticky`` field changes only what a retraction pulls, javap, 26.3).
+#: No other block has one among its classes: the wall torch's own class
+#: extends the torch's, and the dropper's the dispenser's, overriding none
+#: of its rest methods (javap, 26.3), so each is judged by its own class
+#: and the dropper by the dispenser's rule. The piston's arm and a moving
+#: piston read no signal and are no family (:data:`ARM_RESTS`).
 FAMILIES = MappingProxyType({
     "RedstoneWireBlock": "dust",
     "RepeaterBlock": "repeater",
@@ -338,6 +372,7 @@ FAMILIES = MappingProxyType({
     "HopperBlock": "hopper",
     "DispenserBlock": "dispenser",
     "DropperBlock": "dropper",
+    "PistonBaseBlock": "piston",
 })
 
 #: The containers judged at rest beside the families, by their block's own
@@ -358,6 +393,21 @@ CONTAINER_RESTS = MappingProxyType({
     "FurnaceBlock": "furnace",
     "SmokerBlock": "smoker",
     "BlastFurnaceBlock": "blast furnace",
+})
+
+#: The piston's arm and a moving piston, judged at rest by their block's
+#: own class, in a table of their own and never in :data:`FAMILIES`:
+#: neither reads a signal (``block_facts.family_of`` is None for both), so
+#: nothing that reads the families as the signal families sees them.
+#: ``PistonHeadBlock`` breaks at a shape update from its base's side
+#: unless that base fits it or is a moving piston facing its way
+#: (``updateShape`` 0-49, ``canSurvive`` 0-69, javap, 26.3);
+#: ``MovingPistonBlock`` declares no ``updateShape`` and no
+#: ``neighborChanged``, and is a travel in progress, never a machine at
+#: rest.
+ARM_RESTS = MappingProxyType({
+    "PistonHeadBlock": "piston arm",
+    "MovingPistonBlock": "moving piston",
 })
 
 #: What a comparator reads of a block whose analog signal reads the world,
@@ -1683,11 +1733,24 @@ def _rest_kind(state: BlockState) -> str | None:
     return _REST_KIND[name]
 
 
+_ARM_REST: dict[str, str | None] = {}
+
+
+def _arm_rest(state: BlockState) -> str | None:
+    """The word :data:`ARM_RESTS` judges ``state``'s block by, by its own
+    class: ``"piston arm"``, ``"moving piston"``, or None."""
+    name = state.name
+    if name not in _ARM_REST:
+        chain = classes_of(name)
+        _ARM_REST[name] = ARM_RESTS.get(chain[0]) if chain else None
+    return _ARM_REST[name]
+
+
 def _kind_of(state: BlockState) -> str | None:
-    """The rule ``state``'s block is judged by: its family's word, the
-    word of the container it is judged as at rest, or None. No word is
-    both."""
-    return _family(state) or _rest_kind(state)
+    """The rule ``state``'s block is judged by: its family's word, else
+    the word of the container it is judged as at rest, else the arm's or
+    the moving piston's, or None. No word is in two tables."""
+    return _family(state) or _rest_kind(state) or _arm_rest(state)
 
 
 def _footing_of(state: BlockState):
@@ -1925,21 +1988,32 @@ def torch_fed(view: PlanView, cell):
     return _torch_fed(view, cell, state)
 
 
+#: What :func:`survives` is asked of: the ten families and the arm.
+_SURVIVING = _FAMILY_WORDS + ("piston arm",)
+
+
 def survives(view: PlanView, cell):
     """Whether the block at ``cell`` stays where it stands
     (``BlockState.canSurvive``), by its generated footing
     (:func:`~heaton_voxel.craft.block_facts.footing`): dust on a sturdy top
     or a hopper, a repeater or a comparator on a rigid top, a torch on a
     top sturdy at its middle, a wall torch or a lever on a whole sturdy
-    face, a lamp, a hopper, a dispenser and a dropper anywhere. ``NBTError``
-    for a block that is none of the nine families."""
+    face, a lamp, a hopper, a dispenser, a dropper and a piston anywhere;
+    and a piston's arm by ``PistonHeadBlock.canSurvive`` (javap, 26.3,
+    0-69), whose footing the generated facts leave unmodeled: behind it, a
+    piston of its type, extended and facing its way, or a moving piston
+    facing its way. ``NBTError`` for a block that is none of the ten
+    families and no arm."""
     _refuse_experimental(view)
     cell = _cell(cell)
-    state = _of_family(view, cell, _FAMILY_WORDS,
+    state = _of_family(view, cell, _SURVIVING,
                        "dust, a repeater, a redstone torch, a lamp, a lever, a "
-                       "comparator, a hopper, a dispenser or a dropper")
+                       "comparator, a hopper, a dispenser, a dropper, a piston "
+                       "or a piston arm")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
+    if _arm_rest(state) == "piston arm":
+        return _arm_held(view, cell, state)
     return _survives(view, cell, state)
 
 
@@ -2545,13 +2619,435 @@ def ticker(view: PlanView, cell):
 
 
 # --------------------------------------------------------------------------
+# The piston: quasi power, isPushable and the structure resolver
+# --------------------------------------------------------------------------
+
+#: The two pistons, by id: the plain one first, then the sticky one, the
+#: order ``PistonHeadBlock.isFittingBase`` reads an arm's ``type`` in.
+PISTONS = ("minecraft:piston", "minecraft:sticky_piston")
+
+#: A piston's arm, ``PistonHeadBlock``.
+ARM = "minecraft:piston_head"
+
+#: A travel in progress, ``MovingPistonBlock``.
+MOVING = "minecraft:moving_piston"
+
+#: The two blocks the resolver drags by, each tested by identity
+#: (``PistonStructureResolver.isSticky`` 0-25, javap, 26.3).
+_SLIME = "minecraft:slime_block"
+_HONEY = "minecraft:honey_block"
+
+
+def _quasi_signals(view, cell, facing: str):
+    """The signals ``PistonBaseBlock.getNeighborSignal`` (javap, 26.3,
+    0-141) reads, lazily and in its order: each neighbor of ``cell`` but
+    the one it faces (0-57), ``cell`` itself as its own neighbor below
+    (``hasSignal(pos, DOWN)``, 58-72), then each neighbor of the cell above
+    but the one below it (73-139)."""
+    for side in SIDES:
+        if side != facing:
+            yield _signal(view, _at(cell, side), OPPOSITE[side], False)
+    yield _signal(view, cell, "up", False)
+    above = _at(cell, "up")
+    for side in SIDES:
+        if side != "down":
+            yield _signal(view, _at(above, side), OPPOSITE[side], False)
+
+
+def _quasi(view, cell, facing: str):
+    """Whether a piston at ``cell`` facing ``facing`` is powered:
+    ``getNeighborSignal``, stopping at the first signal known to be above
+    0 (``SignalGetter.hasSignal`` is ``getSignal > 0``, 0-16)."""
+    return _any_positive(_quasi_signals(view, cell, facing))
+
+
+def quasi_powered(view: PlanView, cell, facing: str):
+    """Whether a piston standing at ``cell`` and facing ``facing`` would be
+    powered: the game's private ``PistonBaseBlock.getNeighborSignal``
+    (javap, 26.3, 0-141), ported in its order. It reads a signal from each
+    neighbor of ``cell`` but the one the piston faces -- a block at the
+    piston's face never powers it -- then from ``cell`` itself, as its own
+    neighbor below, then from each neighbor of the cell above but ``cell``:
+    the cell above is not its own neighbor, so a block two above powers a
+    piston and the one straight above it does only as any neighbor does.
+    That reach past its own cell is what a player calls quasi-connectivity.
+
+    Asked of any cell, whatever stands there: the game's method reads no
+    state of the block at ``cell`` but its signal. ``True``, ``False``, or
+    an :class:`Unknown` yes or no where a cell it reads was not read and no
+    signal it reads is known to be above 0."""
+    _refuse_experimental(view)
+    return _quasi(view, _cell(cell), _side(facing))
+
+
+def _pushable(view, cell, state: BlockState, push: str, allow_destroy: bool,
+              facing: str):
+    """``PistonBaseBlock.isPushable(state, level, cell, push, allow_destroy,
+    facing)`` (javap, 26.3, 0-205), line for line: whether the block
+    ``state``, already read at ``cell``, can be moved ``push`` by a piston
+    facing ``facing``. ``True``, ``False``, or an :class:`Unknown` yes or
+    no where the border is not known, where a settle could not say
+    whether a piston here is extended -- the one play property it reads --
+    or where the world's heights at ``cell`` are not known.
+
+    The heights are not known over a world whose chunk holding ``cell`` was
+    not read, or whose dimension's heights cannot be had (``y_range`` is
+    ``None`` and the view reads a save; ``y_range_why`` says which); a plan
+    alone with no ``y_range=`` has no floor and no top, and is answered so.
+    The heights decide only a ``False`` (outside them, or pushed past the
+    floor or the top), so with them not known every ``False`` the rest
+    gives stands, and every ``True`` is unknown.
+
+    The switch it takes on the push reaction (``PistonBaseBlock$1``) is
+    ``IMMOVEABLE``, ``POPPED`` and ``PUSH``; ``PUSH_PULL`` and
+    ``IGNORE_ENTITY`` fall to the block-entity test. A piston is tested by
+    identity before its own push reaction, which the game never reads."""
+    span = view.y_range(cell)
+    blind = None
+    if span is None and getattr(view, "save", None) is not None:
+        told = getattr(view, "y_range_why", None)
+        why = told(cell) if told is not None else None
+        blind = (f"the world's floor and top at {cell} are not known: "
+                 f"{why or 'the chunk holding it is not read'}")
+    found = _pushable_at(view, cell, state, push, allow_destroy, facing, span)
+    if blind is None or found is False:
+        return found
+    if isinstance(found, Unknown):
+        return Unknown((*found.reasons, blind), cells=(*found.cells, cell),
+                       high=1)
+    return Unknown(blind, cells=(cell,), high=1)
+
+
+def _pushable_at(view, cell, state: BlockState, push: str,
+                 allow_destroy: bool, facing: str, span):
+    """:func:`_pushable` with the heights at ``cell`` given: ``span`` is
+    ``(min_y, max_y)``, or ``None`` for no floor and no top."""
+    y = cell[1]
+    if span is not None and not span[0] <= y <= span[1]:          # 0-19
+        return False
+    inside = view.in_border(cell)                                 # 22-34
+    if inside is None:
+        return Unknown(f"whether {cell} is inside the world border is not "
+                       f"known: {view.border_why()}", cells=(cell,), high=1)
+    if not inside:
+        return False
+    if state.name in AIR_BLOCKS:                                  # 35-43
+        return True
+    if span is not None:
+        if push == "down" and y == span[0]:                       # 44-63
+            return False
+        if push == "up" and y == span[1]:                         # 64-83
+            return False
+    record = _mechanics(state)
+    if state.name in PISTONS:                                     # 84-121
+        if view.__class__ is _Unsure and cell in view.unsure:
+            return Unknown(f"whether the piston at {cell} is extended is not "
+                           f"settled", cells=(cell,), high=1)
+        if _properties(state).get("extended") == "true":
+            return False
+        return not record.block_entity                            # 193-205
+    if record.unbreakable:                                        # 122-136
+        return False
+    if record.push == "IMMOVEABLE":                               # 137-177
+        return False
+    if record.push == "POPPED":                                   # 178-180
+        return allow_destroy
+    if record.push == "PUSH":                                     # 181-192
+        return push == facing
+    return not record.block_entity                                # 193-205
+
+
+def _sticky(state: BlockState) -> bool:
+    """``PistonStructureResolver.isSticky`` (0-25): slime or honey, by
+    identity."""
+    return state.name == _SLIME or state.name == _HONEY
+
+
+def _stick(a: BlockState, b: BlockState) -> bool:
+    """``canStickToEachOther`` (0-63): honey and slime never hold each
+    other; otherwise either being sticky holds the two together."""
+    if a.name == _HONEY and b.name == _SLIME:
+        return False
+    if a.name == _SLIME and b.name == _HONEY:
+        return False
+    return _sticky(a) or _sticky(b)
+
+
+def _steps(cell, side: str, n: int):
+    """The cell ``n`` steps from ``cell`` toward ``side``
+    (``BlockPos.relative(direction, n)``)."""
+    dx, dy, dz = STEP[side]
+    return (cell[0] + dx * n, cell[1] + dy * n, cell[2] + dz * n)
+
+
+class _Resolver:
+    """``PistonStructureResolver`` (javap, 26.3), ported line for line:
+    the blocks a piston at ``piston`` facing ``facing`` moves as it
+    extends, or, ``extending`` false, as it retracts with its arm already
+    cleared, in the game's own list order, and the blocks it pops.
+
+    :meth:`resolve` answers ``True``, ``False`` or an :class:`Unknown`
+    (a cell the game reads that the view could not, read where and in the
+    order the game reads it). On ``False`` the lists stand as the game's
+    stand when its ``resolve()`` returns false, and :attr:`reason` and
+    :attr:`at` say where it stopped: ``"start"`` (the first block cannot
+    be pushed and does not pop), ``"blocked"`` (a line meets a block it
+    cannot push, or the piston itself) or ``"limit"`` (more than
+    :data:`~heaton_voxel.craft.block_facts.MAX_PUSH_DEPTH` blocks).
+
+    :meth:`reorder` is ``reorderListAtCollision`` (0-142), a method of its
+    own as the game's is, so that a reader may swap that one method to see
+    which cases the reorder changes; nothing here does."""
+
+    def __init__(self, view, piston, facing: str, extending: bool):
+        """``<init>`` (0-79): an extension starts one before the piston and
+        pushes its way; a retraction starts two before it and pulls back."""
+        self.view = view
+        self.piston = piston
+        self.facing = facing
+        self.extending = extending
+        self.to_push: list = []
+        self.to_destroy: list = []
+        self.reason = ""
+        self.at = None
+        if extending:
+            self.push = facing
+            self.start = _steps(piston, facing, 1)
+        else:
+            self.push = OPPOSITE[facing]
+            self.start = _steps(piston, facing, 2)
+
+    def fail(self, reason: str, at) -> bool:
+        """Where the resolver stopped: the first failure, which every
+        caller hands straight back, so it is the only one."""
+        if not self.reason:
+            self.reason = reason
+            self.at = at
+        return False
+
+    def read(self, cell):
+        """The block at ``cell``, or an :class:`Unknown` yes or no where
+        the view could not read it."""
+        state = self.view.state(cell)
+        if state is None:
+            return _unread(self.view, cell, 1)
+        return state
+
+    def resolve(self):
+        """``resolve()`` (0-166)."""
+        view = self.view
+        self.to_push.clear()
+        self.to_destroy.clear()
+        state = self.read(self.start)
+        if isinstance(state, Unknown):
+            return state
+        able = _pushable(view, self.start, state, self.push, False, self.facing)
+        if isinstance(able, Unknown):
+            return able
+        if not able:
+            if self.extending and _mechanics(state).push == "POPPED":   # 54-86
+                self.to_destroy.append(self.start)
+                return True
+            return self.fail("start", self.start)
+        done = self.line(self.start, self.push)                           # 89-105
+        if done is not True:
+            return done
+        i = 0
+        while i < len(self.to_push):                                      # 106-164
+            cell = self.to_push[i]
+            state = self.read(cell)
+            if isinstance(state, Unknown):
+                return state
+            if _sticky(state):
+                done = self.branch(cell)
+                if done is not True:
+                    return done
+            i += 1
+        return True
+
+    def line(self, start, direction: str):
+        """``addBlockLine(start, direction)`` (0-468): the block at
+        ``start``, what sticks behind it, and the line ahead of it."""
+        view = self.view
+        push, back = self.push, OPPOSITE[self.push]
+        state = self.read(start)
+        if isinstance(state, Unknown):
+            return state
+        if state.name in AIR_BLOCKS:                                      # 9-17
+            return True
+        able = _pushable(view, start, state, push, False, direction)      # 18-37
+        if isinstance(able, Unknown):
+            return able
+        if not able:
+            return True
+        if start == self.piston:                                          # 38-50
+            return True
+        if start in self.to_push:                                         # 51-65
+            return True
+        count = 1
+        if count + len(self.to_push) > MAX_PUSH_DEPTH:                    # 66-87
+            return self.fail("limit", start)
+        while _sticky(state):                                             # 88-201
+            cell = _steps(start, back, count)
+            previous = state
+            state = self.read(cell)
+            if isinstance(state, Unknown):
+                return state
+            if state.name in AIR_BLOCKS or not _stick(previous, state):
+                break
+            able = _pushable(view, cell, state, push, False, back)
+            if isinstance(able, Unknown):
+                return able
+            if not able or cell == self.piston:
+                break
+            count += 1
+            if count + len(self.to_push) > MAX_PUSH_DEPTH:
+                return self.fail("limit", cell)
+        added = 0
+        for i in range(count - 1, -1, -1):                                # 204-247
+            self.to_push.append(_steps(start, back, i))
+            added += 1
+        i = 1
+        while True:                                                       # 250-468
+            cell = _steps(start, push, i)
+            if cell in self.to_push:                                      # 265-354
+                hit = self.to_push.index(cell)
+                self.reorder(added, hit)
+                for j in range(hit + added + 1):
+                    moved = self.to_push[j]
+                    found = self.read(moved)
+                    if isinstance(found, Unknown):
+                        return found
+                    if _sticky(found):
+                        done = self.branch(moved)
+                        if done is not True:
+                            return done
+                return True
+            state = self.read(cell)
+            if isinstance(state, Unknown):
+                return state
+            if state.name in AIR_BLOCKS:                                  # 355-373
+                return True
+            able = _pushable(view, cell, state, push, True, push)         # 374-409
+            if isinstance(able, Unknown):
+                return able
+            if not able or cell == self.piston:
+                return self.fail("blocked", cell)
+            if _mechanics(state).push == "POPPED":                        # 410-433
+                self.to_destroy.append(cell)
+                return True
+            if len(self.to_push) >= MAX_PUSH_DEPTH:                       # 434-449
+                return self.fail("limit", cell)
+            self.to_push.append(cell)                                     # 450-468
+            added += 1
+            i += 1
+
+    def reorder(self, added: int, hit: int) -> None:
+        """``reorderListAtCollision(added, hit)`` (0-142): a line that walks
+        into a cell already listed at ``hit`` moves the ``added`` cells it
+        has just listed in before that cell."""
+        size = len(self.to_push)
+        self.to_push[:] = (self.to_push[:hit] + self.to_push[size - added:]
+                           + self.to_push[hit:size - added])
+
+    def branch(self, cell):
+        """``addBranchingBlocks(cell)`` (0-99): every block stuck to the
+        sticky block at ``cell`` off the push's axis, in
+        ``Direction.values()`` order, starts a line of its own."""
+        state = self.read(cell)
+        if isinstance(state, Unknown):
+            return state
+        for side in SIDES:
+            if _AXIS[side] != _AXIS[self.push]:
+                beside = _at(cell, side)
+                found = self.read(beside)
+                if isinstance(found, Unknown):
+                    return found
+                if _stick(found, state):
+                    done = self.line(beside, side)
+                    if done is not True:
+                        return done
+        return True
+
+
+def _structure(view, piston, facing: str, extending: bool):
+    """What ``PistonStructureResolver(level, piston, facing, extending)``
+    answers over ``view`` as given, whatever stands at ``piston``:
+    ``(resolves, to_push, to_destroy, reason, at)``, the two lists in the
+    game's order and standing as the game's stand on failure too,
+    ``reason`` ``""`` and ``at`` None where it resolves; or an
+    :class:`Unknown` where a cell it reads was not read."""
+    resolver = _Resolver(view, piston, facing, extending)
+    resolves = resolver.resolve()
+    if isinstance(resolves, Unknown):
+        return resolves
+    return (resolves, tuple(resolver.to_push), tuple(resolver.to_destroy),
+            resolver.reason if not resolves else "",
+            resolver.at if not resolves else None)
+
+
+def _unpushable_why(view, cell, state: BlockState, push: str,
+                    allow_destroy: bool, facing: str) -> str:
+    """Why :func:`_pushable` answers ``False`` for ``state`` at ``cell``,
+    in ``isPushable``'s order (javap, 26.3, 0-205): the first test it
+    fails. Asked only where it answered ``False``."""
+    span = view.y_range(cell)
+    y = cell[1]
+    if span is not None and not span[0] <= y <= span[1]:
+        return "it is outside the world's heights"
+    if view.in_border(cell) is False:
+        return "it is outside the world border"
+    if span is not None and state.name not in AIR_BLOCKS:
+        if push == "down" and y == span[0]:
+            return "it stands on the world's floor"
+        if push == "up" and y == span[1]:
+            return "it stands at the world's top"
+    record = _mechanics(state)
+    if state.name in PISTONS:
+        if _properties(state).get("extended") == "true":
+            return "an extended piston does not move"
+        return "it holds a block entity"
+    if record.unbreakable:
+        return "nothing breaks it"
+    if record.push == "IMMOVEABLE":
+        return "it is IMMOVEABLE"
+    if record.push == "POPPED":
+        return "it pops only where a line ends"
+    if record.push == "PUSH":
+        return "it is pushed only the way a line runs, never dragged or pulled"
+    return "it holds a block entity"
+
+
+def _blocked_words(view, piston, facing: str, extending: bool, reason: str,
+                   at) -> str:
+    """Why the structure of the piston at ``piston`` facing ``facing`` does
+    not resolve, in words: where :func:`_structure` stopped (``reason``, at
+    ``at``) and, where a block stopped it, what ``isPushable`` says of that
+    block, asked as the resolver asked it. The one home of these words:
+    a jammed piston's note and ``motion``'s refusals read them."""
+    if reason == "limit":
+        return (f"the piston at {piston} would move more than {MAX_PUSH_DEPTH} "
+                f"blocks: the count passes {MAX_PUSH_DEPTH} at {at}")
+    push = facing if extending else OPPOSITE[facing]
+    if reason == "blocked" and at == piston:
+        return f"the line the piston at {piston} pushes meets the piston itself"
+    block = view.state(at)
+    if reason == "start":
+        why = _unpushable_why(view, at, block, push, False, facing)
+        return f"the piston at {piston} cannot push {block} at {at}: {why}"
+    why = _unpushable_why(view, at, block, push, True, push)
+    return f"the line the piston at {piston} pushes meets {block} at {at}: {why}"
+
+
+# --------------------------------------------------------------------------
 # One update, and rest state
 # --------------------------------------------------------------------------
 
 
 class Update(NamedTuple):
-    """What one round of updates does to a cell of the nine families or the
-    five containers: the game's answer to a shape update from each of its
+    """What one round of updates does to a cell of the ten families, the
+    five containers, the arm or the moving piston: the game's answer to a
+    shape update from each of its
     six sides (``BlockState.updateShape``, the neighbor on that side as it
     stands) and to one neighbor update (``BlockState.handleNeighborChanged``,
     from a block that is not dust).
@@ -2561,14 +3057,23 @@ class Update(NamedTuple):
     leaves air (the block breaks); a side that changes nothing is left
     out. ``neighbor`` is ``()`` where the neighbor update does nothing,
     ``("set", state)``, ``("tick", delay, priority)`` -- the game's
-    ``TickPriority`` name -- or ``("remove",)``; ``more`` the further
+    ``TickPriority`` name -- ``("remove",)``, or a piston's
+    ``("event", n, facing)``: the block event ``checkIfExtend`` queues, ``n``
+    0 to extend (``TRIGGER_EXTEND``) or 1 to contract
+    (``TRIGGER_CONTRACT``), ``facing`` the piston's side; ``more`` the further
     actions the same update takes, in the game's order: a dispenser's
     ``("set", state)`` after the ``("tick", 4, "NORMAL")`` it schedules
     first. ``after`` is the cell once every change is made and a tick
     scheduled has run as the block's ``tick`` would run it, the world
     round it standing as it is; None where it breaks. ``block_entity``
     holds ``(key, value)`` for each key of the cell's block entity the
-    update leaves changed, sorted: a comparator's ``OutputSignal``."""
+    update leaves changed, sorted: a comparator's ``OutputSignal``.
+    ``note`` is what a report must say of the cell beyond its next update,
+    ``(kind, cell, words)``, or ``()``: ``"jammed"`` on an update at rest,
+    a powered piston held back by the block at ``cell``; ``"headless"``, a
+    piston extended with ``cell`` before it holding no arm of its own; and
+    ``"moving"``, a moving piston -- each of the last two a fault though no
+    update changes the cell."""
 
     cell: tuple
     stored: BlockState
@@ -2577,6 +3082,7 @@ class Update(NamedTuple):
     after: BlockState | None
     more: tuple = ()
     block_entity: tuple = ()
+    note: tuple = ()
 
     @property
     def at_rest(self) -> bool:
@@ -2609,9 +3115,29 @@ class Unjudged(NamedTuple):
         return f"{self.cell} {self.block}: not judged: {self.reason}"
 
 
+class Jammed(NamedTuple):
+    """A piston powered, retracted and at rest by the game, because its
+    structure does not resolve: ``block`` as stored, ``at`` the cell that
+    stops it, and in ``reason`` why. ``checkIfExtend`` queues nothing where
+    the resolver fails (javap, 26.3, 43-58), and nothing but an update asks
+    it again: it extends at its next update once what holds it has gone."""
+
+    cell: tuple
+    block: BlockState
+    at: tuple
+    reason: str
+
+    def __str__(self) -> str:
+        return f"{self.cell} {self.block}: {self.reason}"
+
+
 class RestFault(NamedTuple):
-    """A cell the game would change with no stimulus: what it is
-    (``block``, as stored), whether it ``breaks`` or is ``stale``, the
+    """A cell the game would change with no stimulus, or one no update
+    changes that the game would never leave so: what it is
+    (``block``, as stored), whether it ``breaks`` or is ``stale`` -- or
+    ``headless``, a piston extended with no arm before it, or ``moving``, a
+    moving piston, each with no ``props``, ``derived`` the stored state,
+    ``by`` ``""`` and ``delay`` 0 -- the
     ``props`` an update would change (sorted; none for a break), the
     state it comes to (``derived``, None where it breaks), the update
     that changes it first (``by``: ``"shape:<side>"`` for the first side
@@ -2974,29 +3500,149 @@ def _next_furnace(view, cell, state: BlockState):
     return Update(cell, state, (), (), state)
 
 
+def _fits(head: BlockState, base: BlockState) -> bool:
+    """``PistonHeadBlock.isFittingBase`` (javap, 26.3, 0-69): ``base`` is
+    the piston of the arm's ``type``, extended and facing the arm's way."""
+    want = PISTONS[0] if _properties(head)["type"] == "normal" else PISTONS[1]
+    return (base.name == want and _properties(base)["extended"] == "true"
+            and _properties(base)["facing"] == _properties(head)["facing"])
+
+
+def _next_piston(view, cell, state: BlockState):
+    """A piston: ``PistonBaseBlock`` declares no ``updateShape``, so a shape
+    update changes nothing, and its ``neighborChanged`` (0-14) is
+    ``checkIfExtend`` (0-223, javap, 26.3). Powered and retracted, it
+    extends where its structure resolves (block event 0) and is jammed
+    where it does not, queuing nothing; unpowered and extended, it
+    contracts (block event 1), unless the cell two before it holds a moving
+    piston facing its way with a block entity, whose travel in progress
+    decides whether it lets go of its block (117-207), which is not judged
+    here. ``after`` is the state the event leaves once it has run
+    (``triggerEvent`` 0-573): extended at once, or retracted once the
+    moving piston it leaves sets its base down 2 ticks later. Extended and
+    powered, it is at rest, and headless where no arm of its own stands
+    before it."""
+    props = _properties(state)
+    facing, extended = props["facing"], props["extended"] == "true"
+    power = _quasi(view, cell, facing)
+    if isinstance(power, Unknown):
+        return power
+    arm = _at(cell, facing)
+    if power and not extended:                                    # 22-73
+        found = _structure(view, cell, facing, True)
+        if isinstance(found, Unknown):
+            return found
+        resolves, _push, _destroy, reason, at = found
+        if resolves:
+            return Update(cell, state, (), ("event", 0, facing),
+                          state.with_properties(extended="true"))
+        words = (f"is powered and stays retracted: "
+                 f"{_blocked_words(view, cell, facing, True, reason, at)}")
+        return Update(cell, state, (), (), state, note=("jammed", at, words))
+    if not power and extended:                                    # 76-220
+        two = _at(arm, facing)
+        ahead = view.state(two)                                   # 106-112
+        if ahead is None:
+            return _unread(view, two, 1)
+        if (ahead.name == MOVING and _properties(ahead)["facing"] == facing
+                and (view.block_entity(two) is not None
+                     or view.block_entity_why(two) is not None)):
+            return Unknown(f"the piston at {cell} would retract with a moving "
+                           f"piston two before it at {two}: whether it lets go "
+                           f"of its block reads a travel in progress",
+                           cells=(cell, two), high=1)
+        return Update(cell, state, (), ("event", 1, facing),
+                      state.with_properties(extended="false"))
+    if extended:
+        head = view.state(arm)
+        if head is None:
+            return _unread(view, arm, 1)
+        if head.name != ARM or not _fits(head, state):
+            words = (f"is extended with no arm before it: {arm} holds {head}; no "
+                     f"update gives it one, and what its return leaves in that "
+                     f"cell is the block's and the piston's to decide")
+            return Update(cell, state, (), (), state, note=("headless", arm, words))
+    return Update(cell, state, (), (), state)
+
+
+def _arm_held(view, cell, state: BlockState):
+    """``PistonHeadBlock.canSurvive`` (javap, 26.3, 0-69): behind the arm,
+    the piston of its type, extended and facing its way, or a moving
+    piston facing its way. An :class:`Unknown` yes or no where that cell
+    was not read."""
+    facing = _properties(state)["facing"]
+    behind = _at(cell, OPPOSITE[facing])
+    base = view.state(behind)
+    if base is None:
+        return _unread(view, behind, 1)
+    return _fits(state, base) or (base.name == MOVING
+                                  and _properties(base)["facing"] == facing)
+
+
+def _next_arm(view, cell, state: BlockState):
+    """A piston's arm: it asks whether it stands only at a shape update from
+    its base's side (``updateShape`` 0-49), and breaks there where it does
+    not (:func:`_arm_held`); its ``neighborChanged`` (0-50) removes
+    nothing, handing the update to its base."""
+    held = _arm_held(view, cell, state)
+    if isinstance(held, Unknown):
+        return held
+    if held:
+        return Update(cell, state, (), (), state)
+    side = OPPOSITE[_properties(state)["facing"]]
+    return Update(cell, state, ((side, None),), (), None)
+
+
+def _next_moving(view, cell, state: BlockState):
+    """A moving piston: ``MovingPistonBlock`` declares no ``updateShape``
+    and no ``neighborChanged`` (javap, 26.3), so no update changes it, and
+    it is never at rest. Its block entity's ticker sets down what it
+    carries (``PistonMovingBlockEntity.tick``); with none stored the game
+    makes it none (``newBlockEntity`` 0-1), nothing sets anything down, and
+    nothing breaks it. A block entity that could not be read is not
+    judged, nor is one of another type (:func:`_foreign`), which the game
+    refuses to set (``LevelChunk.setBlockEntity``, javap, 26.3, 47-96)."""
+    why = view.block_entity_why(cell)
+    if why is not None:
+        return Unknown(why, cells=(cell,), high=1)
+    tile = view.block_entity(cell)
+    if tile is not None:
+        foreign = _foreign(cell, state, tile)
+        if foreign is not None:
+            return foreign
+        words = ("is a travel in progress: its block entity sets down what it "
+                 "carries within 2 ticks")
+    else:
+        words = ("is a moving piston with no block entity: the game makes it "
+                 "none and never clears it")
+    return Update(cell, state, (), (), state, note=("moving", cell, words))
+
+
 _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "wall torch": _next_torch, "lamp": _next_lamp, "lever": _next_lever,
          "comparator": _next_comparator, "hopper": _next_hopper,
          "dispenser": _next_dispenser, "dropper": _next_dispenser,
          "chest": _next_chest, "barrel": _next_barrel, "furnace": _next_furnace,
-         "smoker": _next_furnace, "blast furnace": _next_furnace}
+         "smoker": _next_furnace, "blast furnace": _next_furnace,
+         "piston": _next_piston, "piston arm": _next_arm,
+         "moving piston": _next_moving}
 
 
 def _next(view, cell, state: BlockState):
-    """:func:`next_update` for a cell of the nine families or the five
-    containers: an :class:`Update`, or the :class:`Unknown` an answer it
-    needed is."""
+    """:func:`next_update` for a cell of the ten families, the five
+    containers, the arm or the moving piston: an :class:`Update`, or the
+    :class:`Unknown` an answer it needed is."""
     return _NEXT[_kind_of(state)](view, cell, state)
 
 
-#: The phase that brings each block's rules, by a class of its block: the
-#: piston and the sticky piston (``PistonBaseBlock``) in phase 3's motion,
-#: and every other block this model does not judge in phase 4, which
-#: completes the model -- a trapped chest, a copper chest, a double or a
-#: waterlogged chest, a lit furnace among them. Every message that names a
-#: phase takes it from here (:func:`_phase_of`), so no report names two
+#: The phase that brings each block's rules, by a class of its block,
+#: ahead of phase 4, which completes the model and brings every other block
+#: this model does not judge -- a trapped chest, a copper chest, a double
+#: or a waterlogged chest, a lit furnace, an observer among them. None is
+#: left ahead of it: phase 3 brought the piston's. Every message that names
+#: a phase takes it from here (:func:`_phase_of`), so no report names two
 #: phases for one block.
-_RULE_PHASES = (("PistonBaseBlock", 3),)
+_RULE_PHASES: tuple = ()
 
 
 def _phase_of(state: BlockState) -> int:
@@ -3008,15 +3654,16 @@ def _phase_of(state: BlockState) -> int:
 
 
 def _no_rest_rule(state: BlockState) -> str:
-    """Why a block outside the nine families and the five containers is
-    not judged."""
+    """Why a block outside the ten families, the five containers, the arm
+    and the moving piston is not judged."""
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
 
 
 #: The blocks a rest rule here judges, in a refusal's words.
 _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "comparator, a hopper, a dispenser, a dropper, a chest, a "
-                 "barrel, a furnace, a smoker or a blast furnace")
+                 "barrel, a furnace, a smoker, a blast furnace, a piston, a "
+                 "piston arm or a moving piston")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -3032,7 +3679,8 @@ def next_update(view: PlanView, cell):
     stimulus: one shape update from each of its six sides and one neighbor
     update, as an :class:`Update`.
 
-    Asked of the nine families and the five containers alone. Any other
+    Asked of the ten families, the five containers, the arm and the moving
+    piston alone. Any other
     block, a cell of them whose rule does not judge it as it stands -- a
     double chest, a lit furnace -- and a cell whose answer reads something
     that could not be read -- a chunk nobody generated, a block entity of
@@ -3095,6 +3743,11 @@ def _because(view, update: Update, changed: tuple) -> str:
     stored, after = update.stored, update.after
     if after is None:
         side = next(side for side, result in update.shape if result is None)
+        if _arm_rest(stored) == "piston arm":
+            behind = _at(update.cell, side)
+            return (f"would break at a shape update from {side}: a piston arm "
+                    f"needs its own extended piston behind it, and {behind} "
+                    f"holds {view.state(behind)}")
         kind = dict(_rule_of(update.cell, stored))[side]
         return (f"would break at a shape update from {side}: "
                 f"{_named_block(stored)} needs {_FOOTING_WORDS[kind]} there")
@@ -3178,12 +3831,22 @@ def _because(view, update: Update, changed: tuple) -> str:
         side = update.shape[0][0]
         parts.append(f"would pair with the chest at {_at(update.cell, side)} at "
                      f"its next shape update")
+    elif family == "piston":
+        if now["extended"] == "true":
+            parts.append("would extend at its next neighbor update: it is powered")
+        else:
+            parts.append("would retract at its next neighbor update: nothing "
+                         "powers it")
     return "; ".join(parts)
 
 
 def _fault(view, update: Update) -> RestFault:
-    """The :class:`RestFault` an update that is not at rest makes."""
+    """The :class:`RestFault` an update that is not at rest makes, or one
+    at rest whose note is a fault (``"headless"``, ``"moving"``)."""
     stored, after = update.stored, update.after
+    if update.at_rest:
+        return RestFault(update.cell, stored, update.note[0], (), stored, "", 0,
+                         update.note[2])
     by = f"shape:{update.shape[0][0]}" if update.shape else "neighbor"
     delay = (update.neighbor[1]
              if by == "neighbor" and update.neighbor[:1] == ("tick",) else 0)
@@ -3244,9 +3907,14 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("dropper", "dropper", "droppers"), ("chest", "chest", "chests"),
             ("barrel", "barrel", "barrels"), ("furnace", "furnace", "furnaces"),
             ("smoker", "smoker", "smokers"),
-            ("blast furnace", "blast furnace", "blast furnaces"))
+            ("blast furnace", "blast furnace", "blast furnaces"),
+            ("piston", "piston", "pistons"),
+            ("piston arm", "piston arm", "piston arms"),
+            ("moving piston", "moving piston", "moving pistons"))
 
-#: What a report reading none of them says it read.
+#: What a report reading none of them says it read: the words it said
+#: before the piston, the arm and the moving piston were counted, kept
+#: byte for byte so that every report with no piston reads as it did.
 _NONE_COUNTED = ("no dust, repeater, redstone torch, lamp, lever, comparator, "
                  "hopper, dispenser, dropper, chest, barrel, furnace, smoker or "
                  "blast furnace")
@@ -3280,10 +3948,13 @@ def _section(title: str, lines) -> list:
 
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
-    ``judged`` (the cells of the nine families and the five containers
-    whose rule ran), ``faults`` (a :class:`RestFault` for each judged cell
-    the game would change with no stimulus), ``intended`` (the same, on
-    cells the caller declared not at rest) and ``unjudged`` (an
+    ``judged`` (the cells of the ten families, the five containers, the arm
+    and the moving piston whose rule ran), ``faults`` (a :class:`RestFault`
+    for each judged cell the game would change with no stimulus, or would
+    never leave so: a headless piston, a moving piston), ``intended`` (the
+    same, on cells the caller declared not at rest), ``jammed`` (a
+    :class:`Jammed` for each powered piston held back, at rest by the game
+    whatever the caller declared) and ``unjudged`` (an
     :class:`Unjudged` for each cell no rule here judged: a signal source, a
     reader or an analog block outside them, a cell of them its rule does
     not judge as it stands or whose answer reads something that could not
@@ -3291,16 +3962,18 @@ class RestReport:
     cell. There is no yes or no on it: a caller reads ``faults`` and
     ``unjudged``, and :meth:`text` says both."""
 
-    __slots__ = ("read", "judged", "faults", "intended", "unjudged", "_counts")
+    __slots__ = ("read", "judged", "faults", "intended", "unjudged", "_counts",
+                 "jammed")
 
     def __init__(self, read: int, judged: int, faults: tuple, intended: tuple,
-                 unjudged: tuple, counts: dict):
+                 unjudged: tuple, counts: dict, jammed: tuple = ()):
         self.read = read
         self.judged = judged
         self.faults = faults
         self.intended = intended
         self.unjudged = unjudged
         self._counts = counts
+        self.jammed = tuple(jammed)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, RestReport):
@@ -3310,13 +3983,14 @@ class RestReport:
 
     def __hash__(self) -> int:
         return hash((self.read, self.judged, self.faults, self.intended,
-                     self.unjudged))
+                     self.unjudged, self.jammed))
 
     def text(self) -> str:
         """The report as lines: what was read, and where it read hoppers
         that what they move is not judged, the exception to rest; what
-        would change, what was declared not at rest, what was not judged,
-        and the sentence every static report ends with."""
+        would change, what was declared not at rest, the pistons held back
+        where there are any, what was not judged, and the sentence every
+        static report ends with."""
         counts = self._counts
         found = [_count(counts[family], one, many)
                  for family, one, many in _COUNTED if counts[family]]
@@ -3331,24 +4005,31 @@ class RestReport:
             lines.append(_hoppers_line(counts["hopper"]))
         lines += _section("would change", self.faults)
         lines += _section("declared not at rest", self.intended)
+        if self.jammed:
+            lines += _section("jammed", self.jammed)
         lines += _section("not judged", self.unjudged)
         lines.append(_D7)
         return "\n".join(lines)
 
     def __repr__(self) -> str:
+        jammed = f", {len(self.jammed)} jammed" if self.jammed else ""
         return (f"<RestReport {self.judged} judged, {len(self.faults)} would "
-                f"change, {len(self.unjudged)} not judged>")
+                f"change{jammed}, {len(self.unjudged)} not judged>")
 
 
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
-    plan where none are given) holding one of the nine families or the
-    five containers is judged by :func:`next_update`, and is at rest where
-    the next round of updates would change nothing (no block changes
-    without a stimulus; a hopper's and a furnace's block entities tick by
-    themselves, and what they do is not judged). A fault on a cell of
-    ``intended`` -- a cell the caller declares not at rest -- is listed
-    under :attr:`RestReport.intended`, never dropped.
+    plan where none are given) holding one of the ten families, the five
+    containers, an arm or a moving piston is judged by :func:`next_update`,
+    and is at rest where the next round of updates would change nothing
+    (no block changes without a stimulus; a hopper's and a furnace's block
+    entities tick by themselves, and what they do is not judged). A piston
+    extended with no arm before it, and a moving piston, are faults though
+    no update changes them; a powered piston held back by what stands
+    before it is at rest by the game, and is listed under
+    :attr:`RestReport.jammed`, whatever ``intended`` says. A fault on a
+    cell of ``intended`` -- a cell the caller declares not at rest -- is
+    listed under :attr:`RestReport.intended`, never dropped.
 
     A signal source, a reader or an analog block outside them
     (:func:`considered`: a button, an observer, a trapped chest) is listed
@@ -3363,7 +4044,7 @@ def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     counts = dict.fromkeys([family for family, _one, _many in _COUNTED]
                            + ["others", "unread"], 0)
     judged = 0
-    faults, held, unjudged = [], [], []
+    faults, held, unjudged, jammed = [], [], [], []
     for cell in asked:
         state = view.state(cell)
         if state is None:
@@ -3382,11 +4063,13 @@ def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
             unjudged.append(Unjudged(cell, state, found.reason))
             continue
         judged += 1
-        if not found.at_rest:
+        if found.at_rest and found.note[:1] == ("jammed",):
+            jammed.append(Jammed(cell, state, found.note[1], found.note[2]))
+        elif not found.at_rest or found.note:
             (held if cell in declared else faults).append(_fault(view, found))
     read = len(asked) - counts["unread"]
     return RestReport(read, judged, tuple(faults), tuple(held), tuple(unjudged),
-                      counts)
+                      counts, tuple(jammed))
 
 
 # --------------------------------------------------------------------------
@@ -3561,6 +4244,23 @@ class _Unsure:
     def entities(self, corner1, corner2):
         return self.view.entities(corner1, corner2)
 
+    def y_range(self, cell):
+        return self.view.y_range(cell)
+
+    def y_range_why(self, cell):
+        told = getattr(self.view, "y_range_why", None)
+        return None if told is None else told(cell)
+
+    def in_border(self, cell):
+        return self.view.in_border(cell)
+
+    def border_why(self):
+        return self.view.border_why()
+
+    @property
+    def save(self):
+        return getattr(self.view, "save", None)
+
     @property
     def seen(self):
         """The ``seen`` list the settle was given, else the view's, where
@@ -3568,6 +4268,101 @@ class _Unsure:
         if self.told is not None:
             return self.told
         return getattr(self.view, "seen", None)
+
+
+class _Reads:
+    """A view that, while ``log`` is a set, adds to it every cell whose
+    block is read of it, every other member the view's own: laid under an
+    :class:`_Unsure`, it tells a settle which cells one answer read."""
+
+    __slots__ = ("view", "log")
+
+    def __init__(self, view):
+        self.view = view
+        self.log = None
+
+    def state(self, cell):
+        if self.log is not None:
+            self.log.add(cell)
+        return self.view.state(cell)
+
+    def __getattr__(self, name):
+        return getattr(self.view, name)
+
+
+def _piston_reads(now, cell, state: BlockState, update) -> tuple:
+    """``(power, geometry)``: the cells whose blocks the piston ``state``
+    at ``cell`` read in ``update``, its update over ``now`` (an
+    :class:`_Unsure`) -- for its power, the cells ``getNeighborSignal``
+    reads up to the first signal above 0, and for its pose, the cells its
+    resolver reads where it is powered and retracted, its arm's cell and
+    the one beyond where it contracts, and its arm's cell where it stands
+    extended. Read again through a view of its own that tells nobody's
+    ``seen`` list, so the settle's asks are told once."""
+    reads = _Reads(now.view)
+    view = _Unsure(reads, now.unsure, now.outputs, now.moving)
+    facing = _properties(state)["facing"]
+    arm = _at(cell, facing)
+    reads.log = set()
+    _quasi(view, cell, facing)
+    power = frozenset(reads.log)
+    reads.log = set()
+    if update.neighbor[:2] == ("event", 0) or update.note[:1] == ("jammed",):
+        _structure(view, cell, facing, True)
+        geometry = frozenset(reads.log)
+    elif update.neighbor[:2] == ("event", 1):
+        geometry = frozenset((arm, _at(arm, facing)))
+    elif _properties(state)["extended"] == "true":
+        geometry = frozenset((arm,))
+    else:
+        geometry = frozenset()
+    reads.log = None
+    return power, geometry
+
+
+def _piston_moves(now, cell, state: BlockState, word: str):
+    """``(word, posed, moves)`` for the piston ``state`` at ``cell`` as it
+    travels (``word`` ``"extend"`` or ``"retract"``) from ``now``:
+    ``posed`` its own cell and its arm's, whose blocks the travel changes
+    and which give and carry no signal in any pose (a piston, its arm and
+    a moving piston conduct nothing and are no source); ``moves`` the
+    cells the blocks it moves leave, come to and are popped in, by its
+    resolver -- extending over ``now``, and retracting, a sticky piston's
+    over ``now`` with its arm's cell cleared, as the game resolves it --
+    empty where it moves none, or None where what it moves cannot be
+    said."""
+    facing = _properties(state)["facing"]
+    arm = _at(cell, facing)
+    posed = frozenset((cell, arm))
+    if word == "extend":
+        found = _structure(now, cell, facing, True)
+        push = facing
+    elif state.name == PISTONS[1]:
+        cleared = _Unsure(now.view.with_cells({arm: BlockState.parse("minecraft:air")}),
+                          now.unsure, now.outputs, now.moving)
+        found = _structure(cleared, cell, facing, False)
+        push = OPPOSITE[facing]
+    else:
+        return word, posed, frozenset()
+    if isinstance(found, Unknown):
+        return word, posed, None
+    resolves, to_push, to_destroy, _reason, _at_cell = found
+    if not resolves:
+        return word, posed, frozenset()
+    return word, posed, (frozenset(to_push) | frozenset(_at(each, push) for each in to_push)
+                         | frozenset(to_destroy))
+
+
+def _meets(travel, power, geometry) -> bool:
+    """Whether a piston that read ``power`` and ``geometry``
+    (:func:`_piston_reads`) read a cell the travel ``travel``
+    (:func:`_piston_moves`) changes: its pose reads any of them, and its
+    power only the cells blocks are moved through, since a piston's cell
+    and its arm's give and carry nothing in any pose."""
+    _word, posed, moves = travel
+    if moves is None:
+        return True
+    return bool(geometry & (posed | moves) or power & moves)
 
 
 def _unsure_gives(view, cell, state: BlockState, toward: str, direct: bool,
@@ -3603,10 +4398,14 @@ class Settled(NamedTuple):
     :class:`Unjudged` for each cell no rule here could settle or judge --
     a source, a reader or an analog block outside the families, held as it
     stands; a container (:data:`CONTAINER_RESTS`) its rest rule does not
-    judge, or finds would change, held as it stands too; a cell whose
+    judge, or finds would change, held as it stands too, and so an arm or
+    a moving piston its rule cannot judge or finds a fault in; a cell whose
     state is unknown; a dispenser or a dropper that fires as the circuit
-    settles, whose firing is not followed; a cell outside, near a change,
-    that could not be judged or read. ``outputs`` is ``(cell, output)``
+    settles, whose firing is not followed; a piston that extends or
+    retracts as it settles, whose travel is not followed; a piston held as
+    laid, extended and powered with no arm of its own before it; a cell outside,
+    near a change, that could not be judged or read. ``outputs`` is
+    ``(cell, output)``
     for every comparator among the cells settled, sorted: the
     ``OutputSignal`` its block entity comes to with its state -- more than
     15 where it reads a container whose stacks hold past their size, which
@@ -3651,7 +4450,12 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     what it reads of a container or past a conductor is contents, which
     no play property moves; a hopper reads its six neighbors, as a lamp
     does, and a dispenser or a dropper those and the six of the cell
-    above it (``DispenserBlock.neighborChanged``)."""
+    above it (``DispenserBlock.neighborChanged``); a piston each neighbor
+    but the one it faces, then each neighbor of the cell above but the
+    piston itself, the cells ``getNeighborSignal`` reads
+    (:func:`_quasi_signals`), and every other piston among ``nodes``,
+    whose pose its resolver or its arm's cell may read, however far its
+    structure reaches."""
     found: set = set()
 
     def through(at, toward: str, silenced: bool) -> None:
@@ -3721,6 +4525,20 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
         for at in (cell, above):
             for side, _step, back in _AROUND:
                 through(_at(at, side), back, False)
+    elif family == "piston":
+        facing = _properties(view.state(cell))["facing"]
+        for side, _step, back in _AROUND:
+            if side != facing:
+                through(_at(cell, side), back, False)
+        above = _at(cell, "up")
+        for side, _step, back in _AROUND:
+            if side != "down":
+                through(_at(above, side), back, False)
+        # Its resolver reads every other piston's pose where it reaches it.
+        for other in nodes:
+            state = view.state(other) if other != cell else None
+            if state is not None and state.name in PISTONS:
+                found.add(other)
     return found
 
 
@@ -3823,6 +4641,20 @@ def _loop_unknown(loop) -> Unknown:
     return Unknown(f"a loop through {_cells_words(loop)}: a clock or a latch, "
                    f"whose state depends on timing this model does not follow",
                    cells=loop)
+
+
+def _travels(laid: BlockState, settled):
+    """``"extend"`` or ``"retract"`` where ``laid`` is a piston that
+    ``settled``, the state a settle brings it to, holds in the other pose;
+    else None, an :class:`Unknown` among them."""
+    if (isinstance(settled, Unknown) or _family(laid) != "piston"
+            or _family(settled) != "piston"):
+        return None
+    was = _properties(laid)["extended"] == "true"
+    now = _properties(settled)["extended"] == "true"
+    if was == now:
+        return None
+    return "extend" if now else "retract"
 
 
 def _forced_of(forced, inside) -> dict:
@@ -4000,6 +4832,30 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     read, so a hopper with nothing to move counts as moving them: an
     unknown that need not have been, never a reading that is wrong. A
     firing is named in ``unjudged``, since what it fires is not followed.
+
+    A piston settles with the rest, to its update's ``after``, powered as
+    ``getNeighborSignal`` reads it: extended where it is powered and its
+    structure resolves, retracted where nothing powers it, held where it
+    is jammed. Its travel is not followed -- no arm is laid or cleared and
+    no block moves -- so a piston that travels is named in ``unjudged``
+    when it does, as a firing is, and from then on what reads the cells
+    its travel changes cannot be said of the world the settle reads: a
+    piston that would travel a second time, or is powered again and held
+    back by what its first travel left, is unknown for the rest of the
+    settle; and so is any other piston whose update reads a cell a travel
+    changes -- its resolver, its arm's cell or the cell beyond it reading
+    the piston's cell, its arm's or a cell a block moves through, its
+    power a cell a block moves through, since a piston, its arm and a
+    moving piston give and carry no signal (:func:`_meets`) -- or, in the
+    same round, a cell another piston's travel changes, the order of the
+    two being the game's. Past ``rounds``, a piston reads every other
+    piston's pose. What else reads a cell a block moves through is read
+    as the cell was laid: what a travel moves is ``motion``'s. A piston
+    held as laid, extended and powered with no arm of its own before it,
+    is named too, since no update gives it one. An arm or a moving piston
+    among the cells is held as it stands, and named where its rule cannot
+    judge it or finds a fault, as a container is.
+
     A view that keeps a ``seen`` list is told every place a settle asks
     for entities. ``NBTError`` for a forced cell outside ``cells``."""
     _refuse_experimental(view)
@@ -4024,14 +4880,16 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
         if family is not None:
             region.append(cell)
             kinds[cell] = family
-        elif cell not in held and _rest_kind(state) is not None:
-            # A container no play property moves: held as it stands, and
-            # named where its rest rule cannot judge it or finds it would
-            # change -- neither of which settling follows.
+        elif cell not in held and (_rest_kind(state) is not None
+                                   or _arm_rest(state) is not None):
+            # A container no play property moves, an arm or a moving
+            # piston: held as it stands, and named where its rest rule
+            # cannot judge it, finds it would change or finds a fault no
+            # update makes -- none of which settling follows.
             found = _next(base, cell, state)
             if isinstance(found, Unknown):
                 unjudged[cell] = Unjudged(cell, state, found.reason)
-            elif not found.at_rest:
+            elif not found.at_rest or found.note[:1] == ("moving",):
                 unjudged[cell] = Unjudged(cell, state, (
                     f"{_fault(base, found).reason}, which settling does not "
                     f"follow"))
@@ -4091,11 +4949,15 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     moving: dict = {}
     fired: dict = {}
     containers: dict = {}
+    # Each piston that has traveled, by an earlier round: (word, posed,
+    # moves), as _piston_moves gives it; no round takes one back.
+    traveled: dict = {}
 
     def evaluate():
         """One round over ``states``, ``unsure`` and ``outputs``, all at
-        once: the states, unknowns and outputs it gives, and what it finds
-        sticks."""
+        once: the states, unknowns and outputs it gives, what it finds
+        sticks, each piston it moves (``{cell: travel}``), what each piston
+        read (``{cell: (power, geometry)}``) and each piston's note."""
         now = _Unsure(base.with_cells(states), unsure, outputs, moving, told)
         live = [cell for cell in dust if cell not in sticky]
         powers = settle_wires(now, live) if live else {}
@@ -4116,6 +4978,9 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                           if kinds[cell] != "dust"}, **next_unsure},
                       outputs, moving, told)
         fresh: dict = {}
+        setting: dict = {}
+        read: dict = {}
+        notes: dict = {}
         for cell in others:
             comparator = kinds[cell] == "comparator"
             if cell in sticky:
@@ -4139,6 +5004,31 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                 if comparator:
                     next_outputs[cell] = _any_output(fresh[cell])
                 continue
+            if kinds[cell] == "piston":
+                notes[cell] = found.note
+                power, geometry = read[cell] = _piston_reads(now, cell, states[cell], found)
+                met = [other for other in sorted(traveled)
+                       if other != cell and _meets(traveled[other], power, geometry)]
+                if met:
+                    # What it reads, a travel moves, and no travel is
+                    # followed: unknown for the rest of the settle.
+                    fresh[cell] = next_unsure[cell] = Unknown(
+                        f"whether the piston at {cell} moves reads cells the "
+                        f"travel of the piston at {met[0]} moves, which is not "
+                        f"followed here", cells=(cell, *met))
+                    continue
+                word = _travels(states[cell], found.after)
+                if cell in traveled and (word is not None
+                                         or found.note[:1] == ("jammed",)):
+                    done = "extended" if traveled[cell][0] == "extend" else "retracted"
+                    fresh[cell] = next_unsure[cell] = Unknown(
+                        f"the piston at {cell} would {word or 'extend'} as the "
+                        f"circuit settles once it has {done}: a second travel "
+                        f"reads what the first moved, which is not followed here",
+                        cells=(cell,))
+                    continue
+                if word is not None:
+                    setting[cell] = _piston_moves(now, cell, states[cell], word)
             after = _properties(found.after)
             if kinds[cell] == "repeater" and after["locked"] == "true" and cell in unsure:
                 # Locked, it holds a powered nobody could say.
@@ -4156,13 +5046,25 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
             if comparator:
                 next_outputs[cell] = dict(found.block_entity).get("OutputSignal",
                                                                   outputs[cell])
-        return next_states, next_unsure, next_outputs, fresh
+        return next_states, next_unsure, next_outputs, fresh, setting, read, notes
 
     applied = 0
     while True:
         _movers(_Unsure(base.with_cells(states), unsure, outputs, moving, told),
                 view, hoppers, firers, moving, fired, containers)
-        next_states, next_unsure, next_outputs, fresh = evaluate()
+        next_states, next_unsure, next_outputs, fresh, setting, read, notes = evaluate()
+        # Pistons traveling in one round, one reading what another moves:
+        # which goes first is the order the game updates them in.
+        for cell in sorted(setting):
+            met = [other for other in sorted(setting)
+                   if other != cell and _meets(setting[other], *read[cell])]
+            if met:
+                fresh[cell] = next_unsure[cell] = Unknown(
+                    f"whether the piston at {cell} moves reads cells the piston at "
+                    f"{met[0]} moves in the same round: which moves first is the "
+                    f"order the game updates them in, which this model does not "
+                    f"follow", cells=(cell, *met))
+                next_states[cell] = states[cell]
         sticky.update(fresh)
         shifted = {cell for cell in free
                    if next_states[cell] != states[cell]
@@ -4179,6 +5081,8 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
         if not shifted or applied == rounds:
             break
         states, unsure, outputs = next_states, next_unsure, next_outputs
+        # A piston that may have moved, unknown or not, moved what it moves.
+        traveled.update(setting)
         applied += 1
     final: dict = {}
     if shifted:
@@ -4223,6 +5127,16 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
             unjudged.setdefault(cell, Unjudged(cell, base.state(cell), value.reason))
     for cell in sorted(fired):
         unjudged.setdefault(cell, Unjudged(cell, base.state(cell), fired[cell]))
+    for cell in sorted(traveled):
+        if not isinstance(final[cell], Unknown):
+            unjudged.setdefault(cell, Unjudged(cell, base.state(cell), (
+                f"the piston at {cell} would {traveled[cell][0]} as the circuit "
+                f"settles: what its travel moves is not followed here")))
+    for cell in sorted(notes):
+        if (cell not in traveled and notes[cell][:1] == ("headless",)
+                and not isinstance(final[cell], Unknown)):
+            unjudged.setdefault(cell, Unjudged(cell, base.state(cell), (
+                f"{notes[cell][2]}, which settling does not follow")))
     # What the settled cells leave beside them: a play property nobody can
     # say reads as unknown; a shape nobody can say reads as itself.
     settled_view = _Unsure(base.with_cells(states), {
@@ -4255,16 +5169,45 @@ def rest_states(view: PlanView, cells) -> dict:
     nothing forced, each dust's sides as :func:`wire_sides` gives them,
     ``{cell: BlockState}`` in cell order. Refused
     (:class:`~heaton_voxel.craft.errors.Refused`, every cell an
-    :class:`Unjudged` in its ``faults``) where any of them has no state
-    this model can name: a machine is written at rest."""
+    :class:`Unjudged` in its ``faults``, in cell order) where any of them
+    has no state this model can name; where a piston among them would
+    extend or retract at rest: a machine is written at rest, in the pose
+    it rests in, and settling moves no block, so the arm and what a travel
+    moves are the rule's to lay (``motion.apply``); and where a piston
+    among them stands extended and powered with no arm of its own before
+    it, which no update gives it (:func:`settle` names it)."""
     _refuse_experimental(view)
     found = settle(view, cells)
-    faults = [Unjudged(cell, view.state(cell), value.reason)
-              for cell, value in found.states.items() if isinstance(value, Unknown)]
+    named = {each.cell: each for each in found.unjudged}
+    unknown, moved, headless = [], [], []
+    for cell, value in found.states.items():
+        laid = view.state(cell)
+        if isinstance(value, Unknown):
+            unknown.append(Unjudged(cell, laid, value.reason))
+            continue
+        word = _travels(laid, value)
+        if word is not None:
+            moved.append(Unjudged(cell, laid, (
+                f"the piston at {cell} would {word} at rest: a machine is written "
+                f"in the pose it rests in, its arm and what it has moved with it")))
+        elif _family(value) == "piston" and cell in named:
+            # A piston settle holds as laid and still names: headless.
+            headless.append(named[cell])
+    faults = sorted(unknown + moved + headless, key=lambda each: each.cell)
     if faults:
+        kinds = [words for words, those in (
+            (("cells", "have no rest this model can name"), unknown),
+            (("pistons", "would move at rest"), moved),
+            (("pistons", "stand extended with no arm before them"), headless))
+            if those]
+        if len(kinds) == 1:
+            what = " ".join(kinds[0])
+        else:
+            what = "cells " + " or ".join(
+                verb if noun == "cells" else f"are pistons that {verb}"
+                for noun, verb in kinds)
         raise Refused(f"a machine is written at rest, and {len(faults)} of these "
-                      f"cells have no rest this model can name, first: {faults[0]}",
-                      faults=faults)
+                      f"{what}, first: {faults[0]}", faults=faults)
     return dict(found.states)
 
 
@@ -4326,8 +5269,9 @@ class Reach(NamedTuple):
     driver thrown -- ``"lit"`` or ``"dark"`` for a lamp or a torch,
     ``"powered"`` or ``"unpowered"`` for dust, a repeater or a comparator,
     ``"locked"`` or ``"unlocked"`` for a hopper, ``"triggered"`` or
-    ``"untriggered"`` for a dispenser or a dropper -- each an
-    :class:`Unknown` where the settle could not say."""
+    ``"untriggered"`` for a dispenser or a dropper, ``"extended"`` or
+    ``"retracted"`` for a piston -- each an :class:`Unknown` where the
+    settle could not say."""
 
     net: str
     driver: tuple
@@ -4361,11 +5305,11 @@ class Finding(NamedTuple):
 
 #: The families a load is read from (:func:`_reading` reads each).
 _READABLE = ("dust", "repeater", "torch", "wall torch", "lamp", "comparator",
-             "hopper", "dispenser", "dropper")
+             "hopper", "dispenser", "dropper", "piston")
 
 #: The loads, in a refusal's words.
 _LOAD_WORDS = ("dust, a lamp, a redstone torch, a repeater, a comparator, a "
-               "hopper, a dispenser or a dropper")
+               "hopper, a dispenser, a dropper or a piston")
 
 
 def _the(state: BlockState) -> str:
@@ -4390,6 +5334,8 @@ def _reading(value):
         return "unlocked" if props["enabled"] == "true" else "locked"
     if family in ("dispenser", "dropper"):
         return "triggered" if props["triggered"] == "true" else "untriggered"
+    if family == "piston":
+        return "extended" if props["extended"] == "true" else "retracted"
     return "lit" if props["lit"] == "true" else "dark"
 
 
@@ -4529,8 +5475,10 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
 
     A load is read as dust, a repeater or a comparator powered or not, a
     lamp or a torch lit or dark, a hopper locked or not, a dispenser or a
-    dropper triggered or not; ``NBTError`` for a driver or a load outside
-    ``cells``, and for a load of any other block. Exact under the game's
+    dropper triggered or not, a piston extended or retracted where it
+    settles, its travel not followed (:func:`settle`); ``NBTError`` for a
+    driver or a load outside ``cells``, and for a load of any other block.
+    Exact under the game's
     rules where the circuit holds no loop a driver disturbs; a loop, a
     lock that moves, a comparator reading contents that move, and
     whatever reads them are unjudged."""

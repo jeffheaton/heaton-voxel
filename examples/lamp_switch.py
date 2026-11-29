@@ -113,7 +113,8 @@ DEVICES = frozenset(
 RETIRING = ".retiring-"
 
 
-def worksite_directory(world: str, name, *, path=os.path) -> str:
+def worksite_directory(world: str, name, *, example: str = "lamp-switch",
+                       path=os.path) -> str:
     """``<world>/worksites/<name>``: the directory a write takes its
     snapshot into, and the one directory it may take out again.
 
@@ -125,10 +126,13 @@ def worksite_directory(world: str, name, *, path=os.path) -> str:
     session's ``lamp-switch`` there and ``.. `` the world itself; not one
     of the :data:`DEVICES` Windows keeps; not beginning
     :data:`RETIRING`; and, whatever else a system makes of a name,
-    resolving directly under the worksites. ``path`` is the path module
-    that joins and resolves it, the system's own unless a caller asks
-    what another makes of a name -- ``ntpath`` what Windows does, though
-    only Windows itself resolves a device."""
+    resolving directly under the worksites. ``example`` is the plain name
+    the refusal offers in its place, the example's own default: a session
+    of :func:`lay` passes its label hyphenated, so a hopper run's says
+    ``hopper-run``. ``path`` is the path module that joins and resolves
+    it, the system's own unless a caller asks what another makes of a
+    name -- ``ntpath`` what Windows does, though only Windows itself
+    resolves a device."""
     home = path.join(world, "worksites")
     if not isinstance(name, str) or name in ("", ".", ".."):
         why = ""
@@ -149,7 +153,7 @@ def worksite_directory(world: str, name, *, path=os.path) -> str:
         return path.join(home, name)
     raise NBTError(f"the name is the worksite's directory under the "
                    f"world's worksites, so a plain name such as "
-                   f"lamp-switch, not {name!r}{why}")
+                   f"{example}, not {name!r}{why}")
 
 
 def refuse_unless_a_worksite(target: str) -> None:
@@ -249,7 +253,9 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     function of the placed circuit giving one more line, said right after
     the result is described: what a person does with the machine.
     ``name`` is the worksite's and the machine's, held to
-    :func:`worksite_directory`.
+    :func:`worksite_directory`, whose refusal offers the label hyphenated
+    as the plain name to give -- ``lamp-switch``, ``hopper-run`` -- which
+    is each example's default ``--name``.
 
     The first line, said before anything is opened, is where it stands
     and the hash class of its site: for a rule holding dust or a piston,
@@ -285,7 +291,8 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     if world_is_open(world):
         raise NBTError(f"{world} is open in Minecraft: quit to the title "
                        f"screen first, or the game overwrites this build")
-    target = worksite_directory(world, name)
+    target = worksite_directory(world, name,
+                                example=label.replace(" ", "-"))
     if write and os.path.lexists(target):
         refuse_unless_a_worksite(target)
     if callable(rule):
