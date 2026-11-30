@@ -75,8 +75,8 @@ the game says is neither a container nor ticked by its block (the driver's
 ``counted``). A case
 **passes** when every copy of every execution held and their traces are
 one, or several where the case may differ by chance (a dropped item, an
-entity, a dispenser holding anything, a dropper firing at no container,
-:func:`deterministic_required`); it
+entity, a dispenser holding anything, a dropper firing at no container, a
+daylight detector on the game time's beat, :func:`deterministic_required`); it
 **varies** when every copy held but a case that must be identical split;
 it **fails** otherwise. The play table is every property a passing case
 changed after its wake, the build's properties (``scenario.NEVER_PLAY``)
@@ -371,6 +371,9 @@ _HOPPER = "minecraft:hopper"
 _DISPENSER = "minecraft:dispenser"
 _DROPPER = "minecraft:dropper"
 _AIR = "minecraft:air"
+#: Reads the sky on the beat of the game time, ``getGameTime() % 20``,
+#: which is the launch's and no case's (``DaylightDetectorBlock.tickEntity``).
+_DAYLIGHT_DETECTOR = "minecraft:daylight_detector"
 
 
 # --------------------------------------------------------------------------
@@ -1473,10 +1476,12 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
     None stands one every chunk, R = 0). Cases go into numbered
     environments, a new one when the next case would take a batch past
     ``50 // repeats`` cases, :data:`CHUNKS_PER_BATCH` chunks or half the
-    tick budget, and a case that sets the clock alone. Raises
-    :class:`NBTError`, naming the case, for an execution that would stand
-    no copy, a row no player stand within ``reach`` covers, and a residue
-    that is none a seamed site of the case's size has.
+    tick budget, and a case that sets the clock alone, the cases that set
+    none batched first, each in its order (their regions stay in case
+    order, so no copy moves). Raises :class:`NBTError`, naming the case,
+    for an execution that would stand no copy, a row no player stand
+    within ``reach`` covers, and a residue that is none a seamed site of
+    the case's size has.
 
     ``plan`` holds ``"cases"`` (case id to :class:`Planned`), ``"batches"``
     (environment to case ids), ``"chunks"``, ``"players"`` and
@@ -1551,7 +1556,14 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
     environments = {}
     batch, count, forced, ticks, alone = 0, 0, 0, 0, False
     per_batch = max(1, TESTS_PER_BATCH // repeats)
-    for case, chunks, load, clock in loads:
+    # The cases that set no clock are batched first and those that set one
+    # after them, each in its order of planning: a case that sets the clock
+    # stands alone, so taken in planning order it would cut the cases
+    # between two of them into batches of one. Only the batching is
+    # reordered; every case's region, and so every copy's position, is
+    # laid out in planning order above, and a family that sets no clock is
+    # batched as it always was.
+    for case, chunks, load, clock in sorted(loads, key=lambda entry: entry[3]):
         if count and (alone or clock or count + 1 > per_batch
                       or forced + chunks > CHUNKS_PER_BATCH
                       or ticks + load > TICK_BUDGET // 2):
@@ -1878,21 +1890,29 @@ def _filled_slots(data) -> set:
 
 def deterministic_required(case) -> bool:
     """Whether every copy of ``case`` must leave one trace: unless something
-    in it draws on the level's unseeded random or spawns an entity, so that
-    the case is judged on its assertions alone -- its layout holds an
-    entity; its scenario drops an item; a dispenser holds any item, or is
-    put one (a dispense may spawn or draw); a dropper faces a cell holding
-    no container (it spawns its item with a random motion); a hopper pushes
-    into a dropper or a dispenser (it can hand it a second stack); or a
-    dropper's or dispenser's filled slots, and the slots the scenario's
-    puts name in it, number more than one (``getRandomSlot`` draws among
-    them). Each state is read as the game loads it. A scenario cannot opt
-    out by itself, and a case so judged may still come out deterministic."""
+    in it draws on the level's unseeded random, spawns an entity or reads
+    the game time, so that the case is judged on its assertions alone --
+    its layout holds an entity; its scenario drops an item; a dispenser
+    holds any item, or is put one (a dispense may spawn or draw); a dropper
+    faces a cell holding no container (it spawns its item with a random
+    motion); a hopper pushes into a dropper or a dispenser (it can hand it
+    a second stack); a dropper's or dispenser's filled slots, and the slots
+    the scenario's puts name in it, number more than one (``getRandomSlot``
+    draws among them); or the layout holds a daylight detector, which
+    reads the sky only on a game tick that is a multiple of 20, so where
+    that beat falls against a case's ticks is the launch's game time and a
+    measure from a clock's change is a spread, never one tick -- such a
+    case holds its arithmetic exactly by a ``Delay`` counted from the
+    detector's own change. Each state is read as the game loads it
+    (``loads_as``: an id with no namespace is minecraft's, a retired name the
+    block it became). A scenario cannot opt out by itself, and a case so judged may still come out deterministic."""
     layout = case.layout
     steps = case.scenario.steps
     if layout.entities or any(isinstance(step, Drop) for step in steps):
         return False
-    states = {cell: state.canonical() for cell, state in layout_cells(layout).items()}
+    states = {cell: loads_as(state) for cell, state in layout_cells(layout).items()}
+    if any(state.name == _DAYLIGHT_DETECTOR for state in states.values()):
+        return False
     puts: dict = {}
     for step in steps:
         if isinstance(step, Put):

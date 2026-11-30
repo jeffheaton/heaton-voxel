@@ -10,8 +10,11 @@ scenarios the game is asked, what it answered, and the rules.
 The values a session names -- :class:`Part`, :class:`Circuit` with its
 ports, nets and strokes (:class:`Stroke`) and the kinds a net carries
 (``NET_KINDS``), the rules (:class:`LampSwitch`, :class:`HopperRun`,
-:class:`ItemSorter`, :class:`RetractableBridge`, :class:`PistonDoor`) and
-the proof levels -- are exported from here; the rest is imported from its
+:class:`ItemSorter`, :class:`RetractableBridge`, :class:`PistonDoor`, and
+the lighting and clocks of the core set's first group,
+:class:`ObserverTap`, :class:`NightLights`, :class:`SwitchedLights`,
+:class:`RepeaterClock`, :class:`HopperClock` and :class:`DaylightClock`)
+and the proof levels -- are exported from here; the rest is imported from its
 module:
 
 * ``layout`` -- the layout text every verdict is pinned to, and its
@@ -33,9 +36,14 @@ module:
 * ``standing`` -- what a machine is held to before it is written and
   after: its play, its signals and its surroundings.
 * ``mixin`` -- ``Builder.machine``, the writer, and ``MachineResult``.
-* ``amenities`` -- the rules of the catalog's last category.
-* ``itemways`` -- item routes: ``HopperRun``, ``ItemSorter``.
+* ``amenities`` -- the rules of the catalog's last category:
+  ``LampSwitch``, ``NightLights``, ``SwitchedLights``.
+* ``itemways`` -- item routes: ``HopperRun``, ``ItemSorter``,
+  ``HopperClock``.
 * ``pistons`` -- pistons: ``RetractableBridge``, ``PistonDoor``.
+* ``sensors`` -- machines that answer a change in the world:
+  ``ObserverTap``.
+* ``timing`` -- clocks: ``RepeaterClock``, ``DaylightClock``.
 
 Where each design came from
 ---------------------------
@@ -102,21 +110,84 @@ Where each design came from
 |                        | the lever hangs on; fixture                        |
 |                        | ``fixtures/machines/doors.json``                   |
 +------------------------+----------------------------------------------------+
+| ``ObserverTap``        | a floor lever in the cell an observer watches and  |
+|                        | a redstone lamp behind it, lit by the observer's   |
+|                        | 2-tick pulse (the game's ``ObserverBlock``,        |
+|                        | ``LeverBlock``, ``RedstoneLampBlock``); a slice,   |
+|                        | the observer's own rig; ours: the three layouts,   |
+|                        | watching north, up and down; fixture               |
+|                        | ``fixtures/machines/sensors.json``                 |
++------------------------+----------------------------------------------------+
+| ``NightLights``        | redstone lamps under and beside an inverted        |
+|                        | daylight detector, lit while the sky is darker     |
+|                        | than full day (the game's                          |
+|                        | ``DaylightDetectorBlock``,                         |
+|                        | ``RedstoneLampBlock``); the lamp by an inverted    |
+|                        | sensor is the commonest night light there is,      |
+|                        | re-expressed from those two classes; ours: the     |
+|                        | one- and five-lamp layouts; fixture                |
+|                        | ``fixtures/machines/lights.json``                  |
++------------------------+----------------------------------------------------+
+| ``SwitchedLights``     | a wall lever powering its block, a wall torch on   |
+|                        | the far side and a second torch over it carrying   |
+|                        | the level up the wall, dust on the ceiling and a   |
+|                        | lamp under each dust (the game's ``LeverBlock``,   |
+|                        | ``RedstoneWallTorchBlock``,                        |
+|                        | ``RedstoneTorchBlock``, ``RedstoneWireBlock``,     |
+|                        | ``RedstoneLampBlock``); the two-torch tower is the |
+|                        | standard way up a wall, re-expressed from them; no |
+|                        | observer, whose output is a pulse and never a      |
+|                        | level; ours: the ceiling layout; fixture           |
+|                        | ``fixtures/machines/lights.json``                  |
++------------------------+----------------------------------------------------+
+| ``RepeaterClock``      | a torch on a block, two repeaters and a ring of    |
+|                        | dust back into that block, the torch's signal      |
+|                        | going round and putting it out (the game's         |
+|                        | ``RedstoneTorchBlock``, ``RepeaterBlock``); the    |
+|                        | torch-and-repeater loop is a standard clock,       |
+|                        | re-expressed from them; ours: the hold, a second   |
+|                        | torch the enable lever puts out; fixture           |
+|                        | ``fixtures/machines/clocks.json``                  |
++------------------------+----------------------------------------------------+
+| ``HopperClock``        | two hoppers passing items back and forth, each     |
+|                        | read by a subtract comparator whose side input is  |
+|                        | its own hopper's lock line, the line the other     |
+|                        | comparator drives, so the two comparators are the  |
+|                        | latch (the game's ``HopperBlockEntity``,           |
+|                        | ``HopperBlock``, ``ComparatorBlock``); the         |
+|                        | well-known hopper clock keeps its direction in a   |
+|                        | redstone block between two sticky pistons, which   |
+|                        | cannot be written at rest, so this latch and its   |
+|                        | hold are ours; fixture                             |
+|                        | ``fixtures/machines/clocks.json``                  |
++------------------------+----------------------------------------------------+
+| ``DaylightClock``      | an inverted daylight detector, a repeater reading  |
+|                        | it and an observer watching the repeater, which    |
+|                        | turns once at dusk and once at dawn, so the lamp   |
+|                        | behind the observer blinks at each (the game's     |
+|                        | ``DaylightDetectorBlock``, ``RepeaterBlock``,      |
+|                        | ``ObserverBlock``); ours; fixture                  |
+|                        | ``fixtures/machines/clocks.json``                  |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
-from .amenities import LampSwitch  # noqa: F401
+from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Found, Joined, Net, Port, Stroke,
                       Tiled, casing_class, casing_members)
-from .itemways import HopperRun, ItemSorter  # noqa: F401
+from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
 from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
+from .sensors import ObserverTap  # noqa: F401
 from .standing import played  # noqa: F401
+from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["Circuit", "Found", "HAND", "HopperRun", "ItemSorter", "Joined",
-           "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS", "Net", "PART_KINDS",
+__all__ = ["Circuit", "DaylightClock", "Found", "HAND", "HopperClock",
+           "HopperRun", "ItemSorter", "Joined", "LAYOUT_FORMAT", "LampSwitch",
+           "NET_KINDS", "Net", "NightLights", "ObserverTap", "PART_KINDS",
            "PORT_KINDS", "PROOF_LEVELS", "Part", "PistonDoor", "Port", "Proof",
-           "RetractableBridge", "Stroke", "Tiled", "VOLUMES", "casing_class",
-           "casing_members", "catalog", "played", "proof_of"]
+           "RepeaterClock", "RetractableBridge", "Stroke", "SwitchedLights",
+           "Tiled", "VOLUMES", "casing_class", "casing_members", "catalog",
+           "played", "proof_of"]

@@ -108,8 +108,10 @@ protocol 1, as ``tools/game_harness.py`` reads one back
 beside them, the chunks awaited until they tick, a snapshot and an entity
 read of every box; each ``--put``; each ``--then`` step in the order given
 -- ``use X Y Z``, a lever there worked as a player works it, ``wait N``
-ticks, and ``read NAME``, a snapshot ``NAME_<i>`` and an entity read of
-every box; ``--wait`` ticks; then a snapshot and an entity read again.
+ticks, ``read NAME``, a snapshot ``NAME_<i>`` and an entity read of
+every box, and ``time N``, the overworld clock set to ``N`` (0 to 24000),
+as a scenario's ``SetTime`` sets it, the bench's rules then holding it
+there; ``--wait`` ticks; then a snapshot and an entity read again.
 :func:`seeded_faults` holds it: every cell of each box in the game's first
 snapshot, taken before any put or step, the state the world stores there;
 every stored block entity of each box typed-equal (``Contents.read``) to
@@ -177,6 +179,25 @@ at ``first`` -- the one ``fixtures/machines/seeded/machines.json`` is
 vendored by. It reads counts and states and no tick of the sort, so it says
 nothing of the order the game ticks the sorter's hoppers in.
 
+**Making the clocks' world** (``--make-clocks DIR``, :func:`clocks_world`):
+a padded copy of ``fixtures/modern/`` into which the catalog's switched
+lights of four lamps, repeater clock at delays (4, 4), hopper clock of five
+items, night lights of five lamps and daylight clock are written by
+``Builder.machine`` at the default ``proof=``, each at ``run`` at an
+interior site, under open sky and inside one chunk, or refused as the
+writer refuses, then ``finish()``, made in a new directory; each box and
+the cells its run works printed, with the ``--seeded`` command that works
+them in place (:func:`clocks_command`): each levered machine through its
+own scenario, its lever used and its lamps read at that scenario's ticks
+(:func:`clock_steps`), its box at rest again as at ``first`` and the
+hopper clock's items home; then ``--then time 18000`` and the read
+``night``, every night light lit and the daylight clock as its night stand
+holds it, and ``--then time 6000`` and the read ``day``, both as at
+``first`` -- the one ``fixtures/machines/seeded/clocks.json`` is vendored
+by. A detector turns on the 20-tick beat of the launch's game time, so the
+sky's machines are read two beats after each change of the clock, never at
+a tick of their own.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -187,21 +208,22 @@ Usage::
         [--version 26.3] [--quick] [--dry-run] [--keep]
     python tools/bench_machine.py <world> --seeded --box ... [--box ...]
         [--put X Y Z ITEM COUNT [SLOT] ...]
-        [--then use X Y Z | --then wait N | --then read NAME ...]
+        [--then use X Y Z | --then wait N | --then read NAME | --then time N ...]
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--vendor PATH]
     python tools/bench_machine.py --make-seeded DIR [--away]
     python tools/bench_machine.py --make-slices DIR
     python tools/bench_machine.py --make-machines DIR
+    python tools/bench_machine.py --make-clocks DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
 written), a fault gate 8 found, a scenario that did not hold, or one
 ``--record`` could not write
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
-nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``:
-a directory that is there and holds something, or a refusal while the
+nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
+``--make-clocks``: a directory that is there and holds something, or a refusal while the
 world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
@@ -246,8 +268,9 @@ from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # 
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
-    FACINGS, FRAMES, LOCAL_FAMILY, Holds, Put, Scenario, Snapshot, Unchanged, Wait,
-    Wake, hash_class, layout_cells, read_local_verdicts)
+    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, Snapshot,
+    Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
+from heaton_voxel.craft.build.machines.timing import DaylightClock  # noqa: E402
 from heaton_voxel.craft.contents import (  # noqa: E402
     MINECART_KINDS, Contents, Occupant, kind_of)
 from heaton_voxel.craft.errors import Refused  # noqa: E402
@@ -825,13 +848,15 @@ def _together(comparisons) -> Comparison:
 def _rule_kind(state) -> str | None:
     """The rest rule the model judges ``state``'s block by, by its own
     class: a family of ``redstone.FAMILIES`` (the piston base among them),
-    a container of ``redstone.CONTAINER_RESTS``, or a piston's arm or a
-    moving piston of ``redstone.ARM_RESTS``, or None."""
+    a container of ``redstone.CONTAINER_RESTS``, a piston's arm or a
+    moving piston of ``redstone.ARM_RESTS``, or an observer or a daylight
+    detector of ``redstone.SENSOR_RESTS``, or None -- the four tables in
+    the order ``redstone._kind_of`` reads them."""
     chain = classes_of(state.name)
     if not chain:
         return None
     return (redstone.FAMILIES.get(chain[0]) or redstone.CONTAINER_RESTS.get(chain[0])
-            or redstone.ARM_RESTS.get(chain[0]))
+            or redstone.ARM_RESTS.get(chain[0]) or redstone.SENSOR_RESTS.get(chain[0]))
 
 
 def wake_moves(trace):
@@ -1234,7 +1259,10 @@ def stand_of(boxes) -> tuple:
 
 #: The verbs of a seeded run's ``then`` steps, as :func:`seeded_steps` takes
 #: them and ``--then`` spells them.
-THEN_VERBS = ("use", "wait", "read")
+THEN_VERBS = ("use", "wait", "read", "time")
+#: The clock a ``("time", clock)`` step may set, as a scenario's ``SetTime``
+#: may: 0 to 24000, a day's game ticks.
+TIME_RANGE = (0, 24000)
 #: The reads every seeded run takes, before its puts and after its wait;
 #: a ``("read", name)`` step names another.
 SEEDED_READS = ("first", "last")
@@ -1261,8 +1289,11 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
     a lever worked there as a player works it (``pull_abs``), ``("wait",
     ticks)`` that many ticks (``wait``), ``("read", name)`` a snapshot
     ``<name>_<i>`` of each box and an entity read of each, as the first
-    reads are taken; ``wait`` ticks; then a snapshot ``last_<i>`` and an
-    entity read of each box again."""
+    reads are taken, and ``("time", clock)`` the overworld clock set to
+    ``clock`` (``set_time``, the protocol-1 step ``Bench.java`` performs as
+    a scenario's ``SetTime`` is performed: the test helper's ``setTime``),
+    the bench's rules holding it there; ``wait`` ticks; then a snapshot
+    ``last_<i>`` and an entity read of each box again."""
     boxes = [_box(low, high) for low, high in boxes]
     steps = [{"op": "force_abs", "from": list(low), "to": list(high)}
              for low, high in boxes]
@@ -1285,6 +1316,10 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
                                   and all(type(v) is int for v in value)):
             raise NBTError(f"a seeded run's use is at a cell, three whole numbers, "
                            f"not {value!r}")
+        if verb == "time" and not (type(value) is int
+                                   and TIME_RANGE[0] <= value <= TIME_RANGE[1]):
+            raise NBTError(f"a seeded run's time is a whole number of game ticks, "
+                           f"{TIME_RANGE[0]} to {TIME_RANGE[1]}, not {value!r}")
     named = [value for verb, value in then if verb == "read"]
     for name in named:
         if not _read_name(str(name)) or name in SEEDED_READS or named.count(name) > 1:
@@ -1301,6 +1336,8 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
             steps.append({"op": "wait", "ticks": value})
         elif verb == "read":
             steps += reads(value)
+        elif verb == "time":
+            steps.append({"op": "set_time", "time": value})
         else:
             raise NBTError(f"a seeded run's step is one of {', '.join(THEN_VERBS)}, "
                            f"not {verb!r}")
@@ -2164,6 +2201,37 @@ def _family_cases(family: str, rerun: str = "--all") -> tuple:
     return sc.read_cases(path)
 
 
+def case_scenario(rule, name: str) -> tuple:
+    """``(case id, unplaced circuit, scenario)``: the scenario named
+    ``name`` among the cases ``rule`` passes (``rule.cases()``, each
+    ``(case id, circuit, scenarios, expect)``, those whose ``expect`` is
+    ``"pass"``), with the case and the circuit it is asked of.
+
+    The seeded runs of the clocks pick a scenario this way, never by
+    unpacking ``rule.scenarios()``: ``DaylightClock.scenarios()`` is the
+    pair ``(noon, dusk)``, and its ``midnight`` and ``dawn`` are asked of
+    another circuit, ``night()``, through ``night_scenarios()`` -- both in
+    its ``cases()``, which is what the probe runs and so what a vendored
+    record is of. A twin's case is never read, though it may share a
+    scenario's name (``dusk``). Refused (``NBTError``): no passing case
+    holds a scenario of that name, the refusal naming those they hold, and
+    more than one does, naming them (``LampSwitch``'s cross-run asks its
+    rule's own ``on_off``)."""
+    found = [(case_id, circuit, scenario)
+             for case_id, circuit, scenarios, expect in rule.cases()
+             if expect == "pass"
+             for scenario in scenarios if scenario.name == name]
+    if not found:
+        held = sorted({scenario.name for _, _, scenarios, expect in rule.cases()
+                       if expect == "pass" for scenario in scenarios})
+        raise NBTError(f"no case {rule!r} passes asks a scenario named {name!r}: "
+                       f"its passing cases ask {', '.join(held) or 'none'}")
+    if len(found) > 1:
+        raise NBTError(f"more than one case {rule!r} passes asks a scenario named "
+                       f"{name!r}: {', '.join(case_id for case_id, _, _ in found)}")
+    return found[0]
+
+
 def slice_measures(made) -> dict:
     """``{name: {measure: ticks}}``: what the vendored record of each slice
     of :data:`SLICE_MEASURES` measured, the record of its layout, at the
@@ -2503,6 +2571,400 @@ def machines_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The clocks' world: the lights and clocks as the writer writes them, worked
+# in place by the game, by day and then by night
+# --------------------------------------------------------------------------
+
+#: Each machine the clocks' world holds, in the order it is written and
+#: worked, by its catalog name, with the floor block it stands on, unturned.
+#: Every one floats over the 26.3 fixture's two finished chunks of ground,
+#: (-31, 0) and (-30, 0), whose ground tops out at y=65, as the slices do,
+#: so every cell of a box the machine does not write is air and nothing
+#: stands over a daylight detector to the world's top: each is under open
+#: sky. Each lies inside one chunk -- a clock astride a chunk border is
+#: what the writer names as not run (PLAN.md's chunk-border finding) --
+#: three cells of air or more lie between the boxes, and each stands at an
+#: interior hash class -- the switched lights' 6, the repeater clock's 12
+#: and the hopper clock's 10, each of which holds dust, and the night
+#: lights' and the daylight clock's 8, whose verdicts cover every site --
+#: where the positional verdicts were made.
+CLOCKS_AT = (("SwitchedLights", (-484, 72, 4)),
+             ("RepeaterClock", (-478, 72, 6)),
+             ("HopperClock", (-491, 72, 3)),
+             ("NightLights", (-490, 72, 13)),
+             ("DaylightClock", (-476, 72, 12)))
+#: Which catalog sample of each the clocks' world writes, by the attribute
+#: that tells its samples apart; the daylight clock has one.
+CLOCK_SAMPLES = {"SwitchedLights": ("lamps", 4), "RepeaterClock": ("delays", (4, 4)),
+                 "HopperClock": ("items", 5), "NightLights": ("lamps", 5)}
+#: The machines a lever works, each through its own scenario
+#: (:func:`clock_steps`), in the order the run works them, with that
+#: scenario's name and the prefix of the reads it takes.
+CLOCKS_LEVERED = (("SwitchedLights", "on_off", "lights"),
+                  ("RepeaterClock", "run", "repeater"),
+                  ("HopperClock", "run", "hopper"))
+#: The machines the sky works, read after the clock is set to night and
+#: again after it is set back to day.
+CLOCKS_SKY = ("NightLights", "DaylightClock")
+#: Where the clocks' seeded run is vendored, from the repository's root.
+CLOCKS_VENDOR = "fixtures/machines/seeded/clocks.json"
+#: The clock the run sets for its night read -- the daylight clock's own
+#: night, at which an inverted detector under open sky reads
+#: ``DaylightClock.NIGHT_POWER`` -- and the one it sets back for its day
+#: read, the bench's noon, at which every machine was written.
+CLOCKS_NIGHT = DaylightClock.NIGHT_TIME
+CLOCKS_DAY = game_harness.BENCH_CLOCK
+#: Ticks the run waits after each change of the clock before it reads the
+#: sky's machines: two of the detector's beats. A detector reads the sky
+#: only on a game tick that is a multiple of 20, at a tick the launch's
+#: game time decides, so it has turned within the first 20; the daylight
+#: clock's lamp is dark again ``DARK_AFTER_BEAT`` after that, 30 at most,
+#: and the night lights' lamps go dark 4 ticks after it at dawn.
+CLOCKS_SKY_WAIT = 2 * DaylightClock.BEAT
+#: The reads the clocks' run takes after the levered machines', by name.
+CLOCKS_SKY_READS = ("night", "day")
+
+
+def _clock_rule(entry):
+    """The catalog sample of a :data:`CLOCKS_AT` entry's rule the clocks'
+    world writes (:data:`CLOCK_SAMPLES`)."""
+    found = catalog.samples(entry)
+    if entry.rule in CLOCK_SAMPLES:
+        attribute, value = CLOCK_SAMPLES[entry.rule]
+        found = [rule for rule in found if getattr(rule, attribute) == value]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {entry.rule} the "
+                       f"clocks' world could write, and it writes one")
+    return found[0]
+
+
+def _clock_cells(name: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the clocks' world its seeded
+    run names, by role: each one's lever and lamp or lamps, the hopper
+    clock's two hoppers, and each detector, with the daylight clock's
+    repeater and observer. A role of several cells is a tuple, in the
+    rule's order."""
+    if name == "SwitchedLights":
+        local = {"lever": rule.LEVER, "lamps": rule.lamp_cells}
+    elif name == "RepeaterClock":
+        local = {"lever": rule.LEVER, "lamp": rule.LAMP}
+    elif name == "HopperClock":
+        local = {"lever": rule.LEVER, "lamp": rule.LAMP, "a": rule.A, "b": rule.B}
+    elif name == "NightLights":
+        local = {"detector": rule.DETECTOR, "lamps": rule.lamp_cells}
+    else:
+        local = {"detector": rule.DETECTOR, "repeater": rule.REPEATER,
+                 "observer": rule.OBSERVER, "lamp": rule.LAMP}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def clocks_world(directory) -> dict:
+    """The clocks' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
+    switched lights of four lamps, the repeater clock at delays (4, 4), the
+    hopper clock of five items, the night lights of five lamps and the
+    daylight clock -- each its catalog sample (:func:`_clock_rule`) --
+    written by ``Builder.machine`` at the default ``proof=`` on its floor
+    block of :data:`CLOCKS_AT`, unturned, its walk left out (the walk to a
+    lever is the hand test's question); the session finished, and saved.
+
+    Gives ``{name: machine}`` in :data:`CLOCKS_AT` order, each machine a
+    dict: ``rule`` the sample, ``placed`` the placed circuit, ``result``
+    the writer's result, ``box`` the placed circuit's box, volume and all,
+    ``cells`` the world cells its seeded run names (:func:`_clock_cells`),
+    and ``unjudged`` what ``finish()`` left not judged of it, each finding
+    in words (:func:`_clock_unjudged`): a net the static checks leave to
+    the game -- a clock's, through the loop the signal model finds in it --
+    and each daylight detector's cell, whose power is the sky's and the
+    clock's.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes, or a detector without
+    open sky over it, is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an
+    ``NBTError``, a machine written at a level below ``run``, since the run
+    that works it in place asks the game of what the game ran; a machine
+    the writer names as crossing a chunk border, since every clock here
+    lies in one chunk; and anything ``finish()`` found but a net not
+    judged: a block the game will not keep, a machine fault, one not at
+    rest, and a finding not judged that is neither a net nor a detector of
+    one of the five. A
+    refusal leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the clocks' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*SEEDED_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for name, at in CLOCKS_AT:
+        rule = _clock_rule(entries[name])
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False)
+        if result.proof.level != "run":
+            raise NBTError(f"the {name} machine was written at {result.proof}, and the "
+                           f"clocks' seeded run is asked only of a machine written "
+                           f"at run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entries[name].family})")
+        borders = [line for line in result.unjudged if "chunk border" in line]
+        if borders:
+            raise NBTError(f"the {name} machine stands where the writer names "
+                           f"{'; '.join(borders)}, and every machine of the clocks' "
+                           f"world lies in one chunk")
+        made[name] = {"rule": rule, "placed": placed, "result": result,
+                      "box": placed.box(), "cells": _clock_cells(name, placed, rule),
+                      "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((name for name, _ in CLOCKS_AT
+                      if _clock_unjudged(line, made[name])), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a clocks' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def _clock_unjudged(line: str, machine) -> bool:
+    """Whether ``line``, a finding ``finish()`` left not judged, is one the
+    clocks' world leaves to the game for ``machine``: a net of it, or one
+    of its daylight detectors, whose power is the sky's and the clock's."""
+    prefix = f"machine {machine['placed'].name!r}: not judged: "
+    if not line.startswith(prefix):
+        return False
+    rest = line[len(prefix):]
+    detectors = [cell for cell, state in machine["placed"].world_cells().items()
+                 if state.name == "minecraft:daylight_detector"]
+    return rest.startswith("net ") or any(
+        rest.startswith(f"{cell} minecraft:daylight_detector[") for cell in detectors)
+
+
+def _expected(state, props) -> str:
+    """The ``--expect`` text of ``state``'s block with ``props``, the
+    properties a scenario's ``Expect`` names, in its order."""
+    if not props:
+        return state.name
+    return f"{state.name}[{','.join(f'{key}={value}' for key, value in props.items())}]"
+
+
+def clock_steps(prefix: str, placed, scenario) -> tuple:
+    """``(then, expects, same, holds)``: ``scenario``, a levered machine's
+    own -- what the probe ran of its layout -- as the steps of a seeded run
+    over ``placed``, the machine stood unturned, each at the scenario's own
+    ticks, in the forms the bench's readers give (:func:`_then`,
+    :func:`_expects` less the state's parse, :func:`_sames`,
+    :func:`_holds`):
+
+    * ``Use`` a ``("use", cell)`` at the cell it names, and ``Wait`` the
+      ticks the next step waits;
+    * the ``Expect`` steps of one tick, a read ``<prefix>_<k>`` taken
+      there, ``k`` counting from 1, with an expectation of each: the block
+      the machine writes there with the properties the step names;
+    * ``Snapshot``, the read it is, and ``Unchanged``, a read and the
+      machine's box the same in it as in the snapshot it names, cell for
+      cell, block entities and entities with them, which is stricter than
+      an ``Unchanged`` that leaves block entities out, and true of a
+      machine whose box holds none;
+    * a step of the tick a read was taken at -- no use and no wait since --
+      asked of that read, ``first`` before any use or wait, which the run
+      takes before its steps;
+    * ``Holds`` after the scenario's last use, a count asked of the run's
+      ``last`` read, by which the machine has stood at rest since, once
+      however often the scenario asks it; one before it is left out, since
+      the run counts nothing but at its last read;
+    * ``Wake`` before any use or wait, and ``Sample``, left out: the world
+      is held to what it stores at ``first`` (:func:`seeded_faults`), and a
+      sample is a record no read here keeps.
+
+    Refused (``NBTError``): ``placed`` turned or mirrored, since a
+    scenario's cells and properties are the unturned machine's; an
+    ``Expect`` that waits (``within``), or names a cell by its port; a
+    ``Wake`` after a use or a wait, whatever was read between, which no
+    seeded step gives; two counts of one cell and item after the last use
+    that differ, which the one ``last`` read cannot both hold; an
+    ``Unchanged`` of a snapshot it has not taken; and any other step."""
+    frame = placed.frame
+    if (frame.facing, frame.mirrored) != ("south", False):
+        raise NBTError(f"a clock's steps are its scenario's, in the cells of the "
+                       f"unturned machine: {placed.name!r} stands "
+                       f"{_frame_words(frame.facing, frame.mirrored)}")
+    states = placed.world_cells()
+    box = _box(*placed.box())
+    steps = scenario.steps
+    last_use = max((index for index, step in enumerate(steps) if isinstance(step, Use)),
+                   default=-1)
+    then, expects, same, holds = [], [], [], []
+    snapshots = {}
+    group = []
+    # The read the machine was last read at, and whether a use or a wait has
+    # come since: a step of the tick a read was taken at is asked of it.
+    # ``touched`` is whether a use or a wait has come at all, which a read
+    # never resets: a wake after one is refused whatever was read between.
+    state = {"waited": 0, "moved": False, "touched": False, "reads": 0,
+             "current": "first"}
+
+    def cell_of(step, what: str):
+        at = step.at
+        if not (isinstance(at, tuple) and len(at) == 3):
+            raise NBTError(f"the {prefix} scenario {scenario.name}'s {what} names "
+                           f"{at!r}, not a cell")
+        return placed.world_cell(at)
+
+    def read() -> str:
+        if not state["moved"]:
+            return state["current"]
+        if state["waited"]:
+            then.append(("wait", state["waited"]))
+            state["waited"] = 0
+        state["reads"] += 1
+        state["current"] = f"{prefix}_{state['reads']}"
+        state["moved"] = False
+        then.append(("read", state["current"]))
+        return state["current"]
+
+    def flush():
+        if not group:
+            return
+        name = read()
+        for step in group:
+            cell = cell_of(step, "expect")
+            block = BlockState.parse(step.block) if step.block else states.get(
+                cell, BlockState.parse("minecraft:air"))
+            expects.append((name, cell, _expected(block, step.props or {})))
+        group.clear()
+
+    for index, step in enumerate(steps):
+        if isinstance(step, Expect):
+            if step.within:
+                raise NBTError(f"the {prefix} scenario {scenario.name} asks a state "
+                               f"within {step.within} ticks, and a seeded read is "
+                               f"taken at one tick")
+            group.append(step)
+            continue
+        flush()
+        if isinstance(step, Wait):
+            state["waited"] += step.ticks
+            state["moved"] = state["touched"] = True
+        elif isinstance(step, Use):
+            if state["waited"]:
+                then.append(("wait", state["waited"]))
+                state["waited"] = 0
+            then.append(("use", cell_of(step, "use")))
+            state["moved"] = state["touched"] = True
+        elif isinstance(step, Snapshot):
+            snapshots[step.name] = read()
+        elif isinstance(step, Unchanged):
+            if step.since not in snapshots:
+                raise NBTError(f"the {prefix} scenario {scenario.name} holds its box "
+                               f"to the snapshot {step.since!r}, which it has not "
+                               f"taken")
+            same.append((snapshots[step.since], read(), box))
+        elif isinstance(step, Holds):
+            if index > last_use:
+                cell = cell_of(step, "count")
+                for other, item, count in holds:
+                    if (other, item) == (cell, step.item) and count != step.count:
+                        raise NBTError(
+                            f"the {prefix} scenario {scenario.name} counts "
+                            f"{step.item or 'any item'} at {cell} as {count} and as "
+                            f"{step.count} after its last use, and the run counts "
+                            f"only at its last read")
+                held = (cell, step.item, step.count)
+                if held not in holds:
+                    holds.append(held)
+        elif isinstance(step, Wake):
+            if state["touched"]:
+                raise NBTError(f"the {prefix} scenario {scenario.name} wakes its box "
+                               f"after a use or a wait, which no seeded step does")
+        elif not isinstance(step, Sample):
+            raise NBTError(f"the {prefix} scenario {scenario.name} takes a "
+                           f"{type(step).__name__} step, which the clocks' seeded "
+                           f"run does not take")
+    flush()
+    if state["waited"]:
+        then.append(("wait", state["waited"]))
+    return then, expects, same, holds
+
+
+def clocks_command(directory, made) -> str:
+    """The ``--seeded`` command of the clocks' run over the world in
+    ``directory`` (:func:`clocks_world` gave ``made``): every machine's
+    box; each levered machine worked through its own scenario
+    (:data:`CLOCKS_LEVERED`, :func:`clock_steps`), its lever used, its
+    lamps read lit and dark at the scenario's ticks, its box held at rest
+    to its first read, and the hopper clock's every item home in A and
+    none in B at the last read; then the clock set to
+    :data:`CLOCKS_NIGHT`, :data:`CLOCKS_SKY_WAIT` ticks, and the read
+    ``night`` -- every night light lit and its detector at
+    ``DaylightClock.NIGHT_POWER``, and every cell of the daylight clock as
+    its ``night()`` stand holds it -- then the clock set back to
+    :data:`CLOCKS_DAY`, as long again, and the read ``day`` -- every lamp
+    dark and both detectors at 0, and both boxes as at ``first``; a wait of
+    :data:`SEEDED_WAIT`; vendored at :data:`CLOCKS_VENDOR`."""
+    words = []
+    then, expects, same, holds = [], [], [], []
+    for name, scenario_name, prefix in CLOCKS_LEVERED:
+        machine = made[name]
+        _, _, scenario = case_scenario(machine["rule"], scenario_name)
+        steps = clock_steps(prefix, machine["placed"], scenario)
+        for found, more in zip((then, expects, same, holds), steps):
+            found += more
+    lights, daylight = made["NightLights"], made["DaylightClock"]
+    power = DaylightClock.NIGHT_POWER
+    then += [("time", CLOCKS_NIGHT), ("wait", CLOCKS_SKY_WAIT), ("read", "night"),
+             ("time", CLOCKS_DAY), ("wait", CLOCKS_SKY_WAIT), ("read", "day")]
+    detector = "minecraft:daylight_detector[inverted=true,power={}]"
+    for word, lit, now in (("night", "true", power), ("day", "false", 0)):
+        expects.append((word, lights["cells"]["detector"], detector.format(now)))
+        expects += [(word, cell, f"minecraft:redstone_lamp[lit={lit}]")
+                    for cell in lights["cells"]["lamps"]]
+    night = daylight["rule"].night().at(*dict(CLOCKS_AT)["DaylightClock"])
+    expects += [("night", cell, str(state))
+                for cell, state in sorted(night.world_cells().items(),
+                                          key=lambda item: _yzx(item[0]))]
+    expects += [("day", daylight["cells"]["detector"], detector.format(0)),
+                ("day", daylight["cells"]["repeater"], "minecraft:repeater[powered=false]"),
+                ("day", daylight["cells"]["lamp"], "minecraft:redstone_lamp[lit=false]")]
+    same += [("first", "day", _box(*made[name]["box"])) for name in CLOCKS_SKY]
+    for verb, value in then:
+        words += ["--then", verb, *(value if verb == "use" else (value,))]
+    words += ["--wait", SEEDED_WAIT]
+    for cell, item, count in holds:
+        words += ["--holds", *cell, "any" if item is None else item, count]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", CLOCKS_VENDOR]
+    return _seeded_command(directory, [made[name]["box"] for name, _ in CLOCKS_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -2563,8 +3025,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--then", nargs="+", action="append", default=[],
                         metavar="STEP",
                         help="with --seeded: after the puts, in the order given: "
-                             "'use X Y Z' (a lever pulled), 'wait N' (ticks) or "
-                             "'read NAME' (a snapshot and an entity read of each box)")
+                             "'use X Y Z' (a lever pulled), 'wait N' (ticks), "
+                             "'read NAME' (a snapshot and an entity read of each box) "
+                             "or 'time N' (the overworld clock set)")
     parser.add_argument("--expect", nargs=5, action="append", default=[],
                         metavar=("NAME", "X", "Y", "Z", "STATE"),
                         help="with --seeded: the cell holds that block in the read "
@@ -2589,6 +3052,10 @@ def _parser() -> argparse.ArgumentParser:
                         help="make the machines' world in DIR, a new directory, and "
                              "print the --seeded command that puts the item sorter "
                              "and the piston door to work in place")
+    parser.add_argument("--make-clocks", metavar="DIR",
+                        help="make the clocks' world in DIR, a new directory, and "
+                             "print the --seeded command that puts the lights and "
+                             "clocks to work in place, by day and then by night")
     return parser
 
 
@@ -2711,9 +3178,21 @@ def _then(values, parser) -> list:
                 parser.error(f"--then read: the read {name!r} is named twice")
             named.add(name)
             found.append(("read", name))
+        elif verb == "time":
+            if len(rest) != 1:
+                parser.error(f"--then time takes N, the clock in game ticks, not {shown}")
+            try:
+                clock = int(rest[0])
+            except ValueError:
+                parser.error(f"--then time takes N, a whole number of game ticks, not "
+                             f"{shown}")
+            if not TIME_RANGE[0] <= clock <= TIME_RANGE[1]:
+                parser.error(f"--then time is {TIME_RANGE[0]} to {TIME_RANGE[1]} game "
+                             f"ticks, not {clock}")
+            found.append(("time", clock))
         else:
-            parser.error(f"--then is 'use X Y Z', 'wait N' or 'read NAME', not "
-                         f"{shown}")
+            parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME' or 'time N', "
+                         f"not {shown}")
     return found
 
 
@@ -2923,6 +3402,63 @@ def run_make_machines(args, parser) -> int:
               f"{cells}; measured {ticks} ticks; {nets} not judged")
     print("run it in the game's test server, from the repository's root:")
     print(f"  {machines_command(directory, made, measures)}")
+    return 0
+
+
+def run_make_clocks(args, parser) -> int:
+    """``--make-clocks DIR``: the clocks' world made in ``DIR``
+    (:func:`clocks_world`), each machine's box and the cells its run works
+    printed, with what ``finish()`` left to the game, and the ``--seeded``
+    command that works them in place (:func:`clocks_command`), from the
+    repository's root, its ticks each levered machine's own scenario's. It
+    goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_clocks"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-clocks makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_clocks
+    fault = _not_new(directory, "the clocks' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = clocks_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        command = clocks_command(directory, made)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the clocks' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command is not printed")
+        return 2
+    levels = ", ".join(f"{name} at {made[name]['result'].proof.level}"
+                       for name, _ in CLOCKS_AT)
+    unjudged = sum(len(made[name]["unjudged"]) for name, _ in CLOCKS_AT)
+    print(f"made the clocks' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left "
+          f"{_count(unjudged, 'finding', 'findings')} not judged, a clock's net or "
+          f"a detector's power, which the seeded run asks of the game")
+    labels = {"SwitchedLights": "the switched lights",
+              "RepeaterClock": "the repeater clock", "HopperClock": "the hopper clock",
+              "NightLights": "the night lights", "DaylightClock": "the daylight clock"}
+    for name, _ in CLOCKS_AT:
+        low, high = made[name]["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in made[name]["cells"].items())
+        left = _count(len(made[name]["unjudged"]), "finding", "findings")
+        print(f"  {labels[name]}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
     return 0
 
 
@@ -3136,6 +3672,8 @@ def main(argv=None) -> int:
         return run_make_slices(args, parser)
     if args.make_machines is not None:
         return run_make_machines(args, parser)
+    if args.make_clocks is not None:
+        return run_make_clocks(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

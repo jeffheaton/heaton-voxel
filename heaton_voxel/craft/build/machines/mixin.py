@@ -7,10 +7,16 @@ A machine is a :class:`~.circuit.Circuit` placed in the world -- a rule's
 its rule: every check over the whole plan first, every fault named, and
 then one write, or none. What it checks, in order, is the plan's fourteen
 checks as the program can make them yet (the method's docstring has each);
-what it cannot judge yet -- a rail, a machine that needs the sky or the
-dark, a piston's arm or a travel in progress -- it refuses by name rather
-than writes unjudged. A piston it writes retracted, at rest, and asks the
-motion model first what each one's extension and return would move (check
+what it cannot judge yet -- a rail, a machine that needs the dark, a
+piston's arm or a travel in progress -- it refuses by name rather than
+writes unjudged. A daylight detector it writes only under open sky in the
+overworld, every cell over it to the world's top empty with the plan
+laid, which is stricter than the game; and where a machine is a clock --
+the signal model finds a loop in it, or it holds a detector -- its result
+names each chunk border it crosses, since the game's test server
+force-loads the chunks it runs a machine in. A piston it writes retracted,
+at rest, and asks the motion model first what each one's extension and
+return would move (check
 13, :func:`~.standing.motion_check`); a stroke it finds out already is left
 as it stands, and one it finds moving is refused.
 
@@ -76,6 +82,7 @@ from ...block_facts import (block_entity_of, classes_of, holds_fluid,
 from ...contents import (FACINGS, MINECART_KINDS, Contents, Occupant,
                          entity_version_fault, noun, version_fault)
 from ...errors import Refused
+from ...redstone import settle
 from ...survey import StepSpace, reachable
 from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
                        _same_crown, _same_standing, _spill, _state_matches,
@@ -236,6 +243,113 @@ _POP_BACK = 0.46875
 _POP_DEPTH = 0.0625
 _POP_WIDTH = 0.75
 
+#: The one dimension whose sky a daylight detector's need is judged in.
+#: What a detector does is its dimension type's to say: its block entity
+#: ticks only where the type has sky light (``DaylightDetectorBlock.
+#: getTicker``, javap 26.3), and its power is that type's sky light at
+#: that type's time. The nether's type has no sky light; the end's has
+#: sky light, under a fixed time and a clock of its own (``the_end.json``,
+#: 26.3); and a dimension a data pack adds has a type of its own. Nothing
+#: here reads any of them, so a detector in any dimension but this one is
+#: refused as not judged -- stricter than the game, never a claim about
+#: what the game would do there.
+_SKY_DIMENSION = "minecraft:overworld"
+
+#: What a machine result names as not judged where the circuit holds a
+#: daylight detector: its power is the world's, the sky light over it and
+#: the time of day, read again every 20 game ticks
+#: (``DaylightDetectorBlock.updateSignalStrength``, javap 26.3), and rain
+#: and thunder darken the sky toward its night level (``WeatherAttributes``).
+_SKY_ASPECT = ("what the sky and the clock give its daylight detector -- "
+               "its power is the sky light over it at the time of day, read "
+               "again every 20 game ticks -- and rain and thunder, which "
+               "darken the sky, so that a detector reads them as dusk: the "
+               "proof line says whether the game has run it")
+
+#: What a machine result names, once a border, where the machine is a clock
+#: -- the model finds a loop in it, or it holds a daylight detector -- and
+#: the box of its cells crosses a chunk border (PLAN.md's chunk-border
+#: finding): the game's test server force-loads every chunk a case stands
+#: in, and a world unloads a chunk nobody is near.
+_BORDER_ASPECT = ("it crosses the chunk border {axis}={at}: the game's test "
+                  "server force-loads chunks, so a clock half in a chunk "
+                  "that has stopped ticking is not run")
+
+
+def _sky_need(need) -> bool:
+    """Whether ``need``, an entry of ``Circuit.needs`` or ``world_needs``,
+    is the sky over a daylight detector, ``("sky", cell)``: the one need
+    the writer judges (:func:`_sky_faults`)."""
+    return (isinstance(need, tuple) and len(need) == 2
+            and need[0] == "sky")
+
+
+def _sky_faults(view, needs, dimension: str) -> list:
+    """What the sky over each daylight detector of a machine lacks: one
+    fault a need of ``needs`` (``world_needs()``, ``("sky", world cell)``
+    pairs) that ``view`` -- the world with the plan laid, or as it stands
+    -- does not give it. In any dimension but the overworld every need is
+    one, named as not judged, since what a detector does there is its
+    dimension type's to say and no type but the overworld's is read here
+    (:data:`_SKY_DIMENSION`). In the overworld, the first cell
+    over the detector, up to the world's top (``view.y_range``), that is
+    not empty (``_empty``) -- the machine's own blocks among them -- or
+    that cannot be read. Stricter than the game, whose sky light passes
+    glass, and comes through leaves and water dimmed, by rules nothing
+    here follows; the fault says so."""
+    faults = []
+    for need in needs:
+        if not _sky_need(need):
+            continue
+        cell = need[1]
+        if dimension != _SKY_DIMENSION:
+            faults.append(
+                f"the daylight detector at {cell} needs the sky over it, and "
+                f"it would stand in {dimension}, which is not judged: what "
+                f"a detector does is its dimension type's sky light and "
+                f"time to say, and no dimension type but {_SKY_DIMENSION}'s "
+                f"is read here -- stricter than the game")
+            continue
+        heights = view.y_range(cell)
+        if heights is None:
+            faults.append(f"the daylight detector at {cell} needs the sky "
+                          f"over it, and the world's top over it cannot be "
+                          f"read: {view.y_range_why(cell)}")
+            continue
+        x, y, z = cell
+        for above in range(y + 1, heights[1] + 1):
+            over = (x, above, z)
+            state = view.state(over)
+            if state is None:
+                faults.append(f"the daylight detector at {cell} needs the "
+                              f"sky over it, and nothing could be read at "
+                              f"{over}: {view.why(over)}")
+                break
+            if not _empty(state):
+                faults.append(
+                    f"the daylight detector at {cell} needs open sky over "
+                    f"it, and {state} stands over it at {over}: every cell "
+                    f"over a detector to the world's top must be empty -- "
+                    f"stricter than the game, whose sky light passes glass "
+                    f"and comes through leaves and water dimmed, which "
+                    f"nothing here follows")
+                break
+    return faults
+
+
+def _chunk_borders(cells) -> list:
+    """``[(axis, at), ...]``: every chunk border, ``x=16k`` and then
+    ``z=16k`` in order, that the box of ``cells`` (world cells) crosses --
+    a border between two of its columns. Empty for a box in one chunk."""
+    found = []
+    for axis, index in (("x", 0), ("z", 2)):
+        low = min(cell[index] for cell in cells)
+        high = max(cell[index] for cell in cells)
+        found += [(axis, chunk * 16)
+                  for chunk in range((low >> 4) + 1, (high >> 4) + 1)]
+    return found
+
+
 def _yzx(cell) -> tuple:
     return (cell[1], cell[2], cell[0])
 
@@ -392,7 +506,10 @@ class MachineResult:
     :class:`~.proof.Proof` it was written at.
     ``unjudged`` names, as ``"<cell or aspect>: <why>"``, everything the
     static checks read and did not judge -- always at least what a control
-    powers beyond the declared nets. ``reach`` is the walk to its controls
+    powers beyond the declared nets; for a circuit holding a daylight
+    detector, its cell and what the sky and the clock give it; and for a
+    clock -- a loop the signal model finds, or a detector -- each chunk
+    border the box of its cells crosses. ``reach`` is the walk to its controls
     and back, or None where nothing was walked; ``pasted`` the lower tier's
     result of each paste, in the order written. ``strokes`` is how each
     declared stroke stood at the write, ``((name, pose), ...)`` in name
@@ -576,7 +693,14 @@ class MachineMixin:
            (``proven.DISABLED``);
         5. every state one the game has, every chunk it reaches -- an
            entity's cell among them -- generated and finished, every height
-           inside the world, as ``_commit`` refuses them;
+           inside the world, as ``_commit`` refuses them; then, the chunks
+           read, the sky over each daylight detector
+           (``placed.world_needs()``, :func:`_sky_faults`): the machine
+           standing in the overworld -- any other dimension refused as not
+           judged -- and every cell over the detector to the world's top
+           empty with the plan laid, its own blocks among them, one fault a
+           detector naming the first block over it, stricter than the
+           game, which lets sky light through glass;
         6. versions, every fault in one refusal, in this order: every chunk
            its cells, its volume and its entities stand in, written or not,
            and every entity chunk it writes an entity in, no newer than
@@ -813,7 +937,22 @@ class MachineMixin:
         reached = sorted(set(expects) | set(occupants), key=_yzx)
         if reached:
             self._reach([("set", cell, None) for cell in reached], what=what)
+        # The sky over each daylight detector, with the chunks read and the
+        # plan laid: its own cells, and air in the volume it keeps clear.
+        sky = tuple(need for need in placed.world_needs() if _sky_need(need))
+        if sky:
+            laid = {**{cell: _AIR for cell in volume}, **cells}
+            dim_name = self.save.dimension(self.dimension).name
+            faults = _sky_faults(
+                PlanView.over(self.save, overlay=laid,
+                              dimension=self.dimension), sky, dim_name)
+            if faults:
+                raise Refused(f"{what} cannot be written where it stands: "
+                              f"{_first(faults)}. Nothing was written",
+                              faults=faults)
         checks.append("states, chunks and heights")
+        if sky:
+            checks.append("the sky")
 
         # 6. Versions: no chunk its cells, volume and entities stand in,
         # written or not, nor entity chunk it writes an entity in, newer
@@ -908,6 +1047,12 @@ class MachineMixin:
         unjudged += self._motion_refused(moves, found, what)
         checks += list(moves.judged)
 
+        # What a clock is not judged by, read with the plan laid as 12 and
+        # 13 read it: where it stands against the chunk borders.
+        clocked = self._clock_aspects(placed, cells, overlay=writes or None,
+                                      block_entities=rendered or None,
+                                      entities=planned)
+
         # 14. The walk.
         reach = None
         if not walk:
@@ -960,6 +1105,9 @@ class MachineMixin:
             unjudged.append(_MOTION_ASPECT)
         if occupants:
             unjudged.append(_ENTITIES_ASPECT)
+        if sky:
+            unjudged.append(_SKY_ASPECT)
+        unjudged += clocked
         return MachineResult(
             label, placed, written=len(occupied.written),
             already=len(occupied.already), cleared=len(occupied.cleared),
@@ -984,7 +1132,9 @@ class MachineMixin:
         machine from a Builder no worksite made, a rail, a piston's arm or a
         moving piston -- no part writes either, and a machine is written at
         rest, its pistons retracted, so this is a guard -- and what it needs
-        of where it stands. A piston is written, and its strokes judged at
+        of where it stands, but the sky over a daylight detector, which
+        check 5 judges (:func:`_sky_faults`). A piston is written, and its
+        strokes judged at
         check 13. A block that keeps a block entity is
         written with it -- every one a circuit holds carries its part's
         contents (``world_block_entities()``) -- and an item frame or a
@@ -1025,13 +1175,38 @@ class MachineMixin:
             faults.append(f"it holds a moving piston -- {_where(moving)} -- "
                           f"a travel in progress, and a machine is written at "
                           f"rest, its pistons retracted")
-        needs = tuple(placed.needs)
+        # The sky over a daylight detector is judged at check 5, with the
+        # chunks read (_sky_faults); any other need is not judged yet.
+        needs = tuple(need for need in placed.needs if not _sky_need(need))
         if needs:
             faults.append(f"it needs {', '.join(str(need) for need in needs)} "
                           f"where it stands, which nothing here judges yet")
         if faults:
             raise Refused(f"{what} cannot be written yet: {_first(faults)}. "
                           f"Nothing was written", faults=faults)
+
+    def _clock_aspects(self, placed, cells: dict, *, overlay=None,
+                       block_entities=None, entities=()) -> list:
+        """What :meth:`machine` names as not judged of a clock: one entry
+        (:data:`_BORDER_ASPECT`) for each chunk border the box of its cells
+        crosses (:func:`_chunk_borders`), where the machine is a clock --
+        the signal model finds a loop among its cells
+        (``redstone.settle(view, cells).loops``, "a clock or a latch" in
+        the model's own words), read over the world with the plan laid
+        (``overlay``, ``block_entities`` and ``entities``, as the signal
+        check reads it), or it holds a daylight detector. None for a
+        machine in one chunk, or no clock. Reads only."""
+        borders = _chunk_borders(cells)
+        if not borders:
+            return []
+        if not any(_sky_need(need) for need in placed.world_needs()):
+            view = PlanView.over(self.save, overlay=overlay,
+                                 block_entities=block_entities,
+                                 entities=entities, dimension=self.dimension)
+            if not settle(view, sorted(cells)).loops:
+                return []
+        return [_BORDER_ASPECT.format(axis=axis, at=at)
+                for axis, at in borders]
 
     #: Refuse a proof (:meth:`machine`'s checks 3 and 7): a layout the game
     #: failed whatever the level asked says, and one below it, each saying
@@ -1717,10 +1892,12 @@ class MachineMixin:
         (:func:`_frames_met`), no painting or frame of the world's hung
         beside the claim meeting it, the game dropping whichever fails first
         (:func:`_crowded`), and no world border whose collision meets it
-        (:meth:`_border_met`); no entity standing in its claim that its rule
-        does not hold; its signals by ``standing.signal_check`` with the
-        cells the write excused (the record's ``spill``: the call's
-        ``spill=`` and the volume kept for a flow); and its motion by
+        (:meth:`_border_met`); the sky over each daylight detector, as
+        :meth:`machine`'s check 5 asks it (:func:`_sky_faults`); no entity
+        standing in its claim that its rule does not hold; its signals by
+        ``standing.signal_check`` with the cells the write excused (the
+        record's ``spill``: the call's ``spill=`` and the volume kept for a
+        flow); and its motion by
         ``standing.motion_check`` over the world as it stands, a stroke
         found out judged from its rest, so a block stood since in a sweep,
         or an immovable one in a push line, is a fault of the machine. What
@@ -1804,6 +1981,10 @@ class MachineMixin:
             elif not _state_matches(found, want):
                 faults.append(f"{cell} holds {found}, where the machine "
                               f"expects {want}")
+        sky = placed.world_needs()
+        if sky:
+            faults += _sky_faults(
+                view, sky, self.save.dimension(self.dimension).name)
         occupants = placed.world_entities()
         for cell in sorted(occupants):
             occupant = occupants[cell]

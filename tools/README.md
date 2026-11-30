@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `doors`, `itemways`, `pistons` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices` or `--make-machines` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `clocks`, `doors`, `itemways`, `lights`, `pistons`, `sensors` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines` or `--make-clocks` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -354,21 +354,41 @@ the layout as placed (gate 8); and `MOTION_TWIN_FAILS`, the step, cell and
 finding every copy of each twin must first fail at (gate 3). `--rule NAME` is a
 catalog rule's samples, all its cases in all eight turns and hands
 (`--rule LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`,
-`--rule ItemSorter`, `--rule PistonDoor`), or
+`--rule ItemSorter`, `--rule PistonDoor`, and the core set's first group,
+`--rule ObserverTap`, `--rule NightLights`, `--rule SwitchedLights`,
+`--rule RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`), or
 every case whose rule id is NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
-`--family` of a catalog family runs that family (`amenities`, `doors`,
-`itemways`, `pistons`, `sorters`), vendoring it alone where it is not a
+`--family` of a catalog family runs that family (`amenities`, `clocks`,
+`doors`, `itemways`, `lights`, `pistons`, `sensors`, `sorters`), vendoring
+it alone where it is not a
 development run: it composes `proven.py` from every committed fixture with
 the family it ran, and gate 5 meets no committed record for a new family,
 so `--family doors` and `--family sorters` each wrote their own fixture and
-left the six before them byte for byte; `--all` runs every family once:
+left the six before them byte for byte, and `--family sensors`, `--family
+lights` and `--family clocks`, in that order on 2026-11-30, theirs, leaving
+the eight before them byte for byte; `--all` runs every family once:
 `bench`, `parts`, then `motion` and the catalog's families in name order.
 ItemSorter's cases are its sorters of one, two and three kinds,
 `item_sorter_1` to `item_sorter_3`, which must pass, and the one-kind
 twin, every repeater turned round, which must fail; PistonDoor's the door
 and its twin, its lower west piston not sticky; each in all eight turns
-and hands, and neither with a cross. LampSwitch's and
+and hands, and neither with a cross. **The three families of the core
+set's first group**, lighting and clocks, have no cross either, every
+sample on stone (the night lights have no casing), each in all eight turns
+and hands: `sensors` is ObserverTap watching north, up and down and their
+twins, 48 cases; `lights` is NightLights of one and five lamps, each asked
+`noon`, `midnight` and `night`, their twins asked `noon` and `midnight`,
+and SwitchedLights of four lamps and its twin, 96 cases; and `clocks` is
+RepeaterClock at delays (1, 1) and (4, 4), HopperClock of one and five
+items, each with its twin, and DaylightClock's `daylight_clock` (`noon`,
+`dusk`), `daylight_clock_night` (`midnight`, `dawn`) and
+`daylight_clock_twin` (`dusk`), 104 cases. A scenario sets the clock only
+as its first step (`scenario._at_rest_rule`), since a case's executions run
+staggered in one level with one clock, and a case that sets it stands in a
+batch of its own, every batch's environment putting the clock back at
+6000: a dry run plans the `lights` family's 96 cases in 55 batches a
+launch and the `clocks` family's 104 in 44. LampSwitch's and
 HopperRun's cases are the rule, its twin and its cross (`lamp_switch_cross`,
 `hopper_run_cross`: the rule on its casing's second class member, which
 must pass as the rule does), and RetractableBridge's the bridge and its
@@ -407,8 +427,12 @@ differ by chance, as `deterministic_required` reads it, each state as the
 game loads it: its layout holds an entity; its scenario drops an item; a
 dispenser holds an item or is put one; a dropper faces no container (it
 spawns its item, with a random motion); a hopper pushes into a dropper or a
-dispenser; or a dropper has more than one slot filled or put
-(`getRandomSlot` draws among them) -- varies when every copy held but
+dispenser; a dropper has more than one slot filled or put
+(`getRandomSlot` draws among them); or its layout holds a daylight
+detector, which reads the sky only on a game tick that is a multiple of 20,
+so where that beat falls against the case's ticks is the launch's game time
+and a case holds its arithmetic by a `Delay` counted from the detector's
+own change -- varies when every copy held but
 traces that must be one split, and fails otherwise. The play table is
 every property a passing case changed after its wake, less the build's own
 (`scenario.NEVER_PLAY`).
@@ -623,6 +647,27 @@ A sorter case runs about 900 ticks of game time against a door's 30, which
 is likely most of why its family took nearly three times the door's for
 twice the cases.
 
+The core set's first group's runs, all on 2026-11-30, each through the game
+lock on the same machine, shared with other agents' work, none of them
+waiting for it. Each family was vendored by its own run, in the order
+below, and no family fixture before them was written; the dry runs, which
+start no game, planned 48 cases in 5 batches a launch, 96 in 55 and 104 in
+44.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family sensors --quick` | 13.5 s | one launch of 12.7 s, 1 batch: 48 cases, 184 chunks |
+| `--family lights --quick` | 42.7 s | one launch of 41.6 s, 49 batches: 96 cases, 868 chunks |
+| `--family clocks --quick` | 117.3 s | one launch of 115.3 s, 26 batches: 104 cases, 3,727 chunks |
+| `--family sensors` | 70.5 s | two launches of 34.4 s and 34.9 s, 5 batches each, 443 and 299 chunks, no players: 48 cases, 480 copies; wrote `fixtures/machines/sensors.json` (246,729 bytes) and `proven.py`; the design had guessed about 3 minutes |
+| `--family lights` | 380.8 s | two launches of 183.1 s and 190.0 s, 55 batches each, 14,039 and 13,962 chunks, no players: 96 cases, 44,320 copies; wrote `fixtures/machines/lights.json` (544,992 bytes) and `proven.py`; the design had guessed about 15 minutes |
+| `--family clocks` | 1,635.8 s | two launches of 778.3 s and 796.3 s, 44 batches each, 94,415 and 94,623 chunks, no players, at the 16G heap with no fault: 104 cases, 174,480 copies; wrote `fixtures/machines/clocks.json` (1,709,647 bytes) and `proven.py`, which then held 523 verdicts over 243 layouts; the design had guessed 45 to 70 minutes |
+
+No run of the three writes a gate-8 line, since no case of theirs has a
+pose. The clocks family's 64 lever-clock cases stand 2,720 copies each,
+dust being in every one of them, against the daylight clock's 10 -- most
+of its copies and chunks.
+
 ### `bench_machine.py`
 
 ```bash
@@ -633,12 +678,14 @@ python tools/bench_machine.py --schematic FILE
     [--version 26.3] [--quick] [--dry-run] [--keep]
 python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--put X Y Z ITEM COUNT [SLOT] ...]
-    [--then use X Y Z | --then wait N | --then read NAME ...] [--wait TICKS]
+    [--then use X Y Z | --then wait N | --then read NAME | --then time N ...]
+    [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--expect NAME X Y Z STATE ...]
     [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
 python tools/bench_machine.py --make-machines DIR
+python tools/bench_machine.py --make-clocks DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -841,9 +888,12 @@ whose block has no slots, such as a comparator's, which keeps no `Items` --
 is a fault, never read as a container holding nothing, which a count of 0
 would pass. `--then`, repeatable and kept in the order given, works the
 machine after the puts: `--then use X Y Z` pulls the lever there (protocol
-1's `pull_abs`), `--then wait N` waits, and `--then read NAME` takes a
-snapshot `<NAME>_<i>` and an entity read of every box; then come `--wait`
-and the last reads. `--expect NAME X Y Z STATE` is a cell that must hold
+1's `pull_abs`), `--then wait N` waits, `--then read NAME` takes a
+snapshot `<NAME>_<i>` and an entity read of every box, and `--then time N`
+sets the overworld clock to `N`, 0 to 24000 game ticks (protocol 1's
+`set_time`, the test helper's `setTime`, as a scenario's `SetTime` sets
+it), the bench's rules then holding it there, as they hold the noon every
+run starts at; then come `--wait` and the last reads. `--expect NAME X Y Z STATE` is a cell that must hold
 that block in the read `NAME`, each property the text names as named, and
 `--same NAME NAME X0 Y0 Z0 X1 Y1 Z1` two reads of one box that must be
 equal cell for cell, block entities and entities with them; each that
@@ -860,7 +910,7 @@ its steps and runs nothing.
 server drew for its own test, once nothing is found;
 `fixtures/machines/seeded/` is written so, and the suite judges it again
 (`SeededTests`, `SeededAwayTests`, `SeededSlicesTests`,
-`SeededMachinesTests`): `hopper_run.json` was written on 2026-11-28 by
+`SeededMachinesTests`, `SeededClocksTests`): `hopper_run.json` was written on 2026-11-28 by
 `--seeded ... --vendor fixtures/machines/seeded/hopper_run.json`, over the
 run below; `away.json` and `slices.json` by the commands `--make-seeded
 --away` and `--make-slices` print, `away.json` on 2026-11-29 (one launch,
@@ -872,17 +922,30 @@ and `machines.json` by the command `--make-machines` prints, on
 forced and a mock player registered beside them, 29,543 bytes: 20 events
 and the snapshots `first`, `shut`, `open` and `last` of each box), which
 `SeededMachinesTests` judges against the world `machines_world` makes and
-is red, by name, wherever the file is not there. The
+is red, by name, wherever the file is not there; and `clocks.json` by the
+command `--make-clocks` prints, which `SeededClocksTests` judges against
+the world `clocks_world` makes and is red, by name, wherever the file is
+not there. Two development runs of that command on
+2026-11-30, writing nothing of the repository, each took one launch, the
+server 4.9 s and 4.8 s, five boxes over the two chunks forced and a mock
+player registered beside them, and wrote 235,380 bytes alike: 184 events
+and 33 reads of each of the 5 boxes -- `first`, the 31 its `--then` steps
+name and `last`. The vendoring run, the command `--make-clocks DIR`
+printed, run as printed through the game lock that afternoon, took one launch, the server 5.2 s by the harness's clock and
+5.65 s for the whole command, 72 steps after no puts -- 6 uses, 33 reads
+and 2 time sets -- every count, block and sameness asked holding, and
+wrote `fixtures/machines/seeded/clocks.json`, 235,380 bytes; the making
+took 0.42 s. The
 files name no game: once `probe_machines.py --all` has written a new game's
 table, each is the old game's answer still and the classes that judge them
 are red, and CLAUDE.md's "Verifying" section says how they are made again.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
-world and the run's come from one function each. All three build on the
+world and the run's come from one function each. All four build on the
 world `_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
 `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
-`MachinesWorldTests` and `SeededMachinesTests` make their worlds through
-the same three functions. After a game update, once a
+`MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests` and
+`SeededClocksTests` make their worlds through the same four functions. After a game update, once a
 world the new game saved is vendored, point `_MODERN` (and the region file
 name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
 fixture the lower tier round-trips -- before making any of them: a world the old game saved is `static` once the table names the new
@@ -946,23 +1009,59 @@ the order the game ticks the sorter's hoppers in; the probe's runs of the
 Where the world is made but a family's fixture does not yet hold the
 measure its command waits by, the world is left made and saved and the
 command is not printed, exit 2.
+`--make-clocks DIR` (`clocks_world(directory)`) makes a padded copy of
+`fixtures/modern/` into which the catalog's switched lights of four lamps,
+repeater clock at delays (4, 4), hopper clock of five items, night lights
+of five lamps and daylight clock are each written by `Builder.machine` at
+the default `proof=`, unturned, at `CLOCKS_AT` -- interior sites, each
+inside one chunk, floating over the fixture's ground so every detector
+stands under open sky, three cells of air or more between the boxes --
+then `finish()` run and saved. It is refused as the writer refuses (a
+machine the shipped table does not hold at `run`, the error naming the
+family to vendor first, or a detector with no sky over it), and so is a
+machine written at any level below `run`, one the writer names as
+astride a chunk border, and anything `finish()` finds but what each
+machine leaves to the game: a clock's net, through the loop the signal
+model finds in it, and each daylight detector's power, which is the
+sky's. It prints each box, the cells the run works by role (each lever
+and lamp, the hopper clock's two hoppers, each detector, and the daylight
+clock's repeater and observer) and the `--seeded` command that works the
+five in place (`clocks_command`). Each levered machine is worked through
+its own catalog scenario, the one the probe ran of its layout
+(`case_scenario`, then `clock_steps`): its lever used, each `Expect` of one
+tick a read taken at that tick and held by `--expect`, each `Unchanged` a
+`--same` of the whole box, block entities and entities with it, and the
+hopper clock's counts after its last use asked of the last read by
+`--holds`; a turned machine, an `Expect` that waits, and a `Wake` after a
+use or a wait are refused, since no seeded step gives them. Then `--then
+time 18000`, 40 ticks, and the read `night` -- every night light lit, its
+detector at 11, and every cell of the daylight clock as its `night()`
+stand holds it -- and `--then time 6000`, 40 ticks, and the read `day`,
+every lamp dark, both detectors at 0 and both boxes as at `first`; the one
+`clocks.json` is vendored by. A daylight detector reads the sky only on a
+game tick that is a multiple of 20, which the launch's game time places,
+so the sky's machines are read two of those beats after each change of the
+clock, never at a tick of their own. Where the world is made but its
+command cannot be composed -- a scenario holding a step no seeded step
+gives -- the world is left made and saved and the command is not printed,
+exit 2.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
-world argument that exists and is not empty; `--make-machines` goes with
-nothing else at all, a world argument included.
+world argument that exists and is not empty; `--make-machines` and
+`--make-clocks` go with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
-read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`
-or `--make-machines`, the world made. 1: a case whose verdict is not a
+read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
+`--make-machines` or `--make-clocks`, the world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
 harness fault, which leaves nothing judged; or where `--record` refuses
-after the run, as above; `--make-seeded`, `--make-slices` or
-`--make-machines`, a directory that is there and holds something, or a
-refusal while the world was made, the partial world named, and for
-`--make-machines` a world made whose `--seeded` command could not be
-printed, as above.
+after the run, as above; `--make-seeded`, `--make-slices`,
+`--make-machines` or `--make-clocks`, a directory that is there and holds
+something, or a refusal while the world was made, the partial world named,
+and for `--make-machines` and `--make-clocks` a world made whose `--seeded`
+command could not be printed, as above.
 
 A rule in another casing earns `run` this way. Write the rule out as a
 schematic and its scenario as JSON
@@ -1100,7 +1199,8 @@ the container a hopper finds at a cell. `fixtures.redstone_cases.answer`
 is the one dispatcher, the run's and the tests' alike.
 
 **The sweeps**, drawn with `noise.cell_hash` so every run asks the same,
-56,849 cases in ten. Phase 1's five stand as committed: `hand`, 40 cases
+61,527 cases in twelve: 56,849 in the ten before the core set's first
+group, which added two of the observer and the daylight detector (below). Phase 1's five stand as committed: `hand`, 40 cases
 written down with the answers expected, each beside its twin;
 `wire_shape`, 19,081 dust neighborhoods; `signal`, 8,192 balls of blocks,
 every local-power question asked at the center; `update`, 16,384 cells of
@@ -1139,6 +1239,32 @@ the grid would answer none:
   outputs carried in their tiles, every cell of the families and the
   containers asked its updates and a comparator its tick.
 
+And two of the observer and the daylight detector, which read no signal,
+classified by a table written out in the tool, `GROUP1_FAMILIES`, as
+`PHASE1_FAMILIES` and `PHASE2_FAMILIES` are:
+
+- `sensor_update`, 4,096 cells: the center an observer (six facings,
+  powered or not) or a detector (inverted or not, sixteen powers) in a ball
+  of radius 2 drawn from the signal pool, its neighbors more often than not
+  dust, a repeater, a comparator or a lamp; asked the center's six shape
+  updates, its neighbor update, whether it survives and its own signals,
+  and at each neighbor what it takes from the center and gives back, a
+  dust's joins, sides and target, a diode's input and a lamp's feed. An
+  unpowered observer's shape update from the side it faces schedules its
+  pulse at the asked cell, which the grid writes `same+tick:2:NORMAL` and
+  the model's `Update.watch` says;
+- `sensor_settle`, 256 circuits from the settle grammar, 582
+  configurations, each spine's lever a detector stored at power 0, 1 or 15,
+  and an unpowered observer tapped beside the line watching a dust of it or
+  its end lamp: the model settles each with every detector held as stored,
+  the game must find every cell of the families at rest, and each twin, its
+  end lamp flipped, must not be.
+
+Never asked, and held instead by the premises' digests and by the game runs
+of the rules built on them: a detector's ticker (`getTicker` asks the level
+for its dimension type, which the grid refuses as a world read) and an
+observer's own `tick` (it takes a `ServerLevel`).
+
 **What stops it.** Every answer of every case is compared token for token
 (gate 1), the first 20 disagreements printed with the case's cells; a hand
 case whose stated answer the game does not give, a configuration the model
@@ -1149,7 +1275,12 @@ does not give -- the arithmetic held to the game apart from the comparator
 that reads it (gate 3); and, while the game asked is the one the committed
 fixture was asked of, a phase-1 sweep that does not come out as that
 fixture holds it -- its record and every committed case read back -- the
-sweep and the first thing that parted named (gate 4). Each writes nothing
+sweep and the first thing that parted named (gate 4). Gate 4 refuses a
+sweep the committed fixture does not hold, but for one
+`fixtures/redstone_cases.py`'s `NEW_SWEEPS` names, which it prints as `gate
+4: the sweep <name> is new: the committed fixture does not hold it yet`:
+that let the two sensor sweeps be written on 2026-11-30, and `NEW_SWEEPS`
+has been empty since, every one of the twelve held as committed. Each writes nothing
 and exits 1. The game asked must be the one the generated tables were
 written from -- the block facts, and the item registry, which sizes every
 stack the sweeps draw -- so after a game update `generate_item_registry.py`
@@ -1162,8 +1293,9 @@ agreement: the first case of every stratum of each sweep, then cases in
 order up to the sweep's cap (`CAPS`: wire shapes 256, signals 256, updates
 512, settle 12 circuits, analog 64, item updates 96, containers 40,
 item_settle 3 circuits raised as far as 5 where three do not cover every
-feature; the hand sweeps whole), 1,400 cases in all -- phase 1's 1,108 and
-292 new -- read back, answered again and composed again
+feature, sensor updates 100, sensor_settle 30 circuits; the hand sweeps
+whole), 1,570 cases in all -- phase 1's 1,108, phase 2's 292 and the
+sensor sweeps' 170 -- read back, answered again and composed again
 byte for byte, and written atomically; the game's `logs/` stays in the
 temporary directory it runs in. Exit 0 when every answer agrees, written,
 or with `--check` nothing written; 1 for a disagreement or a gate; 2 when
@@ -1180,7 +1312,12 @@ load of 8 to 9 took 31 to 33 s, and one on 2026-11-28 took 26 s, agreeing
 on every case. On 2026-11-29, over the model as phase 3 left it,
 `--check` took 26.7 s, the game answering in 6.9 s, every case agreeing,
 and composed 1,836,375 bytes, the file as phase 3 left it; nothing was
-written. Phase 1's runs, over its five sweeps alone, took
+written. On 2026-11-30, with the two sensor sweeps, `--check` took 51.5 s
+and the write after it 36.4 s, the game answering 61,527 cases in 7.9 s and
+10.1 s, every answer agreeing, gate 4 printing the ten committed sweeps as
+committed and the two new ones as new; the write took the file from
+1,836,375 bytes to 2,542,595, about 700 KB where the design had estimated
+200. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 
@@ -1319,6 +1456,7 @@ s, 3.4 to 4.3 of it the resolver's, and the model answers in about 3.5.
 | `--older 26.2` | 42.0 s | the grid worlds 5.1, 3.8 and 3.8 s, the server 12.7 s: 914,134 answers over the grid, 920,984 inside the test server, 887,888 of them of the `ServerLevel` itself, 914 `reordered`, 672 cases re-asked as committed, 32,366 states of 26.2; wrote `fixtures/level_stage.json`, 336,660 bytes |
 | `--older 26.2` again | 41.6 s | the same answers; as composed already, nothing written |
 | `--older 26.2 --check` | 40 s just after it, 36.5 s after the build's first review, 36.9 s after its second and 35.0 s over the model as phase 3 left it | the same answers each time, the server 10.8 to 12.8 s; 336,660 bytes composed, nothing written |
+| `--older 26.2 --check`, 2026-11-30 | 48.5 s | over `fixtures/redstone.json` as the sensor sweeps' write left it: the same answers, the server 15.7 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
 
 ## The item registry: `generate_item_registry.py`
 

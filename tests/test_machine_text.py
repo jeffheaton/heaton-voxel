@@ -523,10 +523,15 @@ class GoldenTests(unittest.TestCase):
             "   0\n   0\n0  .\ny=0, power\n1 cell read, 0 not judged. " + D7))
 
 
+#: A stone button on the floor, unpressed: a signal source no rule here
+#: judges, which the fault view marks ``?``.
+BUTTON = "minecraft:stone_button[face=floor,facing=north,powered=false]"
+
+
 class FaultTests(MachineSceneCase):
     """A scene stamped with what no circuit settles: a dust stored a dot
     where the wire rule joins a line, a lamp lit with nothing to light it,
-    and an observer, which no rule here judges."""
+    and a stone button, which no rule here judges."""
 
     def stamped(self):
         directory, save = self.scene()
@@ -536,8 +541,8 @@ class FaultTests(MachineSceneCase):
         stale.set_block(1, 0, 0, "minecraft:redstone_wire[east=none,"
                                  "north=none,power=0,south=none,west=none]")
         stale.set_block(3, 0, 0, "minecraft:redstone_lamp[lit=true]")
-        stale.set_block(5, 0, 0, "minecraft:observer[facing=north,"
-                                 "powered=false]")
+        stale.set_block(5, 0, 0, "minecraft:stone_button[face=floor,"
+                                 "facing=north,powered=false]")
         Builder(save).stamp(stale, (4, 64, 4))
         return save
 
@@ -547,7 +552,7 @@ class FaultTests(MachineSceneCase):
         footer = ("4 cells read, 3 judged, 2 would change, 1 not judged. "
                   + D7)
         text = machine_text(save, 64, (3, 0, 3), (10, 0, 5), mode="fault")
-        self.assertEqual(text, rulers + "3\n4   L .!  O!  E?\n5\ny=64, "
+        self.assertEqual(text, rulers + "3\n4   L .!  O!  B?\n5\ny=64, "
                          "fault\n" + footer)
         self.assertEqual(
             machine_text(save, 64, (3, 0, 3), (10, 0, 5), mode="fault",
@@ -557,29 +562,29 @@ class FaultTests(MachineSceneCase):
               "east at a shape update from up"
               "\n(7, 64, 4) redstone_lamp: would go dark 4 ticks after its "
               "next neighbor update: nothing powers it"
-              "\n(9, 64, 4) observer: not judged (no rest rule for an "
-              "observer before phase 4)")
+              "\n(9, 64, 4) stone_button: not judged (no rest rule for a "
+              "stone button before phase 4)")
         self.assertTrue(text.endswith(D7))
         self.assertEqual(barred_words(text), [])
 
     def test_the_legend_says_every_cell_in_cell_order(self):
         """Cells that would change and cells not judged are said in one
-        list, in cell order, each where it falls: an observer no rule
-        judges before a lamp that would go dark, and after one."""
-        cells = {(0, 0, 0): "minecraft:observer[facing=south,powered=false]",
+        list, in cell order, each where it falls: a button no rule judges
+        before a lamp that would go dark, and after one."""
+        cells = {(0, 0, 0): BUTTON,
                  (1, 0, 0): "minecraft:redstone_lamp[lit=true]",
                  (0, 0, 1): "minecraft:redstone_lamp[lit=true]",
-                 (1, 0, 1): "minecraft:observer[facing=up,powered=false]"}
+                 (1, 0, 1): BUTTON}
         view = PlanView.of({cell: BlockState.parse(state)
                             for cell, state in cells.items()})
         dark = ("redstone_lamp: would go dark 4 ticks after its next "
                 "neighbor update: nothing powers it")
-        unjudged = ("observer: not judged (no rest rule for an observer "
-                    "before phase 4)")
+        unjudged = ("stone_button: not judged (no rest rule for a stone "
+                    "button before phase 4)")
         self.assertEqual(
             machine_text(view, 0, (0, 0, 0), (1, 0, 1), mode="fault",
                          legend=True),
-            "   0 0\n   0 1\n0 E?O!\n1 O!E?\ny=0, fault\n"
+            "   0 0\n   0 1\n0 B?O!\n1 O!B?\ny=0, fault\n"
             "4 cells read, 2 judged, 2 would change, 2 not judged. " + D7
             + _MARKS
             + f"\n(0, 0, 0) {unjudged}\n(0, 0, 1) {dark}"
@@ -595,7 +600,7 @@ class FaultTests(MachineSceneCase):
                          [(9, 64, 4)])
         self.assertEqual((report.read, report.judged), (4, 3))
         kind = machine_text(save, 64, (3, 0, 3), (10, 0, 5))
-        self.assertIn("4   Ld.   O   Ev", kind.splitlines(),
+        self.assertIn("4   Ld.   O   Bd", kind.splitlines(),
                       "the kind view draws the stale dot as the dot it is")
 
 
@@ -628,7 +633,7 @@ class JamTests(unittest.TestCase):
             "minecraft:obsidian at {by}: it is IMMOVEABLE")
 
     def test_a_jammed_piston_is_drawn_with_its_line(self):
-        cells = {(0, 0, 0): "minecraft:observer[facing=south,powered=false]",
+        cells = {(0, 0, 0): BUTTON,
                  (1, 0, 0): "minecraft:redstone_block",
                  (2, 0, 0): "minecraft:sticky_piston[facing=east,"
                             "extended=false]",
@@ -641,7 +646,7 @@ class JamTests(unittest.TestCase):
         text = machine_text(view, 0, (0, 0, 0), (3, 0, 2), mode="fault")
         footer = ("7 cells read, 4 judged, 1 would change, 2 not judged, "
                   "1 held back. " + D7)
-        self.assertEqual(text, "   0 0 0 0\n   0 1 2 3\n0 E?*?Q##\n"
+        self.assertEqual(text, "   0 0 0 0\n   0 1 2 3\n0 B?*?Q##\n"
                                "1 O!    P\n2   P\ny=0, fault\n" + footer,
                          "the sticky piston is marked #, the obsidian "
                          "holding it unmarked, the pistons at rest bare")
@@ -649,8 +654,8 @@ class JamTests(unittest.TestCase):
             machine_text(view, 0, (0, 0, 0), (3, 0, 2), mode="fault",
                          legend=True),
             text + _MARKS + _JAM
-            + "\n(0, 0, 0) observer: not judged (no rest rule for an "
-              "observer before phase 4)"
+            + "\n(0, 0, 0) stone_button: not judged (no rest rule for a "
+              "stone button before phase 4)"
               "\n(0, 0, 1) redstone_lamp: would go dark 4 ticks after its "
               "next neighbor update: nothing powers it"
               "\n(1, 0, 0) redstone_block: not judged (no rest rule for a "
@@ -734,6 +739,41 @@ class JamTests(unittest.TestCase):
             "   0 0 0\n   0 1 2\n0 # # #\ny=-1, fault\n"
             "3 cells read, 0 judged, 0 would change, 0 not judged. " + D7),
             "a row with no jam says none")
+
+
+class SensorTests(unittest.TestCase):
+    """The observer and the daylight detector in the fault view, as the
+    rest report takes them (``redstone.SENSOR_RESTS``): an observer judged,
+    drawn bare at rest and ``!`` stored powered, which nothing clears once
+    written into a chunk; a
+    detector never judged, ``?``, its power the world's."""
+
+    def test_an_observer_is_judged_and_a_detector_is_the_worlds(self):
+        cells = {(0, 0, 0): "minecraft:observer[facing=east,powered=false]",
+                 (1, 0, 0): "minecraft:observer[facing=up,powered=true]",
+                 (2, 0, 0): "minecraft:daylight_detector[inverted=true,power=0]"}
+        view = PlanView.of({cell: BlockState.parse(state)
+                            for cell, state in cells.items()})
+        text = machine_text(view, 0, (0, 0, 0), (2, 0, 0), mode="fault")
+        self.assertEqual(text, "   0 0 0\n   0 1 2\n0 E E!Y?\ny=0, fault\n"
+                               "3 cells read, 2 judged, 1 would change, 1 not "
+                               "judged. " + D7)
+        self.assertEqual(
+            machine_text(view, 0, (0, 0, 0), (2, 0, 0), mode="fault",
+                         legend=True),
+            text + _MARKS
+            + "\n(1, 0, 0) observer: is stored powered with no tick to clear "
+              "it: no update turns it off, so, written into a chunk, it gives "
+              "15 out of its back toward down for good (only the game's own "
+              "placing of it over another block clears it, "
+              "ObserverBlock.onPlace), and starts no pulse while it is powered"
+              "\n(2, 0, 0) daylight_detector: not judged (its power is the "
+              "sky's and the clock's, read again every 20 game ticks: what it "
+              "reads is the world's, which no rule here follows)")
+        self.assertEqual(machine_text(view, 0, (0, 0, 0), (2, 0, 0)),
+                         "   0 0 0\n   0 1 2\n0 E<EdY\ny=0, kind",
+                         "the kind view draws them as it always did")
+        self.assertEqual(barred_words(text), [])
 
 
 class RefusalTests(MachineSceneCase):

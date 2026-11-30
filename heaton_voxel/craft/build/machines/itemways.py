@@ -9,7 +9,9 @@ so the probe (``tools/probe_machines.py --rule <Rule>``) and the writer
 :class:`HopperRun`, the slice that first put items to the game; it answers
 no request of the catalog (``catalog.RULES``), and the catalog's item
 machines join it here as their phase builds them. :class:`ItemSorter`, the
-first of those, answers "item sorter, overflow, chained".
+first of those, answers "item sorter, overflow, chained", and
+:class:`HopperClock`, a clock whose beat is items crossing between two
+hoppers, answers "hopper clock".
 
 **Where each design came from.**
 
@@ -27,6 +29,14 @@ first of those, answers "item sorter, overflow, chained".
   lead hopper, the gate hopper kept loaded, the chest beside the gate,
   the plinth, and the filter's count, derived from
   :func:`.analog.items_for`.
+* ``HopperClock``: two hoppers passing items back and forth, one locked at
+  a time -- the game's own ``HopperBlockEntity``, ``HopperBlock`` and
+  ``ComparatorBlock``. The well-known hopper clock keeps its direction in a
+  redstone block between two sticky pistons, which cannot be written at
+  rest, since one piston stands out; ours is the latch of two comparators
+  in subtract mode, each reading one hopper with that hopper's own lock
+  line at its side, the line the other comparator drives, and the torch
+  that holds it.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -47,11 +57,12 @@ from ...style import FROM_PALETTE, Mix
 from . import stock
 from .analog import items_for
 from .casing import _pair, at_cell, cross_of, keep
-from .circuit import Circuit, Net, Port
+from .circuit import HAND, Circuit, Net, Port
 from .parts import Part
-from .scenario import Holds, Put, Scenario, Snapshot, Unchanged, Wait, Wake
+from .scenario import (Expect, Holds, Put, Sample, Scenario, Snapshot,
+                       Unchanged, Use, Wait, Wake)
 
-__all__ = ["HopperRun", "ItemSorter"]
+__all__ = ["HopperClock", "HopperRun", "ItemSorter"]
 
 #: The circuit's name, and its twin's.
 _NAME = "hopper run"
@@ -1104,3 +1115,595 @@ def _rebuilt_item_sorter(items, casing) -> ItemSorter:
     """An item sorter rebuilt through its constructor, which is how one
     unpickles."""
     return ItemSorter(items, casing=casing)
+
+
+#: The clock's circuit name, and its twin's.
+_CLOCK_NAME = "hopper clock"
+_CLOCK_TWIN_NAME = "hopper clock, repeater reversed"
+
+#: The rule's name, as its refusals say it.
+_CLOCK = "HopperClock"
+
+#: The casing role of every cell of the clock's floor course.
+_CLOCK_ROLE = "line"
+
+#: The clock's own rows for its casing, beyond the role ``line``.
+_CLOCK_NOT_A_CONDUCTOR = (
+    "it carries no signal, and the lever's block is the casing: the lever "
+    "powers it, and the torch hanging on it reads it")
+_CLOCK_NO_TORCH = (
+    "a wall torch does not hang on it: the hold's torch hangs on the north "
+    "side of the lever's block, which must be sturdy there")
+_CLOCK_NO_LEVER = (
+    "a lever does not hang on it: the lever hangs on the south side of its "
+    "block, which must be sturdy there")
+
+
+class HopperClock:
+    """Two hoppers passing ``items`` back and forth, one locked at a time,
+    a lamp lit while the items cross one way and dark while they come
+    back: the catalog's "hopper clock". A lever enables it; pushed back, it
+    stops at rest, every item home.
+
+    ``items`` is how many of ``item`` cross, 1 to 64 (:attr:`MOST`); the
+    period is ``16 items + 4`` game ticks, so it is the slow clock, 20 to
+    1,028 ticks. ``item`` is one that stacks to 64, ``stock.COUNTER`` -- an
+    iron nugget -- unless said, so that all of them are one slot and a
+    hopper holding them reads at most 3. ``casing`` is the one block every
+    casing cell and the lever's block are, an id, a
+    :class:`~heaton_voxel.blocks.BlockState` or ``(name, properties)``,
+    always named, since a machine has no material default, and kept as its
+    canonical state less what a block update derives. A
+    :class:`~heaton_voxel.craft.style.Mix` and a
+    :class:`~heaton_voxel.craft.style.Material` are refused: a clock in
+    another casing than the one the game ran is ``static``. Every cell of
+    the floor course plays the role ``line`` (:mod:`.casing`); the lever's
+    block is the casing's block and plays no role.
+
+    **The mechanism.** Hopper A holds the items and sends them east into
+    hopper B; B sends them west into A. Each has a comparator in
+    **subtract** mode reading it from behind, whose side input is its own
+    hopper's lock line, the line the other comparator drives: so
+    comparator A gives "A holds items and A is not locked", which, through a repeater, is the line that locks B
+    and sits at comparator B's side -- and the same the other way. The two
+    comparators are the latch; no torch and no piston keep its direction.
+    When A runs empty its comparator drops, B's lock lifts, comparator B
+    (B holds everything, its side now 0) rises and locks A, and the items
+    come back. **The hold** is a wall torch, lit while the lever is off,
+    powering A's lock line: A is locked, comparator A's side is high, so
+    B's lock is off and whatever B holds drains home. That is the rest
+    state exactly, so pushing the lever back in any phase returns it to
+    rest. Where it came from: the game's own ``HopperBlockEntity``,
+    ``HopperBlock`` and ``ComparatorBlock``. The well-known hopper clock
+    keeps its direction in a redstone block between two sticky pistons,
+    which cannot be written at rest, since one piston stands out; so this
+    latch is ours.
+
+    **The layout**, local ``(across, up, out)`` designed facing south --
+    across +x, out +z -- with ``up=0`` the feet cell and ``up=-1`` the
+    casing course:
+
+    ============================================  =========================
+    cells                                         part
+    ============================================  =========================
+    ``(0, 0, 0)`` (:attr:`A`)                     a hopper into east,
+                                                  holding the items in slot
+                                                  0, ``enabled=false``
+    ``(1, 0, 0)`` (:attr:`B`)                     a hopper into west, empty
+    ``(-1, 0, 0)`` (:attr:`COMPARATOR_A`)         a comparator toward west,
+                                                  subtract
+    ``(2, 0, 0)`` (:attr:`COMPARATOR_B`)          a comparator toward east,
+                                                  subtract
+    ``(-2, 0, 0)``, ``(3, 0, 0)``                 dust at each comparator's
+                                                  output
+    ``(-2, 0, -1)``; ``(3, 0, 1)``                a repeater toward north,
+                                                  delay 1; a repeater
+                                                  toward south, delay 1
+    ``(-3..2, 0, -2)``, ``(2, 0, -1)``            dust: B's lock line, its
+                                                  last cell the tap at
+                                                  comparator B's north side
+    ``(1, 0, -1)`` (:attr:`LOCK_B`)               a repeater toward south
+                                                  into B, delay 3
+    ``(-1..3, 0, 2)``, ``(-1, 0, 1)``             dust: A's lock line, its
+                                                  last cell the tap at
+                                                  comparator A's south side
+    ``(0, 0, 1)`` (:attr:`LOCK_A`)                a repeater toward north
+                                                  into A, delay 3, powered
+    ``(-4, 0, -2)`` (:attr:`LAMP`)                the lamp, on B's lock
+                                                  line
+    ``(1, 0, 3)`` (:attr:`TORCH`)                 a wall torch on the block
+                                                  south of it, lit: the
+                                                  hold
+    ``(1, 0, 4)``; ``(1, 0, 5)`` (:attr:`LEVER`)  the casing block, the
+                                                  lever's; a wall lever on
+                                                  the block north of it,
+                                                  off
+    under every part above but the lever,         the casing, role
+    ``up=-1``                                     ``line``: 26 cells
+    ============================================  =========================
+
+    53 blocks in an 8 x 2 x 8 box. Ports: ``enable``, a hand port at the
+    lever met from the south, a player standing on ``(1, -1, 6)``; and
+    ``out``, power out of the lamp's west side. A lamp is no signal
+    source: ``out`` is the lamp read as a block that conducts, by a
+    repeater or a comparator facing away from it (or a torch on it), which
+    reads the dust at ``(-3, 0, -2)`` through it -- dust beside the lamp
+    reads nothing -- so it follows B's lock line, rising with the lamp and
+    falling 4 ticks before the lamp goes dark. One net, ``clock``, lever
+    to lamp. Block entities: A's items in slot 0 at ``TransferCooldown`` 0,
+    what an idle hopper holds once the game has ticked it, B empty at 0,
+    and both comparators at output 0.
+
+    **Why the lock repeaters are at delay 3.** Each side tap is 2 ticks
+    past its comparator's output (the dust, a repeater at delay 1), and
+    each lock repeater takes 6 ticks more. When A has pushed its last item
+    at ``e``, comparator A's output falls at ``e + 2``, B's lock line and
+    comparator B's side at ``e + 4``, comparator B rises at ``e + 6``, A's
+    lock line and comparator A's side at ``e + 8``, and B's lock repeater
+    unlocks B only at ``e + 10``: so B's first item reaches A two ticks
+    after comparator A's side is high, comparator A stays at 0, and the
+    latch holds. With the lock repeaters at delay 2 the item would land in
+    the tick the side rises, and the order of the two within that tick
+    would decide whether comparator A pulses. A itself is locked at
+    ``e + 14``, before the item it received at ``e + 10`` could leave it
+    (an empty hopper acts 7 ticks after an item arrives). Enabling holds
+    the same order: the torch goes out at 2, comparator A's side falls
+    with it and comparator A rises at 4, B's lock line is up at 6, and A
+    is released only at 8, so A's first item reaches B after comparator B's
+    side is high; B is locked at 12, before it could send that item on.
+
+    **The arithmetic**, by the bytecode (javap 26.3) and in every frame of
+    the vendored run of 2026-11-30 at 1 and 5 items
+    (``fixtures/machines/clocks.json``): from the
+    enabling pull, the lamp lights at 6 (:attr:`FIRST_LIT`) and every
+    :attr:`period`, ``16 items + 4``, after; it is lit :attr:`lit`,
+    ``8 items + 2``, and dark as long. A pushes at 8 and every 8 ticks, so
+    it is empty at ``e = 8 items``; the lamp goes dark 4 ticks after B's
+    lock line falls, at ``e + 8``. B pushes from ``e + 10`` and is empty at
+    ``16 items + 2``, and the lamp lights again 8 ticks later. **At a lamp
+    rise every item is home in A**: B emptied 8 ticks before it, and A
+    sends its first item 2 ticks after it and one every 8 more.
+
+    **The tick order.** :func:`.scenario.ticker_ordered` gives None for it
+    as it stands -- one hopper acts on each container -- and the rule does
+    not widen that test. The order the game ticks the two hoppers in does
+    not move what happens, by the bytecode: from rest, and after a stop
+    that has settled, in any tick at most one hopper holds an item it may
+    move, the other being locked or on its cooldown;
+    the only quantity the order touches is ``k`` in an empty receiver's
+    cooldown ``8 - k`` (``tryMoveInItem``), which gives one action tick
+    either way, and that receiver is locked before it comes. The two
+    hoppers stand level, so a placed structure ticks them in ``(y, x, z)``
+    order of its turned layout, which is A first in some frames and B
+    first in others: the eight frames run both orders, and in the
+    vendored run every edge fell at the same tick in all eight.
+
+    **Stopped in any phase**, it comes to rest within :attr:`settle`,
+    ``70 + 16 items`` ticks: the torch relights 2 ticks after the lever is
+    pushed back, A's lock line rises, comparator A falls, B's lock lifts
+    and B drains home. The vendored run stops it mid phase in every copy,
+    every item home within that; a development run of 2026-11-30, which
+    wrote nothing, stopped it at 59 phases over 1 and 5 items, in both tick
+    orders, every item home and every block entity as at rest each time,
+    and it then started again as from rest.
+
+    **What it is honest about.**
+
+    * The static checks find a loop through both comparators -- a clock or
+      a latch, whose state depends on timing the model does not follow --
+      so its net is unjudged, and it is written only at ``run``.
+    * It is run at 1 and 5 items of ``stock.COUNTER`` on stone, its
+      catalog samples; any other count, item or casing is ``static`` and
+      refused until ``tools/bench_machine.py --record`` runs it.
+    * It keeps its items in the world: the hoppers can be emptied by hand,
+      and a clock missing items keeps a shorter period, or, empty, never
+      lights.
+    * A lever thrown again within :attr:`settle` ticks of being pushed
+      back is not run, and nothing is claimed of it: a short pulse can
+      then go round the latch, which each delay-3 lock repeater stretches
+      or swallows, and the tick-order argument above assumes the hoppers
+      came from rest. Wait out :attr:`settle` before restarting it.
+
+    **The twin** (:meth:`twin`) is the same parts with the repeater at
+    ``(-2, 0, -1)`` turned round: B's lock line never rises, the items
+    bounce between the hoppers, and the lamp never lights. At rest it
+    stands as the rule does; the static check of its net finds the lamp
+    unreached.
+
+    :meth:`circuit` and :meth:`twin` are unplaced circuits, built once a
+    value; :meth:`at` and :meth:`turned` place the first, as
+    :meth:`.circuit.Circuit.at` and :meth:`.circuit.Circuit.turned` do.
+
+    Refused as it is made, with nothing read: ``items`` that is no whole
+    number (a ``TypeError``, a bool among them) or not 1 to 64 (an
+    ``NBTError``); an ``item`` that is no string (a ``TypeError``), that
+    :func:`~heaton_voxel.craft.iteminfo.check_item` refuses, or that does
+    not stack to 64 (an ``NBTError``). For ``casing``: ``FROM_PALETTE``,
+    ``None``, a Mix, a Material or anything that is no block (a
+    ``TypeError``); text that does not parse (the parser's ``ValueError``);
+    a block, property or value the game does not have (``check_state``'s
+    :class:`~heaton_voxel.craft.errors.IllegalBlock`); and, as an
+    ``NBTError`` naming why, a casing that cannot play the role ``line``
+    (:func:`.casing.unfit`), that is no plain block, that is no conductor
+    -- glass -- or on whose north side a wall torch, or on whose south side
+    a lever, does not hang. Stone, smooth stone, stone bricks and planks
+    carry it.
+
+    Immutable and hashable: equal to another when its items, item and
+    casing are. A copy is the value itself, and a pickle rebuilds it
+    through its constructor.
+    """
+
+    #: The most items it is built for: one slot of a stack of 64.
+    MOST = 64
+    #: Hopper A, which holds the items at rest: local (across, up, out),
+    #: designed facing south.
+    A = (0, 0, 0)
+    #: Hopper B, empty at rest.
+    B = (1, 0, 0)
+    #: The comparator reading A, its side input A's lock line.
+    COMPARATOR_A = (-1, 0, 0)
+    #: The comparator reading B, its side input B's lock line.
+    COMPARATOR_B = (2, 0, 0)
+    #: The repeater that locks A, delay 3, powered at rest.
+    LOCK_A = (0, 0, 1)
+    #: The repeater that locks B, delay 3.
+    LOCK_B = (1, 0, -1)
+    #: The lamp, on B's lock line.
+    LAMP = (-4, 0, -2)
+    #: The hold: a wall torch lit while the lever is off.
+    TORCH = (1, 0, 3)
+    #: The lever's block.
+    LEVER_BLOCK = (1, 0, 4)
+    #: The lever, the enable port.
+    LEVER = (1, 0, 5)
+    #: The repeater the twin turns round.
+    TURNED = (-2, 0, -1)
+    #: The lock repeaters' delay, in repeater steps of 2 game ticks.
+    LOCK_DELAY = 3
+    #: Game ticks from the enabling pull to the lamp's first rise.
+    FIRST_LIT = 6
+
+    __slots__ = ("_items", "_item", "_casing", "_memo")
+
+    def __init__(self, items, *, casing, item=stock.COUNTER):
+        set_ = object.__setattr__
+        set_(self, "_items", _clock_items(items))
+        set_(self, "_item", _clock_item(item))
+        set_(self, "_casing", _kept_clock_casing(casing))
+        set_(self, "_memo", {})
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a HopperClock is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a HopperClock is immutable")
+
+    # A value copies as itself, and pickles through its constructor: the
+    # default slot-by-slot rebuild would go through __setattr__, and the
+    # memo of circuits is a cache, not part of the value.
+    def __copy__(self) -> "HopperClock":
+        return self
+
+    def __deepcopy__(self, memo) -> "HopperClock":
+        return self
+
+    def __reduce__(self):
+        return _rebuilt_hopper_clock, (self._items, self._item, self._casing)
+
+    # -- what it is ----------------------------------------------------------
+
+    @property
+    def items(self) -> int:
+        """How many items cross, 1 to 64."""
+        return self._items
+
+    @property
+    def item(self) -> str:
+        """What crosses, a whole id."""
+        return self._item
+
+    @property
+    def casing(self) -> BlockState:
+        """The casing block: its canonical state less the properties a
+        block update derives."""
+        return self._casing
+
+    @property
+    def period(self) -> int:
+        """Game ticks from one lamp rise to the next: ``16 items + 4``."""
+        return _clock_period(self._items)
+
+    @property
+    def lit(self) -> int:
+        """Game ticks the lamp is lit each period, ``8 items + 2``; it is
+        dark as long."""
+        return _clock_lit(self._items)
+
+    @property
+    def dark(self) -> int:
+        """Game ticks the lamp is dark each period: :attr:`period` less
+        :attr:`lit`, ``8 items + 2``."""
+        return self.period - self.lit
+
+    @property
+    def settle(self) -> int:
+        """Game ticks it is given to come to rest after the lever is
+        pushed back, in any phase: ``70 + 16 items``."""
+        return _clock_settle(self._items)
+
+    @property
+    def stop_after(self) -> int:
+        """Game ticks after the third lamp rise that :meth:`scenarios`
+        pushes the lever back: 12 from two items, when two have crossed
+        and the rest are on their way; 3 for one, whose lit span is 10."""
+        return _clock_stop_after(self._items)
+
+    def edges(self) -> tuple:
+        """The ticks after the enabling pull at which :meth:`scenarios`
+        reads the lamp, ``(tick, lit)``: each edge of the first two periods
+        read on both sides, the tick before it and its own, and the third
+        rise the same way."""
+        return _clock_edges(self._items)
+
+    def _key(self) -> tuple:
+        casing = self._casing
+        return (self._items, self._item, casing.name,
+                tuple(sorted(casing.properties.items())))
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, HopperClock):
+            return NotImplemented
+        return self._key() == other._key()
+
+    def __hash__(self) -> int:
+        return hash((HopperClock, self._key()))
+
+    def __repr__(self) -> str:
+        return (f"<HopperClock items={self._items} item={self._item} "
+                f"casing={self._casing}>")
+
+    # -- its circuits --------------------------------------------------------
+
+    def _made(self, name: str, turned: str) -> Circuit:
+        """The layout of :class:`HopperClock`'s docstring, the repeater at
+        :attr:`TURNED` sending its signal ``turned``."""
+        casing = self._casing
+        a, b = self.A, self.B
+        dust = [(-2, 0, 0), (3, 0, 0)]
+        dust += [(x, 0, -2) for x in range(-3, 3)] + [(2, 0, -1)]
+        dust += [(x, 0, 2) for x in range(-1, 4)] + [(-1, 0, 1)]
+        made = [a, b, self.COMPARATOR_A, self.COMPARATOR_B, self.LOCK_A,
+                self.LOCK_B, self.TURNED, (3, 0, 1), self.TORCH,
+                self.LAMP] + dust
+        floor = sorted({(x, -1, z) for (x, _, z) in made}
+                       | {(self.LEVER_BLOCK[0], -1, self.LEVER_BLOCK[2])})
+        parts = [Part.block(cell, casing, casing=_CLOCK_ROLE)
+                 for cell in floor]
+        parts += [
+            Part.hopper(a, into="east", items=[Stack(self._item,
+                                                     self._items)],
+                        enabled=False),
+            Part.hopper(b, into="west"),
+            Part.comparator(self.COMPARATOR_A, toward="west",
+                            mode="subtract"),
+            Part.comparator(self.COMPARATOR_B, toward="east",
+                            mode="subtract"),
+        ]
+        parts += [Part.dust(cell) for cell in dust]
+        parts += [
+            Part.repeater(self.TURNED, toward=turned),
+            Part.repeater((3, 0, 1), toward="south"),
+            Part.repeater(self.LOCK_B, toward="south",
+                          delay=self.LOCK_DELAY),
+            Part.repeater(self.LOCK_A, toward="north",
+                          delay=self.LOCK_DELAY, powered=True),
+            Part.block(self.LEVER_BLOCK, casing),
+            Part.torch(self.TORCH, on="south", lit=True),
+            Part.lever(self.LEVER, on="north"),
+            Part.lamp(self.LAMP),
+        ]
+        return Circuit(
+            parts, name=name,
+            ports=[Port("enable", self.LEVER, "south", HAND,
+                        stand=(1, -1, 6)),
+                   Port("out", self.LAMP, "west", "power_out")],
+            nets=[Net("clock", (self.LEVER,), (self.LAMP,))])
+
+    def _memoized(self, key: str, make):
+        found = self._memo.get(key)
+        if found is None:
+            found = self._memo[key] = make()
+        return found
+
+    def circuit(self) -> Circuit:
+        """The clock, unplaced, named ``"hopper clock"``: what a session
+        places and what the game runs (:meth:`cases`)."""
+        return self._memoized("circuit",
+                              lambda: self._made(_CLOCK_NAME, "north"))
+
+    def twin(self) -> Circuit:
+        """The twin built to fail, unplaced, named ``"hopper clock,
+        repeater reversed"``: the same parts with the repeater at
+        :attr:`TURNED` turned round, so that B's lock line never rises and
+        the lamp never lights. It differs from :meth:`circuit` in that cell
+        alone."""
+        return self._memoized("twin",
+                              lambda: self._made(_CLOCK_TWIN_NAME, "south"))
+
+    def scenarios(self) -> tuple:
+        """What the game is asked of it, ``(run,)``, in the cells of the
+        unturned circuit -- the probe maps them through each frame as it
+        turns the circuit:
+
+        1. ``Snapshot("rest")``, a ``Wake()``, A holding all the items and
+           the lamp dark;
+        2. the lever pulled, and from then a ``Sample`` named ``wave`` of
+           the lamp, the two lock repeaters, the two comparators and the
+           two hoppers every tick for ``3 period + 40`` ticks;
+        3. the lamp read on both sides of every edge of :meth:`edges` --
+           dark the tick before a rise and lit at it, lit the tick before
+           it goes dark and dark at it -- for two periods and the third
+           rise, at which A holds every item and B none;
+        4. the lever pushed back mid phase, :attr:`stop_after` ticks after
+           that rise: from two items with A holding two fewer and B two
+           just before; for one, with no claim of where the one item is
+           (the sample records it);
+        5. :attr:`settle` ticks more; then A holds every item, B none, and
+           every state and block entity of the box stands as it did at
+           rest (``Unchanged("rest", block_entities=True)``).
+
+        No step needs a player, the sky or a dimension."""
+        return (_clock_run(self._items, self._item),)
+
+    def cases(self) -> tuple:
+        """What ``tools/probe_machines.py`` runs for this rule, each
+        ``(case id, unplaced circuit, scenarios, expect)``:
+        ``hopper_clock_<items>``, which must pass in every frame, and
+        ``hopper_clock_<items>_twin``, its twin, which must fail. No
+        cross-run."""
+        n = self._items
+        scenarios = self.scenarios()
+        return ((f"hopper_clock_{n}", self.circuit(), scenarios, "pass"),
+                (f"hopper_clock_{n}_twin", self.twin(), scenarios, "fail"))
+
+    # -- placing it ----------------------------------------------------------
+
+    def at(self, x: int, y: int, z: int) -> Circuit:
+        """The clock stood on the floor block ``(x, y, z)``, unturned:
+        ``self.circuit().at(x, y, z)``, hopper A at ``(x, y + 1, z)``."""
+        return self.circuit().at(x, y, z)
+
+    def turned(self, frame) -> Circuit:
+        """The clock placed by ``frame``, a
+        :class:`~heaton_voxel.craft.geometry.Frame` whose origin is the
+        floor block under hopper A: ``self.circuit().turned(frame)``."""
+        return self.circuit().turned(frame)
+
+
+def _clock_period(n: int) -> int:
+    """HopperClock's period at ``n`` items: A's ``n`` pushes 8 apart, B's
+    the same, and the latch's turn each way -- ``16 n + 4``."""
+    return 16 * n + 4
+
+
+def _clock_lit(n: int) -> int:
+    """Ticks HopperClock's lamp is lit each period: from its rise at 6 to
+    ``e + 8``, ``e = 8 n`` -- ``8 n + 2``."""
+    return 8 * n + 2
+
+
+def _clock_settle(n: int) -> int:
+    """Ticks HopperClock is given to come to rest once stopped:
+    ``70 + 16 n``."""
+    return 70 + 16 * n
+
+
+def _clock_stop_after(n: int) -> int:
+    """Ticks after the third rise the scenario stops the clock: 12 from
+    two items, 3 for one."""
+    return 12 if n >= 2 else 3
+
+
+def _clock_edges(n: int) -> tuple:
+    """The lamp's readings of the ``run`` scenario, ``(tick, lit)`` in tick
+    order, counted from the enabling pull."""
+    period, lit, first = _clock_period(n), _clock_lit(n), HopperClock.FIRST_LIT
+    found = []
+    for k in range(2):
+        on = first + k * period
+        off = on + lit
+        found += [(on - 1, False), (on, True), (off - 1, True), (off, False)]
+    third = first + 2 * period
+    found += [(third - 1, False), (third, True)]
+    return tuple(found)
+
+
+def _clock_items(items) -> int:
+    """``items`` as a :class:`HopperClock` keeps it, or the refusal."""
+    if isinstance(items, bool) or not isinstance(items, int):
+        raise TypeError(f"{_CLOCK}'s items is a whole number of items, 1 to "
+                        f"{HopperClock.MOST}, not {items!r}")
+    if not 1 <= items <= HopperClock.MOST:
+        raise NBTError(f"{_CLOCK} passes 1 to {HopperClock.MOST} items, one "
+                       f"slot of a stack of 64, not {items}")
+    return items
+
+
+def _clock_item(item) -> str:
+    """``item`` as a :class:`HopperClock` keeps it, a whole id, or the
+    refusal."""
+    if not isinstance(item, str):
+        raise TypeError(f"{_CLOCK}'s item is an item id, not {item!r}")
+    whole = check_item(item)
+    size = stack_size(whole)
+    if size != 64:
+        raise NBTError(f"{_CLOCK} cannot pass {whole}, which stacks to "
+                       f"{size}: its items are one slot, and its "
+                       f"comparators are read for stacks of 64")
+    return whole
+
+
+def _kept_clock_casing(casing) -> BlockState:
+    """``casing`` as the clock keeps it: refused as a Mix or a Material,
+    then held to the role ``line`` (:func:`.casing.keep`), then to the
+    clock's own rows for the lever's block, that it conducts, that a wall
+    torch hangs on its north side and a lever on its south side, as they
+    hang in the unturned layout."""
+    if casing is not FROM_PALETTE and casing is not None:
+        refuse_many(casing)
+        if not (isinstance(casing, (str, BlockState)) or _pair(casing)):
+            raise TypeError(f"{_CLOCK}'s casing is a block -- an id, a "
+                            f"BlockState or (name, properties) -- not "
+                            f"{casing!r}")
+    kept = keep(casing, _CLOCK_ROLE, rule=_CLOCK,
+                stands="its hoppers, comparators, dust, repeaters, torch "
+                       "and lamp stand on, and its lever hangs on",
+                probe=HopperClock.LEVER_BLOCK)
+    written = check_state(casing).canonical()
+    found = facts(written.name, written.properties)
+    if not found.conductor:
+        raise NBTError(f"{_CLOCK} refuses casing={written}: "
+                       f"{_CLOCK_NOT_A_CONDUCTOR}")
+    if not found.holds("north"):
+        raise NBTError(f"{_CLOCK} refuses casing={written}: "
+                       f"{_CLOCK_NO_TORCH}")
+    if not found.holds("south"):
+        raise NBTError(f"{_CLOCK} refuses casing={written}: "
+                       f"{_CLOCK_NO_LEVER}")
+    return kept
+
+
+@lru_cache(maxsize=None)
+def _clock_run(n: int, item: str) -> Scenario:
+    """HopperClock's one scenario (:meth:`HopperClock.scenarios`), built
+    once a count and item."""
+    a, b, lamp, lever = (HopperClock.A, HopperClock.B, HopperClock.LAMP,
+                         HopperClock.LEVER)
+    period = _clock_period(n)
+    steps = [Snapshot("rest"), Wake(), Holds(a, item, n),
+             Expect(lamp, {"lit": "false"}),
+             Use(lever),
+             Sample([lamp, HopperClock.LOCK_A, HopperClock.LOCK_B,
+                     HopperClock.COMPARATOR_A, HopperClock.COMPARATOR_B,
+                     a, b], every=1, ticks=3 * period + 40, name="wave")]
+    now = 0
+    for tick, lit in _clock_edges(n):
+        if tick > now:
+            steps.append(Wait(tick - now))
+            now = tick
+        steps.append(Expect(lamp, {"lit": "true" if lit else "false"}))
+    steps += [Holds(a, item, n), Holds(b, item, 0)]
+    stop = _clock_stop_after(n)
+    steps.append(Wait(stop))
+    if n >= 2:
+        steps += [Holds(a, item, n - 2), Holds(b, item, 2)]
+    steps += [Use(lever), Wait(_clock_settle(n)), Holds(a, item, n),
+              Holds(b, item, 0), Unchanged("rest", block_entities=True)]
+    return Scenario("run", tuple(steps))
+
+
+def _rebuilt_hopper_clock(items, item, casing) -> HopperClock:
+    """A hopper clock rebuilt through its constructor, which is how one
+    unpickles."""
+    return HopperClock(items, casing=casing, item=item)

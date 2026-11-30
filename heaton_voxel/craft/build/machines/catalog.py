@@ -32,6 +32,27 @@ answers "piston door 2×2", at that one size, in a family of its own,
 ``doors``. Each new family leaves the fixtures of the families before it
 as they are.
 
+The core set's first group, lighting and clocks, adds six entries in three
+families, every sample on stone but the night lights', which have no
+casing. ``ObserverTap`` is a slice, family ``sensors``, answering no
+request: the observer's own rig, watching north, up and down, a lever in
+the cell it watches and a lamp behind it, so the catalog's ``--family``
+path runs it. Family ``lights`` holds ``NightLights``, which answers
+"automatic lighting" at one and five lamps under and beside an inverted
+daylight detector, with no port, the sky its stimulus; and ``SwitchedLights``,
+which answers "concealed lighting with observers" at four lamps in a
+ceiling fed through blocks and two torches from a lever on a wall -- with
+no observer in it, since an observer gives a pulse and never a level: the
+row's observers are ``ObserverTap``'s and ``DaylightClock``'s. Family
+``clocks`` holds ``RepeaterClock``, which answers "repeater-loop clock" at
+delays (1, 1) and (4, 4); ``HopperClock``, in the sorter's module, which
+answers "hopper clock" at one and five of :data:`.stock.COUNTER`, the item
+its default names; and ``DaylightClock``, which answers "daylight clock,
+dusk and dawn" with one lamp blinking at both, run as it stands by day and
+as it stands at night. Both lever clocks are written held by their enable
+lever; the daylight clock has no enable, the day holds it. Any other size,
+delay, count or casing is ``static`` until a run records it.
+
 :data:`UNPROVEN` is a requested rule the game has not passed, refused by
 name, with its last trace. A row goes there only by the owner's decision,
 recorded with the date and in the owner's words; none has.
@@ -269,6 +290,26 @@ RULES = (
               ((("width", 2), ("height", 2), ("casing", "minecraft:stone"),
                 ("leaf", "minecraft:smooth_stone")),), "F",
               ("piston door 2×2",)),
+    RuleEntry("ObserverTap", "sensors", "sensors",
+              tuple((("watching", watching), ("casing", "minecraft:stone"))
+                    for watching in ("north", "up", "down")), "F", ()),
+    RuleEntry("NightLights", "amenities", "lights",
+              ((("lamps", 1),), (("lamps", 5),)), "F",
+              ("automatic lighting",)),
+    RuleEntry("SwitchedLights", "amenities", "lights",
+              ((("lamps", 4), ("casing", "minecraft:stone")),), "F",
+              ("concealed lighting with observers",)),
+    RuleEntry("RepeaterClock", "timing", "clocks",
+              ((("delays", (1, 1)), ("casing", "minecraft:stone")),
+               (("delays", (4, 4)), ("casing", "minecraft:stone"))), "F",
+              ("repeater-loop clock",)),
+    RuleEntry("HopperClock", "itemways", "clocks",
+              ((("items", 1), ("casing", "minecraft:stone")),
+               (("items", 5), ("casing", "minecraft:stone"))), "F",
+              ("hopper clock",)),
+    RuleEntry("DaylightClock", "timing", "clocks",
+              ((("casing", "minecraft:stone"),),), "F",
+              ("daylight clock, dusk and dawn",)),
 )
 
 

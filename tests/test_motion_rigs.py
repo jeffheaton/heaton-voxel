@@ -11,6 +11,12 @@ copy must leave one trace, no two layouts are one, with one another or
 with a rig of ``rigs.cases()``, and each scenario's poses are the
 snapshots it takes after a still.
 
+Every kind of part meets the game through a rig of this family or of
+``rigs.cases()`` but two: the observer and the daylight detector, which
+meet it in the catalog slices built on them (``SLICE_MET``), since a rig
+would send the parts family's 146 cases to the game again. Until those
+slices' families are vendored, nothing holds the two parts to the game.
+
 The tables are held to the rigs: ``MOTION_TRAVELS`` names every pose of
 every rig and only pistons; ``MOTION_HELD`` names a rig and its partner;
 ``MOTION_TWIN_FAILS`` names each twin's deciding step, which the rig beside
@@ -65,6 +71,17 @@ IDS = (
     "part_sticky_pull_blocked", "part_sticky_pull_blocked_twin",
     "part_sticky_pulls_nothing", "part_sticky_pulls_nothing_twin",
 )
+
+#: The kinds of part no rig holds, each to the catalog rules whose cases
+#: put it to the game instead: the observer in the slice ``ObserverTap``
+#: (family ``sensors``), the daylight detector in ``NightLights``
+#: (``lights``) and ``DaylightClock`` (``clocks``). A rig would make the
+#: parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
+#: reads it too, and once the three families are vendored their fixtures
+#: are held to it (core set, group 1, segment S10). Until then nothing holds
+#: either part to the game.
+SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
+                              "detector": ("NightLights", "DaylightClock")})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -440,13 +457,22 @@ class MotionRigTests(unittest.TestCase):
         """A piston, slime and honey meet the game among the motion rigs,
         each through a rig of its own; with ``rigs.cases()`` every kind of
         part meets it, every kind but the plain block, whose rig is the
-        lever's on east, through a rig. A piston's every side and both of
-        its kinds meet it in a rig that holds."""
+        lever's on east, through a rig -- but the observer and the
+        daylight detector, which no rig of either family holds: they are
+        met in the catalog slices ``SLICE_MET`` names, and are the only
+        kinds so met. A piston's every side and both of its kinds meet it
+        in a rig that holds."""
         every = rigs.cases() + self.cases
+        sliced = set(SLICE_MET)
         self.assertEqual({case.part for case in every},
-                         set(PART_KINDS) - {"found"})
+                         set(PART_KINDS) - {"found"} - sliced)
         self.assertEqual({case.part for case in every if case.outcome == "pass"},
-                         set(PART_KINDS) - {"found", "block"})
+                         set(PART_KINDS) - {"found", "block"} - sliced)
+        self.assertEqual(sliced, {"observer", "detector"})
+        self.assertLessEqual(sliced, set(PART_KINDS))
+        self.assertEqual(dict(SLICE_MET),
+                         {"observer": ("ObserverTap",),
+                          "detector": ("NightLights", "DaylightClock")})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

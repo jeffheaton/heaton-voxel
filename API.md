@@ -4322,7 +4322,8 @@ them:
    either, and a machine is written at rest, its pistons retracted, so
    this is a guard (`it holds a piston's arm -- <where> -- and a machine is
    written at rest, its pistons retracted`) -- and a machine that needs
-   something of where it stands -- one `Refused` naming each. A piston is
+   something of where it stands, but the sky over a daylight detector,
+   which check 5 judges -- one `Refused` naming each. A piston is
    written, and its strokes judged at check 13; a machine that destroys what it
    reaches, an `NBTError` without `allow_destruction=True` and refused from
    a Builder no worksite made; and lava or flowing water among its cells,
@@ -4354,7 +4355,12 @@ them:
    (proven.DISABLED)"`. A machine standing no cart is not refused for it;
 5. states, chunks and heights, as `_commit` refuses them: every state one
    the game has, every chunk the cells, the volume and its entities' cells
-   reach generated and finished, every height inside the world;
+   reach generated and finished, every height inside the world; and, with
+   the chunks read, the sky over each daylight detector
+   (`world_needs()`): the dimension the overworld, and every cell over the
+   detector to the world's top empty with the plan laid, else one fault
+   naming the detector and the first block over it -- stricter than the
+   game, whose sky light passes glass, which the fault says;
 6. versions, every fault in one refusal, in this order: every chunk its
    cells, its volume and its entities stand in, written or not, and every
    entity chunk it writes an entity into, no newer than `level.dat`, each
@@ -4408,7 +4414,7 @@ them:
     entity it writes laid as it will be stored
     (`machines.standing.signal_check`): the surroundings rule, below; then
     rest, every cell of the model's ten families, the five containers, the
-    arm and the moving piston judged at rest as its next update leaves it
+    arm, the moving piston, the observer and the daylight detector judged at rest as its next update leaves it
     (`redstone.rest_state`), and **a jammed piston of the machine's own**
     refused: `<jammed>: a piston held back at rest extends at its next
     update once what holds it has gone -- at once where that stands beside
@@ -4575,7 +4581,7 @@ machine the session wrote again, and lists what a later write did to one.
 | `.kept` / `.unread` | machine blocks standing already, and left, whose block entity holds other contents than their rule's (`overwrite=True` writes the rule's); those whose block entity this library does not read at its chunk's DataVersion, so what it holds is not known -- neither counted among the rule's |
 | `.proof` | the `Proof` it was written at |
 | `.strokes` | how each declared stroke stood at the write, `((name, pose), ...)` in name order -- `"rest"`, or `"out"` for one found out and left as it stands -- and empty for a circuit declaring none |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -4792,18 +4798,41 @@ snapshot out of the world, and a write that saves nothing takes out the
 snapshot directory it made, its manifest first, and `worksites/` if it made
 that, and nothing else. The session is one public function of the example,
 `lay(world, rule, x, z, *, label, doorstep=None, y=None, facing="south",
-mirrored=False, write=False, name, dimension=None, out=print, then=None)`
+mirrored=False, write=False, name, dimension=None, out=print, then=None,
+then_result=None)`
 -- `rule` a rule with `turned(frame)` and `casing`, or a function making
 one once the world and the name are checked; `label` its name in the first
 line, whose last word names the strips of the protected ring (`beside the
 switch, north`, and a hopper run's `beside the run, north`); `doorstep`
 local, or None for a rule worked by no hand; `then` a function of the
-placed circuit giving one more line, said right after the result -- which
-`examples/hopper_run.py`, `examples/retractable_bridge.py`,
-`examples/item_sorter.py` and `examples/piston_door.py` import to lay a
-`HopperRun`, a `RetractableBridge`, an `ItemSorter` and a `PistonDoor` the
-same way (below), the sorter like the run with no doorstep and the bridge
-and the door each with one.
+placed circuit giving one more line, said right after the result; and
+`then_result` the same of the placed circuit and the writer's
+`MachineResult`, for a line that says what the result names -- given with
+`then` it is a `TypeError`, since a session says one line after its
+result. The first line, said before anything is opened, is where the
+machine stands, which way it faces, its casing (`, on minecraft:stone`)
+where the rule has one -- a rule whose `casing` is None, as `NightLights`'
+is, is said with none, every other line as it was -- and the site's hash
+class. `crossings(result)`, a public function of the example beside it, is
+what a `MachineResult` names of each chunk border the machine crosses, in
+the writer's own words and order: the entries of `result.unjudged` that
+begin `it crosses the chunk border ` (`BORDER`), empty for a machine in one
+chunk and for one that is no clock. `examples/hopper_run.py`,
+`examples/retractable_bridge.py`, `examples/item_sorter.py` and
+`examples/piston_door.py` import `lay` to lay a `HopperRun`, a
+`RetractableBridge`, an `ItemSorter` and a `PistonDoor` the same way
+(below), the sorter like the run with no doorstep and the bridge and the
+door each with one, each with `then`; and the five group-1 examples,
+`examples/night_lights.py`, `examples/switched_lights.py`,
+`examples/repeater_clock.py`, `examples/hopper_clock.py` and
+`examples/daylight_clock.py`, import it with `crossings` to lay a
+`NightLights`, a `SwitchedLights`, a `RepeaterClock`, a `HopperClock` and a
+`DaylightClock`, each with `then_result`, whose line is the example's
+`use()` line joined by `; ` to whatever `crossings` finds -- the night
+lights and the daylight clock with no doorstep, since the sky works them,
+and the other three each with one. Their default `--name`s are
+`night-lights`, `switched-lights`, `repeater-clock`, `hopper-clock` and
+`daylight-clock`.
 
 **`--name` is the worksite's directory**, so it must be one plain directory
 directly under the world's `worksites` on every system the world is copied
@@ -4838,8 +4867,11 @@ parse or that the game has no block for -- with the reason on stderr. That
 status is `exit_status(session)`, a public function of the example too: the
 status of `session()`, one call of `lay` or of a function laying through
 it, as `run` is. `examples/hopper_run.py`, `examples/retractable_bridge.py`,
-`examples/item_sorter.py` and `examples/piston_door.py` import it beside
-`lay`, so every machine example exits alike.
+`examples/item_sorter.py`, `examples/piston_door.py`,
+`examples/night_lights.py`, `examples/switched_lights.py`,
+`examples/repeater_clock.py`, `examples/hopper_clock.py` and
+`examples/daylight_clock.py` import it beside `lay`, so every machine
+example exits alike.
 
 On a scratch copy of FlatWorld on 2026-11-23, `--at 100 -100 --write`
 printed `hash class 237` and `proof: run, 26.3`, `finish()` checked the
@@ -4987,14 +5019,16 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.cart(at, *, kind, items=())` | a minecart -- `"plain"`, `"chest"` or `"hopper"` -- standing in `at` on the block below it, a chest or a hopper cart holding `items`: no block, and no facing |
 | `Part.piston(at, *, pushing, sticky=False)` | `minecraft:piston`, or `minecraft:sticky_piston` with `sticky`, retracted (`extended=false`), its `facing` `pushing`: the side its arm pushes out of, any of the six, which is the game's own `facing`. There is no `extended=`: a part writes a piston retracted, at rest, and no part writes an arm or a moving piston |
 | `Part.slime(at)`, `Part.honey(at)` | `minecraft:slime_block` and `minecraft:honey_block`, the two blocks a piston's resolver drags by, each taking its cell alone |
+| `Part.observer(at, *, watching)` | `minecraft:observer` facing `watching`, any of the six, `powered=false`: the game's `facing` is the side whose shape update it answers (`ObserverBlock.updateShape`), and its signal leaves by the side opposite (`getSignal`, `getDirectSignal`), the repeater's trap, so the argument is named for what it does. There is no `powered=`: one written into a chunk powered, with no tick scheduled, is never cleared -- only its own tick clears it, or `onPlace` when the game itself places one (javap 26.3), and an offline write runs neither -- so it is written unpowered, as a button is unpressed |
+| `Part.detector(at, *, inverted=False, power=0)` | `minecraft:daylight_detector`, inverted or not, at `power`, 0 to 15: what the sky and the clock give it where it stands, re-read every 20 game ticks (`DaylightDetectorBlock.tickEntity`), declared as a lamp's `lit` is. It holds the empty block entity its block keeps (`Contents.empty`), has no side to aim, and a circuit holding one needs the sky over it (`Circuit.needs`) |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
 default): there its `facing` decides no signal and no footing, only its
 shape, yet it turns with a frame, so without it such a part could not be
 turned and stay a part; on a wall the facing follows from `on=` and
-`handle=` is refused. `powered`, `locked`, `lit`, `enabled`, `triggered`
-and a comparator's `output` are the part's **rest values**, which the
+`handle=` is refused. `powered`, `locked`, `lit`, `enabled`, `triggered`,
+a comparator's `output` and a detector's `power` are the part's **rest values**, which the
 circuit keeps as declared and the writer's rest check judges -- a twin may
 declare one the game will not keep. A button and a plate are written
 unpressed, always: one pressed with no scheduled tick never releases. A
@@ -5028,10 +5062,11 @@ to `Part.furnace`); a trapped chest, whose part comes with M4; or any other,
 a block no part writes yet; a state that holds fluid, a waterlogged one
 included; a block a part here writes, named by the part to use -- a piston
 or a sticky piston to `Part.piston`, one with its arm out told first that a
-part writes a piston retracted, and slime and honey to their parts; any
+part writes a piston retracted, slime and honey to their parts, and an observer and a daylight detector
+to `Part.observer` and `Part.detector`; any
 other block that reads a signal -- a door, TNT, a rail, a note block --
 named with the part and phase that bring it where one is planned; a signal
-source the game aims (an observer, a lightning rod, a tripwire hook); a
+source the game aims (a lightning rod, a tripwire hook); a
 target holding the power a hit leaves it, which only a scheduled tick takes
 away again, so a target is written at power 0; a sticky block no part
 writes (26.3 has none but slime and honey); a piston's arm, which stands
@@ -5045,8 +5080,8 @@ block does not take, is an `IllegalBlock`; a word, a delay or a flag a part
 does not take, an `NBTError`.
 
 A part read off a world or a schematic is the part its state is; a legal
-state no constructor names -- a pressed button, a door, an observer, a hit
-target -- is kept **as found** (`kind == "found"`), a part no session types,
+state no constructor names -- a pressed button, a door, a hit target -- is
+kept **as found** (`kind == "found"`), a part no session types,
 which never holds a block entity; a block that keeps one is read with its
 contents, and an entity read back is the entity part it is. A retracted
 piston reads back as its part, and slime and honey as theirs; a piston base
@@ -5055,7 +5090,7 @@ found, since a circuit is read at rest.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
-"honey")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"honey", "observer", "detector")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5068,7 +5103,10 @@ held three ways: to the generated facts (what each state gives off, which
 way, what it stands on, what dust joins), to every frame a circuit is placed
 by, and to the game itself by a rig per heading and its twin
 (`machines.rigs`, run by `tools/probe_machines.py --family parts`, and the
-piston, slime and honey by `--family motion`).
+piston, slime and honey by `--family motion`) -- but for the observer and
+the daylight detector, which no rig holds: each meets the game in the
+catalog slices built on it, the observer in `ObserverTap` and the detector
+in `NightLights` and `DaylightClock` ("Lighting and clocks", below).
 
 ### `Circuit`
 
@@ -5197,8 +5235,12 @@ local box. `world_block_entities()` is `{world cell: Contents}`, each value
 `world_entities()` `{world cell: Occupant}`, a frame hung on the side its
 `on` is turned to by the frame's heading (`up` and `down` unchanged) and the
 rest of each as `occupants` holds it, each a fresh dict a call.
-`world_expects()` is empty yet, and `needs` (`()`) and `destructive`
-(`False`) are properties a later phase fills. A world answer of
+`world_expects()` is empty yet, and `destructive` (`False`) is a property a
+later phase fills. `needs` is what the circuit needs of where it stands:
+`(("sky", cell), ...)`, one for each daylight detector, in cell order and
+local cells, and `()` for a circuit holding none; `world_needs()` is the
+same in world cells, which the writer judges ("Lighting and clocks",
+below). A world answer of
 an unplaced circuit is an `NBTError`; a state the turn cannot turn is
 `Refused`, in any frame that turns.
 
@@ -5460,7 +5502,19 @@ the sorter at one, two and three kinds of `stock`'s three in that order
 ("leaf", "minecraft:smooth_stone")),), "F", ("piston door 2×2",))`, the
 first of M2's piston doors at its one size. Each of the two has a family
 of its own, `sorters` and `doors`, so that vendoring it leaves
-`itemways.json` and `pistons.json` byte for byte. `rule_class(entry)` and
+`itemways.json` and `pistons.json` byte for byte. The core set's first
+group adds six, all on `minecraft:stone` but the night lights, which have
+no casing, all at depth `F`, in three families of their own:
+`RuleEntry("ObserverTap", "sensors", "sensors", ...)`, a slice watching
+`north`, `up` and `down`; `RuleEntry("NightLights", "amenities", "lights",
+((("lamps", 1),), (("lamps", 5),)), "F", ("automatic lighting",))`;
+`RuleEntry("SwitchedLights", "amenities", "lights", ...)` at 4 lamps,
+`("concealed lighting with observers",)`; `RuleEntry("RepeaterClock",
+"timing", "clocks", ...)` at delays `(1, 1)` and `(4, 4)`, `("repeater-loop
+clock",)`; `RuleEntry("HopperClock", "itemways", "clocks", ...)` at 1 and 5
+items, `("hopper clock",)`; and `RuleEntry("DaylightClock", "timing",
+"clocks", ...)`, `("daylight clock, dusk and dawn",)` ("Lighting and
+clocks", below). `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
@@ -5584,7 +5638,7 @@ refused naming their phase; `put` is a step.
 | `Drop(at, item, count=1)` | `drop` | `count` of `item` (1 to as many as one stack of it holds, `iteminfo.stack_size`) at rest at the cell's center; a stimulus, and the case is then judged on its expectations alone |
 | `Put(at, item, count=1, *, slot=0)` | `put` | a player's put: `count` of `item` (1 to one stack of it) into slot `slot` (0 to 26) of the container at `at`, made as `Slot.set` makes one -- the container's `setItem`, then its `setChanged`, which tells a comparator beside it. The slot must be empty or hold the same item with room; a put the game cannot make -- no container there, a slot past its size, another item in it, more than it takes -- changes nothing and is the case's failure, never the harness's. A stimulus |
 | `Pulse(at, ticks)` | `pulse` | a redstone block at `at` for `ticks`, then what stood there put back, each with a full update. A stimulus |
-| `SetTime(time)` | `time` | the overworld clock set. A stimulus |
+| `SetTime(time)` | `time` | the overworld clock set. A stimulus; outside the bench, a case's first step only ("Setting the clock in a scenario", below) |
 | `Wait(ticks)` | `wait` | hold the steps |
 | `Wake(settle=20, changes=0)` | `wake` | one update for every cell of the box, then `settle` ticks watched; holds when exactly `changes` cells changed and no tick is pending (`changes=None`, the bench's alone, records without judging). A cell counts when its state changed, or when its block entity's saved data changed and that block entity is neither a container nor ticked by its block, as the driver decides in the game: a comparator stored with another output than its inputs give counts, while a container's contents moving at rest -- a hopper's into a chest -- do not, since a hopper's block entity moves items on its own and what it moves is not judged |
 | `Snapshot(name)` | `snapshot` | every state and block entity of the box |
@@ -5676,8 +5730,10 @@ comparing every block entity's whole text as well as every state, a
 hopper's `TransferCooldown` among it. The six verbs the rigs first spoke
 compile to the steps they always did, so no verdict pinned to a rig's
 scenario moves. Outside the bench a case refuses a stimulus before a
-`Wake(changes=0)`, an `expect` other than pass or fail, and a
-`Wake(changes=None)`: a machine is written at rest, and a case says so first.
+`Wake(changes=0)` -- but a `SetTime` as its first step, which sets the
+stage and works no part of the machine -- a `SetTime` anywhere else, an
+`expect` other than pass or fail, and a `Wake(changes=None)`: a machine is
+written at rest, and a case says so first.
 
 ### Hash classes, and what a verdict covers
 
@@ -5897,14 +5953,28 @@ ran, sorted, and `placed` its turned class digest at each frame, in
 members of a class disagree on a frame's turned class digest, or where two
 that both passed at a frame differ there in their scenario digest or any
 measure (`class <digest>: <pin> and <pin> both passed facing <frame> and
-did not do the same thing: <what>`). As the first two machines ship it --
+did not do the same thing: <what>`). As the core set's first group ships
+it -- recomposed on 2026-11-30 by `python tools/probe_machines.py --version
+26.3 --family sensors`, then `--family lights` and then `--family clocks`,
+each run composing the family it ran with every committed fixture as it
+stood, 387,520 bytes -- it holds 523 verdicts over 243 layouts: the 339
+over 220 below, each as it was; ObserverTap's 48 over 6, watching north, up
+and down and each twin in all eight turns; NightLights' and
+SwitchedLights' 48 over 6, the night lights of one and five lamps, the
+switched lights of four and each twin; and the clocks' 88 over 11,
+RepeaterClock at (1, 1) and (4, 4), HopperClock of one and five items, each
+twin, and DaylightClock, its night stand and its twin. `PLAYED` gained five
+entries, an observer's `powered`, a daylight detector's `power`, a
+standing and a wall torch's `lit` and a comparator's `powered`, and
+`CLASSES` is as phase 3 left it: no rule of the group has a cross. As the
+first two machines shipped it --
 recomposed on 2026-11-29 by `python tools/probe_machines.py --version 26.3
 --family doors` and then `--family sorters`, each run composing the family
-it ran with every committed fixture as it stood, 256,899 bytes -- it holds
+it ran with every committed fixture as it stood, 256,899 bytes -- it held
 339 verdicts over 220 layouts: phase 3's 291 over 214, each as it was;
 PistonDoor's 16 over 2, the door and its twin in all eight turns; and
 ItemSorter's 32 over 4, its sorters of one, two and three kinds in all
-eight turns and the one-kind twin in all eight. `PLAYED` and `CLASSES` are
+eight turns and the one-kind twin in all eight. `PLAYED` and `CLASSES` were
 as phase 3 left them: neither rule has a cross, and neither run showed the
 game changing a property no earlier run had. As phase 3 shipped it --
 written by `python tools/probe_machines.py --version 26.3 --all` on
@@ -5934,9 +6004,18 @@ over 61 layouts, and `PLAYED` a lever's `powered`, a lamp's `lit`, a dust's
 test may patch them. **`standing.played(block)`** is that block's `PLAYED`
 entry with the named choices of `standing._PLAY_CHOICES` -- properties the
 game changes in play that no vendored trace has observed yet, each failing as
-stale once one does: nine, a standing and a wall torch's `lit`, a
-repeater's `locked`, a dispenser's `triggered`, a comparator's `powered`, a
-furnace's, a smoker's and a blast furnace's `lit`, and a barrel's `open`. A
+stale once one does: six, a repeater's `locked`, a dispenser's `triggered`,
+a furnace's, a smoker's and a blast furnace's `lit`, and a barrel's `open`.
+Five more were choices until the runs of the core set's first group,
+vendored on 2026-11-30, showed the game changing each after its wake, and
+`PLAYED` holds them since: an observer's `powered` (ObserverTap's `pulse`,
+family `sensors`), a daylight detector's `power` (NightLights' `midnight`
+and `night`, family `lights`, and DaylightClock's `dusk` and `dawn`, family
+`clocks`), a standing and a wall torch's `lit` (SwitchedLights' `on_off`,
+family `lights`) and a comparator's `powered` (HopperClock's `run`, family
+`clocks`). The observer's and the daylight detector's were named for that
+group's machines, so that one found as play left it verified before the
+runs taught `PLAYED`. A
 piston's and a sticky piston's `extended` -- a base says extended while its
 arm is out (`PistonBaseBlock.triggerEvent`) -- were choices until the
 motion runs' traces showed the game changing them: `PLAYED` holds both
@@ -5946,8 +6025,9 @@ traces vendored on 2026-11-28 showed the game changing each after its wake
 -- a hopper's in `part_hopper_locked` and `bench.ticker_race`, a dropper's
 in `part_dropper_spills` -- and `PLAYED` holds them now. The rest stay
 choices because no trace watches them change: the dispenser rigs watch the
-lever and the cell they fire into, the comparator rigs the lever and the
-lamp, and the smelting rigs see the furnace only before it lights.
+lever and the cell they fire into, the smelting rigs see the furnace only
+before it lights, and no trace sees a repeater locked or a barrel opened
+after its wake.
 
 ### Proof: what the game was asked
 
@@ -6964,6 +7044,537 @@ saves and accepts, and reads back from disk with `placed.verify(...) ==
 []` at rest and in play, the doorway clear and the passage holding; two
 blocks of stone over the walk's start refuse it with that fault and
 nothing saved (`tests/test_first_machines_examples.py`, run 2026-11-29).
+
+### Lighting and clocks: the core set's first group
+
+Six rules, three families, each family vendored by its own run on
+2026-11-30, leaving the eight before them byte for byte: a slice,
+`ObserverTap` (family `sensors`, `fixtures/machines/sensors.json`), which
+proves `Part.observer` in the game; `NightLights` and `SwitchedLights`
+(`lights`, `fixtures/machines/lights.json`), the catalog's "automatic
+lighting" and "concealed lighting with observers"; and `RepeaterClock`,
+`HopperClock` and `DaylightClock` (`clocks`, `fixtures/machines/clocks.json`),
+its "repeater-loop clock", "hopper clock" and "daylight clock, dusk and
+dawn". Each is a value in `LampSwitch`'s mold -- `circuit()`, `twin()`,
+`scenarios()`, `cases()`, `at(x, y, z)`, `turned(frame)` -- immutable and
+hashable, a copy the value itself and a pickle rebuilt through its
+constructor; each is designed facing south, local `(across, up, out)`,
+`up=0` the feet cell and `up=-1` the floor course it may write; each casing
+is named, an id, a `BlockState` or `(name, properties)`, kept as its
+canonical state less what a block update derives, and a `Mix`, a
+`Material`, `FROM_PALETTE` or None for it is a `TypeError`: a rule in
+another casing than the one the game ran is `static`. None has a cross-run:
+every one is proven on `minecraft:stone`, at the sizes its catalog entry
+names, and any other size or casing is `static`, refused by the default
+`proof=` until `tools/bench_machine.py --record` runs it.
+
+```python
+from heaton_voxel.craft.build.machines import (
+    DaylightClock, HopperClock, NightLights, ObserverTap, RepeaterClock,
+    SwitchedLights)
+
+ObserverTap("north", casing="minecraft:stone")    # also "up" and "down"
+NightLights(5)                                    # or 1; no casing
+SwitchedLights(4, casing="minecraft:stone")       # 1 to 14 lamps built
+RepeaterClock((4, 4), casing="minecraft:stone")   # each delay 1 to 4
+HopperClock(5, casing="minecraft:stone")          # 1 to 64 iron nuggets
+DaylightClock(casing="minecraft:stone")
+```
+
+**Two parts, held by slices and not rigs.** The observer and the daylight
+detector have no rig of their own, on purpose: a rig would have had the
+`parts` family, 146 cases, vendored again. Each meets the game in the rules
+built on it instead -- `tests/test_motion_rigs.py`'s `SLICE_MET`, the
+observer by `ObserverTap` and the detector by `NightLights` and
+`DaylightClock` -- and `tests/test_group1_runs.py` holds exactly that to the
+vendored records: the rules whose passing records show the game changing an
+observer's `powered` after the wake are `ObserverTap`'s alone (a
+`DaylightClock`'s observer pulses before any observation after its wake),
+and those changing a detector's `power` are `NightLights`' and
+`DaylightClock`'s.
+
+**What the static model judges of the two, and what it does not.** The
+observer and the daylight detector read no signal, so neither is among the
+signal families; they are judged at rest in a table of their own,
+`redstone.SENSOR_RESTS` (`craft.redstone`, below). An observer is at rest
+whatever its neighbors -- an unpowered one's shape update from the side it
+watches schedules its pulse, which only a change of that cell sends, a
+stimulus -- but for one stored powered, a fault no update clears. A
+detector is at rest by every update, its power the sky's and the clock's,
+which the model names as the world's and never judges: so **a detector's
+cell is always unjudged**, and a rule holding one is written only where the
+game ran its layout, at `run` (or `equivalent`). An observer's pulse is
+play, which the model does not follow: whatever an observer feeds whose
+watched cell settles otherwise than at rest is unjudged too.
+
+**The sky.** A circuit holding a detector needs the sky over it:
+`Circuit.needs` is `(("sky", cell), ...)`, one a detector in cell order,
+and `world_needs()` the same in world cells. The writer judges that need at
+check 5, with the chunks read ("Machines: a circuit placed", above): the
+dimension must be the overworld -- the detector's ticker stands only where
+the dimension type has sky light, and no dimension type but the overworld's
+is read here -- and every cell over the detector to the world's top must be
+empty with the plan laid, the machine's own blocks among them; else one
+fault naming the detector and the first block over it. That is **stricter
+than the game**, whose sky light passes glass and comes through leaves and
+water dimmed, by rules nothing here follows, and the fault says so.
+`finish()` asks it again of every machine the session wrote. A machine
+holding a detector also names, in `MachineResult.unjudged`, what the sky
+and the clock give it -- its power is the sky light over it at the time of
+day, read again every 20 game ticks -- and **that rain and thunder read as
+dusk**: the game blends the sky light toward night in rain
+(`WeatherAttributes`, javap 26.3), so an inverted detector reads about 3 at
+noon in rain, the night lights come on in a storm and the daylight clock
+blinks as one starts and as it ends. The bench pins the weather clear, so
+no run has made rain.
+
+**The chunk-border finding.** The game's test server force-loads every
+chunk a case stands in, while a world unloads a chunk nobody is near, so a
+clock half in a chunk that has stopped ticking was never run. The writer is
+handed a circuit, never a rule, so it knows a clock by structure: the
+signal model finds a loop among its cells (`redstone.settle(view,
+cells).loops`, "a clock or a latch" in the model's own words), read over
+the world with the plan laid, or it holds a daylight detector. For such a
+machine each chunk border the box of its written cells crosses adds one
+entry to `MachineResult.unjudged`, `it crosses the chunk border x=<16k>: the
+game's test server force-loads chunks, so a clock half in a chunk that has
+stopped ticking is not run` (`z=` alike); a machine in one chunk, or no
+clock, gets none. A latch is named as much as a clock. On 2026-11-30 the
+model found no loop in any of the fourteen layouts committed before this
+group, so no earlier machine's result moved. The examples print each such
+entry after their `use()` line (`examples/lamp_switch.py`'s `crossings`,
+above).
+
+**Setting the clock in a scenario.** A case's executions run staggered in
+one level with one clock: the runner starts them in one batch and each then
+waits on its own chunks. So a case outside the bench may set the clock
+only as its first step, before its wake (`SetTime` as step 0 sets the
+stage and works no part of the machine; every execution sets the same time
+at its own tick 0, the tick it is placed), and a `SetTime` anywhere else is
+refused, saying why. Every committed rule proves a time-reading machine by
+scenarios that each live at one time. And a case whose layout holds a
+detector is not required to leave one trace in every copy
+(`probe_machines.deterministic_required`): the detector reads the sky only
+on a game tick that is a multiple of 20, so where that beat falls against a
+case's ticks is the launch's game time, and a measure from the clock's
+change is a spread. Such a case holds its arithmetic exactly by a `Delay`
+counted from the detector's own change -- **one a scenario**, since a
+second `Delay` starts only when the first is over, by when what it counts
+from has passed -- and its record says `deterministic: false`.
+
+#### `ObserverTap`
+
+A floor lever in the cell an observer watches and a redstone lamp behind
+it: thrown either way, the lever's change is a shape update to the
+observer, which pulses, and the lamp blinks. `ObserverTap(watching, *,
+casing)`, `watching` one of `WATCHING`, `("north", "up", "down")` -- one
+layout for each axis an observer is read along; eight frames of `north`
+are the four horizontal headings and their mirrors:
+
+| `watching` | lever | observer | lamp | casing, role `line` |
+| --- | --- | --- | --- | --- |
+| `north` | floor lever `(0, 0, 0)` | `(0, 0, 1)` | `(0, 0, 2)` | `(0, -1, 0..2)` |
+| `up` | floor lever `(0, 1, 0)`, standing on the observer | `(0, 0, 0)` | `(0, -1, 0)` | none |
+| `down` | floor lever `(0, 0, 0)` | `(0, 1, 0)` | `(0, 2, 0)` | `(0, -1, 0)` |
+
+Six, three and four blocks. One port, `switch`, the lever worked by hand
+from the north, the player on `STAND`, `(0, -1, -1)`, as
+`LampSwitch.STAND` is; one net, `switch`, lever to lamp, which the static
+model leaves unjudged (the observer's pulse is play), so it is written only
+at `run`. **Timing** (javap 26.3): the lever's change reaches the observer
+as a shape update from the side it watches, which schedules its tick 2 on;
+that tick powers it and schedules one more 2 on, which clears it, each
+updating the block behind it; the lamp lights the moment it is powered and
+goes dark 4 ticks after its power goes. So from either throw the lamp is
+dark at 1, lit at 2, the observer powered at 3, the lamp lit at 7 and dark
+at 8: a pulse of 2 ticks the lamp holds for 6. `scenarios()` is `pulse`:
+`Snapshot("rest")` and a `Wake()`; the lever thrown and a `Sample` named
+`on` of the lamp and the observer every tick for 12; those readings;
+`Snapshot("fired")` at 3, which is how the play table learned an
+observer's `powered`; the lever thrown back at 12 and the same again; and
+four ticks on, every cell as at rest. **The twin** is the observer turned
+round, watching its lamp: nothing it watches changes, and `pulse` fails.
+`cases()` is `observer_tap_<watching>` and `observer_tap_<watching>_twin`.
+No dust: one copy an execution, and a verdict covers every site.
+
+The game answered on 2026-11-30 (`python tools/probe_machines.py --version
+26.3 --family sensors`, `fixtures/machines/sensors.json`): all 24 rule
+cases passed, 10 copies of 10 each, wake 0, one trace; all 24 twin cases
+failed, none of their copies holding. **What it is honest about**: it
+answers no request -- it is the observer's rig, as a catalog slice so the
+`--family` path runs it -- and its net is not judged statically.
+
+#### `NightLights`
+
+Redstone lamps that light themselves whenever the sky is darker than full
+day: an inverted daylight detector and lamps set against it. No dust, no
+repeater, no lever: the detector gives every block beside it its power
+(`DaylightDetectorBlock.ownSignal`, weak, to all six sides; it conducts
+nothing). `NightLights(lamps)`, `lamps` one of `SIZES`, `(1, 5)`: `LAMP`,
+`(0, 0, 0)`, a lamp, unlit; `DETECTOR`, `(0, 1, 0)`, the detector, inverted,
+power 0, holding the game's empty block entity; and for 5, lamps at
+`BESIDE`, `(1, 1, 0)`, `(-1, 1, 0)`, `(0, 1, 1)` and `(0, 1, -1)`, round the
+detector. It has **no casing** -- every lamp stands on what the world puts
+under it -- so `casing` is None and it takes no `casing=`; and **no port**:
+what works it is the sky, its need `("sky", (0, 1, 0))`, which the writer
+holds to open sky. One net, `night`, the detector to every
+lamp, which the static check tries with the detector at power 1, the
+weakest night (`redstone.other_reading`): reached. The detector's cell is
+unjudged, so it is written only at `run`.
+
+**The game's arithmetic** (javap 26.3, and the jar's
+`data/minecraft/timeline/day.json`): the detector re-reads the sky once
+every 20 game ticks (`tickEntity`: `getGameTime() % 20 == 0`), and only
+where the dimension type has sky light (`getTicker`); inverted, it writes
+`15 - max(0, skyLight - skyDarken)` where that differs, so a lamp beside it
+lights the moment it is above 0 and goes dark 4 ticks after it is 0 again.
+Under open sky an inverted detector reads 0 at the bench's 6000, 6 at 13000
+(`NIGHT`, `(13000, 6)`) and 11 at 18000 (`MIDNIGHT`, `(18000, 11)`), and
+above 0 from about 12040 to 23960. `scenarios()`, each setting the clock at
+most once, as step 0: `noon`, under the bench's 6000, `Snapshot("rest")`, a
+`Wake()`, 22 ticks -- at least one beat -- every lamp dark, and every cell
+as at rest; `midnight`, the clock set to 18000, 21 ticks, every lamp lit
+and the detector at 11, `Snapshot("night")`, a `Wake()`, 22 ticks, and
+every cell as at night; and `night`, the same at 13000, the detector at 6.
+**The twin** is the detector not inverted, written at its own noon rest --
+power 15, every lamp lit -- so it wakes still and fails by what it does:
+lit by day. It is asked `noon` and `midnight` (`twin_scenarios()`).
+`cases()` is `night_lights_<lamps>` and `night_lights_<lamps>_twin`.
+
+The game answered on 2026-11-30 (`python tools/probe_machines.py --version
+26.3 --family lights`, `fixtures/machines/lights.json`): every scenario of
+both sizes passed in all eight frames, 10 copies of 10, wake 0, each case
+one trace, the detector at 11 at `midnight` and at 6 at `night` when it was
+read, 21 ticks after the clock was set; every twin case failed, none of its
+copies holding. **What it is honest about**: night is the sky, not the
+clock, so the lamps light in rain and thunder too; the lamps change within
+20 ticks of the sky, never at a tick said beforehand; and it works only in
+the overworld, the one dimension whose detector the writer judges to tick.
+
+#### `SwitchedLights`
+
+A row of ceiling lamps a lever on a wall lights, with no dust in the room:
+from under the lamps a player sees a lever, a wall and the lamps.
+`SwitchedLights(lamps, *, casing)`, `lamps` 1 to 14 (`MOST`: the dust over
+them runs from the block the second torch powers, so the fourteenth lamp's
+dust is the weakest that still lights one); the casing must play the role
+`line` and conduct (`facts().conductor`), since the lever powers it and a
+torch reads it, so glass is refused. **The mechanism**: power through
+blocks. The lever hung on the wall powers its block strongly; the wall
+torch on that block's far side goes out, so the block over the torch is no
+longer powered (a wall torch gives 15 to every side but its own block,
+strongly only upward); the torch standing on that block lights and powers
+the block over itself strongly, which feeds the dust lying on top of the
+ceiling; and each dust lights the lamp under it.
+
+| cells | part |
+| --- | --- |
+| `(0, 0..3, 0)` (`WALL`) | the casing, the wall column, role `line`; `(0, 1, 0)` (`LEVER_BLOCK`) is the lever's block |
+| `(0, 1, 1)` (`LEVER`) | a wall lever on the block north of it, off |
+| `(0, 1, -1)` (`WALL_TORCH`) | a wall torch on the block south of it, lit |
+| `(0, 2, -1)` (`TORCH_BLOCK`) | the casing |
+| `(0, 3, -1)` (`TORCH`) | a redstone torch standing on it, unlit |
+| `(0, 4, -1)` (`TOP`) | the casing |
+| `(0, 4, k)`, k 0..`lamps` | dust, on top of the ceiling |
+| `(0, 3, k)`, k 1..`lamps` | the lamps, unlit, set in the ceiling |
+
+Eighteen blocks at four lamps, in a 1 x 5 x 6 box. One port, `switch`, the
+lever worked by hand from the south, the player on `STAND`, `(0, -1, 2)`,
+the floor under the row; one net, `lights`, the lever to every lamp, which
+the static check judges: reached. Ceiling only -- a floor or a wall
+setting is another layout and another run. **Why no observer**, though the
+catalog's row names one: an observer's output is a pulse of 2 ticks
+(`ObserverBlock.tick`), never a level, so it cannot hold lamps lit; the
+lever's level is carried through blocks and two torches instead, and the
+observer's rules are `ObserverTap` and `DaylightClock`. **Timing**: a torch
+answers 2 ticks after its input moves and a lamp lights at once and goes
+dark 4 ticks after its power goes, so the lamps are dark 3 ticks after the
+pull and lit at 4, and lit 7 ticks after the push back and dark at 8.
+`scenarios()` is `on_off`: `Snapshot("rest")` and a `Wake()`, every lamp
+dark; the pull, those two readings; `Snapshot("on")` 20 ticks on, which is
+how the play table learned the torches' `lit`; the push back, those two
+readings; and four ticks on, every cell as at rest. **The twin** is the
+lever's block glass, which carries nothing: the lamps never light, and the
+static check refuses it too. `cases()` is `switched_lights_<lamps>` and its
+`_twin`.
+
+The game answered on 2026-11-30 (`--family lights`): the rule passed in
+all eight frames at all 256 hash classes and 16 seamed residues, 2,720
+copies of 2,720 a frame, wake 0, one trace a frame, dark at 3 and lit at 4
+after the pull, lit at 7 and dark at 8 after the push back; its twin failed
+in every copy.
+
+#### `RepeaterClock`
+
+A torch on a block and two repeaters in a ring of dust, beating while a
+lever is on and lighting a lamp once a beat; pushed back, the lever stops
+it at rest from any phase. `RepeaterClock(delays, *, casing)`, `delays`
+`(d1, d2)`, each 1 to 4 repeater steps (`DELAYS`); the casing must play the
+role `line` and conduct, and a wall torch must hang on its east and south
+sides and a lever on its north. **The mechanism**: the loop's torch, on the
+loop block, lights; its signal goes through the first repeater, round the
+ring and through the second, `2 (d1 + d2)` ticks, into the loop block,
+which puts the torch out 2 ticks later; the dark goes round the same way.
+**The hold** is a second torch, on the lever's block, lit while the lever
+is off, which powers the loop block through one dust: the loop's torch
+stays out and the ring is dark, which is the rest state, and pushing the
+lever back relights it whatever the ring holds.
+
+| cells | part |
+| --- | --- |
+| `(0, 0, 0)` (`LOOP`) | the casing block, the loop block |
+| `(1, 0, 0)` (`TORCH`) | a wall torch on the block west of it, unlit |
+| `(2, 0, 0)` (`FIRST`) | a repeater toward east, delay `d1` |
+| `(3, 0, 0)`, `(3, 0, 1)`, `(3, 0, 2)`, `(2, 0, 2)`, `(1, 0, 2)`, `(0, 0, 2)` (`RING`) | dust, the ring |
+| `(0, 0, 1)` (`SECOND`) | a repeater toward north, delay `d2`, into the loop block |
+| `(4, 0, 0)` (`LAMP_DUST`); `(5, 0, 0)` (`LAMP`) | dust; the lamp it points into |
+| `(0, 0, -1)` (`HOLD_DUST`) | dust, pointing into the loop block |
+| `(0, 0, -2)` (`HOLD`) | a wall torch on the block north of it, lit: the hold |
+| `(0, 0, -3)` (`LEVER_BLOCK`) | the casing block, the lever's |
+| `(0, 0, -4)` (`LEVER`) | a wall lever on the block south of it, off |
+| under every dust, repeater and the lamp, `up=-1` | the casing, role `line`: 11 cells |
+
+27 blocks in a 6 x 2 x 7 box. Ports: `enable`, the lever worked from the
+north, the player on `STAND`, `(0, -1, -5)`; and `out`, power out of the
+lamp's east side -- a lamp is no signal source, so `out` is the lamp read
+as a block that conducts, by a repeater or a comparator facing away from
+it. One net, `clock`, lever to lamp: the static check finds a loop through
+the loop block and the ring, so the net is unjudged and the rule written
+only at `run`.
+
+**The arithmetic** (javap 26.3), ticks from the enabling pull, with `h =
+2 (d1 + d2) + 2`, each a method: the lamp lights at `first_lit()`, `4 + 2
+d1`, and every `period()`, `2 h = 4 (1 + d1 + d2)`, 12 to 36, after; it is
+lit `lit()`, `h + 4` (the lamp's 4-tick hold), and dark `dark()`, `h - 4`.
+Stopped in any phase it comes to rest within `settle()`, `period + 12`. The loop's torch goes out
+once a period: at the fastest, `(1, 1)`, the game counts 6 of its
+goings-out in its 60-tick window (ages 0 to 60, both counted), under the 8
+at which a redstone torch burns out (`RedstoneTorchBlock`,
+`isToggledTooFrequently`). `edges()` is every tick `scenarios()` reads the
+lamp at. `scenarios()` is `run`: rest and a `Wake()`; the pull, and a
+`Sample` named `wave` of the lamp, the loop's torch and both repeaters
+every tick for `3 period + 30` ticks; the lamp read on both sides of every
+edge of two periods and the third rise; the lever pushed back **mid phase**,
+`stop_after()`, `d1 + d2 + 3` ticks after that rise; `settle()` ticks; the lamp
+dark and every cell as at rest; and twenty ticks later, still. **The twin**
+is the first repeater turned round: the torch lights and nothing goes
+round. `cases()` is `repeater_clock_<d1><d2>` and its `_twin`.
+
+The game answered on 2026-11-30 (`python tools/probe_machines.py --version
+26.3 --family clocks`, `fixtures/machines/clocks.json`): at both `(1, 1)`
+and `(4, 4)`, in all eight frames, at all 256 hash classes and 16 seamed
+residues, 2,720 copies of 2,720 a frame, wake 0, one trace a frame. Its
+`wave` put the edges at 6, 16, 18, 28 and 30 at `(1, 1)` -- lit 10, dark
+2, a period of 12 -- and at 12, 34, 48, 70 and 84 at `(4, 4)` -- lit 22,
+dark 14, a period of 36 -- each the arithmetic's; the lever went back at 35
+and 95, the lamp fell once more, at 40 and 106, and nothing changed after.
+Every twin case failed in every copy. **What it is honest about**: its net
+is not judged statically; it is run at `(1, 1)` and `(4, 4)` on stone, and
+any other delays or casing are `static`; and it stands on dust, so its
+verdicts list the hash classes and residues they cover.
+
+#### `HopperClock`
+
+Two hoppers passing items back and forth, one locked at a time, a lamp lit
+while the items cross one way and dark while they come back; a lever
+enables it, and pushed back it stops at rest with every item home.
+`HopperClock(items, *, casing, item=stock.COUNTER)`, `items` 1 to 64
+(`MOST`), `item` one that stacks to 64 -- `stock.COUNTER`, an iron nugget,
+unless said -- so that all of them are one slot and a hopper holding them
+reads at most 3, under the 10 its tap dust reads. The casing must play the
+role `line` and conduct, and a wall torch must hang on its north side and
+a lever on its south. **The mechanism**: hopper A sends the items east into
+hopper B, and B sends them west into A. Each has a comparator in
+**subtract** mode reading it from behind, whose side input is its own
+hopper's lock line, the line the other comparator drives: so comparator A
+gives "A holds items and A is not locked", which, through a repeater, is
+the line that locks B and sits at comparator B's side, and the same the
+other way. **The two comparators are the latch**: no torch and no piston
+keep its direction. When A runs empty its comparator drops, B's lock lifts,
+comparator B rises and locks A, and the items come back. **The hold** is a
+wall torch, lit while the lever is off, powering A's lock line: A is
+locked, comparator A's side is high, so B's lock is off and whatever B
+holds drains home -- the rest state exactly. The well-known hopper clock
+keeps its direction in a redstone block between two sticky pistons, which
+cannot be written at rest, since one piston stands out; so this latch is
+ours.
+
+| cells | part |
+| --- | --- |
+| `(0, 0, 0)` (`A`) | a hopper into east, holding the items in slot 0, `enabled=false` |
+| `(1, 0, 0)` (`B`) | a hopper into west, empty |
+| `(-1, 0, 0)` (`COMPARATOR_A`); `(2, 0, 0)` (`COMPARATOR_B`) | a comparator toward west, subtract; a comparator toward east, subtract |
+| `(-2, 0, 0)`, `(3, 0, 0)` | dust at each comparator's output |
+| `(-2, 0, -1)` (`TURNED`); `(3, 0, 1)` | a repeater toward north, delay 1; a repeater toward south, delay 1 |
+| `(-3..2, 0, -2)`, `(2, 0, -1)` | dust: B's lock line, its last cell the tap at comparator B's north side |
+| `(1, 0, -1)` (`LOCK_B`) | a repeater toward south into B, delay 3 (`LOCK_DELAY`) |
+| `(-1..3, 0, 2)`, `(-1, 0, 1)` | dust: A's lock line, its last cell the tap at comparator A's south side |
+| `(0, 0, 1)` (`LOCK_A`) | a repeater toward north into A, delay 3, powered |
+| `(-4, 0, -2)` (`LAMP`) | the lamp, on B's lock line |
+| `(1, 0, 3)` (`TORCH`) | a wall torch on the block south of it, lit: the hold |
+| `(1, 0, 4)`; `(1, 0, 5)` (`LEVER`) | the casing block, the lever's; a wall lever on the block north of it, off |
+| under every part above but the lever, `up=-1` | the casing, role `line`: 26 cells |
+
+53 blocks in an 8 x 2 x 8 box, its block entities A's items at
+`TransferCooldown` 0, B empty at 0, and both comparators at output 0.
+Ports: `enable`, the lever worked from the south, the player on `(1, -1,
+6)`; and `out`, power out of the lamp's west side, read through the lamp by
+a repeater or a comparator facing away from it -- dust beside the lamp
+reads nothing -- so it follows B's lock line, rising with the lamp and
+falling 4 ticks before the lamp goes dark. One net, `clock`, lever to lamp:
+the static check finds the loop through both comparators, so the net is
+unjudged and the rule written only at `run`. `scenario.ticker_ordered`
+gives None for it -- one hopper acts on each container -- and the rule
+does not widen that test.
+
+**Why the lock repeaters are at delay 3** (javap 26.3): each side tap is 2
+ticks past its comparator's output, and each lock repeater takes 6 more.
+When A has pushed its last item at `e`, comparator A's output falls at `e +
+2`, B's lock line and comparator B's side at `e + 4`, comparator B rises at
+`e + 6`, A's lock line and comparator A's side at `e + 8`, and B is
+unlocked only at `e + 10`: so B's first item reaches A two ticks after
+comparator A's side is high, comparator A stays at 0, and the latch holds.
+At delay 2 the item would land in the tick the side rises, and the order of
+the two within that tick would decide whether comparator A pulses; that is
+the arithmetic, and no run has tried delay 2. Enabling keeps the same
+order: the torch goes out at 2, comparator A rises at 4, B's lock line is
+up at 6, and A is released only at 8.
+
+**The arithmetic**, ticks from the enabling pull, each a property here: the
+lamp lights at `FIRST_LIT`, 6, and every `period`, `16 items + 4`, 20 to
+1,028, after; it is lit `lit`, `8 items + 2`, and dark `dark` as long
+(`edges()` the ticks its scenario reads the lamp at). **At a lamp rise every item
+is home in A.** Stopped in any phase it comes to rest within `settle`, `70
++ 16 items`. **The tick order**: in any tick at most one hopper holds an
+item it may move, the other being locked or on its cooldown; the only
+quantity the order touches is `k` in an empty receiver's cooldown `8 - k`,
+which gives one action tick either way, and that receiver is locked before
+it comes. The two hoppers stand level, so a placed structure ticks them in
+both orders across the eight frames. `scenarios()` is `run`: rest, a
+`Wake()`, A holding every item and the lamp dark; the pull, and a `Sample`
+named `wave` of the lamp, both lock repeaters, both comparators and both
+hoppers every tick for `3 period + 40`; the lamp read on both sides of every
+edge of two periods and the third rise, at which A holds every item and B
+none; the lever pushed back **mid phase**, `stop_after` ticks after that
+rise -- 12 from two items, with A two fewer and B two just before; 3 for
+one item, with no claim of where it is -- then `settle` ticks; A holding
+every item, B none, and every state and block entity as at rest. **The
+twin** is the repeater at `TURNED` turned round: B's lock line never rises,
+the items bounce, and the lamp never lights. `cases()` is
+`hopper_clock_<items>` and its `_twin`.
+
+The game answered on 2026-11-30 (`--family clocks`): at 1 and 5 items, in
+all eight frames, at all 256 hash classes and 16 seamed residues, 2,720
+copies of 2,720 a frame, wake 0, one trace a frame -- the hoppers ticked in
+both orders across the frames, and the measures did not move. Its `wave`
+put the edges at 6, 16, 26, 36 and 46 at one item, and at 6, 48, 90, 132
+and 174 at five -- lit and dark 10 and 42, periods of 20 and 84; the lever
+went back at 49 and 186, the lamp fell once more, at 56 and 196, and every
+item was home. Every twin case failed in every copy. **What it is honest
+about**: its net is not judged statically; it is run at 1 and 5 iron
+nuggets on stone, and any other count, item or casing is `static`; it
+keeps its items in the world, so a clock emptied by hand keeps a shorter
+period or never lights; and a lever thrown again within `settle` of being
+pushed back is not run, and nothing is claimed of it.
+
+#### `DaylightClock`
+
+A lamp that blinks once at dusk and once at dawn: an inverted daylight
+detector reads the night, a repeater makes any power of it a full signal --
+the night as one bit -- and an observer watching that repeater, an edge
+detector, gives the lamp behind it one pulse each time the repeater turns.
+`DaylightClock(*, casing)`: the casing at `(0..3, -1, 0)`, role `line`;
+`DETECTOR`, `(0, 0, 0)`, inverted, power 0; `REPEATER`, `(1, 0, 0)`,
+toward east, delay 1; `OBSERVER`, `(2, 0, 0)`, watching west, the repeater;
+`LAMP`, `(3, 0, 0)`, unlit. 8 blocks in a 4 x 2 x 1 box. Its need is the
+sky over the detector; one port, `pulse`, power out of the lamp's east
+side; **no enable input**, since the day holds it and its stimulus is the
+sky. One net, `night`, the detector to the repeater, which the static check
+judges at power 1; the pulse is no net. `night()` is the same circuit as it
+stands at night: the detector at power 11 (`NIGHT_POWER`, what it reads
+under open sky at `NIGHT_TIME`, 18000) and the repeater powered -- two
+properties, both play.
+
+**The arithmetic** (javap 26.3): the detector turns at a tick `g` within 20
+ticks (`BEAT`) of the clock's change, which the launch's game time decides.
+From `g` the repeater turns at `g + 2` (`REPEATER_AFTER_BEAT`), the
+observer fires two ticks after its shape update, so the lamp lights at `g +
+4` (`LIT_AFTER_BEAT`), and the observer's pulse of 2 and the lamp's hold of
+4 put it out at `g + 10` (`DARK_AFTER_BEAT`). `scenarios()`: `noon`, rest,
+a `Wake()`, 25 ticks, the lamp dark and every state as at rest; and `dusk`,
+the clock set to 18000 as step 0, then a `Delay` named
+`repeater_after_beat` from the detector reaching 11 to the repeater
+powered, exactly 2; the lamp lit within 24 ticks of the clock's change
+(`pulse`) and dark within 34 (`over`); 12 ticks on, the repeater powered,
+the detector at 11 and the lamp dark; `Snapshot("night")`, a `Wake()` and
+the box as that snapshot holds it. `night_scenarios()`, of `night()`:
+`midnight`, the clock set to 18000, rest, a `Wake()`, 25 ticks, the lamp
+dark and the box as at rest; and `dawn`, under the bench's noon, a `Delay`
+named `lit_after_beat` from the detector falling to 0 to the lamp lit,
+exactly 4; 20 ticks on, the repeater unpowered, the detector at 0 and the
+lamp dark; `Snapshot("day")`, a `Wake()` and the box as that snapshot holds
+it. **`dawn` is the one case shape that starts away from rest**: none of
+its steps is a stimulus, the sky is, and the catalog's test holds that no
+other committed scenario does. **The twin** is the observer watching
+north, a quarter turn off: the repeater turns at dusk and no lamp lights;
+it is asked `dusk` alone. `cases()` is `daylight_clock`, `circuit()` with
+`noon` and `dusk`; `daylight_clock_night`, `night()` with `midnight` and
+`dawn`; and `daylight_clock_twin`.
+
+The game answered on 2026-11-30 (`--family clocks`): `noon` and `midnight`
+passed in all eight frames, 10 copies of 10, one trace; `dusk` and `dawn`
+passed in all eight, 10 of 10, their traces differing as the beat fell, and
+`repeater_after_beat` was 2 and `lit_after_beat` 4 in every copy; `pulse`
+came between 5 and 24 ticks after the clock's change and `over` between 11
+and 30, by frame. The twin failed in every copy, no pulse seen.
+The probe keeps no trace of a pass whose copies differ by chance, so
+neither record holds a snapshot. `tests/test_group1_runs.py` holds, from
+each record's play, its empty `build_changes` and the scenario's own
+`Expect` steps, that `dusk` leaves the clock as `night()` lays it and
+`dawn` as `circuit()` does: the two layouts are one machine. The game's own
+read of the night stand is the seeded run's, which `SeededClocksTests`
+holds to `night()` cell for cell. **What it is honest about**: night is the sky, so
+it blinks as a storm starts and ends; one pulse port marks both dusk and
+dawn, which one a pulse was being read off the repeater; the detector's
+cell is unjudged, so it is written only at `run`, on stone; and the way
+back at dawn was run from its night stand, `night()`, since a case sets the
+clock once -- the seeded run is what shows the round trip in one world.
+
+**The seeded run.** `python tools/bench_machine.py --make-clocks DIR`
+writes the switched lights of four lamps, the repeater clock at `(4, 4)`,
+the hopper clock of five items, the night lights of five lamps and the
+daylight clock by `Builder.machine` at the default `proof=` into a copy of
+`fixtures/modern/`, and prints the `--seeded` command that works the five in
+place, each levered machine by its own catalog scenario's ticks, and then
+the sky's two by `--then time 18000` and `--then time 6000`, each read two
+of the detector's beats later (`tools/README.md`). On 2026-11-30 that run
+(one launch, the server 5.2 s, 72 steps) found every lamp lit and dark at
+its read, the hopper clock's five nuggets home in A, the night lights lit
+and their detector at 11 at `night`, the daylight clock standing as
+`night()` holds it at `night`, and every box as at `first` at `day`;
+`fixtures/machines/seeded/clocks.json` (235,380 bytes) is the game's
+read-back, which `tests/test_bench_machine.py`'s `SeededClocksTests` judges.
+
+**The examples**, each `examples/lamp_switch.py`'s `lay` with a `use()`
+line and `crossings` (above), a dry run unless `--write`, `--at X Z` the
+column named below and `--y` the floor block under it, `--facing` and
+`--mirrored` as a `Frame`, `--name` the label hyphenated:
+`examples/night_lights.py <world> --at X Z [--lamps 1|5]` (5 by default;
+the column of the lamp under the detector; no casing and no doorstep);
+`examples/switched_lights.py <world> --at X Z [--lamps N] [--casing ID]`
+(4; the wall's column; doorstep `(0, -1, 3)`);
+`examples/repeater_clock.py <world> --at X Z [--delays D1 D2] [--casing
+ID]` (4 4; the loop block's column; doorstep `(0, -1, -6)`);
+`examples/hopper_clock.py <world> --at X Z [--items N] [--casing ID]` (5;
+hopper A's column; doorstep `(1, -1, 7)`); and `examples/daylight_clock.py
+<world> --at X Z [--casing ID]` (the detector's column; no doorstep). Each
+`use()` line says where the controls and outputs stand in world cells, what
+to expect in game ticks by the rule's own arithmetic, what it keeps -- the
+hopper clock its nuggets, read off hopper A -- and what it is honest
+about; `tests/test_group1_examples.py` holds each on the suite's scene: a
+dry run, a write read back from disk, a refusal in the rule's words, the
+`use()` line, and for the clocks the chunk-border entry at a site astride a
+border and none inside one chunk.
 
 ---
 
@@ -8696,7 +9307,18 @@ the smoker and the blast furnace), so no block whose classes hold
 read no signal, are judged at rest in a third table (`ARM_RESTS`:
 `PistonHeadBlock` is `"piston arm"`, `MovingPistonBlock` `"moving
 piston"`). `PISTONS`, `ARM` and `MOVING` are the three ids, the plain
-piston first. Their rules are narrow, read off what each block
+piston first. The observer and the daylight detector, which read none
+either, are judged at rest in a fourth (`SENSOR_RESTS`: `ObserverBlock` is
+`"observer"`, `DaylightDetectorBlock` `"daylight detector"`; both checked
+to have no family, `block_facts.family_of` None, on 2026-11-30), so
+`FAMILIES` stays the signal readers: **an observer** is at rest whatever its
+neighbors -- no side's shape update changes its state, it has no neighbor
+update, and an unpowered one's shape update from the side it watches
+schedules its pulse (`Update.watch`, `("tick", 2, "NORMAL")`), which only a
+change of that cell sends, a stimulus -- but for one stored powered, a fault
+no update clears (`"stuck"`); **a daylight detector** is at rest by every
+update, its power the sky's and the clock's, re-read every 20 game ticks,
+which the model takes as the world's and names (`"world"`), never judges. Their rules are narrow, read off what each block
 declares: a chest is judged single and dry, and its next shape update
 changes it only where a chest half of its own block beside it, facing its
 way, has its other half where this chest stands, so that the two would
@@ -8854,17 +9476,22 @@ read, so a full container still takes items here.
 
 **One update, and rest** -- a machine is at rest when no block changes
 without a stimulus. `next_update(view, cell)` is what one round of updates
-does to a cell of the ten families, the five containers, the arm or the
-moving piston -- a shape update from each of its six sides and one neighbor
-update -- as an `Update(cell, stored, shape, neighbor, after, more,
-block_entity, note)` with `.at_rest`, `more` the further actions the same
+does to a cell of the ten families, the five containers, the arm, the
+moving piston, the observer or the daylight detector -- a shape update from
+each of its six sides and one neighbor update -- as an `Update(cell,
+stored, shape, neighbor, after, more, block_entity, note, watch)` with
+`.at_rest`, `watch` the tick an unpowered observer's shape update from the
+side it watches schedules (`()` for any other cell; `at_rest` does not read
+it), `more` the further actions the same
 update takes in the game's order (a dispenser's `("set", state)` after the
 tick it schedules first), `block_entity` each key of the cell's block
 entity it leaves changed (a comparator's `OutputSignal`) and `note` what a
 report must say of the cell beyond its next update, `(kind, cell, words)`
 or `()` -- `"jammed"`, a powered piston held back by the block at `cell`;
-`"headless"`, a piston extended with no arm of its own before it; and
-`"moving"`, a moving piston -- or an `Unjudged(cell, block, reason)` where
+`"headless"`, a piston extended with no arm of its own before it;
+`"moving"`, a moving piston; `"stuck"`, an observer stored powered, which
+nothing clears once written into a chunk; and `"world"`, a daylight
+detector, whose power is the sky's -- or an `Unjudged(cell, block, reason)` where
 it cannot be said -- a double chest, a lit furnace, an unlit one holding
 both what it smelts and its fuel. A piston's neighbor update that sends its
 block event is the action `("event", n, facing)`, `n` 0 to extend
@@ -8875,25 +9502,30 @@ cells=None, *, intended=())` judges every cell into a `RestReport`: `.read`
 arm and the moving piston whose rule ran), `.faults` (a `RestFault(cell,
 block, kind, props, derived, by, delay, reason, block_entity)` for each
 cell the game would change, `breaks` or `stale`, or would never leave so:
-`headless`, a piston extended with no arm before it, and `moving`, a moving
-piston, each with no `props`, `derived` the stored state, `by` `""` and
+`headless`, a piston extended with no arm before it, `moving`, a moving
+piston, and `stuck`, an observer stored powered, each with no `props`, `derived` the stored state, `by` `""` and
 `delay` 0), `.intended` (the same on cells the caller declared not at
 rest), `.jammed` (a `Jammed(cell, block, at, reason)` for each powered
 piston held back, `at` the cell that stops it, at rest by the game whatever
 the caller declared: named, never passed over, and never a fault of its
 own) and `.unjudged` (an `Unjudged` for each cell no rule here judges --
 every other source, reader or block a comparator reads,
-`considered(state)` -- and each cell that could not be read), and `.text()`,
+`considered(state)` -- each daylight detector, whose power is the world's,
+never a fault and never passed over in silence, and each cell that could
+not be read), and `.text()`,
 which says the jammed pistons under `jammed` only where there are any, so a
 report with no piston reads byte for byte as it did.
 Stone, glass and air are counted in `read` and nothing else; there is no
 yes-or-no "at rest" on the report, and consumers read `.cell` and `.reason`
 by attribute. A block outside the ten families, the five containers, the
-arm and the moving piston is named with the phase that brings its rule:
-phase 4. A container's contents moving at rest is the one change the report
+arm, the moving piston, the observer and the daylight detector is named
+with the phase that brings its rule: phase 4. A container's contents moving at rest is the one change the report
 excepts: `ticker` says which block entities tick by themselves, and where a
 hopper stands among the cells the report says that what it moves is not
-judged.
+judged. A daylight detector's ticks where its dimension type has sky light
+-- True in the overworld and the end, False in the nether -- and where the
+view reads no dimension, or one that is not vanilla, `ticker` is an
+`Unknown` yes or no saying so.
 
 **The power view**, `power_level(view, cell, *, derived=False)`, is the one
 number a cell shows, the first that applies: `Unknown` where it was not read;
@@ -8915,7 +9547,9 @@ where it reads a container whose stacks hold past their size; it names an
 or a comparator it disturbs, a lock that moves while it settles, a
 comparator reading a container whose contents a hopper moves or a
 dispenser's firing stirs, a cell that would break, a circuit still changing
-after its rounds; a container its rest rule does not judge, and a
+after its rounds, and whatever reads an observer whose watched cell settles
+otherwise than it stands at rest, which fires (`it fires; a pulse is play,
+which nothing here follows`) -- an observer at rest gives 0; a container its rest rule does not judge, and a
 dispenser or a dropper that fires as the circuit settles, are held as they
 stand and named in `unjudged`. **A piston settles with the rest**, to its
 update's `after`: extended where it is powered and its structure resolves,
@@ -8950,7 +9584,11 @@ its sink --
 into a `ReachReport` of `Reach` values, `Finding`s, what it could not judge
 and what changed `outside` the cells; `worked(state)` is a lever with
 `powered` flipped, and an `NBTError` for anything else -- a button's press is
-a pulse, which no rule here follows. `unreached(view, nets, *, cells)` is the
+a pulse, which no rule here follows. A daylight detector is a source
+`unreached` tries too, at `other_reading(state)`: power 1, the weakest
+night, where it is written at 0, and 0 otherwise -- so a sink reached only
+at a higher power is unreached by it, and a rule makes its loads read the
+detector's least power, or stands them beside it. `unreached(view, nets, *, cells)` is the
 writer's form: `nets` as `(name, sources, sinks)` triples of world cells,
 giving, sorted by net and cell, a `Finding("unreached", net, cell, reason)`
 for each sink no source of its net changes and a `Finding("unjudged", ...)`
@@ -8971,17 +9609,20 @@ whether a container is full; a route into or out of a container whose slots
 take items by side; a double or a waterlogged chest's rest, and the rest of
 a furnace that is lit, holds both what it smelts and its fuel, or counts a
 time down; a block entity of another type than its block holds; anything in
-a chunk not read; any block but the ten families, the five containers, the
-arm and the moving piston, which a later phase names rather than judges
-quietly.
+a chunk not read; what a daylight detector will read, and an observer's
+pulse and anything else timed; any block but the ten families, the five
+containers, the arm, the moving piston, the observer and the daylight
+detector, which a later phase names rather than judges quietly.
 
 `tools/probe_redstone.py` holds the model to the game: it asks the 26.3
 jar's own redstone code, with no server, what this module answers over
-56,849 generated cases in ten sweeps -- 1,425,496
-answers, compared token for token -- and writes `fixtures/redstone.json`, a
-sample of 1,400 of
-them the suite re-answers, only when every answer agrees (it did on
-2026-11-24). The `Level`-taking methods
+generated cases, every answer compared token for token, and writes
+`fixtures/redstone.json`, a sample of them the suite re-answers, only when
+every answer agrees: 56,849 cases in ten sweeps and 1,425,496 answers on
+2026-11-24, a sample of 1,400; and on 2026-11-30, with two sweeps of the
+observer and the daylight detector added (`sensor_update`, 4,096 cells;
+`sensor_settle`, 256 circuits and 582 configurations), 61,527 cases in
+twelve, every answer agreeing, a sample of 1,570. The `Level`-taking methods
 (a wire's target strength, a diode's input, a torch's, a comparator's,
 every `neighborChanged`) are asked over a generated `Level` that answers a
 case's blocks out of a grid, the block entities the game's own
@@ -9004,8 +9645,9 @@ level stage's (`fixtures/level_stage.json`'s `piston` and `hand` sweeps,
 `craft.motion` below), and `tests/test_redstone.py` names the piston as the
 one family `redstone.json` does not hold. `python examples/redstone_rest.py
 <world> --box X0 Y0 Z0 X1 Y1 Z1 [--dimension ID]` prints `rest_state` over a
-box of a world, the ten families, the five containers, the arm and the
-moving piston judged, a jammed piston named as such, every other signal
+box of a world, the ten families, the five containers, the arm, the
+moving piston and the observer judged, the daylight detector named as the
+world's, a jammed piston named as such, every other signal
 source, reader or block a comparator reads named as not judged, and where
 the box holds hoppers, that what they move is not judged -- reading only
 (exit 0, the report printed; 1, the world could not be read; 3, it runs the

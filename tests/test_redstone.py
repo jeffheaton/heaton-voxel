@@ -63,6 +63,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from fractions import Fraction
 from types import MappingProxyType
 from typing import NamedTuple
@@ -118,6 +119,7 @@ from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.redstone import (
     ANALOG_RULES,
     ARM_RESTS,
+    SENSOR_RESTS,
     CLOCKWISE,
     CONTAINER_RESTS,
     FAMILIES,
@@ -191,6 +193,7 @@ from heaton_voxel.craft.redstone import (
     wire_sides,
     wire_target,
     worked,
+    other_reading,
 )
 from heaton_voxel.craft.style import Mix
 from tests.test_machine_words import barred_words
@@ -210,6 +213,9 @@ LEVER_OFF = "minecraft:lever[face=floor,facing=east,powered=false]"
 TORCH = "minecraft:redstone_torch[lit=true]"
 #: A lit wall torch facing east: it hangs on the block west of it.
 WALL_TORCH_EAST = "minecraft:redstone_wall_torch[facing=east,lit=true]"
+#: A stone button on the floor, unpressed: a signal source no rule here
+#: judges, which a rest report names as not judged.
+BUTTON = "minecraft:stone_button[face=floor,facing=north,powered=false]"
 
 #: The six blocks of the five families phase 1 judged.
 FAMILY_IDS = ("minecraft:redstone_wire", "minecraft:repeater",
@@ -3925,15 +3931,14 @@ class UpdateTests(unittest.TestCase):
         self.assertGreater(unrested, 50)
 
     def test_any_other_block_is_not_judged_and_says_why(self):
-        """Stone and an observer are no block a rule here judges; the
+        """Stone and a stone button are no block a rule here judges; the
         comparator and the hopper beside them are, and stand at rest."""
         cells = floored({O: STONE, (1, 0, 0): comparator("north"),
-                         (2, 0, 0): HOPPER,
-                         (3, 0, 0): "minecraft:observer[facing=north,powered=false]"})
+                         (2, 0, 0): HOPPER, (3, 0, 0): BUTTON})
         view = view_of(cells)
         reasons = {
             O: "no rule here says what an update does to a stone",
-            (3, 0, 0): "no rest rule for an observer before phase 4",
+            (3, 0, 0): "no rest rule for a stone button before phase 4",
         }
         for cell, words in reasons.items():
             found = next_update(view, cell)
@@ -3943,7 +3948,8 @@ class UpdateTests(unittest.TestCase):
         self.assertIn("only to dust, a repeater, a redstone torch, a lamp, a lever, "
                       "a comparator, a hopper, a dispenser, a dropper, a chest, a "
                       "barrel, a furnace, a smoker, a blast furnace, a piston, a "
-                      "piston arm or a moving piston",
+                      "piston arm, a moving piston, an observer or a daylight "
+                      "detector",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -3963,15 +3969,15 @@ class RestReportTests(unittest.TestCase):
         """A floor lever with a lamp and a dust stored dark beside it, the
         dust beyond (at rest: it reads the near dust's stored 0), a torch
         on a block a wall lever powers, a comparator reading air and a
-        hopper nothing powers (both at rest), an observer, stone and
-        air."""
+        hopper nothing powers (both at rest), a stone button, which no
+        rule here judges, stone and air."""
         return floored({
             O: LEVER_ON, (1, 0, 0): dust(0, north="none", south="none"),
             (2, 0, 0): dust(0, north="none", south="none"), (-1, 0, 0): LAMP,
             (0, 0, 2): STONE, (0, 1, 2): TORCH,
             (0, 0, 3): "minecraft:lever[face=wall,facing=south,powered=true]",
             (4, 0, 0): "minecraft:comparator[facing=north,mode=compare,powered=false]",
-            (5, 0, 0): "minecraft:observer[facing=up,powered=false]",
+            (5, 0, 0): BUTTON,
             (6, 0, 0): "minecraft:hopper[enabled=true,facing=down]",
             (7, 0, 0): AIR,
         })
@@ -4022,7 +4028,7 @@ class RestReportTests(unittest.TestCase):
         self.assertEqual(report.judged, 8)
         self.assertEqual([each.cell for each in report.unjudged], [(5, 0, 0)])
         self.assertEqual([each.reason for each in report.unjudged], [
-            "no rest rule for an observer before phase 4"])
+            "no rest rule for a stone button before phase 4"])
         # Stone and air are read, and nothing else.
         report = rest_state(view_of(cells), [(0, 0, 2), (7, 0, 0), (0, -1, 0)])
         self.assertEqual((report.read, report.judged, report.faults,
@@ -4031,7 +4037,7 @@ class RestReportTests(unittest.TestCase):
     def test_each_block_not_judged_is_named_with_the_phase_that_judges_it(self):
         """The phase each rest rule comes in is ``redstone._RULE_PHASES``',
         which phase 3 emptied: every block no rule here judges names phase
-        4 -- an observer, a composter, a double or a waterlogged chest, a
+        4 -- a button, a composter, a double or a waterlogged chest, a
         trapped chest, a lit furnace among them -- and no message names
         phase 3. The piston and the sticky piston, the comparator, the
         dropper and a single dry chest are judged, and sit at rest here. A
@@ -4039,12 +4045,11 @@ class RestReportTests(unittest.TestCase):
         chest, a cake) is named though it gives no signal and reads none;
         and a cell not judged is printed with the block it holds."""
         composter = "minecraft:composter[level=3]"
-        observer = "minecraft:observer[facing=up,powered=false]"
         cells = floored({
             O: "minecraft:piston[extended=false,facing=up]",
             (1, 0, 0): "minecraft:sticky_piston[extended=false,facing=north]",
             (2, 0, 0): composter,
-            (16, 0, 0): observer,
+            (16, 0, 0): BUTTON,
             (3, 0, 0): CHEST,
             (4, 0, 0): comparator("north"),
             (5, 0, 0): "minecraft:dropper[facing=up,triggered=false]",
@@ -4063,7 +4068,7 @@ class RestReportTests(unittest.TestCase):
             ((12, 0, 0), "no rest rule for a trapped chest before phase 4"),
             ((14, 0, 0), "what its block entity's ticker burns is not followed "
                          "before phase 4"),
-            ((16, 0, 0), "no rest rule for an observer before phase 4")])
+            ((16, 0, 0), "no rest rule for a stone button before phase 4")])
         self.assertEqual((report.read, report.judged, report.faults, report.jammed),
                          (12, 5, (), ()))
         self.assertEqual(str(report.unjudged[0]), f"(2, 0, 0) {composter}: not "
@@ -4356,8 +4361,10 @@ class PhaseWordTests(unittest.TestCase):
 
     def test_every_considered_block_outside_the_tables_is_phase_4(self):
         """Every block one of whose states a rest report must name, and
-        that no table judges -- an observer, a button, a trapped chest."""
-        tables = set(FAMILIES) | set(CONTAINER_RESTS) | set(ARM_RESTS)
+        that no table judges -- a button, a trapped chest; the observer and
+        the daylight detector are judged now, by a table of their own."""
+        tables = (set(FAMILIES) | set(CONTAINER_RESTS) | set(ARM_RESTS)
+                  | set(SENSOR_RESTS))
         named = []
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -4373,7 +4380,9 @@ class PhaseWordTests(unittest.TestCase):
                 found = next_update(view_of({O: state}), O)
                 self.assertIsInstance(found, Unjudged)
                 self.assertNotIn("phase 3", found.reason)
-        self.assertIn("minecraft:observer", named)
+        self.assertIn("minecraft:stone_button", named)
+        self.assertNotIn("minecraft:observer", named)
+        self.assertNotIn("minecraft:daylight_detector", named)
         self.assertNotIn("minecraft:piston", named)
         self.assertGreater(len(named), 50)
 
@@ -4669,11 +4678,12 @@ class SettleTests(unittest.TestCase):
 
     def test_what_settle_cannot_settle_it_names(self):
         cells, lamps = _spine([("dust", 2)])
-        cells[(0, 0, 3)] = "minecraft:observer[facing=up,powered=false]"
+        cells[(0, 0, 3)] = BUTTON
+        cells[(0, -1, 3)] = STONE
         found = settle(view_of(cells), list(cells))
         self.assertEqual(found.unjudged, (Unjudged(
-            (0, 0, 3), BlockState.parse("minecraft:observer[facing=up,powered=false]"),
-            "no rest rule for an observer before phase 4"),))
+            (0, 0, 3), BlockState.parse(BUTTON),
+            "no rest rule for a stone button before phase 4"),))
         view = view_of({O: STONE}, elsewhere=None)
         found = settle(view, [O, (9, 9, 9)])
         self.assertEqual(found.unjudged, (Unjudged((9, 9, 9), None, view.why((9, 9, 9))),))
@@ -6308,6 +6318,523 @@ class ItemRouteTests(unittest.TestCase):
                               "minecraft:dispenser", "minecraft:dropper"}, set(routed))
 
 
+#: An observer facing ``facing``, stored ``powered``.
+def observer(facing="north", *, powered=False):
+    """An observer watching the cell on its ``facing`` side; it gives out
+    of the opposite one."""
+    return f"minecraft:observer[facing={facing},powered={_text(powered)}]"
+
+
+def detector(power=0, *, inverted=False):
+    """A daylight detector stored at ``power``, inverted or not."""
+    return (f"minecraft:daylight_detector[inverted={_text(inverted)},"
+            f"power={power}]")
+
+
+#: What a rest report says of a daylight detector, which it names and
+#: never judges.
+_WORLD_WORDS = ("its power is the sky's and the clock's, read again every 20 "
+                "game ticks: what it reads is the world's, which no rule here "
+                "follows")
+
+
+#: Dust east of a floor lever, as it rests there: a line through it, west
+#: to the lever and east.
+LINE = dust(0, north="none", south="none")
+
+
+class SensorTests(unittest.TestCase):
+    """The observer and the daylight detector at rest (``SENSOR_RESTS``):
+    neither reads a signal, so neither is a family; an observer is at rest
+    whatever stands round it, but for one stored powered, which nothing
+    clears, and a detector's power is the world's, named and never judged.
+    In a settle, an observer whose watched cell moves off its rest fires,
+    and what it feeds cannot be said; a detector is a source tried at
+    power 1, and ticks where its dimension has sky light: the overworld and
+    the end, never the nether."""
+
+    def test_a_table_of_their_own(self):
+        """Each class the own class of one block, neither a signal reader
+        (``family_of`` None, so no family), FAMILIES still its eleven
+        classes, and no class or word in two of the four tables."""
+        found = {}
+        for name in sorted(BLOCK_IDS):
+            chain = classes_of(name)
+            if chain and chain[0] in SENSOR_RESTS:
+                found.setdefault(chain[0], []).append(name)
+        self.assertEqual(found, {"ObserverBlock": ["minecraft:observer"],
+                                 "DaylightDetectorBlock": ["minecraft:daylight_detector"]})
+        self.assertEqual(dict(SENSOR_RESTS), {"ObserverBlock": "observer",
+                                              "DaylightDetectorBlock": "daylight detector"})
+        self.assertIsInstance(SENSOR_RESTS, MappingProxyType)
+        with self.assertRaises(TypeError):
+            SENSOR_RESTS["ObserverBlock"] = "dust"
+        for name in ("minecraft:observer", "minecraft:daylight_detector"):
+            self.assertIsNone(family_of(name), name)
+        self.assertEqual(len(FAMILIES), 11)
+        self.assertEqual(len(set(FAMILIES.values())), 11)
+        tables = (FAMILIES, CONTAINER_RESTS, ARM_RESTS, SENSOR_RESTS)
+        classes = [key for table in tables for key in table]
+        words = [word for table in tables for word in set(table.values())]
+        self.assertEqual(len(classes), len(set(classes)))
+        self.assertEqual(len(words), len(set(words)))
+        for table in tables[:3]:
+            self.assertEqual(set(table) & set(SENSOR_RESTS), set())
+            self.assertEqual(set(table.values()) & set(SENSOR_RESTS.values()), set())
+        strays = sorted(name for name in BLOCK_IDS
+                        if classes_of(name) and classes_of(name)[0] not in SENSOR_RESTS
+                        and set(classes_of(name)) & set(SENSOR_RESTS))
+        self.assertEqual(strays, [])
+        self.assertIn("SENSOR_RESTS", redstone.__all__)
+        self.assertIn("other_reading", redstone.__all__)
+
+    def test_both_are_counted_last_and_a_report_of_none_reads_as_it_did(self):
+        self.assertEqual(redstone._COUNTED[-2:], (
+            ("observer", "observer", "observers"),
+            ("daylight detector", "daylight detector", "daylight detectors")))
+        self.assertEqual(redstone._NONE_COUNTED,
+                         "no dust, repeater, redstone torch, lamp, lever, "
+                         "comparator, hopper, dispenser, dropper, chest, barrel, "
+                         "furnace, smoker or blast furnace")
+        cells = floored({O: observer("up"), (2, 0, 0): observer("east"),
+                         (4, 0, 0): detector(3)})
+        text = rest_state(view_of(cells)).text().splitlines()
+        self.assertEqual(text[0], "read 6 cells: 2 observers, 1 daylight detector; "
+                                  "3 others")
+
+    def test_every_observer_unpowered_is_at_rest_and_watches_its_face(self):
+        """Every facing: no shape update and no neighbor update changes it,
+        whatever stands on each side -- the watched one included, a lit
+        torch, dust, a powered lever, a block of redstone, stone and air --
+        and its ``watch`` is the pulse a shape update from the watched side
+        would schedule, which ``at_rest`` does not read."""
+        around = (STONE, AIR, TORCH, dust(15), BLOCK, LEVER_ON, LAMP_LIT,
+                  observer("up", powered=True))
+        for facing in SIDES:
+            for side in SIDES:
+                for neighbor in around:
+                    with self.subTest(facing=facing, side=side, neighbor=neighbor):
+                        cells = {O: observer(facing), redstone.STEP[side]: neighbor}
+                        view = view_of(cells)
+                        found = next_update(view, O)
+                        self.assertIsInstance(found, Update)
+                        self.assertEqual(
+                            (found.shape, found.neighbor, found.after, found.more,
+                             found.block_entity, found.note, found.watch),
+                            ((), (), view.state(O), (), (), (), ("tick", 2, "NORMAL")))
+                        self.assertTrue(found.at_rest)
+                        report = rest_state(view, [O])
+                        self.assertEqual((report.judged, report.faults,
+                                          report.unjudged), (1, (), ()))
+
+    def test_an_observer_stored_powered_is_stuck(self):
+        """Every facing, stored powered with no tick: no update changes it
+        and, written into a chunk, nothing ever clears it -- only the game's
+        own placing of it over another block does (``onPlace``), and its
+        words say so -- so it is a fault no update makes,
+        ``"stuck"``, made as ``"headless"`` is, naming the side it gives
+        15 toward; it watches nothing while it is powered."""
+        for facing in SIDES:
+            with self.subTest(facing=facing):
+                state = observer(facing, powered=True)
+                view = view_of({O: state})
+                found = next_update(view, O)
+                self.assertEqual((found.shape, found.neighbor, found.after,
+                                  found.watch), ((), (), view.state(O), ()))
+                self.assertTrue(found.at_rest)
+                self.assertEqual(found.note[:2], ("stuck", O))
+                words = (f"is stored powered with no tick to clear it: no update "
+                         f"turns it off, so, written into a chunk, it gives 15 "
+                         f"out of its back toward {OPPOSITE[facing]} for good "
+                         f"(only the game's own placing of it over another "
+                         f"block clears it, ObserverBlock.onPlace), and starts "
+                         f"no pulse while it is powered")
+                self.assertEqual(found.note[2], words)
+                report = rest_state(view)
+                self.assertEqual(report.faults, (RestFault(
+                    O, BlockState.parse(state), "stuck", (), BlockState.parse(state),
+                    "", 0, words),))
+                self.assertEqual(str(report.faults[0]), f"{O} {state}: {words}")
+                held = rest_state(view, intended=[O])
+                self.assertEqual((held.faults, len(held.intended)), ((), 1))
+                # It gives 15 out of its back, strong and weak, and nothing
+                # elsewhere: the generated facts, which every signal reads.
+                for side in SIDES:
+                    given = 15 if side == OPPOSITE[facing] else 0
+                    self.assertEqual(emission(view, O, side), given)
+                    self.assertEqual(strong(view, O, side), given)
+
+    def test_the_default_watch_is_nothing(self):
+        """Every other rule's update watches nothing: the field is
+        defaulted last, so every update made before it reads as it did."""
+        self.assertEqual(Update._fields[-1], "watch")
+        self.assertEqual(Update._field_defaults["watch"], ())
+        for state in (LAMP, LEVER_ON, comparator("north"), HOPPER, CHEST,
+                      piston_of("east"), detector(4)):
+            with self.subTest(state=state):
+                found = next_update(view_of(floored({O: state})), O)
+                self.assertEqual(found.watch, ())
+
+    def test_every_detector_is_named_never_judged(self):
+        """Inverted or not, at every power: no update changes it, and a
+        rest report names it under not judged, its power the world's --
+        never a fault, never judged, never passed over."""
+        for inverted in (False, True):
+            for power in range(16):
+                state = detector(power, inverted=inverted)
+                with self.subTest(state=state):
+                    cells = {O: state, (0, 1, 0): dust(15), (1, 0, 0): LEVER_ON,
+                             (-1, 0, 0): STONE}
+                    view = view_of(cells)
+                    found = next_update(view, O)
+                    self.assertEqual((found.shape, found.neighbor, found.after,
+                                      found.block_entity, found.watch),
+                                     ((), (), view.state(O), (), ()))
+                    self.assertTrue(found.at_rest)
+                    self.assertEqual(found.note, ("world", O, _WORLD_WORDS))
+                    report = rest_state(view, [O])
+                    self.assertEqual((report.judged, report.faults, report.intended,
+                                      report.jammed),
+                                     (0, (), (), ()))
+                    self.assertEqual(report.unjudged, (Unjudged(
+                        O, BlockState.parse(state), _WORLD_WORDS),))
+                    self.assertEqual(rest_state(view, [O], intended=[O]).unjudged,
+                                     report.unjudged)
+                    # Its signal is its power, weak, to all six sides.
+                    for side in SIDES:
+                        self.assertEqual(emission(view, O, side), power)
+                        self.assertEqual(strong(view, O, side), 0)
+
+    def test_both_stand_anywhere(self):
+        """``survives`` answers both by their generated footing, ``()``, the
+        game's ``canSurvive`` (neither overrides it): every observer, facing
+        and powered, and every detector, inverted and at every power, stands
+        over air and with nothing read round it."""
+        states = [observer(facing, powered=powered)
+                  for facing in SIDES for powered in (False, True)]
+        states += [detector(power, inverted=inverted)
+                   for inverted in (False, True) for power in range(16)]
+        for state in states:
+            with self.subTest(state=state):
+                parsed = BlockState.parse(state)
+                self.assertEqual(footing(parsed.name, dict(parsed.properties)), ())
+                self.assertIs(survives(view_of({O: state}), O), True)
+                self.assertIs(survives(view_of({O: state}, elsewhere=None), O), True)
+                self.assertIs(survives(view_of(floored({O: state})), O), True)
+
+    def test_a_detector_ticks_where_its_dimension_has_sky_light(self):
+        folder = tempfile.mkdtemp(prefix="redstone-sky-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        for name in ("the_nether", "the_end"):
+            os.makedirs(os.path.join(folder, "dimensions", "minecraft", name,
+                                     "region"))
+        save = MinecraftSave.load(folder)
+        cell = (3, 64, 3)
+        plan = {cell: detector(7, inverted=True)}
+        for dimension, ticks in (("minecraft:overworld", True),
+                                 ("minecraft:the_nether", False),
+                                 ("minecraft:the_end", True)):
+            with self.subTest(dimension=dimension):
+                view = PlanView.over(save, overlay=plan, dimension=dimension)
+                self.assertEqual(view.dimension, dimension)
+                self.assertIs(ticker(view, cell), ticks)
+        # A plan alone reads no dimension.
+        answer = ticker(view_of({O: detector()}), O)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual((answer.low, answer.high, answer.cells), (0, 1, (O,)))
+        self.assertIn("this view reads no dimension", answer.reason)
+        # A dimension a data pack adds has a type of its own, not read.
+        view = PlanView.over(save, overlay=plan)
+        with mock.patch.object(PlanView, "dimension", new_callable=mock.PropertyMock,
+                               return_value="heaton:sky"):
+            answer = ticker(view, cell)
+        self.assertIsInstance(answer, Unknown)
+        self.assertEqual((answer.low, answer.high, answer.cells), (0, 1, (cell,)))
+        self.assertIn("heaton:sky is no vanilla dimension", answer.reason)
+        # An observer has no block entity, and no ticker to ask of it.
+        with self.assertRaises(NBTError) as caught:
+            ticker(view_of({O: observer()}), O)
+        self.assertIn("or a daylight detector", str(caught.exception))
+
+    def test_a_detector_is_tried_at_its_other_reading(self):
+        """At power 0 it is tried at 1, the weakest night, and at any other
+        power at 0; inverted or not, as it is. No other block has one."""
+        for inverted in (False, True):
+            for power in range(16):
+                with self.subTest(inverted=inverted, power=power):
+                    other = other_reading(detector(power, inverted=inverted))
+                    self.assertEqual(other, BlockState.parse(
+                        detector(1 if power == 0 else 0, inverted=inverted)))
+        self.assertEqual(other_reading(BlockState.parse("minecraft:daylight_detector")),
+                         BlockState.parse(detector(1)))
+        for state in (LEVER_ON, observer(), STONE):
+            with self.subTest(state=state):
+                with self.assertRaises(NBTError) as caught:
+                    other_reading(state)
+                self.assertIn("only of a daylight detector", str(caught.exception))
+        with self.assertRaises(NBTError):
+            worked(detector(0))
+
+    def test_a_detector_source_reaches_a_load_power_1_reaches(self):
+        """A detector at 0 by dust and a lamp: tried at power 1, the dust
+        beside it lights the lamp, so the lamp is reached; a lamp two dust
+        away is not, power 1 falling to 0 on the way, so it is unreached --
+        a rule stands its loads beside the detector or binarizes."""
+        near = floored({O: detector(0, inverted=True), (1, 0, 0): dust(0),
+                        (2, 0, 0): LAMP})
+        self.assertEqual(unreached(view_of(near), [("night", [O], [(2, 0, 0)])],
+                                   cells=list(near)), [])
+        far = floored({O: detector(0, inverted=True), (1, 0, 0): dust(0),
+                       (2, 0, 0): dust(0), (3, 0, 0): LAMP})
+        found = unreached(view_of(far), [("night", [O], [(3, 0, 0)])],
+                          cells=list(far))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unreached", (3, 0, 0))])
+        self.assertIn("the daylight detector at (0, 0, 0)", found[0].reason)
+        # Written at 15 it is tried at 0: the lamp beside it goes dark.
+        lit = floored({O: detector(15), (1, 0, 0): dust(15), (2, 0, 0): LAMP_LIT})
+        self.assertEqual(unreached(view_of(lit), [("day", [O], [(2, 0, 0)])],
+                                   cells=list(lit)), [])
+        # A button is still no source a rule here throws.
+        button = floored({O: BUTTON, (1, 0, 0): dust(0), (2, 0, 0): LAMP})
+        found = unreached(view_of(button), [("press", [O], [(2, 0, 0)])],
+                          cells=list(button))
+        self.assertEqual(found[0].kind, "unjudged")
+        self.assertIn("only to a lever, and a daylight detector is tried at its "
+                      "other reading", found[0].reason)
+
+    def observer_line(self, watched_cell_state):
+        """A floor lever at the origin, dust east of it, an observer at
+        ``x = 2`` facing west watching that dust, and a lamp east of the
+        observer, behind it: ``watched_cell_state`` in the dust's cell."""
+        return floored({O: LEVER_OFF, (1, 0, 0): watched_cell_state,
+                        (2, 0, 0): observer("west"), (3, 0, 0): LAMP})
+
+    def test_a_load_an_observer_feeds_is_unjudged_when_what_it_watches_changes(self):
+        """The lever thrown, the dust the observer watches changes power: it
+        fires, and a pulse is play, so the lamp behind it is unjudged --
+        never unreached and never reached -- and the observer is named."""
+        cells = self.observer_line(LINE)
+        view = view_of(cells)
+        self.assertEqual(rest_state(view).faults, ())
+        found = unreached(view, [("watch", [O], [(3, 0, 0)])], cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unjudged", (3, 0, 0))])
+        self.assertIn("the observer at (2, 0, 0) watches (1, 0, 0), which changes "
+                      "as the circuit settles: it fires, and a pulse is play, "
+                      "which nothing here follows", found[0].reason)
+        thrown = settle(view, list(cells), forced={O: worked(cells[O])})
+        self.assertIsInstance(thrown.states[(3, 0, 0)], Unknown)
+        self.assertIn((2, 0, 0), [each.cell for each in thrown.unjudged])
+        lamp = thrown.states[(3, 0, 0)]
+        self.assertEqual(lamp.cells, ((1, 0, 0), (2, 0, 0)))
+        # At rest nothing changes, so nothing fires: the lamp settles dark.
+        rest = settle(view, list(cells))
+        self.assertEqual(rest.states[(3, 0, 0)], BlockState.parse(LAMP))
+        self.assertNotIn((2, 0, 0), [each.cell for each in rest.unjudged])
+
+    def test_an_observer_watching_the_driver_itself_fires(self):
+        """Watching the lever, a cell held at a state, the observer fires
+        from the first round."""
+        cells = floored({O: LEVER_OFF, (1, 0, 0): observer("west"),
+                         (2, 0, 0): LAMP})
+        found = unreached(view_of(cells), [("watch", [O], [(2, 0, 0)])],
+                          cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unjudged", (2, 0, 0))])
+        self.assertIn("the observer at (1, 0, 0) watches (0, 0, 0)", found[0].reason)
+
+    def test_an_observer_whose_watched_cell_stands_feeds_a_known_0(self):
+        """Watching stone that nothing changes, the observer gives 0 out of
+        its back: a lamp there is unreached by a lever whose dust runs into
+        the observer's side -- a known answer, not a guess."""
+        cells = floored({O: LEVER_OFF, (1, 0, 0): LINE, (2, 0, 0): observer("north"),
+                         (2, 0, -1): STONE, (2, 0, 1): LAMP})
+        view = view_of(cells)
+        self.assertEqual(rest_state(view).faults, ())
+        found = unreached(view, [("watch", [O], [(2, 0, 1)])], cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unreached", (2, 0, 1))])
+        thrown = settle(view, list(cells), forced={O: worked(cells[O])})
+        self.assertEqual(thrown.states[(2, 0, 1)], BlockState.parse(LAMP))
+        self.assertNotIn((2, 0, 0), [each.cell for each in thrown.unjudged])
+
+    def test_a_watched_cell_whose_state_cannot_be_said_fires_unknown(self):
+        """The observer watches dust that would break -- an unknown from
+        the first round -- so whether it fires cannot be said."""
+        cells = self.observer_line(LINE)
+        del cells[(1, -1, 0)]
+        found = settle(view_of(cells), list(cells))
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertIn("whose state as the circuit settles cannot be said",
+                      named[(2, 0, 0)])
+        self.assertIsInstance(found.states[(3, 0, 0)], Unknown)
+
+    def test_an_observer_outside_the_cells_that_watches_a_change_is_named(self):
+        cells = self.observer_line(LINE)
+        inside = [cell for cell in cells if cell != (2, 0, 0)]
+        thrown = settle(view_of(cells), inside, forced={O: worked(cells[O])})
+        named = {each.cell: each.reason for each in thrown.unjudged}
+        self.assertEqual(named[(2, 0, 0)],
+                         "the observer at (2, 0, 0) watches (1, 0, 0), which "
+                         "changes as the circuit settles: it fires, and a pulse "
+                         "is play, which nothing here follows")
+
+    def test_an_observer_outside_watching_stale_dust_settle_to_its_rest_is_not_named(self):
+        """Bare dust among the cells and the observer watching it outside
+        them: with nothing forced the dust's settling is its rest, so the
+        observer is not named (and the settle does not ask itself for that
+        rest again); thrown, the dust's power moves off that rest, and it
+        is named."""
+        cells = self.observer_line("minecraft:redstone_wire")
+        inside = [cell for cell in cells if cell != (2, 0, 0)]
+        view = view_of(cells)
+        rest = settle(view, inside)
+        self.assertIn((1, 0, 0), rest.changed)
+        self.assertNotIn((2, 0, 0), [each.cell for each in rest.unjudged])
+        thrown = settle(view, inside, forced={O: worked(cells[O])})
+        named = {each.cell: each.reason for each in thrown.unjudged}
+        self.assertEqual(named[(2, 0, 0)],
+                         "the observer at (2, 0, 0) watches (1, 0, 0), which "
+                         "changes as the circuit settles: it fires, and a pulse "
+                         "is play, which nothing here follows")
+
+    def test_a_stuck_observer_and_a_detector_are_named_by_a_settle(self):
+        cells = floored({O: observer("east", powered=True), (-1, 0, 0): LAMP,
+                         (2, 0, 0): detector(5)})
+        found = settle(view_of(cells), list(cells))
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertTrue(named[O].endswith("which settling does not follow"))
+        self.assertTrue(named[O].startswith("is stored powered with no tick"))
+        self.assertEqual(named[(2, 0, 0)], _WORLD_WORDS)
+        self.assertEqual(found.states[(-1, 0, 0)], BlockState.parse(LAMP_LIT))
+
+    def test_a_stale_watched_cell_settling_to_its_rest_fires_nothing(self):
+        """Bare dust between the lever and the observer: with nothing
+        forced, settling gives it its sides, which is its rest, the state
+        it is written in, so the observer does not fire and the states come
+        back; thrown, the dust's power moves off that rest, and it does."""
+        cells = self.observer_line("minecraft:redstone_wire")
+        view = view_of(cells)
+        states = rest_states(view, list(cells))
+        self.assertEqual(states[(1, 0, 0)], BlockState.parse(LINE))
+        self.assertEqual(states[(3, 0, 0)], BlockState.parse(LAMP))
+        rest = settle(view, list(cells))
+        self.assertNotIn((2, 0, 0), [each.cell for each in rest.unjudged])
+        found = unreached(view, [("watch", [O], [(3, 0, 0)])], cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unjudged", (3, 0, 0))])
+        self.assertIn("the observer at (2, 0, 0) watches (1, 0, 0), which changes",
+                      found[0].reason)
+
+    def test_a_trial_judges_a_watched_cell_against_its_rest_not_as_laid(self):
+        """Bare dust beside bare dust, an observer watching one, and a lever
+        by a lamp nowhere near: throwing the lever moves no watched cell off
+        its rest, so the lamp behind the observer is unreached, a known
+        answer, though the dust settles otherwise than it was laid."""
+        cells = floored({O: LEVER_OFF, (1, 0, 0): LAMP,
+                         (5, 0, 0): "minecraft:redstone_wire",
+                         (5, 0, 1): "minecraft:redstone_wire",
+                         (6, 0, 0): observer("west"), (7, 0, 0): LAMP})
+        view = view_of(cells)
+        self.assertIn((5, 0, 0), settle(view, list(cells)).changed)
+        found = unreached(view, [("lamp", [O], [(1, 0, 0), (7, 0, 0)])],
+                          cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unreached", (7, 0, 0))])
+        thrown = settle(view, list(cells), forced={O: worked(cells[O])})
+        self.assertEqual(thrown.states[(7, 0, 0)], BlockState.parse(LAMP))
+        self.assertNotIn((6, 0, 0), [each.cell for each in thrown.unjudged])
+
+    def test_a_travel_through_the_watched_cell_fires_it(self):
+        """A lever-fed piston pushes stone into the air an observer watches:
+        the travel is not followed, but it fires the observer, so the lamp
+        behind it is unjudged."""
+        cells = floored({O: LEVER_OFF, (1, 0, 0): piston_of("east"),
+                         (2, 0, 0): STONE, (3, 1, 0): observer("down"),
+                         (3, 2, 0): LAMP})
+        view = view_of(cells)
+        rest = settle(view, list(cells))
+        self.assertEqual(rest.states[(3, 2, 0)], BlockState.parse(LAMP))
+        thrown = settle(view, list(cells), forced={O: worked(cells[O])})
+        self.assertIsInstance(thrown.states[(3, 2, 0)], Unknown)
+        named = {each.cell: each.reason for each in thrown.unjudged}
+        self.assertEqual(named[(3, 1, 0)],
+                         "the observer at (3, 1, 0) watches (3, 0, 0), which "
+                         "changes as the circuit settles: it fires, and a pulse "
+                         "is play, which nothing here follows")
+        found = unreached(view, [("push", [O], [(3, 2, 0)])], cells=list(cells))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unjudged", (3, 2, 0))])
+
+    def test_what_a_fired_observer_feeds_outside_the_cells_is_named(self):
+        """The lamp behind the observer left out of the cells: it reads the
+        fired observer's unknown, so it is named, never passed as at rest."""
+        cells = self.observer_line(LINE)
+        inside = [cell for cell in cells if cell != (3, 0, 0)]
+        thrown = settle(view_of(cells), inside, forced={O: worked(cells[O])})
+        named = {each.cell: each.reason for each in thrown.unjudged}
+        self.assertIn("the observer at (2, 0, 0) watches (1, 0, 0), which changes",
+                      named[(3, 0, 0)])
+        self.assertNotIn((3, 0, 0), [fault.cell for fault in thrown.outside])
+
+    def test_an_observer_watching_a_cell_outside_left_not_at_rest_fires(self):
+        """The lamp the observer watches left out of the cells: thrown, the
+        lever leaves it to light at its next update, which fires the
+        observer, so the lamp the observer feeds is unjudged, never
+        unreached."""
+        cells = floored({O: LEVER_OFF, (1, 0, 0): LAMP,
+                         (1, 1, 0): observer("down"), (1, 2, 0): LAMP})
+        inside = [O, (1, 1, 0), (1, 2, 0)]
+        view = view_of(cells)
+        thrown = settle(view, inside, forced={O: worked(cells[O])})
+        self.assertEqual([fault.cell for fault in thrown.outside], [(1, 0, 0)])
+        why = ("the observer at (1, 1, 0) watches (1, 0, 0), outside the cells, "
+               "which the circuit leaves not at rest: it fires at that cell's "
+               "next update, and a pulse is play, which nothing here follows")
+        named = {each.cell: each.reason for each in thrown.unjudged}
+        self.assertEqual(named[(1, 1, 0)], why)
+        self.assertIsInstance(thrown.states[(1, 2, 0)], Unknown)
+        found = unreached(view, [("watch", [O], [(1, 2, 0)])], cells=inside)
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unjudged", (1, 2, 0))])
+        self.assertIn(why, found[0].reason)
+        # At rest the lever leaves the lamp dark, as it is laid: no firing.
+        rest = settle(view, inside)
+        self.assertEqual(rest.states[(1, 2, 0)], BlockState.parse(LAMP))
+        self.assertNotIn((1, 1, 0), [each.cell for each in rest.unjudged])
+
+    def test_a_detector_driver_is_read_never_thrown(self):
+        """A finding over a detector source says it was read at its other
+        reading, in both of its forms; a lever's still says thrown."""
+        far = floored({O: detector(0, inverted=True), (1, 0, 0): dust(0),
+                       (2, 0, 0): dust(0), (3, 0, 0): LAMP})
+        found = unreached(view_of(far), [("night", [O], [(3, 0, 0)])],
+                          cells=list(far))
+        self.assertEqual(found[0].reason,
+                         "with the daylight detector at (0, 0, 0) read at its "
+                         "other reading the redstone lamp at (3, 0, 0) stays "
+                         "dark, as it is at rest")
+        watched = floored({O: detector(0), (1, 0, 0): observer("west"),
+                           (2, 0, 0): LAMP})
+        found = unreached(view_of(watched), [("night", [O], [(2, 0, 0)])],
+                          cells=list(watched))
+        self.assertEqual([(each.kind, each.cell) for each in found],
+                         [("unjudged", (2, 0, 0))])
+        self.assertTrue(found[0].reason.startswith(
+            "whether reading the daylight detector at (0, 0, 0) at its other "
+            "reading changes the redstone lamp at (2, 0, 0) cannot be said: "
+            "the observer at (1, 0, 0) watches (0, 0, 0), which changes"),
+            found[0].reason)
+        lever = floored({O: LEVER_OFF, (3, 0, 0): LAMP})
+        found = unreached(view_of(lever), [("hand", [O], [(3, 0, 0)])],
+                          cells=list(lever))
+        self.assertEqual(found[0].reason,
+                         "with the lever at (0, 0, 0) thrown the redstone lamp "
+                         "at (3, 0, 0) stays dark, as it is at rest")
+
+
 class ExampleTests(unittest.TestCase):
     """``examples/redstone_rest.py``, run over a world written to disk."""
 
@@ -6458,6 +6985,58 @@ class ExampleTests(unittest.TestCase):
                       doc)
         self.assertIn("is named as jammed", doc)
 
+    def test_its_docstring_says_the_observer_is_judged_and_the_detector_named(self):
+        """``SENSOR_RESTS``' two blocks, as the model takes them: the
+        observer judged, a stored-powered one a fault, and the daylight
+        detector named as not judged, its power the world's; neither is
+        among the blocks the docstring lists as not judged for want of a
+        rule."""
+        doc = " ".join(self.example.__doc__.split())
+        sentences = doc.split(". ")
+        observer = next(each for each in sentences if "An observer" in each)
+        self.assertIn("An observer is judged too", observer)
+        self.assertIn("stored powered, which nothing clears once written into "
+                      "a chunk", observer)
+        detector = next(each for each in sentences if "A daylight detector" in each)
+        self.assertIn("named as not judged", detector)
+        unruled = next(each for each in sentences if "Every other signal source" in each)
+        self.assertNotIn("observer", unruled)
+        self.assertNotIn("detector", unruled)
+        self.assertIn("a button", unruled)
+        self.assertEqual(sorted(SENSOR_RESTS.values()), ["daylight detector", "observer"])
+
+    def test_an_observer_and_a_detector_in_a_world(self):
+        """Over a world on disk: an observer counted and judged at rest, one
+        stored powered named as a fault, a detector counted and named."""
+        folder = tempfile.mkdtemp(prefix="redstone-rest-sensors-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        make_save(folder, [(0, 0)])
+        save = MinecraftSave.load(folder)
+        for x in range(4, 7):
+            save.set_block(x, 63, 4, STONE)
+        save.set_block(4, 64, 4, "minecraft:observer[facing=north,powered=false]")
+        save.set_block(5, 64, 4, "minecraft:observer[facing=up,powered=true]")
+        save.set_block(6, 64, 4, "minecraft:daylight_detector[inverted=true,power=0]")
+        save.save()
+        code, out, err = self.run_example([folder, "--box", "4", "63", "4",
+                                           "6", "64", "4"])
+        lines = out.splitlines()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(lines[1], "read 6 cells: 2 observers, 1 daylight "
+                                   "detector; 3 others")
+        self.assertIn("1 would change:", lines)
+        self.assertIn("  (5, 64, 4) minecraft:observer[facing=up,powered=true]: is "
+                      "stored powered with no tick to clear it: no update turns it "
+                      "off, so, written into a chunk, it gives 15 out of its back "
+                      "toward down for good (only the game's own placing of it "
+                      "over another block clears it, ObserverBlock.onPlace), and "
+                      "starts no pulse while it is powered", lines)
+        self.assertIn("1 not judged:", lines)
+        self.assertIn("  (6, 64, 4) minecraft:daylight_detector[inverted=true,"
+                      "power=0]: not judged: " + _WORLD_WORDS, lines)
+        self.assertEqual(lines[-1], "This says it sits as written. Nothing here has run it.")
+        self.assertEqual(barred_words(out), [])
+
     def test_an_experimental_world_is_refused(self):
         code, out, err = self.run_example([self.world(experimental=True), "--box",
                                            "4", "63", "4", "6", "64", "4"])
@@ -6562,7 +7141,8 @@ class RefusalTests(unittest.TestCase):
                  (torch_fed, (1, 0, 0), "not a redstone torch"),
                  (survives, O, "not dust, a repeater, a redstone torch, a lamp, a "
                                "lever, a comparator, a hopper, a dispenser, a "
-                               "dropper, a piston or a piston arm"),
+                               "dropper, a piston, a piston arm, an observer or "
+                               "a daylight detector"),
                  (survives, (5, 0, 0), "not dust"),
                  (survives, (4, 0, 0), "not dust"),
                  (comparator_output, (3, 0, 0), "not a comparator"),
@@ -6570,8 +7150,8 @@ class RefusalTests(unittest.TestCase):
                  (comparator_tick, (3, 0, 0), "not a comparator"),
                  (comparator_reads, (3, 0, 0), "not a comparator"),
                  (ticker, (3, 0, 0), "not a comparator, a hopper, a dispenser, a "
-                                     "dropper, a chest, a barrel, a furnace, a smoker "
-                                     "or a blast furnace"))
+                                     "dropper, a chest, a barrel, a furnace, a smoker, "
+                                     "a blast furnace or a daylight detector"))
         for function, cell, words in cases:
             with self.subTest(function=function.__name__, cell=cell):
                 with self.assertRaises(NBTError) as caught:
@@ -6704,8 +7284,8 @@ class CommittedSampleTests(unittest.TestCase):
         block entities ``tiles``, names every cell's state and every
         comparator's output, finds no loop and nothing outside the cells it
         settled, judges every cell but a dispenser or a dropper that fires
-        as the circuit settles -- what it fires is not followed -- and
-        comes to ``case``'s cells, each comparator's output in ``case``'s
+        as the circuit settles -- what it fires is not followed -- and a
+        daylight detector, whose power is the world's, and comes to ``case``'s cells, each comparator's output in ``case``'s
         tiles and every other tile as it was."""
         unknown = {cell: value for cell, value in found.states.items()
                    if isinstance(value, Unknown)}
@@ -6714,11 +7294,15 @@ class CommittedSampleTests(unittest.TestCase):
         self.assertEqual(unknown, {}, what)
         self.assertEqual((found.loops, found.outside), ((), ()), what)
         settled = {**start, **found.states}
-        fired = sorted(cell for cell, state in start.items()
-                       if _family(state) in ("dispenser", "dropper")
-                       and state.properties["triggered"] == "false"
-                       and settled[cell].properties["triggered"] == "true")
-        self.assertEqual([each.cell for each in found.unjudged], fired, what)
+        fired = [cell for cell, state in start.items()
+                 if _family(state) in ("dispenser", "dropper")
+                 and state.properties["triggered"] == "false"
+                 and settled[cell].properties["triggered"] == "true"]
+        # A daylight detector is never judged: its power is the world's.
+        detectors = [cell for cell, state in start.items()
+                     if _sensor_rest(state) and "power" in state.properties]
+        self.assertEqual(sorted(each.cell for each in found.unjudged),
+                         sorted(fired + detectors), what)
         _assert_same(self, _ordered_items(settled), _ordered_items(case.cells), what)
         laid = {**(tiles or {}), **{cell: output(value) for cell, value in found.outputs}}
         _assert_same(self, _tile_texts(laid), _tile_texts(case.tiles), f"{what}: tiles")
@@ -6772,9 +7356,16 @@ class CommittedSampleTests(unittest.TestCase):
         """``premises`` holds a sha256 of the bytecode of every overload of
         every method the probe names as ported (``PREMISES``), and nothing
         else: what the next run prints as moved, never a gate."""
-        premises = _committed().document.premises
+        document = _committed().document
+        premises = document.premises
         named = {f"{owner}.{method}" for owner, methods in _probe().PREMISES
                  for method in methods}
+        # A sample vendored before the sensor sweeps digests none of the
+        # methods they brought (``SENSOR_PREMISES``); one that holds them,
+        # every one.
+        if not {"sensor_update", "sensor_settle"} <= set(document.sweeps):
+            named -= {f"{owner}.{method}" for owner, methods in _probe().SENSOR_PREMISES
+                      for method in methods}
         self.assertEqual(sorted({key.split("(")[0] for key in premises}), sorted(named))
         for key, found in sorted(premises.items()):
             self.assertRegex(found, r"\A[0-9a-f]{64}\Z", key)
@@ -6797,8 +7388,12 @@ class CommittedSampleTests(unittest.TestCase):
                 if game != model:
                     parted += 1
                     first = first or (case, token, game, model)
+        # Every sweep the code names, less those of ``NEW_SWEEPS`` the
+        # sample does not hold yet (``expected_sweeps``): green before the run
+        # that vendors a new sweep and after it, a committed sweep gone red.
         self.assertEqual(sorted({case.sweep for case in cases}),
-                         sorted(redstone_cases.SWEEPS))
+                         sorted(redstone_cases.expected_sweeps(
+                             _committed().document.sweeps)))
         self.assertGreater(sum("+saw:" in answer for case in cases for answer in case.game),
                            0)
         if first is not None:
@@ -6818,16 +7413,23 @@ class CommittedSampleTests(unittest.TestCase):
         grammar a dropper ending a spine."""
         probe = _probe()
         document = _committed().document
-        for sweep in _DRAWN_SWEEPS:
+        for sweep in _held(_DRAWN_SWEEPS):
             recorded = document.sweeps[sweep]["strata"]
             found = {probe.stratum(case, case.game) for case in _sweep(sweep)}
             with self.subTest(sweep=sweep):
                 self.assertEqual(len(set(recorded)), len(recorded))
                 self.assertEqual(sorted(found), sorted(recorded))
-        grammars = {"settle": (probe.STAGES, ()),
-                    "item_settle": (probe.ITEM_STAGES, ("stage dropper_end",))}
+        # A sensor circuit throws no lever, so it leaves nothing unreached; it
+        # holds a detector at each of its powers and an observer at each of
+        # what it watches instead.
+        grammars = {"settle": (probe.STAGES, ("unreached",)),
+                    "item_settle": (probe.ITEM_STAGES, ("unreached", "stage dropper_end")),
+                    "sensor_settle": (probe.STAGES, (
+                        *(f"stage detector {power}" for power in probe.DETECTOR_POWERS),
+                        "stage observer dust", "stage observer lamp"))}
         self.assertEqual(sorted(grammars), sorted(redstone_cases.SETTLE_SWEEPS))
-        for sweep, (stages, more) in grammars.items():
+        for sweep in _held(grammars):
+            stages, more = grammars[sweep]
             found = set()
             for cases in _circuits(sweep).values():
                 found.update(probe.settle_features(cases))
@@ -6836,8 +7438,7 @@ class CommittedSampleTests(unittest.TestCase):
                 self.assertEqual(sorted(found), sorted(recorded))
                 self.assertEqual(sorted(recorded), sorted(
                     {f"stage {kind}" for kind, _weight in stages}
-                    | {"stage tap", "stage branch", "spines 1", "spines 2", "unreached",
-                       *more}))
+                    | {"stage tap", "stage branch", "spines 1", "spines 2", *more}))
         for sweep in redstone_cases.HAND_SWEEPS:
             self.assertEqual(document.sweeps[sweep]["strata"], [], sweep)
 
@@ -6865,7 +7466,7 @@ class CommittedSampleTests(unittest.TestCase):
                 self.assertEqual([case.index for case in committed], list(range(len(cases))))
                 self.assertEqual((record["seed"], record["count"], record["sample"]),
                                  (None, len(committed), len(committed)))
-        for sweep in _DRAWN_SWEEPS:
+        for sweep in _held(_DRAWN_SWEEPS):
             cases = _sweep(sweep)
             indices = [case.index for case in cases]
             record = document.sweeps[sweep]
@@ -6882,7 +7483,7 @@ class CommittedSampleTests(unittest.TestCase):
                         self.assertNotIn(stratum, earlier, f"{sweep} {case.index}, past "
                                          f"the run from 0 to {run - 1}")
                     earlier.add(stratum)
-        for sweep in redstone_cases.SETTLE_SWEEPS:
+        for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             circuits = _circuits(sweep)
             record = document.sweeps[sweep]
             cap = probe.CAPS[sweep]
@@ -6905,8 +7506,9 @@ class CommittedSampleTests(unittest.TestCase):
                     first = probe.SETTLE_SLOTS * number
                     expected = [(first, "rest")]
                     for spine in range(len(_circuit_of(sweep, number).spines)):
-                        expected += [(first + 1 + 2 * spine, "worked"),
-                                     (first + 2 + 2 * spine, "twin")]
+                        if sweep != "sensor_settle":
+                            expected.append((first + 1 + 2 * spine, "worked"))
+                        expected.append((first + 2 + 2 * spine, "twin"))
                     self.assertEqual([(case.index, case.kind) for case in cases], expected,
                                      f"{sweep} circuit {number}")
 
@@ -6937,9 +7539,11 @@ class CommittedSampleTests(unittest.TestCase):
             if case.sweep not in redstone_cases.SETTLE_SWEEPS:
                 self.assertSameInputs(case, probe.case(case.sweep, case.index, pools))
         configurations = {"settle": probe.settle_cases,
-                          "item_settle": probe.item_settle_cases}
+                          "item_settle": probe.item_settle_cases,
+                          "sensor_settle": probe.sensor_settle_cases}
         self.assertEqual(sorted(configurations), sorted(redstone_cases.SETTLE_SWEEPS))
-        for sweep, configured in configurations.items():
+        for sweep in _held(configurations):
+            configured = configurations[sweep]
             for number, cases in _circuits(sweep).items():
                 made = {each.index: each for each in configured(number)}
                 self.assertEqual(sorted(made), [case.index for case in cases],
@@ -6970,7 +7574,7 @@ class CommittedSampleTests(unittest.TestCase):
         of it settled, comes to the configuration the game found at rest --
         an items circuit's comparators written at an output of 0, as its
         grammar writes them, settling to the outputs its tiles hold."""
-        for sweep in redstone_cases.SETTLE_SWEEPS:
+        for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             for number, cases in _circuits(sweep).items():
                 rest = cases[0]
                 where = f"{sweep} circuit {number}"
@@ -6984,8 +7588,14 @@ class CommittedSampleTests(unittest.TestCase):
     def test_a_thrown_lever_settles_to_its_committed_configuration(self):
         """``settle`` from the rest configuration with a spine's lever forced
         thrown comes to the configuration the game found at rest with it
-        thrown, its comparators' outputs with it."""
-        for sweep in redstone_cases.SETTLE_SWEEPS:
+        thrown, its comparators' outputs with it. A sensor circuit, whose
+        driver is a daylight detector that no hand works, has no such
+        configuration."""
+        for sweep in _held(redstone_cases.SETTLE_SWEEPS):
+            if sweep == "sensor_settle":
+                self.assertEqual([case.index for case in _sweep(sweep)
+                                  if case.kind == "worked"], [])
+                continue
             thrown = 0
             circuits = _circuits(sweep)
             for number, cases in circuits.items():
@@ -7009,17 +7619,27 @@ class CommittedSampleTests(unittest.TestCase):
         with that spine's end load alone flipped -- a lamp's light, or a
         dropper's ``triggered`` -- its reading with it and its tiles as they
         were, and ``rest_state`` names that load and nothing else, where
-        over the thrown configuration it names nothing."""
-        for sweep in redstone_cases.SETTLE_SWEEPS:
-            twins = 0
+        over the thrown configuration it names nothing. A sensor circuit's
+        twin is its rest so flipped, one a spine, its driver the spine's
+        detector."""
+        for sweep in _held(redstone_cases.SETTLE_SWEEPS):
+            twins = expected = 0
             for number, cases in _circuits(sweep).items():
                 spines = _circuit_of(sweep, number).spines
                 by_index = {case.index: case for case in cases}
+                if sweep == "sensor_settle":
+                    expected += len(spines)
                 for case in cases:
                     if case.kind != "twin":
                         continue
-                    active = by_index[case.index - 1]
-                    self.assertEqual((active.kind, active.driver), ("worked", case.driver))
+                    if sweep == "sensor_settle":
+                        active = cases[0]
+                        self.assertEqual(active.kind, "rest")
+                        self.assertIn(case.driver, [spine.lever for spine in spines])
+                    else:
+                        active = by_index[case.index - 1]
+                        self.assertEqual((active.kind, active.driver),
+                                         ("worked", case.driver))
                     end = next(spine.end for spine in spines if spine.lever == case.driver)
                     where = f"{sweep} circuit {number}, the lever at {case.driver} thrown"
                     self.assertEqual(_parted(case.cells, active.cells), [end], where)
@@ -7033,8 +7653,9 @@ class CommittedSampleTests(unittest.TestCase):
                                      [(end, (_load_key(was),))], where)
                     self.assertEqual(rest_state(_view(active)).faults, (), where)
                     twins += 1
-            self.assertEqual(twins, sum(case.kind == "worked" for case in _sweep(sweep)),
-                             sweep)
+            if sweep != "sensor_settle":
+                expected = sum(case.kind == "worked" for case in _sweep(sweep))
+            self.assertEqual(twins, expected, sweep)
 
     def test_the_game_found_each_configuration_at_rest_and_each_twins_load_not(self):
         """What the probe required of the game beyond agreeing with the
@@ -7044,22 +7665,27 @@ class CommittedSampleTests(unittest.TestCase):
         configuration every one at rest (each shape update ``same``, the
         neighbor update ``none``, or for a comparator one lone tick whose run
         changes nothing); in a twin every one but its flipped load, which is
-        not -- or the twin would show nothing."""
-        for sweep in redstone_cases.SETTLE_SWEEPS:
+        not -- or the twin would show nothing. A sensor circuit's observers
+        and detectors are asked too, the model judging them at rest by a
+        table of their own (``SENSOR_RESTS``), an unpowered observer at rest
+        where its shape update from the side it faces schedules its pulse
+        (``same+tick:2:NORMAL``), which only a change of the cell it watches
+        sends; and its twin is its rest with a load flipped."""
+        for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             for number, cases in _circuits(sweep).items():
                 by_index = {case.index: case for case in cases}
                 for case in cases:
                     where = f"{sweep} circuit {number} ({case.kind}, index {case.index})"
                     answers = _game_answers(case)
-                    self.assertEqual(sorted(answers), sorted(cell for cell, state
-                                                             in case.cells.items()
-                                                             if _judged(state)), where)
+                    self.assertEqual(sorted(answers), sorted(
+                        cell for cell, state in case.cells.items()
+                        if _judged(state) or _sensor_rest(state)), where)
                     restless = sorted(cell for cell, said in answers.items()
-                                      if not _game_rests(said))
+                                      if not _game_rests(said, _watching(case.cells[cell])))
                     if case.kind == "twin":
-                        self.assertEqual(restless, _parted(case.cells,
-                                                           by_index[case.index - 1].cells),
-                                         where)
+                        base = (cases[0] if sweep == "sensor_settle"
+                                else by_index[case.index - 1])
+                        self.assertEqual(restless, _parted(case.cells, base.cells), where)
                     else:
                         self.assertEqual(restless, [], where)
 
@@ -8454,9 +9080,19 @@ def _circuits(sweep: str = "settle") -> dict:
 
 def _circuit_of(sweep: str, number: int):
     """Circuit ``number`` of a settle sweep as the probe's grammar lays it:
-    ``probe.circuit``, or for the items ``probe.item_circuit``."""
-    probe = _probe()
-    return (probe.item_circuit if sweep == "item_settle" else probe.circuit)(number)
+    ``probe.circuit``, for the items ``probe.item_circuit``, for the
+    sensors ``probe.sensor_circuit``."""
+    return _probe()._CIRCUITS[sweep](number)
+
+
+def _held(sweeps) -> tuple:
+    """Of ``sweeps``, in their order, those the committed sample is expected
+    to hold (``redstone_cases.expected_sweeps``): every one but a sweep of
+    ``NEW_SWEEPS`` the sample does not hold yet, so a test reads a new
+    sweep from the first sample that records it, and a committed sweep gone
+    is still read, and fails."""
+    expected = redstone_cases.expected_sweeps(_committed().document.sweeps)
+    return tuple(sweep for sweep in sweeps if sweep in expected)
 
 
 #: The sweeps whose cases are drawn one by one: every sweep a fixture holds
@@ -8504,9 +9140,12 @@ def _game_answers(case) -> dict:
     return found
 
 
-def _game_rests(said: dict) -> bool:
+def _game_rests(said: dict, watching: str | None = None) -> bool:
     """Whether the game found a cell at rest by its answers there
-    (:func:`_game_answers`): every shape update ``same``, and its neighbor
+    (:func:`_game_answers`): every shape update ``same`` -- but, for an
+    unpowered observer, the one from the side it faces, ``watching``, which
+    schedules its pulse (``same+tick:2:NORMAL``) and is sent only when the
+    cell it watches changes -- and its neighbor
     update ``none`` -- or, for a comparator, one lone tick whose run, the
     game's ``tick`` answer, changes nothing (``same``). A comparator
     schedules a tick at a neighbor update only where the output it works
@@ -8520,7 +9159,8 @@ def _game_rests(said: dict) -> bool:
     otherwise than that output -- on at 0, as over two equal inputs, or off
     above it -- schedules one tick, which leaves it as it is."""
     if any(answer != "same" for question, answer in said.items()
-           if question.startswith("shape:")):
+           if question.startswith("shape:")
+           and not (question == f"shape:{watching}" and answer == "same+tick:2:NORMAL")):
         return False
     neighbor = said.get("neighbor")
     if neighbor == "none":
@@ -8535,6 +9175,24 @@ def _judged(state) -> bool:
     (``CONTAINER_RESTS``)."""
     chain = classes_of(state.name)
     return _family(state) is not None or (bool(chain) and chain[0] in CONTAINER_RESTS)
+
+
+def _sensor_rest(state) -> bool:
+    """Whether ``state``'s block is one the model judges at rest by
+    ``SENSOR_RESTS``, by its own class: an observer or a daylight
+    detector."""
+    chain = classes_of(state.name)
+    return bool(chain) and chain[0] in SENSOR_RESTS
+
+
+def _watching(state) -> str | None:
+    """The side an unpowered observer watches, its ``facing``; None for any
+    other block."""
+    chain = classes_of(state.name)
+    if (chain and SENSOR_RESTS.get(chain[0]) == "observer"
+            and state.properties.get("powered") == "false"):
+        return state.properties.get("facing")
+    return None
 
 
 def _load_key(state) -> str:

@@ -39,6 +39,19 @@ back as its part and a piston with its arm out, or an arm, refused. Their
 rigs are the motion family's (``rigs.motion_cases()``), held in
 ``tests/test_motion_rigs.py``.
 
+Group 1's two parts -- an observer, named by the side it watches, and a
+daylight detector, holding its declared power and the empty block entity
+its block keeps -- are held the same way: each state written out here from
+the game's own rules (an observer's ``facing`` is the side it watches and
+its signal leaves by the other, ``ObserverBlock.updateShape`` and
+``getSignal``; a detector's ``power`` is its signal, weak, to every side,
+``DaylightDetectorBlock.getSignal``; javap 26.3), what each gives off held
+to the generated facts, every refusal in its words, each turned by every
+frame and against the schematic route, and each read back as its part.
+Neither has a rig: they meet the game in the catalog slices built on them
+(``SLICE_MET`` in ``tests/test_motion_rigs.py``), so until those families
+are vendored nothing here holds either to the game.
+
 The rigs that put each part to the game (:mod:`.rigs`) are held here as far
 as they can be without it: 146 cases on 146 layouts, every constructor and
 every value that decides what the game does among them; each case compiling
@@ -126,6 +139,7 @@ from heaton_voxel.nbt import (  # noqa: E402
     TagIntArray,
     TagString,
 )
+from tests.test_motion_rigs import SLICE_MET  # noqa: E402
 
 AT = (2, -1, 5)
 SIDES = ("north", "south", "east", "west")
@@ -168,7 +182,8 @@ CONTENTS_CLASSES = {"HopperBlock": "hopper", "DropperBlock": "dropper",
                     "DispenserBlock": "dispenser", "ChestBlock": "chest",
                     "BarrelBlock": "barrel", "FurnaceBlock": "furnace",
                     "SmokerBlock": "furnace", "BlastFurnaceBlock": "furnace",
-                    "ComparatorBlock": "comparator"}
+                    "ComparatorBlock": "comparator",
+                    "DaylightDetectorBlock": "detector"}
 
 #: _plain's third reason, in its words, for the blocks that keep a block
 #: entity and that no part writes.
@@ -360,6 +375,33 @@ def every_motion_part(at=AT):
     yield Part.honey(at), "minecraft:honey_block"
 
 
+#: An observer's ``facing`` is the side it watches: the game starts its
+#: pulse for a shape update from ``FACING`` alone
+#: (``ObserverBlock.updateShape``, javap 26.3), and a part writes it
+#: unpowered. Written out here, one row a side.
+OBSERVER_FACINGS = {"down": "down", "up": "up", "north": "north",
+                    "south": "south", "east": "east", "west": "west"}
+
+DETECTOR = "minecraft:daylight_detector"
+
+
+def every_sensor_part(at=AT):
+    """One part for every value of every intent argument of group 1's two
+    constructors, with the state the parts module's docstring says it
+    writes and the contents it holds, built here from its words: six
+    observers, each unpowered and facing the side it watches, holding
+    nothing; and thirty-two daylight detectors, inverted or not at each
+    power, each holding the empty block entity its block keeps."""
+    for watching, facing in OBSERVER_FACINGS.items():
+        yield (Part.observer(at, watching=watching),
+               f"minecraft:observer[facing={facing},powered=false]", None)
+    for inverted in FLAGS:
+        for power in range(16):
+            yield (Part.detector(at, inverted=inverted, power=power),
+                   f"{DETECTOR}[inverted={_b(inverted)},power={power}]",
+                   Contents.empty(DETECTOR))
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -429,7 +471,57 @@ class ConstructorTests(unittest.TestCase):
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
                 self.assertIsNone(part.contents)
                 self.assertIsNone(part.occupant)
+        for part, state, contents in every_sensor_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertEqual(part.contents, contents)
+                self.assertIsNone(part.occupant)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
+
+    def test_an_observer_watches_and_a_detector_holds_its_power(self):
+        """The six observers and the thirty-two detectors, written out
+        here: an observer unpowered and facing the side ``watching`` names,
+        its intent that side alone; a detector its two properties as given,
+        holding the empty block entity of the kind its block keeps; every
+        state one the registry has, and each part's intent as given and
+        defaulted."""
+        self.assertEqual(
+            [(dict(part.intent), str(part.cells[AT]))
+             for part, _, _ in every_sensor_part()][:2],
+            [({"watching": "down"},
+              "minecraft:observer[facing=down,powered=false]"),
+             ({"watching": "up"},
+              "minecraft:observer[facing=up,powered=false]")])
+        made = list(every_sensor_part())
+        self.assertEqual(len(made), 38)
+        self.assertEqual(len({part for part, _, _ in made}), 38)
+        for part, state, contents in made:
+            written = part.cells[AT]
+            values = properties_of(written.name)
+            self.assertEqual(set(written.properties), set(values), state)
+            for key, value in written.properties.items():
+                self.assertIn(value, values[key], (state, key))
+            if contents is None:
+                self.assertIsNone(block_entity_of(written.name), state)
+            else:
+                self.assertEqual(contents.kind,
+                                 block_entity_of(written.name)[0], state)
+        self.assertEqual(dict(Part.detector(AT).intent),
+                         {"inverted": False, "power": 0})
+        self.assertEqual(Part.detector(AT),
+                         Part.detector(AT, inverted=False, power=0))
+        self.assertEqual(Part.detector(AT, power=11).cells[AT],
+                         BlockState.parse(f"{DETECTOR}[power=11]").canonical())
+        self.assertNotEqual(Part.detector(AT, power=11), Part.detector(AT))
+        self.assertNotEqual(Part.detector(AT, inverted=True),
+                            Part.detector(AT))
+        self.assertNotEqual(Part.observer(AT, watching="up"),
+                            Part.observer(AT, watching="down"))
+        self.assertFalse(Part.observer(AT, watching="up").casing)
+        self.assertFalse(Part.detector(AT).casing)
 
     def test_a_piston_faces_the_side_its_arm_pushes_out_of(self):
         """The twelve pistons, written out here: plain and sticky, each
@@ -475,9 +567,12 @@ class ConstructorTests(unittest.TestCase):
             "lamp", "found",
             "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
             "comparator", "frame", "cart",
-            "piston", "slime", "honey"))
-        self.assertEqual(PART_KINDS[-3:], ("piston", "slime", "honey"),
+            "piston", "slime", "honey",
+            "observer", "detector"))
+        self.assertEqual(PART_KINDS[-5:-2], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
+        self.assertEqual(PART_KINDS[-2:], ("observer", "detector"),
+                         "group 1's two, appended after them")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -928,7 +1023,9 @@ class RefusalTests(unittest.TestCase):
                          lambda c: Part.cart(c, kind="plain"),
                          lambda c: Part.piston(c, pushing="up"),
                          lambda c: Part.slime(c),
-                         lambda c: Part.honey(c)):
+                         lambda c: Part.honey(c),
+                         lambda c: Part.observer(c, watching="up"),
+                         lambda c: Part.detector(c)):
                 self.assertRefused(NBTError, lambda: make(at),
                                    "a part's cell must be three whole "
                                    "numbers, got")
@@ -957,6 +1054,8 @@ class RefusalTests(unittest.TestCase):
             "piston": lambda **k: Part.piston(AT, pushing="up", **k),
             "slime": lambda **k: Part.slime(AT, **k),
             "honey": lambda **k: Part.honey(AT, **k),
+            "observer": lambda **k: Part.observer(AT, watching="up", **k),
+            "detector": lambda **k: Part.detector(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -965,7 +1064,8 @@ class RefusalTests(unittest.TestCase):
                   "chest": "front=", "barrel": "lid=", "furnace": "front=",
                   "comparator": "toward=", "frame": "turns=",
                   "cart": "kind=", "piston": "pushing=",
-                  "slime": "its cell alone", "honey": "its cell alone"}
+                  "slime": "its cell alone", "honey": "its cell alone",
+                  "observer": "watching=", "detector": "inverted="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -1086,6 +1186,55 @@ class RefusalTests(unittest.TestCase):
             with self.assertRaises(TypeError):
                 make(AT, "minecraft:slime_block")
 
+    def test_an_observers_and_a_detectors_words(self):
+        """Group 1's two parts' refusals, written out: ``watching=`` left
+        out; a raw facing, named for what an observer's facing is, and any
+        other word naming the arguments; no ``powered=``, since an observer
+        is written unpowered; a side that is none of the six; a detector's
+        flag that is no flag and a power outside 0 to 15."""
+        self.assertRefusedIn(
+            TypeError, lambda: Part.observer(AT),
+            "Part.observer needs watching=, the side it watches")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.observer(AT, watching="up", facing="up"),
+            "Part.observer takes watching=, the side it watches, and no "
+            "facing=: an observer's facing is the side it watches, and its "
+            "signal leaves by the side opposite, which a facing given by "
+            "hand gets backwards")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.observer(AT, watching="up", toward="up"),
+            "Part.observer takes watching=, the side it watches, and no "
+            "toward=: Part.observer's arguments are watching=")
+        for given in ({"powered": False}, {"powered": True}):
+            self.assertRefusedIn(
+                TypeError, lambda: Part.observer(AT, watching="up", **given),
+                "Part.observer takes no powered=: an observer is written "
+                "unpowered, and one written into a chunk powered with no "
+                "tick scheduled is never cleared, since only its own tick or "
+                "the game's own placement clears it")
+        for watching in ("forward", "Up", 0, None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.observer(AT, watching=watching),
+                f"Part.observer's watching is one of down, up, north, south, "
+                f"east, west -- the side it watches -- not {watching!r}")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.detector(AT, facing="up"),
+            "Part.detector takes inverted= and power=, its rest value, and no "
+            "facing=: a daylight detector has no side to aim")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.detector(AT, lit=True),
+            "Part.detector takes inverted= and power=, its rest value, and no "
+            "lit=: Part.detector's arguments are inverted= and power=")
+        for inverted in (1, "true", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.detector(AT, inverted=inverted),
+                f"inverted must be True or False, got {inverted!r}")
+        for power in (-1, 16, True, 3.0, "3", None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.detector(AT, power=power),
+                f"a daylight detector's power is its rest signal, 0 to 15, "
+                f"not {power!r}")
+
     def test_an_intent_argument_left_out(self):
         for call, words in (
                 (lambda: Part.repeater(AT),
@@ -1120,7 +1269,9 @@ class RefusalTests(unittest.TestCase):
                  "or hopper"),
                 (lambda: Part.piston(AT),
                  "Part.piston needs pushing=, the side its arm pushes out "
-                 "of")):
+                 "of"),
+                (lambda: Part.observer(AT),
+                 "Part.observer needs watching=, the side it watches")):
             self.assertRefused(TypeError, call, words)
 
     def test_each_new_parts_word_outside_its_list(self):
@@ -1459,7 +1610,10 @@ class RefusalTests(unittest.TestCase):
                 ("minecraft:furnace", "furnace"),
                 ("minecraft:smoker[lit=true]", "furnace"),
                 ("minecraft:blast_furnace", "furnace"),
-                ("minecraft:comparator", "comparator")):
+                ("minecraft:comparator", "comparator"),
+                ("minecraft:daylight_detector", "detector"),
+                ("minecraft:daylight_detector[inverted=true,power=9]",
+                 "detector")):
             with self.subTest(block=block):
                 self.assertRefusedIn(
                     NBTError, lambda: Part.block(AT, block),
@@ -1475,8 +1629,7 @@ class RefusalTests(unittest.TestCase):
                 ("minecraft:jukebox", NO_PART_WORDS),
                 ("minecraft:lectern", NO_PART_WORDS),
                 ("minecraft:crafter", NO_PART_WORDS),
-                ("minecraft:spawner", NO_PART_WORDS),
-                ("minecraft:daylight_detector", NO_PART_WORDS)):
+                ("minecraft:spawner", NO_PART_WORDS)):
             with self.subTest(block=block):
                 self.assertRefusedIn(
                     NBTError, lambda: Part.block(AT, block),
@@ -1500,9 +1653,11 @@ class RefusalTests(unittest.TestCase):
             ("minecraft:oak_door", ("a block that reads a signal is a part "
                                     "with a rest rule; none for it yet",
                                     "phase M1")),
-            ("minecraft:observer", ("a signal source with a facing is named "
-                                    "by intent; not a part yet",
-                                    "Part.observer")),
+            ("minecraft:observer", ("use Part.observer",)),
+            ("minecraft:observer[powered=true]", ("use Part.observer",)),
+            ("minecraft:lightning_rod", ("a signal source with a facing is "
+                                         "named by intent; not a part yet",)),
+            ("minecraft:daylight_detector", ("use Part.detector",)),
             ("minecraft:target[power=15]",
              ("a target's power is what a hit leaves it, and with no "
               "scheduled tick it stays powered: write it at power 0",)),
@@ -1612,13 +1767,14 @@ def _independently_refused(name: str) -> bool:
         or facts.sticky)
 
 
-#: ``_plain``'s fifth reason: the classes a phase-1 or a phase-3 part
-#: writes, anywhere in a block's chain -- a piston of either kind, slime and
-#: honey being phase 3's.
+#: ``_plain``'s fifth reason: the classes a phase-1, a phase-3 or a group-1
+#: part writes, anywhere in a block's chain -- a piston of either kind,
+#: slime and honey being phase 3's, and the observer group 1's.
 PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock",
-                "PistonBaseBlock", "SlimeBlock", "HoneyBlock"}
+                "PistonBaseBlock", "SlimeBlock", "HoneyBlock",
+                "ObserverBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -1710,8 +1866,11 @@ class PlainTests(unittest.TestCase):
                     parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
-                         "the classes phase 1's and phase 3's parts write "
-                         "are _plain's fifth reason")
+                         "the classes phase 1's, phase 3's and group 1's "
+                         "parts write are _plain's fifth reason")
+        self.assertEqual(dict(parts._SOURCES_PLANNED), {},
+                         "the observer's part has come, and no other aimed "
+                         "source has one planned")
         self.assertNotIn("PistonBaseBlock", parts._READERS_PLANNED,
                          "a piston's part has come")
         self.assertEqual(dict(parts._CONTENTS_CLASSES), CONTENTS_CLASSES,
@@ -1734,7 +1893,8 @@ class PlainTests(unittest.TestCase):
                    "chest": {"minecraft:chest"},
                    "barrel": {"minecraft:barrel"},
                    "furnace": {f"minecraft:{kind}" for kind in FURNACE_KINDS},
-                   "comparator": {"minecraft:comparator"}}
+                   "comparator": {"minecraft:comparator"},
+                   "detector": {DETECTOR}}
         sent: dict = {part: set() for part in written}
         for name in sorted(BLOCK_IDS):
             # A block of the game's plain Block class names no class.
@@ -1754,7 +1914,8 @@ class PlainTests(unittest.TestCase):
                        "furnace": lambda: Part.furnace(
                            AT, front="north", kind=name.partition(":")[2]),
                        "comparator": lambda: Part.comparator(
-                           AT, toward="east")}[part]()
+                           AT, toward="east"),
+                       "detector": lambda: Part.detector(AT)}[part]()
                 self.assertEqual(one.cells[AT].name, name)
                 self.assertEqual(one.contents.kind, block_entity_of(name)[0])
         # The copper chests by their class, never by a run of their names.
@@ -1806,6 +1967,33 @@ class PlainTests(unittest.TestCase):
             self.assertEqual(_plain(BlockState("minecraft:slime_block")),
                              "a sticky block drags what stands beside it, "
                              "and no part writes this one")
+
+    def test_group_1s_blocks_are_sent_to_their_parts(self):
+        """An observer, in every state, is sent to Part.observer, a powered
+        one included, by its class; a daylight detector, inverted or not at
+        every power, to Part.detector, by its own class, since its block
+        keeps a block entity; and the two aimed signal sources left, a
+        lightning rod and a tripwire hook, are still the seventh reason's,
+        with no part planned."""
+        for name, part in (("minecraft:observer", "observer"),
+                           (DETECTOR, "detector")):
+            values = properties_of(name)
+            keys = sorted(values)
+            states = [BlockState(name, dict(zip(keys, combo)))
+                      for combo in itertools.product(*(values[key]
+                                                       for key in keys))]
+            self.assertEqual(len(states), 12 if part == "observer" else 32)
+            for state in states:
+                self.assertEqual(_plain(state), f"use Part.{part}", state)
+        aimed = ("a signal source with a facing is named by intent; not a "
+                 "part yet")
+        for name in ("minecraft:lightning_rod", "minecraft:tripwire_hook"):
+            self.assertEqual(_plain(BlockState(name)), aimed, name)
+        less = {key: value for key, value in parts._PART_CLASSES.items()
+                if key != "ObserverBlock"}
+        with mock.patch.object(parts, "_PART_CLASSES", less):
+            self.assertEqual(_plain(BlockState("minecraft:observer")), aimed,
+                             "taken away, its part leaves the seventh reason")
 
     def test_a_plain_signal_source_and_a_falling_block_are_plain(self):
         for name in ("minecraft:redstone_block", "minecraft:target",
@@ -1974,6 +2162,45 @@ class EmissionTests(unittest.TestCase):
         self.assertEqual(_toward(redstone.weak), frozenset(SIX))
         self.assertEqual(_toward(redstone.strong), frozenset())
 
+    def test_an_observer_and_a_detector_give_off_what_their_intent_says(self):
+        """Against the generated facts, written out from the game's words:
+        an observer gives nothing at rest and, powered, 15 weak and strong
+        out of the side opposite the one it watches alone, stands on
+        nothing, and is joined by dust only there, so only where it watches
+        a compass side; a detector gives its power weak to all six sides
+        and nothing strong, stands on nothing, and is joined by dust on all
+        four. The same check with the watched side reversed, or another
+        power, fails."""
+        none = frozenset()
+        for part, _, _ in every_sensor_part():
+            state = part.cells[AT]
+            with self.subTest(part=part):
+                if part.kind == "observer":
+                    d = part.intent["watching"]
+                    rest = _found_facts(state)
+                    self.assertEqual(rest, (True, none, none, (),
+                                            frozenset({d}) & set(SIDES)))
+                    worked = _found_facts(state.with_properties(
+                        powered="true"))
+
+                    def want(side):
+                        back = frozenset({OPPOSITE6[side]})
+                        return (True, back, back, (),
+                                frozenset({side}) & set(SIDES))
+                    self.assertEqual(worked, want(d))
+                    self.assertNotEqual(worked, want(OPPOSITE6[d]),
+                                        "the twin of the check must fail")
+                else:
+                    power = part.intent["power"]
+                    found = mechanics(state.name, state.properties)
+                    self.assertEqual(found.weak, (power,) * 6)
+                    self.assertEqual(found.strong, (0,) * 6)
+                    self.assertNotEqual(found.weak, ((power + 1) % 16,) * 6)
+                    self.assertEqual(
+                        _found_facts(state),
+                        (True, frozenset(SIX) if power else none, none, (),
+                         frozenset(SIDES)))
+
     def test_a_floor_or_ceiling_handle_changes_no_signal_and_no_footing(self):
         for kind in ("lever", "button"):
             for on in ("down", "up"):
@@ -2031,6 +2258,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_motion_part():
         yield part
+    for part, _, _ in every_sensor_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -2053,10 +2282,10 @@ def _standing(part: Part) -> list:
 #: The intent arguments that name a direction, which a frame turns:
 #: where a signal leaves, what a part hangs on, how a floor lever lies,
 #: where a hopper sends, where a dropper or a dispenser fires, where a
-#: chest's or a furnace's front faces, where a barrel's lid is and where a
-#: piston's arm pushes out.
+#: chest's or a furnace's front faces, where a barrel's lid is, where a
+#: piston's arm pushes out and the side an observer watches.
 DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid",
-              "pushing")
+              "pushing", "watching")
 
 
 def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
@@ -2122,6 +2351,48 @@ class CommutationTests(unittest.TestCase):
                 self.assertEqual(alike.cells[alike.at], schematic,
                                  (part, frame))
 
+    def test_an_observers_watching_turns_as_the_schematic_turns_it(self):
+        """An observer and a detector placed by each frame are what the
+        lower tier's own turn of a schematic makes of their states
+        (``properties_rotated_cw`` and ``properties_mirrored``, the route a
+        stamp takes): an observer watching up or down stays so and one
+        watching a compass side turns with the frame, by the frame's
+        heading of ``watching``; a detector, inverted or not at any power,
+        stays as it is, holding the block entity it held. The part a
+        turned circuit reads back as is the observer the frame's heading
+        names."""
+        from heaton_voxel.schem.transforms import (properties_mirrored,
+                                                   properties_rotated_cw)
+        turns = {"south": 0, "west": 1, "north": 2, "east": 3}
+        for part, _, contents in every_sensor_part():
+            state = part.cells[AT]
+            for frame in FRAMES:
+                with self.subTest(part=part, frame=frame):
+                    properties = dict(state.properties)
+                    if frame.mirrored:
+                        properties = properties_mirrored(properties, "x",
+                                                         block=state.name)
+                    for _ in range(turns[frame.facing]):
+                        properties = properties_rotated_cw(properties)
+                    schematic = BlockState(state.name,
+                                           properties).canonical()
+                    placed = Circuit([part], name="one").turned(frame)
+                    (cell, written), = placed.world_cells().items()
+                    self.assertEqual(written, schematic)
+                    alike = _placed_alike(part, frame)
+                    self.assertEqual(alike.cells[alike.at], schematic)
+                    self.assertEqual(
+                        placed.world_block_entities(),
+                        {} if contents is None else {cell: contents})
+                    if part.kind == "observer":
+                        self.assertEqual(
+                            _inferred(AT, written),
+                            Part.observer(AT, watching=frame.heading(
+                                part.intent["watching"])))
+                    else:
+                        self.assertEqual(written, state,
+                                         "a detector faces nothing")
+
     def test_a_part_turned_is_the_part_its_turned_intent_names(self):
         made = list(_commuting_parts())
         for part in made:
@@ -2170,10 +2441,11 @@ class CommutationTests(unittest.TestCase):
         firing, a chest's or a furnace's front, a barrel's lid, a torch's,
         a lever's, a button's or an item frame's on, a floor lever's handle
         left out and so north, a plain block's facing or axis, a piston's
-        pushing -- the same words placed unturned write another state, or
-        hang the item frame another way; and every kind with a direction
-        meets such a frame, while a minecart, a slime block and a honey
-        block, which face nothing, never do."""
+        pushing, an observer's watching -- the same words placed unturned
+        write another state, or hang the item frame another way; and every
+        kind with a direction meets such a frame, while a minecart, a slime
+        block, a honey block and a daylight detector, which face nothing,
+        never do."""
         moved = set()
         for part in _commuting_parts():
             base = None
@@ -2197,7 +2469,7 @@ class CommutationTests(unittest.TestCase):
         self.assertEqual(moved, {"block", "repeater", "torch", "lever",
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
-                                 "frame", "piston"})
+                                 "frame", "piston", "observer"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -2335,6 +2607,16 @@ ONE_OF_EACH = (
      "slime block at (1, 0, 0)"),
     (lambda: Part.honey((1, 0, 0)), "Part.honey((1, 0, 0))",
      "honey block at (1, 0, 0)"),
+    # Group 1's two: an observer named by the side it watches, and a
+    # daylight detector by its power, which it always says.
+    (lambda: Part.observer((0, 1, 0), watching="down"),
+     "Part.observer((0, 1, 0), watching='down')",
+     "observer at (0, 1, 0) watching down"),
+    (lambda: Part.detector((2, 0, 0)), "Part.detector((2, 0, 0))",
+     "daylight detector at (2, 0, 0), power 0"),
+    (lambda: Part.detector((2, 0, 1), inverted=True, power=11),
+     "Part.detector((2, 0, 1), inverted=True, power=11)",
+     "daylight detector at (2, 0, 1), inverted, power 11"),
 )
 
 
@@ -2594,6 +2876,40 @@ class InferredTests(unittest.TestCase):
         self.assertEqual(_inferred(AT, "minecraft:piston"),
                          Part.piston(AT, pushing="north"),
                          "a bare piston is its block's default: north")
+
+    def test_an_observer_and_a_detector_are_their_parts(self):
+        """Each of group 1's parts is read back from the state it writes as
+        itself: an unpowered observer by the side it watches, a detector
+        with the empty block entity its block keeps by its two properties.
+        A powered observer is kept as found, since Part.observer writes it
+        unpowered; a detector read with nothing, or with another block's
+        block entity, is refused, never kept as found."""
+        for part, state, contents in every_sensor_part():
+            with self.subTest(part=part):
+                back = _inferred(AT, state, contents)
+                self.assertEqual(back, part)
+                self.assertEqual(back.kind, part.kind)
+                self.assertEqual(back.contents, contents)
+                self.assertEqual(str(back.cells[AT]), state)
+        self.assertEqual(_inferred(AT, "minecraft:observer"),
+                         Part.observer(AT, watching="south"),
+                         "a bare observer is its block's default: south")
+        for watching in SIX:
+            powered = (f"minecraft:observer[facing={watching},"
+                       f"powered=true]")
+            back = _inferred(AT, powered)
+            self.assertEqual(back.kind, "found")
+            self.assertEqual(str(back.cells[AT]), powered)
+        self.assertEqual(
+            _inferred(AT, DETECTOR, Contents.empty(DETECTOR)),
+            Part.detector(AT))
+        with self.assertRaises(NBTError) as caught:
+            _inferred(AT, DETECTOR)
+        self.assertIn("whose block keeps a block entity, and nothing was "
+                      "read with it", str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            _inferred(AT, DETECTOR, Contents.comparator(3))
+        self.assertIn("what was read with it is", str(caught.exception))
 
     def test_a_piston_with_its_arm_out_and_an_arm_are_refused(self):
         """A circuit is read at rest: a piston base with its arm out, of
@@ -3825,13 +4141,21 @@ class RigTests(unittest.TestCase):
         # motion rigs, rigs.motion_cases(), family motion, which
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
+        # The observer and the daylight detector have no rig at all: they
+        # meet the game in the catalog slices SLICE_MET names, so that no
+        # rig sends these 146 to the game again (core set, group 1).
         motion = {"piston", "slime", "honey"}
+        sliced = set(SLICE_MET)
+        self.assertEqual(sliced, {"observer", "detector"})
         self.assertEqual({case.part for case in self.cases},
-                         set(PART_KINDS) - {"found"} - motion)
+                         set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
-                         set(PART_KINDS) - {"found", "block"} - motion,
+                         set(PART_KINDS) - {"found", "block"} - motion
+                         - sliced,
                          "the plain block's rig is the lever's on east")
+        self.assertFalse(sliced & {case.part for case in rigs.motion_cases()},
+                         "no motion rig holds either")
 
     def test_the_plain_blocks_twin_is_the_lever_rig_on_glass(self):
         rig = self.by_id["part_lever_on_east"].circuit.blocks
@@ -4638,8 +4962,8 @@ class StockTests(unittest.TestCase):
     was read at, what each is for held to the registry's own facts, and a
     file that imports nothing."""
 
-    NAMES = ("CARGO", "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD",
-             "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
+    NAMES = ("CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
+             "HELD", "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
              "SORTED_THIRD", "STRAY", "STRAY_ELSE")
 
     def test_it_names_these_items_and_nothing_else(self):
@@ -4690,6 +5014,13 @@ class StockTests(unittest.TestCase):
             self.assertNotIn(value, BLOCK_IDS, value)
         self.assertEqual(len(set(sorter)), 5)
         self.assertNotIn(stock.FILTER, sorter)
+        # What HopperClock passes between its hoppers: up to 64 of it are
+        # one slot, so a hopper holding them reads at most 3, and no block
+        # shares its id.
+        for version in item_registry.VERSIONS:
+            self.assertEqual(item_registry.max_stack_size(stock.COUNTER,
+                                                          version), 64)
+        self.assertNotIn(stock.COUNTER, BLOCK_IDS)
 
     def test_it_imports_nothing(self):
         with open(stock.__file__, encoding="utf-8") as handle:

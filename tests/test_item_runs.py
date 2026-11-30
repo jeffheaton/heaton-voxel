@@ -212,15 +212,21 @@ STAYS_PRESSED = 20
 
 #: Each play the item cases added to the shipped play table, with every
 #: passing case whose traces, judged again, show it changing after the
-#: wake: a hopper's ``enabled``, by the lock rig and by both races in every
+#: wake: a hopper's ``enabled``, by the lock rig, by both races in every
 #: frame -- ``bench.ticker_race`` and phase 3's ``bench.ticker_race_2``,
-#: whose side hoppers each unlock as their levers are thrown -- and a
-#: dropper's ``triggered`` and a stone button's ``powered``, by the spill
-#: rig alone, whose button fires its dropper.
+#: whose side hoppers each unlock as their levers are thrown -- and by the
+#: hopper clock's two samples in every frame, ``hopper_clock_1`` and
+#: ``hopper_clock_5`` in ``clocks.json``, whose two hoppers lock and unlock
+#: in turn as the latch flips (group 1's run, which taught the table
+#: nothing new: the hopper's entry was phase 2's); and a dropper's
+#: ``triggered`` and a stone button's ``powered``, by the spill rig alone,
+#: whose button fires its dropper.
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}
-        | {(race, facing, mirrored) for race in ("bench.ticker_race", "bench.ticker_race_2")
+        | {(case, facing, mirrored)
+           for case in ("bench.ticker_race", "bench.ticker_race_2",
+                        "hopper_clock_1", "hopper_clock_5")
            for facing, mirrored in FRAMES}),
     ("minecraft:dropper", "triggered"): frozenset({("part_dropper_spills", "south", False)}),
     (BUTTON, "powered"): frozenset({("part_dropper_spills", "south", False)}),
@@ -239,10 +245,12 @@ def records(path: str) -> tuple:
 
 def judged(family: str, record):
     """``record``'s judgment from its own trace, made once a process
-    (``vendored_judgment``). A record that keeps no trace, a pass whose
-    copies may differ by chance, is refused by name
-    (``VendoredJudgment.traced``), never read as one whose traces showed
-    nothing."""
+    (``vendored_judgment``). A record that keeps no trace because it is a
+    pass whose copies may differ by chance -- DaylightClock's ``dusk`` and
+    ``dawn`` -- is let by (``VendoredJudgment.traced``) with no outcomes, so
+    a walk over every record's outcomes passes over it and what it did is
+    in its record alone; any other record that keeps none is refused by
+    name, never read as one whose traces showed nothing."""
     return vendored_judgment(family, record.rule, record.facing, record.mirrored,
                              record.scenario_name).traced()
 
@@ -818,8 +826,9 @@ class PlayTests(unittest.TestCase):
     """What phase 2's item cases taught the play table -- an entry each for
     a hopper, a dropper and a stone button, each exactly the one property
     of its block that is not the build (``scenario.NEVER_PLAY``) and each
-    taught by the passing cases whose traces show it -- and what the writer
-    takes for play by them."""
+    taught by the passing cases whose traces show it, the hopper's since
+    by group 1's hopper clock too -- and what the writer takes for play by
+    them."""
 
     def assertTaught(self, block: str, prop: str) -> None:
         """The shipped table's entry for ``block`` is exactly ``prop``, the
@@ -835,10 +844,10 @@ class PlayTests(unittest.TestCase):
         ``enabled`` and its entry for a dropper exactly its ``triggered``:
         play, never a fault, where a machine's hopper is locked and
         unlocked, or its dropper fired. Of every passing case of every
-        family, judged again from its trace, the lock rig and the race, in
-        every frame, show a hopper's ``enabled`` changing after the wake,
-        and the spill rig a dropper's ``triggered``; no other case shows
-        either."""
+        family, judged again from its trace, the lock rig, and the two
+        races and the hopper clock's two samples in every frame, show a
+        hopper's ``enabled`` changing after the wake, and the spill rig a
+        dropper's ``triggered``; no other case shows either."""
         for block, prop in (("minecraft:hopper", "enabled"),
                             ("minecraft:dropper", "triggered")):
             with self.subTest(block=block):

@@ -54,17 +54,19 @@ from heaton_voxel.craft import contents as craft_contents
 from heaton_voxel.craft.build.machines import catalog, proven
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines import stock
-from heaton_voxel.craft.build.machines.amenities import LampSwitch
+from heaton_voxel.craft.build.machines.amenities import (LampSwitch, NightLights,
+                                                         SwitchedLights)
 from heaton_voxel.craft.build.machines.circuit import Circuit
-from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter
+from heaton_voxel.craft.build.machines.itemways import HopperClock, HopperRun, ItemSorter
 from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.parts import Part
 from heaton_voxel.craft.build.machines.pistons import PistonDoor
 from heaton_voxel.craft.build.machines.proof import proof_of
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, LOCAL_FAMILY, Holds, Put, Scenario, Snapshot, Still, Unchanged, Use,
-    Wait, Wake, hash_class, position_hash, read_local_verdicts, verdict_for,
-    wire_set_order)
+    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, SetTime, Snapshot,
+    Still, Unchanged, Use, Wait, Wake, hash_class, position_hash, read_local_verdicts,
+    verdict_for, wire_set_order)
+from heaton_voxel.craft.build.machines.timing import DaylightClock, RepeaterClock
 from heaton_voxel.craft.contents import Occupant, Stack, kind_of
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
@@ -967,8 +969,9 @@ class CompareTests(unittest.TestCase):
     def test_a_piston_its_arm_and_a_moving_piston_each_have_a_rest_rule(self):
         """The rest rules a cell is judged by, by its block's own class: the
         piston base by its family, its arm and a moving piston by
-        ``redstone.ARM_RESTS`` beside the families and the containers; a
-        block no rule reads has none."""
+        ``redstone.ARM_RESTS``, and an observer and a daylight detector by
+        ``redstone.SENSOR_RESTS``, beside the families and the containers;
+        a block no rule reads has none."""
         for text, kind in (
                 ("minecraft:piston[extended=true,facing=up]", "piston"),
                 ("minecraft:sticky_piston[extended=false,facing=north]", "piston"),
@@ -977,10 +980,18 @@ class CompareTests(unittest.TestCase):
                 ("minecraft:moving_piston[facing=up,type=sticky]",
                  redstone.ARM_RESTS["MovingPistonBlock"]),
                 ("minecraft:chest[facing=north,type=single,waterlogged=false]", "chest"),
+                ("minecraft:observer[facing=north,powered=false]",
+                 redstone.SENSOR_RESTS["ObserverBlock"]),
+                ("minecraft:daylight_detector[inverted=true,power=0]",
+                 redstone.SENSOR_RESTS["DaylightDetectorBlock"]),
                 ("minecraft:stone", None)):
             with self.subTest(state=text):
                 self.assertEqual(bm._rule_kind(BlockState.parse(text)), kind)
+                self.assertEqual(bm._rule_kind(BlockState.parse(text)),
+                                 redstone._kind_of(BlockState.parse(text)))
         self.assertEqual(sorted(redstone.ARM_RESTS.values()), ["moving piston", "piston arm"])
+        self.assertEqual(sorted(redstone.SENSOR_RESTS.values()),
+                         ["daylight detector", "observer"])
 
     def test_the_text_says_the_counts_each_line_and_ends_with_the_d7_sentence(self):
         """This code's own words: the counts first, each disagreement, the
@@ -2752,6 +2763,47 @@ class SeededStepTests(MachineSceneCase):
                       f"read first: {corner} {was} in first, minecraft:air in lit\n", out)
         self.assertFalse(os.path.exists(vendor))
 
+    def test_a_time_step_sets_the_clock_where_it_stands_among_the_steps(self):
+        """``("time", N)``, ``--then time N``: the protocol-1 step
+        ``set_time`` that ``Bench.java`` already performs -- the test
+        helper's ``setTime``, as a scenario's ``SetTime`` is performed --
+        at its place among the other steps, 0 to 24000 taken and anything
+        else refused, as a ``SetTime`` refuses it; a time is no tick, so the
+        run's bound is what its waits make it."""
+        then = [("use", (0, 65, 0)), ("time", 18000), ("wait", 40), ("read", "night"),
+                ("time", 6000), ("wait", 40), ("read", "day")]
+        steps = bm.seeded_steps(self.BOXES, then=then, wait=20)
+        self.assertEqual([step for step in steps
+                          if step["op"] in ("pull_abs", "set_time", "wait")], [
+            {"op": "pull_abs", "at": [0, 65, 0]}, {"op": "set_time", "time": 18000},
+            {"op": "wait", "ticks": 40}, {"op": "set_time", "time": 6000},
+            {"op": "wait", "ticks": 40}, {"op": "wait", "ticks": 20}])
+        self.assertEqual([step["name"] for step in steps if step["op"] == "snapshot_abs"],
+                         [f"{word}_{index}" for word in ("first", "night", "day", "last")
+                          for index in range(2)])
+        self.assertEqual(bm.read_names(then), ("first", "night", "day", "last"))
+        self.assertEqual(bm.seeded_case(self.BOXES, then=then, wait=20).max_ticks,
+                         bm.AWAIT_TICKS * 2 + 20 + 80 + 200)
+        for bad in (-1, 24001, 2.5, True, "6000", None):
+            with self.subTest(time=bad), self.assertRaisesRegex(
+                    NBTError, "a seeded run's time is a whole number of game ticks, 0 to "
+                              "24000, not "):
+                bm.seeded_steps(self.BOXES, then=[("time", bad)])
+        parser = bm._parser()
+        for clock in (0, 13000, 24000):
+            with self.subTest(clock=clock):
+                self.assertEqual(bm._then([["time", str(clock)]], parser), [("time", clock)])
+                sc.SetTime(clock)
+        for clock in (-1, 24001):
+            with self.assertRaises(NBTError):
+                sc.SetTime(clock)
+        # The step is the driver's own, and protocol 1 performs it: no Java
+        # changes for it.
+        with open(os.path.join(_TOOLS, "gametest", "Bench.java"), encoding="utf-8") as handle:
+            java = handle.read()
+        self.assertRegex(java, r'case "set_time" -> \{\s*helper\.setTime\(step\.get\("time"\)'
+                               r'\.getAsLong\(\)\);')
+
     def test_a_wait_of_one_tick_or_more_is_taken(self):
         """``--then wait N`` is taken from 1 tick on -- the slices' run waits
         a single tick for the bridge's ``mid`` read -- and refused at 0."""
@@ -2773,7 +2825,14 @@ class SeededStepTests(MachineSceneCase):
         box = [*low, *high]
         for more, words in (
                 (["--then", "jump", "1"],
-                 "--then is 'use X Y Z', 'wait N' or 'read NAME', not jump 1"),
+                 "--then is 'use X Y Z', 'wait N', 'read NAME' or 'time N', not jump 1"),
+                (["--then", "time"],
+                 "--then time takes N, the clock in game ticks, not time"),
+                (["--then", "time", "dusk"],
+                 "--then time takes N, a whole number of game ticks, not time dusk"),
+                (["--then", "time", "24001"],
+                 "--then time is 0 to 24000 game ticks, not 24001"),
+                (["--then", "time", "-1"], "--then time is 0 to 24000 game ticks, not -1"),
                 (["--then", "use", "1", "2"],
                  "--then use takes X Y Z, the lever's cell, not use 1 2"),
                 (["--then", "use", "a", "2", "3"],
@@ -2847,7 +2906,8 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: ``machines.json``, the run of the world ``bm.machines_world`` makes, by
 #: :class:`SeededMachinesTests`.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
-                os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR))
+                os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
+                os.path.basename(bm.CLOCKS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -3419,6 +3479,45 @@ def _stored_in(save, box, *, uuid=True) -> dict:
 
 def _numbers(values) -> str:
     return "[" + ", ".join(f"{float(v):g}" for v in values) + "]"
+
+
+class CaseScenarioTests(unittest.TestCase):
+    """``case_scenario``: a scenario picked by name from the cases a rule
+    passes, the way the seeded clocks pick theirs, since
+    ``DaylightClock.scenarios()`` is a pair and two of its four scenarios
+    are asked of its night stand."""
+
+    def test_the_daylight_clock_s_four_scenarios_each_come_with_their_circuit(self):
+        from heaton_voxel.craft.build.machines.timing import DaylightClock
+        rule = DaylightClock(casing="minecraft:stone")
+        with self.assertRaises(ValueError):
+            (_,) = rule.scenarios()
+        for name, case_id, circuit in (("noon", "daylight_clock", rule.circuit()),
+                                       ("dusk", "daylight_clock", rule.circuit()),
+                                       ("midnight", "daylight_clock_night", rule.night()),
+                                       ("dawn", "daylight_clock_night", rule.night())):
+            with self.subTest(scenario=name):
+                got_id, got_circuit, scenario = bm.case_scenario(rule, name)
+                self.assertEqual(got_id, case_id)
+                self.assertEqual(scenario.name, name)
+                self.assertEqual(got_circuit.layout_digest(), circuit.layout_digest())
+
+    def test_a_one_scenario_clock_gives_its_own(self):
+        from heaton_voxel.craft.build.machines.timing import RepeaterClock
+        rule = RepeaterClock((4, 4), casing="minecraft:stone")
+        (expected,) = rule.scenarios()
+        case_id, circuit, scenario = bm.case_scenario(rule, "run")
+        self.assertEqual((case_id, scenario), ("repeater_clock_44", expected))
+        self.assertEqual(circuit.layout_digest(), rule.circuit().layout_digest())
+
+    def test_a_name_no_passing_case_asks_and_a_name_two_ask_are_refused(self):
+        from heaton_voxel.craft.build.machines.timing import DaylightClock
+        with self.assertRaises(NBTError) as caught:
+            bm.case_scenario(DaylightClock(casing="minecraft:stone"), "dinner")
+        self.assertIn("dawn, dusk, midnight, noon", str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            bm.case_scenario(LampSwitch(casing="minecraft:stone"), "on_off")
+        self.assertIn("lamp_switch, lamp_switch_cross", str(caught.exception))
 
 
 class StandAwayTests(unittest.TestCase):
@@ -5189,6 +5288,770 @@ class SeededMachinesTests(unittest.TestCase):
                 self.assertEqual(self.shot("PistonDoor", word)["block_entities"],
                                  self.shot("PistonDoor", "first")["block_entities"])
                 self.assertEqual(reads[word][at], reads["first"][at])
+
+
+# --------------------------------------------------------------------------
+# The clocks' world
+# --------------------------------------------------------------------------
+
+#: The catalog samples the clocks' world writes, by name, each named here
+#: rather than read through the code under test.
+CLOCK_RULES = {
+    "SwitchedLights": SwitchedLights(4, casing="minecraft:stone"),
+    "RepeaterClock": RepeaterClock((4, 4), casing="minecraft:stone"),
+    "HopperClock": HopperClock(5, casing="minecraft:stone"),
+    "NightLights": NightLights(5),
+    "DaylightClock": DaylightClock(casing="minecraft:stone")}
+#: Where the clocks' seeded run is vendored.
+CLOCKS_RESULT = os.path.join(_ROOT, *bm.CLOCKS_VENDOR.split("/"))
+#: The clocks' world ``bm.clocks_world`` makes under the shipped tables,
+#: once a process: ``(listing, given)``.
+_CLOCKS: dict = {}
+
+
+def _clocks_made() -> tuple:
+    if not _CLOCKS:
+        made = tempfile.mkdtemp(prefix="bench-clocks-made-")
+        try:
+            world = os.path.join(made, "world")
+            given = bm.clocks_world(world)
+            _CLOCKS["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _CLOCKS["made"]
+
+
+def clocks_copy(directory) -> dict:
+    """The clocks' world, as ``bm.clocks_world`` makes it under the shipped
+    tables, written into ``directory``, and what that call gave; made once
+    a process and written out afresh for every caller."""
+    (folders, files), given = _clocks_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+def lamp_waves(then, expects, lever, lamps) -> list:
+    """``[(use, tick, cell, lit)]``: each expectation of a clocks' command
+    at one of ``lamps``, in order, at the tick after the use of ``lever``
+    before its read, those uses counted from 1 -- ``(0, 0)`` for ``first``,
+    before any -- the ticks the run reads each lamp at, worked out from the
+    steps alone."""
+    uses, tick, at = 0, 0, {"first": (0, 0)}
+    for verb, value in then:
+        if verb == "use" and value == lever:
+            uses, tick = uses + 1, 0
+        elif verb == "wait":
+            tick += value
+        elif verb == "read":
+            at[value] = (uses, tick)
+    return [(*at[name], cell, state.properties["lit"]) for name, cell, state in expects
+            if cell in lamps]
+
+
+class ClockStepsTests(unittest.TestCase):
+    """``clock_steps``: a levered machine's own scenario as the steps of a
+    seeded run, each at the scenario's tick, over the machine stood
+    unturned; and what it refuses."""
+
+    LIGHTS = SwitchedLights(1, casing="minecraft:stone")
+    AT = (100, 70, 200)
+
+    def placed(self):
+        return self.LIGHTS.at(*self.AT)
+
+    def test_each_step_lands_at_its_tick_and_a_tick_is_read_once(self):
+        """A use and a wait are steps of their own; the expectations of one
+        tick are one read, ``first`` before any use or wait; a snapshot is
+        the read of its tick, and an ``Unchanged`` the read of its tick held
+        the same as the snapshot's, never a second read at one tick; a wake
+        before anything moves, and a sample, are left out."""
+        placed = self.placed()
+        lamp, lever = (0, 3, 1), SwitchedLights.LEVER
+        world_lamp, world_lever = placed.world_cell(lamp), placed.world_cell(lever)
+        scenario = Scenario("on_off", (
+            Snapshot("rest"), Wake(), Expect(lamp, {"lit": "false"}), Use(lever),
+            Sample([lamp], every=1, ticks=10, name="wave"), Wait(3),
+            Expect(lamp, {"lit": "false"}), Wait(1), Expect(lamp, {"lit": "true"}),
+            Snapshot("on"), Wait(2), Use(lever), Wait(8),
+            Expect(lamp, {"lit": "false"}), Unchanged("rest"), Wait(5)))
+        then, expects, same, holds = bm.clock_steps("lights", placed, scenario)
+        self.assertEqual(then, [
+            ("use", world_lever), ("wait", 3), ("read", "lights_1"), ("wait", 1),
+            ("read", "lights_2"), ("wait", 2), ("use", world_lever), ("wait", 8),
+            ("read", "lights_3"), ("wait", 5)])
+        lamp_off = "minecraft:redstone_lamp[lit=false]"
+        self.assertEqual(expects, [
+            ("first", world_lamp, lamp_off), ("lights_1", world_lamp, lamp_off),
+            ("lights_2", world_lamp, "minecraft:redstone_lamp[lit=true]"),
+            ("lights_3", world_lamp, lamp_off)])
+        self.assertEqual(same, [("first", "lights_3", placed.box())])
+        self.assertEqual(holds, [])
+
+    def test_a_count_after_the_last_use_is_asked_of_the_last_read_and_no_other(self):
+        """The hopper clock's own scenario: its counts at the third rise and
+        before its lever is pushed back are left out, since the run counts
+        only at its last read; those after the last use, A holding every
+        item and B none, are asked there, once each; and its box at rest is
+        held to ``first``, block entities with it."""
+        rule = CLOCK_RULES["HopperClock"]
+        placed = rule.at(*self.AT)
+        (scenario,) = rule.scenarios()
+        then, expects, same, holds = bm.clock_steps("hopper", placed, scenario)
+        self.assertEqual(holds, [(placed.world_cell(rule.A), rule.item, rule.items),
+                                 (placed.world_cell(rule.B), rule.item, 0)])
+        self.assertEqual(len([step for step in scenario.steps if isinstance(step, Holds)]),
+                         7)
+        reads = [value for verb, value in then if verb == "read"]
+        self.assertEqual(same, [("first", reads[-1], placed.box())])
+        self.assertEqual([value for verb, value in then if verb == "use"],
+                         [placed.world_cell(rule.LEVER)] * 2)
+        # Every expectation is the lamp's, at each edge the rule names,
+        # and at rest before the lever and after it is pushed back.
+        lamp = placed.world_cell(rule.LAMP)
+        waves = lamp_waves(then, [(name, cell, BlockState.parse(text))
+                                  for name, cell, text in expects],
+                           placed.world_cell(rule.LEVER), {lamp})
+        self.assertEqual([(use, tick, lit) for use, tick, cell, lit in waves
+                          if cell == lamp and use == 1],
+                         [(1, tick, str(lit).lower()) for tick, lit in rule.edges()])
+        # Pushed back, it is held at rest by its box, not by its lamp.
+        self.assertEqual([wave for wave in waves if wave[0] == 2], [])
+
+    def test_what_no_seeded_step_takes_is_refused(self):
+        placed = self.placed()
+        lamp, lever = (0, 3, 1), SwitchedLights.LEVER
+        for steps, words in (
+                ((Use(lever), Wait(2), Expect(lamp, {"lit": "true"}, within=4)),
+                 "asks a state within 4 ticks, and a seeded read is taken at one tick"),
+                ((Use(lever), Wait(2), Wake(changes=1)),
+                 "wakes its box after a use or a wait, which no seeded step does"),
+                ((SetTime(18000), Wait(2), Expect(lamp, {"lit": "true"})),
+                 "takes a SetTime step, which the clocks' seeded run does not take"),
+                ((Use("switch"), Wait(2)), "'s use names 'switch', not a cell")):
+            with self.subTest(words=words), self.assertRaises(NBTError) as caught:
+                bm.clock_steps("lights", placed, Scenario("x", steps))
+            self.assertIn(words, str(caught.exception))
+        # A scenario refuses this itself; a sequence of steps handed over
+        # otherwise is refused here too.
+        with self.assertRaises(NBTError) as caught:
+            bm.clock_steps("lights", placed, SimpleNamespace(
+                name="x", steps=(Use(lever), Wait(2), Unchanged("rest"))))
+        self.assertIn("holds its box to the snapshot 'rest', which it has not taken",
+                      str(caught.exception))
+        # A wake after a use is refused whatever was read at its tick, a
+        # wake that asserts changes as much as one that does not.
+        woken = "wakes its box after a use or a wait, which no seeded step does"
+        for steps in ((Use(lever), Wait(2), Expect(lamp, {"lit": "true"}), Wake()),
+                      (Use(lever), Wait(2), Snapshot("a"), Wake(), Unchanged("a")),
+                      (Use(lever), Wait(2), Snapshot("a"), Wake(changes=3))):
+            with self.subTest(steps=steps), self.assertRaises(NBTError) as caught:
+                bm.clock_steps("lights", placed, SimpleNamespace(name="x", steps=steps))
+            self.assertIn(woken, str(caught.exception))
+        # Two counts of one cell and item after the last use, which the one
+        # last read cannot both hold; the same count twice is asked once.
+        hopper = (0, 0, 0)
+        with self.assertRaises(NBTError) as caught:
+            bm.clock_steps("lights", placed, SimpleNamespace(name="x", steps=(
+                Use(lever), Wait(2), Holds(hopper, "minecraft:iron_nugget", 2),
+                Wait(8), Holds(hopper, "minecraft:iron_nugget", 0))))
+        self.assertIn("as 2 and as 0 after its last use", str(caught.exception))
+        *_, holds = bm.clock_steps("lights", placed, SimpleNamespace(name="x", steps=(
+            Use(lever), Wait(2), Holds(hopper, "minecraft:iron_nugget", 2),
+            Wait(8), Holds(hopper, "minecraft:iron_nugget", 2))))
+        self.assertEqual(holds, [(placed.world_cell(hopper), "minecraft:iron_nugget", 2)])
+        (scenario,) = self.LIGHTS.scenarios()
+        turned = self.LIGHTS.turned(Frame(self.AT, "east"))
+        with self.assertRaises(NBTError) as caught:
+            bm.clock_steps("lights", turned, scenario)
+        self.assertIn("in the cells of the unturned machine", str(caught.exception))
+
+
+class ClocksWorldTests(unittest.TestCase):
+    """``clocks_world`` and ``--make-clocks``, under the shipped tables,
+    which hold the lights' and the clocks' verdicts: the switched lights,
+    the repeater clock, the hopper clock, the night lights and the daylight
+    clock written at ``run`` at interior sites, under open sky, each inside
+    one chunk and its box apart from the others; ``finish()`` leaving every
+    machine cell as written and nothing it refuses, the clocks' nets and the
+    detectors' power kept by machine; the ``--seeded`` command printed, each
+    lever worked at its own scenario's ticks and the sky's machines read by
+    night and by day, taken by the bench's own readers of each argument, and
+    its dry form planned with no game; and refused as the writer refuses, or
+    in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-clocks-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_five_are_written_at_run_under_open_sky_each_inside_one_chunk(self):
+        given = clocks_copy(self.directory)
+        self.assertEqual(list(given), list(CLOCK_RULES))
+        self.assertEqual(list(given), [name for name, _ in bm.CLOCKS_AT])
+        save = MinecraftSave.load(self.directory)
+        for name, at in bm.CLOCKS_AT:
+            with self.subTest(machine=name):
+                made = given[name]
+                self.assertEqual(made["rule"], CLOCK_RULES[name])
+                entry = next(e for e in catalog.RULES if e.rule == name)
+                self.assertIn(made["rule"], catalog.samples(entry))
+                self.assertEqual(made["placed"], CLOCK_RULES[name].at(*at))
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                self.assertTrue(sc.hash_class(made["placed"].corner(), size).interior)
+                # Inside one chunk, so the writer names no border.
+                self.assertEqual((low[0] >> 4, low[2] >> 4), (high[0] >> 4, high[2] >> 4))
+                self.assertEqual([line for line in made["result"].unjudged
+                                  if "chunk border" in line], [])
+                # Under open sky: every cell over each detector to the
+                # world's top is air.
+                for cell, state in made["placed"].world_cells().items():
+                    if state.name == "minecraft:daylight_detector":
+                        x, y, z = cell
+                        self.assertEqual({save.get_block(x, above, z).name
+                                          for above in range(y + 1, 320)},
+                                         {"minecraft:air"})
+                # What finish() left not judged: each clock's own net, a
+                # loop, and each detector's power; nothing of the lights.
+                prefix = f"machine {made['placed'].name!r}: not judged: "
+                kinds = sorted("net" if line[len(prefix):].startswith("net clock: ")
+                               else "detector" for line in made["unjudged"])
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(kinds, {"SwitchedLights": [], "RepeaterClock": ["net"],
+                                         "HopperClock": ["net"],
+                                         "NightLights": ["detector"],
+                                         "DaylightClock": ["detector"]}[name])
+        boxes = [given[name]["placed"].box(volume=False) for name, _ in bm.CLOCKS_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        self.assertEqual(given["HopperClock"]["cells"], {
+            "lever": given["HopperClock"]["placed"].world_cell(HopperClock.LEVER),
+            "lamp": given["HopperClock"]["placed"].world_cell(HopperClock.LAMP),
+            "a": given["HopperClock"]["placed"].world_cell(HopperClock.A),
+            "b": given["HopperClock"]["placed"].world_cell(HopperClock.B)})
+
+    def test_finish_leaves_every_machine_cell_as_written(self):
+        """Read back from what was saved, every cell of each box is the
+        state the circuit settled, and air where it writes none."""
+        given = clocks_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        air = BlockState.parse("minecraft:air")
+        for name, _ in bm.CLOCKS_AT:
+            written = given[name]["placed"].world_cells()
+            (x0, y0, z0), (x1, y1, z1) = given[name]["box"]
+            with self.subTest(machine=name):
+                for x in range(x0, x1 + 1):
+                    for y in range(y0, y1 + 1):
+                        for z in range(z0, z1 + 1):
+                            self.assertEqual(save.get_block(x, y, z).canonical(),
+                                             written.get((x, y, z), air).canonical(),
+                                             (x, y, z))
+
+    def make_clocks(self, *more):
+        with quiet() as out, \
+                mock.patch.object(bm, "clocks_world", side_effect=clocks_copy) as made:
+            code = bm.main(["--make-clocks", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then)``: the clocks' world written to a
+        directory, and the command ``--make-clocks`` printed for it, read by
+        the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_clocks(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = clocks_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.clocks_command(world, given))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_clocks_works_each_lever_by_its_scenario_and_reads_the_sky_twice(self):
+        """The printed command: the five boxes; each levered machine's own
+        scenario as ``clock_steps`` gives it, in the order of
+        :data:`bm.CLOCKS_LEVERED`, each lamp read at the ticks its rule
+        names, each box held at rest to ``first`` and the hopper clock's
+        items home; then the clock set to 18000, 40 ticks and a read
+        ``night``, set back to 6000, 40 ticks and a read ``day``; every
+        night light lit and its detector at 11 by night, the daylight clock
+        as its night stand holds it, both dark and at 0 by day and their
+        boxes as at ``first``; a wait of 20; vendored at ``clocks.json``.
+        Every argument is taken by the bench's own reader of it, and every
+        use, count, expect and same lies in a printed box."""
+        _clocks_made()
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor, args.wait),
+                         (world, True, bm.CLOCKS_VENDOR, bm.SEEDED_WAIT))
+        self.assertEqual(boxes, [given[name]["box"] for name, _ in bm.CLOCKS_AT])
+        self.assertEqual(args.put, [])
+        expects = bm._expects(args.expect, names, parser)
+        same = bm._sames(args.same, names, parser)
+        holds = bm._holds(args.holds)
+        want_then, want_expects, want_same, want_holds = [], [], [], []
+        for name, scenario_name, prefix in bm.CLOCKS_LEVERED:
+            rule, placed = given[name]["rule"], given[name]["placed"]
+            (scenario,) = rule.scenarios()
+            self.assertEqual(scenario.name, scenario_name)
+            steps = bm.clock_steps(prefix, placed, scenario)
+            want_then += steps[0]
+            want_expects += steps[1]
+            want_same += steps[2]
+            want_holds += steps[3]
+        self.assertEqual([name for name, _, _ in bm.CLOCKS_LEVERED],
+                         ["SwitchedLights", "RepeaterClock", "HopperClock"])
+        self.assertEqual(then, want_then + [
+            ("time", 18000), ("wait", 40), ("read", "night"),
+            ("time", 6000), ("wait", 40), ("read", "day")])
+        self.assertEqual((bm.CLOCKS_NIGHT, bm.CLOCKS_DAY, bm.CLOCKS_SKY_WAIT),
+                         (18000, 6000, 40))
+        self.assertEqual(NightLights.MIDNIGHT, (bm.CLOCKS_NIGHT, DaylightClock.NIGHT_POWER))
+        self.assertEqual(gh.BENCH_CLOCK, bm.CLOCKS_DAY)
+        self.assertEqual([(name, cell, str(state)) for name, cell, state in expects
+                          if not name.startswith(("night", "day"))],
+                         [(name, cell, str(BlockState.parse(text)))
+                          for name, cell, text in want_expects])
+        hopper = given["HopperClock"]
+        self.assertEqual(holds, want_holds)
+        self.assertEqual(holds, [(hopper["cells"]["a"], stock.COUNTER, 5),
+                                 (hopper["cells"]["b"], stock.COUNTER, 0)])
+        self.assertEqual(same, want_same + [
+            ("first", "day", given["NightLights"]["box"]),
+            ("first", "day", given["DaylightClock"]["box"])])
+        # Each lever's lamps at its own rule's ticks.
+        for name, _, prefix in bm.CLOCKS_LEVERED:
+            with self.subTest(machine=name):
+                rule, cells = given[name]["rule"], given[name]["cells"]
+                lamps = cells.get("lamps") or (cells["lamp"],)
+                waves = lamp_waves(then, expects, cells["lever"], set(lamps))
+                if name == "SwitchedLights":
+                    want = [(use, tick, lamp, lit) for use, tick, lit in (
+                        (1, 3, "false"), (1, 4, "true"), (2, 7, "true"), (2, 8, "false"))
+                        for lamp in lamps]
+                    self.assertEqual(waves, [(0, 0, lamp, "false") for lamp in lamps]
+                                     + want)
+                else:
+                    first = [(use, tick, lit) for use, tick, _, lit in waves if use == 1]
+                    self.assertEqual(first, [(1, tick, str(lit).lower())
+                                             for tick, lit in rule.edges()])
+                    self.assertEqual({cell for _, _, cell, _ in waves}, {cells["lamp"]})
+                    # Pushed back, the repeater clock's lamp is read dark
+                    # once it has settled; the hopper clock is held at rest
+                    # by its box and its counts.
+                    self.assertEqual([(use, tick, lit) for use, tick, _, lit in waves
+                                      if use == 2],
+                                     [(2, rule.settle(), "false")]
+                                     if name == "RepeaterClock" else [])
+                    self.assertEqual([(use, tick) for use, tick, _, _ in waves
+                                      if use == 0], [(0, 0)])
+        # By night and by day.
+        lights, daylight = given["NightLights"]["cells"], given["DaylightClock"]
+        sky = {(name, cell): str(state) for name, cell, state in expects
+               if name in ("night", "day")}
+        night = CLOCK_RULES["DaylightClock"].night().at(*dict(bm.CLOCKS_AT)["DaylightClock"])
+        want = {("night", lights["detector"]):
+                "minecraft:daylight_detector[inverted=true,power=11]",
+                ("day", lights["detector"]):
+                "minecraft:daylight_detector[inverted=true,power=0]",
+                ("day", daylight["cells"]["detector"]):
+                "minecraft:daylight_detector[inverted=true,power=0]",
+                ("day", daylight["cells"]["repeater"]): "minecraft:repeater[powered=false]",
+                ("day", daylight["cells"]["lamp"]): "minecraft:redstone_lamp[lit=false]"}
+        for lamp in lights["lamps"]:
+            want[("night", lamp)] = "minecraft:redstone_lamp[lit=true]"
+            want[("day", lamp)] = "minecraft:redstone_lamp[lit=false]"
+        for cell, state in night.world_cells().items():
+            want[("night", cell)] = str(state)
+        self.assertEqual(sky, want)
+        self.assertEqual(night.world_cells()[daylight["cells"]["repeater"]].properties[
+            "powered"], "true")
+        # Each use, count, expect and same lies in a printed box.
+        for verb, value in then:
+            if verb == "use":
+                self.assertIsNotNone(bm._box_index(boxes, value), value)
+        for cell, _, _ in holds:
+            self.assertIsNotNone(bm._box_index(boxes, cell), cell)
+        for _, cell, _ in expects:
+            self.assertIsNotNone(bm._box_index(boxes, cell), cell)
+        for _, _, box in same:
+            self.assertIn(box, boxes)
+        self.assertIn("SwitchedLights at run, RepeaterClock at run, HopperClock at run, "
+                      "NightLights at run, DaylightClock at run; finish() found nothing "
+                      "it refuses, and left 4 findings not judged", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed and nothing launched -- two clock
+        settings among them, night then day -- and nothing written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.clocks_command(world, given)
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait))
+        self.assertEqual([step for step in printed if step["op"] == "set_time"],
+                         [{"op": "set_time", "time": 18000}, {"op": "set_time", "time": 6000}])
+        self.assertEqual(len([step for step in printed if step["op"] == "snapshot_abs"]),
+                         len(bm.read_names(then)) * len(boxes))
+        self.assertIn(f"seeded: 5 boxes in {OVERWORLD}, 1 file seeded, 0 puts, "
+                      f"{len(then)} steps after them, a wait of 20 ticks", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="model")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.clocks_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the SwitchedLights machine was written at model, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the clocks' seeded run is asked only of a machine written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family lights)"))
+
+    def test_a_clock_astride_a_chunk_border_is_refused(self):
+        """A machine the writer names as crossing a chunk border is refused:
+        the repeater clock stood across x=-480 is written, the writer naming
+        the border, and the world refuses it, nothing saved."""
+        at = dict(bm.CLOCKS_AT)
+        moved = tuple((name, (-482, 72, 6) if name == "RepeaterClock" else at[name])
+                      for name, _ in bm.CLOCKS_AT)
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(bm, "CLOCKS_AT", moved), \
+                self.assertRaises((NBTError, Refused)) as caught:
+            bm.clocks_world(world)
+        self.assertIn("the RepeaterClock machine stands where the writer names it "
+                      "crosses the chunk border x=-480", str(caught.exception))
+        self.assertIn("every machine of the clocks' world lies in one chunk",
+                      str(caught.exception))
+        save = MinecraftSave.load(world)
+        self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                            for cell in CLOCK_RULES["SwitchedLights"].at(
+                                *at["SwitchedLights"]).world_cells()))
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a machine not at rest, and a finding not judged that
+        is neither a net nor a detector of one of the five -- is refused in
+        this code's words, the detectors' power left out of it, and nothing
+        is saved. Two of the five are written, the switched lights and the
+        night lights, which is all the refusal needs."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'night lights': not judged: (0, 0, 0) "
+                "minecraft:daylight_detector[inverted=true,power=0]: elsewhere")
+            found.machines_not_at_rest.append("a dust that moves")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        two = (bm.CLOCKS_AT[0], bm.CLOCKS_AT[3])
+        with mock.patch.object(Builder, "finish", finding), \
+                mock.patch.object(bm, "CLOCKS_AT", two), \
+                self.assertRaises(NBTError) as caught:
+            bm.clocks_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a clocks' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: a dust that "
+            "moves; not judged: a cell nobody judged; not judged: machine 'night "
+            "lights': not judged: (0, 0, 0) minecraft:daylight_detector[inverted=true,"
+            "power=0]: elsewhere"))
+        save = MinecraftSave.load(world)
+        for name, at in two:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in CLOCK_RULES[name].at(*at).world_cells()))
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_clocks(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"clocks' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        with self.assertRaises(NBTError) as caught:
+            bm.clocks_world(self.directory)
+        self.assertEqual(str(caught.exception), (
+            f"{self.directory} is there and is not empty: the clocks' world is made "
+            f"in a new directory"))
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--away"], ["--wait", "100"], [self.directory],
+                     ["--then", "time", "18000"]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-clocks", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("--make-clocks makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
+
+
+class SeededClocksTests(unittest.TestCase):
+    """The clocks' seeded run the game made, judged again. The world
+    ``bm.clocks_world`` makes -- a padded copy of the 26.3 fixture into
+    which ``Builder.machine`` wrote the switched lights, the repeater clock,
+    the hopper clock, the night lights and the daylight clock at the default
+    ``proof=``, ``finish()`` run -- was seeded into the game's test server
+    by the command ``--make-clocks`` printed and worked in place: its five
+    boxes read (``first``); each lever worked through its machine's own
+    scenario, read at that scenario's ticks; the clock set to 18000 and the
+    boxes read (``night``), set back to 6000 and read again (``day``); and a
+    last read (``last``). The result, less its timings, is
+    ``fixtures/machines/seeded/clocks.json``, which the steward's run
+    G-seeded vendors.
+
+    The oracle is that file alone: wherever it is not there every test here
+    is red, by name, naming the command that makes it. The world is made
+    again here by the function the run's world was made by
+    (:func:`clocks_copy`), and the run's arguments are those
+    ``bm.clocks_command`` prints for it, read by the bench's own readers: so
+    the first read is held byte for byte to what the writer stores now, and
+    every lamp, count and box to what the game did then."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = None
+        if os.path.exists(CLOCKS_RESULT):
+            with open(CLOCKS_RESULT, encoding="utf-8") as handle:
+                cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-clocks-seeded-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.given = clocks_copy(cls.directory)
+        cls.save = MinecraftSave.load(cls.directory)
+        parser = bm._parser()
+        command = bm.clocks_command(cls.directory, cls.given)
+        cls.args = parser.parse_args(shlex.split(command)[2:])
+        cls.then = bm._then(cls.args.then, parser)
+        cls.names = bm.read_names(cls.then)
+        cls.boxes = [bm._box(box[:3], box[3:]) for box in cls.args.box]
+        cls.holds = bm._holds(cls.args.holds)
+        cls.expects = bm._expects(cls.args.expect, cls.names, parser)
+        cls.same = bm._sames(cls.args.same, cls.names, parser)
+        cls.index = {name: index for index, (name, _) in enumerate(bm.CLOCKS_AT)}
+
+    def setUp(self):
+        if self.text is None:
+            self.fail(f"{bm.CLOCKS_VENDOR} is not there: the clocks' seeded run has "
+                      f"not been vendored (python tools/bench_machine.py "
+                      f"--make-clocks DIR, then the --seeded command it prints)")
+        self.result = json.loads(self.text)
+
+    def shot(self, name, word) -> dict:
+        return self.result["snapshots"][f"{word}_{self.index[name]}"]
+
+    def cells(self, name, word) -> dict:
+        return bm._snapshot_cells(self.shot(name, word))
+
+    def faults(self, **changed) -> list:
+        asked = {"holds": self.holds, "then": self.then, "expects": self.expects,
+                 "same": self.same, **changed}
+        return bm.seeded_faults(self.result, self.save, self.boxes,
+                                dimension=OVERWORLD, **asked)
+
+    def test_the_vendored_result_is_the_seeded_run_the_command_names(self):
+        """The result is what the bench vendors of the seeded run of the
+        printed command: a file ``seeded/`` may hold; its id and dimension,
+        no timing kept; each event the step the bench handed the driver, in
+        order -- each box's chunks forced, each lever found and pulled off
+        and then on, the clock set twice -- a snapshot of each box at each
+        read, the whole box; and no entity in any box in any read."""
+        self.assertIn(os.path.basename(CLOCKS_RESULT), SEEDED_FILES)
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        self.assertEqual(self.boxes, [self.given[name]["box"] for name, _ in bm.CLOCKS_AT])
+        steps = [step for step in bm.seeded_steps(self.boxes, then=self.then,
+                                                  wait=self.args.wait)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for order, (event, step) in enumerate(zip(events, steps)):
+            with self.subTest(event=order, op=event["op"]):
+                for key in sorted(set(event) & set(step)):
+                    self.assertEqual(event[key], step[key], key)
+        self.assertEqual([event for event in events if event["op"] == "set_time"],
+                         [{"op": "set_time"}] * 2)
+        pulls = [(tuple(event["at"]), event["pulled"],
+                  BlockState.parse(event["state"]).properties["powered"])
+                 for event in events if event["op"] == "pull_abs"]
+        levers = [self.given[name]["cells"]["lever"] for name, _, _ in bm.CLOCKS_LEVERED]
+        self.assertEqual(pulls, [(lever, True, powered) for lever in levers
+                                 for powered in ("false", "true")])
+        self.assertEqual(sorted(self.result["snapshots"]),
+                         sorted(f"{word}_{index}" for index in range(len(self.boxes))
+                                for word in self.names))
+        for word in self.names:
+            for index, (low, high) in enumerate(self.boxes):
+                shot = self.result["snapshots"][f"{word}_{index}"]
+                self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+                self.assertEqual(len(shot["cells"]), (high[0] - low[0] + 1)
+                                 * (high[1] - low[1] + 1) * (high[2] - low[2] + 1))
+        reads = [event for event in events if event["op"] == "entities_abs"]
+        self.assertEqual(len(reads), len(self.names) * len(self.boxes))
+        self.assertEqual([event["entities"] for event in reads], [[]] * len(reads))
+
+    def test_seeded_faults_finds_nothing_again_and_finds_what_is_asked_otherwise(self):
+        """The judge the run was held by finds nothing in the game's result
+        over the world made again. Asked otherwise, it finds what the game
+        held, in this code's words: no item in A where the game holds five;
+        the daylight clock's lamp lit by night; and the night lights' box by
+        night as at ``first``."""
+        self.assertEqual(self.faults(), [])
+        a = self.given["HopperClock"]["cells"]["a"]
+        self.assertEqual(self.faults(holds=[(a, None, 0)]), [
+            f"{a}: 0 of any item was asked, and the game's last snapshot holds 5"])
+        lamp = self.given["DaylightClock"]["cells"]["lamp"]
+        lit = BlockState.parse("minecraft:redstone_lamp[lit=true]")
+        held = BlockState.parse(self.cells("DaylightClock", "night")[lamp])
+        self.assertEqual(self.faults(expects=[("night", lamp, lit)]), [
+            f"{lamp}: --expect asked {lit} in the read night, and the game held {held} "
+            f"there"])
+        low, high = self.given["NightLights"]["box"]
+        (fault,) = self.faults(same=[("first", "night", (low, high))])
+        self.assertTrue(fault.startswith(
+            f"the box {low}..{high} in the read night is not as in the read first: "),
+            fault)
+
+    def test_the_first_read_is_byte_for_byte_what_the_writer_stored(self):
+        """Before any use, the game held each box as the writer stored it,
+        byte for byte: every cell's state the game's own text of the state
+        stored there, and that state the one the circuit settled, air where
+        it writes none; every block entity stored, less the keys a chunk
+        adds, the game's text of it -- the hopper clock's two hoppers and two
+        comparators and each daylight detector."""
+        dim = self.save.dimension(OVERWORLD)
+        compared = {"cells": 0, "block entities": 0}
+        for name, _ in bm.CLOCKS_AT:
+            low, high = self.given[name]["box"]
+            written = self.given[name]["placed"].world_cells()
+            with self.subTest(machine=name):
+                for cell, text in self.cells(name, "first").items():
+                    stored = self.save.get_block(*cell, dimension=OVERWORLD)
+                    self.assertEqual(str(stored.canonical()), text, cell)
+                    want = written.get(cell, BlockState.parse("minecraft:air"))
+                    self.assertEqual(stored.canonical(), want.canonical(), cell)
+                    compared["cells"] += 1
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    placed, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(placed)
+                texts = self.shot(name, "first")["block_entities"]
+                self.assertEqual(sorted(texts), sorted(
+                    ",".join(str(c) for c in cell) for cell in stored))
+                for cell, tag in sorted(stored.items()):
+                    game = texts[",".join(str(c) for c in cell)]
+                    self.assertEqual(to_snbt(TagCompound(
+                        (key, value) for key, value in tag.items()
+                        if key not in _CHUNK_KEYS)), game, cell)
+                    compared["block entities"] += 1
+        self.assertEqual(compared, {"cells": sum(
+            len(self.result["snapshots"][f"first_{index}"]["cells"])
+            for index in range(len(self.boxes))), "block entities": 6})
+
+    def test_each_lever_s_lamps_light_and_go_dark_at_its_own_ticks(self):
+        """Each levered machine's lamps, read at its scenario's ticks: dark
+        and lit at the switched lights' 3 and 4 after the lever and lit and
+        dark at 7 and 8 after the second pull; each clock's lamp at every
+        edge its rule names, both sides of it, and dark once it has settled;
+        and each box at its last read as at ``first``."""
+        for name, _, prefix in bm.CLOCKS_LEVERED:
+            with self.subTest(machine=name):
+                reads = {}
+                for verb, value in self.then:
+                    if verb == "read" and value.startswith(f"{prefix}_"):
+                        reads[value] = self.cells(name, value)
+                for read, cell, state in self.expects:
+                    if read in reads:
+                        self.assertEqual(BlockState.parse(reads[read][cell]).properties[
+                            "lit"], state.properties["lit"], (read, cell))
+                last = list(reads)[-1]
+                self.assertEqual(reads[last], self.cells(name, "first"))
+                self.assertEqual(self.cells(name, "last"), self.cells(name, "first"))
+
+    def test_the_hopper_clock_s_items_come_home(self):
+        """A holds the five items and B none at the first read and at the
+        last, the clock run and stopped between: every block entity of the
+        box as at the first read."""
+        hopper = self.given["HopperClock"]
+        for word in ("first", "last"):
+            with self.subTest(read=word):
+                texts = self.shot("HopperClock", word)["block_entities"]
+                held = {cell: parse_snbt(texts[",".join(str(c) for c in cell)])
+                        for cell in (hopper["cells"]["a"], hopper["cells"]["b"])}
+                self.assertEqual([[(str(stack["id"]), int(stack["count"]))
+                                   for stack in held[cell].get("Items") or []]
+                                  for cell in (hopper["cells"]["a"], hopper["cells"]["b"])],
+                                 [[(stock.COUNTER, 5)], []])
+        self.assertEqual(self.shot("HopperClock", "last")["block_entities"],
+                         self.shot("HopperClock", "first")["block_entities"])
+
+    def test_by_night_the_lights_are_lit_and_the_clock_stands_as_its_night_stand(self):
+        """At ``night``, 40 ticks after the clock is set to 18000, every
+        night light is lit and its detector at 11, and the daylight clock's
+        box holds its ``night()`` stand cell for cell, air where it writes
+        none -- the stand the probe runs it from -- its lamp dark again after
+        its pulse. At ``day``, 40 ticks after the clock is set back to 6000,
+        both boxes are as at ``first``, and so at ``last``."""
+        lights = self.given["NightLights"]["cells"]
+        night = self.cells("NightLights", "night")
+        self.assertEqual(BlockState.parse(night[lights["detector"]]).properties["power"],
+                         str(DaylightClock.NIGHT_POWER))
+        self.assertEqual([BlockState.parse(night[lamp]).properties["lit"]
+                          for lamp in lights["lamps"]], ["true"] * 5)
+        stand = CLOCK_RULES["DaylightClock"].night().at(*dict(bm.CLOCKS_AT)["DaylightClock"])
+        cells = self.cells("DaylightClock", "night")
+        written = stand.world_cells()
+        air = BlockState.parse("minecraft:air")
+        self.assertEqual({cell: BlockState.parse(text).canonical()
+                          for cell, text in cells.items()},
+                         {cell: written.get(cell, air).canonical() for cell in cells})
+        for name in bm.CLOCKS_SKY:
+            for word in ("day", "last"):
+                with self.subTest(machine=name, read=word):
+                    self.assertEqual(self.cells(name, word), self.cells(name, "first"))
+                    self.assertEqual(self.shot(name, word)["block_entities"],
+                                     self.shot(name, "first")["block_entities"])
 
 
 if __name__ == "__main__":

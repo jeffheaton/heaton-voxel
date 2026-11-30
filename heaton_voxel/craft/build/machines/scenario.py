@@ -60,7 +60,8 @@ step             op            what it does
                                the case is judged on its expectations alone
 ``Pulse``        pulse         a redstone block at ``at`` for ``ticks``,
                                then what stood there put back; a stimulus
-``SetTime``      time          the overworld clock set; a stimulus
+``SetTime``      time          the overworld clock set; a stimulus,
+                               and outside the bench only as step 0
 ``Put``          put           ``count`` of ``item`` into slot ``slot`` of
                                the container at ``at``, as a player puts
                                them; a stimulus
@@ -2095,8 +2096,19 @@ def _frame(facing, mirrored, what: str) -> tuple[str, bool]:
 
 def _at_rest_rule(family: str, expect: str, scenario: Scenario, what: str) -> None:
     """The rules a case outside ``bench`` keeps: it expects a pass or a
-    fail, it is woken with ``changes=0`` before it is worked, and its wake
-    is judged."""
+    fail, it is woken with ``changes=0`` before it is worked, its wake is
+    judged, and it sets the clock, if at all, once and first.
+
+    A :class:`SetTime` as step 0 sets the stage and works no part of the
+    machine, so it may stand before the first wake: every execution of the
+    case sets the same time at its own tick 0, the tick it is placed, and
+    none ever lives at another. A :class:`SetTime` anywhere else is
+    refused. The runner starts a case's executions in one batch and each
+    then waits on its own chunks, so they run staggered in one level with
+    one clock, and a clock one of them sets after its start lands mid-step
+    in the others (measured on 2026-11-30: a night light and a daylight
+    clock, each setting the clock twice in one scenario, failed in six and
+    four of their eight frames)."""
     if expect not in _VERDICT_WORDS:
         raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
                        f"not {expect!r}")
@@ -2108,6 +2120,15 @@ def _at_rest_rule(family: str, expect: str, scenario: Scenario, what: str) -> No
                        f"'fail'")
     awake = False
     for index, step in enumerate(scenario.steps):
+        if isinstance(step, SetTime):
+            if index == 0:
+                continue
+            raise NBTError(f"{what}: step {index}, {step!r}, sets the clock "
+                           f"after the scenario has begun: a case's executions "
+                           f"run staggered in one level with one clock, so a "
+                           f"SetTime one of them reaches mid-scenario lands "
+                           f"mid-step in the others; set the clock once, as "
+                           f"step 0, and give each time a scenario of its own")
         if isinstance(step, Wake):
             if step.changes is None:
                 raise NBTError(f"{what}: step {index} wakes without judging "
@@ -2191,7 +2212,9 @@ class Case:
     outside the layout's own box, or holds a block with no slots, and a put
     into a slot past that block's, each naming the step and its cell as
     written; and, outside ``bench``, an ``expect`` other than pass or fail,
-    a stimulus before a ``Wake(changes=0)``, and a ``Wake(changes=None)``.
+    a stimulus before a ``Wake(changes=0)`` (a :class:`SetTime` as step 0
+    excepted), a :class:`SetTime` anywhere but step 0, and a
+    ``Wake(changes=None)``.
 
     Immutable, and not hashable: it holds a schematic. Two cases are equal
     when every field is, a layout by what it holds.

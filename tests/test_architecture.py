@@ -286,8 +286,10 @@ class ExportTests(unittest.TestCase):
 
     #: Names held one by one, each by the module that defines it, as
     #: :class:`DownstreamApiTests` holds the app's: the contents values and
-    #: the item refusal, the elevation picture, the item route and the
-    #: kinds a net carries. Only a list finds a name dropped from a package
+    #: the item refusal, the elevation picture, the item route, the kinds a
+    #: net carries, and the six rules of the core set's lighting and clocks,
+    #: each from the module the catalog names for it. Only a list finds a
+    #: name dropped from a package
     #: whole, its import and its listing both.
     NAMES = {
         "heaton_voxel.craft": {
@@ -301,10 +303,16 @@ class ExportTests(unittest.TestCase):
             "render_elevation": "heaton_voxel.craft.render",
         },
         "heaton_voxel.craft.build.machines": {
+            "DaylightClock": "heaton_voxel.craft.build.machines.timing",
+            "HopperClock": "heaton_voxel.craft.build.machines.itemways",
             "HopperRun": "heaton_voxel.craft.build.machines.itemways",
             "NET_KINDS": "heaton_voxel.craft.build.machines.circuit",
+            "NightLights": "heaton_voxel.craft.build.machines.amenities",
+            "ObserverTap": "heaton_voxel.craft.build.machines.sensors",
+            "RepeaterClock": "heaton_voxel.craft.build.machines.timing",
             "RetractableBridge": "heaton_voxel.craft.build.machines.pistons",
             "Stroke": "heaton_voxel.craft.build.machines.circuit",
+            "SwitchedLights": "heaton_voxel.craft.build.machines.amenities",
         },
     }
 

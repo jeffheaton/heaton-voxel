@@ -476,9 +476,27 @@ def shipped(*parts: str):
 #: RetractableBridge and its twin, which phase 3 added; and ``doors``,
 #: PistonDoor(2, 2) and its twin, and ``sorters``, ItemSorter's three
 #: samples and its one slice's twin, which the first two machines after
-#: phase 3 added. A phase that vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "doors", "itemways", "motion", "parts", "pistons",
-            "sorters")
+#: phase 3 added; and ``sensors``, ObserverTap's three samples and their
+#: twins, ``lights``, NightLights' two and SwitchedLights' one and their
+#: twins, and ``clocks``, RepeaterClock's two, HopperClock's two and
+#: DaylightClock, as it stands by day and at night, and their twins, which
+#: the core set's first group added on 2026-11-30. A phase that vendors a
+#: family adds it here.
+FAMILIES = ("amenities", "bench", "clocks", "doors", "itemways", "lights", "motion",
+            "parts", "pistons", "sensors", "sorters")
+
+#: The families the core set's first group vendored, and how many verdicts
+#: each added to the shipped table over how many layouts: ObserverTap's
+#: three samples and their twins in eight frames; NightLights' two and
+#: SwitchedLights' one and their twins; RepeaterClock's two, HopperClock's
+#: two, their twins, and DaylightClock's three layouts -- by day, at night
+#: and its twin.
+GROUP1_FAMILIES = {"sensors": (48, 6), "lights": (48, 6), "clocks": (88, 11)}
+
+#: The shipped table's size once the first group's families were vendored:
+#: the 339 verdicts over 220 layouts before them, each as it was, and the
+#: group's 184 over 23.
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 523, 243
 
 
 def shipped_families() -> dict:
@@ -586,10 +604,12 @@ class VendoredJudgment(NamedTuple):
     (``groups``, ``traces``), with what each trace, judged, says. A record
     that keeps no trace -- a pass whose copies may differ by chance, which
     left several and kept none -- is judged of nothing: its groups,
-    outcomes, digests and traces are empty, and every property below
-    refuses it by name (:meth:`traced`), since what such a pass did is in
-    its record alone. Its traces and its outcomes' measures are the
-    memo's, shared by every reader: read them, never change them."""
+    outcomes, digests and traces are empty. :meth:`traced` lets it by, so a
+    reader walking every record's outcomes passes over it, and every
+    property below refuses it by name, since what such a pass did is in its
+    record alone and a count of none would read as a pass that showed
+    nothing. Its traces and its outcomes' measures are the memo's, shared
+    by every reader: read them, never change them."""
 
     #: The family the record is of, and its key: ``(rule, facing,
     #: mirrored, scenario name)``.
@@ -613,15 +633,39 @@ class VendoredJudgment(NamedTuple):
     digests: tuple
     #: The kept traces, by the digest the record names each by.
     traces: MappingProxyType
+    #: The verdict the record gives, as the fixture holds it.
+    recorded: str
 
     def traced(self) -> VendoredJudgment:
+        """Itself, where its record keeps a trace, and where it keeps none
+        because it is a pass whose copies may differ by chance -- the
+        record a pass and its case one ``probe_machines.deterministic_required``
+        lets leave several traces, the one record the probe writes with
+        none (DaylightClock's ``dusk`` and ``dawn``, whose detector's beat
+        falls where the launch's game time puts it). Such a record is judged
+        of nothing: its outcomes are none, so a reader walking every
+        record's outcomes passes over it, and what it did is in its record
+        alone (``played``, ``measures``, ``spread``), while every property
+        below still refuses it by name (:meth:`_kept`). Any other record
+        that keeps no trace -- a fail, or a case every copy of which must
+        leave one trace -- is an ``AssertionError`` naming the record, since
+        the probe writes neither."""
+        if self.groups:
+            return self
+        if self.recorded == "pass" and not pm.deterministic_required(self.case):
+            return self
+        raise AssertionError(
+            f"fixtures/machines/{self.family}.json keeps no trace of {self.key}, "
+            f"a {self.recorded} the probe writes with one: only a pass whose copies "
+            f"may differ by chance keeps none")
+
+    def _kept(self) -> VendoredJudgment:
         """Itself, where its record keeps a trace. Where it keeps none, an
         ``AssertionError`` naming the record, which every property below
-        raises too: a pass whose copies may differ by chance left several
-        and kept none, so nothing of it can be judged again of a trace, and
-        a count of none or a table of nothing would read as a pass that
-        showed nothing."""
-        if not self.groups:
+        raises: nothing of it can be judged again of a trace, and a count of
+        none or a table of nothing would read as a pass that showed
+        nothing."""
+        if not self.traced().groups:
             raise AssertionError(
                 f"fixtures/machines/{self.family}.json keeps no trace of {self.key}, "
                 f"a pass whose copies may differ by chance: what it did is in its "
@@ -631,17 +675,17 @@ class VendoredJudgment(NamedTuple):
     @property
     def deterministic(self) -> bool:
         """Whether its copies left one trace."""
-        return len(self.traced().groups) == 1
+        return len(self._kept().groups) == 1
 
     @property
     def copies(self) -> int:
         """The copies its kept traces stand for."""
-        return sum(group.copies for group in self.traced().groups)
+        return sum(group.copies for group in self._kept().groups)
 
     @property
     def held(self) -> int:
         """How many of its copies held, as their traces judged say."""
-        return sum(group.copies for group in self.traced().groups if group.held)
+        return sum(group.copies for group in self._kept().groups if group.held)
 
     @property
     def verdict(self) -> str:
@@ -649,7 +693,7 @@ class VendoredJudgment(NamedTuple):
         gives one: a fail where some copy did not hold; a pass where every
         copy held and left one trace, or the case may differ by chance;
         ``varies`` otherwise."""
-        if not all(outcome.held for outcome in self.traced().outcomes):
+        if not all(outcome.held for outcome in self._kept().outcomes):
             return "fail"
         if self.deterministic or not pm.deterministic_required(self.case):
             return "pass"
@@ -658,31 +702,31 @@ class VendoredJudgment(NamedTuple):
     @property
     def measures(self) -> dict:
         """Its measures as its record keeps them (:func:`_measured`)."""
-        return _measured(self.traced().outcomes, self.deterministic)[0]
+        return _measured(self._kept().outcomes, self.deterministic)[0]
 
     @property
     def spread(self) -> dict | None:
         """Its measures' spread as its record keeps it, None for one
         trace (:func:`_measured`)."""
-        return _measured(self.traced().outcomes, self.deterministic)[1]
+        return _measured(self._kept().outcomes, self.deterministic)[1]
 
     @property
     def wake_changes(self) -> int:
         """The most cells any of its wakes changed."""
-        return max(outcome.wake_changes for outcome in self.traced().outcomes)
+        return max(outcome.wake_changes for outcome in self._kept().outcomes)
 
     @property
     def played(self) -> dict:
         """``{block: [property, ...]}``: what its traces show changing after
         the wake, the build's own properties left out."""
-        return pm._by_block(pair for outcome in self.traced().outcomes
+        return pm._by_block(pair for outcome in self._kept().outcomes
                             for pair in outcome.played)
 
     @property
     def build_changes(self) -> dict:
         """``{block: [property, ...]}``: the build's own properties its
         traces show changing after the wake."""
-        return pm._by_block(pair for outcome in self.traced().outcomes
+        return pm._by_block(pair for outcome in self._kept().outcomes
                             for pair in outcome.build_changes)
 
 
@@ -697,8 +741,9 @@ def vendored_judgment(family: str, rule: str, facing: str, mirrored: bool,
     is taken on the strength of a digest: each trace it names is judged,
     and its digest taken again of what was judged (``digests``), for the
     caller to hold equal. A record that keeps no trace, a pass that may
-    differ by chance, comes back judged of nothing, which every property
-    that would read a trace refuses by name (:meth:`VendoredJudgment.traced`).
+    differ by chance, comes back judged of nothing, which
+    :meth:`VendoredJudgment.traced` lets by and every property that would
+    read a trace refuses by name.
     A key the family holds no record of, or two, a record no case the code
     compiles now answers, and a trace the fixture does not hold are each an
     ``AssertionError`` naming it."""
@@ -741,7 +786,7 @@ def vendored_judgment(family: str, rule: str, facing: str, mirrored: bool,
                    in zip(kept, outcomes))
     digests = tuple(pm.trace_digest(traces[digest]) for digest, *_ in kept)
     return VendoredJudgment(family, key, case, groups, outcomes, digests,
-                            MappingProxyType(traces))
+                            MappingProxyType(traces), record["verdict"])
 
 
 @functools.lru_cache(maxsize=None)
@@ -6974,13 +7019,17 @@ class PinTests(unittest.TestCase):
     in pure Python, finds the verdict the shipped ``proven.py`` holds for
     it; every case of every family fixture -- the bench's, the part rigs',
     the piston rigs', LampSwitch's, HopperRun's, RetractableBridge's,
-    PistonDoor's and ItemSorter's -- is the case the code compiles now, and its record is what its traces,
+    PistonDoor's and ItemSorter's, and the first group's ObserverTap's,
+    NightLights', SwitchedLights', RepeaterClock's, HopperClock's and
+    DaylightClock's -- is the case the code compiles now, and its record is what its traces,
     judged again, say, at sites the planner stands copies at, its casing
     class its circuit's or none, and its travels what its first trace's
     poses show; the shipped table names the two rules after phase 3,
-    PistonDoor and ItemSorter, at 26.3 in every frame; one block changed
+    PistonDoor and ItemSorter, and the first group's six, at 26.3 in every
+    frame, 523 verdicts over 243 layouts in all; one block changed
     finds no verdict, and says so by name; and a record that keeps no trace
-    is refused by name wherever a trace would be read."""
+    is let by only where it is a pass that may differ by chance, and
+    refused by name wherever a trace would be read."""
 
     def test_every_self_test_finds_the_verdict_the_fixture_holds(self):
         """Each case ``self_tests()`` builds finds, by its pin and frame,
@@ -7047,6 +7096,57 @@ class PinTests(unittest.TestCase):
                     sc.pin_message(case))
                 found[family] += 1
         self.assertEqual(found, {"doors": 16, "sorters": 32})
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
+
+    def test_the_shipped_table_names_the_first_groups_six_rules_at_26_3(self):
+        """Every case the first group's catalog samples compile, in each of
+        the eight frames -- ObserverTap's three and their twins
+        (``sensors``), NightLights' two and SwitchedLights' one and their
+        twins (``lights``), RepeaterClock's two, HopperClock's two and
+        DaylightClock by day and at night, and their twins (``clocks``) --
+        finds, by its pin and frame, the shipped verdict of its rule and
+        family, its turned layout placed and its scenario among the
+        verdict's, with that scenario's digest; a pass for a rule and a
+        fail for a twin; positional at every class and sixteen seamed
+        residues where its layout holds dust, and at every class and no
+        residue, one copy an execution covering every site, where it holds
+        none; two launches of five repeats, run in 26.3 at DataVersion
+        5023. So each family adds the verdicts and layouts
+        :data:`GROUP1_FAMILIES` counts, and the shipped table holds 523
+        verdicts over 243 layouts: the 339 over 220 before the group, and
+        its 184 over 23. A case no verdict pins fails naming the command
+        that runs it."""
+        found = {family: 0 for family in GROUP1_FAMILIES}
+        pins = {family: set() for family in GROUP1_FAMILIES}
+        for key, case in sorted(compiled_cases().items()):
+            if case.family not in GROUP1_FAMILIES:
+                continue
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored),
+                              scenario=case.local.name):
+                verdict = sc.verdict_for(case.pin, case.facing, case.mirrored)
+                self.assertIsNotNone(verdict, sc.pin_message(case))
+                self.assertIn(case.local.name, verdict.scenarios, sc.pin_message(case))
+                digest = verdict.scenario_digests[verdict.scenarios.index(case.local.name)]
+                self.assertEqual(
+                    (verdict.rule, verdict.family, verdict.placed, digest,
+                     verdict.outcome, verdict.positional, verdict.classes,
+                     len(verdict.seams), verdict.launches, verdict.repeats,
+                     verdict.game, verdict.data_version),
+                    (case.rule, case.family, case.placed, case.local.digest(),
+                     case.expect, case.positional, proven.ALL_CLASSES,
+                     pm.SEAMS if case.positional else 0, pm.LAUNCHES, pm.REPEATS,
+                     "26.3", 5023),
+                    sc.pin_message(case))
+                found[case.family] += 1
+                pins[case.family].add(case.pin)
+        self.assertEqual(found, {"sensors": 48, "lights": 96, "clocks": 104})
+        counted = {family: (sum(len(sc.verdicts(pin)) for pin in pins[family]),
+                            len(pins[family])) for family in GROUP1_FAMILIES}
+        self.assertEqual(counted, GROUP1_FAMILIES)
+        self.assertEqual({v.family for vs in proven.VERDICTS.values() for v in vs}
+                         & set(GROUP1_FAMILIES), set(GROUP1_FAMILIES))
+        self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
+                          len(proven.VERDICTS)), (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
 
     def test_one_changed_block_fails_the_pin_by_name(self):
@@ -7129,7 +7229,9 @@ class PinTests(unittest.TestCase):
         marks none: the bench's layouts, the part rigs and the piston rigs
         today, LampSwitch, HopperRun, their cross-runs and twins,
         RetractableBridge, PistonDoor and ItemSorter and their twins each
-        carrying both. A class digest
+        carrying both, and of the first group's rules every one but
+        NightLights and ObserverTap watching up, which mark none. A class
+        digest
         is what opens a casing class to ``equivalent`` (``proven.CLASSES``),
         so a record whose class is not its circuit's would open a class to
         a layout the game never ran."""
@@ -7154,10 +7256,14 @@ class PinTests(unittest.TestCase):
                                      f"{said}: its class keys are not its circuit's")
                     carried[wanted is not None] += 1
         # Both kinds stand among the records, so neither half of the rule
-        # goes unasked: 112 cased records -- the catalog's 112 cases, phase
-        # 3's 64 and the door's 16 and the sorter's 32 beside them -- and
-        # the 227 of the bench and the rigs, which mark no casing cell.
-        self.assertEqual((carried[True], carried[False]), (112, 227))
+        # goes unasked: 264 cased records -- the 112 before the first group
+        # (phase 3's 64, the door's 16 and the sorter's 32) and the group's
+        # 152: ObserverTap watching north and down and their twins, 32,
+        # SwitchedLights and its twin, 16, and the 104 of the clocks -- and
+        # 323 that mark no casing cell: the 227 of the bench and the rigs,
+        # and the group's 96, NightLights' 80 and ObserverTap's watching up,
+        # 16, whose lever stands on the observer.
+        self.assertEqual((carried[True], carried[False]), (264, 323))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
@@ -7197,35 +7303,64 @@ class PinTests(unittest.TestCase):
 
     def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
         """A pass that may differ by chance and left several traces keeps
-        none. No shipped record is one, so the spill rig's, a dropper
-        firing at no container, is made one here, its trace and groups
-        dropped: judged again (:func:`vendored_judgment`, its memo left
-        alone), it is judged of nothing -- no groups, outcomes, digests or
-        traces -- and every property that would read a trace refuses it,
-        naming the family and the record, where a count of none or a table
-        of nothing would read as a pass that showed nothing. A record that
-        keeps its trace is its own judgment."""
-        key = ("part_dropper_spills", "south", False, "rig")
-        record = dict(shipped_case(shipped("parts.json"), *key[:3]),
-                      trace=None, groups=None, deterministic=False)
-        with mock.patch.object(sys.modules[__name__], "_judged_family",
-                               return_value={"cases": [record], "traces": {}}):
-            judged = vendored_judgment.__wrapped__("parts", *key)
+        none, as DaylightClock's ``dusk`` and ``dawn`` do. The spill rig's
+        record, a dropper firing at no container, is made one here, its
+        trace and groups dropped: judged again (:func:`vendored_judgment`,
+        its memo left alone), it is judged of nothing -- no groups,
+        outcomes, digests or traces -- and ``traced`` lets it by, so a
+        reader walking every record's outcomes passes over it, while every
+        property that would read a trace refuses it, naming the family and
+        the record, where a count of none or a table of nothing would read
+        as a pass that showed nothing. A record that keeps no trace and is
+        no such pass -- the spill rig's twin, a fail, or the lock rig's
+        pass, whose every copy must leave one trace -- is refused by
+        ``traced`` itself, since the probe writes neither. A record that
+        keeps its trace is its own judgment, and the shipped records that
+        keep none are DaylightClock's sixteen."""
+        def bare(rule, verdict=None):
+            key = (rule, "south", False, "rig")
+            record = dict(shipped_case(shipped("parts.json"), *key[:3]),
+                          trace=None, groups=None, deterministic=False)
+            if verdict is not None:
+                record["verdict"] = verdict
+            with mock.patch.object(sys.modules[__name__], "_judged_family",
+                                   return_value={"cases": [record], "traces": {}}):
+                return key, vendored_judgment.__wrapped__("parts", *key)
+
+        key, judged = bare("part_dropper_spills")
         self.assertIs(judged.case, compiled_cases()[key])
         self.assertEqual((judged.groups, judged.outcomes, judged.digests,
-                          dict(judged.traces)), ((), (), (), {}))
+                          dict(judged.traces), judged.recorded),
+                         ((), (), (), {}, "pass"))
+        self.assertFalse(pm.deterministic_required(judged.case))
+        self.assertIs(judged.traced(), judged)
         named = f"fixtures/machines/parts.json keeps no trace of {key}"
-        with self.assertRaises(AssertionError) as raised:
-            judged.traced()
-        self.assertIn(named, str(raised.exception))
         for name in ("deterministic", "copies", "held", "verdict", "measures", "spread",
                      "wake_changes", "played", "build_changes"):
             with self.subTest(read=name):
                 with self.assertRaises(AssertionError) as raised:
                     getattr(judged, name)
                 self.assertIn(named, str(raised.exception))
+        for rule, verdict, word in (("part_dropper_spills_twin", None, "a fail"),
+                                    ("part_dropper_spills", "fail", "a fail"),
+                                    ("part_hopper_locked", None, "a pass")):
+            with self.subTest(refused=(rule, verdict)):
+                key, judged = bare(rule, verdict)
+                with self.assertRaises(AssertionError) as raised:
+                    judged.traced()
+                said = str(raised.exception)
+                self.assertIn(f"fixtures/machines/parts.json keeps no trace of {key}", said)
+                self.assertIn(f"{word} the probe writes with one", said)
+        self.assertTrue(pm.deterministic_required(
+            compiled_cases()[("part_hopper_locked", "south", False, "rig")]))
         twin = vendored_judgment("parts", "part_dropper_spills_twin", "south", False, "rig")
         self.assertIs(twin.traced(), twin)
+        untraced = sorted(
+            (family, record["rule"], record["scenario_name"])
+            for family in FAMILIES for record in _judged_family(family)["cases"]
+            if record["trace"] is None and not record["groups"])
+        self.assertEqual(untraced, [("clocks", "daylight_clock", "dusk")] * 8
+                         + [("clocks", "daylight_clock_night", "dawn")] * 8)
 
     def assertJudgedAsRecorded(self, family, record, compiled):
         """``record``, a case of ``family``'s fixture, held to the case

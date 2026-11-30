@@ -85,6 +85,7 @@ u, o)`` one row up and every state turned with it, then made canonical. A
 placed circuit answers in world cells: :meth:`~Circuit.world_cells`,
 :meth:`~Circuit.world_block_entities`, :meth:`~Circuit.world_entities`,
 :meth:`~Circuit.world_ports`, :meth:`~Circuit.world_nets`,
+:meth:`~Circuit.world_needs` (the sky over each daylight detector),
 :meth:`~Circuit.claim`, :meth:`~Circuit.box`. Placing turns an entity's
 side with the cells -- an item frame's ``on`` by the frame's heading --
 and never what anything holds: neither a container's contents nor how far
@@ -274,6 +275,8 @@ _KIND_WORDS = {
     "piston": ("piston", "pistons"),
     "slime": ("slime block", "slime blocks"),
     "honey": ("honey block", "honey blocks"),
+    "observer": ("observer", "observers"),
+    "detector": ("daylight detector", "daylight detectors"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -741,7 +744,8 @@ def _noun(part: Part, state: BlockState) -> str:
         return "dust"
     if part.contents is not None:
         return noun(part.contents.kind)
-    return f"a {part.kind}"
+    article = "an" if part.kind[0] in "aeiou" else "a"
+    return f"{article} {part.kind}"
 
 
 def _entity_word(occupant) -> str:
@@ -2207,7 +2211,13 @@ class Circuit:
     def blocks(self):
         """``{local cell: BlockState}``: every cell settled, its state
         complete and canonical, in cell order. Read-only. An entity's cell
-        is none of them: an entity part writes no block."""
+        is none of them: an entity part writes no block.
+
+        Every dust stands at the sides and power the wire rule settles it
+        to (``wire_sides``, then ``settle_wires``), so these cells are what
+        a caller hands the signal model's ``settle``, ``reach``,
+        ``unreached`` or ``rest_states``: an observer watching a dust finds
+        it at its rest, never at a state the settle would derive anew."""
         return self._blocks
 
     @property
@@ -2352,9 +2362,27 @@ class Circuit:
 
     @property
     def needs(self) -> tuple:
-        """What it needs of where it stands -- sky, dark, light, a
-        dimension, dry ground: none yet, since no part needs any."""
-        return ()
+        """What it needs of where it stands, ``(what, local cell)`` pairs
+        in cell order: ``("sky", cell)`` for each daylight detector
+        (:meth:`~.parts.Part.detector`), whose power is what the sky over
+        it gives, and nothing else yet -- no part needs the dark, a light,
+        a dimension or dry ground. Empty for a circuit holding no
+        detector."""
+        return tuple(("sky", cell) for cell in self._detector_cells())
+
+    def world_needs(self) -> tuple:
+        """:attr:`needs` of the placed circuit, each cell the world cell
+        the frame puts it at, in world cell order. ``NBTError`` for a
+        circuit not placed."""
+        self._placed()
+        return tuple(("sky", cell) for cell in
+                     sorted(self._lay(cell)
+                            for cell in self._detector_cells()))
+
+    def _detector_cells(self) -> list:
+        """The local cells holding a daylight detector, in cell order."""
+        return sorted(part.at for part in self._parts
+                      if part.kind == "detector")
 
     @property
     def destructive(self) -> bool:

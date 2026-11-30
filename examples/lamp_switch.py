@@ -156,6 +156,19 @@ def worksite_directory(world: str, name, *, example: str = "lamp-switch",
                    f"{example}, not {name!r}{why}")
 
 
+#: How the writer begins what it names of a clock -- a loop the signal
+#: model finds, or a daylight detector -- for each chunk border the box of
+#: its cells crosses (``Builder.machine``, PLAN.md's chunk-border finding).
+BORDER = "it crosses the chunk border "
+
+
+def crossings(result) -> list:
+    """What ``result``, a machine's result, names of each chunk border the
+    machine crosses, in the writer's own words and order: empty for a
+    machine in one chunk, and for one that is no clock."""
+    return [entry for entry in result.unjudged if entry.startswith(BORDER)]
+
+
 def refuse_unless_a_worksite(target: str) -> None:
     """Refuse a write under ``target``, which is there, unless it holds a
     worksite's manifest: anything else there -- a backup somebody made by
@@ -232,7 +245,7 @@ def checks(b, placed, site, report, dimension) -> list:
 def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         y: int | None = None, facing: str = "south", mirrored: bool = False,
         write: bool = False, name: str, dimension: str | None = None,
-        out=print, then=None) -> dict:
+        out=print, then=None, then_result=None) -> dict:
     """One session laying a machine rule: worksite, machine, finish,
     checks, and a save only with ``write`` and nothing found.
 
@@ -252,13 +265,18 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     or None for a rule worked by no hand. ``then``, where given, is a
     function of the placed circuit giving one more line, said right after
     the result is described: what a person does with the machine.
-    ``name`` is the worksite's and the machine's, held to
+    ``then_result``, where given, is the same of the placed circuit and
+    the writer's ``MachineResult``, for a line that says what the result
+    names -- a chunk border a clock crosses (:func:`crossings`), say --
+    and is refused with ``then``: a session says one line after its
+    result. ``name`` is the worksite's and the machine's, held to
     :func:`worksite_directory`, whose refusal offers the label hyphenated
     as the plain name to give -- ``lamp-switch``, ``hopper-run`` -- which
     is each example's default ``--name``.
 
-    The first line, said before anything is opened, is where it stands
-    and the hash class of its site: for a rule holding dust or a piston,
+    The first line, said before anything is opened, is where it stands,
+    its casing where the rule has one (``rule.casing`` None, as night
+    lights' is, says none), and the hash class of its site: for a rule holding dust or a piston,
     whose updates the game takes in an order the site's position fixes,
     a site whose footprint crosses a hash seam is almost always one no
     verdict covers -- a verdict covers one only at a residue it ran at --
@@ -287,6 +305,9 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     differs, what reached the disk is not what was built: a problem, said
     with the first complaint the disk adds where the rule's reading finds
     one, and the save left unaccepted beside its snapshot."""
+    if then is not None and then_result is not None:
+        raise TypeError("lay says one line after the result: give then or "
+                        "then_result, not both")
     world = os.path.abspath(os.path.expanduser(os.fspath(world)))
     if world_is_open(world):
         raise NBTError(f"{world} is open in Minecraft: quit to the title "
@@ -318,9 +339,11 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         shifts = nearest_interior(placed.corner(), size)
         moves = (f"; moved by any of {list(shifts)} it stands on an interior "
                  f"site, which a verdict can cover")
+    # A rule with no casing -- night lights, whose lamps stand on what the
+    # world puts under them -- is said without one.
+    on = "" if rule.casing is None else f", on {rule.casing}"
     out(f"{label} at {placed.box()}, facing {facing}"
-        f"{' mirrored' if mirrored else ''}, on {rule.casing}: hash "
-        f"{site_of}{moves}")
+        f"{' mirrored' if mirrored else ''}{on}: hash {site_of}{moves}")
     (x0, _, z0), (x1, _, z1) = placed.box()
     scratch = (None if write else
                tempfile.mkdtemp(prefix=f"{label.replace(' ', '-')}-"))
@@ -361,6 +384,8 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         out(result.describe())
         if then is not None:
             out(then(placed))
+        if then_result is not None:
+            out(then_result(placed, result))
         report = b.finish()
         out(f"  {report!r}")
         problems = checks(b, placed, site, report, dimension)

@@ -79,10 +79,14 @@ def shipped(name: str):
 #: ``motion.json``, the piston rigs, and ``pistons.json``,
 #: RetractableBridge and its twin, which phase 3 added; and ``doors.json``,
 #: PistonDoor(2, 2) and its twin, and ``sorters.json``, ItemSorter and its
-#: twin, which the first machines added. A phase that vendors a family adds
-#: it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "doors.json", "itemways.json",
-                "motion.json", "parts.json", "pistons.json", "sorters.json")
+#: twin, which the first machines added; and ``sensors.json``, ObserverTap
+#: and its twin, ``lights.json``, SwitchedLights and NightLights and their
+#: twins, and ``clocks.json``, RepeaterClock, HopperClock and DaylightClock
+#: and their twins, which the core set's lighting and clocks added. A phase
+#: that vendors a family adds it here.
+FAMILY_FILES = ("amenities.json", "bench.json", "clocks.json", "doors.json",
+                "itemways.json", "lights.json", "motion.json", "parts.json",
+                "pistons.json", "sensors.json", "sorters.json")
 
 
 def shipped_names() -> list:
@@ -791,6 +795,16 @@ class CaseTests(unittest.TestCase):
             (dict(family="parts", expect="varies"), "varies"),
             (dict(family="parts", scenarios=[Scenario("s", [Wake(changes=None)])]),
              "changes=None"),
+            # A case's executions run staggered in one level with one clock:
+            # the clock is set once, first, or not at all.
+            (dict(family="parts", scenarios=[Scenario("s", [Wake(), SetTime(13000)])]),
+             "step 1, SetTime(13000), sets the clock after the scenario has begun"),
+            (dict(family="parts", scenarios=[Scenario("s", [SetTime(18000), Wake(),
+                                                             SetTime(6000)])]),
+             "step 2, SetTime(6000), sets the clock"),
+            (dict(family="parts", scenarios=[Scenario("s", [SetTime(18000),
+                                                             Use((0, 1, 1)), Wake()])]),
+             "step 1, Use((0, 1, 1)), is a stimulus before a Wake(changes=0)"),
             (dict(expect="passes"), "expect"),
             (dict(scenarios=[Scenario("s", [Expect((width + 1, 0, 0), {"a": "b"})])]),
              "outside"),
@@ -828,6 +842,13 @@ class CaseTests(unittest.TestCase):
                                Unchanged("rest")])
         self.assertEqual(len(sc.compile_cases("r", "parts", layout, [quiet],
                                               expect="fail")), 8)
+        # The clock set as step 0 sets the stage, before the first wake.
+        dusk = Scenario("dusk", [SetTime(18000), Wait(21), Snapshot("night"), Wake(),
+                                 Use((0, 1, 1)), Unchanged("night")])
+        cases = sc.compile_cases("r", "parts", layout, [dusk], expect="fail")
+        self.assertEqual(len(cases), 8)
+        self.assertEqual({case.local for case in cases}, {dusk})
+        self.assertEqual(cases[0].scenario.digest(), dusk.digest())
         bench = Scenario("b", [Pulse((1, 1, 1), 4), Wait(8), Snapshot("after")])
         self.assertEqual(len(sc.compile_cases("bench.x", "bench", layout, [bench],
                                               expect="varies", frames=FRAMES[:1])), 1)
@@ -3468,10 +3489,12 @@ class VerdictTests(unittest.TestCase):
         """``proven.py`` answers for the family fixtures it was composed
         from, verdict for verdict, and every family vendored is there to
         hold it to -- the bench's self-tests, the part rigs, the piston
-        rigs, LampSwitch, HopperRun, RetractableBridge, PistonDoor(2, 2)
-        and ItemSorter -- so a fixture lost, or the whole directory, fails here
-        rather than reading as nothing to hold: silence is never approval. A
-        phase that vendors a family adds it to the list."""
+        rigs, LampSwitch, HopperRun, RetractableBridge, PistonDoor(2, 2),
+        ItemSorter, ObserverTap, SwitchedLights, NightLights, RepeaterClock,
+        HopperClock and DaylightClock -- so a fixture lost, or the whole
+        directory, fails here rather than reading as nothing to hold:
+        silence is never approval. A phase that vendors a family adds it
+        to the list."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))
         for pin, found in proven.VERDICTS.items():
             for verdict in found:

@@ -12,7 +12,13 @@ each by its own class too, in a table of their own
 the blast furnace), so no block whose classes hold ``ChestBlock`` without
 being a chest -- the trapped chest, the copper chests -- is ever taken for
 one; and so are a piston's arm and a moving piston, which read no signal,
-in a third table (:data:`ARM_RESTS`). Every other block takes part only as the generated facts record it
+in a third table (:data:`ARM_RESTS`), and the observer and the daylight
+detector, which read none either, in a fourth (:data:`SENSOR_RESTS`): an
+observer at rest whatever its neighbors, but for one stored powered, which
+nothing clears once written into a chunk, and a detector whose power is
+the sky's and the clock's, which the model takes as the world's and names,
+never judges. Every other block takes part only as the generated facts
+record it
 (:func:`~heaton_voxel.craft.block_facts.mechanics` and
 :func:`~heaton_voxel.craft.block_facts.facts`): the signal it gives each
 way, weak and strong, whether it conducts, whether dust joins it, and what
@@ -80,8 +86,9 @@ up -- an entity standing within a block there makes the answer an
 
 **One update, and rest**: a machine is at rest when no block changes
 without a stimulus. :func:`next_update` is what one round of updates
-does to a cell of the ten families, the five containers, the arm or the
-moving piston -- a shape update from each side (``updateShape``) and a
+does to a cell of the ten families, the five containers, the arm, the
+moving piston, the observer or the daylight detector -- a shape update
+from each side (``updateShape``) and a
 neighbor update (``handleNeighborChanged``) -- as an :class:`Update`, the
 state it comes to included, the block entity where the update changes it,
 and what a report must say of the cell beyond it (:attr:`Update.note`);
@@ -89,14 +96,20 @@ and what a report must say of the cell beyond it (:attr:`Update.note`);
 :class:`RestReport`: a :class:`RestFault` for each cell that would
 change, or that no update changes and the game would never leave so (a
 piston extended with no arm before it, ``"headless"``; a moving piston,
-``"moving"``), a :class:`Jammed` for each powered piston held back by what
+``"moving"``; an observer stored powered, ``"stuck"``), a :class:`Jammed`
+for each powered piston held back by what
 stands before it -- at rest by the game, and named, never passed over --
 and an :class:`Unjudged` for each cell no rule here judges
-(:func:`considered`: every other source, reader or analog block), never a
+(:func:`considered`: every other source, reader or analog block) and for
+each daylight detector, whose power is the world's, never a
 yes or no. A piston's neighbor update sends a block event
-(``("event", n, facing)``, ``checkIfExtend``), which is a change. :func:`ticker` says which of their block entities tick by
+(``("event", n, facing)``, ``checkIfExtend``), which is a change; an
+unpowered observer's shape update from the side it watches schedules its
+pulse (:attr:`Update.watch`), which only a change of that cell sends, a
+stimulus. :func:`ticker` says which of their block entities tick by
 themselves (the one exception to rest: a hopper moves items, and nothing
-here follows what it moves).
+here follows what it moves; a detector re-reads the sky every 20 game
+ticks where its dimension has one).
 
 **The power view** (:func:`power_level`) prints the one number a cell
 shows: dust its power, a source the most it gives, a reader what reaches
@@ -112,14 +125,18 @@ repeater or a comparator it disturbs, a lock that moves while it settles,
 a comparator reading a container whose contents a hopper moves or a
 dispenser's firing stirs -- a hopper beside a cell not read or an entity
 counted as moving its own -- a cell that would break, a circuit still
-changing after its rounds. :func:`rest_states` is the states a machine is
+changing after its rounds, and whatever reads an observer whose watched
+cell settles otherwise than it stands at rest, which fires: a pulse is
+play, which nothing here follows. :func:`rest_states` is the states a machine is
 written in, :func:`rest_outputs` the outputs from 0 to 15 its comparators
 are written with, or a refusal. :func:`reach` settles a circuit again with
 each :class:`Driver` of each :class:`Trial` thrown, and compares every load's
 reading -- a lamp lit, a hopper locked, a dispenser triggered, a
 comparator powered: :func:`unreached`, in the writer's form, gives a
 :class:`Finding` for each declared load no lever reaches and for whatever
-it could not try.
+it could not try. A daylight detector is a source it tries too, at its
+other reading (:func:`other_reading`): power 1, the weakest night, where
+it is written at 0, and 0 otherwise.
 
 **Item routes.** :func:`item_container` is the container a hopper finds
 at a cell (``HopperBlockEntity.getContainerAt``): a block's, a double
@@ -205,8 +222,10 @@ whether a container is full; a route into or out of a container whose
 slots take items by side; a double or a waterlogged chest's rest; a block
 entity of another type than its block holds; anything in a chunk not
 read; what a piston's travel moves, which :mod:`~heaton_voxel.craft.motion`
-answers; any block but the ten families, the five containers, the arm and
-the moving piston, which a later phase names rather than judges quietly.
+answers; what a daylight detector will read, and an observer's pulse and
+anything else timed; any block but the ten families, the five containers,
+the arm, the moving piston, the observer and the daylight detector, which a
+later phase names rather than judges quietly.
 """
 
 from __future__ import annotations
@@ -301,6 +320,7 @@ __all__ = [
     "Finding",
     "ReachReport",
     "worked",
+    "other_reading",
     "reach",
     "unreached",
     "ItemContainer",
@@ -314,6 +334,7 @@ __all__ = [
     "ARM",
     "MOVING",
     "ARM_RESTS",
+    "SENSOR_RESTS",
     "Jammed",
 ]
 
@@ -408,6 +429,25 @@ CONTAINER_RESTS = MappingProxyType({
 ARM_RESTS = MappingProxyType({
     "PistonHeadBlock": "piston arm",
     "MovingPistonBlock": "moving piston",
+})
+
+#: The observer and the daylight detector, judged at rest by their block's
+#: own class, in a table of their own and never in :data:`FAMILIES`, for the
+#: arm's reason: neither reads a signal (``block_facts.family_of`` is None
+#: for both), so nothing that reads the families as the signal families
+#: sees them. ``ObserverBlock`` declares no ``neighborChanged``, and its
+#: ``updateShape`` (0-53) only schedules its pulse, from the side it faces
+#: and while it is unpowered with no tick scheduled; a ``powered`` stored
+#: with no tick is cleared by nothing once it stands (``onPlace`` 0-84
+#: clears it only as the block is placed, which a chunk loaded is not).
+#: ``DaylightDetectorBlock`` declares no ``updateShape`` and no
+#: ``neighborChanged``: its block entity's ticker
+#: sets its ``power`` from the sky light and the clock every 20 game ticks
+#: (``tickEntity`` 0-19, ``updateSignalStrength`` 0-147), which is the
+#: world's (javap, 26.3).
+SENSOR_RESTS = MappingProxyType({
+    "ObserverBlock": "observer",
+    "DaylightDetectorBlock": "daylight detector",
 })
 
 #: What a comparator reads of a block whose analog signal reads the world,
@@ -1746,11 +1786,26 @@ def _arm_rest(state: BlockState) -> str | None:
     return _ARM_REST[name]
 
 
+_SENSOR_REST: dict[str, str | None] = {}
+
+
+def _sensor_rest(state: BlockState) -> str | None:
+    """The word :data:`SENSOR_RESTS` judges ``state``'s block by, by its own
+    class: ``"observer"``, ``"daylight detector"``, or None."""
+    name = state.name
+    if name not in _SENSOR_REST:
+        chain = classes_of(name)
+        _SENSOR_REST[name] = SENSOR_RESTS.get(chain[0]) if chain else None
+    return _SENSOR_REST[name]
+
+
 def _kind_of(state: BlockState) -> str | None:
     """The rule ``state``'s block is judged by: its family's word, else
     the word of the container it is judged as at rest, else the arm's or
-    the moving piston's, or None. No word is in two tables."""
-    return _family(state) or _rest_kind(state) or _arm_rest(state)
+    the moving piston's, else the observer's or the daylight detector's,
+    or None. No word is in two tables."""
+    return (_family(state) or _rest_kind(state) or _arm_rest(state)
+            or _sensor_rest(state))
 
 
 def _footing_of(state: BlockState):
@@ -1988,8 +2043,9 @@ def torch_fed(view: PlanView, cell):
     return _torch_fed(view, cell, state)
 
 
-#: What :func:`survives` is asked of: the ten families and the arm.
-_SURVIVING = _FAMILY_WORDS + ("piston arm",)
+#: What :func:`survives` is asked of: the ten families, the arm, the
+#: observer and the daylight detector.
+_SURVIVING = _FAMILY_WORDS + ("piston arm", "observer", "daylight detector")
 
 
 def survives(view: PlanView, cell):
@@ -1998,18 +2054,21 @@ def survives(view: PlanView, cell):
     (:func:`~heaton_voxel.craft.block_facts.footing`): dust on a sturdy top
     or a hopper, a repeater or a comparator on a rigid top, a torch on a
     top sturdy at its middle, a wall torch or a lever on a whole sturdy
-    face, a lamp, a hopper, a dispenser, a dropper and a piston anywhere;
+    face, a lamp, a hopper, a dispenser, a dropper, a piston, an observer
+    and a daylight detector anywhere (neither of the last two, nor a class
+    between it and ``BlockBehaviour``, overrides ``canSurvive``: javap,
+    26.3; and each one's generated footing is ``()`` in every state);
     and a piston's arm by ``PistonHeadBlock.canSurvive`` (javap, 26.3,
     0-69), whose footing the generated facts leave unmodeled: behind it, a
     piston of its type, extended and facing its way, or a moving piston
     facing its way. ``NBTError`` for a block that is none of the ten
-    families and no arm."""
+    families, no arm, no observer and no daylight detector."""
     _refuse_experimental(view)
     cell = _cell(cell)
     state = _of_family(view, cell, _SURVIVING,
                        "dust, a repeater, a redstone torch, a lamp, a lever, a "
-                       "comparator, a hopper, a dispenser, a dropper, a piston "
-                       "or a piston arm")
+                       "comparator, a hopper, a dispenser, a dropper, a piston, "
+                       "a piston arm, an observer or a daylight detector")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
     if _arm_rest(state) == "piston arm":
@@ -2587,8 +2646,11 @@ def comparator_reads(view: PlanView, cell):
 #: (``getTicker`` 2-5, ``AbstractFurnaceBlock.createFurnaceTicker`` 1, an
 #: ``instanceof ServerLevel``); a chest's ticks only on a client
 #: (``ChestBlock.getTicker`` 0-24), and the comparator, the dispenser, the
-#: dropper and the barrel declare no ticker. The exception to rest: what a
-#: ticking block entity does is not followed here.
+#: dropper and the barrel declare no ticker. A daylight detector's ticks
+#: only where its dimension type has sky light (``getTicker`` 0-31), which
+#: is the dimension's, not the block's, so it is not in this table
+#: (:data:`_SKY_LIGHT`). The exception to rest: what a ticking block entity
+#: does is not followed here.
 _TICKS = MappingProxyType({
     "comparator": False,
     "hopper": True,
@@ -2602,20 +2664,59 @@ _TICKS = MappingProxyType({
 })
 
 
+#: Whether each vanilla dimension's type has sky light (``has_skylight``
+#: of the game's ``overworld``, ``the_nether`` and ``the_end`` dimension
+#: types, read out of the 26.3 and 26.2 jars' ``data/minecraft/
+#: dimension_type``): what a daylight detector's ``getTicker`` asks. The
+#: nether alone has none, and the end has it. A dimension a data pack adds
+#: has a type of its own, which is not read here.
+_SKY_LIGHT = MappingProxyType({
+    "minecraft:overworld": True,
+    "minecraft:the_nether": False,
+    "minecraft:the_end": True,
+})
+
+
+def _detector_ticks(view, cell):
+    """Whether a daylight detector's block entity at ``cell`` ticks: the
+    view's dimension's sky light (:data:`_SKY_LIGHT`), or an
+    :class:`Unknown` yes or no naming why it cannot be said."""
+    dimension = getattr(view, "dimension", None)
+    if dimension is None:
+        return Unknown(f"the daylight detector at {cell} ticks only where its "
+                       f"dimension has sky light, and this view reads no "
+                       f"dimension", cells=(cell,), high=1)
+    ticks = _SKY_LIGHT.get(dimension)
+    if ticks is None:
+        return Unknown(f"the daylight detector at {cell} ticks only where its "
+                       f"dimension has sky light, and {dimension} is no "
+                       f"vanilla dimension: its dimension type is not read "
+                       f"here", cells=(cell,), high=1)
+    return ticks
+
+
 def ticker(view: PlanView, cell):
     """Whether the block entity of the block at ``cell`` ticks on its own
     on a server, which no stimulus decides: a hopper's and a furnace's,
     a smoker's or a blast furnace's do; a comparator's, a dispenser's, a
-    dropper's, a chest's and a barrel's do not. ``NBTError`` for any other
-    block; an :class:`Unknown` yes or no where the cell was not read."""
+    dropper's, a chest's and a barrel's do not; a daylight detector's does
+    in the overworld and the end and not in the nether (its dimension's sky
+    light), and where the view reads no dimension, or one that is not
+    vanilla, is an :class:`Unknown` yes or no saying so. ``NBTError`` for
+    any other block; an :class:`Unknown` yes or no where the cell was not
+    read."""
     _refuse_experimental(view)
     cell = _cell(cell)
-    state = _of_family(view, cell, tuple(_TICKS),
+    state = _of_family(view, cell, tuple(_TICKS) + ("daylight detector",),
                        "a comparator, a hopper, a dispenser, a dropper, a "
-                       "chest, a barrel, a furnace, a smoker or a blast furnace")
+                       "chest, a barrel, a furnace, a smoker, a blast furnace "
+                       "or a daylight detector")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
-    return _TICKS[_kind_of(state)]
+    kind = _kind_of(state)
+    if kind == "daylight detector":
+        return _detector_ticks(view, cell)
+    return _TICKS[kind]
 
 
 # --------------------------------------------------------------------------
@@ -3046,8 +3147,8 @@ def _blocked_words(view, piston, facing: str, extending: bool, reason: str,
 
 class Update(NamedTuple):
     """What one round of updates does to a cell of the ten families, the
-    five containers, the arm or the moving piston: the game's answer to a
-    shape update from each of its
+    five containers, the arm, the moving piston, the observer or the
+    daylight detector: the game's answer to a shape update from each of its
     six sides (``BlockState.updateShape``, the neighbor on that side as it
     stands) and to one neighbor update (``BlockState.handleNeighborChanged``,
     from a block that is not dust).
@@ -3071,9 +3172,18 @@ class Update(NamedTuple):
     ``note`` is what a report must say of the cell beyond its next update,
     ``(kind, cell, words)``, or ``()``: ``"jammed"`` on an update at rest,
     a powered piston held back by the block at ``cell``; ``"headless"``, a
-    piston extended with ``cell`` before it holding no arm of its own; and
-    ``"moving"``, a moving piston -- each of the last two a fault though no
-    update changes the cell."""
+    piston extended with ``cell`` before it holding no arm of its own;
+    ``"moving"``, a moving piston; and ``"stuck"``, an observer stored
+    powered, which nothing clears once written into a chunk -- each of the
+    last three a fault though no update changes the cell; and
+    ``"world"``, a daylight detector, whose power is the sky's and the
+    clock's, which no update changes and the model takes as the world's:
+    named, never a fault and never at rest by a rule here. ``watch`` is
+    what a shape update from the side an unpowered observer faces would
+    schedule, ``("tick", 2, "NORMAL")`` (``ObserverBlock.startSignal``,
+    javap, 26.3), and ``()`` for every
+    other cell: that update comes only when the cell it watches changes,
+    which is a stimulus, so :attr:`at_rest` does not read it."""
 
     cell: tuple
     stored: BlockState
@@ -3083,6 +3193,7 @@ class Update(NamedTuple):
     more: tuple = ()
     block_entity: tuple = ()
     note: tuple = ()
+    watch: tuple = ()
 
     @property
     def at_rest(self) -> bool:
@@ -3135,8 +3246,9 @@ class RestFault(NamedTuple):
     """A cell the game would change with no stimulus, or one no update
     changes that the game would never leave so: what it is
     (``block``, as stored), whether it ``breaks`` or is ``stale`` -- or
-    ``headless``, a piston extended with no arm before it, or ``moving``, a
-    moving piston, each with no ``props``, ``derived`` the stored state,
+    ``headless``, a piston extended with no arm before it, ``moving``, a
+    moving piston, or ``stuck``, an observer stored powered, each with no
+    ``props``, ``derived`` the stored state,
     ``by`` ``""`` and ``delay`` 0 -- the
     ``props`` an update would change (sorted; none for a break), the
     state it comes to (``derived``, None where it breaks), the update
@@ -3579,6 +3691,46 @@ def _arm_held(view, cell, state: BlockState):
                                   and _properties(base)["facing"] == facing)
 
 
+def _next_observer(view, cell, state: BlockState):
+    """An observer (javap, 26.3): ``ObserverBlock`` declares no
+    ``neighborChanged``, and its ``updateShape`` (0-53) changes no state --
+    from the side it faces, unpowered and with no tick scheduled, it
+    schedules its pulse 2 ticks on (``startSignal`` 0-34), which
+    :attr:`Update.watch` says and :attr:`Update.at_rest` does not read,
+    since that update comes only when the cell it watches changes. Stored
+    powered, it gives 15 out of its back with no tick to clear it: its
+    ``tick`` (0-75) is what clears ``powered``, and ``onPlace`` (0-84)
+    clears it only as the game itself places the block over another block
+    with no tick scheduled -- a structure the game places, never a write
+    into a chunk, which is what every writer here makes -- so in a chunk
+    nothing ever does, and no shape update starts another pulse while it is
+    powered. That is a fault no update makes (``"stuck"``), and its words
+    say the condition."""
+    if _properties(state)["powered"] == "true":
+        facing = _properties(state)["facing"]
+        words = (f"is stored powered with no tick to clear it: no update turns "
+                 f"it off, so, written into a chunk, it gives 15 out of its "
+                 f"back toward {OPPOSITE[facing]} for good (only the game's own "
+                 f"placing of it over another block clears it, "
+                 f"ObserverBlock.onPlace), and starts no pulse while it is "
+                 f"powered")
+        return Update(cell, state, (), (), state, note=("stuck", cell, words))
+    return Update(cell, state, (), (), state, watch=("tick", 2, "NORMAL"))
+
+
+def _next_detector(view, cell, state: BlockState):
+    """A daylight detector (javap, 26.3): ``DaylightDetectorBlock``
+    declares no ``updateShape`` and no ``neighborChanged``, so no update
+    changes it; its ``power`` is what its block entity's ticker reads of
+    the sky light and the clock every 20 game ticks
+    (``updateSignalStrength``), which is the world's, so it is named
+    (``"world"``) and never judged."""
+    words = ("its power is the sky's and the clock's, read again every 20 "
+             "game ticks: what it reads is the world's, which no rule here "
+             "follows")
+    return Update(cell, state, (), (), state, note=("world", cell, words))
+
+
 def _next_arm(view, cell, state: BlockState):
     """A piston's arm: it asks whether it stands only at a shape update from
     its base's side (``updateShape`` 0-49), and breaks there where it does
@@ -3625,20 +3777,22 @@ _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "chest": _next_chest, "barrel": _next_barrel, "furnace": _next_furnace,
          "smoker": _next_furnace, "blast furnace": _next_furnace,
          "piston": _next_piston, "piston arm": _next_arm,
-         "moving piston": _next_moving}
+         "moving piston": _next_moving, "observer": _next_observer,
+         "daylight detector": _next_detector}
 
 
 def _next(view, cell, state: BlockState):
     """:func:`next_update` for a cell of the ten families, the five
-    containers, the arm or the moving piston: an :class:`Update`, or the
-    :class:`Unknown` an answer it needed is."""
+    containers, the arm, the moving piston, the observer or the daylight
+    detector: an :class:`Update`, or the :class:`Unknown` an answer it
+    needed is."""
     return _NEXT[_kind_of(state)](view, cell, state)
 
 
 #: The phase that brings each block's rules, by a class of its block,
 #: ahead of phase 4, which completes the model and brings every other block
 #: this model does not judge -- a trapped chest, a copper chest, a double
-#: or a waterlogged chest, a lit furnace, an observer among them. None is
+#: or a waterlogged chest, a lit furnace, a button among them. None is
 #: left ahead of it: phase 3 brought the piston's. Every message that names
 #: a phase takes it from here (:func:`_phase_of`), so no report names two
 #: phases for one block.
@@ -3654,8 +3808,9 @@ def _phase_of(state: BlockState) -> int:
 
 
 def _no_rest_rule(state: BlockState) -> str:
-    """Why a block outside the ten families, the five containers, the arm
-    and the moving piston is not judged."""
+    """Why a block outside the ten families, the five containers, the arm,
+    the moving piston, the observer and the daylight detector is not
+    judged."""
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
 
 
@@ -3663,7 +3818,8 @@ def _no_rest_rule(state: BlockState) -> str:
 _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "comparator, a hopper, a dispenser, a dropper, a chest, a "
                  "barrel, a furnace, a smoker, a blast furnace, a piston, a "
-                 "piston arm or a moving piston")
+                 "piston arm, a moving piston, an observer or a daylight "
+                 "detector")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -3679,8 +3835,8 @@ def next_update(view: PlanView, cell):
     stimulus: one shape update from each of its six sides and one neighbor
     update, as an :class:`Update`.
 
-    Asked of the ten families, the five containers, the arm and the moving
-    piston alone. Any other
+    Asked of the ten families, the five containers, the arm, the moving
+    piston, the observer and the daylight detector alone. Any other
     block, a cell of them whose rule does not judge it as it stands -- a
     double chest, a lit furnace -- and a cell whose answer reads something
     that could not be read -- a chunk nobody generated, a block entity of
@@ -3842,7 +3998,8 @@ def _because(view, update: Update, changed: tuple) -> str:
 
 def _fault(view, update: Update) -> RestFault:
     """The :class:`RestFault` an update that is not at rest makes, or one
-    at rest whose note is a fault (``"headless"``, ``"moving"``)."""
+    at rest whose note is a fault (``"headless"``, ``"moving"``,
+    ``"stuck"``)."""
     stored, after = update.stored, update.after
     if update.at_rest:
         return RestFault(update.cell, stored, update.note[0], (), stored, "", 0,
@@ -3910,7 +4067,9 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("blast furnace", "blast furnace", "blast furnaces"),
             ("piston", "piston", "pistons"),
             ("piston arm", "piston arm", "piston arms"),
-            ("moving piston", "moving piston", "moving pistons"))
+            ("moving piston", "moving piston", "moving pistons"),
+            ("observer", "observer", "observers"),
+            ("daylight detector", "daylight detector", "daylight detectors"))
 
 #: What a report reading none of them says it read: the words it said
 #: before the piston, the arm and the moving piston were counted, kept
@@ -3948,15 +4107,18 @@ def _section(title: str, lines) -> list:
 
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
-    ``judged`` (the cells of the ten families, the five containers, the arm
-    and the moving piston whose rule ran), ``faults`` (a :class:`RestFault`
+    ``judged`` (the cells of the ten families, the five containers, the
+    arm, the moving piston and the observer whose rule ran and judged them),
+    ``faults`` (a :class:`RestFault`
     for each judged cell the game would change with no stimulus, or would
-    never leave so: a headless piston, a moving piston), ``intended`` (the
+    never leave so: a headless piston, a moving piston, a stuck observer),
+    ``intended`` (the
     same, on cells the caller declared not at rest), ``jammed`` (a
     :class:`Jammed` for each powered piston held back, at rest by the game
     whatever the caller declared) and ``unjudged`` (an
     :class:`Unjudged` for each cell no rule here judged: a signal source, a
-    reader or an analog block outside them, a cell of them its rule does
+    reader or an analog block outside them, a daylight detector, whose power
+    is the world's, a cell of them its rule does
     not judge as it stands or whose answer reads something that could not
     be read, and a cell that could not be read). Every list is sorted by
     cell. There is no yes or no on it: a caller reads ``faults`` and
@@ -4020,20 +4182,24 @@ class RestReport:
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
     plan where none are given) holding one of the ten families, the five
-    containers, an arm or a moving piston is judged by :func:`next_update`,
+    containers, an arm, a moving piston or an observer is judged by
+    :func:`next_update`,
     and is at rest where the next round of updates would change nothing
     (no block changes without a stimulus; a hopper's and a furnace's block
     entities tick by themselves, and what they do is not judged). A piston
     extended with no arm before it, and a moving piston, are faults though
-    no update changes them; a powered piston held back by what stands
-    before it is at rest by the game, and is listed under
+    no update changes them, and so is an observer stored powered, which
+    nothing clears once written into a chunk; a powered piston held back
+    by what stands before it is at rest by the game, and is listed under
     :attr:`RestReport.jammed`, whatever ``intended`` says. A fault on a
     cell of ``intended`` -- a cell the caller declares not at rest -- is
     listed under :attr:`RestReport.intended`, never dropped.
 
     A signal source, a reader or an analog block outside them
-    (:func:`considered`: a button, an observer, a trapped chest) is listed
-    as not judged, with why, as is a cell of them its rule does not judge
+    (:func:`considered`: a button, a trapped chest) is listed
+    as not judged, with why, and so is a daylight detector, whose power is
+    the sky's and the clock's, which the model takes as the world's; as is
+    a cell of them its rule does not judge
     as it stands (a double chest, a lit furnace) or whose answer reads
     something that could not be read, and a cell that could not be read.
     Any other block -- stone, glass, air -- is counted as read and nothing
@@ -4061,6 +4227,10 @@ def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
         found = _next(view, cell, state)
         if isinstance(found, Unknown):
             unjudged.append(Unjudged(cell, state, found.reason))
+            continue
+        if found.note[:1] == ("world",):
+            # At rest by every update, its power the world's: named.
+            unjudged.append(Unjudged(cell, state, found.note[2]))
             continue
         judged += 1
         if found.at_rest and found.note[:1] == ("jammed",):
@@ -4403,7 +4573,11 @@ class Settled(NamedTuple):
     state is unknown; a dispenser or a dropper that fires as the circuit
     settles, whose firing is not followed; a piston that extends or
     retracts as it settles, whose travel is not followed; a piston held as
-    laid, extended and powered with no arm of its own before it; a cell outside,
+    laid, extended and powered with no arm of its own before it; a daylight
+    detector, held as it stands, its power the world's; an observer stored
+    powered, which nothing clears once written into a chunk; an observer
+    that fires as the circuit
+    settles, among the cells or outside them; a cell outside,
     near a change, that could not be judged or read. ``outputs`` is
     ``(cell, output)``
     for every comparator among the cells settled, sorted: the
@@ -4856,8 +5030,42 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     among the cells is held as it stands, and named where its rule cannot
     judge it or finds a fault, as a container is.
 
+    An observer and a daylight detector among the cells are held as they
+    stand, and give what their states give: a detector its stored power,
+    named in ``unjudged`` since that power is the world's, and an observer
+    stored powered 15 out of its back, named since nothing clears it once
+    written into a chunk. An
+    unpowered observer gives 0 until the cell it faces settles otherwise
+    than it stands at rest, when it fires: from then on it gives an unknown
+    0..15 out of its back, so whatever reads it cannot be said, and it is
+    named, since a pulse is play, which nothing here follows. At rest is
+    where that cell settles with nothing forced, which is what a machine
+    is written in (:func:`rest_states`): with nothing forced the settling
+    is the rest, so only a state that cannot be said or a piston's travel
+    through the cell fires it, and a stale cell's settling, dust given its
+    sides, say, does not; with a cell forced, a state other than that
+    rest, or one that cannot be said, a forced cell's own or a piston's
+    travel through it, fires it, in any round. An observer outside the
+    cells watching a cell whose settled state is not its rest is named
+    the same way, and an observer among the cells watching a cell outside
+    them that the settling leaves not at rest, or that could not be read
+    or judged near a change, fires as well: the cells are settled again
+    with it fired from the start. A cell that changes in some round and
+    comes back is not followed outside the cells.
+
     A view that keeps a ``seen`` list is told every place a settle asks
     for entities. ``NBTError`` for a forced cell outside ``cells``."""
+    return _settle(view, cells, forced=forced, rounds=rounds)
+
+
+def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
+            rest=None, fire=None) -> Settled:
+    """:func:`settle`, with ``rest`` the states the cells settle to with
+    nothing forced (``Settled.states``), where the caller has them --
+    settled here where an observer needs them and the caller has not --
+    and ``fire`` ``{cell: why}`` the observers among the cells to settle
+    fired from the start, as an observer watching a cell outside them that
+    the settling leaves not at rest is."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -4871,6 +5079,9 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     unjudged: dict = {}
     region: list = []
     kinds: dict = {}
+    # The unpowered observers among the cells, which fire where the cell
+    # each faces settles otherwise than it stands at rest.
+    watchers: list = []
     for cell in asked:
         state = base.state(cell)
         if state is None:
@@ -4893,6 +5104,20 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                 unjudged[cell] = Unjudged(cell, state, (
                     f"{_fault(base, found).reason}, which settling does not "
                     f"follow"))
+        elif cell not in held and _sensor_rest(state) is not None:
+            # An observer or a daylight detector: held as it stands. A
+            # detector's power is the world's, and an observer stored
+            # powered is a fault nothing clears in a chunk, so both are
+            # named; an unpowered observer watches the cell it faces as the
+            # rounds go.
+            found = _next(base, cell, state)
+            if found.note[:1] == ("stuck",):
+                unjudged[cell] = Unjudged(cell, state, (
+                    f"{found.note[2]}, which settling does not follow"))
+            elif found.note:
+                unjudged[cell] = Unjudged(cell, state, found.note[2])
+            elif found.watch:
+                watchers.append(cell)
         elif cell not in held and _considered(state):
             unjudged[cell] = Unjudged(cell, state, _no_rest_rule(state))
     free = [cell for cell in region if cell not in held]
@@ -4938,6 +5163,58 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     for loop in loops:
         if reached.intersection(loop):
             stick(loop)
+    # Each observer that fires as the circuit settles, with why: what it
+    # gives out of its back is then an unknown 0..15 for the rest of the
+    # settle, since a pulse is play, which nothing here follows.
+    fired_observers: dict = {}
+
+    def watched(cell):
+        return _at(cell, _properties(base.state(cell))["facing"])
+
+    def fires(cell, changes: bool) -> Unknown:
+        sees = watched(cell)
+        if changes:
+            why = (f"the observer at {cell} watches {sees}, which changes as "
+                   f"the circuit settles: it fires, and a pulse is play, which "
+                   f"nothing here follows")
+        else:
+            why = (f"the observer at {cell} watches {sees}, whose state as the "
+                   f"circuit settles cannot be said: whether it fires cannot "
+                   f"be said, and a pulse is play, which nothing here follows")
+        fired_observers[cell] = why
+        return Unknown(why, cells=(cell, sees))
+
+    # What a watched cell stands in at rest: with a cell forced, what it
+    # settles to with nothing forced, settled once and only where it is
+    # asked; with nothing forced, the settling is the rest, and no watched
+    # cell's own settling fires its observer.
+    resting: list = [rest]
+
+    def at_rest(sees):
+        if resting[0] is None:
+            resting[0] = _settle(view, asked, rounds=rounds).states
+        return resting[0].get(sees, view.state(sees))
+
+    def judge(cell, now) -> Unknown | None:
+        """The observer at ``cell`` fired, where the cell it watches stands
+        in ``now`` against its rest; else None. Only with a cell forced."""
+        was = at_rest(watched(cell))
+        if isinstance(was, Unknown) or isinstance(now, Unknown):
+            return fires(cell, False)
+        if now != was:
+            return fires(cell, True)
+        return None
+
+    fire = dict(fire or {})
+    for cell in watchers:
+        sees = watched(cell)
+        if cell in fire:
+            fired_observers[cell] = fire[cell]
+            sticky[cell] = Unknown(fire[cell], cells=(cell, sees))
+        elif sees in held:
+            fired_now = judge(cell, base.state(sees))
+            if fired_now is not None:
+                sticky[cell] = fired_now
     states = {cell: base.state(cell) for cell in free}
     unsure = dict(sticky)
     # Each comparator's output as its block entity holds it, carried from
@@ -4975,7 +5252,7 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                                      else shape.with_properties(power=level))
         now = _Unsure(base.with_cells(next_states),
                       {**{cell: value for cell, value in unsure.items()
-                          if kinds[cell] != "dust"}, **next_unsure},
+                          if kinds.get(cell) != "dust"}, **next_unsure},
                       outputs, moving, told)
         fresh: dict = {}
         setting: dict = {}
@@ -5065,11 +5342,34 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                     f"order the game updates them in, which this model does not "
                     f"follow", cells=(cell, *met))
                 next_states[cell] = states[cell]
+        # An observer whose watched cell this round leaves otherwise than it
+        # stands at rest -- a state, an unknown, or a travel through it --
+        # fires, and what it gives is unknown from the next round on.
+        newly = set()
+        for cell in watchers:
+            if cell in sticky:
+                continue
+            sees = watched(cell)
+            moved_through = any(
+                moves is None or sees in posed or sees in moves
+                for _word, posed, moves in (*setting.values(), *traveled.values()))
+            if sees in next_unsure and sees not in held:
+                fresh[cell] = next_unsure[cell] = fires(cell, False)
+            elif moved_through:
+                fresh[cell] = next_unsure[cell] = fires(cell, True)
+            elif held and sees in next_states and sees not in held:
+                fired_now = judge(cell, next_states[sees])
+                if fired_now is None:
+                    continue
+                fresh[cell] = next_unsure[cell] = fired_now
+            else:
+                continue
+            newly.add(cell)
         sticky.update(fresh)
         shifted = {cell for cell in free
                    if next_states[cell] != states[cell]
                    or next_unsure.get(cell) != unsure.get(cell)
-                   or next_outputs.get(cell) != outputs.get(cell)}
+                   or next_outputs.get(cell) != outputs.get(cell)} | newly
         for loop in loops:
             if loop not in marked and shifted.intersection(loop):
                 stick(loop)
@@ -5137,27 +5437,87 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
                 and not isinstance(final[cell], Unknown)):
             unjudged.setdefault(cell, Unjudged(cell, base.state(cell), (
                 f"{notes[cell][2]}, which settling does not follow")))
+    for cell in sorted(fired_observers):
+        unjudged.setdefault(cell, Unjudged(cell, base.state(cell),
+                                           fired_observers[cell]))
     # What the settled cells leave beside them: a play property nobody can
     # say reads as unknown; a shape nobody can say reads as itself.
     settled_view = _Unsure(base.with_cells(states), {
-        cell: value for cell, value in unsure.items() if cell in final},
+        cell: value for cell, value in unsure.items()
+        if cell in final or cell in fired_observers},
         settled_outputs, moving, told)
     outside = []
+    # The cells outside that the settling leaves not at rest, or that could
+    # not be read or judged: an observer among the cells watching one fires.
+    doubtful: set = set()
     near = sorted({(x + dx, y + dy, z + dz) for (x, y, z) in changed
                    for dx, dy, dz in _NEAR} - inside)
     for cell in near:
         state = settled_view.state(cell)
         if state is None:
+            doubtful.add(cell)
             unjudged.setdefault(cell, Unjudged(
                 cell, None, settled_view.why(cell) or f"{cell} was not read"))
+            continue
+        if (_sensor_rest(state) == "observer"
+                and _properties(state)["powered"] != "true"):
+            sees = _at(cell, _properties(state)["facing"])
+            if sees not in changed:
+                continue
+            now = final.get(sees, base.state(sees))
+            if isinstance(now, Unknown):
+                why = (f"the observer at {cell} watches {sees}, whose state as "
+                       f"the circuit settles cannot be said: whether it fires "
+                       f"cannot be said, and a pulse is play, which nothing here "
+                       f"follows")
+            elif not held:
+                continue
+            else:
+                was = at_rest(sees)
+                if isinstance(was, Unknown):
+                    why = (f"the observer at {cell} watches {sees}, whose state "
+                           f"at rest cannot be said: whether it fires cannot be "
+                           f"said, and a pulse is play, which nothing here "
+                           f"follows")
+                elif now != was:
+                    why = (f"the observer at {cell} watches {sees}, which changes "
+                           f"as the circuit settles: it fires, and a pulse is "
+                           f"play, which nothing here follows")
+                else:
+                    continue
+            unjudged.setdefault(cell, Unjudged(cell, state, why))
             continue
         if _family(state) is None:
             continue
         found = _next(settled_view, cell, state)
         if isinstance(found, Unknown):
+            doubtful.add(cell)
             unjudged.setdefault(cell, Unjudged(cell, state, found.reason))
         elif not found.at_rest:
+            doubtful.add(cell)
             outside.append(_fault(settled_view, found))
+    # An observer among the cells watching a cell outside them that the
+    # settling leaves not at rest fires at that cell's next update: settle
+    # again with it fired from the start.
+    late: dict = {}
+    for cell in watchers:
+        sees = watched(cell)
+        if cell in fired_observers or sees in inside or sees not in doubtful:
+            continue
+        if settled_view.state(sees) is None or not any(
+                fault.cell == sees for fault in outside):
+            late[cell] = (f"the observer at {cell} watches {sees}, outside the "
+                          f"cells, which could not be read or judged as the "
+                          f"circuit settles: whether it fires cannot be said, "
+                          f"and a pulse is play, which nothing here follows")
+        else:
+            late[cell] = (f"the observer at {cell} watches {sees}, outside the "
+                          f"cells, which the circuit leaves not at rest: it fires "
+                          f"at that cell's next update, and a pulse is play, "
+                          f"which nothing here follows")
+    if late:
+        return _settle(view, asked, forced=forced, rounds=rounds,
+                       rest=resting[0], fire={**fire, **late})
     return Settled(final, changed, applied, loops, tuple(outside),
                    tuple(unjudged[cell] for cell in sorted(unjudged)),
                    tuple(sorted(settled_outputs.items())))
@@ -5464,6 +5824,22 @@ def worked(state) -> BlockState:
     return state.with_properties(powered=_text(thrown))
 
 
+def other_reading(state) -> BlockState:
+    """The state a daylight detector is tried at as a net's source: a
+    detector at power 0 at power 1, the weakest night, and at any other
+    power at 0 -- the sky and the clock set its power, so no hand works
+    it, and power 1 is the least it gives anything once it gives at all.
+    A sink reached only at a higher power is unreached by it: a rule
+    makes its loads read the detector's least power, or stands them beside
+    it. ``NBTError`` for any other block (:func:`worked` is the lever's)."""
+    state = loads_as(state)
+    if _sensor_rest(state) != "daylight detector":
+        raise NBTError(f"no other reading is tried here of {_named_block(state)}: "
+                       f"only of a daylight detector")
+    lit = _properties(state)["power"] != "0"
+    return state.with_properties(power="0" if lit else "1")
+
+
 def reach(view: PlanView, cells, trials) -> ReachReport:
     """Whether each net's drivers reach its loads: the circuit among
     ``cells`` settled as it stands (:func:`settle`), and again with each
@@ -5480,8 +5856,9 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
     driver or a load outside ``cells``, and for a load of any other block.
     Exact under the game's
     rules where the circuit holds no loop a driver disturbs; a loop, a
-    lock that moves, a comparator reading contents that move, and
-    whatever reads them are unjudged."""
+    lock that moves, a comparator reading contents that move, an observer
+    whose watched cell a driver changes, and whatever reads them are
+    unjudged."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -5508,7 +5885,8 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
     for trial in plan:
         mine: dict = {load: [] for load in trial.loads}
         for driver in trial.drivers:
-            active = settle(view, asked, forced={driver.cell: driver.active})
+            active = _settle(view, asked, forced={driver.cell: driver.active},
+                             rest=rest.states)
             for each in active.unjudged:
                 unjudged.setdefault(each.cell, each)
             for fault in active.outside:
@@ -5532,12 +5910,12 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
                     f"reaches {noun} at {load} is not judged")))
             elif unsure:
                 findings.append(Finding("unjudged", trial.name, load, (
-                    f"whether throwing {_drivers_words(view, tried)} changes "
+                    f"whether {_drivers_trying(view, tried)} changes "
                     f"{noun} at {load} cannot be said: "
                     f"{_merged(unsure, 0, 1).reason}")))
             else:
                 findings.append(Finding("unreached", trial.name, load, (
-                    f"with {_drivers_words(view, tried)} thrown {noun} at {load} "
+                    f"with {_drivers_tried(view, tried)} {noun} at {load} "
                     f"stays {tried[0].rest}, as it is at rest")))
     findings.sort(key=lambda each: (each.net, each.cell, each.kind, each.reason))
     loads = sum(len(trial.loads) for trial in plan)
@@ -5560,6 +5938,42 @@ def _drivers_words(view, tried) -> str:
         noun = "the driver" if state is None else _the(state)
         return f"{noun} at {drivers[0]}"
     return f"any one of the {len(drivers)} drivers at {_cells_words(drivers)}"
+
+
+def _detectors_among(view, tried) -> int:
+    """How many of the drivers a load was tried against are daylight
+    detectors, which no hand throws: each is read at its other reading."""
+    return sum(1 for cell in {each.driver for each in tried}
+               if view.state(cell) is not None
+               and _sensor_rest(view.state(cell)) == "daylight detector")
+
+
+def _drivers_tried(view, tried) -> str:
+    """The drivers a load was tried against, as each was tried: a lever
+    thrown, a daylight detector read at its other reading
+    (:func:`other_reading`)."""
+    words = _drivers_words(view, tried)
+    detectors = _detectors_among(view, tried)
+    drivers = len({each.driver for each in tried})
+    if not detectors:
+        return f"{words} thrown"
+    if drivers == 1:
+        return f"{words} read at its other reading"
+    return (f"{words} (a lever thrown, a daylight detector read at its other "
+            f"reading)")
+
+
+def _drivers_trying(view, tried) -> str:
+    """:func:`_drivers_tried` as the subject of a sentence."""
+    words = _drivers_words(view, tried)
+    detectors = _detectors_among(view, tried)
+    drivers = len({each.driver for each in tried})
+    if not detectors:
+        return f"throwing {words}"
+    if drivers == 1:
+        return f"reading {words} at its other reading"
+    return (f"{words} (a lever thrown, a daylight detector read at its other "
+            f"reading)")
 
 
 def _nets_of(nets) -> list:
@@ -5591,10 +6005,13 @@ def unreached(view: PlanView, nets, *, cells) -> list:
     net and cell, is a :class:`Finding` ``"unreached"`` for each sink no
     source of its net changes, and a :class:`Finding` ``"unjudged"`` for
     each sink whose outcome cannot be said, each source no rule here can
-    throw (anything but a lever) or read, and each sink with no reading
-    -- a sink a source that could not be thrown might reach is unjudged,
-    never unreached. It never raises for what it cannot judge: it names
-    it. ``NBTError`` for a source or a sink outside ``cells``."""
+    throw (anything but a lever and a daylight detector) or read, and each
+    sink with no reading -- a sink a source that could not be thrown might
+    reach is unjudged, never unreached. A daylight detector is a source no
+    hand throws, tried at its other reading (:func:`other_reading`): power 1
+    where it is written at 0, the weakest night. It never raises for what
+    it cannot judge: it names it. ``NBTError`` for a source or a sink
+    outside ``cells``."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -5615,11 +6032,14 @@ def unreached(view: PlanView, nets, *, cells) -> list:
                 findings.append(Finding("unjudged", name, source, (
                     f"the source could not be read: "
                     f"{view.why(source) or 'it was not read'}")))
+            elif _sensor_rest(state) == "daylight detector":
+                drivers.append(Driver(source, other_reading(state)))
             elif _family(state) != "lever":
                 untried.setdefault(name, []).append(source)
                 findings.append(Finding("unjudged", name, source, (
                     f"no rule here says what a hand does to {_named_block(state)} "
-                    f"in this phase: only to a lever")))
+                    f"in this phase: only to a lever, and a daylight detector is "
+                    f"tried at its other reading")))
             else:
                 drivers.append(Driver(source, worked(state)))
         loads = []

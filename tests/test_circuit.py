@@ -670,10 +670,12 @@ class ConstructionTests(unittest.TestCase):
         unplaced circuit its constructor makes again from its own parts,
         ports, nets and volume, what its blocks and entities hold with it;
         between them every kind of part a session types -- each but
-        ``found``, which only a read makes, and phase 3's ``piston``,
+        ``found``, which only a read makes, phase 3's ``piston``,
         ``slime`` and ``honey``, whose circuits are the motion rigs'
-        (``rigs.motion_cases()``) and the retractable bridge's, so that no
-        sample's layout or schematic moves -- a tiled and a joined circuit,
+        (``rigs.motion_cases()``) and the retractable bridge's, and group
+        1's ``observer`` and ``detector``, whose circuits are the catalog
+        slices built on them, so that no sample's layout or schematic moves
+        -- a tiled and a joined circuit,
         an items net, and a circuit holding block entities and one holding
         entities."""
         self.assertEqual(list(SAMPLES), ["lamp line", "dust shapes",
@@ -693,7 +695,7 @@ class ConstructionTests(unittest.TestCase):
         self.assertEqual({part.kind for c in SAMPLES.values()
                           for part in c.parts},
                          set(PART_KINDS) - {"found", "piston", "slime",
-                                            "honey"})
+                                            "honey", "observer", "detector"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -7101,6 +7103,168 @@ class ExampleTests(unittest.TestCase):
         self.assertTrue(err.startswith(
             f"error: 'lamp line' could not be written to {path}: "), err)
         self.assertFalse(os.path.exists(path))
+
+
+#: A circuit holding group 1's two parts, made here from parts and no rule:
+#: an inverted daylight detector on stone, dust beside it, an observer
+#: watching the dust, and the lamp behind the observer.
+SENSOR_DETECTOR = (0, 0, 0)
+SENSOR_OBSERVER = (2, 0, 0)
+
+
+def sensors(*, detectors=(SENSOR_DETECTOR,)) -> Circuit:
+    """:data:`SENSOR_DETECTOR`'s detector (or one at each of
+    ``detectors``), the dust east of it on stone, the observer east of the
+    dust watching it, and a lamp east of the observer, on its back."""
+    made = [Part.detector(cell, inverted=True) for cell in detectors]
+    made += [stone((0, -1, 0), casing=True), stone((1, -1, 0), casing=True),
+             Part.dust((1, 0, 0)),
+             Part.observer(SENSOR_OBSERVER, watching="west"),
+             Part.lamp((3, 0, 0))]
+    return Circuit(made, name="sensors")
+
+
+class SensorTests(MachineSceneCase):
+    """Group 1's two parts in a circuit: what it needs of where it stands
+    -- the sky over each daylight detector, local and in the world, which
+    no other part needs -- and the two through a ``.schem`` and through a
+    world, read back in every frame as themselves, the observer watching
+    the side its frame turned its own to and the detector with its block
+    entity."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_a_detector_needs_the_sky_and_nothing_else_needs_anything(self):
+        c = sensors()
+        self.assertEqual(c.needs, (("sky", SENSOR_DETECTOR),))
+        two = sensors(detectors=((0, 0, 1), SENSOR_DETECTOR))
+        self.assertEqual(two.needs, (("sky", SENSOR_DETECTOR),
+                                     ("sky", (0, 0, 1))), "in cell order")
+        for name, sample in SAMPLES.items():
+            self.assertEqual(sample.needs, (), name)
+        for origin, (facing, mirrored) in zip(SLOTS, FRAMES):
+            frame = Frame(origin, facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = two.turned(frame)
+                self.assertEqual(placed.needs, two.needs,
+                                 "needs are local, placed or not")
+                self.assertEqual(
+                    placed.world_needs(),
+                    tuple(("sky", cell) for cell in
+                          sorted(placed.world_cell(local)
+                                 for _, local in two.needs)))
+                for _, cell in placed.world_needs():
+                    self.assertEqual(placed.world_cells()[cell].name,
+                                     "minecraft:daylight_detector")
+        with self.assertRaises(NBTError) as caught:
+            c.world_needs()
+        self.assertIn("circuit 'sensors' is not placed yet",
+                      str(caught.exception))
+        self.assertEqual(lamp_line().at(0, 63, 0).world_needs(), ())
+
+    def test_the_two_are_said_and_counted_by_kind(self):
+        c = sensors()
+        said = c.describe().splitlines()
+        self.assertIn("  observer at (2, 0, 0) watching west", said)
+        self.assertIn("  daylight detector at (0, 0, 0), inverted, power 0",
+                      said)
+        self.assertIn("1 observer, 1 daylight detector", said[1])
+        self.assertEqual(c.layout_format, CONTENTS_FORMAT,
+                         "a detector keeps a block entity")
+        self.assertEqual(dict(c.block_entities),
+                         {SENSOR_DETECTOR:
+                          Contents.empty("minecraft:daylight_detector")})
+        with self.assertRaises(NBTError) as caught:
+            Circuit([Part.observer((0, 0, 0), watching="up")], name="kept",
+                    volume={(0, 0, 0): "access"})
+        self.assertIn("and puts an observer there", str(caught.exception))
+
+    def test_a_schem_gives_the_two_back_in_every_frame(self):
+        c = sensors()
+        for version in (3, 2):
+            with self.subTest(version=version):
+                path = os.path.join(self.directory, "sensors.schem")
+                c.to_schematic(5023).save(path, version=version)
+                back = Circuit.from_schematic(Schematic.load(path))
+                self.assertEqual(back, c)
+                self.assertEqual(held(back), held(c))
+                self.assertEqual(back.needs, c.needs)
+        for origin, (facing, mirrored) in zip(SLOTS, FRAMES):
+            frame = Frame(origin, facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = c.turned(frame)
+                path = os.path.join(self.directory, "placed.schem")
+                placed.to_schematic(5023).save(path)
+                back = Circuit.from_schematic(
+                    Schematic.load(path)).at(*frame.origin)
+                for answer in ("world_cells", "world_block_entities",
+                               "world_needs"):
+                    self.assertEqual(getattr(back, answer)(),
+                                     getattr(placed, answer)(), answer)
+                self.assertEqual(back.layout_digest(), placed.placed_digest())
+                watching = [part.intent["watching"] for part in back.parts
+                            if part.kind == "observer"]
+                self.assertEqual(watching, [frame.heading("west")])
+
+    def test_the_two_read_back_off_a_world_in_every_frame(self):
+        c = sensors()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(dict(read.unplaced().blocks), dict(c.blocks))
+                self.assertEqual(held(read.unplaced()), held(c))
+                self.assertIn(Part.observer(SENSOR_OBSERVER,
+                                            watching="west"),
+                              read.unplaced().parts)
+                self.assertIn(Part.detector(SENSOR_DETECTOR, inverted=True),
+                              read.unplaced().parts)
+                self.assertEqual(read.layout_digest(), c.layout_digest())
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+                self.assertEqual(read.world_block_entities(),
+                                 p.world_block_entities())
+                self.assertEqual(read.world_needs(), p.world_needs())
+
+    def test_the_dust_an_observer_watches_is_laid_at_its_settled_state(self):
+        """The circuit hands the signal model its dust at the sides and
+        power the wire rule settles it to, so the model given its cells,
+        nothing forced, finds the watched dust at rest: nothing for the
+        observer to fire on, no load behind it unjudged, and only the
+        detector, whose power is the world's, named."""
+        from heaton_voxel.craft import redstone
+        from heaton_voxel.craft._plan import PlanView
+
+        c = sensors()
+        watched = (1, 0, 0)
+        self.assertEqual(c.wire_cells, (watched,))
+        view = PlanView.of(dict(c.blocks), block_entities={
+            cell: value.tag() for cell, value in c.block_entities.items()})
+        again = redstone.wire_sides(view, watched)
+        self.assertEqual({side: again.properties[side] for side in SIDES},
+                         {side: c.blocks[watched].properties[side]
+                          for side in SIDES})
+        self.assertEqual(redstone.settle_wires(view, [watched]),
+                         {watched: int(c.blocks[watched].properties["power"])})
+        cells = sorted(c.blocks)
+        settled = redstone.settle(view, cells)
+        self.assertEqual(settled.changed, ())
+        self.assertEqual([found.cell for found in settled.unjudged],
+                         [SENSOR_DETECTOR])
+        rest = redstone.rest_states(view, cells)
+        self.assertEqual(rest[watched], c.blocks[watched])
+        self.assertEqual(rest[(3, 0, 0)], c.blocks[(3, 0, 0)])
+
+    def test_the_mirror_moves_watching_as_it_moves_pushing(self):
+        c = sensors()
+        mirrored = c.mirrored()
+        observers = [part for part in mirrored.parts
+                     if part.kind == "observer"]
+        self.assertEqual(observers, [Part.observer((-2, 0, 0),
+                                                   watching="east")])
+        self.assertEqual(mirrored.needs, (("sky", (0, 0, 0)),))
+        self.assertEqual(mirrored.mirrored(), c)
 
 
 if __name__ == "__main__":

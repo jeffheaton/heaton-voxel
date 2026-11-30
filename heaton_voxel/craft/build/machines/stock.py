@@ -29,12 +29,16 @@ a sample or an example imports these names and spells no item id itself.
 * :data:`FILTER`, the item a sorter's filter hopper holds four of, one a
   slot and custom-named, so that no stream item joins them and its
   comparator's reading never passes 3: a stick.
+* :data:`COUNTER`, what HopperClock passes between its two hoppers: an
+  item that stacks to 64, so that up to 64 of it are one slot and a
+  hopper holding them reads at most 3, and that no block shares its id
+  with: an iron nugget.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["CARGO", "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD",
-           "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
+__all__ = ["CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
+           "HELD", "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
            "SORTED_THIRD", "STRAY", "STRAY_ELSE"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
@@ -78,3 +82,7 @@ STRAY_ELSE = "minecraft:flint"
 
 #: The item a sorter's filter holds four of, custom-named, one a slot.
 FILTER = "minecraft:stick"
+
+#: What HopperClock passes between its two hoppers: stacks to 64, and no
+#: block shares its id.
+COUNTER = "minecraft:iron_nugget"

@@ -169,26 +169,24 @@ __all__ = ["MotionCheck", "SignalCheck", "motion_check", "played",
 #: them now. A piston's and a sticky piston's ``extended``
 #: (``PistonBaseBlock.triggerEvent``) stood here until the game's runs of
 #: the motion rigs and the retractable bridge, vendored on 2026-11-29,
-#: showed the game changing each, and proven.PLAYED holds them now. A
-#: dispenser's ``triggered``, a comparator's ``powered`` and a furnace's
-#: ``lit`` stand: no rig's trace sees those cells change after its wake,
-#: since each watches its control and what its part acts on, and a
-#: furnace only as it is filled, before it lights.
+#: showed the game changing each, and proven.PLAYED holds them now. Five
+#: more stood here until the game's runs of the core set's first group,
+#: vendored on 2026-11-30, showed each after its wake: an observer's
+#: ``powered`` (ObserverTap's ``pulse``, family ``sensors``), a daylight
+#: detector's ``power`` (NightLights' ``midnight`` and ``night``, family
+#: ``lights``, and DaylightClock's ``dusk`` and ``dawn``), a torch's and
+#: a wall torch's ``lit`` (SwitchedLights' ``on_off``), and a comparator's
+#: ``powered`` (HopperClock's ``run``, family ``clocks``); proven.PLAYED
+#: holds them now. A repeater's ``locked``, a dispenser's ``triggered``, a
+#: furnace's, smoker's and blast furnace's ``lit`` and a barrel's ``open``
+#: stand: no vendored trace sees those cells change after its wake.
 _PLAY_CHOICES = {
-    ("minecraft:redstone_torch", "lit"):
-        "a torch goes out while the block it stands on is powered, and "
-        "comes back on when it is not (RedstoneTorchBlock.tick)",
-    ("minecraft:redstone_wall_torch", "lit"):
-        "the same, for the block it hangs on (RedstoneWallTorchBlock)",
     ("minecraft:repeater", "locked"):
         "a repeater locks while a diode powers its side "
         "(RepeaterBlock.updateShape, isLocked)",
     ("minecraft:dispenser", "triggered"):
         "a dispenser is triggered while it is powered, and fires as it is "
         "(DispenserBlock.neighborChanged)",
-    ("minecraft:comparator", "powered"):
-        "a comparator is powered while it gives a signal "
-        "(ComparatorBlock.refreshOutputState)",
     ("minecraft:furnace", "lit"):
         "a furnace is lit while it burns fuel "
         "(AbstractFurnaceBlockEntity.serverTick)",

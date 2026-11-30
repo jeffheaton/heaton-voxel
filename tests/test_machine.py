@@ -27,8 +27,10 @@ under the shipped play table, and the stand-in verdicts the writer's tests
 patch in held to the shipped ones -- and the last three methods of
 ``PlayTableTests``: the shipped ``proven.PLAYED`` holding the slice's
 play; every play a choice ever named still played as the game's runs take
-choices over, a locked hopper, a triggered dropper and a piston's base
-found extended standing by the shipped table alone; and no named choice
+choices over, a locked hopper, a triggered dropper, a piston's base
+found extended, and the observer, the daylight detector, the torches and
+the comparator the first group's runs showed, standing by the shipped
+table alone; and no named choice
 it covers, which would be stale. The switch's own verdicts, measures and snapshots are
 ``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``.
 
@@ -80,9 +82,12 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
 )
 from heaton_voxel.craft.build.machines.mixin import (  # noqa: E402
     _ASPECT,
+    _BORDER_ASPECT,
     _PLAY,
+    _SKY_ASPECT,
     MachineMixin,
     MachineResult,
+    _chunk_borders,
 )
 from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
 from heaton_voxel.craft.build.machines.proof import (  # noqa: E402
@@ -564,13 +569,12 @@ class PlayTableTests(unittest.TestCase):
     #: the game's method that moves it (javap 26.3). No rig's trace sees
     #: these cells change after its wake: each watches its control and what
     #: its part acts on, and a furnace only as it is filled, before it
-    #: lights.
+    #: lights. A comparator's ``powered`` stood here until HopperClock's runs
+    #: showed it (:attr:`GROUP1_SHOWN`).
     CONTAINER_CHOICES = {
         ("minecraft:barrel", "open"): "BarrelBlockEntity.updateBlockState",
         ("minecraft:blast_furnace", "lit"):
             "AbstractFurnaceBlockEntity.serverTick",
-        ("minecraft:comparator", "powered"):
-            "ComparatorBlock.refreshOutputState",
         ("minecraft:dispenser", "triggered"): "DispenserBlock.neighborChanged",
         ("minecraft:furnace", "lit"): "AbstractFurnaceBlockEntity.serverTick",
         ("minecraft:smoker", "lit"): "AbstractFurnaceBlockEntity.serverTick",
@@ -586,6 +590,28 @@ class PlayTableTests(unittest.TestCase):
         ("minecraft:hopper", "enabled"): "HopperBlock.checkPoweredState",
     }
 
+    #: The play the game's runs of the core set's first group showed, each
+    #: after its case's wake, vendored on 2026-11-30, with the game's method
+    #: that moves it (javap 26.3): an observer powered for its pulse
+    #: (ObserverTap, ``sensors.json``), a daylight detector's power set from
+    #: the sky (NightLights, ``lights.json``, and DaylightClock,
+    #: ``clocks.json``), a torch and a wall torch put out by the block they
+    #: stand or hang on (SwitchedLights, ``lights.json``, and the wall torch
+    #: by RepeaterClock too), and a comparator powered while it gives a
+    #: signal (HopperClock, ``clocks.json``). Each was named among the
+    #: choices until then -- the torches' and the comparator's since the
+    #: model's slice, the two sensors' from the group's own start -- and is
+    #: the shipped table's since.
+    GROUP1_SHOWN = {
+        ("minecraft:comparator", "powered"):
+            "ComparatorBlock.refreshOutputState",
+        ("minecraft:daylight_detector", "power"):
+            "DaylightDetectorBlock.updateSignalStrength",
+        ("minecraft:observer", "powered"): "ObserverBlock.tick",
+        ("minecraft:redstone_torch", "lit"): "RedstoneTorchBlock.tick",
+        ("minecraft:redstone_wall_torch", "lit"): "RedstoneTorchBlock.tick",
+    }
+
     #: The play of a piston's base, ``extended`` while its arm is out, set
     #: by the game's method named (javap 26.3): named among the choices
     #: until the game's runs of the motion rigs and the retractable bridge
@@ -598,19 +624,19 @@ class PlayTableTests(unittest.TestCase):
     }
 
     def test_the_choices_are_the_slices_and_the_containers(self):
-        """The three families of the model's slice whose play no vendored
-        trace observes -- a torch's and a wall torch's lit, and a
-        repeater's lock -- and the six of the blocks that hold something
-        whose play none observes (:attr:`CONTAINER_CHOICES`); never the
-        hopper's or the dropper's (:attr:`CONTAINER_SHOWN`), nor a
+        """The one play of the model's slice no vendored trace observes --
+        a repeater's lock -- and the five of the blocks that hold something
+        whose play none observes (:attr:`CONTAINER_CHOICES`): six in all;
+        never the hopper's or the dropper's (:attr:`CONTAINER_SHOWN`), a
         piston's or a sticky piston's ``extended`` (:attr:`PISTON_SHOWN`),
+        nor the five the first group's runs showed (:attr:`GROUP1_SHOWN`),
         which the game's runs showed. A choice the shipped table comes to
         cover is stale, and goes once the game's runs show it."""
         self.assertEqual(sorted(_PLAY_CHOICES), sorted(
-            [("minecraft:redstone_torch", "lit"),
-             ("minecraft:redstone_wall_torch", "lit"),
-             ("minecraft:repeater", "locked"), *self.CONTAINER_CHOICES]))
-        for shown in sorted({**self.CONTAINER_SHOWN, **self.PISTON_SHOWN}):
+            [("minecraft:repeater", "locked"), *self.CONTAINER_CHOICES]))
+        self.assertEqual(len(_PLAY_CHOICES), 6)
+        for shown in sorted({**self.CONTAINER_SHOWN, **self.PISTON_SHOWN,
+                             **self.GROUP1_SHOWN}):
             with self.subTest(shown=shown):
                 self.assertNotIn(shown, _PLAY_CHOICES)
 
@@ -648,12 +674,67 @@ class PlayTableTests(unittest.TestCase):
                     self.assertFalse(
                         _same_standing(out, laid, played(laid.name)))
 
+    def test_each_play_the_first_group_showed_is_the_shipped_tables(self):
+        """Each of the five of :attr:`GROUP1_SHOWN` is a property its block
+        has, none of the build's (``NEVER_PLAY``), no named choice now, and
+        the shipped ``proven.PLAYED``'s, from the game's runs; so under the
+        shipped table a block found as play left it -- an observer powered,
+        a detector at another power, a torch or a wall torch out, a
+        comparator powered -- stands as the one its rule laid, while one
+        turned, inverted or set otherwise does not; and over a table
+        patched empty it is another block, since no choice keeps it played
+        now. A choice put back would pass the last half: shown on a scratch
+        copy, the observer's ``powered`` put back among the choices fails
+        it, naming the observer."""
+        for (block, prop), method in sorted(self.GROUP1_SHOWN.items()):
+            with self.subTest(block=block, prop=prop):
+                self.assertIn(block, BLOCK_IDS)
+                self.assertIn(prop, properties_of(block))
+                self.assertNotIn(prop, NEVER_PLAY)
+                self.assertNotIn((block, prop), _PLAY_CHOICES)
+                self.assertTrue(method.strip())
+                self.assertIn(prop, proven.PLAYED.get(block, frozenset()),
+                              f"the game's runs vendored {block}'s {prop}")
+        cases = (
+            ("minecraft:observer[facing=up,powered=true]",
+             "minecraft:observer[facing=up,powered=false]",
+             "minecraft:observer[facing=down,powered=false]"),
+            ("minecraft:daylight_detector[inverted=true,power=11]",
+             "minecraft:daylight_detector[inverted=true,power=0]",
+             "minecraft:daylight_detector[inverted=false,power=0]"),
+            ("minecraft:redstone_torch[lit=false]",
+             "minecraft:redstone_torch[lit=true]",
+             "minecraft:redstone_wall_torch[facing=north,lit=true]"),
+            ("minecraft:redstone_wall_torch[facing=east,lit=false]",
+             "minecraft:redstone_wall_torch[facing=east,lit=true]",
+             "minecraft:redstone_wall_torch[facing=west,lit=true]"),
+            ("minecraft:comparator[facing=north,mode=subtract,powered=true]",
+             "minecraft:comparator[facing=north,mode=subtract,powered=false]",
+             "minecraft:comparator[facing=north,mode=compare,powered=false]"),
+        )
+        self.assertEqual(sorted({BlockState.parse(laid).name for _, laid, _ in cases}),
+                         sorted(block for block, _ in self.GROUP1_SHOWN))
+        for found, laid, other in cases:
+            found, laid, other = (BlockState.parse(text) for text
+                                  in (found, laid, other))
+            with self.subTest(stands=laid.name, table="shipped"):
+                self.assertTrue(
+                    _same_standing(found, laid, played(laid.name)))
+                self.assertFalse(_same_crown(found, laid),
+                                 "at rest, play is no part of the rule")
+                self.assertFalse(
+                    _same_standing(other, laid, played(laid.name)))
+            with mock.patch.object(proven, "PLAYED", {}):
+                with self.subTest(stands=laid.name, table="empty"):
+                    self.assertFalse(
+                        _same_standing(found, laid, played(laid.name)))
+
     def test_each_container_choice_names_the_method_that_plays_it(self):
-        """Each of the six is a property its block has, none of the
+        """Each of the five is a property its block has, none of the
         build's (``NEVER_PLAY``), a play its own block moves -- a dispenser
-        triggered, a comparator powered, a furnace of any kind lit while it
-        burns, a barrel opened -- and its reason names the game's method
-        that moves it."""
+        triggered, a furnace of any kind lit while it burns, a barrel
+        opened -- and its reason names the game's method that moves it."""
+        self.assertEqual(len(self.CONTAINER_CHOICES), 5)
         for (block, prop), method in sorted(self.CONTAINER_CHOICES.items()):
             with self.subTest(block=block, prop=prop):
                 self.assertIn(block, BLOCK_IDS)
@@ -663,13 +744,13 @@ class PlayTableTests(unittest.TestCase):
 
     def test_a_container_choice_lets_its_play_stand_and_nothing_else(self):
         """With nothing traced, a triggered dispenser stands as one at
-        rest, a lit smoker as an unlit one, a powered comparator as one
-        that is not and an open barrel as a shut one -- and a hopper turned
-        another way, or a barrel's lid on another side, is another block.
-        So is a hopper a lever locks, beside the hopper a rule laid
-        enabled, and a triggered dropper, beside one at rest: their play is
-        no choice now, and stands only where the table says the game
-        changed it, as the shipped table does
+        rest, a lit smoker as an unlit one and an open barrel as a shut
+        one -- and a hopper turned another way, or a barrel's lid on
+        another side, is another block. So is a hopper a lever locks,
+        beside the hopper a rule laid enabled, a triggered dropper, beside
+        one at rest, and a powered comparator, beside one that is not:
+        their play is no choice now, and stands only where the table says
+        the game changed it, as the shipped table does
         (:meth:`test_no_play_is_lost_as_the_runs_take_choices_over`)."""
         pairs = (
             ("minecraft:dispenser[facing=down,triggered=true]",
@@ -680,7 +761,7 @@ class PlayTableTests(unittest.TestCase):
              "minecraft:barrel[facing=up,open=false]", True),
             ("minecraft:comparator[facing=north,mode=compare,powered=true]",
              "minecraft:comparator[facing=north,mode=compare,powered=false]",
-             True),
+             False),
             ("minecraft:hopper[enabled=true,facing=west]",
              "minecraft:hopper[enabled=true,facing=east]", False),
             ("minecraft:barrel[facing=down,open=false]",
@@ -720,8 +801,11 @@ class PlayTableTests(unittest.TestCase):
         with mock.patch.object(proven, "PLAYED", self.TRACED):
             self.assertEqual(played("minecraft:repeater"),
                              frozenset({"powered", "locked"}))
-            self.assertEqual(played("minecraft:redstone_torch"),
-                             frozenset({"lit"}))
+            self.assertEqual(played("minecraft:dispenser"),
+                             frozenset({"triggered"}))
+            # A torch's lit is the shipped table's since the first group's
+            # runs, and no choice: a table that does not hold it plays none.
+            self.assertEqual(played("minecraft:redstone_torch"), frozenset())
             self.assertEqual(played("minecraft:stone"), frozenset())
         # Unpatched, it is the shipped table's answer, whatever that holds.
         self.assertEqual(played("minecraft:redstone_lamp"),
@@ -760,25 +844,25 @@ class PlayTableTests(unittest.TestCase):
     def test_no_play_is_lost_as_the_runs_take_choices_over(self):
         """Every play the choices named before the game's runs of the part
         rigs were vendored -- the slice's three, the containers' six and
-        the two those runs showed (:attr:`CONTAINER_SHOWN`) -- and the two
-        a piston's base took on in phase 3 and the motion runs showed
-        (:attr:`PISTON_SHOWN`), thirteen in all, is still played under the
-        shipped table: the nine by the choices that stand, and a hopper's
-        ``enabled``, a dropper's ``triggered`` and the two pistons'
-        ``extended`` by the shipped ``proven.PLAYED`` alone, since no
-        choice names them now. So a hopper a lever locks stands as the
+        the two those runs showed (:attr:`CONTAINER_SHOWN`) -- the two a
+        piston's base took on in phase 3 and the motion runs showed
+        (:attr:`PISTON_SHOWN`), and the two sensors' the first group named,
+        fifteen in all, is still played under the shipped table: the six
+        by the choices that stand, and a hopper's ``enabled``, a dropper's
+        ``triggered``, the two pistons' ``extended`` and the five of
+        :attr:`GROUP1_SHOWN` -- the torches', the comparator's and the two
+        sensors' -- by the shipped ``proven.PLAYED`` alone, since no choice
+        names them now. So a hopper a lever locks stands as the
         hopper a rule laid enabled, and a triggered dropper as one at
         rest, wherever the writer or ``verify`` finds one played, while at
         rest neither is the rule's. A choice taken out takes nothing out
         of :func:`played` only where the shipped table holds it: shown on a
         scratch copy, the dispenser's ``triggered`` taken out of the
         choices fails this, naming it."""
-        named = [("minecraft:redstone_torch", "lit"),
-                 ("minecraft:redstone_wall_torch", "lit"),
-                 ("minecraft:repeater", "locked"),
+        named = [("minecraft:repeater", "locked"),
                  *self.CONTAINER_CHOICES, *self.CONTAINER_SHOWN,
-                 *self.PISTON_SHOWN]
-        self.assertEqual(len(set(named)), 13)
+                 *self.PISTON_SHOWN, *self.GROUP1_SHOWN]
+        self.assertEqual(len(set(named)), 15)
         for block, prop in sorted(named):
             with self.subTest(block=block, prop=prop):
                 self.assertIn(prop, played(block),
@@ -809,7 +893,11 @@ class PlayTableTests(unittest.TestCase):
         were taken out; those of the motion rigs and the retractable
         bridge, vendored on 2026-11-29, showed the two phase 3 named, a
         piston's and a sticky piston's ``extended``, which were taken out
-        too; none shows any of the nine that stand
+        too; those of the core set's first group, vendored on 2026-11-30,
+        showed five, an observer's ``powered``, a daylight detector's
+        ``power``, a torch's and a wall torch's ``lit`` and a comparator's
+        ``powered`` (:attr:`GROUP1_SHOWN`), which were taken out as well;
+        none shows any of the six that stand
         (``test_the_choices_are_the_slices_and_the_containers``).
         Shown on a scratch copy: the repeater's ``locked`` added to the
         shipped table fails it, naming that entry."""
@@ -2201,15 +2289,20 @@ class DeferredTests(WriterCase):
             "rest, its pistons retracted"])
 
     def test_what_a_machine_needs_of_where_it_stands_is_refused(self):
+        """A need nothing judges yet is refused by name; the sky over a
+        daylight detector is not among them, since check 5 judges it
+        (``SkyTests``)."""
         directory, save, b = self.session()
+        needs = (("sky", (0, 0, 0)), ("dark", (0, 0, 0)))
         with mock.patch.object(Circuit, "needs",
-                               new=property(lambda self: ("sky", "dark"))):
-            self.assertRefused(
+                               new=property(lambda self: needs)):
+            refused = self.assertRefused(
                 b, directory, save,
                 lambda: b.machine(SWITCH.at(*AT), doorstep=DOOR,
                                   proof="static"),
-                "it needs sky, dark where it stands, which nothing here "
-                "judges yet")
+                "it needs ('dark', (0, 0, 0)) where it stands, which nothing "
+                "here judges yet")
+        self.assertNotIn("sky", str(refused))
 
     def test_tnt_asks_for_allow_destruction_and_a_worksite(self):
         placed = found_part(STONE, "minecraft:tnt", name="charge").at(20, 63,
@@ -3725,6 +3818,310 @@ class ShippedTests(MachineSceneCase):
                     for entry in found]
 
         self.assertEqual(read(shipped), read(stand_in))
+
+
+def detector_line() -> Circuit:
+    """A daylight detector, a dust and a lamp on a stone casing course,
+    three cells along x: a machine that needs the sky over its detector,
+    and a clock by the writer's reading, since it holds one."""
+    return Circuit(
+        [Part.block((a, -1, 0), STONE, casing=True) for a in range(3)]
+        + [Part.detector((0, 0, 0)), Part.dust((1, 0, 0)),
+           Part.lamp((2, 0, 0))], name="detector")
+
+
+def repeater_ring() -> Circuit:
+    """Four repeaters in a ring on a two-by-two stone casing, each feeding
+    the next: a loop the signal model finds, at rest unpowered."""
+    return Circuit(
+        [Part.block((a, -1, c), STONE, casing=True) for a in range(2)
+         for c in range(2)]
+        + [Part.repeater((0, 0, 0), toward="east"),
+           Part.repeater((1, 0, 0), toward="south"),
+           Part.repeater((1, 0, 1), toward="west"),
+           Part.repeater((0, 0, 1), toward="north")], name="ring")
+
+
+class SkyTests(WriterCase):
+    """Check 5's sky clause, ``finish()`` asking it again, what a detector
+    leaves not judged, and PLAN.md's chunk-border finding: a clock -- a
+    loop the signal model finds, or a daylight detector -- names each
+    chunk border the box of its cells crosses. Every circuit here is
+    written under verdicts of the test's own, handed to the Builder
+    (``Builder(verdicts=)``), since a detector's cell is not judged and so
+    a fault below ``run``."""
+
+    #: Where the detector line stands in one chunk, and astride x=16.
+    INSIDE = (20, 63, 20)
+    ASTRIDE = (15, 63, 20)
+
+    def setUp(self):
+        super().setUp()
+        self.detector = detector_line()
+        self.ring = repeater_ring()
+        self.table = {**switch_verdicts(), **switch_verdicts(self.detector),
+                      **switch_verdicts(self.ring)}
+
+    def builder(self, save, **arguments):
+        return Builder(save, verdicts=self.table, **arguments)
+
+    def test_the_sites_the_tests_stand_on_are_interior(self):
+        for circuit, at in ((self.detector, self.INSIDE),
+                            (self.detector, self.ASTRIDE),
+                            (self.detector, (30, 63, 30)),
+                            (self.ring, (15, 63, 15)),
+                            (self.ring, (20, 63, 20)),
+                            (SWITCH.circuit(), (10, 63, 4))):
+            with self.subTest(circuit=circuit.name, at=at):
+                low, high = circuit.at(*at).box(volume=False)
+                size = tuple(top - bottom + 1
+                             for bottom, top in zip(low, high))
+                self.assertIsNotNone(site_class(low, size))
+
+    def test_a_detector_needs_the_sky_and_the_ring_is_a_loop(self):
+        """The detector line's one need is the sky over its detector; the
+        ring holds none, and the model finds it a loop, while the switch
+        is no loop."""
+        self.assertEqual(self.detector.needs, (("sky", (0, 0, 0)),))
+        self.assertEqual(self.ring.needs, ())
+        _, save = self.scene()
+        for circuit, at, loops in ((self.ring, (15, 63, 15), 1),
+                                   (SWITCH.circuit(), (10, 63, 4), 0)):
+            placed = circuit.at(*at)
+            view = PlanView.over(save, overlay=placed.world_cells())
+            with self.subTest(circuit=circuit.name):
+                self.assertEqual(len(redstone.settle(
+                    view, sorted(placed.world_cells())).loops), loops)
+
+    def test_under_open_sky_it_is_written_at_run(self):
+        """Under open sky, at a verdict of the test's own: written at
+        ``run``, the sky checked, the detector's cell and what the sky
+        gives it named as not judged, no chunk border named in one chunk,
+        and finish() finding nothing."""
+        directory, save = self.scene()
+        b = self.builder(save)
+        result = b.machine(self.detector.at(*self.INSIDE))
+        self.assertEqual(result.proof.level, "run")
+        self.assertIn("checks made: arguments, what it holds, proof, world "
+                      "features, states, chunks and heights, the sky, chunk "
+                      "versions,", result.describe())
+        self.assertEqual(save.get_block(20, 64, 20).name,
+                         "minecraft:daylight_detector")
+        cell = [entry for entry in result.unjudged
+                if entry.startswith("(20, 64, 20) minecraft:daylight_"
+                                    "detector")]
+        self.assertEqual(len(cell), 1)
+        self.assertIn(_SKY_ASPECT, result.unjudged)
+        self.assertFalse([entry for entry in result.unjudged
+                          if "chunk border" in entry])
+        finished = b.finish()
+        self.assertEqual(finished.machines, [])
+        self.assertEqual(finished.machines_checked, 1)
+        # A machine with no detector lists no sky among its checks; the
+        # words appear in a detector's aspect too, so read the line.
+        _, save = self.scene()
+        switch = self.builder(save).machine(SWITCH.at(*AT), doorstep=DOOR)
+        checks = [line for line in switch.describe().splitlines()
+                  if line.startswith("checks made:")]
+        self.assertEqual(len(checks), 1)
+        self.assertIn("states, chunks and heights, chunk versions",
+                      checks[0])
+        self.assertNotIn("the sky", checks[0])
+
+    def test_the_volume_it_clears_is_no_cover(self):
+        """The sky is judged with the plan laid, the volume the machine
+        keeps clear among it: dirt over the detector in that volume is
+        cleared by ``dig=True`` and so no cover, the machine written at
+        ``run``; without ``dig`` it is refused by occupancy, never by the
+        sky."""
+        dug = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                       Part.detector((0, 0, 0))], name="dug",
+                      volume={(0, 1, 0): "clear"})
+        self.assertEqual(dug.needs, (("sky", (0, 0, 0)),))
+        table = switch_verdicts(dug)
+        directory, save = self.scene()
+        save.set_block(20, 65, 20, BlockState("minecraft:dirt"))
+        b = Builder(save, verdicts=table)
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(dug.at(*self.INSIDE)),
+            "(20, 65, 20) holds minecraft:dirt, in the space the machine "
+            "keeps clear (clear)")
+        self.assertNotIn("sky", str(refused))
+        result = b.machine(dug.at(*self.INSIDE), dig=True)
+        self.assertEqual(result.proof.level, "run")
+        self.assertEqual(result.cleared, 1)
+        self.assertEqual(save.get_block(20, 65, 20).name, "minecraft:air")
+        self.assertEqual(b.finish().machines, [])
+
+    def test_at_static_its_cell_is_refused_as_not_judged(self):
+        """Without the game's run, the detector's cell is not judged, and
+        so a fault: refused naming it, nothing written."""
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(self.detector.at(*self.INSIDE),
+                              proof="static"),
+            "would not be wired as its rule says",
+            "not judged, and the game has not run this layout: (20, 64, 20) "
+            "minecraft:daylight_detector")
+
+    def test_a_block_over_it_is_refused_and_leaves_the_session(self):
+        """A block of the world's over the detector, from a session that
+        has written a switch already: refused at check 5 naming the cell
+        and the block, saying it is stricter than the game, and the save,
+        the journal, the claims, the records and the rng as they were."""
+        directory, save = self.scene()
+        b = self.builder(save)
+        b.machine(SWITCH.at(*AT), doorstep=DOOR)
+        save.set_block(30, 80, 30, BlockState(STONE))
+        refused = self.assertLeftAsItWas(
+            b, directory, save,
+            lambda: b.machine(self.detector.at(30, 63, 30)),
+            "machine 'detector' cannot be written where it stands: the "
+            "daylight detector at (30, 64, 30) needs open sky over it, and "
+            "minecraft:stone stands over it at (30, 80, 30)",
+            "stricter than the game", "Nothing was written")
+        self.assertEqual(len(refused.faults), 1)
+
+    def test_glass_at_the_worlds_top_is_refused(self):
+        """Glass lets the game's sky light through; here every cell to
+        the world's top must be empty, its last one among them."""
+        directory, save = self.scene()
+        save.set_block(20, 319, 20, BlockState("minecraft:glass"))
+        b = self.builder(save)
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(self.detector.at(*self.INSIDE)),
+            "needs open sky over it, and minecraft:glass stands over it at "
+            "(20, 319, 20)", "whose sky light passes glass")
+
+    def test_its_own_block_over_it_is_refused(self):
+        """The circuit does not judge its own cover; the writer does, with
+        the plan laid: a block of the machine's own over its detector."""
+        covered = Circuit([Part.block((0, -1, 0), STONE, casing=True),
+                           Part.detector((0, 0, 0)),
+                           Part.block((0, 1, 0), STONE)], name="covered")
+        self.assertEqual(covered.needs, (("sky", (0, 0, 0)),))
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(covered.at(*self.INSIDE), proof="static"),
+            "machine 'covered' cannot be written where it stands: the "
+            "daylight detector at (20, 64, 20) needs open sky over it, and "
+            "minecraft:stone stands over it at (20, 65, 20)")
+
+    def test_in_the_nether_it_is_refused_as_not_judged(self):
+        """The same stone, copied into the nether: a detector there is
+        refused as not judged, no dimension type but the overworld's being
+        read, and nothing written in either dimension."""
+        directory, _ = self.scene()
+        nether = os.path.join(directory, "dimensions", "minecraft",
+                              "the_nether", "region")
+        shutil.copytree(os.path.join(directory, machine_scene.REGION_DIR),
+                        nether)
+        save = MinecraftSave.load(directory)
+
+        def files():
+            found = {}
+            for name in sorted(os.listdir(nether)):
+                with open(os.path.join(nether, name), "rb") as handle:
+                    found[name] = handle.read()
+            return found
+
+        before = files()
+        b = self.builder(save, dimension="minecraft:the_nether")
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(self.detector.at(*self.INSIDE)),
+            "the daylight detector at (20, 64, 20) needs the sky over it, "
+            "and it would stand in minecraft:the_nether, which is not "
+            "judged")
+        after = files()
+        self.assertEqual(sorted(after), sorted(before))
+        for name in after:
+            self.assertTrue(after[name] == before[name], f"{name} differs")
+
+    def test_in_the_end_it_is_refused_as_not_judged_and_nothing_more(self):
+        """The same stone, copied into the end: refused as not judged, as
+        any dimension but the overworld is, nothing written. The end's
+        dimension type has sky light (``the_end.json``, 26.3, under a fixed
+        time and a clock of its own), so the refusal is stricter than the
+        game and says so, and never says the end has no sky light or that
+        a detector does not tick there."""
+        directory, _ = self.scene()
+        end = os.path.join(directory, "dimensions", "minecraft", "the_end",
+                           "region")
+        shutil.copytree(os.path.join(directory, machine_scene.REGION_DIR),
+                        end)
+        save = MinecraftSave.load(directory)
+        b = self.builder(save, dimension="minecraft:the_end")
+        refused = self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(self.detector.at(*self.INSIDE)),
+            "the daylight detector at (20, 64, 20) needs the sky over it, "
+            "and it would stand in minecraft:the_end, which is not judged",
+            "stricter than the game")
+        words = str(refused)
+        for claim in ("has no sky", "have not", "no sky light",
+                      "ticks only where", "does not tick"):
+            self.assertNotIn(claim, words)
+
+    def test_finish_names_a_detector_roofed_over_afterwards(self):
+        directory, save = self.scene()
+        b = self.builder(save)
+        b.machine(self.detector.at(*self.INSIDE))
+        b.set(20, 70, 20, STONE)
+        finished = b.finish()
+        self.assertEqual(finished.machines, [
+            "machine 'detector': the daylight detector at (20, 64, 20) needs "
+            "open sky over it, and minecraft:stone stands over it at (20, 70, "
+            "20): every cell over a detector to the world's top must be "
+            "empty -- stricter than the game, whose sky light passes glass "
+            "and comes through leaves and water dimmed, which nothing here "
+            "follows"])
+
+    def test_a_clock_astride_a_chunk_border_names_each_border(self):
+        """The ring astride x=16 and z=16 names both, x first; the detector
+        line astride x=16 names it; each inside one chunk names none; and
+        the switch, no clock, names none astride x=16."""
+        cases = (
+            (self.ring, (15, 63, 15), None, [("x", 16), ("z", 16)]),
+            (self.ring, (20, 63, 20), None, []),
+            (self.detector, self.ASTRIDE, None, [("x", 16)]),
+            (self.detector, self.INSIDE, None, []),
+            (SWITCH.circuit(), (10, 63, 4), (10, 63, 1), []),
+        )
+        for circuit, at, doorstep, borders in cases:
+            with self.subTest(circuit=circuit.name, at=at):
+                _, save = self.scene()
+                b = self.builder(save)
+                result = b.machine(circuit.at(*at), doorstep=doorstep)
+                self.assertEqual(result.proof.level, "run")
+                said = [entry for entry in result.unjudged
+                        if "chunk border" in entry]
+                self.assertEqual(said, [
+                    _BORDER_ASPECT.format(axis=axis, at=where)
+                    for axis, where in borders])
+        self.assertEqual(
+            _BORDER_ASPECT.format(axis="x", at=16),
+            "it crosses the chunk border x=16: the game's test server "
+            "force-loads chunks, so a clock half in a chunk that has "
+            "stopped ticking is not run")
+        # Each site the cases call astride is: the switch, which names
+        # none, crosses x=16 as the detector line does.
+        for circuit, at, borders in (
+                (SWITCH.circuit(), (10, 63, 4), [("x", 16)]),
+                (self.detector, self.ASTRIDE, [("x", 16)]),
+                (self.ring, (15, 63, 15), [("x", 16), ("z", 16)])):
+            with self.subTest(crosses=circuit.name):
+                self.assertEqual(
+                    _chunk_borders(circuit.at(*at).world_cells()), borders)
+        self.assertEqual(_chunk_borders([(10, 63, 4), (20, 64, 15)]),
+                         [("x", 16)])
+        self.assertEqual(_chunk_borders([(-1, 0, -17), (0, 0, 15)]),
+                         [("x", 0), ("z", -16), ("z", 0)])
+        self.assertEqual(_chunk_borders([(16, 0, 16), (31, 0, 31)]), [])
 
 
 class DefinedOnceTests(unittest.TestCase):

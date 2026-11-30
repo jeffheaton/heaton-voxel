@@ -26,16 +26,26 @@ generates it, with ``fixtures/contents.json``). So a rule writing a block
 entity or an entity the game was never asked about fails here, naming the
 kind and the rule, and a case taken out of the corpus fails it. Each
 entry's rule is imported for it, so an entry lands with its rule.
+
+And the catalog's scenarios and cases are held here
+(``CatalogScenarioTests``): every scenario begins at rest -- a
+``Snapshot`` and ``Wake(changes=0)``, or a ``SetTime`` setting the stage --
+but for ``daylight_clock_night``'s ``dawn``, held by name; and no two cases
+``tools/probe_machines.py`` compiles share the key the probe and the pins
+file a case under, ``(id, facing, mirrored, scenario name)``.
 """
 
 from __future__ import annotations
 
 import ast
+import functools
+import importlib
 import os
 import re
 import sys
 import types
 import unittest
+from collections import Counter
 from unittest import mock
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,6 +57,14 @@ from heaton_voxel.craft.build.machines import (  # noqa: E402
     catalog, rigs, stock)
 from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
+from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
+    Delay,
+    Scenario,
+    SetTime,
+    Snapshot,
+    Wait,
+    Wake,
+)
 from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
     CATALOG,
     CatalogRow,
@@ -444,6 +462,88 @@ class RuleEntryTests(unittest.TestCase):
         self.assertEqual(samples(entry), (PistonDoor(
             2, 2, casing="minecraft:stone", leaf="minecraft:smooth_stone"),))
 
+    #: The core set's first group, lighting and clocks: six entries in
+    #: three families, appended in this order (its design, section 5), every
+    #: sample on stone but the night lights', which have no casing.
+    GROUP_1 = (
+        RuleEntry("ObserverTap", "sensors", "sensors",
+                  ((("watching", "north"), ("casing", "minecraft:stone")),
+                   (("watching", "up"), ("casing", "minecraft:stone")),
+                   (("watching", "down"), ("casing", "minecraft:stone"))),
+                  "F", ()),
+        RuleEntry("NightLights", "amenities", "lights",
+                  ((("lamps", 1),), (("lamps", 5),)), "F",
+                  ("automatic lighting",)),
+        RuleEntry("SwitchedLights", "amenities", "lights",
+                  ((("lamps", 4), ("casing", "minecraft:stone")),), "F",
+                  ("concealed lighting with observers",)),
+        RuleEntry("RepeaterClock", "timing", "clocks",
+                  ((("delays", (1, 1)), ("casing", "minecraft:stone")),
+                   (("delays", (4, 4)), ("casing", "minecraft:stone"))), "F",
+                  ("repeater-loop clock",)),
+        RuleEntry("HopperClock", "itemways", "clocks",
+                  ((("items", 1), ("casing", "minecraft:stone")),
+                   (("items", 5), ("casing", "minecraft:stone"))), "F",
+                  ("hopper clock",)),
+        RuleEntry("DaylightClock", "timing", "clocks",
+                  ((("casing", "minecraft:stone"),),), "F",
+                  ("daylight clock, dusk and dawn",)),
+    )
+
+    def test_the_lighting_and_clock_entries(self):
+        """The six follow the first two machines, in the design's order, in
+        three families no earlier rule writes to: ``sensors`` the observer's
+        slice alone, ``lights`` the two lights and ``clocks`` the three
+        clocks. Each but the slice answers its row, at that row's depth;
+        the slice answers none, so no row names it; and each sample builds
+        its rule as the rule's own constructor does."""
+        from heaton_voxel.craft.build.machines.amenities import (
+            NightLights,
+            SwitchedLights,
+        )
+        from heaton_voxel.craft.build.machines.itemways import HopperClock
+        from heaton_voxel.craft.build.machines.sensors import ObserverTap
+        from heaton_voxel.craft.build.machines.timing import (
+            DaylightClock,
+            RepeaterClock,
+        )
+
+        names = [entry.rule for entry in RULES]
+        start = names.index("PistonDoor") + 1
+        self.assertEqual(RULES[start:start + len(self.GROUP_1)], self.GROUP_1)
+        before = {entry.family for entry in RULES[:names.index("PistonDoor")
+                                                  + 1]}
+        self.assertEqual(before & {"sensors", "lights", "clocks"}, set())
+        for family, rules in (("sensors", ["ObserverTap"]),
+                              ("lights", ["NightLights", "SwitchedLights"]),
+                              ("clocks", ["RepeaterClock", "HopperClock",
+                                          "DaylightClock"])):
+            self.assertEqual([entry.rule for entry in RULES
+                              if entry.family == family], rules)
+        with self.assertRaises(NBTError):
+            row("ObserverTap")
+        for entry in self.GROUP_1[1:]:
+            with self.subTest(rule=entry.rule):
+                self.assertEqual(entry.requested, (row(entry.rule).requested,))
+                self.assertEqual(row(entry.rule).depth, entry.depth)
+        stone = "minecraft:stone"
+        built = {
+            "ObserverTap": tuple(ObserverTap(watching, casing=stone)
+                                 for watching in ("north", "up", "down")),
+            "NightLights": (NightLights(1), NightLights(5)),
+            "SwitchedLights": (SwitchedLights(4, casing=stone),),
+            "RepeaterClock": (RepeaterClock((1, 1), casing=stone),
+                              RepeaterClock((4, 4), casing=stone)),
+            "HopperClock": (HopperClock(1, casing=stone),
+                            HopperClock(5, casing=stone)),
+            "DaylightClock": (DaylightClock(casing=stone),),
+        }
+        for entry in self.GROUP_1:
+            with self.subTest(rule=entry.rule):
+                self.assertIs(rule_class(entry), getattr(machines, entry.rule))
+                self.assertEqual(samples(entry), built[entry.rule])
+        self.assertEqual(built["HopperClock"][0].item, stock.COUNTER)
+
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
         naming that rule, by an expression or the name one starts with. Not
@@ -510,13 +610,13 @@ class RuleEntryTests(unittest.TestCase):
         """Each entry's rule is a name the machines package exports, the
         class its entry reaches, and has a row of its own in the package's
         table "Where each design came from", which names its family's
-        fixture. Not held of nothing: five rules."""
+        fixture. Not held of nothing: eleven rules."""
         doc = machines.__doc__
         table = doc[doc.index("Where each design came from"):]
         named = re.findall(r"^\| ``([A-Za-z]+)``", table, re.MULTILINE)
         self.assertEqual(len(named), len(set(named)))
         self.assertEqual(set(named), {entry.rule for entry in RULES})
-        self.assertGreaterEqual(len(RULES), 5)
+        self.assertGreaterEqual(len(RULES), 11)
         rows_of = re.split(r"^\+[-=+]+\+$", table, flags=re.MULTILINE)
         for entry in RULES:
             with self.subTest(rule=entry.rule):
@@ -733,6 +833,154 @@ class ContentsCaseTests(unittest.TestCase):
         with mock.patch.object(contents_facts, "NEWEST", None):
             self.assertFalse(_has_case("minecraft:hopper", entity=False))
             self.assertFalse(_has_case("minecraft:item_frame", entity=True))
+
+
+# -- the catalog's scenarios, and its cases as the probe compiles them -------
+
+_TOOLS = os.path.join(_ROOT, "tools")
+
+
+@functools.lru_cache(maxsize=None)
+def _probe():
+    """``tools/probe_machines.py``, imported once a process. The tools
+    import their siblings by bare name, as they do when run as scripts, so
+    ``tools/`` is on the path only while it is imported."""
+    sys.path.insert(0, _TOOLS)
+    try:
+        return importlib.import_module("probe_machines")
+    finally:
+        sys.path.remove(_TOOLS)
+
+
+@functools.lru_cache(maxsize=None)
+def _compiled() -> tuple:
+    """Every catalog case as the probe compiles it -- each entry's samples'
+    ``cases()`` in all eight frames, in the entry's own family -- once a
+    process, since a case is immutable."""
+    probe = _probe()
+    return probe.catalog_cases(probe.catalog_entries())
+
+
+def _case_key(case) -> tuple:
+    """What the probe and the pins key a compiled case by:
+    ``(id, facing, mirrored, scenario name)``."""
+    return (case.rule, case.facing, case.mirrored, case.local.name)
+
+
+def _shared(cases) -> list:
+    """Every key two or more of ``cases`` share, in order of first sight."""
+    counted = Counter(_case_key(case) for case in cases)
+    return [key for key, count in counted.items() if count > 1]
+
+
+def _starts_at_rest(scenario) -> bool:
+    """Whether ``scenario`` begins as a catalog scenario must: with a
+    ``Snapshot`` and then ``Wake(changes=0)`` -- the machine judged at rest
+    before anything works it -- or with a ``SetTime``, which sets the stage
+    at the placement tick and is no working of the machine."""
+    steps = scenario.steps
+    if isinstance(steps[0], SetTime):
+        return True
+    return (len(steps) >= 2 and isinstance(steps[0], Snapshot)
+            and isinstance(steps[1], Wake) and steps[1].changes == 0)
+
+
+def _catalog_scenarios() -> list:
+    """``(case id, scenario)`` for every scenario of every catalog entry's
+    samples' cases, in the catalog's order."""
+    return [(rule, scenario) for entry in RULES
+            for instance in samples(entry)
+            for rule, _, scenarios, _ in instance.cases()
+            for scenario in scenarios]
+
+
+class CatalogScenarioTests(unittest.TestCase):
+    """Every catalog scenario starts from rest (D6): it begins with a
+    ``Snapshot`` and ``Wake(changes=0)``, or with a ``SetTime`` that sets
+    the stage, but for one case shape held by name -- ``DaylightClock``'s
+    ``dawn``, which runs the clock as it stands at night under the bench's
+    noon, so it changes with no stimulus and no wake before it (the core
+    set's group 1 design, section 3 G5, and its owner question 11). And no
+    two cases the probe compiles share the key the probe and the pins file
+    a case under, ``(id, facing, mirrored, scenario name)``: a case keyed
+    twice would have one record judged for both."""
+
+    #: The one ``(case id, scenario name)`` allowed to start away from
+    #: rest, by name.
+    AWAY_FROM_REST = {("daylight_clock_night", "dawn")}
+
+    def test_every_catalog_scenario_starts_at_rest_but_dawn(self):
+        found = _catalog_scenarios()
+        away = {(rule, scenario.name) for rule, scenario in found
+                if not _starts_at_rest(scenario)}
+        self.assertEqual(away, self.AWAY_FROM_REST)
+        names = {(rule, scenario.name) for rule, scenario in found}
+        # Not held of nothing: the scenarios that set the clock first and
+        # those that begin at rest are both there, every rule's among them.
+        self.assertTrue(any(isinstance(scenario.steps[0], SetTime)
+                            for _, scenario in found))
+        self.assertLessEqual({("lamp_switch", "on_off"),
+                              ("night_lights_5", "midnight"),
+                              ("daylight_clock", "dusk"),
+                              ("daylight_clock_night", "midnight"),
+                              ("daylight_clock_night", "dawn")}, names)
+
+    def test_dawn_is_held_by_name_and_starts_with_its_delay(self):
+        """The exception is that scenario, as the design gives it -- its
+        first step the ``Delay`` from the detector's own change -- on the
+        night stand's case and on no other; the same steps on any other
+        case or scenario name would be refused here."""
+        dawn, = [scenario for rule, scenario in _catalog_scenarios()
+                 if (rule, scenario.name) == ("daylight_clock_night", "dawn")]
+        self.assertIsInstance(dawn.steps[0], Delay)
+        self.assertFalse(_starts_at_rest(dawn))
+
+    def test_the_rule_tells_a_start_away_from_rest(self):
+        """What the rule passes and what it refuses, so a catalog scenario
+        that began otherwise would fail the test above."""
+        rest = Snapshot("rest")
+        passing = (Scenario("a", [rest, Wake()]),
+                   Scenario("b", [SetTime(18000), Wait(21)]),
+                   Scenario("c", [SetTime(18000), rest, Wake()]))
+        refused = (Scenario("d", [Wait(5), rest, Wake()]),
+                   Scenario("e", [Wake(), rest]),
+                   Scenario("f", [rest, Wake(changes=1)]),
+                   Scenario("g", [rest, Wait(1), Wake()]),
+                   Scenario("h", [rest]))
+        for scenario in passing:
+            with self.subTest(scenario=scenario.name):
+                self.assertTrue(_starts_at_rest(scenario))
+        for scenario in refused:
+            with self.subTest(scenario=scenario.name):
+                self.assertFalse(_starts_at_rest(scenario))
+
+    def test_no_two_compiled_catalog_cases_share_a_key(self):
+        cases = _compiled()
+        self.assertEqual(_shared(cases), [])
+        families = Counter(case.family for case in cases)
+        # The group's three families as its design counts them: 48, 96 and
+        # 104 cases, of which 0, 48 and 24 set the clock and so stand alone
+        # in a batch.
+        clocked = Counter(case.family for case in cases
+                          if any(isinstance(step, SetTime)
+                                 for step in case.scenario.steps))
+        for family, count, alone in (("sensors", 48, 0), ("lights", 96, 48),
+                                     ("clocks", 104, 24)):
+            with self.subTest(family=family):
+                self.assertEqual(families[family], count)
+                self.assertEqual(clocked[family], alone)
+
+    def test_a_key_compiled_twice_is_found(self):
+        """Not held of nothing: an entry compiled twice shares every key it
+        has, and a sample whose cases name another sample's id shares that
+        sample's keys."""
+        probe = _probe()
+        entry = RULES[[found.rule for found in RULES].index("DaylightClock")]
+        twice = probe.catalog_cases((entry, entry))
+        self.assertEqual(len(_shared(twice)), len(twice) // 2)
+        tap = RULES[[found.rule for found in RULES].index("ObserverTap")]
+        north = tap._replace(samples=(tap.samples[0], tap.samples[0]))
+        self.assertEqual(len(_shared(probe.catalog_cases((north,)))), 16)
 
 
 if __name__ == "__main__":

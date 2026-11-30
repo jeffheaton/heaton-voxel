@@ -75,11 +75,28 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   direction a part takes in the game's own sense, under its own name;
 * ``Part.slime(at)`` and ``Part.honey(at)``: ``minecraft:slime_block`` and
   ``minecraft:honey_block``, the two blocks that drag what stands beside
-  them when a piston moves them.
+  them when a piston moves them;
+* ``Part.observer(at, watching=d)``: ``minecraft:observer`` facing ``d``,
+  the side it watches, any of the six, ``powered=false``: the game's
+  ``facing`` is the side whose shape update it answers
+  (``ObserverBlock.updateShape``), and its signal leaves by the side
+  opposite (``getSignal``, javap 26.3) -- a repeater's trap, so the
+  argument is named for what it does;
+* ``Part.detector(at, inverted=False, power=0)``:
+  ``minecraft:daylight_detector``, inverted or not, its ``power`` 0 to 15
+  a declared rest value, holding the empty block entity its block keeps.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
-comes out when it is powered, which is play.
+comes out when it is powered, which is play. An observer is written
+unpowered, always: one written into a chunk ``powered=true``, with no tick
+scheduled, is never cleared -- only its own tick clears it
+(``ObserverBlock.tick``), or ``ObserverBlock.onPlace`` when the game itself
+places one over another block (javap 26.3), and an offline write runs
+neither -- so no argument names it, as a button's press.
+A detector's ``power`` is what the sky and the clock give it, re-read every
+20 game ticks (``DaylightDetectorBlock.tickEntity``), so it is declared as
+a lamp's ``lit`` is, and it needs the sky over it (:attr:`.Circuit.needs`).
 
 ``on=`` is the block a part stands or hangs on. ``handle=`` is which way a
 lever or a button on a floor or ceiling lies, the four compass words,
@@ -90,8 +107,9 @@ decides no signal and no footing, only the shape
 part could not be turned and stay a part. On a wall the facing follows
 from ``on=`` and ``handle=`` is refused.
 
-``powered``, ``locked``, ``lit``, ``enabled``, ``triggered`` and a
-comparator's ``output`` are the part's **rest values**: play properties a
+``powered``, ``locked``, ``lit``, ``enabled``, ``triggered``, a
+comparator's ``output`` and a detector's ``power`` are the part's **rest
+values**: play properties a
 rule declares, which the circuit keeps as given and the writer's rest
 check judges. A button and a plate are written unpressed, always: a
 pressed one with no scheduled tick never releases, and a machine is
@@ -137,30 +155,34 @@ block that keeps a block entity (a moving piston, a piston's stroke in
 progress; a block one of the parts above writes, named by that part; a
 trapped chest, whose part comes with M4; or any other, which no part
 writes yet); one that holds fluid, a waterlogged state included; a block a
-part here writes -- a piston, slime and honey among them; any other block
-that reads a signal -- a door, TNT, a rail, a note block -- which is a part
-with a rest rule of its own when its phase brings one; a signal source the
-game aims (an observer, a lightning rod, a tripwire hook); a target holding
-the power a hit leaves it, which only a scheduled tick takes away again, so
-a target is written at power 0 as a button is written unpressed; a sticky
-block no part writes; a piston's arm, which stands only while its piston is
-out; and a block naming a property a block update derives -- a fence's
-sides, a stair's shape -- which the circuit settles from its neighbors.
+part here writes -- a piston, slime, honey and an observer among them; any
+other block that reads a signal -- a door, TNT, a rail, a note block --
+which is a part with a rest rule of its own when its phase brings one; a
+signal source the game aims (a lightning rod, a tripwire hook); a target
+holding the power a hit leaves it, which only a scheduled tick takes away
+again, so a target is written at power 0 as a button is written unpressed;
+a sticky block no part writes; a piston's arm, which stands only while its
+piston is out; and a block naming a property a block update derives -- a
+fence's sides, a stair's shape -- which the circuit settles from its
+neighbors.
 
 Each mapping is held three ways: to the generated facts of
 :mod:`~heaton_voxel.craft.block_facts` (what each state gives off, which
 way, what it stands on, what dust joins), to every frame a circuit is
 placed by, and to the game itself, by a rig per heading run in its test
-server with a twin built to fail (:mod:`.rigs`).
+server with a twin built to fail (:mod:`.rigs`) -- but for the observer and
+the detector, which no rig holds: they meet the game in the catalog slices
+built on them, the observer in ``ObserverTap`` and the detector in
+``NightLights`` and ``DaylightClock``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
 entity read back is the entity part it is (:func:`_entity_part`); a legal
-state no constructor names -- a pressed button, a door, an observer -- is
-kept **as found** (:func:`_found`), a part no session types, which never
-holds a block entity. A circuit is read at rest: a retracted piston is its
-part, while a piston with its arm out and a piston's arm are refused, never
-kept as found.
+state no constructor names -- a pressed button, a door, a powered
+observer -- is kept **as found** (:func:`_found`), a part no session
+types, which never holds a block entity. A circuit is read at rest: a
+retracted piston is its part, while a piston with its arm out and a
+piston's arm are refused, never kept as found.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -193,7 +215,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "plate", "lamp", "found",
               "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
               "comparator", "frame", "cart",
-              "piston", "slime", "honey")
+              "piston", "slime", "honey",
+              "observer", "detector")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -207,6 +230,9 @@ _SIX = _HUNG_ON
 
 #: Where a piston's arm pushes out: any of the six.
 _PUSHING = _HUNG_ON
+
+#: The side an observer watches: any of the six.
+_WATCHING = _HUNG_ON
 
 #: The four sides, in the order a refusal names them: where a chest's or a
 #: furnace's front faces.
@@ -335,6 +361,15 @@ _TAKES = {
         "its cell alone",
         "a honey block has no side to aim",
         None),
+    "observer": (
+        "watching=, the side it watches",
+        "an observer's facing is the side it watches, and its signal leaves "
+        "by the side opposite, which a facing given by hand gets backwards",
+        "watching="),
+    "detector": (
+        "inverted= and power=, its rest value",
+        "a daylight detector has no side to aim",
+        "inverted= and power="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -366,6 +401,8 @@ _REST = {
     ("frame", "glow"): False,
     ("cart", "items"): (),
     ("piston", "sticky"): False,
+    ("detector", "inverted"): False,
+    ("detector", "power"): 0,
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -387,6 +424,7 @@ _PART_CLASSES = MappingProxyType({
     "PistonBaseBlock": "piston",
     "SlimeBlock": "slime",
     "HoneyBlock": "honey",
+    "ObserverBlock": "observer",
 })
 
 #: The blocks that keep a block entity and that a part here writes, by the
@@ -405,6 +443,7 @@ _CONTENTS_CLASSES = MappingProxyType({
     "SmokerBlock": "furnace",
     "BlastFurnaceBlock": "furnace",
     "ComparatorBlock": "comparator",
+    "DaylightDetectorBlock": "detector",
 })
 
 #: A moving piston's class: a travel in progress, which no circuit holds
@@ -427,6 +466,9 @@ _PISTON_BASE = "PistonBaseBlock"
 _PISTON = "minecraft:piston"
 _STICKY_PISTON = "minecraft:sticky_piston"
 
+#: The block :meth:`Part.detector` writes.
+_DETECTOR = "minecraft:daylight_detector"
+
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase.
 _READERS_PLANNED = MappingProxyType({
@@ -439,10 +481,10 @@ _READERS_PLANNED = MappingProxyType({
     "FenceGateBlock": "doors, trapdoors and gates, phase M1",
 })
 
-#: The aimed signal sources a later phase brings a part for.
-_SOURCES_PLANNED = MappingProxyType({
-    "ObserverBlock": "Part.observer, phase 4 or M1",
-})
+#: The aimed signal sources a later phase brings a part for: none since
+#: the observer's part came (core set, group 1); a lightning rod and a
+#: tripwire hook are refused as aimed sources with no part planned.
+_SOURCES_PLANNED: Mapping = MappingProxyType({})
 
 #: The properties that aim a block: a signal source that has one gives
 #: its signal some way, which only an intent can name.
@@ -651,17 +693,17 @@ def _plain(state) -> str | None:
        piston, a travel in progress; a trapped chest, whose part
        comes with M4; a block a part here writes -- a hopper, a dropper, a
        dispenser, a chest, a barrel, a furnace, a smoker, a blast furnace,
-       a comparator -- named by the part to use; and any other, which no
-       part writes yet;
+       a comparator, a daylight detector -- named by the part to use; and
+       any other, which no part writes yet;
     4. a state that holds fluid, a waterlogged one included;
     5. a block a part here writes, named by the part to use: a piston, a
-       sticky piston, slime and honey among them -- a piston with its arm
-       out told first that a part writes a piston retracted;
+       sticky piston, slime, honey and an observer among them -- a piston
+       with its arm out told first that a part writes a piston retracted;
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
        ``axis``, ``rotation`` or ``orientation`` among its block's
-       properties (an observer, a lightning rod, a tripwire hook);
+       properties (a lightning rod, a tripwire hook);
     8. a target with power: what a hit leaves it, which only a scheduled
        tick takes away, and a circuit writes none, as a button is written
        unpressed;
@@ -770,7 +812,8 @@ class Part:
     :meth:`plate`, :meth:`lamp`, :meth:`hopper`, :meth:`dropper`,
     :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
-    :meth:`slime` and :meth:`honey` -- each writing
+    :meth:`slime`, :meth:`honey`, :meth:`observer` and :meth:`detector` --
+    each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame` and
     :meth:`cart`, putting one entity in that cell and writing no block; the
@@ -814,8 +857,8 @@ class Part:
                         "Part.button, Part.plate, Part.lamp, Part.hopper, "
                         "Part.dropper, Part.dispenser, Part.chest, "
                         "Part.barrel, Part.furnace, Part.comparator, "
-                        "Part.frame, Part.cart, Part.piston, Part.slime or "
-                        "Part.honey")
+                        "Part.frame, Part.cart, Part.piston, Part.slime, "
+                        "Part.honey, Part.observer or Part.detector")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -996,6 +1039,13 @@ class Part:
             return f"slime block at {at}"
         if kind == "honey":
             return f"honey block at {at}"
+        if kind == "observer":
+            return f"observer at {at} watching {intent['watching']}"
+        if kind == "detector":
+            text = f"daylight detector at {at}"
+            if intent["inverted"]:
+                text += ", inverted"
+            return f"{text}, power {intent['power']}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1435,6 +1485,61 @@ class Part:
         block. It has no side to aim, and takes its cell alone."""
         return _sticky("honey", "minecraft:honey_block", at, raw)
 
+    @classmethod
+    def observer(cls, at, *, watching=_NEEDED, **raw) -> "Part":
+        """An observer at ``at`` watching its side ``watching``, any of the
+        six: ``minecraft:observer`` facing ``watching``, since the game's
+        ``facing`` is the side whose shape update it answers
+        (``ObserverBlock.updateShape`` starts its pulse only for an update
+        from ``FACING``), while its signal leaves by the side opposite
+        (``getSignal`` and ``getDirectSignal`` give 15 only toward
+        ``FACING``'s opposite, javap 26.3) -- the repeater's trap, so the
+        argument is named for what it does. Written unpowered, always: no
+        argument names its ``powered``, since one written into a chunk
+        powered, with no tick scheduled, is never cleared: only its own
+        tick clears it, or ``ObserverBlock.onPlace`` when the game itself
+        places one (javap 26.3), and an offline write runs neither -- as a
+        button is written unpressed."""
+        if "powered" in raw:
+            raise TypeError("Part.observer takes no powered=: an observer is "
+                            "written unpowered, and one written into a chunk "
+                            "powered with no tick scheduled is never "
+                            "cleared, since only its own tick or the game's "
+                            "own placement clears it")
+        _refuse_raw("observer", raw)
+        _needed(watching, "observer", "watching", "the side it watches")
+        cell = _cell(at, "a part's cell")
+        watching = _side(watching, "observer", "watching", _WATCHING,
+                         "the side it watches")
+        state = BlockState("minecraft:observer", {
+            "facing": watching, "powered": "false"}).canonical()
+        return _made("observer", cell, state, {"watching": watching})
+
+    @classmethod
+    def detector(cls, at, *, inverted: bool = False, power: int = 0,
+                 **raw) -> "Part":
+        """A daylight detector at ``at``: ``minecraft:daylight_detector``,
+        inverted with ``inverted``, at ``power``, 0 to 15, its rest value:
+        what the sky and the clock give it where it stands, re-read every 20
+        game ticks (``DaylightDetectorBlock.tickEntity``, javap 26.3), which
+        a rule declares as a lamp's ``lit``. Its block keeps a block entity,
+        written empty (``Contents.empty``), as the game makes one. It has no
+        side to aim, and a circuit holding one needs the sky over it
+        (:attr:`.Circuit.needs`)."""
+        _refuse_raw("detector", raw)
+        cell = _cell(at, "a part's cell")
+        inverted = _flag(inverted, "inverted")
+        if isinstance(power, bool) or not isinstance(power, int) \
+                or not 0 <= power <= 15:
+            raise NBTError(f"a daylight detector's power is its rest signal, "
+                           f"0 to 15, not {power!r}")
+        contents = Contents.empty(_DETECTOR)
+        state = BlockState(_DETECTOR, {"inverted": _text(inverted),
+                                       "power": str(power)}).canonical()
+        return _made("detector", cell, state,
+                     {"inverted": inverted, "power": power},
+                     contents=contents)
+
 
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
     """A slime or a honey block (``kind``, writing ``block``): the one
@@ -1509,7 +1614,7 @@ def _found(at, state) -> Part:
     """A part of kind ``"found"``: ``state``, a block the game has, kept at
     ``at`` as it stands -- what :meth:`Circuit.read` and
     :meth:`Circuit.from_schematic` give a block no constructor names, a
-    pressed button, a door, an observer. Its state is complete and
+    pressed button, a door, a powered observer. Its state is complete and
     canonical, and its intent ``{"state": <that state's text>}``.
 
     Not a constructor a session types: the rule against raw facings
@@ -1566,8 +1671,11 @@ def _hanging(properties: dict) -> dict:
 def _named_part(cell, state: BlockState, classes) -> Part | None:
     """The part a constructor makes of ``state`` (canonical), or None for
     a block no part between the repeater and the lamp, nor the piston, the
-    slime or the honey writes -- or one whose state that part's
-    constructor will not write, a pressed button or a pressed plate. A
+    slime, the honey or the observer writes -- or one whose state that
+    part's constructor will not write, a pressed button or a pressed
+    plate. An observer is named by the side it watches whether it is
+    powered or not, and :func:`_inferred` keeps a powered one as found,
+    since the part it names writes another state. A
     piston is named by its facing and whether it is the sticky one; one
     with its arm out names a part that writes another state, and
     :func:`_inferred` refuses it before asking here."""
@@ -1599,6 +1707,8 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
         return Part.slime(cell)
     if "HoneyBlock" in classes:
         return Part.honey(cell)
+    if "ObserverBlock" in classes:
+        return Part.observer(cell, watching=p["facing"])
     return None
 
 
@@ -1664,6 +1774,9 @@ def _read_back(part: str, cell, state: BlockState,
     if part == "furnace":
         return Part.furnace(cell, front=p["facing"], kind=_bare(state.name),
                             items=items)
+    if part == "detector":
+        return Part.detector(cell, inverted=p["inverted"] == "true",
+                             power=int(p["power"]))
     return Part.comparator(cell, toward=OPPOSITE[p["facing"]],
                            mode=p["mode"], powered=p["powered"] == "true",
                            output=contents.output)
@@ -1708,7 +1821,8 @@ def _inferred(at, state, contents=None) -> Part:
 
     1. a block that keeps a block entity: the part that writes its block
        (a hopper, a dropper, a dispenser, a single dry chest, a closed
-       barrel, an unlit furnace, smoker or blast furnace, a comparator),
+       barrel, an unlit furnace, smoker or blast furnace, a comparator, a
+       daylight detector),
        its intent read off the state and its items or output off
        ``contents``, taken only where that part writes ``state`` and
        ``contents`` exactly -- and refused otherwise, never kept as found:
@@ -1725,10 +1839,11 @@ def _inferred(at, state, contents=None) -> Part:
        pistons retracted;
     4. to 10. a repeater, a wall torch, a standing torch, a lever, an
        unpressed button, an unpressed plate, a lamp, a retracted piston,
-       slime or honey: the constructor that writes it, its intent read off
-       the state -- taken only when what the constructor writes is
-       ``state`` exactly, so a state no constructor writes is kept as
-       found, never forced.
+       slime, honey or an unpowered observer: the constructor that writes
+       it, its intent read off the state -- taken only when what the
+       constructor writes is ``state`` exactly, so a state no constructor
+       writes, a powered observer among them, is kept as found, never
+       forced.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.

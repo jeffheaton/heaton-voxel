@@ -6,10 +6,11 @@ vendor the cases where they agree, or nothing.
 families -- dust, the repeater, the two redstone torches, the lamp, the
 lever, the comparator, the hopper, and the dispenser with the dropper --
 and the rest of five containers (the chest, the barrel and the three
-furnaces) line by line, with the arithmetic a comparator reads a container
-by, and a port is only a reading of the bytecode. This asks the bytecode
-itself. It runs one Java source file, ``tools/gametest/RedstoneProbe.java``
-(:data:`PROBE_JAVA`), against the installed jar, through the launcher's own
+furnaces), of the observer and of the daylight detector, line by line,
+with the arithmetic a comparator reads a container by, and a port is only a
+reading of the bytecode. This asks the bytecode itself. It runs one Java
+source file, ``tools/gametest/RedstoneProbe.java`` (:data:`PROBE_JAVA`),
+against the installed jar, through the launcher's own
 runtime (a full JDK), with no server: the getter stage, which asks the
 game's code over a level holding nothing but the case.
 
@@ -164,6 +165,34 @@ asks what only the grid would answer:
   schedule one lone tick that changes nothing -- and a twin's flipped lamp
   or dropper not.
 
+And two that ask of the observer and the daylight detector, which read no
+signal, classified by a table written out here (:data:`GROUP1_FAMILIES`):
+
+* ``sensor_update`` -- 4,096 cells, an observer (six facings, powered or
+  not) or a detector (inverted or not, sixteen powers) at the center of a
+  ball of radius 2 drawn from the signal pool, each of its six neighbors
+  drawn more often than not from dust, a repeater, a comparator and a lamp
+  (a comparator with its tile); asked the center's six shape updates, its
+  neighbor update, whether it survives and its own signals, and at each
+  neighbor what it takes from the center (``into``, ``best``, ``has``),
+  what it gives back (``own``, ``owns``), a dust's joins, sides and target,
+  a diode's input and a lamp's feed. An unpowered observer's shape update
+  from the side it faces schedules its pulse at the asked cell, which the
+  grid writes ``same+tick:2:NORMAL`` and the model's ``Update.watch`` says;
+* ``sensor_settle`` -- 256 circuits from the settle grammar, each spine's
+  lever a detector stored at power 0, 1 or 15, inverted or not, and an
+  unpowered observer tapped beside the line watching a dust of it or its end
+  lamp. The model settles each with every detector held as stored, and the
+  game must find every cell of the families at rest -- an observer's
+  watched shape update scheduling its pulse among it, since only a change of
+  the cell it watches sends that update -- and each twin, the rest with a
+  spine's end lamp flipped, not.
+
+Never asked, and held instead by the premises and by the game runs of the
+rules built on them: a detector's ``ticks`` (``getTicker`` asks the level for
+its dimension type, which the grid refuses as a world read) and an
+observer's own ``tick`` (it takes a ``ServerLevel``).
+
 **Agreement or nothing.** Every answer of every case is compared token for
 token (gate 1); the first 20 disagreements are printed with the case's
 cells, and nothing is written (exit 1). So are (gate 2) a hand case whose
@@ -183,16 +212,21 @@ again byte for byte, and written atomically.
 
 **Every sweep stands as committed** (gate 4). While the game asked is the
 one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the ten sweeps
+``fixtures/redstone.json`` unless told), each of the twelve sweeps
 (:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
 (seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
 committed case read back -- or nothing is written (exit 1), the sweep and
-the first thing that parted named. They classify their cells by tables
+the first thing that parted named. A sweep the fixture holds no record of
+is refused so, but one that ``fixtures.redstone_cases.NEW_SWEEPS`` names,
+which is said to be new (``gate 4: the sweep <name> is new: the committed
+fixture does not hold it yet``) and held as any other from the first
+fixture that records it. They classify their cells by tables
 written out here, never by the model's growing ``redstone.FAMILIES`` and
 ``redstone.CONTAINER_RESTS``: the five phase 1 sweeps by
 :data:`PHASE1_FAMILIES`, the six classes the model judged when they were
-written, and the five that ask of the items by :data:`PHASE2_FAMILIES`, the
-fifteen it judged when they were; so a family the model gains moves none of
+written, the five that ask of the items by :data:`PHASE2_FAMILIES`, the
+fifteen it judged when they were, and the two that ask of the sensors by
+:data:`GROUP1_FAMILIES`; so a family the model gains moves none of
 them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
@@ -257,6 +291,7 @@ from fixtures.redstone_cases import (  # noqa: E402
     FIXTURE_REDSTONE,
     HAND_SWEEPS,
     KINDS,
+    NEW_SWEEPS,
     SETTLE_SWEEPS,
     SWEEPS,
     Case,
@@ -294,18 +329,20 @@ SEED = 0x5EED_1D
 #: are written down, never drawn.
 SWEEP_IDS = {"hand": None, "wire_shape": 1, "signal": 2, "update": 3, "settle": 4,
              "hand_items": None, "analog": 5, "item_update": 6, "containers": 7,
-             "item_settle": 8}
+             "item_settle": 8, "sensor_update": 9, "sensor_settle": 10}
 
 #: How many cases each drawn sweep has; for a settle sweep, how many
 #: circuits.
 COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
-          "analog": 4096, "item_update": 4096, "containers": 2048, "item_settle": 256}
+          "analog": 4096, "item_update": 4096, "containers": 2048, "item_settle": 256,
+          "sensor_update": 4096, "sensor_settle": 256}
 
 #: How many cases of each sweep the committed sample keeps (for a settle
 #: sweep, circuits, with all their configurations): tuned to the suite's
 #: budget, and never below the sweep's count of strata, which refuses.
 CAPS = {"wire_shape": 256, "signal": 256, "update": 512, "settle": 12,
-        "analog": 64, "item_update": 96, "containers": 40, "item_settle": 3}
+        "analog": 64, "item_update": 96, "containers": 40, "item_settle": 3,
+        "sensor_update": 100, "sensor_settle": 30}
 
 #: How many circuits a settle sweep may keep where its cap does not cover
 #: every feature: ``item_settle``'s three are raised as far as five, and
@@ -2420,6 +2457,285 @@ def item_settle_cases(number: int) -> tuple:
 
 
 # --------------------------------------------------------------------------
+# The sensor sweeps: the observer and the daylight detector
+# --------------------------------------------------------------------------
+
+#: The classes the two sensor sweeps classify their cells by and their
+#: words, written out here as :data:`PHASE1_FAMILIES` and
+#: :data:`PHASE2_FAMILIES` are, never read from the model's tables: the six
+#: of phase 1, the comparator, and the two sensors, which read no signal
+#: and so stand in a table of the model's own (``redstone.SENSOR_RESTS``).
+#: What a ``sensor_update`` case asks of its neighbors
+#: (:func:`sensor_update_case`) and how it is named (:func:`stratum`), and
+#: what a ``sensor_settle`` configuration asks of (:func:`sensor_settle_asks`),
+#: frozen as they are when those sweeps are first committed.
+GROUP1_FAMILIES = MappingProxyType({
+    "RedstoneWireBlock": "dust",
+    "RepeaterBlock": "repeater",
+    "RedstoneTorchBlock": "torch",
+    "RedstoneWallTorchBlock": "wall torch",
+    "RedstoneLampBlock": "lamp",
+    "LeverBlock": "lever",
+    "ComparatorBlock": "comparator",
+    "ObserverBlock": "observer",
+    "DaylightDetectorBlock": "daylight detector",
+})
+
+OBSERVER = "minecraft:observer"
+DETECTOR = "minecraft:daylight_detector"
+
+#: The sensor update sweep's centers: a word, its block and its weight --
+#: an observer any of its twelve states, a detector any of its thirty-two.
+SENSOR_CENTERS = (("observer", OBSERVER, 1), ("daylight detector", DETECTOR, 1))
+
+#: What stands beside a sensor update case's center, each of its six
+#: neighbors drawn from here :data:`SENSOR_BESIDE` times in a hundred and
+#: otherwise from the signal pool: the blocks that read it, each any of
+#: its states.
+SENSOR_READERS = (WIRE, "minecraft:repeater", COMPARATOR, "minecraft:redstone_lamp")
+SENSOR_BESIDE = 60
+
+#: Every offset within taxicab 2 of the center (25), in (y, z, x) order: the
+#: ball a sensor update case is drawn over.
+BALL2 = tuple(offset for offset in BALL if sum(map(abs, offset)) <= 2)
+
+
+def _sensor_draw(dice: Dice, pools: Pools, *, far: bool) -> BlockState:
+    """One cell of a sensor update ball, drawn from the signal pool again
+    until the model reads every signal it gives and every analog reading a
+    comparator takes of it (:func:`_read_whole`), as an item update ball's
+    is."""
+    while True:
+        drawn = _signal_draw(dice, pools, far=far)
+        if _read_whole(drawn):
+            return drawn
+
+
+def _reader_draw(dice: Dice) -> BlockState:
+    """A block that reads what is beside it: dust, a repeater, a comparator
+    or a lamp, any of its states."""
+    return dice.pick(every_state(dice.pick(SENSOR_READERS)))
+
+
+def _sensor_neighbor_asks(cells: dict, side: str) -> list:
+    """What a sensor update case asks at the neighbor on ``side`` of its
+    center: what it takes from the center -- ``into``, ``best`` and ``has``
+    there, and the signal it gives back, ``own`` and ``owns`` toward the
+    center -- then what its family reads: a dust's joins, its side toward
+    each horizontal and its target strength, a diode's input, a lamp's
+    feed."""
+    cell = STEP[side]
+    at = _where(cell)
+    asks = [f"into{at}", f"best{at}", f"has{at}", f"own:{side}{at}", f"owns:{side}{at}"]
+    state = cells.get(cell)
+    word = None if state is None else _family_word(state, GROUP1_FAMILIES)
+    if word == "dust":
+        asks += [f"conn{at}", *(f"side:{each}{at}" for each in HORIZONTAL), f"target{at}"]
+    elif word in ("repeater", "comparator"):
+        asks.append(f"input{at}")
+    elif word == "lamp":
+        asks.append(f"fed{at}")
+    return asks
+
+
+def sensor_update_case(index: int, pools: Pools) -> Generated:
+    """An observer (six facings, powered or not) or a daylight detector
+    (inverted or not, sixteen powers) at the center of a ball of radius 2:
+    each of its six neighbors drawn :data:`SENSOR_BESIDE` times in a hundred
+    from the blocks that read it (:data:`SENSOR_READERS`), the rest of the
+    ball from the signal pool. Asked of the center: its six shape updates,
+    its neighbor update, whether it survives and its own signals each way,
+    weak and strong; of each neighbor :func:`_sensor_neighbor_asks`. Every
+    block that holds a block entity is given its tile -- a comparator its
+    drawn output, any other its bare type (the detector's) -- since the
+    game's level makes one where none is stored and the grid would answer
+    none."""
+    dice = Dice(SWEEP_IDS["sensor_update"], index)
+    _word, block, _weight = SENSOR_CENTERS[dice.weighted(
+        [weight for _word_, _block, weight in SENSOR_CENTERS])]
+    cells = {O: dice.pick(every_state(block))}
+    for side in SIDES:
+        if dice.below(100) < SENSOR_BESIDE:
+            cells[STEP[side]] = _reader_draw(dice)
+        else:
+            cells[STEP[side]] = _sensor_draw(dice, pools, far=False)
+    for offset in BALL2:
+        if offset not in cells:
+            cells[offset] = _sensor_draw(dice, pools, far=sum(map(abs, offset)) == 2)
+    laid = _laid(cells)
+    asks = [*(f"shape:{side}" for side in SIDES), "neighbor", "survives",
+            *(f"own:{side}" for side in SIDES), *(f"owns:{side}" for side in SIDES)]
+    for side in SIDES:
+        asks += _sensor_neighbor_asks(laid, side)
+    tiles = _tiles_for(dice, pools, laid, {}, fill=False)
+    return Generated("sensor_update", index, O, laid, tuple(asks), tiles=tiles or None)
+
+
+def _sensor_class(state) -> str:
+    """What stands behind an observer, as a sensor update stratum names it:
+    air, a family of :data:`GROUP1_FAMILIES` (a wall torch a torch), another
+    source, a conductor, or an inert block."""
+    if state is None or state_text(state) == AIR:
+        return "air"
+    family = _family_word(state, GROUP1_FAMILIES)
+    if family is not None:
+        return {"wall torch": "torch"}.get(family, family)
+    if mechanics(state.name, state.properties).source:
+        return "other source"
+    if facts(state.name, state.properties).conductor:
+        return "conductor"
+    return "inert"
+
+
+def _sensor_stratum(made: Generated, by_token: dict) -> str:
+    """A sensor update case's stratum: an observer by whether it is stored
+    powered and what stands behind it, a detector by whether it is
+    inverted and its power's band; and either by whether the game finds a
+    neighbor of it powered."""
+    center = made.cells[O]
+    props = center.properties
+    if _family_word(center, GROUP1_FAMILIES) == "observer":
+        back = made.cells.get(STEP[OPPOSITE[props["facing"]]])
+        head = (f"observer, {'powered' if props['powered'] == 'true' else 'unpowered'}, "
+                f"back {_sensor_class(back)}")
+    else:
+        head = (f"daylight detector, {'inverted' if props['inverted'] == 'true' else 'plain'}"
+                f", power {_band(props['power'])}")
+    powered = any(said == "1" for token, said in by_token.items()
+                  if token.startswith("has@"))
+    return f"{head}, {'a neighbor powered' if powered else 'no neighbor powered'}"
+
+
+#: The powers a sensor settle circuit's detector is stored at: none, the
+#: weakest night, and the brightest.
+DETECTOR_POWERS = (0, 1, 15)
+
+
+def _detector(power: int, inverted: bool) -> str:
+    return f"{DETECTOR}[inverted={str(inverted).lower()},power={power}]"
+
+
+def _observer(facing: str) -> str:
+    return f"{OBSERVER}[facing={facing},powered=false]"
+
+
+def _sensor_spine(dice: Dice, z: int, away: int) -> Spine:
+    """A spine at ``z`` as :func:`_spine` draws one, then its lever made a
+    daylight detector stored at a power of :data:`DETECTOR_POWERS`,
+    inverted or not, and an unpowered observer tapped beside it, a row
+    ``away`` from the line, facing the cell it watches: half the time its
+    end lamp, else a dust of its line at the row's own height, with a
+    column clear of every tap and spur either side of it, on the floor; and
+    the end lamp where no dust of the line has room. Its kinds gain
+    ``detector <power>`` and ``observer dust`` or ``observer lamp``."""
+    spine = _spine(dice, z, away)
+    cells = dict(spine.cells)
+    kinds = set(spine.kinds)
+    power = dice.pick(DETECTOR_POWERS)
+    cells[spine.lever] = _detector(power, bool(dice.below(2)))
+    kinds.add(f"detector {power}")
+    taken = {x for (x, y, at) in cells if y == 0 and at == z + away}
+
+    def clear(x) -> bool:
+        return all(abs(x - other) >= 2 for other in taken)
+
+    dust = [x for (x, y, at), state in sorted(cells.items())
+            if y == 0 and at == z and x > 0 and _state(state).name == WIRE and clear(x)]
+    end = spine.end[0] if clear(spine.end[0]) else None
+    watch_lamp = dice.below(2) == 0
+    if end is not None and (watch_lamp or not dust):
+        x, kind = end, "observer lamp"
+    elif dust:
+        x, kind = dice.pick(dust), "observer dust"
+    else:
+        x, kind = None, None
+    if x is not None:
+        facing = "north" if away > 0 else "south"
+        cells[(x, 0, z + away)] = _observer(facing)
+        cells[(x, -1, z + away)] = STONE
+        kinds.add(kind)
+    return Spine(spine.lever, spine.end, spine.lamps, cells, frozenset(kinds))
+
+
+def sensor_circuit(number: int) -> Circuit:
+    """Sensor settle circuit ``number``: spine A at ``z = 0``, and one time
+    in three spine B at ``z = 6``, as :func:`circuit` lays them, each spine
+    a :func:`_sensor_spine`."""
+    dice = Dice(SWEEP_IDS["sensor_settle"], number)
+    spines = [_sensor_spine(dice, 0, -1)]
+    if dice.below(3) == 0:
+        spines.append(_sensor_spine(dice, 6, 1))
+    cells = {}
+    for spine in spines:
+        cells.update(spine.cells)
+    return Circuit(number, tuple(spines), _laid(cells))
+
+
+def sensor_settle_asks(cells: dict) -> tuple:
+    """Every cell of :data:`GROUP1_FAMILIES`: its shape update from each
+    side and its neighbor update, cell by cell in ``(y, z, x)`` order."""
+    asks = []
+    for cell in _ordered(cells):
+        if _family_word(cells[cell], GROUP1_FAMILIES) is None:
+            continue
+        at = _where(cell)
+        asks.extend(f"shape:{side}{at}" for side in SIDES)
+        asks.append(f"neighbor{at}")
+    return tuple(asks)
+
+
+def _sensor_tiles(cells: dict) -> dict | None:
+    """A sensor settle configuration's tiles: each detector's bare block
+    entity, which the game's level would make where none is stored."""
+    tiles = {cell: _tile(_type_of(DETECTOR)) for cell in _ordered(cells)
+             if cells[cell].name == DETECTOR}
+    return tiles or None
+
+
+@functools.lru_cache(maxsize=32)
+def sensor_settle_cases(number: int) -> tuple:
+    """Every configuration of sensor settle circuit ``number``, as cases: at
+    rest, the model's settle of the circuit as written with every detector
+    held as stored, and for each spine that with its end lamp flipped,
+    which the game must not find at rest, its driver the spine's detector.
+    No detector is worked, since the sky and the clock set its power and
+    the game is asked of a grid neither touches; so a twin follows its rest
+    and the worked slots are left empty (a twin of spine ``s`` at index ``5
+    * number + 2 + 2 * s``, as :func:`settle_cases` numbers them)."""
+    made = sensor_circuit(number)
+    lamps = tuple(lamp for spine in made.spines for lamp in spine.lamps)
+    tiles = _sensor_tiles(made.cells)
+    rest = _settled(PlanView.of(made.cells, block_entities=tiles), made.cells)
+    out = [Generated("sensor_settle", SETTLE_SLOTS * number, O, _laid(rest),
+                     sensor_settle_asks(rest), circuit=number, kind="rest",
+                     written=made.cells, loads=_readings(rest, lamps), tiles=tiles)]
+    for slot, spine in enumerate(made.spines):
+        twin = {**rest, spine.end: _flipped(rest[spine.end])}
+        out.append(Generated("sensor_settle", SETTLE_SLOTS * number + 2 + 2 * slot, O,
+                             _laid(twin), sensor_settle_asks(twin), circuit=number,
+                             kind="twin", driver=spine.lever, lamp=spine.end,
+                             loads=_readings(twin, lamps), tiles=tiles))
+    return tuple(out)
+
+
+#: What a sensor settle configuration's watched shape update answers: the
+#: tick an unpowered observer schedules from the side it faces
+#: (``ObserverBlock.startSignal``), which is no change at rest, since only a
+#: change of the cell it watches sends that update.
+WATCHED = "same+tick:2:NORMAL"
+
+
+def _watched_tokens(cells: dict) -> frozenset:
+    """The shape questions of a configuration asked of an unpowered
+    observer from the side it faces."""
+    return frozenset(
+        f"shape:{state.properties['facing']}{_where(cell)}"
+        for cell, state in cells.items()
+        if _family_word(state, GROUP1_FAMILIES) == "observer"
+        and state.properties["powered"] == "false")
+
+
+# --------------------------------------------------------------------------
 # Every case, by sweep and index
 # --------------------------------------------------------------------------
 
@@ -2447,8 +2763,12 @@ def case(sweep: str, index: int, pools: Pools | None = None):
 #: each settle sweep a circuit's configurations from its number.
 _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update_case,
           "analog": analog_case, "item_update": item_update_case,
-          "containers": containers_case}
-_CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases}
+          "containers": containers_case, "sensor_update": sensor_update_case}
+_CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases,
+                   "sensor_settle": sensor_settle_cases}
+#: Each settle sweep's circuit, as its grammar writes it, by number.
+_CIRCUITS = {"settle": circuit, "item_settle": item_circuit,
+             "sensor_settle": sensor_circuit}
 
 
 def sweep_cases(sweep: str, pools: Pools) -> tuple:
@@ -2471,6 +2791,21 @@ def asked_kinds(cases) -> set:
 # --------------------------------------------------------------------------
 # Asking the game
 # --------------------------------------------------------------------------
+
+#: The observer's and the daylight detector's methods among
+#: :data:`PREMISES`, which a fixture vendored before the two sensor sweeps
+#: does not digest. Neither a detector's ticks nor an observer's own tick
+#: is ever asked of the grid: ``getTicker`` asks the level for its
+#: dimension type, which the grid refuses as a world read, and
+#: ``ObserverBlock.tick`` takes a ``ServerLevel``. So they are held here, by
+#: their bytecode, and by the game runs of the rules built on them.
+SENSOR_PREMISES = (
+    ("net.minecraft.world.level.block.ObserverBlock",
+     ("updateShape", "startSignal", "tick", "getSignal", "getDirectSignal", "ownSignal",
+      "onPlace")),
+    ("net.minecraft.world.level.block.DaylightDetectorBlock",
+     ("ownSignal", "updateSignalStrength", "tickEntity", "getTicker")),
+)
 
 #: The methods whose bytecode ``heaton_voxel.craft.redstone`` ports, by
 #: class and name: every overload of each is digested.
@@ -2545,6 +2880,7 @@ PREMISES = (
     ("net.minecraft.world.ContainerHelper", ("loadAllItems",)),
     ("net.minecraft.world.level.block.entity.HopperBlockEntity",
      ("getContainerAt", "getBlockContainer", "getEntityContainer", "tryMoveItems")),
+    *SENSOR_PREMISES,
 )
 
 
@@ -2793,7 +3129,10 @@ def _rests(by_token: dict, cell: str) -> bool:
 def check_cases(cases, game) -> list:
     """What the game must say beyond agreeing with the model (gate 2): each
     hand case's stated answers; every family cell of a settle configuration
-    at rest, but a twin's flipped load, which must not be."""
+    at rest, but a twin's flipped load, which must not be -- an unpowered
+    observer of a sensor settle configuration at rest where its shape update
+    from the side it faces schedules its pulse (:data:`WATCHED`), since only
+    a change of the cell it watches sends that update."""
     faults = []
     for made, said in zip(cases, game):
         by_token = dict(zip(made.asks, said))
@@ -2822,22 +3161,29 @@ def check_cases(cases, game) -> list:
                         f"the hand case {made.name} expected {token} = {wanted}, the "
                         f"game answered {by_token[token]}: the expectation or the "
                         f"game changed; read the bytecode again")
-        elif made.sweep == "settle":
+        elif made.sweep in ("settle", "sensor_settle"):
+            words = "settle" if made.sweep == "settle" else "sensor settle"
             lamp = None if made.lamp is None else ",".join(map(str, made.lamp))
+            watched = (_watched_tokens(made.cells) if made.sweep == "sensor_settle"
+                       else frozenset())
+
+            def rests(token, said):
+                return _at_rest(token, said) or (token in watched and said == WATCHED)
+
             for token, answer_ in by_token.items():
                 at = token.partition("@")[2]
                 if made.kind == "twin" and at == lamp:
                     continue
-                if not _at_rest(token, answer_):
+                if not rests(token, answer_):
                     faults.append(
-                        f"settle circuit {made.circuit} ({made.kind}): the game does "
+                        f"{words} circuit {made.circuit} ({made.kind}): the game does "
                         f"not find @{at} at rest: {token} = {answer_}")
             if made.kind == "twin":
                 tokens = [token for token in made.asks
                           if token.partition("@")[2] == lamp]
-                if all(_at_rest(token, by_token[token]) for token in tokens):
+                if all(rests(token, by_token[token]) for token in tokens):
                     faults.append(
-                        f"settle circuit {made.circuit}: the twin's flipped lamp at "
+                        f"{words} circuit {made.circuit}: the twin's flipped lamp at "
                         f"{made.lamp} is at rest in the game, so the twin proves "
                         f"nothing")
     return faults
@@ -2964,6 +3310,8 @@ def stratum(made: Generated, said) -> str:
                 f"{_neighbor_kind(_unseen(by_token['neighbor']))}")
     if made.sweep == "item_update":
         return _item_stratum(made, by_token)
+    if made.sweep == "sensor_update":
+        return _sensor_stratum(made, by_token)
     if made.sweep == "containers":
         center = made.cells.get(O)
         chain = classes_of(center.name) if center is not None else ()
@@ -3083,7 +3431,7 @@ def settle_features(circuit_cases) -> tuple:
     of its spines, its spine count, and ``unreached`` where a thrown lever
     leaves a lamp of its own spine as it is at rest."""
     rest = next(made for made in circuit_cases if made.kind == "rest")
-    made = (item_circuit if rest.sweep == "item_settle" else circuit)(rest.circuit)
+    made = _CIRCUITS[rest.sweep](rest.circuit)
     features = {f"stage {kind}" for spine in made.spines for kind in spine.kinds}
     features.add(f"spines {len(made.spines)}")
     for active in circuit_cases:
@@ -3169,11 +3517,17 @@ ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where 
 #: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: The sweeps gate 4 holds, in their order: all ten, each as the fixture
-#: holds it while the game asked is the fixture's. Each classifies its cells
-#: by a table written out here (:data:`PHASE1_FAMILIES`,
-#: :data:`PHASE2_FAMILIES`), so a family the model gains moves none of them.
+#: The sweeps gate 4 holds, in their order: all twelve, each as the fixture
+#: holds it while the game asked is the fixture's -- but a sweep of
+#: :data:`~fixtures.redstone_cases.NEW_SWEEPS` the fixture does not hold
+#: yet, which is said to be new. Each classifies its cells by a table
+#: written out here (:data:`PHASE1_FAMILIES`, :data:`PHASE2_FAMILIES`,
+#: :data:`GROUP1_FAMILIES`), so a family the model gains moves none of them.
 HELD_SWEEPS = SWEEPS
+
+#: Gate 4's words for a sweep of :data:`~fixtures.redstone_cases.NEW_SWEEPS`
+#: the fixture it would replace does not hold.
+NEW = "gate 4: the sweep {name} is new: the committed fixture does not hold it yet"
 
 #: Gate 4's words for a sweep that moved.
 MOVED = "the sweep {name} came out otherwise than committed: find why before writing"
@@ -3312,9 +3666,26 @@ def read_back(text: str) -> Redstone:
     return document
 
 
+#: The :data:`SENSOR_PREMISES` methods no sweep asks the grid, even
+#: through another: an observer's own tick and its ``onPlace``, and the
+#: daylight detector's ticker and what it runs. A digest of one that moves
+#: is held by no answer here, so :func:`premise_changes` says the rules'
+#: game runs decide it, a prompt to read the bytecode again.
+UNASKED_PREMISES = frozenset({
+    ("net.minecraft.world.level.block.ObserverBlock", "tick"),
+    ("net.minecraft.world.level.block.ObserverBlock", "onPlace"),
+    ("net.minecraft.world.level.block.DaylightDetectorBlock", "updateSignalStrength"),
+    ("net.minecraft.world.level.block.DaylightDetectorBlock", "tickEntity"),
+    ("net.minecraft.world.level.block.DaylightDetectorBlock", "getTicker"),
+})
+
+
 def premise_changes(found: dict, path: str) -> list:
     """Every ported method whose bytecode digest differs from the committed
-    fixture's, in words: informational, never a gate."""
+    fixture's, in words: informational, never a gate. A method the fixture
+    does not digest is new to it, and one the run did not digest is gone;
+    a method of :data:`UNASKED_PREMISES` is decided by the rules' game runs,
+    since no sweep asks it, and every other by the sweeps."""
     try:
         with open(path, encoding="utf-8") as handle:
             committed = json.load(handle).get("premises", {})
@@ -3323,9 +3694,19 @@ def premise_changes(found: dict, path: str) -> list:
     lines = []
     for method in sorted(set(found) | set(committed)):
         if found.get(method) != committed.get(method):
-            name = method.split("(")[0].rsplit(".", 2)
-            short = ".".join(name[-2:])
-            lines.append(f"{short} changed since the fixture: the sweep decides")
+            owner, _, short_name = method.split("(")[0].rpartition(".")
+            short = f"{owner.rsplit('.', 1)[-1]}.{short_name}"
+            if method not in committed:
+                what = "is new to the fixture"
+            elif method not in found:
+                what = "is gone since the fixture"
+            else:
+                what = "changed since the fixture"
+            if (owner, short_name) in UNASKED_PREMISES:
+                lines.append(f"{short} {what}: no sweep asks it, so the rules' "
+                             f"game runs decide; read its bytecode again")
+            else:
+                lines.append(f"{short} {what}: the sweep decides")
     return lines
 
 
@@ -3406,17 +3787,29 @@ def _case_parting(now: tuple, then: tuple) -> str | None:
     return None
 
 
+def new_sweeps(committed: Redstone) -> tuple:
+    """The sweeps of :data:`HELD_SWEEPS` that ``committed`` does not hold
+    and :data:`~fixtures.redstone_cases.NEW_SWEEPS` names: the only sweeps
+    gate 4 lets be absent from it."""
+    return tuple(name for name in HELD_SWEEPS
+                 if name not in committed.sweeps and name in NEW_SWEEPS)
+
+
 def sweeps_moved(document: Redstone, committed: Redstone) -> list:
     """Gate 4: ``(sweep, where)`` for each sweep of :data:`HELD_SWEEPS`
     whose record -- its seed, counts, digests and strata -- or whose
     committed cases, read back as :class:`~fixtures.redstone_cases.Case`
-    values, part from what ``committed`` holds of it, in that order. The
-    state table may be numbered otherwise: a case holds states, not their
+    values, part from what ``committed`` holds of it, in that order; and
+    for each that ``committed`` holds no record of, but one of
+    :data:`~fixtures.redstone_cases.NEW_SWEEPS` (:func:`new_sweeps`), which
+    is held as any other from the first fixture that records it. The state
+    table may be numbered otherwise: a case holds states, not their
     numbers, so the comparison is by content."""
     moved = []
     for name in HELD_SWEEPS:
         if name not in committed.sweeps:
-            moved.append((name, "the committed fixture holds no record of it"))
+            if name not in NEW_SWEEPS:
+                moved.append((name, "the committed fixture holds no record of it"))
             continue
         if name not in document.sweeps:
             moved.append((name, "this run made no record of it"))
@@ -3605,8 +3998,12 @@ def main(argv=None) -> int:
                 print(f"  {where}")
             print("nothing written")
             return 1
+        new = new_sweeps(held)
         for name in HELD_SWEEPS:
-            print(f"gate 4: the sweep {name} came out as committed")
+            if name in new:
+                print(NEW.format(name=name))
+            else:
+                print(f"gate 4: the sweep {name} came out as committed")
     size = len(text.encode("utf-8"))
     if args.check:
         print(f"the model agrees with {args.version} on every case; --check: "

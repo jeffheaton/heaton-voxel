@@ -22,9 +22,15 @@ progress, which is never at rest; a piston extended with no arm before it
 is named as a fault, and a powered piston held back by what stands before
 it is named as jammed: at rest by the game, it extends at its next update
 once what holds it has gone. What a piston's travel would move is not
-followed. Every other
-signal source, reader or block a comparator reads (a button, an observer, a
-trapped chest, a double chest, a lit furnace, a shulker box) is named as not
+followed. An observer is judged too, at rest whatever stands round it but
+for one stored powered, which nothing clears once written into a chunk
+(only the game's own placing of it over another block does) and the report
+names as a fault; what it would do once the cell it watches changes is a
+pulse, which is not followed. A daylight detector is read and named as not judged: no
+update changes it, and its power is the sky's and the clock's, which the
+report takes as the world's. Every other
+signal source, reader or block a comparator reads (a button, a trapped
+chest, a double chest, a lit furnace, a shulker box) is named as not
 judged, with why, and so is every cell that could not be read. Where the box
 holds hoppers the report says the one thing rest excepts: a hopper's block
 entity moves items on its own, and what it moves is not judged. The report

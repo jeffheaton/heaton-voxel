@@ -14,7 +14,10 @@ makes the game's call for each. The answer is a token too: a number, ``0``
 or ``1`` for a yes or no, a state's text, or for an update ``same``,
 ``air``, ``none``, ``set:<state>``, ``tick:<delay>:<priority>`` or
 ``remove``, the actions one update takes joined by ``+`` in the order it
-takes them (a dispenser's rising edge is ``tick:4:NORMAL+set:<state>``).
+takes them (a dispenser's rising edge is ``tick:4:NORMAL+set:<state>``);
+a shape update is the state it leaves, then any tick it schedules at the
+asked cell, written with no cell (an unpowered observer's from the side it
+faces is ``same+tick:2:NORMAL``).
 A comparator's tick is ``same``, or ``set:<state>`` where it turns and
 ``out:<n>`` where its block entity's output moves, joined the same way; the
 container a hopper finds is ``none``, ``block:x,y,z``,
@@ -133,9 +136,22 @@ SEEING = frozenset(("neighbor", "input", "cout", "con", "tick", "analog", "cont"
 
 #: The sweeps a fixture holds, in the order it holds them: the five phase 1
 #: vendored, then the five that ask of comparators, hoppers, dispensers,
-#: droppers and the containers they read.
+#: droppers and the containers they read, then the two that ask of the
+#: observer and the daylight detector.
 SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
-          "hand_items", "analog", "item_update", "containers", "item_settle")
+          "hand_items", "analog", "item_update", "containers", "item_settle",
+          "sensor_update", "sensor_settle")
+
+#: The sweeps of :data:`SWEEPS` the committed fixture may not hold yet: added
+#: to the probe before the run that vendors them. The probe's gate 4 lets a
+#: sweep be absent from the fixture it would replace only where this names
+#: it, and holds it as any other from the first fixture that records it; and
+#: the tests that hold the committed fixture's sweeps to the code expect
+#: :func:`expected_sweeps`. Emptied once the fixture holds them: the two
+#: sensor sweeps, ``sensor_update`` and ``sensor_settle``, stood here until
+#: ``python tools/probe_redstone.py --version 26.3`` vendored both on
+#: 2026-11-30, so every sweep is held now, all twelve.
+NEW_SWEEPS = ()
 
 #: The sweeps whose cases a person wrote down, each with the answers it
 #: expects (``name`` and ``expect``).
@@ -143,7 +159,17 @@ HAND_SWEEPS = ("hand", "hand_items")
 
 #: The sweeps whose cases are the configurations of a circuit (``circuit``,
 #: ``kind``, ``driver``, ``written`` and ``loads``).
-SETTLE_SWEEPS = ("settle", "item_settle")
+SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle")
+
+
+def expected_sweeps(held) -> tuple:
+    """The sweeps a fixture that holds the sweeps ``held`` (their names) is
+    expected to hold, in :data:`SWEEPS` order: every one, less each of
+    :data:`NEW_SWEEPS` it does not hold yet. Of :data:`SWEEPS` alone, so a
+    sweep it holds that the code does not name is no more expected for
+    being held."""
+    held = set(held)
+    return tuple(name for name in SWEEPS if name in held or name not in NEW_SWEEPS)
 
 #: What a settle case is: the circuit at rest as the model settled it, a
 #: lever thrown and settled again, or that with its spine's end load
@@ -246,12 +272,28 @@ def _update(view, cell, memo):
 
 
 def _shape(update, side: str) -> str:
+    """A shape update from ``side`` as the grid records it: the state it
+    leaves (``same``, ``air`` or the state's text), then the tick it
+    schedules at the asked cell, where the update watches that side
+    (:attr:`~heaton_voxel.craft.redstone.Update.watch`: an unpowered
+    observer's, from the side it faces), as ``+tick:<delay>:<priority>``
+    with no ``@x,y,z``, since the grid writes none for the asked cell
+    (``RedstoneProbe.java``'s ``where``): ``same+tick:2:NORMAL``."""
     if isinstance(update, redstone.Unjudged):
         return f"unjudged({update.reason})"
     for changed, result in update.shape:
         if changed == side:
             return "air" if result is None else str(result)
+    if update.watch and side == _watched(update.stored):
+        return f"same+{_action(update.watch)}"
     return "same"
+
+
+def _watched(state) -> str | None:
+    """The side a block with a watch watches: an observer's ``facing``, the
+    one block :func:`~heaton_voxel.craft.redstone.next_update` gives a
+    watch."""
+    return loads_as(state).properties.get("facing")
 
 
 def _action(action) -> str:

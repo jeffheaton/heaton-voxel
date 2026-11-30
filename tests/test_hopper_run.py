@@ -810,7 +810,8 @@ class RuleTests(SequenceAssertions):
             self.RUN.turned((0, 0, 0))
 
     def test_the_module_exports_the_rules(self):
-        self.assertEqual(itemways.__all__, ["HopperRun", "ItemSorter"])
+        self.assertEqual(itemways.__all__,
+                         ["HopperClock", "HopperRun", "ItemSorter"])
 
     # -- what the game is asked ----------------------------------------------
 
