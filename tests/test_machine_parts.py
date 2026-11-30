@@ -4638,8 +4638,9 @@ class StockTests(unittest.TestCase):
     was read at, what each is for held to the registry's own facts, and a
     file that imports nothing."""
 
-    NAMES = ("CARGO", "DISPENSED", "FRAMED", "FUEL", "HELD", "SMELTABLE",
-             "SMELTED")
+    NAMES = ("CARGO", "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD",
+             "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
+             "SORTED_THIRD", "STRAY", "STRAY_ELSE")
 
     def test_it_names_these_items_and_nothing_else(self):
         self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))
@@ -4676,6 +4677,19 @@ class StockTests(unittest.TestCase):
                          stock.DISPENSED)
         self.assertIn("ShulkerBoxBlock", classes_of(stock.DISPENSED))
         self.assertEqual(item_registry.max_stack_size(stock.HELD), 64)
+        # An item sorter's kinds, its strays and its filter's sticks: each
+        # stacks to 64 in both games, as its filter is counted for, and no
+        # block shares its id, so a count in a chest is items moved; the
+        # kinds and the strays are five different items, none the filter's.
+        sorter = (stock.SORTED_FIRST, stock.SORTED_SECOND,
+                  stock.SORTED_THIRD, stock.STRAY, stock.STRAY_ELSE)
+        for value in sorter + (stock.FILTER,):
+            for version in item_registry.VERSIONS:
+                self.assertEqual(item_registry.max_stack_size(value, version),
+                                 64, value)
+            self.assertNotIn(value, BLOCK_IDS, value)
+        self.assertEqual(len(set(sorter)), 5)
+        self.assertNotIn(stock.FILTER, sorter)
 
     def test_it_imports_nothing(self):
         with open(stock.__file__, encoding="utf-8") as handle:

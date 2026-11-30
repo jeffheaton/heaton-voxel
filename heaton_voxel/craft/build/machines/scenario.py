@@ -2765,6 +2765,75 @@ def _chest_half(cell, states: dict):
     return other_cell
 
 
+#: What a hopper's ``enabled`` takes.
+_ENABLED = ("true", "false")
+
+
+def _idle_hopper(layout, cell, *, empty: bool):
+    """The block entity ``layout`` stores at ``cell``, read by
+    ``Contents.read`` at the layout's DataVersion, where it reads as a
+    hopper at a ``TransferCooldown`` of 0 or less (None is the game's fresh
+    -1) and, where ``empty``, holding nothing; else None, as wherever it
+    cannot be said: no block entity stored, one that does not read or reads
+    raw, or one of another kind."""
+    tag = layout.block_entities.get(cell)
+    if tag is None:
+        return None
+    try:
+        held = Contents.read(tag, layout.data_version)
+    except NBTError:
+        return None
+    if held.raw or held.kind != _HOPPER:
+        return None
+    if held.cooldown is not None and held.cooldown > 0:
+        return None
+    if empty and held.items:
+        return None
+    return held
+
+
+def _has_room(held) -> bool:
+    """Whether the hopper value ``held`` is short of the game's
+    ``inventoryFull`` (``HopperBlockEntity``, javap, 26.3): a slot empty, or
+    a stack short of its size. False where a stack's size cannot be said."""
+    if len(held.items) < held.slots:
+        return True
+    try:
+        return any(stack.count < stack_size(stack.item) for _, stack in held.items)
+    except NBTError:
+        return False
+
+
+def _tap(cell, found, states, container, acting, pushes, layout) -> bool:
+    """Whether the hopper at ``cell``, S, acted on by ``found``, is a tap
+    (:func:`ticker_ordered` says what one is and why): read from a
+    Schematic's block entities beside its states, and False for a mapping
+    of states, which shows no contents, and wherever a condition fails or
+    cannot be read."""
+    if not isinstance(layout, Schematic) or states[cell].name != _HOPPER:
+        return False
+    if len(found) != 2 or sorted(verb for _, verb in found) != [
+            "pulls from it", "pushes into it"]:
+        return False
+    feeder = next(at for at, verb in found if verb == "pulls from it")
+    if feeder != _beside(cell, "down") \
+            or any(verb == "pushes into it" for _, verb in acting.get(feeder, [])):
+        return False
+    if pushes.get(cell) not in container or _beside(cell, "up") in container:
+        return False
+    if pushes.get(feeder) in container:
+        return False
+    if any(_taken(states[at], "enabled", _ENABLED) != "true" for at in (cell, feeder)):
+        return False
+    if _idle_hopper(layout, cell, empty=True) is None:
+        return False
+    stock = _idle_hopper(layout, feeder, empty=False)
+    if stock is None:
+        return False
+    drained = any(verb == "pulls from it" for _, verb in acting.get(feeder, []))
+    return not drained or _has_room(stock)
+
+
 def ticker_ordered(layout):
     """Why ``layout`` behaves as the order the game ticks its block entities
     in decides, or None: a sentence the probe prefixes with the case, which
@@ -2789,7 +2858,8 @@ def ticker_ordered(layout):
     (``HopperBlockEntity.getBlockContainer``, javap, 26.3). The sentence
     names the first container, in ``(y, z, x)`` order, that
 
-    1. two or more hoppers act on, pushing into it or pulling from it; or
+    1. two or more hoppers act on, pushing into it or pulling from it, and
+       that is no tap (below); or
     2. is a hopper whose own push into a container races another hopper
        pulling from it.
 
@@ -2800,6 +2870,89 @@ def ticker_ordered(layout):
     a line of hoppers handing on is None. What a hopper cart, a hopper's own
     pickup of item entities, or a block a hopper reaches with no block
     entity (a composter) does is a later phase's to classify.
+
+    A **tap** is a hopper S that two hoppers act on where the order decides
+    when an item moves and never where it goes. It is read from what a
+    :class:`~heaton_voxel.schem.Schematic` stores beside its states, its
+    block entities, through ``Contents.read`` at the schematic's
+    DataVersion, so a mapping of states, which shows no contents, holds
+    none. S is a tap where all of these hold:
+
+    1. the hoppers acting on S are exactly two: one, P, pushing into it,
+       and one, F, the hopper under it, pulling from it; and no hopper
+       pushes into F;
+    2. S's own push finds a container;
+    3. no container stands over S, so S draws from nothing itself;
+    4. F's own push finds no container, and S and F are each
+       ``enabled=true`` as the game loads their states;
+    5. S's stored block entity reads as a hopper holding nothing, and F's
+       as a hopper, each at a ``TransferCooldown`` of 0 or less. What F
+       holds is its own: a filter holds its stock; but where a hopper
+       pulls from F, F's stored stacks leave it room, short of the game's
+       ``inventoryFull``: a slot empty, or a stack short of its size.
+
+    Wherever one fails or cannot be read -- no block entity stored, one
+    that does not read, a mapping of bare states -- the tap's own sentence
+    stands. Why, from the bytecode (``HopperBlockEntity``, javap, 26.3): an
+    item pushed into an empty S sets S's cooldown to ``8 - k``
+    (``tryMoveInItem``, which sets it only on an empty receiver not on a
+    cooldown past 8), so S pushes it on 7 ticks later in either order; F,
+    idle, pulls it in the tick it arrives or the next, as F ticks after P
+    or before it; F then waits 8 (``tryMoveItems``' ``setCooldown(8)``),
+    so it is off its cooldown at most 9 ticks after an arrival, while the
+    next item comes at least 7 behind -- P is one pusher, which moves one
+    item and then waits 8, or 7 where it was emptied and refilled in one
+    tick -- and S holds it 7 ticks more. So which hopper takes each item is
+    the same in every order, and only the tick of F's pull moves, by one,
+    with everything in F's slice after it. Each condition is one the argument leans on. A second
+    pusher (1) or a container over S (3) fills S on a schedule of its own:
+    a model of ``pushItemsTick``, ``tryMoveItems`` and ``tryMoveInItem`` (a
+    model, not the game) gives a chest of 20 over S the filter 21 and the
+    line 19 in three tick orders, and 20 and 20 in the other three. With
+    nothing to push into (2), S keeps what F does not take, and a head
+    hopper nobody pushes into races its own push against the pull for a
+    stack put into it by hand. F pushing into a container (4) acts on its
+    own push's schedule, and a hopper pushing into an empty F (1) sets F's
+    cooldown, either of which can bring F off its cooldown in the very
+    tick S pushes on: a race between the two. A hopper locked (4) acts
+    again when the lock lifts, which a layout at rest does not say. An S
+    stored holding an item (5) goes to the filter in three orders and down
+    the line in three, and an F stored at a cooldown of 8 takes four of
+    five items in three orders and five in three, by the same model. A
+    full F (5) takes nothing until the hopper under it makes room
+    (``tryMoveItems`` sucks only where the hopper is not
+    ``inventoryFull``), on that hopper's schedule, and where the room comes
+    in the tick S pushes on, or the one before, the order of the three
+    decides whether the filter or the line takes the item: an F full at 64
+    with five more of its item coming, and the hopper under it at a
+    cooldown of 7, gives the line none of them in 20 of the 24 orders of
+    the four hoppers and one in 4, and at 8 one in 20 and none in 4, by the
+    same model widened. That hopper's own cooldown is no answer, since
+    where its schedule falls against an arrival is set by when the items
+    come, which a layout at rest does not say; so a full F with a hopper
+    under it is no tap, and an F with room is one, since what the hopper
+    under it takes then never stops F taking an item from S.
+
+    What stays dynamic, which no reading of a layout at rest classifies and
+    None does not cover: S or F locked in play, a full line (S not empty
+    when an item arrives), a stack put into S by hand, a dropper, a hopper
+    cart or item entities feeding S, a hopper cart draining F, and a filter
+    whose room for an item changes in play while something drains it --
+    one that fills, or one emptied of a whole stack. A rule built on a tap
+    says which of these it rules out, and how.
+
+    A placed structure ticks F before P in every frame: P stands level with
+    S (a hopper pushes down or sideways, and one over S is a container over
+    it), F a block lower, and ``(y, x, z)`` sorts y first, so a vendored run
+    shows one order. The other was shown by a development run on
+    2026-11-29: the item sorters of three kinds and of one, their empty
+    hoppers stored with no tile, so that the game makes those block
+    entities, and their tickers, before every stored one, held in 32 of 32
+    copies in all eight frames, each slice's measures one tick early (31,
+    550 and 749; 727, 670 and 869), and with the lead alone made first,
+    slice 0 alone moved (31, 727). No vendored case can hold that order:
+    :func:`_keepers_without` refuses a block that keeps a block entity
+    stored with none, and that run lifted the refusal in scratch.
 
     Each state is read as the game loads it: a property left unsaid, or at
     a value its block does not take, at its block's default -- a hopper
@@ -2838,6 +2991,8 @@ def ticker_ordered(layout):
         what = (f"the {name} at {key}" if len(halves) == 1
                 else f"the double {name} at {halves[0]} and {halves[1]}")
         if len(found) >= 2:
+            if _tap(key, found, states, container, acting, pushes, layout):
+                continue
             listed = ", ".join(f"{cell} {verb}" for cell, verb in found)
             return (f"{_HOW_MANY.get(len(found), len(found))} hoppers act on "
                     f"{what} -- {listed} -- {_TICKER_WHY}")

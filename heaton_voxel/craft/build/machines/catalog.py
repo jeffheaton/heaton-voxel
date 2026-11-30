@@ -1,6 +1,9 @@
 """The catalog: every machine asked for, and the rules that answer it.
 
 Data, and nothing a family module defines: importing this imports no rule.
+It imports :mod:`.stock`'s item names, the kinds the sorter's samples sort,
+since a machine file spells no item id itself; ``stock`` is data too, names
+no rule and imports nothing.
 
 :data:`CATALOG` is the plan's catalog of requested machines, transcribed row
 for row -- the fifty requests in six :data:`CATEGORIES`, each with the rule
@@ -21,6 +24,13 @@ rule that proves an axis rather than answering a request, ``LampSwitch``
 for the signal and ``HopperRun`` for items -- names no request.
 ``RetractableBridge``, phase 3's rule, is the first entry that answers a
 row: "retractable bridges", built at span 1 and widened in M2.
+``ItemSorter`` answers "item sorter, overflow, chained", in a family of
+its own, ``sorters``, at one, two and three kinds -- the plan's "(tiled)"
+counts -- of :data:`.stock.SORTED_FIRST`, :data:`.stock.SORTED_SECOND` and
+:data:`.stock.SORTED_THIRD`, in that order, on stone; and ``PistonDoor``
+answers "piston door 2×2", at that one size, in a family of its own,
+``doors``. Each new family leaves the fixtures of the families before it
+as they are.
 
 :data:`UNPROVEN` is a requested rule the game has not passed, refused by
 name, with its last trace. A row goes there only by the owner's decision,
@@ -41,6 +51,7 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from ....nbt import NBTError
+from .stock import SORTED_FIRST, SORTED_SECOND, SORTED_THIRD
 
 __all__ = ["CATALOG", "CATEGORIES", "CatalogRow", "DEPTHS", "OPTIONAL_BLOCKS",
            "PHASES", "READ_RULES", "RULES", "RuleEntry", "UNPROVEN",
@@ -247,6 +258,17 @@ RULES = (
               ((("span", 1), ("casing", "minecraft:stone"),
                 ("deck", "minecraft:smooth_stone")),), "F",
               ("retractable bridges",)),
+    RuleEntry("ItemSorter", "itemways", "sorters",
+              ((("items", (SORTED_FIRST,)), ("casing", "minecraft:stone")),
+               (("items", (SORTED_FIRST, SORTED_SECOND)),
+                ("casing", "minecraft:stone")),
+               (("items", (SORTED_FIRST, SORTED_SECOND, SORTED_THIRD)),
+                ("casing", "minecraft:stone"))), "F (tiled)",
+              ("item sorter, overflow, chained",)),
+    RuleEntry("PistonDoor", "pistons", "doors",
+              ((("width", 2), ("height", 2), ("casing", "minecraft:stone"),
+                ("leaf", "minecraft:smooth_stone")),), "F",
+              ("piston door 2×2",)),
 )
 
 

@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `itemways` and `pistons` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`), with `--seeded --vendor` over a world `--make-seeded` or `--make-slices` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `doors`, `itemways`, `pistons` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices` or `--make-machines` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -353,12 +353,22 @@ game refuses, each with the reason and cell the model must give, asked of
 the layout as placed (gate 8); and `MOTION_TWIN_FAILS`, the step, cell and
 finding every copy of each twin must first fail at (gate 3). `--rule NAME` is a
 catalog rule's samples, all its cases in all eight turns and hands
-(`--rule LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`), or
+(`--rule LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`,
+`--rule ItemSorter`, `--rule PistonDoor`), or
 every case whose rule id is NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
-`--family` of a catalog family runs that family (`amenities`, `itemways`,
-`pistons`); `--all` runs every family once: `bench`, `parts`, then
-`motion` and the catalog's families in name order. LampSwitch's and
+`--family` of a catalog family runs that family (`amenities`, `doors`,
+`itemways`, `pistons`, `sorters`), vendoring it alone where it is not a
+development run: it composes `proven.py` from every committed fixture with
+the family it ran, and gate 5 meets no committed record for a new family,
+so `--family doors` and `--family sorters` each wrote their own fixture and
+left the six before them byte for byte; `--all` runs every family once:
+`bench`, `parts`, then `motion` and the catalog's families in name order.
+ItemSorter's cases are its sorters of one, two and three kinds,
+`item_sorter_1` to `item_sorter_3`, which must pass, and the one-kind
+twin, every repeater turned round, which must fail; PistonDoor's the door
+and its twin, its lower west piston not sticky; each in all eight turns
+and hands, and neither with a cross. LampSwitch's and
 HopperRun's cases are the rule, its twin and its cross (`lamp_switch_cross`,
 `hopper_run_cross`: the rule on its casing's second class member, which
 must pass as the rule does), and RetractableBridge's the bridge and its
@@ -489,7 +499,7 @@ brought in at another DataVersion than the running game's; a layout holding
 an entity no contents value reads, naming the phase that brings it; and
 outside the bench a layout whose hoppers act on one container in the order
 the game ticks block entities (`scenario.ticker_ordered`), which a world
-sets as it loads a chunk and no hash class covers -- and a plan no stand of
+sets as it loads a chunk and no hash class covers, a tap (API.md) excepted -- and a plan no stand of
 players covers. A piston runs in any family: a layout holding one is
 positional, runs at the 256 classes and 16 seamed residues an execution,
 and must leave one trace, and gate 8 holds from the game's own snapshots
@@ -598,6 +608,21 @@ them together.
 | `--all` | 2,428.7 s | two calibration launches, every cluster ready, then two of 1,183.7 s and 1,144.8 s, 42 batches each, 144,246 and 144,012 chunks (122 to 126 chunks a second), no players, at the 16G heap with no fault: 291 cases, 355,210 copies; wrote all six families and `proven.py`, ending `gate 8: 111 travels of 66 cases replayed, 7 still poses with none` |
 | `--canned` | 11.7 s | one launch, the server 11.0 s, 4 copies, 7 chunks; all eight files byte for byte when captured again |
 
+The first two machines' runs, all on 2026-11-29, each through the game lock
+on the same machine, shared with other agents' work. Each family was vendored by its own run, not by `--all`, and no family
+fixture before them was written.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family doors --quick` | 79 s | one launch of 77.6 s, 1 batch: 16 cases, 512 copies, 749 chunks; ending `gate 8: 128 travels of 16 cases replayed, 0 still poses with none` |
+| `--family sorters --quick` | 141 s | one launch of 137.6 s, 1 batch: 32 cases, 1,024 copies, 1,387 chunks |
+| `--family doors` | 844 s | two launches of 395.4 s and 423.3 s, 4 batches each, 18,005 and 18,111 chunks, no players: 16 cases, 43,520 copies; wrote `fixtures/machines/doors.json` (496,614 bytes) and `proven.py`, ending `gate 8: 128 travels of 16 cases replayed, 0 still poses with none`; the design had guessed about 6 minutes |
+| `--family sorters` | 2,263 s | two launches of 1,210.4 s and 969.0 s, 9 batches each, 33,876 and 34,063 chunks, no players, at the 16G heap with no fault: 32 cases, 87,040 copies; wrote `fixtures/machines/sorters.json` (911,743 bytes) and `proven.py`, no gate-8 line, since no sorter case has a pose; the design had guessed about 20 minutes |
+
+A sorter case runs about 900 ticks of game time against a door's 30, which
+is likely most of why its family took nearly three times the door's for
+twice the cases.
+
 ### `bench_machine.py`
 
 ```bash
@@ -613,6 +638,7 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
+python tools/bench_machine.py --make-machines DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -833,27 +859,34 @@ its steps and runs nothing.
 `--vendor PATH` writes the result less its timings and the corner the test
 server drew for its own test, once nothing is found;
 `fixtures/machines/seeded/` is written so, and the suite judges it again
-(`SeededTests`, `SeededAwayTests`, `SeededSlicesTests`): `hopper_run.json`
-was written on 2026-11-28 by `--seeded ... --vendor
-fixtures/machines/seeded/hopper_run.json`, over the run below; `away.json`
-and `slices.json` by the commands `--make-seeded --away` and
-`--make-slices` print, `away.json` on 2026-11-29 (one launch, the server
-7.8 s, one chunk forced and a mock player beside it) and `slices.json`
-the same day over the tree the build's second review left (one launch,
-the server 4.9 s, three boxes in two chunks, 35,958 bytes). The
+(`SeededTests`, `SeededAwayTests`, `SeededSlicesTests`,
+`SeededMachinesTests`): `hopper_run.json` was written on 2026-11-28 by
+`--seeded ... --vendor fixtures/machines/seeded/hopper_run.json`, over the
+run below; `away.json` and `slices.json` by the commands `--make-seeded
+--away` and `--make-slices` print, `away.json` on 2026-11-29 (one launch,
+the server 7.8 s, one chunk forced and a mock player beside it) and
+`slices.json` the same day over the tree the build's second review left
+(one launch, the server 4.9 s, three boxes in two chunks, 35,958 bytes);
+and `machines.json` by the command `--make-machines` prints, on
+2026-11-29 (one launch, the server 9.2 s, two boxes over the two chunks it
+forced and a mock player registered beside them, 29,543 bytes: 20 events
+and the snapshots `first`, `shut`, `open` and `last` of each box), which
+`SeededMachinesTests` judges against the world `machines_world` makes and
+is red, by name, wherever the file is not there. The
 files name no game: once `probe_machines.py --all` has written a new game's
 table, each is the old game's answer still and the classes that judge them
 are red, and CLAUDE.md's "Verifying" section says how they are made again.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
-world and the run's come from one function each. Both build on the world
-`_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
-`r.-1.0.mca`; `SeededTests`, `SeededAwayTests` and `SlicesWorldTests` make
-their worlds through the same two functions. After a game update, once a
+world and the run's come from one function each. All three build on the
+world `_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
+`r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
+`MachinesWorldTests` and `SeededMachinesTests` make their worlds through
+the same three functions. After a game update, once a
 world the new game saved is vendored, point `_MODERN` (and the region file
 name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
-fixture the lower tier round-trips -- before making either: a world the old game saved is `static` once the table names the new
-game, and both modes write at `run`, so each refuses until then.
+fixture the lower tier round-trips -- before making any of them: a world the old game saved is `static` once the table names the new
+game, and every mode writes at `run`, so each refuses until then.
 `--make-seeded DIR` (`seeded_world(directory, *, away=False)`) makes a
 padded copy of `fixtures/modern/` in a new directory -- one that is there
 and holds anything is refused -- holding a HopperRun written by
@@ -880,20 +913,56 @@ on, out three ticks on, pulled back and read three ticks on, each held by
 `--expect`, `--holds` and `--same`, its ticks taken from the shipped
 verdicts' measures, the one `slices.json` is vendored by: the one run that
 puts the writer's own bytes for a moving machine through the game.
+`--make-machines DIR` (`machines_world(directory)`) makes a padded copy of
+`fixtures/modern/` into which the catalog's item sorter of three kinds and
+its 2x2 piston door are each written by `Builder.machine` at the default
+`proof=`, unturned, at `MACHINES_AT` -- interior sites, the sorter's of
+hash class 2 and the door's of 13, three cells of air between their boxes
+-- then `finish()` run and saved. It is refused as the writer refuses where
+the shipped table does not hold either at `run` (the error naming the
+family to vendor first), and so is a machine written at any level below
+`run`, and anything `finish()` finds but what each machine is expected
+to leave to the game, its nets not judged -- the sorter's items,
+which a comparator's changing reading decides, and the door's switch,
+whose pistons carry blocks the signal model does not follow. It prints each
+box, the cells the run works by role (the sorter's lead, streams, filters,
+gates, chests and overflow; the door's lever, doorway, pistons and the
+leaves' homes) and the `--seeded` command that works the two in place, its
+ticks the vendored measures of `fixtures/machines/sorters.json` and
+`doors.json` (`machine_measures`): the sort feed put into the sorter's
+lead slot by slot, as its scenario puts it (`sort_feed`); the door's lever
+used and both boxes read `shut` at the door's `closed`, used again and read
+`open` at its `opened`; a wait of the sorter's longest measure and its
+scenario's rest wait, which waits out the sort; then every count the
+scenario holds once the sort is done asked of the last read by `--holds`
+-- each kind's feed in its chest, the strays in the overflow chest, each
+filter at 41 and each gate at 1, the stream hoppers and the lead empty --
+each doorway cell the leaf block and each piston extended at `shut`, each
+doorway cell air and each leaf at home at `open`, and the door's box at
+`open` as at `first` by `--same`; the one `machines.json` is vendored by.
+It reads counts and states and no tick of the sort, so it says nothing of
+the order the game ticks the sorter's hoppers in; the probe's runs of the
+`sorters` family ask that only in the one order a structure ticks in.
+Where the world is made but a family's fixture does not yet hold the
+measure its command waits by, the world is left made and saved and the
+command is not printed, exit 2.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
-world argument that exists and is not empty.
+world argument that exists and is not empty; `--make-machines` goes with
+nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
-read and planned; seeded, nothing found; `--make-seeded` or
-`--make-slices`, the world made. 1: a case whose verdict is not a pass, a
-disagreement (its reproduction written), a fault gate 8 found, or a case
-`--record` did not write; seeded, what `seeded_faults` found, nothing
+read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`
+or `--make-machines`, the world made. 1: a case whose verdict is not a
+pass, a disagreement (its reproduction written), a fault gate 8 found, or a
+case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
 harness fault, which leaves nothing judged; or where `--record` refuses
-after the run, as above; `--make-seeded` or `--make-slices`, a directory
-that is there and holds something, or a refusal while the world was made,
-the partial world named.
+after the run, as above; `--make-seeded`, `--make-slices` or
+`--make-machines`, a directory that is there and holds something, or a
+refusal while the world was made, the partial world named, and for
+`--make-machines` a world made whose `--seeded` command could not be
+printed, as above.
 
 A rule in another casing earns `run` this way. Write the rule out as a
 schematic and its scenario as JSON

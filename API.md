@@ -4799,8 +4799,11 @@ line, whose last word names the strips of the protected ring (`beside the
 switch, north`, and a hopper run's `beside the run, north`); `doorstep`
 local, or None for a rule worked by no hand; `then` a function of the
 placed circuit giving one more line, said right after the result -- which
-`examples/hopper_run.py` imports to lay a `HopperRun` the same way
-(below).
+`examples/hopper_run.py`, `examples/retractable_bridge.py`,
+`examples/item_sorter.py` and `examples/piston_door.py` import to lay a
+`HopperRun`, a `RetractableBridge`, an `ItemSorter` and a `PistonDoor` the
+same way (below), the sorter like the run with no doorstep and the bridge
+and the door each with one.
 
 **`--name` is the worksite's directory**, so it must be one plain directory
 directly under the world's `worksites` on every system the world is copied
@@ -4808,7 +4811,8 @@ to (`worksite_directory(world, name, *, example="lamp-switch",
 path=os.path)`, a public helper of the example, the library's rule of that
 name in the example's words, its refusal offering `example` as a plain
 name -- `lay` passes its label hyphenated, so a hopper run offers
-`hopper-run` and a bridge `retractable-bridge`): not empty, `.` or `..`; holding no separator of either kind, no
+`hopper-run`, a bridge `retractable-bridge`, a sorter `item-sorter` and a
+door `piston-door`): not empty, `.` or `..`; holding no separator of either kind, no
 colon -- on Windows `C:x` is a directory on drive C wherever the world is,
 and a colon after a name a stream of a file -- no NUL, and none of `<>"|?*`
 or the other control characters (`NOT_IN_A_NAME`); not ending in a space or
@@ -4833,8 +4837,9 @@ writer refused or something failed -- an open world, a casing that does not
 parse or that the game has no block for -- with the reason on stderr. That
 status is `exit_status(session)`, a public function of the example too: the
 status of `session()`, one call of `lay` or of a function laying through
-it, as `run` is. `examples/hopper_run.py` imports it beside `lay`, so both
-examples exit alike.
+it, as `run` is. `examples/hopper_run.py`, `examples/retractable_bridge.py`,
+`examples/item_sorter.py` and `examples/piston_door.py` import it beside
+`lay`, so every machine example exits alike.
 
 On a scratch copy of FlatWorld on 2026-11-23, `--at 100 -100 --write`
 printed `hash class 237` and `proof: run, 26.3`, `finish()` checked the
@@ -4854,7 +4859,9 @@ machine meets it by, the nets its signal or its items must reach and the
 space it keeps clear; it is written at rest as one checked plan
 (`Builder.machine`, above), and a catalog rule's layouts are run in the
 game's own test server to the depth the catalog states (phase 1:
-LampSwitch; phase 2: HopperRun; phase 3: RetractableBridge), which is what
+LampSwitch; phase 2: HopperRun; phase 3: RetractableBridge; then the
+first two machines that answer the catalog's requests whole, ItemSorter
+and PistonDoor), which is what
 `proof=` reads -- a circuit a session composes is a layout the game has not
 run, and says so until a bench run records its verdict, and a rule laid in
 another casing is `equivalent` where its casing class is open and `static`
@@ -4862,11 +4869,11 @@ otherwise. Here are
 the values a session names, the scenarios the game is asked, what it
 answered, and the rules. Unlike `craft.build`'s families, the module a name
 lives in is part of the contract: the names a session types most are on the
-package -- `Circuit`, `Found`, `HAND`, `HopperRun`, `Joined`,
-`LAYOUT_FORMAT`, `LampSwitch`, `NET_KINDS`, `Net`, `PART_KINDS`,
-`PORT_KINDS`, `PROOF_LEVELS`, `Part`, `Port`, `Proof`, `RetractableBridge`,
-`Stroke`, `Tiled`, `VOLUMES`, `casing_class`, `casing_members`, `catalog`,
-`played`, `proof_of` -- and
+package -- `Circuit`, `Found`, `HAND`, `HopperRun`, `ItemSorter`,
+`Joined`, `LAYOUT_FORMAT`, `LampSwitch`, `NET_KINDS`, `Net`, `PART_KINDS`,
+`PORT_KINDS`, `PROOF_LEVELS`, `Part`, `PistonDoor`, `Port`, `Proof`,
+`RetractableBridge`, `Stroke`, `Tiled`, `VOLUMES`, `casing_class`,
+`casing_members`, `catalog`, `played`, `proof_of` -- and
 `Circuit`, `Part`, `Port`, `Net` and `MachineResult` on `craft.build` and
 `craft` as well; everything else is imported from its module. What a block
 holds and what stands in a cell are the values of
@@ -4889,8 +4896,8 @@ on `craft` too.
 | `standing` | `played`, the signal check, the motion check and `verify`: what a machine is held to before it is written and after |
 | `mixin` | `Builder.machine`'s mixin and `MachineResult` |
 | `amenities` | `LampSwitch`, the rules of the catalog's last category |
-| `itemways` | item routes: `HopperRun` |
-| `pistons` | pistons: `RetractableBridge` |
+| `itemways` | item routes: `HopperRun`, `ItemSorter` |
+| `pistons` | pistons: `RetractableBridge`, `PistonDoor` |
 
 ```python
 from heaton_voxel.craft import Circuit, Frame, Net, Part, Port
@@ -5415,7 +5422,9 @@ read off a world cannot know what its pistons were meant to move.
 
 ### The catalog
 
-`machines.catalog` is data, and importing it imports no rule. `CATALOG` is
+`machines.catalog` is data, and importing it imports no rule: it imports
+`stock`'s three sorted kinds, which its sorter samples name, and `stock` is
+data too, naming no rule and importing nothing. `CATALOG` is
 the plan's catalog of requested machines, row for row: the fifty requests in
 six `CATEGORIES`, each a `CatalogRow(category, requested, rules, phases,
 depth, status)` -- its rule expressions in the plan's own words
@@ -5440,7 +5449,18 @@ the first entry that answers a row of the catalog,
 `RuleEntry("RetractableBridge", "pistons", "pistons", ((("span", 1),
 ("casing", "minecraft:stone"), ("deck", "minecraft:smooth_stone")),), "F",
 ("retractable bridges",))`, built at span 1 and widened by M2's piston
-doors. `rule_class(entry)` and
+doors; then `RuleEntry("ItemSorter", "itemways", "sorters", ((("items",
+(SORTED_FIRST,)), ("casing", "minecraft:stone")), (("items",
+(SORTED_FIRST, SORTED_SECOND)), ("casing", "minecraft:stone")), (("items",
+(SORTED_FIRST, SORTED_SECOND, SORTED_THIRD)), ("casing",
+"minecraft:stone"))), "F (tiled)", ("item sorter, overflow, chained",))`,
+the sorter at one, two and three kinds of `stock`'s three in that order
+-- the plan's "(tiled)" counts -- and `RuleEntry("PistonDoor", "pistons",
+"doors", ((("width", 2), ("height", 2), ("casing", "minecraft:stone"),
+("leaf", "minecraft:smooth_stone")),), "F", ("piston door 2×2",))`, the
+first of M2's piston doors at its one size. Each of the two has a family
+of its own, `sorters` and `doors`, so that vendoring it leaves
+`itemways.json` and `pistons.json` byte for byte. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
@@ -5527,8 +5547,20 @@ what HopperRun carries (`minecraft:iron_ingot`, which stacks to 64 and no
 block shares the id of); `FRAMED`, what a rig's item frame holds; `FUEL`,
 `SMELTABLE` and `SMELTED`, a furnace rig's coal, raw iron and iron ingot,
 by the jar's smelting and blasting recipes for raw iron, with no smoking
-recipe for it, which is how a smoker fails a furnace rig's twin; `DISPENSED`, the shulker box a dispenser rig places; and
-`HELD`, the one item a container rig holds.
+recipe for it, which is how a smoker fails a furnace rig's twin; `DISPENSED`, the shulker box a dispenser rig places;
+`HELD`, the one item a container rig holds; `SORTED_FIRST`,
+`SORTED_SECOND` and `SORTED_THIRD`, the three kinds ItemSorter's catalog
+samples sort, in stream order (`minecraft:iron_ingot`,
+`minecraft:gold_ingot`, `minecraft:redstone`); `STRAY` and `STRAY_ELSE`,
+what its scenario feeds it that it does not sort (`minecraft:coal`, and
+`minecraft:flint` where the items hold coal); and `FILTER`, the item a
+sorter's filter holds four of, one a slot and custom-named
+(`minecraft:stick`). The sorted kinds and the strays are five different
+items, none of them `FILTER`, each stacking to 64 in 26.2 and 26.3 and
+none sharing its id with a block, so a count of one in a chest is an item
+moved (`tests/test_machine_parts.py`'s `StockTests`). The module holds item
+ids alone, one a name: the trio as a tuple is `ItemSorter.SAMPLE`, and the
+filter's custom name `ItemSorter.FILTER_NAME`.
 
 ### Scenarios: what the game is asked
 
@@ -5724,6 +5756,67 @@ alone, since no run has raced two hoppers at two heights. A hopper
 cart, a hopper's pickup of item entities and a block a hopper reaches with
 no block entity (a composter) are a later phase's to classify.
 
+**A tap is two hoppers on one that the order cannot divert.** A hopper S
+that two hoppers act on is no ticker-ordered container, and
+`ticker_ordered` passes over it, where the order decides only when an item
+moves and never where it goes. It is read from what a `Schematic` stores
+beside its states, its block entities through `Contents.read` at the
+schematic's DataVersion, so a mapping of states, which shows no contents,
+holds no tap. S is a tap where all five hold:
+
+1. the hoppers acting on S are exactly two: one, P, pushing into it, and
+   one, F, the hopper under it, pulling from it; and no hopper pushes into
+   F;
+2. S's own push finds a container;
+3. no container stands over S, so S draws from nothing itself;
+4. F's own push finds no container, and S and F are each `enabled=true`
+   as the game loads their states;
+5. S's stored block entity reads as a hopper holding nothing, and F's as a
+   hopper, each at a `TransferCooldown` of 0 or less. What F holds is its
+   own -- a filter holds its stock -- but where a hopper pulls from F, F's
+   stored stacks must leave it room, short of the game's `inventoryFull`:
+   a slot empty, or a stack short of its size.
+
+Wherever one fails or cannot be read -- no block entity stored, one that
+does not read, a mapping of bare states -- the sentence stands as before.
+The argument is the bytecode's (`HopperBlockEntity`, javap, 26.3): an item
+pushed into an empty S sets S's cooldown to `8 - k`, so S pushes it on 7
+ticks later in either order; F, idle, pulls it in the tick it arrives or
+the next, then waits 8, so it is off its cooldown at most 9 ticks after an
+arrival, while the next item comes at least 7 behind and S holds it 7
+more. So which hopper takes each item is the same in every order, and only
+the tick of F's pull moves, by one. Each condition is one the argument
+leans on. A second pusher or a container over S fills S on a schedule of
+its own, and a model of the three hopper methods (a model, not the game)
+gives a chest of 20 over S the filter 21 and the line 19 in three tick
+orders and 20 and 20 in the other three. A hopper pushing into F, or F
+pushing into a container, can bring F off its cooldown in the very tick S
+pushes on. And a full F with a hopper under it takes nothing until that
+hopper makes room, on that hopper's schedule, which a layout at rest does
+not say: an F full at 64 with five more of its item coming and the hopper
+under it at a cooldown of 7 gives the line none of them in 20 of the 24
+orders of the four hoppers and one in 4, by the same model widened. So a
+full F with a hopper under it is no tap, and an F with room is one, since
+what the hopper under it takes then never stops F taking an item from S.
+
+What stays dynamic, which no reading of a layout at rest classifies and
+the tap does not cover: S or F locked in play, a full line (S not empty
+when an item arrives), a stack put into S by hand, a dropper, a hopper
+cart or item entities feeding S, a hopper cart draining F, and a filter
+whose room for an item changes in play while something drains it -- one
+that fills, or one emptied of a whole stack. A rule built on a tap says
+which of these it rules out, and how. A placed structure ticks F before P
+in every frame -- F is a block lower, and `(y, x, z)` sorts y first -- so a
+vendored run shows one order. The other was shown by a development run on
+2026-11-29: the item sorters of three kinds and of one, their empty
+hoppers stored with no tile so that the game made those block entities,
+and their tickers, before every stored one, held in 32 of 32 copies in all
+eight frames, each slice's measures one tick early (31, 550 and 749; 727,
+670 and 869), and with the lead alone made first, slice 0 alone moved (31,
+727). No vendored case can hold that order: `scenario._keepers_without`
+refuses a block that keeps a block entity stored with none, and that run
+lifted the refusal in scratch.
+
 ### What a verdict says
 
 A verdict is the game's answer for one rule's scenarios at one turn and hand,
@@ -5804,8 +5897,18 @@ ran, sorted, and `placed` its turned class digest at each frame, in
 members of a class disagree on a frame's turned class digest, or where two
 that both passed at a frame differ there in their scenario digest or any
 measure (`class <digest>: <pin> and <pin> both passed facing <frame> and
-did not do the same thing: <what>`). As phase 3 ships it -- written by
-the same command on 2026-11-29, 221,053 bytes -- it holds 291 verdicts
+did not do the same thing: <what>`). As the first two machines ship it --
+recomposed on 2026-11-29 by `python tools/probe_machines.py --version 26.3
+--family doors` and then `--family sorters`, each run composing the family
+it ran with every committed fixture as it stood, 256,899 bytes -- it holds
+339 verdicts over 220 layouts: phase 3's 291 over 214, each as it was;
+PistonDoor's 16 over 2, the door and its twin in all eight turns; and
+ItemSorter's 32 over 4, its sorters of one, two and three kinds in all
+eight turns and the one-kind twin in all eight. `PLAYED` and `CLASSES` are
+as phase 3 left them: neither rule has a cross, and neither run showed the
+game changing a property no earlier run had. As phase 3 shipped it --
+written by `python tools/probe_machines.py --version 26.3 --all` on
+2026-11-29, 221,053 bytes -- it held 291 verdicts
 over 214 layouts: the bench's 31 over 10, `bench.clear_order` and
 `bench.ticker_race_2` among them; the 146 part rigs and the 50 motion
 rigs, one a layout; LampSwitch's and HopperRun's 24 over 3 each, the rule,
@@ -6062,9 +6165,9 @@ in the role's own words.
 
 | role | casing for | asks |
 | --- | --- | --- |
-| `line` | a floor course carrying dust, a repeater and a floor lever (`LampSwitch`, and `RetractableBridge`'s five casing cells) | something to stand dust on, a sturdy rigid full top, and nothing that gives, reads or changes by itself -- among it, no block whose sides or distance its neighbors set (a huge mushroom block, scaffolding), no snowy one, no live coral, frosted ice or sponge |
+| `line` | a floor course carrying dust, a repeater and a floor lever (`LampSwitch`, `RetractableBridge`'s five casing cells, `ItemSorter`'s `8 n + 2` and `PistonDoor`'s fifteen) | something to stand dust on, a sturdy rigid full top, and nothing that gives, reads or changes by itself -- among it, no block whose sides or distance its neighbors set (a huge mushroom block, scaffolding), no snowy one, no live coral, frosted ice or sponge |
 | `course` | a floor course that only has to stand as written (`HopperRun`) | no top, but it must stand by itself whatever stands round it |
-| `leaf` | a block a piston carries (`RetractableBridge`'s deck) | `course`'s rows, then what a block must be to be moved at all: pushed and pulled, not sticky, not unbreakable, and not a block whose `onPlace` changes it as a piston sets it down (`ARRIVAL`: a sniffer egg, a composter at level 7, a wet sponge). Whether a stroke moves it where it stands is the motion model's to say |
+| `leaf` | a block a piston carries (`RetractableBridge`'s deck, `PistonDoor`'s four leaves) | `course`'s rows, then what a block must be to be moved at all: pushed and pulled, not sticky, not unbreakable, and not a block whose `onPlace` changes it as a piston sets it down (`ARRIVAL`: a sniffer egg, a composter at level 7, a wet sponge). Whether a stroke moves it where it stands is the motion model's to say |
 
 `rows(role)` is a role's row keys in the order they are asked;
 `unfit(state, role)` why a complete canonical state cannot play the role,
@@ -6323,6 +6426,216 @@ file left byte for byte, and the original's 80 files were as they had
 been; the run read back from disk gave `placed.verify(...) == []` at rest
 and in play.
 
+### `ItemSorter`
+
+```python
+from heaton_voxel.craft.build.machines import ItemSorter
+
+sorter = ItemSorter(ItemSorter.SAMPLE, casing="minecraft:stone")
+sorter.circuit()      # the sorter of three kinds, unplaced: 58 cells in a 5 x 5 x 6 box
+sorter.twin()         # every repeater turned round, which must fail
+sorter.scenarios()    # (sort,): what the game is asked
+sorter.measures()     # {name: ticks after the put}, by the bytecode's arithmetic
+placed = sorter.at(x, y, z)       # the first slice's plinth over the floor block (x, y, z)
+```
+
+A line of filter slices under a stream of hoppers, each slice sorting one
+item kind into its own chest and everything else passing on to an overflow
+chest at the end: the catalog's "item sorter, overflow, chained", the first
+rule that answers a request of items whole. `items` is one to three item
+ids in stream order (`KINDS`, the counts built: 1, 2 and 3), the first
+slice sorting the first; `casing` the one block every casing cell is, role
+`line`. `SAMPLE` is the three kinds the catalog's samples sort,
+`(stock.SORTED_FIRST, stock.SORTED_SECOND, stock.SORTED_THIRD)`, and
+`FILTER_NAME`, `"filter"`, the custom name its filter's sticks carry. Its
+layout, local `(across, up, out)` designed facing south, slice `i` at
+across `i` of `n`, a player standing north of the chests:
+
+| cells | part |
+| --- | --- |
+| `(-1, 3, 0)` (`LEAD`) | a hopper into east, empty: the intake |
+| `(i, 3, 0)` (`streams`) | a hopper into east, empty |
+| `(n, 3, 0)` (`overflow`) | a chest, its front north, empty |
+| `(-1, 2, 0)`, `(n, 2, 0)` | casing under the lead and the overflow chest |
+| `(i, 2, 0)` (`filters`) | a hopper into south, holding `FILTER_COUNT` (41) of its kind, then four `stock.FILTER` named `FILTER_NAME`, one a slot |
+| `(i, 2, 1)` | a comparator toward south, powered, output 2 |
+| `(i, 2, 2)`, `(i, 2, 3)`; `(i, 1, 4)` | dust d1 and d2; dust d3, a step down |
+| `(i, 1, -1)` (`chests`) | the kind's chest, its front north, empty |
+| `(i, 1, 0)` (`gates`) | a hopper into north, locked (`enabled=false`), holding one of its kind |
+| `(i, 1, 1)` K, `(i, 1, 2)`, `(i, 1, 3)` | casing: over the torch, under d1, under d2 |
+| `(i, 0, -1)`, `(i, 0, 0)` | casing: the plinth under the chest and the gate |
+| `(i, 0, 1)` | a wall torch on the block south of it, lit |
+| `(i, 0, 2)` B; `(i, 0, 3)`; `(i, 0, 4)` X | casing holding the torch; a repeater toward north, delay 1; casing that d3 stands on and the repeater reads |
+| `(i, -1, 3)` | casing under the repeater |
+
+`18 n + 4` cells in an `(n + 2) x 5 x 6` box, its `8 n + 2` casing cells
+marked `casing="line"`, built by a loop of parts: the ends are no unit, so
+it is no `Circuit.tiled`. Its volume keeps `(i, 2, -1)`, `(n, 4, 0)` and
+`(-1, 4, 0)` for `access` -- a chest opens only under no conductor, and the
+lead is put into from above -- and `(i, 2, 4)` `clear`, since a conductor
+there cuts d2 from d3. One port, `in`, at the lead, met from above
+(`item_in`); one net, `items`, of kind `items`, from the lead to every
+chest and the overflow chest; no lever, so no signal net. Every hopper is
+written at `TransferCooldown` 0, the stream hoppers and the lead holding
+nothing, so each stream hopper is a **tap** (`scenario.ticker_ordered`,
+above): the order the game ticks block entities in moves only the tick an
+item is pulled, never which hopper takes it, and the probe runs the sorter
+outside the bench.
+
+**How it sorts**, each step the game's code (javap 26.3) or a vendored
+fixture. A comparator reading a hopper is
+`AbstractContainerMenu.getRedstoneSignalFromContainer`: 41 of a kind and
+four ones read 2, one more reads 3, and 64 and four ones still read 3, so
+`FILTER_COUNT` is `analog.items_for(3, slots=5) - 1 - 4`, never a literal,
+and the sticks, being named, join no stream item and keep the reading from
+passing 3. At 2 the comparator's dust leaves X unpowered; at 3, d3 powers
+X, the repeater reading X powers B, and the torch on B goes out, so K over
+it loses the torch's signal and the gate beside K unlocks (`HopperBlock`: `ENABLED` is
+`!hasNeighborSignal`). Unlocked, the gate pushes the one item it holds into
+its chest and pulls one from the filter in the same act; the filter is back
+at 41, and the lock is back 6 ticks after the pull (comparator 2, repeater
+2, torch 2), before the gate acts again at 8. So at rest every filter holds
+41 and every gate 1, and **what goes in is what the chest gains**: the
+sorter keeps 42 of each kind, and is written holding them. A neighbor
+slice's dust beside a slice at 3 gives it 2, its own rest reading, and a run
+of one kind does not flicker the torch out, the repeater's tick
+(`TickPriority.HIGH`) running before the torch's.
+
+**Timing**, in the order a placed structure ticks it, the filter, a block
+lower, before the hopper feeding its stream hopper: the lead pushes its
+k-th item `1 + 8 (k - 1)` ticks after the put, an item reaches the next
+stream hopper 7 ticks a hop later, the filter pulls it the tick after, and
+the chest gains it 6 ticks on, so a kind-`i` item lands `7 i + 7` ticks
+after the lead pushes it and a stray `7 n`. `measures()` works out the
+scenario's:
+
+| n | measures, in tick order |
+| --- | --- |
+| 1 | `first_0` 32, `all_0` 728, `overflow` 856 |
+| 2 | `first_0` 32, `first_1` 551, `all_1` 671, `all_0` 728, `overflow` 863 |
+| 3 | `first_0` 32, `overflow` 38, `first_1` 551, `all_1` 671, `all_0` 728, `first_2` 750, `all_2` 870 |
+
+In the other ticker order every `first_<i>` and `all_<i>` is one tick less
+and `overflow` the same, which a development run showed and no fixture
+holds (the tap, above). `scenarios()` is one scenario, `sort`, in the
+unturned circuit's cells: a snapshot and a `Wake()` that must change
+nothing; five puts into the lead -- three of the `stray` (the first of
+`stock.STRAY`, `stock.STRAY_ELSE`, `stock.SORTED_FIRST` and
+`stock.SORTED_SECOND` not among the items), 64 of the first kind, 16 of the
+second, 8 of the first again and 16 of the third, a stray standing in for a
+kind the sorter lacks, so that from two kinds two neighbors' filters read
+3 at once; a `Holds` for each measure in its tick order; then each chest
+its feed alone, each filter 41 of its kind and 45 in all, each gate 1, the
+stream hoppers and the lead empty, the overflow chest the strays alone,
+and every state as at rest. **The twin** is the same parts with every
+repeater turned round: every cell of it stands at rest, nothing ever
+powers B, no gate opens, and a kind piles up in its filter and then
+overflows, so no static check can refuse it and the game fails it.
+`cases()` is `item_sorter_<n>`, which must pass, and for one kind only
+`item_sorter_1_twin`, which must fail, each in all eight turns: with the
+catalog's three samples, 32 cases, all positional. No cross: no casing
+class opens for the sorter.
+
+The game answered on 2026-11-29 (`fixtures/machines/sorters.json`, written
+by `python tools/probe_machines.py --version 26.3 --family sorters`): each
+sorter held in all eight turns at all 256 hash classes and 16 seamed
+residues, 2,720 copies a turn, its wake changing nothing, one trace a turn
+and every measure the table's in every copy; and the twin failed in all eight, none of its
+copies holding, its chest still empty when its first ingot was due.
+`fixtures/machines/seeded/machines.json` is the game's read-back of a
+sorter of three kinds that `Builder.machine` wrote into a copy of
+`fixtures/modern/`, the sort feed put into its lead in place: every chest,
+filter, gate and stream hopper held the count asked
+(`tools/bench_machine.py --make-machines`). So a sorter of one, two or
+three of `SAMPLE`, in that order, on stone, at an interior site of a 26.3
+world or a seamed residue the run stood it at, is `run, 26.3`; another
+kind, order or casing is `static`, refused at the default `proof=` until
+`tools/bench_machine.py --record` runs it. The writer takes it only at
+`run`: `finish()` says in `machines_unjudged`, in the static model's words,
+what it does not judge of the items net -- one line for each chest and one
+for each gate, whether that gate is locked at rest cannot be said, since
+what a comparator reads there changes with time -- and a `static` proof
+with an unjudged entry is refused.
+
+**What it is honest about.** It sorts while the line runs free. With a
+full sort chest the gate beside it fills first, since a hopper pulls
+whether or not its push landed: each item of that kind goes into the gate
+until it holds 320, five stacks; only then does the filter fill from 41 to
+64, and only then does that kind pass to the overflow chest, the first of
+it the 343rd to arrive after the chest filled. Once the chest has room the
+gate keeps what it took, so the chest gains less than went in, by up to
+319, until the gate is emptied by hand back to its one. With a full
+overflow chest the stream backs up and a kind can slip past its filter.
+Items go in at the lead only: a stack put straight into a stream hopper
+over a filter is half pushed on, and which half the order the game ticks
+block entities in decides. A stick named "filter" sent down the line joins
+the first slice's sticks, and that slice's gate sends one item of its kind
+into the chest for good, so the filter rests one lower; after 41 of them
+its kind is gone and that slice sorts everything into its chest. Both are
+read off the bytecode, not run. Single chests, 27 stacks a kind; a
+double chest is M4's part. It is run for stacks of 64 only. Two
+neighboring filters reading 3 at once is asked only at the scenario's one
+boundary, and the vendored runs show one ticker order.
+
+Refused as it is made, with nothing read: `items` that are no list or tuple
+of ids -- a bare string, a set, a mapping or a generator (a `TypeError`);
+no items, or more than three (`NBTError`: a longer line is the tiled
+proof's, M3's); an item named twice; anything `iteminfo.check_item`
+refuses; an item whose stack is not 64; and `stock.FILTER`. For `casing`,
+what the bridge refuses of its casing: `FROM_PALETTE`, `None`, a Mix, a
+Material or anything that is no block (a `TypeError`); text that does not
+parse; a block the game lacks (`IllegalBlock`); and, as an `NBTError`
+naming why, a casing that cannot play `line`, that is no plain block, that
+does not conduct -- glass -- or on whose north side a wall torch does not
+hang. Stone, smooth stone, stone bricks and planks carry it. Immutable and
+hashable by items and casing; a copy is the value itself, and a pickle
+rebuilds it through its constructor.
+
+**The item sorter's example** is `python examples/item_sorter.py <world>
+--at X Z [--y Y] [--facing F] [--mirrored] [--kinds K] [--casing ID]
+[--name N] [--write]`: an `ItemSorter` laid the guarded way by
+`examples/lamp_switch.py`'s `lay`, `--at X Z` the column of the first
+kind's filter hopper, over the locked hopper that drops into its chest a
+block north, `--y` the floor block there (the ground by default), on
+`--casing` (`minecraft:stone`), under the worksite and machine name
+`--name` (`item-sorter`), a dry run unless `--write`. `--kinds` is 1, 2 or
+3, 3 by default, and sorts the first that many of `ItemSorter.SAMPLE` in
+stream order -- `ItemSorter(ItemSorter.SAMPLE[:kinds], casing=casing)`,
+made once the world and the name are checked; any other count is
+argparse's `invalid choice`, exit 2. Designed facing south, its stream runs
+east from the intake over each kind's filter to the overflow chest, its
+chests on the north side, where a player stands, and its torches and
+repeaters on the south. Nothing of it is worked by hand -- items are put
+into the intake from above -- so it has **no doorstep**, as the hopper
+run's example has none, and `Builder.machine` reads a doorstep only for a
+hand port. Right after the result it says how it is used, in one line:
+`put items in the hopper at (x, y, z) from above:` each kind `into the
+chest at (x, y, z)`, `and everything else into the overflow chest at (x,
+y, z)`; that it keeps 42 of each kind it sorts, 41 in its filter hopper and
+1 in the locked hopper under it, and 4 `minecraft:stick` named `'filter'`
+in each filter, all written with it, to be left there -- read off what the
+rule writes into the first filter and the hopper under it, never restated;
+and the first two things it is honest about: it sorts while the line runs
+free (with a full sort chest the locked hopper beside it takes that kind,
+up to five stacks, and keeps them once the chest has room, and a full
+overflow chest backs the stream up, so a kind can slip past its filter),
+and items go in at the intake only (a stack put straight into a
+stream hopper over a filter is half pushed on, and which half the order
+the game ticks block entities in decides). A casing the sorter cannot be
+made of is refused in the rule's words, `ItemSorter refuses
+casing=minecraft:glass: ...`, exit 2 with nothing written. Its worksite,
+protected ring, name guards, take-out and exit status are `lay`'s, and
+`python -m heaton_voxel worksite rollback <world> item-sorter` undoes it
+from a later session. On a scratch copy of the suite's stone scene
+(`tests/machine_scene.py`, its `level.dat` 26.3's), `--at 8 8` names
+`item sorter at ((7, 63, 7), (11, 68, 12)), facing south, on
+minecraft:stone: hash class 15`, puts items in at (7, 67, 8) and the
+overflow out at (11, 67, 8), and changes 55 blocks; a dry run leaves the
+world as it was, and `--write` prints `proof: run, 26.3`, saves and
+accepts, and reads back from disk with `placed.verify(..., at_rest=True)
+== []`, every hopper holding what the rule wrote
+(`tests/test_first_machines_examples.py`, run 2026-11-29).
+
 ### Motion: pistons, strokes and `RetractableBridge`
 
 ```python
@@ -6468,6 +6781,189 @@ a scratch copy of the suite's stone scene (`tests/machine_scene.py`, its
 `tests/test_retractable_bridge.py`'s `dig_trench`, since on flat ground it
 is refused as bridged already: each printed `proof: run, 26.3` and `1
 machines checked again: 0 faults`, and the write `saved and accepted`.
+
+### `PistonDoor`
+
+```python
+from heaton_voxel.craft.build.machines import PistonDoor
+
+door = PistonDoor(2, 2, casing="minecraft:stone", leaf="minecraft:smooth_stone")
+door.circuit()      # the door, unplaced: 31 blocks in a 7 x 5 x 2 box
+door.twin()         # its lower west piston not sticky, which must fail
+door.scenarios()    # (toggle,): what the game is asked
+placed = door.at(x, y, z)            # the doorway's low west cell over the floor block (x, y, z)
+placed.world_pose(*PistonDoor.PISTONS)   # the cells with the door shut
+door.passage(placed, save)           # [] where the walk through its doorway holds
+```
+
+A doorway two wide and two high, shut by four sticky pistons at the pull of
+a lever and opened by its push back: the catalog's "piston door 2×2", the
+first of M2's piston doors, built at that one size (`SIZES`, `((2, 2),)`;
+any other is refused naming M2) on the parts phase 3 left. **Open at rest,
+the lever shuts it, the lever back opens it**, since a piston is written
+retracted; a door shut at rest waits for an extended rest pose. Its layout,
+local `(across, up, out)` designed facing south, the wall running along
+`across` and a walker passing along `out`, the doorway `DOORWAY`, `(0..1,
+0..1, 0)`:
+
+| cells | part |
+| --- | --- |
+| `(-3..3, -1, 0)` | casing: the sill |
+| `(-3, 0, 0)`, `(-3, 1, 0)` | casing: the post |
+| `(-3, 1, 1)` (`LEVER`) | a lever on the post's out side, off |
+| `(-3, 2, 0)` (`POST_DUST`) | dust on the post |
+| `(-2, 0, 0)`, `(-2, 1, 0)` | sticky pistons pushing east, retracted |
+| `(3, 0, 0)`, `(3, 1, 0)` | sticky pistons pushing west, retracted |
+| `(-1, 0, 0)`, `(-1, 1, 0)`, `(2, 0, 0)`, `(2, 1, 0)` (`HOMES`) | the leaves, marked `casing="leaf"` |
+| `(-2..3, 2, 0)` | casing: the lintel |
+| `(-2..3, 3, 0)` | dust on the lintel |
+
+Thirty-one blocks in a 7 x 5 x 2 box, the fifteen casing cells marked
+`casing="line"`. Volume: the doorway, kept clear for `sweep`; the four
+cells before it and the four behind it for `access`; and `(-3, 3, 0)`
+`clear`, since a conductor over the post's dust cuts its climb to the
+lintel line (the rest check refuses one there too). One port, `switch`,
+the lever worked by hand from `STAND`, `(-3, -1, 2)`; one net, `switch`,
+from the lever to the four pistons; four strokes, `low_left`,
+`high_left`, `low_right` and `high_right` (`PISTONS`, each with its piston),
+each pushing its one leaf from its home into the doorway and, declared to
+return, pulling it back. The post stands on one side, so its eight turns
+are eight layouts; it holds dust and pistons, so its verdicts cover the
+hash classes and seamed residues they ran at.
+
+**The feed: one top line, and the lower piston by quasi-connectivity.**
+The lever gives its 15 to the post block it hangs on; the dust on the post
+takes it and climbs to the lintel line, 14 at the post's end down to 9 at
+the far one, and every lintel block under powered dust is powered. Each
+upper piston has a powered block over it, a direct input. Each lower piston
+is powered by quasi-connectivity alone: `PistonBaseBlock.getNeighborSignal`
+asks the cells round `pos.above()` as well (javap 26.3), and the lintel
+block over the upper piston is one of them, as `redstone.quasi_powered`
+reads it; the lower piston hears of it when the piston over it changes.
+The stacked sticky pair with a quasi-powered lower piston is the common
+2x2 door feed; the layout, the top line and the single post are this
+rule's.
+
+`casing` and `leaf` are each named, an id, a `BlockState` or `(name,
+properties)`, kept as its canonical state less what a block update
+derives; a `Mix` and a `Material` are refused for both. The casing goes
+through `casing.keep(casing, "line", ...)` and must conduct, so glass is
+refused; the leaf through `casing.keep(leaf, "leaf", ..., argument="leaf")`
+-- obsidian, a sticky block, a block entity, a block that falls and one
+that does not stand by itself are among what that refuses -- and, nobody
+walking on it, needs no full top, so glass and a bottom slab are leaves.
+The role asks nothing of a leaf's collision or its sides: powder snow, which
+a walker passes through, shuts nothing, which `passage` says of its shut
+pose; and a pane, bars, a fence or a wall is carried into the doorway with
+the sides it had at rest. Neither is game-run, so either is `static` and
+refused at the default `proof=`. A width or height that is no whole number
+of 1 or more is refused as well.
+
+**Timing**, by the bytecode: a lever used at tick t queues each piston's
+block event, run at t + 1, and each moving piston sets its leaf down at t +
+3, as the bridge's does. `scenarios()` is one scenario, `toggle`, the
+bridge's step for step over four strokes: a snapshot `rest` and a `Wake()`
+that must change nothing; the lever pulled, and a tick on `Snapshot("mid")`
+with the upper west doorway cell a moving piston, which the next step
+asserts; the box still within 20 ticks of the pull, measured as `closed`,
+each doorway cell the leaf block and each piston extended, and
+`Snapshot("shut")`, a pose; the lever pushed back, the box still within 20
+ticks, measured as `opened`, each doorway cell air, each leaf home and every
+state as at rest, and `Snapshot("back")`, a pose. **The twin** is the same
+parts with `low_left`'s piston not sticky and the same four strokes, all
+declared to return: it shuts as the door does and, opened, leaves that leaf
+in the doorway, so `toggle` fails in every turn, and the writer's motion
+check refuses it whatever the table holds -- `stroke 'low_left' does not
+come back as its rule declares`. `cases()` is `piston_door`, which must
+pass, and `piston_door_twin`, which must fail, each in all eight turns: 16
+cases, all positional, gate 8 replaying eight travels a case.
+
+The game answered on 2026-11-29 (`fixtures/machines/doors.json`, written by
+`python tools/probe_machines.py --version 26.3 --family doors`): the door
+held in all eight turns at all 256 hash classes and 16 seamed residues,
+2,720 copies a turn, its wake changing nothing, one trace a turn, `closed` 3
+and `opened` 3 in every copy -- the lower pistons did not lag -- and the
+moving piston in place at `mid`; the twin failed in all eight, none of its
+copies holding, its lower west leaf still in the doorway when that cell was
+asked air; and the run ended `gate 8: 128 travels of 16 cases replayed, 0
+still poses with none`. `fixtures/machines/seeded/machines.json` holds the
+game's read-back of a door `Builder.machine` wrote beside the sorter, its
+lever used in place: shut at `closed`, open at `opened`, and its box back
+as it was. So a door on stone with smooth stone leaves, at an interior site
+of a 26.3 world or a seamed residue the run stood it at, is `run, 26.3`. The
+writer takes it only at `run`: `finish()` says in `machines_unjudged`, one
+line a piston, that whether the net reaches it is not judged, since another
+piston of the machine's may travel as the circuit settles and the signal
+model follows no stroke -- and a `static` proof with an unjudged entry is
+refused.
+
+**`passage(placed, save, *, dimension=None)`** is every reason the walk the
+rule is laid for does not hold over `save`, `[]` where it does: `placed`, a
+placed circuit of the door or its twin, laid over the world -- its cells,
+its volume as air -- so it reads the same before the machine is written and
+after. Two walks by `survey.reachable` from `NEAR`, `(0, -1, -2)`, toward
+`FAR`, `(0, -1, 2)`, in the box of the doorway's two columns alone,
+`across` 0 and 1, `out` -2 to 2, `up` -1 to `HEAD_ROOM`: at rest, with no
+jump, `FAR` must be reached and the walk come back, else `with the door
+open nobody walks through from <near> to <far> and back`; and with all four
+strokes out (`world_pose(*PISTONS)` laid too), even with a jump, `FAR` must
+not be reached, else `with the door shut a walk passes from <near> to
+<far>`. The box is the doorway's because the rule answers for its doorway:
+on open ground a walk goes round the frame, and the wall it stands in is
+the builder's. A box reaching a chunk never generated, or not finished, is
+an `NBTError` naming each, as `crossing` refuses them. **What it is honest
+about**: open at rest; one lever, on one side, so nobody on the far side
+can work it; another casing or leaf `static`; and the frame seals its own
+doorway and nothing round it. Immutable and hashable by size, casing and
+leaf; a copy is the value itself, and a pickle rebuilds it through its
+constructor.
+
+**The piston door's example** is `python examples/piston_door.py <world>
+--at X Z [--y Y] [--facing F] [--mirrored] [--casing ID] [--leaf ID]
+[--name N] [--write]`: a `PistonDoor(2, 2, casing=casing, leaf=leaf)`
+laid the guarded way by `examples/lamp_switch.py`'s `lay`, `--at X Z` the
+column of the doorway's low west cell, `--y` the floor block there (the
+ground by default, which once the door stands is its sill, so a dry run
+over a door laid before names its floor), on `--casing`
+(`minecraft:stone`: the sill, the post and the lintel) with `--leaf`
+(`minecraft:smooth_stone`: the four blocks the pistons push into the
+doorway), under the worksite and machine name `--name` (`piston-door`), a
+dry run unless `--write`. Designed facing south, its wall runs east and
+west, a walker passes through it north and south, and the lever hangs on
+the south side of the post at the west end. Its doorstep is the module's
+`DOORSTEP = (-3, -1, 3)`, local `(across, up, out)`: the floor block one
+beyond `PistonDoor.STAND`, where a player stands to pull the lever, which
+is what `Builder.machine` walks from to reach that hand port. Right after
+the result it walks the passage the door is laid for,
+`PistonDoor.passage`, over a fresh read of the world with the plan laid
+over it, in the doorway's two columns alone: open, a walk from two blocks
+before the doorway must reach two blocks behind it and come back with no
+jump, and shut it must not pass even with a jump. Where that does not hold
+the session raises `Refused` as the writer does, naming the machine and
+every fault -- `machine 'piston-door': the passage it is laid for does not
+hold -- with the door open nobody walks through from (x, y, z) to (x, y,
+z) and back. Nothing was saved` -- exit 2 with the reason on stderr, the
+snapshot the write took taken back. Where it holds it says, in one line,
+that the door stands open, where the lever is and the block to stand on,
+that four sticky pistons push its leaves from their two homes into the
+doorway, shutting it, and pull them home again at the next pull, and the
+two walks' ends. The door is open at rest and the lever shuts it, since a
+piston is written retracted; it has one lever, on one side; and it seals
+its own doorway and nothing round it -- the wall it stands in is the
+builder's. A leaf or a casing the door cannot be made of is refused in the
+rule's words, `PistonDoor refuses leaf=minecraft:obsidian: ...`, exit 2
+with nothing written. Its worksite, protected ring, name guards, take-out
+and exit status are `lay`'s, and `python -m heaton_voxel worksite rollback
+<world> piston-door` undoes it from a later session. On a scratch copy of
+the suite's stone scene, `--at 8 8` names `piston door at ((5, 63, 7),
+(11, 67, 9)), facing south, on minecraft:stone: hash class 14`, the lever
+at (5, 65, 9) stood on from (5, 63, 10), the doorway (8, 64, 8)..(9, 65, 8)
+and the walk from (8, 63, 6) to (8, 63, 10), and changes 24 blocks; a dry
+run leaves the world as it was, and `--write` prints `proof: run, 26.3`,
+saves and accepts, and reads back from disk with `placed.verify(...) ==
+[]` at rest and in play, the doorway clear and the passage holding; two
+blocks of stone over the walk's start refuse it with that fault and
+nothing saved (`tests/test_first_machines_examples.py`, run 2026-11-29).
 
 ---
 

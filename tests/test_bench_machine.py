@@ -56,9 +56,10 @@ from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines import stock
 from heaton_voxel.craft.build.machines.amenities import LampSwitch
 from heaton_voxel.craft.build.machines.circuit import Circuit
-from heaton_voxel.craft.build.machines.itemways import HopperRun
+from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter
 from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.parts import Part
+from heaton_voxel.craft.build.machines.pistons import PistonDoor
 from heaton_voxel.craft.build.machines.proof import proof_of
 from heaton_voxel.craft.build.machines.scenario import (
     FACINGS, FRAMES, LOCAL_FAMILY, Holds, Put, Scenario, Snapshot, Still, Unchanged, Use,
@@ -2841,10 +2842,12 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: Every file ``seeded/`` may hold, each judged by a class here:
 #: ``hopper_run.json`` by :class:`SeededTests`, ``away.json``, the run of
 #: the world ``bm.seeded_world(away=True)`` makes, by
-#: :class:`SeededAwayTests`, and ``slices.json``, the run of the world
-#: ``bm.slices_world`` makes, by :class:`SeededSlicesTests`.
+#: :class:`SeededAwayTests`, ``slices.json``, the run of the world
+#: ``bm.slices_world`` makes, by :class:`SeededSlicesTests`, and
+#: ``machines.json``, the run of the world ``bm.machines_world`` makes, by
+#: :class:`SeededMachinesTests`.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
-                os.path.basename(bm.SLICES_VENDOR))
+                os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -4462,6 +4465,730 @@ class SeededSlicesTests(unittest.TestCase):
         self.assertEqual([cooldown("lit") - cooldown("mid"), cooldown("mid") - cooldown("out"),
                           cooldown("out") - cooldown("back")],
                          [1, measured["extended"] - 1, measured["retracted"]])
+
+
+# -- the machines' world -------------------------------------------------------
+
+#: The two machines, by name, as the machines' world writes them: the
+#: catalog's sorter of three kinds and its one door.
+MACHINE_RULES = {
+    "ItemSorter": next(rule for rule in catalog.samples(
+        next(entry for entry in catalog.RULES if entry.rule == "ItemSorter"))
+        if len(rule.items) == 3),
+    "PistonDoor": catalog.samples(
+        next(entry for entry in catalog.RULES if entry.rule == "PistonDoor"))[0]}
+#: The two families' fixtures, which hold the machines' records.
+SORTERS = os.path.join(_ROOT, "fixtures", "machines", "sorters.json")
+DOORS = os.path.join(_ROOT, "fixtures", "machines", "doors.json")
+
+
+def machine_record(name):
+    """The family fixture's record of the machines' world's ``name`` in its
+    scenario, unturned, as its fixture holds it: what ``machine_measures``
+    reads its ticks from."""
+    rule = MACHINE_RULES[name]
+    (scenario,) = rule.scenarios()
+    pin = rule.circuit().layout_digest()
+    (record,) = [record for record in sc.read_cases(SORTERS if name == "ItemSorter"
+                                                    else DOORS)
+                 if record.pin == pin and record.scenario_name == scenario.name
+                 and (record.facing, record.mirrored) == ("south", False)]
+    return record
+
+
+def machine_family_cases(family, records):
+    """``bm._family_cases`` with ``family`` answered by ``records``, every
+    other family read from its fixture."""
+    real = bm._family_cases
+    answered = tuple(records)
+
+    def cases(name, *rerun):
+        return answered if name == family else real(name, *rerun)
+    return cases
+
+
+#: The machines' world ``bm.machines_world`` makes under the shipped tables,
+#: once a process: ``(listing, given)``.
+_MACHINES: dict = {}
+
+
+def _machines_made() -> tuple:
+    if not _MACHINES:
+        made = tempfile.mkdtemp(prefix="bench-machines-made-")
+        try:
+            world = os.path.join(made, "world")
+            given = bm.machines_world(world)
+            _MACHINES["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _MACHINES["made"]
+
+
+def machines_copy(directory) -> dict:
+    """The machines' world, as ``bm.machines_world`` makes it under the
+    shipped tables, written into ``directory``, and what that call gave;
+    made once a process and written out afresh for every caller."""
+    (folders, files), given = _machines_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+class MachinesWorldTests(unittest.TestCase):
+    """``machines_world`` and ``--make-machines``, under the shipped tables,
+    which hold the sorters' and the doors' verdicts: the sorter of three
+    kinds and the 2x2 door written at ``run`` at interior sites, each box
+    holding its machine and air; ``finish()`` leaving every machine cell as
+    written and nothing it refuses, the nets the static checks leave to the
+    game kept by machine; the ``--seeded`` command printed, naming each
+    box, put, lever and tick, the ticks the vendored measures, and taken by
+    the bench's own readers of each argument; and refused as the writer
+    refuses, or in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-machines-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_two_are_written_at_run_at_interior_sites_each_box_apart(self):
+        given = machines_copy(self.directory)
+        self.assertEqual(list(given), ["ItemSorter", "PistonDoor"])
+        self.assertEqual(list(given), [name for name, _ in bm.MACHINES_AT])
+        self.assertEqual(len(MACHINE_RULES["ItemSorter"].items), bm.MACHINES_KINDS)
+        for name, at in bm.MACHINES_AT:
+            with self.subTest(machine=name):
+                made = given[name]
+                self.assertEqual(made["rule"], MACHINE_RULES[name])
+                self.assertEqual(made["placed"], MACHINE_RULES[name].at(*at))
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                self.assertTrue(sc.hash_class(made["placed"].corner(), size).interior)
+                # Every finding finish() left not judged is a net of this
+                # machine's, which the static checks leave to the game.
+                self.assertTrue(made["unjudged"])
+                prefix = f"machine {made['placed'].name!r}: not judged: net "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+        sorter, door = given["ItemSorter"], given["PistonDoor"]
+        rule, placed = sorter["rule"], sorter["placed"]
+        self.assertEqual(sorter["cells"], {
+            "lead": placed.world_cell(ItemSorter.LEAD),
+            "streams": tuple(placed.world_cell(c) for c in rule.streams),
+            "filters": tuple(placed.world_cell(c) for c in rule.filters),
+            "gates": tuple(placed.world_cell(c) for c in rule.gates),
+            "chests": tuple(placed.world_cell(c) for c in rule.chests),
+            "overflow": placed.world_cell(rule.overflow)})
+        placed = door["placed"]
+        self.assertEqual(door["cells"], {
+            "lever": placed.world_cell(PistonDoor.LEVER),
+            "doorway": tuple(placed.world_cell(c) for c in PistonDoor.DOORWAY),
+            "pistons": tuple(placed.world_cell(c) for c in PistonDoor.PISTONS.values()),
+            "homes": tuple(placed.world_cell(c) for c in PistonDoor.HOMES.values())})
+        (a0, a1), (b0, b1) = sorter["box"], door["box"]
+        self.assertFalse(all(a0[i] <= b1[i] and b0[i] <= a1[i] for i in range(3)))
+
+    def test_finish_leaves_every_machine_cell_as_written(self):
+        """Read back from what was saved, every cell of each machine is the
+        state the circuit settled, each block entity it declares stands
+        there and no other, its volume and every other cell of its box is
+        air, and a bench read of the box in the machine's frame pins the
+        rule's own layout."""
+        given = machines_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for name, _ in bm.MACHINES_AT:
+            placed = given[name]["placed"]
+            low, high = given[name]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=name):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            want = written.get((x, y, z), BlockState.parse("minecraft:air"))
+                            self.assertEqual(standing.canonical(), want.canonical(),
+                                             (x, y, z))
+                held = set()
+                for chunk in bm._chunks(low, high):
+                    placed_entities, unplaced = bm._stored_block_entities(dim, chunk,
+                                                                          low, high)
+                    self.assertEqual(unplaced, [])
+                    held |= {cell for cell, _ in placed_entities}
+                self.assertEqual(held, set(placed.world_block_entities()))
+                read = bm.read_box(save, low, high, frame=placed.frame, dimension=OVERWORLD)
+                self.assertEqual(read.layout_digest(), placed.layout_digest())
+
+    def test_the_sort_feed_is_the_scenarios_own(self):
+        """The puts are the sorter's scenario's, slot by slot; the counts
+        every one the scenario asks but the ``first_<i>``, each once; the
+        rest wait its last ``Wait``, 40."""
+        rule = MACHINE_RULES["ItemSorter"]
+        puts, holds, rest = bm.sort_feed(rule)
+        stray = rule.stray
+        first, second, third = rule.items
+        lead = ItemSorter.LEAD
+        self.assertEqual(puts, [(lead, stray, 3, 0), (lead, first, 64, 1),
+                                (lead, second, 16, 2), (lead, first, 8, 3),
+                                (lead, third, 16, 4)])
+        self.assertEqual(rest, 40)
+        feed = {first: 72, second: 16, third: 16}
+        want = [(rule.overflow, None, 3), (rule.chests[1], second, 16),
+                (rule.chests[0], first, 72), (rule.chests[2], third, 16)]
+        want += [(chest, None, feed[item]) for chest, item in zip(rule.chests, rule.items)]
+        for cell, item in zip(rule.filters, rule.items):
+            want += [(cell, item, ItemSorter.FILTER_COUNT), (cell, None, 45)]
+        want += [(cell, None, 1) for cell in rule.gates]
+        want += [(cell, None, 0) for cell in rule.streams]
+        want += [(lead, None, 0)]
+        self.assertEqual(holds, want)
+        self.assertEqual(len(set(holds)), len(holds))
+
+    def make_machines(self, *more):
+        with quiet() as out, \
+                mock.patch.object(bm, "machines_world", side_effect=machines_copy) as made:
+            code = bm.main(["--make-machines", *more])
+        return code, out.getvalue(), made
+
+    def test_make_machines_prints_the_command_naming_each_box_put_lever_and_tick(self):
+        """The printed command: the two boxes; the sort feed put into the
+        lead, slot by slot; the door's lever used, a wait of its vendored
+        ``closed`` and a read ``shut``, its lever used again, a wait of its
+        ``opened`` and a read ``open``; a wait of the sorter's longest
+        measure and 40; every count of the sort feed; the doorway and the
+        pistons at ``shut``, the doorway and the homes at ``open``; the
+        door's box at ``open`` as at ``first``; vendored at
+        ``machines.json``. Every argument is taken by the bench's own
+        reader of it, and every put, use, count, expect and same lies in a
+        printed box, as ``run_seeded`` asks before it seeds."""
+        _machines_made()
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_machines(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = machines_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        args = bm._parser().parse_args(shlex.split(line)[2:])
+        boxes = [given[name]["box"] for name, _ in bm.MACHINES_AT]
+        self.assertEqual((args.world, args.seeded), (world, True))
+        self.assertEqual(args.box, [[*low, *high] for low, high in boxes])
+        sorter, door = given["ItemSorter"], given["PistonDoor"]
+        cells = door["cells"]
+        sort = machine_record("ItemSorter").measures
+        toggle = machine_record("PistonDoor").measures
+        self.assertEqual((toggle["closed"], toggle["opened"]), (3, 3))
+        parser = bm._parser()
+        puts, holds, rest = bm.sort_feed(sorter["rule"])
+        self.assertEqual(bm._puts(args.put), [
+            (sorter["placed"].world_cell(at), item, count, slot)
+            for at, item, count, slot in puts])
+        then = bm._then(args.then, parser)
+        self.assertEqual(then, [
+            ("use", cells["lever"]), ("wait", toggle["closed"]), ("read", "shut"),
+            ("use", cells["lever"]), ("wait", toggle["opened"]), ("read", "open")])
+        names = bm.read_names(then)
+        self.assertEqual(names, ("first", *bm.MACHINE_READS, "last"))
+        self.assertEqual(args.wait, max(sort.values()) + rest)
+        self.assertEqual(args.wait, 910)
+        self.assertEqual(bm._holds(args.holds), [
+            (sorter["placed"].world_cell(at), item, count) for at, item, count in holds])
+        leaf = BlockState.parse(str(door["rule"].leaf))
+        extended = BlockState.parse("minecraft:sticky_piston[extended=true]")
+        air = BlockState.parse("minecraft:air")
+        expects = bm._expects(args.expect, names, parser)
+        self.assertEqual(expects, [
+            *(("shut", cell, leaf) for cell in cells["doorway"]),
+            *(("shut", cell, extended) for cell in cells["pistons"]),
+            *(("open", cell, air) for cell in cells["doorway"]),
+            *(("open", cell, leaf) for cell in cells["homes"])])
+        same = bm._sames(args.same, names, parser)
+        self.assertEqual(same, [("first", "open", door["box"])])
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/machines.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "machines.json")))
+        read_boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual(read_boxes, boxes)
+        for at, *_ in bm._puts(args.put):
+            self.assertEqual(bm._box_index(read_boxes, at), 0, at)
+        for verb, at in then:
+            if verb == "use":
+                self.assertEqual(bm._box_index(read_boxes, at), 1, at)
+        for at, *_ in bm._holds(args.holds):
+            self.assertEqual(bm._box_index(read_boxes, at), 0, at)
+        for name, at, _ in expects:
+            self.assertEqual(bm._box_index(read_boxes, at), 1, (name, at))
+        for low, high in boxes:
+            self.assertIn(f"--box {' '.join(str(v) for v in (*low, *high))}; ", out)
+        self.assertIn("ItemSorter at run, PistonDoor at run; finish() found nothing it "
+                      "refuses, and left ", out)
+        self.assertIn(f"its lever at {cells['lever']}, ", out)
+        self.assertIn(f"measured closed {toggle['closed']}, opened {toggle['opened']} "
+                      f"ticks", out)
+        self.assertIn("measured " + ", ".join(f"{k} {v}" for k, v in sorted(
+            sort.items(), key=lambda item: (item[1], item[0]))) + " ticks", out)
+
+    def test_the_measures_are_the_vendored_records_or_refused(self):
+        """Each machine's measures are its family fixture's record of its
+        layout facing south; refused, in this code's words: a family not
+        vendored, no record of the layout, a measure that timed out, and a
+        record that is no pass."""
+        given = machines_copy(self.directory)
+        measures = bm.machine_measures(given)
+        self.assertEqual(list(measures), ["ItemSorter", "PistonDoor"])
+        self.assertEqual(measures["ItemSorter"], machine_record("ItemSorter").measures)
+        self.assertEqual(list(measures["ItemSorter"]),
+                         list(MACHINE_RULES["ItemSorter"].measures()))
+        self.assertEqual(measures["PistonDoor"], {"closed": 3, "opened": 3})
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.machine_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/sorters.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family sorters)"))
+        pin = given["PistonDoor"]["placed"].layout_digest()
+        with mock.patch.object(bm, "_family_cases", machine_family_cases("doors", ())), \
+                self.assertRaises(NBTError) as caught:
+            bm.machine_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/doors.json holds no record of the PistonDoor machine's "
+            f"layout {pin[:12]}... facing south in its scenario toggle"))
+        timed_out = machine_record("PistonDoor")._replace(
+            measures={"closed": 3, "opened": None})
+        with mock.patch.object(bm, "_family_cases",
+                               machine_family_cases("doors", [timed_out])), \
+                self.assertRaises(NBTError) as caught:
+            bm.machine_measures(given)
+        self.assertEqual(str(caught.exception), (
+            "fixtures/machines/doors.json measures opened of the PistonDoor machine as "
+            "None, and its run waits a whole number of ticks, 1 or more, by it"))
+        failed = machine_record("ItemSorter")._replace(verdict="fail")
+        with mock.patch.object(bm, "_family_cases",
+                               machine_family_cases("sorters", [failed])), \
+                self.assertRaises(NBTError) as caught:
+            bm.machine_measures(given)
+        self.assertEqual(str(caught.exception), (
+            "fixtures/machines/sorters.json records the ItemSorter machine's scenario "
+            "sort as fail, not a pass"))
+
+    def test_over_an_empty_table_it_is_refused_as_the_writer_refuses(self):
+        """Over an empty verdict table the sorter is refused by the writer,
+        in the writer's own words, nothing of it saved; the command line
+        says so and exits 2."""
+        world = os.path.join(self.directory, "world")
+        with slice_tables({}), self.assertRaises(Refused) as caught:
+            bm.machines_world(world)
+        save = MinecraftSave.load(world)
+        name, at = bm.MACHINES_AT[0]
+        placed = MACHINE_RULES[name].at(*at)
+        for chunk in bm._chunks(*placed.box()):
+            self.assertIsNotNone(save.dimension(OVERWORLD).blocks(*chunk))
+        self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                            for cell in placed.world_cells()))
+        with slice_tables({}), self.assertRaises(Refused) as writer:
+            Builder(save, dimension=OVERWORLD).machine(placed, walk=False)
+        self.assertEqual(str(caught.exception), str(writer.exception))
+        again = os.path.join(self.directory, "again")
+        with quiet() as out, slice_tables({}):
+            code = bm.main(["--make-machines", again])
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertIn(f"refused: {caught.exception}\n", out.getvalue())
+        self.assertIn(f"what was made before the refusal is in {again}", out.getvalue())
+
+    def test_measures_refused_after_the_world_is_made_say_the_world_is_saved(self):
+        """A refusal of the measures comes after the world is saved, both
+        machines in it, so the command line says that, and that only the
+        command is missing; exit 2."""
+        world = os.path.join(self.directory, "world")
+        with quiet() as out, mock.patch.object(
+                bm, "machine_measures", side_effect=NBTError("no measure")):
+            code = bm.main(["--make-machines", world])
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertIn("refused: no measure\n", out.getvalue())
+        self.assertIn(f"the machines' world is made and saved in {world}, both "
+                      f"machines in it; only the --seeded command", out.getvalue())
+        self.assertNotIn("what was made before the refusal", out.getvalue())
+        save = MinecraftSave.load(world)
+        for name, at in bm.MACHINES_AT:
+            placed = MACHINE_RULES[name].at(*at)
+            self.assertTrue(any(save.get_block(*cell).name != "minecraft:air"
+                                for cell in placed.world_cells()), name)
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="model")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.machines_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the ItemSorter machine was written at model, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the machines' seeded run is asked only of a machine written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family sorters)"))
+        save = MinecraftSave.load(world)
+        name, at = bm.MACHINES_AT[1]
+        self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                            for cell in MACHINE_RULES[name].at(*at).world_cells()))
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a machine not at rest, and a finding not judged that
+        is no net of one of the two machines -- is refused in this code's
+        words, every finding named, the nets of the two left out of it, and
+        the machines are not saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_not_at_rest.append("a dust that moves")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.machines_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a machines' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: a dust that "
+            "moves; not judged: a cell nobody judged"))
+        save = MinecraftSave.load(world)
+        for name, at in bm.MACHINES_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in MACHINE_RULES[name].at(*at).world_cells()))
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_machines(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"machines' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        with self.assertRaises(NBTError) as caught:
+            bm.machines_world(self.directory)
+        self.assertEqual(str(caught.exception), (
+            f"{self.directory} is there and is not empty: the machines' world is made "
+            f"in a new directory"))
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--away"], ["--make-slices", new + "2"],
+                     ["--wait", "100"], [self.directory]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-machines", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+            self.assertFalse(os.path.exists(new))
+        # --make-slices with --make-machines is refused by whichever runs
+        # first, and makes neither world.
+        with quiet(), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                bm.main(["--make-slices", new + "3", "--make-machines", new])
+        self.assertFalse(os.path.exists(new))
+        self.assertFalse(os.path.exists(new + "3"))
+
+
+# -- the machines' seeded run ---------------------------------------------------
+
+#: The machines' seeded run the test server vendored (``bm.MACHINES_VENDOR``).
+MACHINES_RESULT = os.path.join(_ROOT, *bm.MACHINES_VENDOR.split("/"))
+
+
+class SeededMachinesTests(unittest.TestCase):
+    """The machines' seeded run the game made, judged again. The world
+    ``bm.machines_world`` makes -- a padded copy of the 26.3 fixture into
+    which ``Builder.machine`` wrote the item sorter of three kinds and the
+    2x2 piston door at the default ``proof=``, ``finish()`` run -- was
+    seeded into the game's test server by the command ``--make-machines``
+    printed and worked in place: its two boxes read (``first``), the sort
+    feed put into the sorter's lead, the door's lever used and the boxes
+    read at its ``closed`` (``shut``), its lever used again and the boxes
+    read at its ``opened`` (``open``), the sort waited out, and a last read
+    (``last``); the result, less its timings, is
+    ``fixtures/machines/seeded/machines.json``.
+
+    The oracle is that file alone; until it is vendored every test here
+    fails, by name, on its absence. The world is made again here by the
+    function the run's world was made by (:func:`machines_copy`), and the
+    run's arguments are those ``bm.machines_command`` prints for it, read by
+    the bench's own readers: so the first read is held byte for byte to
+    what the writer stores now, the sort to the counts its scenario holds
+    it to, and the door's motion to what the game did then. The run reads
+    counts and states, never a tick of the sort, so nothing here says which
+    of the sorter's hoppers the game ticked first."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = None
+        if os.path.exists(MACHINES_RESULT):
+            with open(MACHINES_RESULT, encoding="utf-8") as handle:
+                cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-machines-seeded-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.given = machines_copy(cls.directory)
+        cls.save = MinecraftSave.load(cls.directory)
+        cls.measures = bm.machine_measures(cls.given)
+        parser = bm._parser()
+        command = bm.machines_command(cls.directory, cls.given, cls.measures)
+        cls.args = parser.parse_args(shlex.split(command)[2:])
+        cls.then = bm._then(cls.args.then, parser)
+        cls.names = bm.read_names(cls.then)
+        cls.boxes = [bm._box(box[:3], box[3:]) for box in cls.args.box]
+        cls.puts = bm._puts(cls.args.put)
+        cls.holds = bm._holds(cls.args.holds)
+        cls.expects = bm._expects(cls.args.expect, cls.names, parser)
+        cls.same = bm._sames(cls.args.same, cls.names, parser)
+        cls.index = {name: index for index, (name, _) in enumerate(bm.MACHINES_AT)}
+        cls.sorter = cls.given["ItemSorter"]["cells"]
+        cls.door = cls.given["PistonDoor"]["cells"]
+        cls.rule = cls.given["ItemSorter"]["rule"]
+        cls.leaf = str(cls.given["PistonDoor"]["rule"].leaf)
+
+    def setUp(self):
+        if self.text is None:
+            self.fail(f"{bm.MACHINES_VENDOR} is not there: the machines' seeded run "
+                      f"has not been vendored (python tools/bench_machine.py "
+                      f"--make-machines DIR, then the --seeded command it prints)")
+        self.result = json.loads(self.text)
+
+    def shot(self, name, word) -> dict:
+        return self.result["snapshots"][f"{word}_{self.index[name]}"]
+
+    def cells(self, name, word) -> dict:
+        return bm._snapshot_cells(self.shot(name, word))
+
+    def held(self, word, cell) -> list:
+        """``[(item, count, custom name or None)]`` the sorter's container at
+        ``cell`` holds in the read ``word``, slot order."""
+        tag = parse_snbt(self.shot("ItemSorter", word)["block_entities"][
+            ",".join(str(c) for c in cell)])
+        found = []
+        for stack in tag.get("Items") or []:
+            components = stack.get("components") or {}
+            name = components.get("minecraft:custom_name")
+            found.append((str(stack["id"]), int(stack.get("count", 1)),
+                          None if name is None else to_snbt(name)))
+        return found
+
+    def faults(self, **changed) -> list:
+        asked = {"holds": self.holds, "then": self.then, "expects": self.expects,
+                 "same": self.same, **changed}
+        return bm.seeded_faults(self.result, self.save, self.boxes,
+                                dimension=OVERWORLD, **asked)
+
+    def test_the_vendored_result_is_the_seeded_run_the_command_names(self):
+        """The result is what the bench vendors of the seeded run of the
+        printed command: a file ``seeded/`` may hold (:data:`SEEDED_FILES`);
+        its id and dimension, no timing kept; each event the step the bench
+        handed the driver, in order -- each box's chunks forced, the five
+        puts done into the lead, each use finding the door's lever and
+        pulling it, off and then on -- a snapshot of each box at each of
+        the four reads, the whole box; and no entity in any box in any
+        read, as the world stores none."""
+        self.assertIn(os.path.basename(MACHINES_RESULT), SEEDED_FILES)
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        self.assertEqual(self.names, ("first", "shut", "open", "last"))
+        self.assertEqual(self.boxes,
+                         [self.given[name]["box"] for name, _ in bm.MACHINES_AT])
+        steps = [step for step in bm.seeded_steps(self.boxes, puts=self.puts,
+                                                  then=self.then, wait=self.args.wait)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for order, (event, step) in enumerate(zip(events, steps)):
+            with self.subTest(event=order, op=event["op"]):
+                for key in sorted(set(event) & set(step)):
+                    self.assertEqual(event[key], step[key], key)
+        puts = [(tuple(event["at"]), event["item"], event["count"], event["done"])
+                for event in events if event["op"] == "put_abs"]
+        self.assertEqual(puts, [(at, item, count, True)
+                                for at, item, count, _ in self.puts])
+        self.assertEqual({at for at, *_ in puts}, {self.sorter["lead"]})
+        pulls = [(tuple(event["at"]), event["pulled"],
+                  BlockState.parse(event["state"]).name,
+                  BlockState.parse(event["state"]).properties["powered"])
+                 for event in events if event["op"] == "pull_abs"]
+        self.assertEqual(pulls, [
+            (self.door["lever"], True, "minecraft:lever", "false"),
+            (self.door["lever"], True, "minecraft:lever", "true")])
+        self.assertEqual(sorted(self.result["snapshots"]),
+                         sorted(f"{word}_{index}" for index in range(len(self.boxes))
+                                for word in self.names))
+        for word in self.names:
+            for index, (low, high) in enumerate(self.boxes):
+                with self.subTest(snapshot=f"{word}_{index}"):
+                    shot = self.result["snapshots"][f"{word}_{index}"]
+                    self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+                    self.assertEqual(len(shot["cells"]), (high[0] - low[0] + 1)
+                                     * (high[1] - low[1] + 1) * (high[2] - low[2] + 1))
+        reads = [event for event in events if event["op"] == "entities_abs"]
+        self.assertEqual(len(reads), len(self.names) * len(self.boxes))
+        self.assertEqual([event["entities"] for event in reads], [[]] * len(reads))
+
+    def test_seeded_faults_finds_nothing_again_and_finds_what_is_asked_otherwise(self):
+        """The judge the run was held by finds nothing in the game's result
+        over the world made again, with every count, expect and same the
+        command asked. Asked otherwise, it finds what the game held, in
+        this code's words: none in the first chest where the game holds 72;
+        the doorway open at ``shut``; and the door's box at ``shut`` as at
+        ``first``."""
+        self.assertEqual(self.faults(), [])
+        chest = self.sorter["chests"][0]
+        self.assertEqual(self.faults(holds=[(chest, None, 0)]), [
+            f"{chest}: 0 of any item was asked, and the game's last snapshot holds 72"])
+        cell = self.door["doorway"][0]
+        air = BlockState.parse("minecraft:air")
+        held = BlockState.parse(self.cells("PistonDoor", "shut")[cell])
+        self.assertEqual(self.faults(expects=[("shut", cell, air)]), [
+            f"{cell}: --expect asked {air} in the read shut, and the game held {held} "
+            f"there"])
+        low, high = self.given["PistonDoor"]["box"]
+        (fault,) = self.faults(same=[("first", "shut", (low, high))])
+        self.assertTrue(fault.startswith(
+            f"the box {low}..{high} in the read shut is not as in the read first: "), fault)
+        self.assertIn(f"{cell} minecraft:air in first, {self.leaf} in shut", fault)
+
+    def test_the_first_read_is_byte_for_byte_what_the_writer_stored(self):
+        """Before the puts or any use, the game held each box as the writer
+        stored it, byte for byte: every cell's state the game's own text of
+        the state stored there, and that state the one the circuit settled,
+        air where it writes none; every block entity stored in a box, less
+        the keys a chunk adds (:data:`_CHUNK_KEYS`), the game's text of it --
+        the sorter's ten hoppers, four chests and three comparators, the
+        door holding none."""
+        dim = self.save.dimension(OVERWORLD)
+        compared = {"cells": 0, "block entities": 0}
+        for name, _ in bm.MACHINES_AT:
+            low, high = self.given[name]["box"]
+            written = self.given[name]["placed"].world_cells()
+            with self.subTest(machine=name):
+                for cell, text in sorted(self.cells(name, "first").items(),
+                                         key=lambda item: bm._yzx(item[0])):
+                    stored = self.save.get_block(*cell, dimension=OVERWORLD)
+                    self.assertEqual(str(stored.canonical()), text, cell)
+                    want = written.get(cell, BlockState.parse("minecraft:air"))
+                    self.assertEqual(stored.canonical(), want.canonical(), cell)
+                    compared["cells"] += 1
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    placed, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(placed)
+                texts = self.shot(name, "first")["block_entities"]
+                self.assertEqual(sorted(texts), sorted(
+                    ",".join(str(c) for c in cell) for cell in stored))
+                for cell, tag in sorted(stored.items()):
+                    game = texts[",".join(str(c) for c in cell)]
+                    self.assertEqual(to_snbt(parse_snbt(game)), game, cell)
+                    self.assertEqual(to_snbt(TagCompound(
+                        (key, value) for key, value in tag.items()
+                        if key not in _CHUNK_KEYS)), game, cell)
+                    compared["block entities"] += 1
+        self.assertEqual(compared, {"cells": sum(
+            len(self.result["snapshots"][f"first_{index}"]["cells"])
+            for index in range(len(self.boxes))), "block entities": 17})
+        self.assertEqual(self.shot("PistonDoor", "first")["block_entities"], {})
+
+    def test_every_item_lands_where_its_kind_goes_and_the_line_comes_to_rest(self):
+        """At the first read every chest is empty, each filter holds 41 of
+        its kind and four sticks named ``filter``, each gate one of its
+        kind, the lead and the stream hoppers nothing. At the last, each
+        kind's chest holds its whole feed and nothing else -- 72 of the
+        first, 16 of the second and of the third -- the overflow chest the
+        three strays, and the line is as it was: each filter 41 and its
+        sticks, each gate one, the lead and the stream hoppers empty, and
+        every state of the sorter's box as at the first read."""
+        rule, cells = self.rule, self.sorter
+        first, second, third = rule.items
+        sticks = [(stock.FILTER, 1, to_snbt(TagString(ItemSorter.FILTER_NAME)))] * 4
+        for word in ("first", "last"):
+            with self.subTest(read=word):
+                for cell, item in zip(cells["filters"], rule.items):
+                    self.assertEqual(self.held(word, cell),
+                                     [(item, ItemSorter.FILTER_COUNT, None), *sticks])
+                for cell, item in zip(cells["gates"], rule.items):
+                    self.assertEqual(self.held(word, cell), [(item, 1, None)])
+                for cell in (cells["lead"], *cells["streams"]):
+                    self.assertEqual(self.held(word, cell), [])
+        for cell in (*cells["chests"], cells["overflow"]):
+            self.assertEqual(self.held("first", cell), [])
+
+        def totals(cell):
+            found = {}
+            for item, count, _ in self.held("last", cell):
+                found[item] = found.get(item, 0) + count
+            return found
+
+        self.assertEqual([totals(cell) for cell in cells["chests"]],
+                         [{first: 72}, {second: 16}, {third: 16}])
+        self.assertEqual(totals(cells["overflow"]), {rule.stray: 3})
+        self.assertEqual(self.cells("ItemSorter", "last"),
+                         self.cells("ItemSorter", "first"))
+
+    def test_the_door_shuts_at_its_closed_and_opens_at_its_opened(self):
+        """The door's lever was used and the boxes read at its vendored
+        ``closed`` of 3 (``shut``), its lever used again and the boxes read
+        at its ``opened`` of 3 (``open``). At ``first`` the doorway was air,
+        each leaf at home, each piston retracted and the lever off; at
+        ``shut`` each doorway cell the leaf block, each piston extended
+        with its head where its leaf rests, the lever on, and no block
+        entity left in the box; at ``open`` and at ``last`` the box as at
+        ``first``, cell for cell, block entity and entity."""
+        toggle = machine_record("PistonDoor").measures
+        self.assertEqual(self.measures["PistonDoor"], toggle)
+        self.assertEqual(self.then, [
+            ("use", self.door["lever"]), ("wait", toggle["closed"]), ("read", "shut"),
+            ("use", self.door["lever"]), ("wait", toggle["opened"]), ("read", "open")])
+        lever = self.door["lever"]
+        first = self.cells("PistonDoor", "first")
+        self.assertEqual([first[cell] for cell in self.door["doorway"]],
+                         ["minecraft:air"] * 4)
+        self.assertEqual([first[cell] for cell in self.door["homes"]], [self.leaf] * 4)
+        self.assertEqual([BlockState.parse(first[cell]).properties["extended"]
+                          for cell in self.door["pistons"]], ["false"] * 4)
+        self.assertEqual(BlockState.parse(first[lever]).properties["powered"], "false")
+
+        shut = self.cells("PistonDoor", "shut")
+        self.assertEqual([shut[cell] for cell in self.door["doorway"]], [self.leaf] * 4)
+        self.assertEqual([BlockState.parse(shut[cell]).name
+                          for cell in self.door["pistons"]],
+                         ["minecraft:sticky_piston"] * 4)
+        self.assertEqual([BlockState.parse(shut[cell]).properties["extended"]
+                          for cell in self.door["pistons"]], ["true"] * 4)
+        self.assertEqual([BlockState.parse(shut[cell]).name for cell in self.door["homes"]],
+                         ["minecraft:piston_head"] * 4)
+        self.assertEqual(BlockState.parse(shut[lever]).properties["powered"], "true")
+        self.assertEqual(self.shot("PistonDoor", "shut")["block_entities"], {})
+
+        reads, faults = bm._entity_reads(self.result, self.boxes, self.names)
+        self.assertEqual(faults, [])
+        at = self.index["PistonDoor"]
+        for word in ("open", "last"):
+            with self.subTest(read=word):
+                self.assertEqual(self.cells("PistonDoor", word), first)
+                self.assertEqual(self.shot("PistonDoor", word)["block_entities"],
+                                 self.shot("PistonDoor", "first")["block_entities"])
+                self.assertEqual(reads[word][at], reads["first"][at])
 
 
 if __name__ == "__main__":

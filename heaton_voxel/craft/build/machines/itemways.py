@@ -8,7 +8,8 @@ so the probe (``tools/probe_machines.py --rule <Rule>``) and the writer
 (``Builder.machine``) read one description. Phase 2 holds one rule,
 :class:`HopperRun`, the slice that first put items to the game; it answers
 no request of the catalog (``catalog.RULES``), and the catalog's item
-machines join it here as their phase builds them.
+machines join it here as their phase builds them. :class:`ItemSorter`, the
+first of those, answers "item sorter, overflow, chained".
 
 **Where each design came from.**
 
@@ -16,6 +17,16 @@ machines join it here as their phase builds them.
   game ticks (``HopperBlockEntity.MOVE_ITEM_SPEED``), into a chest -- the
   game's own ``HopperBlock`` and ``HopperBlockEntity``. Ours: the L and its
   casing course. Its verdicts: ``fixtures/machines/itemways.json``.
+* ``ItemSorter``: the slice's arrangement -- a filter hopper read by a
+  comparator, two dust on blocks and a third a step down, a repeater back
+  under them into the block that holds a torch, the torch under the block
+  beside the lower hopper -- is the long-standing community item sorter
+  (Minecraft Wiki, "Tutorial: Hopper", item sorter). Nothing was
+  downloaded or copied: it was rebuilt from the game's own rules (javap
+  26.3, and the vendored fixtures) and is run by the harness. Ours: the
+  lead hopper, the gate hopper kept loaded, the chest beside the gate,
+  the plinth, and the filter's count, derived from
+  :func:`.analog.items_for`.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -26,15 +37,21 @@ from functools import lru_cache
 
 from ....blocks import BlockState
 from ....nbt import NBTError
+from ..._plan_entry import refuse_many
+from ...block_facts import facts
+from ...blockinfo import check_state
+from ...contents import Stack
 from ...geometry import Frame
-from ...style import Mix
+from ...iteminfo import check_item, stack_size
+from ...style import FROM_PALETTE, Mix
 from . import stock
-from .casing import at_cell, cross_of, keep
+from .analog import items_for
+from .casing import _pair, at_cell, cross_of, keep
 from .circuit import Circuit, Net, Port
 from .parts import Part
-from .scenario import Holds, Put, Scenario, Snapshot, Unchanged, Wake
+from .scenario import Holds, Put, Scenario, Snapshot, Unchanged, Wait, Wake
 
-__all__ = ["HopperRun"]
+__all__ = ["HopperRun", "ItemSorter"]
 
 #: The circuit's name, and its twin's.
 _NAME = "hopper run"
@@ -432,3 +449,658 @@ def _rebuilt_hopper_run(casing) -> HopperRun:
     """A hopper run rebuilt through its constructor, which is how one
     unpickles."""
     return HopperRun(casing=casing)
+
+
+#: The sorter's circuit name, and its twin's.
+_SORTER_NAME = "item sorter"
+_SORTER_TWIN_NAME = "item sorter, lock never lifts"
+
+#: The rule's name, as its refusals say it.
+_SORTER = "ItemSorter"
+
+#: The casing role of every casing cell of the sorter (``casing.ROLES``).
+_SORTER_ROLE = "line"
+
+#: The sorter's own rows for its casing, beyond the role ``line``.
+_SORTER_NOT_A_CONDUCTOR = (
+    "it carries no signal, and each slice's lock is power passed through "
+    "it: from the line's last dust to the repeater, from the repeater to "
+    "the block that holds the torch, and from the torch to the block "
+    "beside the gate")
+_SORTER_NO_TORCH = (
+    "a wall torch does not hang on it: each slice's torch hangs on the side "
+    "of a casing block, which must be sturdy there")
+
+#: The fewest items of one kind a five-slot hopper reads as 3, less the
+#: four named sticks and one more, so that it reads 2 at rest and 3 the
+#: moment one item of its kind arrives: 41.
+_FILTER_COUNT = items_for(3, slots=5) - 1 - 4
+
+#: What a stray is chosen from, the first not among a sorter's items.
+_STRAY_CANDIDATES = (stock.STRAY, stock.STRAY_ELSE, stock.SORTED_FIRST,
+                     stock.SORTED_SECOND)
+
+#: Ticks the scenario waits past the last item's arithmetic.
+_SORT_SLACK = 40
+
+
+class ItemSorter:
+    """A line of filter slices under a stream of hoppers, each slice
+    sorting one item kind into its own chest, and everything else passing
+    on to an overflow chest at the end: the catalog's "item sorter,
+    overflow, chained", built for one to three kinds (:attr:`KINDS`).
+
+    ``items`` is one to three item ids in stream order -- the first slice
+    sorts the first -- and ``casing`` the one block every casing cell is,
+    an id, a :class:`~heaton_voxel.blocks.BlockState` or ``(name,
+    properties)``, always named, since a machine has no material default,
+    and kept as its canonical state less what a block update derives. A
+    :class:`~heaton_voxel.craft.style.Mix` and a
+    :class:`~heaton_voxel.craft.style.Material` are refused: a sorter in
+    another casing than the one the game ran is ``static``, and one picked
+    cell by cell would be another layout at every site. Every casing cell
+    plays the role ``line`` (:mod:`.casing`). :attr:`SAMPLE` is the three
+    kinds the catalog's samples sort, ``(stock.SORTED_FIRST,
+    stock.SORTED_SECOND, stock.SORTED_THIRD)``, and :attr:`FILTER_NAME`
+    the custom name its filter's sticks carry.
+
+    **The layout**, local ``(across, up, out)`` designed facing south --
+    across +x, out +z -- with ``up=0`` the feet cell and a player standing
+    north of the chests; slice ``i`` stands at across ``i``, ``n`` is the
+    number of kinds:
+
+    =======================================  ===============================
+    cells                                    part
+    =======================================  ===============================
+    ``(-1, 3, 0)`` (:attr:`LEAD`)            a hopper into east, empty: the
+                                             intake
+    ``(i, 3, 0)``, :attr:`streams`           a hopper into east, empty
+    ``(n, 3, 0)``, :attr:`overflow`          a chest, its front north, empty
+    ``(-1, 2, 0)``, ``(n, 2, 0)``            casing under the lead and the
+                                             overflow chest
+    ``(i, 2, 0)``, :attr:`filters`           a hopper into south, holding
+                                             :attr:`FILTER_COUNT` (41) of
+                                             its kind, then four
+                                             ``stock.FILTER`` named
+                                             :attr:`FILTER_NAME`
+    ``(i, 2, 1)``                            a comparator toward south,
+                                             powered, output 2
+    ``(i, 2, 2)``, ``(i, 2, 3)``             dust d1 and d2
+    ``(i, 1, 4)``                            dust d3, a step down from d2
+    ``(i, 1, -1)``, :attr:`chests`           a chest, its front north, empty
+    ``(i, 1, 0)``, :attr:`gates`             a hopper into north, locked
+                                             (``enabled=false``), holding one
+                                             of its kind
+    ``(i, 1, 1)`` K, ``(i, 1, 2)``,          casing: over the torch, under
+    ``(i, 1, 3)``                            d1, under d2
+    ``(i, 0, -1)``, ``(i, 0, 0)``            casing: the plinth under the
+                                             chest and the gate
+    ``(i, 0, 1)``                            a wall torch on the block south
+                                             of it, lit
+    ``(i, 0, 2)`` B                          casing: holds the torch, fed by
+                                             the repeater
+    ``(i, 0, 3)``                            a repeater toward north, delay 1
+    ``(i, 0, 4)`` X                          casing: d3 stands on it, the
+                                             repeater reads it
+    ``(i, -1, 3)``                           casing under the repeater
+    =======================================  ===============================
+
+    ``18 n + 4`` cells in an ``(n + 2) x 5 x 6`` box, every casing cell
+    marked ``casing="line"``, built by a loop of parts: the ends are no
+    unit, so it is no :meth:`.circuit.Circuit.tiled`. Its volume keeps
+    ``(i, 2, -1)``, ``(n, 4, 0)`` and ``(-1, 4, 0)`` for ``access`` -- a
+    chest opens only under no conductor, and the lead is put into from
+    above -- and ``(i, 2, 4)`` ``clear``, since a conductor there cuts d2
+    from d3. One port, ``in``, at the lead, met from above (``item_in``),
+    and one net, ``items``, of kind ``items``, from the lead to every
+    chest and the overflow chest. It holds no lever, and so no signal net.
+    Every hopper is written with its block entity at ``TransferCooldown``
+    0, as :meth:`.parts.Part.hopper` writes one, the stream hoppers and
+    the lead holding nothing.
+
+    **Where it came from.** The slice's arrangement -- a filter hopper read
+    by a comparator, two dust on blocks and a third a step down, a repeater
+    back under them into the block that holds a torch, the torch under the
+    block beside the lower hopper -- is the long-standing community item
+    sorter (Minecraft Wiki, "Tutorial: Hopper", item sorter), recalled by
+    the design's review as the standard tileable slice cell for cell.
+    Nothing was downloaded or copied for it: the slice was rebuilt from the
+    game's own rules, each step below the game's code (javap 26.3) or a
+    vendored fixture, and it is run by the harness. Ours are five things:
+    the lead hopper; the gate hopper kept loaded, so the chest gains
+    exactly what went in; the chest beside the gate; the plinth; and the
+    filter's count, derived from :func:`.analog.items_for` and never a
+    literal. Whether a re-derived standard arrangement meets the program's
+    rule against copied grids is the owner's to say.
+
+    **The reading.** ``AbstractContainerMenu.getRedstoneSignalFromContainer``
+    sums each stack's count over its stack size in float, divides by the
+    slots, and ``Mth.lerpDiscrete(f, 0, 15)`` is ``floor(14 f) + (f > 0)``
+    (javap 26.3). A hopper of 41 and four ones reads 2, one more reads 3,
+    and 64 and four ones still reads 3: :func:`.analog.items_for` (3,
+    ``slots=5``) is 46, which less the four sticks and one more is
+    :attr:`FILTER_COUNT`, and ``fixtures/redstone.json`` holds that model to
+    the game. The sticks are custom-named, so no stream item joins them and
+    the reading never passes 3.
+
+    **The threshold.** At output 2 the comparator gives d1 2, d2 1 and d3
+    0. At 3, d3 is 1, so X is powered, the repeater turns on, B is
+    powered, the torch on B goes out, K above it loses the torch's direct
+    signal (``RedstoneTorchBlock.getDirectSignal``: down only, to the block
+    over it), and the gate beside K unlocks (``HopperBlock.checkPoweredState``:
+    ``ENABLED`` is ``!hasNeighborSignal``). A neighbor slice's dust joins
+    sideways: a 3 beside a 2 gives the neighbor 2, its own rest value, which
+    is why the rest reading is 2 and not 1.
+
+    **One item a visit.** ``HopperBlockEntity.tryMoveItems`` acts only off
+    its cooldown and ``ENABLED``, pushes, then pulls, then ``setCooldown(8)``
+    (``MOVE_ITEM_SPEED``). Unlocked, the gate pushes the one item it holds
+    into its chest and pulls one from the filter in the same act. The
+    filter falls to 41, the comparator (``getDelay`` 2) reads 2 two ticks
+    on, the repeater (delay 1, ``DELAY * 2``) goes off two after, and the
+    torch (``TOGGLE_DELAY`` 2) lights two after that: locked 6 ticks after
+    the pull, before the gate's next act at 8. So at rest every filter holds
+    41 and every gate 1, and what goes in is what the chest gains: the
+    machine keeps 42 of each kind and is written that way. A run of one
+    kind does not flicker the torch out: the repeater's re-light tick
+    (``TickPriority.HIGH``) runs before the torch's (``NORMAL``), so the
+    gate stays open, and 64 in a row arrived 8 ticks apart.
+    ``MAX_RECENT_TOGGLES`` 8 in ``RECENT_TOGGLE_TIMER`` 60 was never met.
+
+    **No full filter, by what it stores.** The order the game ticks block
+    entities in decides nothing here only while no filter is full: a full
+    filter takes nothing until the gate under it makes room, on the gate's
+    own schedule, and where that room comes in the tick a stream hopper
+    pushes on, the order decides whether the filter or the line takes the
+    item (``scenario.ticker_ordered``, the tap, says why). The sorter rules
+    a full filter out by what it writes: each filter is written holding
+    :attr:`FILTER_COUNT`, 41 of its kind in its first slot, 23 short of
+    the 64 it stacks to, and the four named sticks one to a slot, so it has
+    room as written and the stream's items of its kind join its first
+    slot; and the gate under it is written at ``TransferCooldown`` 0 and
+    locked (``enabled=false``), so at rest it drains nothing on a stored
+    schedule, reads as an idle hopper, and pulls only as the filter's
+    reading of 3 lifts the lock, one item a visit, back to 41. A filter
+    fills to 64 only in play, behind a full sort chest and a full gate,
+    which is the first of the things below that it is honest about.
+
+    **Timing**, in the order a placed structure ticks it (the filter, a
+    block lower, before the hopper feeding its stream hopper): the lead
+    pushes its k-th item at ``1 + 8 (k - 1)`` ticks after the put; an item
+    reaches the next stream hopper 7 ticks a hop later (``tryMoveInItem``:
+    ``8 - k``); the filter pulls it the next tick; and the chest gains an
+    item 6 ticks after that. So an item of kind ``i`` lands in its chest
+    ``7 i + 7`` ticks after the lead pushes it, and one for the overflow
+    chest ``7 n`` after. :meth:`measures` works the scenario's out:
+
+    =====  =====================================================
+    n      measures, in tick order
+    =====  =====================================================
+    1      ``first_0`` 32, ``all_0`` 728, ``overflow`` 856
+    2      ``first_0`` 32, ``first_1`` 551, ``all_1`` 671,
+           ``all_0`` 728, ``overflow`` 863
+    3      ``first_0`` 32, ``overflow`` 38, ``first_1`` 551,
+           ``all_1`` 671, ``all_0`` 728, ``first_2`` 750,
+           ``all_2`` 870
+    =====  =====================================================
+
+    The game gave the row for three kinds exactly, in all eight frames, in
+    a development run of 2026-11-29; in the other ticker order every
+    ``first_i`` and ``all_i`` is one tick less and ``overflow`` the same.
+
+    **What it is honest about.**
+
+    * It sorts while the line runs free. With a full sort chest the gate
+      beside it fills first: a hopper pulls whether or not its push landed
+      (``tryMoveItems`` pulls unless ``inventoryFull``, javap 26.3), so
+      each item of that kind goes into the gate, one a visit, until it
+      holds 320, five stacks; only then does the filter fill from 41 to
+      64, and only then does that kind pass to the overflow chest, the
+      first of it to pass being the 343rd to arrive after the chest
+      filled. Once the chest has room the gate pushes one and pulls one a
+      visit, so it keeps what it took, and the chest gains less than went
+      in, by up to 319, until the gate is emptied by hand back to its one.
+      With a full overflow chest the stream backs up and a kind can slip
+      past its filter. Read off the bytecode, not run.
+    * A stick named "filter" sent down the line is taken by the first
+      slice, whose filter's sticks it joins (``tryMoveInItem`` merges only
+      a stack of the same item and components, so no other item does);
+      that slice reads 3, and its gate, pulling from the filter's first
+      slot first (``suckInItems`` walks the slots in order), takes one of
+      its kind into the chest. So each such stick sends one item of the
+      kind into the chest for good, and the filter rests one item of its
+      kind lower. After 41 of them its kind is gone, and its first slot,
+      empty, takes whatever passes over it, which its gate then sends into
+      its chest: that slice sorts everything. Read off the bytecode, not
+      run.
+    * Items go in at the lead only. A stack put straight into a stream
+      hopper over a filter is half pushed on, and which half the order the
+      game ticks block entities in decides.
+    * Single chests, 27 stacks a kind; a double chest is M4's part.
+    * It is run for stacks of 64 only, in the kinds and casing of its
+      catalog samples; no item class is open, so another kind, order or
+      casing is ``static`` and refused until ``tools/bench_machine.py
+      --record`` runs it.
+    * The static checks do not judge its items net -- whether a gate is
+      locked at rest, and what a comparator reads there, change with time,
+      which the static model does not follow -- and the result says so.
+    * Both of two neighboring filters reading 3 at once is asked only at
+      the scenario's one boundary (:meth:`scenarios`).
+    * The runs vendored for it show one ticker order, the filter before
+      the hopper feeding its stream hopper; the other was shown by a
+      development run and is not vendored.
+
+    **The twin** (:meth:`twin`) is the same parts with every repeater
+    turned round, so that nothing ever powers B, the torch stays lit, no
+    gate opens, and a kind piles up in its filter and then overflows. Every
+    cell of it stands at rest and wakes with no change, so no static check
+    can refuse it; the game fails it.
+
+    :meth:`circuit` and :meth:`twin` are unplaced circuits, built once a
+    value; :meth:`at` and :meth:`turned` place the first, as
+    :meth:`.circuit.Circuit.at` and :meth:`.circuit.Circuit.turned` do.
+
+    Refused as it is made, with nothing read: ``items`` that are no list
+    or tuple of ids -- a bare string, a set, a mapping or a generator,
+    none of which has an order of its own writing (a ``TypeError``); no
+    items, or more than three (``NBTError``: a longer line is the tiled
+    proof's, which comes with M3); an item named twice; anything
+    :func:`~heaton_voxel.craft.iteminfo.check_item` refuses; an item whose
+    stack is not 64 (the filter is counted for stacks of 64); and
+    ``stock.FILTER``, which the filter's sticks are. For ``casing``:
+    ``FROM_PALETTE``, ``None``, a Mix, a Material or anything that is no
+    block (a ``TypeError``); text that does not parse (the parser's
+    ``ValueError``); a block, property or value the game does not have
+    (``check_state``'s :class:`~heaton_voxel.craft.errors.IllegalBlock`);
+    and, as an ``NBTError`` naming why, a casing that cannot play the role
+    ``line`` (:func:`.casing.unfit`), that is no plain block, that is no
+    conductor -- glass -- or on whose north side a wall torch does not
+    hang. Stone, smooth stone, stone bricks and planks carry it.
+
+    Immutable and hashable: equal to another when their items and casings
+    are. A copy is the value itself, and a pickle rebuilds it through its
+    constructor.
+    """
+
+    #: The three kinds the catalog's samples sort, in stream order.
+    SAMPLE = (stock.SORTED_FIRST, stock.SORTED_SECOND, stock.SORTED_THIRD)
+    #: The custom name the filter's four sticks carry.
+    FILTER_NAME = "filter"
+    #: How many of its kind a filter holds at rest: the fewest a five-slot
+    #: hopper reads as 3 (:func:`.analog.items_for`), less the four sticks
+    #: and one more -- 41.
+    FILTER_COUNT = _FILTER_COUNT
+    #: The counts of kinds built.
+    KINDS = (1, 2, 3)
+    #: The intake: local (across, up, out), designed facing south.
+    LEAD = (-1, 3, 0)
+    #: Game ticks a hopper waits after it moves an item:
+    #: ``HopperBlockEntity.MOVE_ITEM_SPEED`` (javap 26.3).
+    PERIOD = 8
+
+    __slots__ = ("_items", "_casing", "_memo")
+
+    def __init__(self, items, *, casing):
+        set_ = object.__setattr__
+        set_(self, "_items", _sorted_items(items))
+        set_(self, "_casing", _kept_sorter_casing(casing))
+        set_(self, "_memo", {})
+
+    def __setattr__(self, name, value):
+        raise AttributeError("an ItemSorter is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("an ItemSorter is immutable")
+
+    # A value copies as itself, and pickles through its constructor: the
+    # default slot-by-slot rebuild would go through __setattr__, and the
+    # memo of circuits is a cache, not part of the value.
+    def __copy__(self) -> "ItemSorter":
+        return self
+
+    def __deepcopy__(self, memo) -> "ItemSorter":
+        return self
+
+    def __reduce__(self):
+        return _rebuilt_item_sorter, (self._items, self._casing)
+
+    # -- what it is ----------------------------------------------------------
+
+    @property
+    def items(self) -> tuple:
+        """The kinds it sorts, whole ids, in stream order."""
+        return self._items
+
+    @property
+    def casing(self) -> BlockState:
+        """The casing block: its canonical state less the properties a
+        block update derives."""
+        return self._casing
+
+    @property
+    def streams(self) -> tuple:
+        """The stream hoppers over the filters, in slice order."""
+        return tuple((i, 3, 0) for i in range(len(self._items)))
+
+    @property
+    def filters(self) -> tuple:
+        """The filter hoppers, in slice order."""
+        return tuple((i, 2, 0) for i in range(len(self._items)))
+
+    @property
+    def gates(self) -> tuple:
+        """The locked hoppers under the filters, in slice order."""
+        return tuple((i, 1, 0) for i in range(len(self._items)))
+
+    @property
+    def chests(self) -> tuple:
+        """Each kind's chest, in slice order."""
+        return tuple((i, 1, -1) for i in range(len(self._items)))
+
+    @property
+    def overflow(self) -> tuple:
+        """The overflow chest at the line's end."""
+        return (len(self._items), 3, 0)
+
+    @property
+    def stray(self) -> str:
+        """What the scenario feeds it that it does not sort: the first of
+        ``stock.STRAY``, ``stock.STRAY_ELSE``, ``stock.SORTED_FIRST`` and
+        ``stock.SORTED_SECOND`` not among its items. Four candidates and at
+        most three items, so one is always left."""
+        return next(item for item in _STRAY_CANDIDATES
+                    if item not in self._items)
+
+    def _key(self) -> tuple:
+        casing = self._casing
+        return (self._items, casing.name,
+                tuple(sorted(casing.properties.items())))
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, ItemSorter):
+            return NotImplemented
+        return self._key() == other._key()
+
+    def __hash__(self) -> int:
+        return hash((ItemSorter, self._key()))
+
+    def __repr__(self) -> str:
+        return f"<ItemSorter items={self._items!r} casing={self._casing}>"
+
+    # -- its circuits --------------------------------------------------------
+
+    def _made(self, name: str, toward: str) -> Circuit:
+        """The line of :class:`ItemSorter`'s docstring, every repeater's
+        signal leaving by ``toward``."""
+        items, casing = self._items, self._casing
+        n = len(items)
+
+        def block(cell):
+            return Part.block(cell, casing, casing=_SORTER_ROLE)
+
+        sticks = [Stack(stock.FILTER, 1).named(self.FILTER_NAME)] * 4
+        parts = [Part.hopper(self.LEAD, into="east"),
+                 block((-1, 2, 0)), block((n, 2, 0)),
+                 Part.chest(self.overflow, front="north")]
+        volume = {(-1, 4, 0): "access", (n, 4, 0): "access"}
+        for i, item in enumerate(items):
+            parts += [
+                Part.hopper((i, 3, 0), into="east"),
+                Part.hopper((i, 2, 0), into="south",
+                            items=[Stack(item, self.FILTER_COUNT)] + sticks),
+                Part.comparator((i, 2, 1), toward="south", powered=True,
+                                output=2),
+                Part.dust((i, 2, 2)), Part.dust((i, 2, 3)),
+                Part.dust((i, 1, 4)),
+                Part.chest((i, 1, -1), front="north"),
+                Part.hopper((i, 1, 0), into="north", enabled=False,
+                            items=[Stack(item, 1)]),
+                block((i, 1, 1)), block((i, 1, 2)), block((i, 1, 3)),
+                block((i, 0, -1)), block((i, 0, 0)),
+                Part.torch((i, 0, 1), on="south", lit=True),
+                block((i, 0, 2)),
+                Part.repeater((i, 0, 3), toward=toward),
+                block((i, 0, 4)),
+                block((i, -1, 3)),
+            ]
+            volume[(i, 2, -1)] = "access"
+            volume[(i, 2, 4)] = "clear"
+        return Circuit(
+            parts, name=name,
+            ports=[Port("in", self.LEAD, "up", _ITEM_IN)],
+            nets=[Net("items", (self.LEAD,), self.chests + (self.overflow,),
+                      kind="items")],
+            volume=volume)
+
+    def _memoized(self, key: str, make):
+        found = self._memo.get(key)
+        if found is None:
+            found = self._memo[key] = make()
+        return found
+
+    def circuit(self) -> Circuit:
+        """The sorter, unplaced, named ``"item sorter"``: what a session
+        places and what the game runs (:meth:`cases`)."""
+        return self._memoized("circuit",
+                              lambda: self._made(_SORTER_NAME, "north"))
+
+    def twin(self) -> Circuit:
+        """The twin built to fail, unplaced, named ``"item sorter, lock
+        never lifts"``: the same parts with every repeater turned round, so
+        that no gate ever unlocks. It differs from :meth:`circuit` in the
+        repeaters' cells alone."""
+        return self._memoized("twin",
+                              lambda: self._made(_SORTER_TWIN_NAME, "south"))
+
+    def measures(self) -> dict:
+        """What :meth:`scenarios` measures, by the arithmetic of the class
+        docstring, ``{name: ticks after the put}`` in tick order (a tie in
+        name order): ``first_<i>`` and ``all_<i>`` for each kind, and
+        ``overflow``, every stray in the overflow chest. In the order a
+        placed structure ticks it; in the other, every ``first_<i>`` and
+        ``all_<i>`` is one tick less."""
+        return dict(_sort_timing(self._items, self.stray)[0])
+
+    def scenarios(self) -> tuple:
+        """What the game is asked of it, ``(sort,)``, in the cells of the
+        unturned circuit -- the probe maps them through each frame as it
+        turns the circuit:
+
+        1. ``Snapshot("rest")``, a ``Wake()`` and ``Unchanged("rest")``:
+           the sorter is written at rest;
+        2. five puts into the lead, slots 0 to 4: three of the
+           :attr:`stray`, 64 of the first kind, 16 of the second (the
+           stray for one kind), 8 of the first again and 16 of the third
+           (the stray for fewer than three kinds) -- so from two kinds the
+           third and fourth puts are neighbors' kinds back to back, and
+           filters 1 and 0 read 3 together;
+        3. a ``Holds`` for each measure of :meth:`measures`, in its tick
+           order: each kind's chest holding one of it (``first_<i>``) and
+           its whole feed (``all_<i>``), and the overflow chest every stray
+           (``overflow``), each within the lead's last push, ``7 (n + 1)``
+           and 40 ticks more of the puts;
+        4. 40 ticks more; then each kind's chest holds its feed and nothing
+           else, each filter 41 of its kind and 45 in all, each gate 1,
+           each stream hopper and the lead none, and the overflow chest the
+           strays alone; and every state of the box stands as it did at
+           rest (``Unchanged("rest", name="restored")``).
+
+        No step needs a player, the sky or a dimension."""
+        return (_sort(self._items, self.stray),)
+
+    def cases(self) -> tuple:
+        """What ``tools/probe_machines.py`` runs for this rule, each
+        ``(case id, unplaced circuit, scenarios, expect)``:
+        ``item_sorter_<n>``, the sorter of ``n`` kinds, which must pass in
+        every frame; and, for one kind only, ``item_sorter_1_twin``, its
+        twin, which must fail -- the twin is the slice's, and one slice of
+        it says what it says. No cross-run: no casing class opens for the
+        sorter."""
+        n = len(self._items)
+        scenarios = self.scenarios()
+        found = ((f"item_sorter_{n}", self.circuit(), scenarios, "pass"),)
+        if n == 1:
+            found += ((f"item_sorter_{n}_twin", self.twin(), scenarios,
+                       "fail"),)
+        return found
+
+    # -- placing it ----------------------------------------------------------
+
+    def at(self, x: int, y: int, z: int) -> Circuit:
+        """The sorter stood on the floor block ``(x, y, z)``, unturned:
+        ``self.circuit().at(x, y, z)``."""
+        return self.circuit().at(x, y, z)
+
+    def turned(self, frame) -> Circuit:
+        """The sorter placed by ``frame``, a
+        :class:`~heaton_voxel.craft.geometry.Frame` whose origin is the
+        floor block under its local ``(0, 0, 0)``:
+        ``self.circuit().turned(frame)``."""
+        return self.circuit().turned(frame)
+
+
+def _sorted_items(items) -> tuple:
+    """``items`` as an :class:`ItemSorter` keeps them, whole ids in stream
+    order, or the refusal saying why not."""
+    if not isinstance(items, (list, tuple)):
+        # a list or a tuple alone: a set's order is its hash seed's, and a
+        # generator's or a mapping's is no stream order anybody wrote, so
+        # either would reach the layout's bytes unasked
+        raise TypeError(f"{_SORTER}'s items are a sequence of item ids, one "
+                        f"a kind, in stream order (a list or a tuple), not "
+                        f"{items!r}")
+    given = list(items)
+    if not given:
+        raise NBTError(f"{_SORTER} sorts one to three kinds, and was given "
+                       f"none")
+    if len(given) > len(ItemSorter.KINDS):
+        raise NBTError(f"{_SORTER} sorts one to three kinds, not "
+                       f"{len(given)}: a longer line is the tiled proof's, "
+                       f"which comes with M3")
+    kept = []
+    for item in given:
+        if not isinstance(item, str):
+            raise TypeError(f"{_SORTER}'s items are item ids, not {item!r}")
+        whole = check_item(item)
+        if whole in kept:
+            raise NBTError(f"{_SORTER} names {whole} twice: each slice "
+                           f"sorts its own kind")
+        if whole == stock.FILTER:
+            raise NBTError(f"{_SORTER} cannot sort {whole}: its filters hold "
+                           f"four of it, custom-named, which is what keeps "
+                           f"their reading from passing 3")
+        size = stack_size(whole)
+        if size != 64:
+            raise NBTError(f"{_SORTER} cannot sort {whole}, which stacks to "
+                           f"{size}: the filter is counted for stacks of 64")
+        kept.append(whole)
+    return tuple(kept)
+
+
+def _kept_sorter_casing(casing) -> BlockState:
+    """``casing`` as the sorter keeps it: refused as a Mix or a Material,
+    then held to the role ``line`` (:func:`.casing.keep`), then to the
+    sorter's own rows, that it conducts and that a wall torch hangs on its
+    north side, the side each slice's torch hangs on in the unturned
+    layout."""
+    if casing is not FROM_PALETTE and casing is not None:
+        refuse_many(casing)
+        if not (isinstance(casing, (str, BlockState)) or _pair(casing)):
+            raise TypeError(f"{_SORTER}'s casing is a block -- an id, a "
+                            f"BlockState or (name, properties) -- not "
+                            f"{casing!r}")
+    kept = keep(casing, _SORTER_ROLE, rule=_SORTER,
+                stands="its dust, its repeaters, its torches and its "
+                       "containers stand on",
+                probe=(0, 0, 2))
+    written = check_state(casing).canonical()
+    found = facts(written.name, written.properties)
+    if not found.conductor:
+        raise NBTError(f"{_SORTER} refuses casing={written}: "
+                       f"{_SORTER_NOT_A_CONDUCTOR}")
+    if not found.holds("north"):
+        raise NBTError(f"{_SORTER} refuses casing={written}: "
+                       f"{_SORTER_NO_TORCH}")
+    return kept
+
+
+def _sort_feed(items: tuple, stray: str) -> tuple:
+    """The five puts of the ``sort`` scenario, ``(item, count)`` in slot
+    order."""
+    n = len(items)
+    return ((stray, 3), (items[0], 64), (items[1] if n >= 2 else stray, 16),
+            (items[0], 8), (items[2] if n >= 3 else stray, 16))
+
+
+def _sort_timing(items: tuple, stray: str) -> tuple:
+    """The class docstring's arithmetic over the ``sort`` feed:
+    ``(measures, totals, strays, last push)`` -- the measures ``(name,
+    tick)`` in tick order, a tie in name order; each kind's whole feed; how
+    many strays; and the tick the lead pushes its last item."""
+    n = len(items)
+    sequence = [item for item, count in _sort_feed(items, stray)
+                for _ in range(count)]
+    totals = {item: sequence.count(item) for item in items}
+    seen = dict.fromkeys(items, 0)
+    found = {}
+    last_stray = None
+    push = 0
+    for k, item in enumerate(sequence, start=1):
+        push = 1 + ItemSorter.PERIOD * (k - 1)
+        if item not in seen:
+            last_stray = push
+            continue
+        i = items.index(item)
+        seen[item] += 1
+        lands = push + 7 * i + 7
+        if seen[item] == 1:
+            found[f"first_{i}"] = lands
+        if seen[item] == totals[item]:
+            found[f"all_{i}"] = lands
+    found["overflow"] = last_stray + 7 * n
+    strays = len(sequence) - sum(totals.values())
+    measures = tuple(sorted(found.items(), key=lambda entry: (entry[1],
+                                                              entry[0])))
+    return measures, totals, strays, push
+
+
+@lru_cache(maxsize=None)
+def _sort(items: tuple, stray: str) -> Scenario:
+    """ItemSorter's one scenario (:meth:`ItemSorter.scenarios`), built once
+    a set of items."""
+    n = len(items)
+    lead = ItemSorter.LEAD
+    chests = tuple((i, 1, -1) for i in range(n))
+    overflow = (n, 3, 0)
+    measures, totals, strays, last = _sort_timing(items, stray)
+    within = last + 7 * (n + 1) + _SORT_SLACK
+    steps = [Snapshot("rest"), Wake(), Unchanged("rest")]
+    steps += [Put(lead, item, count, slot=slot)
+              for slot, (item, count) in enumerate(_sort_feed(items, stray))]
+    for name, _ in measures:
+        if name == "overflow":
+            steps.append(Holds(overflow, None, strays, within=within,
+                               name=name))
+            continue
+        which, i = name.split("_")
+        item = items[int(i)]
+        steps.append(Holds(chests[int(i)], item,
+                           1 if which == "first" else totals[item],
+                           within=within, name=name))
+    steps.append(Wait(_SORT_SLACK))
+    steps += [Holds(chests[i], None, totals[item])
+              for i, item in enumerate(items)]
+    for i, item in enumerate(items):
+        steps += [Holds((i, 2, 0), item, _FILTER_COUNT),
+                  Holds((i, 2, 0), None, _FILTER_COUNT + 4)]
+    steps += [Holds((i, 1, 0), None, 1) for i in range(n)]
+    steps += [Holds((i, 3, 0), None, 0) for i in range(n)]
+    steps += [Holds(lead, None, 0), Holds(overflow, None, strays),
+              Unchanged("rest", name="restored")]
+    return Scenario("sort", tuple(steps))
+
+
+def _rebuilt_item_sorter(items, casing) -> ItemSorter:
+    """An item sorter rebuilt through its constructor, which is how one
+    unpickles."""
+    return ItemSorter(items, casing=casing)

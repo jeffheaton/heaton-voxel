@@ -650,8 +650,10 @@ class RuleTests(SequenceAssertions):
         self.assertEqual(self.BRIDGE.at(*ORIGIN).world_cell(PISTON),
                          (x, y - 2, z))
 
-    def test_the_module_exports_the_rule_alone(self):
-        self.assertEqual(pistons.__all__, ["RetractableBridge"])
+    def test_the_module_exports_the_rules(self):
+        """The bridge and, beside it, the piston door: the module's rules
+        and nothing else."""
+        self.assertEqual(pistons.__all__, ["RetractableBridge", "PistonDoor"])
 
     # -- what the game is asked ----------------------------------------------
 

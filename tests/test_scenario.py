@@ -77,10 +77,12 @@ def shipped(name: str):
 #: The family fixtures committed, by file name: the three phase 1 vendored;
 #: ``itemways.json``, HopperRun and its twin, which phase 2 added; and
 #: ``motion.json``, the piston rigs, and ``pistons.json``,
-#: RetractableBridge and its twin, which phase 3 added. A phase that
-#: vendors a family adds it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "itemways.json", "motion.json",
-                "parts.json", "pistons.json")
+#: RetractableBridge and its twin, which phase 3 added; and ``doors.json``,
+#: PistonDoor(2, 2) and its twin, and ``sorters.json``, ItemSorter and its
+#: twin, which the first machines added. A phase that vendors a family adds
+#: it here.
+FAMILY_FILES = ("amenities.json", "bench.json", "doors.json", "itemways.json",
+                "motion.json", "parts.json", "pistons.json", "sorters.json")
 
 
 def shipped_names() -> list:
@@ -2576,6 +2578,276 @@ class TickerTests(unittest.TestCase):
             sc.ticker_ordered({(0, 0): BlockState("minecraft:hopper")})
 
 
+
+def tapped(states: dict, tiles: dict) -> Schematic:
+    """:func:`stood`'s layout of ``states`` with a block entity stored at
+    each cell of ``tiles``: a contents value as it writes itself at
+    :data:`DV`, or a tag stored as it is."""
+    layout = stood(states)
+    for cell, held in tiles.items():
+        layout.block_entities[cell] = (held if isinstance(held, TagCompound)
+                                       else held.nbt(DV))
+    return layout
+
+
+#: A tap: P at (0, 1, 0) pushing east into S at (1, 1, 0), which pushes east
+#: into a chest, and F under S pulling from it, its own push south into
+#: smooth stone; every hopper stored idle, S and P empty, F holding stock.
+TAP_STATES = {(0, 1, 0): HOPPER["east"], (1, 1, 0): HOPPER["east"], (2, 1, 0): CHEST,
+              (1, 0, 0): HOPPER["south"], (1, 0, 1): FLOOR}
+TAP_TILES = {(0, 1, 0): Contents.hopper(cooldown=0), (1, 1, 0): Contents.hopper(cooldown=0),
+             (2, 1, 0): Contents.chest(),
+             (1, 0, 0): Contents.hopper([Stack("iron_ingot", 41)], cooldown=0)}
+
+#: What ``ticker_ordered`` said of the tap before it knew one, and still
+#: says wherever one of its conditions fails.
+TAP_SENTENCE = ("two hoppers act on the minecraft:hopper at (1, 1, 0) -- (1, 0, 0) pulls "
+                "from it, (0, 1, 0) pushes into it -- " + TICKER_WHY)
+
+
+def tap_with(states=None, tiles=None, *, without=()) -> tuple:
+    """``(states, tiles)``: the tap's, each updated by the mapping given,
+    with the cells of ``without`` taken out of both."""
+    cells = {**TAP_STATES, **(states or {})}
+    held = {**TAP_TILES, **(tiles or {})}
+    for cell in without:
+        cells.pop(cell, None)
+        held.pop(cell, None)
+    return cells, held
+
+
+def raw_hopper(items=()) -> TagCompound:
+    """An idle hopper's block entity that ``Contents.read`` reads raw: its
+    first stack, where there is one, carrying ``minecraft:damage``, which no
+    contents case reads, and with none, a ``LootTable`` beside its keys."""
+    tag = Contents.hopper(list(items), cooldown=0).nbt(DV)
+    if items:
+        tag["Items"][0]["components"] = TagCompound([("minecraft:damage", TagInt(1))])
+    else:
+        tag["LootTable"] = TagString("minecraft:chests/simple_dungeon")
+    assert Contents.read(tag, DV).raw
+    assert Contents.read(tag, DV).kind == "minecraft:hopper"
+    return tag
+
+
+def drained_tap(stock, gate=None) -> tuple:
+    """``(states, tiles)``: the tap a block higher, F at ``(1, 1, 0)``
+    holding ``stock``, and with ``gate`` a hopper's contents, a hopper G
+    under F, pulling from it and pushing west into smooth stone."""
+    states = {(x, y + 1, z): text for (x, y, z), text in TAP_STATES.items()}
+    tiles = {(x, y + 1, z): held for (x, y, z), held in TAP_TILES.items()}
+    tiles[(1, 1, 0)] = Contents.hopper(stock, cooldown=0)
+    if gate is not None:
+        states.update({(1, 0, 0): HOPPER["west"], (0, 0, 0): FLOOR})
+        tiles[(1, 0, 0)] = gate
+    return states, tiles
+
+
+#: What ``ticker_ordered`` says of :func:`drained_tap`'s layout where it is
+#: no tap.
+DRAINED_SENTENCE = ("two hoppers act on the minecraft:hopper at (1, 2, 0) -- (1, 1, 0) pulls "
+                    "from it, (0, 2, 0) pushes into it -- " + TICKER_WHY)
+
+
+class TapTests(unittest.TestCase):
+    """The tap: a hopper S pushed into by one hopper and pulled from by the
+    hopper under it, F, whose items go where they go in every order the game
+    ticks the three in, read from what the layout stores beside its states.
+    ``ticker_ordered`` names no tap, and names it as before wherever one of
+    the five conditions fails or cannot be read."""
+
+    def test_a_tap_alone_is_no_race_in_every_turn_and_hand(self):
+        """The tap is None in all eight frames, its tiles turned with it; S
+        stored holding an item keeps a sentence in all eight, so each frame
+        reads the tiles at their turned cells."""
+        base = sc._canonical(tapped(*tap_with()))
+        loaded = sc._canonical(tapped(*tap_with(tiles={
+            (1, 1, 0): Contents.hopper([Stack("iron_ingot", 1)], cooldown=0)})))
+        for facing, mirrored in FRAMES:
+            with self.subTest(frame=(facing, mirrored)):
+                self.assertIsNone(sc.ticker_ordered(turned(base, facing, mirrored)))
+                found = sc.ticker_ordered(turned(loaded, facing, mirrored))
+                self.assertIsNotNone(found)
+                self.assertTrue(found.startswith("two hoppers act on the "
+                                                 "minecraft:hopper at "), found)
+                self.assertTrue(found.endswith(TICKER_WHY))
+        self.assertEqual(sc.ticker_ordered(tapped(*tap_with())), None)
+
+    def test_a_fresh_hopper_and_an_unsaid_enabled_are_a_tap(self):
+        """A ``TransferCooldown`` of 0 or less is idle: the game's fresh -1
+        (``Contents.hopper()``) as much as 0; and ``enabled`` left unsaid is
+        its default, true, as the game loads it."""
+        fresh = tap_with(tiles={(1, 1, 0): Contents.hopper(),
+                                (1, 0, 0): Contents.hopper([Stack("iron_ingot", 41)])})
+        self.assertIsNone(sc.ticker_ordered(tapped(*fresh)))
+        unsaid = tap_with(states={(1, 1, 0): "minecraft:hopper[facing=east]",
+                                  (1, 0, 0): "minecraft:hopper[facing=south]"})
+        self.assertIsNone(sc.ticker_ordered(tapped(*unsaid)))
+
+    def test_a_line_of_three_taps_is_no_race(self):
+        """A lead hopper and three stream hoppers handing on east into a
+        chest, a filter under each stream hopper: three taps, each the next
+        one's pusher, None in every frame."""
+        states = {(0, 1, 0): HOPPER["east"], (4, 1, 0): CHEST}
+        tiles = {(0, 1, 0): Contents.hopper(cooldown=0), (4, 1, 0): Contents.chest()}
+        for x in (1, 2, 3):
+            states.update({(x, 1, 0): HOPPER["east"], (x, 0, 0): HOPPER["south"],
+                           (x, 0, 1): FLOOR})
+            tiles.update({(x, 1, 0): Contents.hopper(cooldown=0),
+                          (x, 0, 0): Contents.hopper([Stack("iron_ingot", 41)],
+                                                     cooldown=0)})
+        line = tapped(states, tiles)
+        self.assertEqual(sc.ticker_ordered(stood(states)),
+                         "two hoppers act on the minecraft:hopper at (1, 1, 0) -- (1, 0, 0) "
+                         "pulls from it, (0, 1, 0) pushes into it -- " + TICKER_WHY,
+                         "with no tiles stored, the first tap keeps its sentence")
+        base = sc._canonical(line)
+        for facing, mirrored in FRAMES:
+            with self.subTest(frame=(facing, mirrored)):
+                self.assertIsNone(sc.ticker_ordered(turned(base, facing, mirrored)))
+
+    def test_a_tap_beside_a_race_keeps_the_race(self):
+        """The race after the tap in ``(y, z, x)`` order is named, where
+        before the tap was."""
+        race = {(0, 1, 3): HOPPER["east"], (1, 1, 3): CHEST, (2, 1, 3): HOPPER["west"]}
+        held = {(0, 1, 3): Contents.hopper(cooldown=0), (1, 1, 3): Contents.chest(),
+                (2, 1, 3): Contents.hopper(cooldown=0)}
+        sentence = ("two hoppers act on the minecraft:chest at (1, 1, 3) -- (0, 1, 3) "
+                    "pushes into it, (2, 1, 3) pushes into it -- " + TICKER_WHY)
+        self.assertEqual(sc.ticker_ordered(tapped(*tap_with(race, held))), sentence)
+        self.assertEqual(sc.ticker_ordered(tapped(race, held)), sentence)
+
+    def test_a_condition_that_fails_keeps_the_sentence(self):
+        """Each of the five conditions broken, or left unreadable, one at a
+        time: the sentence the layout had before there was a tap."""
+        three = ("three hoppers act on the minecraft:hopper at (1, 1, 0) -- (1, 0, 0) "
+                 "pulls from it, (0, 1, 0) pushes into it, (1, 1, 1) pushes into it -- "
+                 + TICKER_WHY)
+        head = ("two hoppers act on the minecraft:hopper at (1, 1, 0) -- its own push "
+                "into the minecraft:chest at (2, 1, 0), and (1, 0, 0) pulling from it -- "
+                + TICKER_WHY)
+        stock = [Stack("iron_ingot", 41)]
+        variants = {
+            # (1): nobody pushes into S, whose push races the pull.
+            "a head hopper with a filter under it": (tap_with(without=[(0, 1, 0)]), head),
+            # (1): a second pusher.
+            "two pushers": (tap_with({(1, 1, 1): HOPPER["north"]},
+                                     {(1, 1, 1): Contents.hopper(cooldown=0)}), three),
+            # (2)
+            "an S that pushes into nothing": (
+                tap_with({(2, 1, 0): FLOOR}, without=()), TAP_SENTENCE),
+            # (3)
+            "a chest over S": (tap_with({(1, 2, 0): CHEST}, {(1, 2, 0): Contents.chest()}),
+                               TAP_SENTENCE),
+            # (4)
+            "an F that pushes into a container": (
+                tap_with({(1, 0, 1): CHEST}, {(1, 0, 1): Contents.chest()}), TAP_SENTENCE),
+            "an S stored enabled=false": (
+                tap_with({(1, 1, 0): "minecraft:hopper[enabled=false,facing=east]"}),
+                TAP_SENTENCE),
+            "an F stored enabled=false": (
+                tap_with({(1, 0, 0): "minecraft:hopper[enabled=false,facing=south]"}),
+                TAP_SENTENCE),
+            # (5)
+            "an S stored holding an item": (
+                tap_with(tiles={(1, 1, 0): Contents.hopper([Stack("iron_ingot", 1)],
+                                                           cooldown=0)}), TAP_SENTENCE),
+            "an F stored at a cooldown of 8": (
+                tap_with(tiles={(1, 0, 0): Contents.hopper(stock, cooldown=8)}),
+                TAP_SENTENCE),
+            "an S stored at a cooldown of 1": (
+                tap_with(tiles={(1, 1, 0): Contents.hopper(cooldown=1)}), TAP_SENTENCE),
+            "an S with no tile stored": (tap_with(), TAP_SENTENCE),
+            "an F with no tile stored": (tap_with(), TAP_SENTENCE),
+            "an S stored as a chest's block entity": (
+                tap_with(tiles={(1, 1, 0): Contents.chest()}), TAP_SENTENCE),
+            "an S whose block entity names no type": (
+                tap_with(tiles={(1, 1, 0): TagCompound([("TransferCooldown", TagInt(0))])}),
+                TAP_SENTENCE),
+            "an S whose block entity reads raw": (
+                tap_with(tiles={(1, 1, 0): raw_hopper()}), TAP_SENTENCE),
+            "an F whose block entity reads raw": (
+                tap_with(tiles={(1, 0, 0): raw_hopper(stock)}), TAP_SENTENCE),
+        }
+        variants["an S with no tile stored"][0][1].pop((1, 1, 0))
+        variants["an F with no tile stored"][0][1].pop((1, 0, 0))
+        variants["an S that pushes into nothing"][0][1].pop((2, 1, 0))
+        for name, ((states, tiles), sentence) in variants.items():
+            layout = tapped(states, tiles)
+            with self.subTest(name=name):
+                self.assertEqual(sc.ticker_ordered(layout), sentence)
+            base = sc._canonical(layout)
+            for facing, mirrored in FRAMES:
+                with self.subTest(name=name, frame=(facing, mirrored)):
+                    self.assertIsNotNone(sc.ticker_ordered(turned(base, facing, mirrored)))
+
+    def test_a_hopper_pushing_into_F_keeps_the_sentence(self):
+        """F turned west, its push into smooth stone, is still a tap; with a
+        hopper pushing into F from the south, which can bring F off its
+        cooldown in the tick S pushes on, it is not."""
+        west = tap_with({(1, 0, 0): HOPPER["west"], (0, 0, 0): FLOOR},
+                        without=[(1, 0, 1)])
+        self.assertIsNone(sc.ticker_ordered(tapped(*west)))
+        fed = ({**west[0], (1, 0, 1): HOPPER["north"]},
+               {**west[1], (1, 0, 1): Contents.hopper(cooldown=0)})
+        self.assertEqual(sc.ticker_ordered(tapped(*fed)), TAP_SENTENCE)
+
+    def test_a_full_filter_drained_by_a_hopper_under_it_is_no_tap(self):
+        """A full F takes nothing until the hopper under it makes room, on
+        that hopper's own schedule, so with one under it the sentence stands
+        at any of its cooldowns; an F with room, as a sorter's filter of 41
+        and four named ones over its locked gate, and a full F nothing
+        drains, stay taps. A stack's size is its item's: five of 16 ender
+        pearls are full."""
+        full = [Stack("iron_ingot", 64)] * 5
+        pearls = [Stack("ender_pearl", 16)] * 5
+        gate = Contents.hopper(cooldown=7)
+        sorter = [Stack("iron_ingot", 41)] + [Stack("stone", 1).named(f"{i}")
+                                              for i in range(4)]
+        locked = drained_tap(sorter, Contents.hopper([Stack("iron_ingot", 1)],
+                                                     cooldown=0))
+        locked[0][(1, 0, 0)] = "minecraft:hopper[enabled=false,facing=west]"
+        keeps = {
+            "full, the hopper under it at a cooldown of 7": drained_tap(full, gate),
+            "full, the hopper under it at a cooldown of 8":
+                drained_tap(full, Contents.hopper(cooldown=8)),
+            "full, the hopper under it idle":
+                drained_tap(full, Contents.hopper(cooldown=0)),
+            "full of ender pearls, a hopper under it": drained_tap(pearls, gate),
+        }
+        taps = {
+            "full, nothing under it": drained_tap(full),
+            "a stack short of its size, a hopper under it":
+                drained_tap([Stack("iron_ingot", 64)] * 4 + [Stack("iron_ingot", 63)], gate),
+            "a slot empty, a hopper under it":
+                drained_tap([Stack("iron_ingot", 64)] * 4, gate),
+            "a sorter's filter over its locked gate": locked,
+        }
+        for name, (states, tiles) in keeps.items():
+            layout = tapped(states, tiles)
+            with self.subTest(name=name):
+                self.assertEqual(sc.ticker_ordered(layout), DRAINED_SENTENCE)
+            base = sc._canonical(layout)
+            for facing, mirrored in FRAMES:
+                with self.subTest(name=name, frame=(facing, mirrored)):
+                    self.assertIsNotNone(sc.ticker_ordered(turned(base, facing, mirrored)))
+        for name, (states, tiles) in taps.items():
+            layout = tapped(states, tiles)
+            with self.subTest(name=name):
+                self.assertIsNone(sc.ticker_ordered(layout))
+            base = sc._canonical(layout)
+            for facing, mirrored in FRAMES:
+                with self.subTest(name=name, frame=(facing, mirrored)):
+                    self.assertIsNone(sc.ticker_ordered(turned(base, facing, mirrored)))
+
+    def test_a_mapping_of_bare_states_shows_no_tap(self):
+        """A mapping holds no block entity, so the tap given as one keeps its
+        sentence, as the same cells stored with no tiles do."""
+        cells = {cell: BlockState.parse(text) for cell, text in TAP_STATES.items()}
+        self.assertEqual(sc.ticker_ordered(cells), TAP_SENTENCE)
+        self.assertEqual(sc.ticker_ordered(stood(TAP_STATES)), TAP_SENTENCE)
+
+
 class RenderingTests(unittest.TestCase):
     """``rendering_digest``: what the game is handed of a layout's block
     entities and entities, which a layout's pin, taken over what they are
@@ -3196,7 +3468,8 @@ class VerdictTests(unittest.TestCase):
         """``proven.py`` answers for the family fixtures it was composed
         from, verdict for verdict, and every family vendored is there to
         hold it to -- the bench's self-tests, the part rigs, the piston
-        rigs, LampSwitch, HopperRun and RetractableBridge -- so a fixture lost, or the whole directory, fails here
+        rigs, LampSwitch, HopperRun, RetractableBridge, PistonDoor(2, 2)
+        and ItemSorter -- so a fixture lost, or the whole directory, fails here
         rather than reading as nothing to hold: silence is never approval. A
         phase that vendors a family adds it to the list."""
         self.assertEqual(sc.verdicts("0" * 64), tuple(proven.VERDICTS.get("0" * 64, ())))

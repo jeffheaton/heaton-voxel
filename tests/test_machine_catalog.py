@@ -12,7 +12,10 @@ what its rule lays and its family's fixture is vendored is the rule's own
 test (``tests/test_lamp_switch.py`` for ``LampSwitch``,
 ``tests/test_hopper_run.py`` for ``HopperRun``,
 ``tests/test_retractable_bridge.py`` for ``RetractableBridge``, the first
-entry that answers a request).
+entry that answers a request, ``tests/test_item_sorter.py`` for
+``ItemSorter`` and ``tests/test_piston_door.py`` for ``PistonDoor``). That
+every entry's rule is exported from the machines package and has its row in
+the package's table of where each design came from is held here.
 
 What the rules and the part rigs write is held here
 (``ContentsCaseTests``): every block entity and every entity a rule's
@@ -39,7 +42,9 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
 from heaton_voxel.craft import contents_facts  # noqa: E402
-from heaton_voxel.craft.build.machines import catalog, rigs  # noqa: E402
+from heaton_voxel.craft.build import machines  # noqa: E402
+from heaton_voxel.craft.build.machines import (  # noqa: E402
+    catalog, rigs, stock)
 from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
 from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
@@ -330,6 +335,21 @@ class RuleEntryTests(unittest.TestCase):
         ((("span", 1), ("casing", "minecraft:stone"),
           ("deck", "minecraft:smooth_stone")),), "F",
         ("retractable bridges",))
+    ITEM_SORTER = RuleEntry(
+        "ItemSorter", "itemways", "sorters",
+        ((("items", ("minecraft:iron_ingot",)),
+          ("casing", "minecraft:stone")),
+         (("items", ("minecraft:iron_ingot", "minecraft:gold_ingot")),
+          ("casing", "minecraft:stone")),
+         (("items", ("minecraft:iron_ingot", "minecraft:gold_ingot",
+                     "minecraft:redstone")),
+          ("casing", "minecraft:stone"))), "F (tiled)",
+        ("item sorter, overflow, chained",))
+    PISTON_DOOR = RuleEntry(
+        "PistonDoor", "pistons", "doors",
+        ((("width", 2), ("height", 2), ("casing", "minecraft:stone"),
+          ("leaf", "minecraft:smooth_stone")),), "F",
+        ("piston door 2×2",))
 
     def test_the_lamp_switch_entry(self):
         self.assertIn(self.LAMP_SWITCH, RULES)
@@ -371,6 +391,59 @@ class RuleEntryTests(unittest.TestCase):
         self.assertEqual(samples(entry), (RetractableBridge(
             1, casing="minecraft:stone", deck="minecraft:smooth_stone"),))
 
+    def test_the_item_sorter_entry(self):
+        """The sorter: three samples on stone, sorting the first one, two
+        and three of stock's sorted kinds in stream order -- the "(tiled)"
+        counts its row is run at -- in HopperRun's module and a family of
+        its own, ``sorters``, so HopperRun's fixture is not written by its
+        runs; the request it answers is the row ``row("ItemSorter")``
+        names, and its samples build the rule. The ids are spelled here
+        and the entry is held to stock's names, so a renamed stock item
+        moves the entry and fails this."""
+        from heaton_voxel.craft.build.machines.itemways import ItemSorter
+
+        entry = self.ITEM_SORTER
+        self.assertIn(entry, RULES)
+        self.assertEqual([found for found in RULES
+                          if found.rule == "ItemSorter"], [entry])
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "sorters"], ["ItemSorter"])
+        self.assertEqual(entry.module, self.HOPPER_RUN.module)
+        self.assertNotEqual(entry.family, self.HOPPER_RUN.family)
+        self.assertEqual(entry.requested, (row("ItemSorter").requested,))
+        self.assertEqual(row("ItemSorter").depth, entry.depth)
+        self.assertIn("(tiled)", entry.depth)
+        kinds = (stock.SORTED_FIRST, stock.SORTED_SECOND, stock.SORTED_THIRD)
+        self.assertEqual(ItemSorter.SAMPLE, kinds)
+        self.assertEqual([dict(sample)["items"] for sample in entry.samples],
+                         [kinds[:count] for count in ItemSorter.KINDS])
+        self.assertIs(rule_class(entry), ItemSorter)
+        self.assertEqual(samples(entry), tuple(
+            ItemSorter(kinds[:count], casing="minecraft:stone")
+            for count in (1, 2, 3)))
+
+    def test_the_piston_door_entry(self):
+        """The door 2x2: one sample on stone with smooth-stone leaves, in
+        the bridge's module and a family of its own, ``doors``, so the
+        bridge's fixture is not written by its runs; the request it answers
+        is the row ``row("PistonDoor(2,2)")`` names, and its samples build
+        the rule."""
+        from heaton_voxel.craft.build.machines.pistons import PistonDoor
+
+        entry = self.PISTON_DOOR
+        self.assertIn(entry, RULES)
+        self.assertEqual([found for found in RULES
+                          if found.rule == "PistonDoor"], [entry])
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "doors"], ["PistonDoor"])
+        self.assertEqual(entry.module, self.RETRACTABLE_BRIDGE.module)
+        self.assertEqual(entry.requested,
+                         (row("PistonDoor(2,2)").requested,))
+        self.assertEqual(row("PistonDoor(2,2)").depth, entry.depth)
+        self.assertIs(rule_class(entry), PistonDoor)
+        self.assertEqual(samples(entry), (PistonDoor(
+            2, 2, casing="minecraft:stone", leaf="minecraft:smooth_stone"),))
+
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
         naming that rule, by an expression or the name one starts with. Not
@@ -410,6 +483,11 @@ class RuleEntryTests(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
     def test_importing_the_catalog_imports_no_rule(self):
+        """The catalog imports the standard library, the lower tier's error
+        and :mod:`.stock`'s item names, and nothing else: ``stock`` is
+        data -- item-id strings, one name each -- names no rule and imports
+        nothing, so importing it imports no rule either, which is held here
+        of its own source too."""
         path = catalog.__file__
         with open(path, encoding="utf-8") as handle:
             tree = ast.parse(handle.read(), filename=path)
@@ -420,7 +498,37 @@ class RuleEntryTests(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom):
                 imported.add("." * node.level + (node.module or ""))
         self.assertLessEqual(imported, {"__future__", "importlib", "re",
-                                        "types", "typing", "....nbt"})
+                                        "types", "typing", "....nbt",
+                                        ".stock"})
+        with open(stock.__file__, encoding="utf-8") as handle:
+            stocked = ast.parse(handle.read(), filename=stock.__file__)
+        self.assertEqual([node for node in ast.walk(stocked)
+                          if isinstance(node, (ast.Import, ast.ImportFrom))],
+                         [])
+
+    def test_every_rule_is_exported_and_says_where_it_came_from(self):
+        """Each entry's rule is a name the machines package exports, the
+        class its entry reaches, and has a row of its own in the package's
+        table "Where each design came from", which names its family's
+        fixture. Not held of nothing: five rules."""
+        doc = machines.__doc__
+        table = doc[doc.index("Where each design came from"):]
+        named = re.findall(r"^\| ``([A-Za-z]+)``", table, re.MULTILINE)
+        self.assertEqual(len(named), len(set(named)))
+        self.assertEqual(set(named), {entry.rule for entry in RULES})
+        self.assertGreaterEqual(len(RULES), 5)
+        rows_of = re.split(r"^\+[-=+]+\+$", table, flags=re.MULTILINE)
+        for entry in RULES:
+            with self.subTest(rule=entry.rule):
+                self.assertIn(entry.rule, machines.__all__)
+                self.assertIs(getattr(machines, entry.rule),
+                              rule_class(entry))
+                cell, = [text for text in rows_of
+                         if f"| ``{entry.rule}``" in text]
+                words = " ".join(line[27:].strip(" |")
+                                 for line in cell.strip().splitlines())
+                self.assertIn(f"``fixtures/machines/{entry.family}.json``",
+                              words)
 
     def test_a_rule_is_reached_when_asked(self):
         name = f"{catalog.__package__}._catalog_test_rules"

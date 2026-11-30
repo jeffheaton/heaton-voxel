@@ -18,13 +18,24 @@ a sample or an example imports these names and spells no item id itself.
 * :data:`DISPENSED`, what the dispenser rig places in front of it: a
   shulker box, which ``ShulkerBoxDispenseBehavior`` places at
   ``pos.relative(facing)`` (javap, 26.3);
-* :data:`HELD`, the one item a container rig holds.
+* :data:`HELD`, the one item a container rig holds;
+* :data:`SORTED_FIRST`, :data:`SORTED_SECOND` and :data:`SORTED_THIRD`,
+  the three kinds ItemSorter's catalog samples sort, in stream order (an
+  iron ingot, a gold ingot and redstone), and :data:`STRAY` and
+  :data:`STRAY_ELSE`, what its scenario feeds it that it does not sort (a
+  coal and a flint): five different items, each stacking to 64 in both
+  games read and none sharing its id with a block, so a count of one in a
+  chest is items moved;
+* :data:`FILTER`, the item a sorter's filter hopper holds four of, one a
+  slot and custom-named, so that no stream item joins them and its
+  comparator's reading never passes 3: a stick.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["CARGO", "DISPENSED", "FRAMED", "FUEL", "HELD", "SMELTABLE",
-           "SMELTED"]
+__all__ = ["CARGO", "DISPENSED", "FILTER", "FRAMED", "FUEL", "HELD",
+           "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
+           "SORTED_THIRD", "STRAY", "STRAY_ELSE"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
 CARGO = "minecraft:iron_ingot"
@@ -47,3 +58,23 @@ DISPENSED = "minecraft:shulker_box"
 
 #: The one item a container rig holds.
 HELD = "minecraft:stone"
+
+#: The first kind ItemSorter's catalog samples sort: stacks to 64, and no
+#: block shares its id.
+SORTED_FIRST = "minecraft:iron_ingot"
+
+#: The second kind ItemSorter's catalog samples sort.
+SORTED_SECOND = "minecraft:gold_ingot"
+
+#: The third kind ItemSorter's catalog samples sort.
+SORTED_THIRD = "minecraft:redstone"
+
+#: What ItemSorter's scenario feeds it that it does not sort, where its
+#: items do not hold it: passes every filter to the overflow chest.
+STRAY = "minecraft:coal"
+
+#: The stray where a sorter's items hold :data:`STRAY`.
+STRAY_ELSE = "minecraft:flint"
+
+#: The item a sorter's filter holds four of, custom-named, one a slot.
+FILTER = "minecraft:stick"

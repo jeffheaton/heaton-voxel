@@ -98,7 +98,8 @@ WHOLE = ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
          "heaton_voxel/craft/contents_facts.py", "examples/lamp_switch.py",
          "examples/circuits.py", "examples/redstone_rest.py",
          "examples/hopper_run.py", "tools/bench_machine.py",
-         "examples/retractable_bridge.py")
+         "examples/retractable_bridge.py", "examples/item_sorter.py",
+         "examples/piston_door.py")
 
 #: The program's text inside files it does not own: only these definitions
 #: are read, a method as ``Class.method`` and a module-level helper by its
@@ -400,7 +401,8 @@ class MachineWordTests(unittest.TestCase):
             "heaton_voxel/craft/contents_facts.py", "examples/lamp_switch.py",
             "examples/circuits.py", "examples/redstone_rest.py",
             "examples/hopper_run.py", "tools/bench_machine.py",
-            "examples/retractable_bridge.py"})
+            "examples/retractable_bridge.py", "examples/item_sorter.py",
+            "examples/piston_door.py"})
         self.assertEqual(SCOPED, {
             "heaton_voxel/craft/build/builder.py": (
                 "BuildFinish", "_verdict_source", "Builder.__init__",
@@ -436,8 +438,9 @@ class MachineWordTests(unittest.TestCase):
             if os.path.exists(os.path.join(ROOT, path)):
                 self.assertIn((path, None), files)
         # The files read whole at this checkout, whichever later ones exist:
-        # every one phases 1 to 3 landed, so a file moved, renamed or split
-        # out of the list fails here by name rather than going unread.
+        # every one phases 1 to 3 and the first two machines after them
+        # landed, so a file moved, renamed or split out of the list fails
+        # here by name rather than going unread.
         for path in ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
                      "heaton_voxel/craft/_plan_entry.py", "heaton_voxel/craft/render.py",
                      "examples/lamp_switch.py", "examples/circuits.py",
@@ -448,7 +451,8 @@ class MachineWordTests(unittest.TestCase):
                      "heaton_voxel/craft/iteminfo.py",
                      "examples/hopper_run.py", "tools/bench_machine.py",
                      "heaton_voxel/craft/motion.py",
-                     "examples/retractable_bridge.py"):
+                     "examples/retractable_bridge.py",
+                     "examples/item_sorter.py", "examples/piston_door.py"):
             self.assertIn((path, None), files)
         for path, scope in SCOPED.items():
             self.assertIn((path, scope), files)

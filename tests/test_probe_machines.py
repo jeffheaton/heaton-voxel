@@ -471,11 +471,14 @@ def shipped(*parts: str):
 
 
 #: The family fixtures committed: the three phase 1 vendored;
-#: ``itemways``, HopperRun and its twin, which phase 2 added; and
+#: ``itemways``, HopperRun and its twin, which phase 2 added;
 #: ``motion``, the piston rigs of ``rigs.motion_cases()``, and ``pistons``,
-#: RetractableBridge and its twin, which phase 3 added. A phase that
-#: vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "itemways", "motion", "parts", "pistons")
+#: RetractableBridge and its twin, which phase 3 added; and ``doors``,
+#: PistonDoor(2, 2) and its twin, and ``sorters``, ItemSorter's three
+#: samples and its one slice's twin, which the first two machines after
+#: phase 3 added. A phase that vendors a family adds it here.
+FAMILIES = ("amenities", "bench", "doors", "itemways", "motion", "parts", "pistons",
+            "sorters")
 
 
 def shipped_families() -> dict:
@@ -6970,13 +6973,14 @@ class PinTests(unittest.TestCase):
     """The verdicts, pinned to their layouts: each self-test rebuilt here,
     in pure Python, finds the verdict the shipped ``proven.py`` holds for
     it; every case of every family fixture -- the bench's, the part rigs',
-    the piston rigs', LampSwitch's, HopperRun's and RetractableBridge's --
-    is the case the code compiles now, and its record is what its traces,
+    the piston rigs', LampSwitch's, HopperRun's, RetractableBridge's,
+    PistonDoor's and ItemSorter's -- is the case the code compiles now, and its record is what its traces,
     judged again, say, at sites the planner stands copies at, its casing
     class its circuit's or none, and its travels what its first trace's
-    poses show; one block changed finds no verdict, and says so by name;
-    and a record that keeps no trace is refused by name wherever a trace
-    would be read."""
+    poses show; the shipped table names the two rules after phase 3,
+    PistonDoor and ItemSorter, at 26.3 in every frame; one block changed
+    finds no verdict, and says so by name; and a record that keeps no trace
+    is refused by name wherever a trace would be read."""
 
     def test_every_self_test_finds_the_verdict_the_fixture_holds(self):
         """Each case ``self_tests()`` builds finds, by its pin and frame,
@@ -7010,6 +7014,40 @@ class PinTests(unittest.TestCase):
         self.assertEqual([(v.facing, v.mirrored, v.outcome)
                           for v in sc.verdicts(bench("bench.lamp_line").pin)],
                          [(facing, mirrored, "pass") for facing, mirrored in FRAMES])
+
+    def test_the_shipped_table_names_the_door_and_the_sorter_at_26_3(self):
+        """Every case PistonDoor's and ItemSorter's catalog samples compile,
+        in each of the eight frames -- the door and its twin, the sorter of
+        one, two and three kinds and its one slice's twin, 48 in all --
+        finds, by its pin and frame, the shipped verdict of its rule and
+        family (``doors``, ``sorters``), its turned layout placed and its
+        one scenario, a pass for a rule and a fail for a twin, positional at
+        every class and sixteen seamed residues, two launches of five
+        repeats, run in 26.3 at DataVersion 5023: where
+        ``Builder.machine``'s run proofs for the two rules come from. A
+        case no verdict pins fails naming the command that runs it."""
+        families = {"piston_door": "doors", "item_sorter": "sorters"}
+        found = {family: 0 for family in families.values()}
+        for key, case in sorted(compiled_cases().items()):
+            family = next((families[stem] for stem in families
+                           if case.rule.startswith(stem)), None)
+            if family is None:
+                continue
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored)):
+                verdict = sc.verdict_for(case.pin, case.facing, case.mirrored)
+                self.assertIsNotNone(verdict, sc.pin_message(case))
+                self.assertEqual(
+                    (verdict.rule, verdict.family, verdict.placed, verdict.scenarios,
+                     verdict.scenario_digests, verdict.outcome, verdict.positional,
+                     verdict.classes, len(verdict.seams), verdict.launches,
+                     verdict.repeats, verdict.game, verdict.data_version),
+                    (case.rule, family, case.placed, (case.local.name,),
+                     (case.local.digest(),), case.expect, True, proven.ALL_CLASSES,
+                     pm.SEAMS, pm.LAUNCHES, pm.REPEATS, "26.3", 5023),
+                    sc.pin_message(case))
+                found[family] += 1
+        self.assertEqual(found, {"doors": 16, "sorters": 32})
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
 
     def test_one_changed_block_fails_the_pin_by_name(self):
         """The stone at (5, 0, 0) of ``bench.lamp_line`` made granite:
@@ -7047,8 +7085,8 @@ class PinTests(unittest.TestCase):
 
     def test_the_vendored_traces_judge_as_their_records_say(self):
         """Every case of every family fixture -- the bench's self-tests,
-        the part rigs, the piston rigs, LampSwitch, HopperRun and
-        RetractableBridge, whose records are where
+        the part rigs, the piston rigs, LampSwitch, HopperRun,
+        RetractableBridge, PistonDoor and ItemSorter, whose records are where
         ``Builder.machine``'s run proofs come from -- is the case the code
         compiles now (its pin, the layout placed, its scenario local and
         compiled, its size, what it was expected to come out as, and
@@ -7089,8 +7127,9 @@ class PinTests(unittest.TestCase):
         for the record's frame (:func:`casing_classes`, worked out from the
         circuits and not from what the probe kept) -- and neither where it
         marks none: the bench's layouts, the part rigs and the piston rigs
-        today, LampSwitch, HopperRun, their cross-runs and twins and
-        RetractableBridge and its twin each carrying both. A class digest
+        today, LampSwitch, HopperRun, their cross-runs and twins,
+        RetractableBridge, PistonDoor and ItemSorter and their twins each
+        carrying both. A class digest
         is what opens a casing class to ``equivalent`` (``proven.CLASSES``),
         so a record whose class is not its circuit's would open a class to
         a layout the game never ran."""
@@ -7115,20 +7154,23 @@ class PinTests(unittest.TestCase):
                                      f"{said}: its class keys are not its circuit's")
                     carried[wanted is not None] += 1
         # Both kinds stand among the records, so neither half of the rule
-        # goes unasked: 64 cased records (the catalog's 64 cases) and the
-        # 227 of the bench and the rigs, which mark no casing cell.
-        self.assertEqual((carried[True], carried[False]), (64, 227))
+        # goes unasked: 112 cased records -- the catalog's 112 cases, phase
+        # 3's 64 and the door's 16 and the sorter's 32 beside them -- and
+        # the 227 of the bench and the rigs, which mark no casing cell.
+        self.assertEqual((carried[True], carried[False]), (112, 227))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
-        a pose -- the piston rigs and RetractableBridge, and nothing of the
-        families before them -- holds ``travels``: the poses of the first
+        a pose -- the piston rigs, RetractableBridge and PistonDoor, and
+        nothing of the families before them, nor ItemSorter, whose scenario
+        reads none -- holds ``travels``: the poses of the first
         trace it vendors in digest order, each with the travels its poses
         show since the pose before, read again here from that trace
         (``probe_machines._trace_travels``) and held equal, in the local
         cells its scenario names; and a record whose scenario reads no pose
-        holds none. 79 travels over the 50 piston rigs and 32 over the
-        bridge's 16 cases, as the run's gate 8 counted them."""
+        holds none. 79 travels over the 50 piston rigs, 32 over the
+        bridge's 16 cases and 128 over the door's 16, as each run's gate 8
+        counted them."""
         compiled = compiled_cases()
         counted: dict = {}
         for family, data in sorted(shipped_families().items()):
@@ -7151,7 +7193,7 @@ class PinTests(unittest.TestCase):
                          for pose, seen in shown], said)
                     counted[family] = counted.get(family, 0) + sum(
                         len(seen) for _, seen in shown)
-        self.assertEqual(counted, {"motion": 79, "pistons": 32})
+        self.assertEqual(counted, {"doors": 128, "motion": 79, "pistons": 32})
 
     def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
         """A pass that may differ by chance and left several traces keeps

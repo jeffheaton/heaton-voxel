@@ -5,7 +5,10 @@ model's reading of every part rig set beside the game's own wakes.
 ``tools/probe_machines.py --all`` ran every family in the game's own test
 server and vendored what each copy did under ``fixtures/machines/``:
 ``itemways.json``, HopperRun -- five hoppers round a corner into a chest --
-and its twin, the corner turned away, in all eight frames; ``parts.json``,
+and its twin, the corner turned away, in all eight frames;
+``sorters.json``, ItemSorter's three catalog samples and its twin, in all
+eight frames, which ``python tools/probe_machines.py --version 26.3
+--family sorters`` vendored on 2026-11-29; ``parts.json``,
 the 146 part rigs and their twins; and ``bench.json``, the bench's own
 self-tests, the race of two hoppers for one slot among them. Every record
 read here is judged again from the trace it keeps, against the case the
@@ -28,6 +31,19 @@ starts the game.
   net, nothing written, where the run, its corner turned toward the chest,
   is written; and neither a layout whose behavior the order the game ticks
   block entities in decides.
+* ``SorterRunTests``: ``sorters.json``, ItemSorter of one, two and three
+  kinds and its one slice's twin, each in eight frames, thirty-two cases
+  on four pins, every one positional at every class and sixteen seamed
+  residues; each sorter passing in every frame, every copy holding, one
+  trace, its wake changing nothing; its measures, in every frame, the
+  table of the design's section 1.3 -- the first and the whole of each
+  kind in its chest and every stray in the overflow chest, the ticks the
+  bytecode's arithmetic gives and ``ItemSorter.measures`` computes -- and
+  in that tick order; the twin failing in every frame, no copy holding,
+  first at ``first_0``, its chest empty while its kind piles up in the
+  filter and spills to the overflow chest; and none of the thirty-two a
+  layout whose behavior the order the game ticks block entities in
+  decides.
 * ``ItemRigTests``: the nine rigs that put a hopper's pull and its lock, a
   comparator reading a chest a stone short of a level, and a dropper's
   spill to the game -- each rig held in every copy and each twin in none,
@@ -65,7 +81,7 @@ from heaton_voxel.craft.block_registry import properties_of
 from heaton_voxel.craft.build import Builder
 from heaton_voxel.craft.build.machines import proven, rigs, stock
 from heaton_voxel.craft.build.machines import scenario as sc
-from heaton_voxel.craft.build.machines.itemways import HopperRun
+from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter
 from heaton_voxel.craft.build.machines.scenario import FRAMES, Expect
 from heaton_voxel.craft.build.machines.standing import played
 from heaton_voxel.craft.errors import Refused
@@ -109,11 +125,35 @@ bm = _load("bench_machine")
 #: The family fixtures read here.
 ITEMWAYS = os.path.join(MACHINES, "itemways.json")
 PARTS = os.path.join(MACHINES, "parts.json")
+SORTERS = os.path.join(MACHINES, "sorters.json")
 BENCH = os.path.join(MACHINES, "bench.json")
 
 #: HopperRun as the catalog's sample builds it, on a stone casing: the rule
 #: whose cases ``itemways.json`` records.
 RUN = HopperRun(casing="minecraft:stone")
+
+#: ItemSorter as the catalog's three samples build it, by the count of
+#: kinds it sorts, on a stone casing: the rules whose cases
+#: ``sorters.json`` records.
+SORTERS_BY_KINDS = {n: ItemSorter(ItemSorter.SAMPLE[:n], casing="minecraft:stone")
+                    for n in ItemSorter.KINDS}
+
+#: The sorter's measures for each count of kinds, in tick order, as the
+#: design's section 1.3 tables them: ``first_<i>`` the tick the first of
+#: kind ``i`` lands in its chest, ``all_<i>`` the tick its whole feed has,
+#: and ``overflow`` the tick every stray lies in the overflow chest, each
+#: counted from the last put. Written out here, never read from the code.
+SORT_TABLE = {
+    1: (("first_0", 32), ("all_0", 728), ("overflow", 856)),
+    2: (("first_0", 32), ("first_1", 551), ("all_1", 671), ("all_0", 728),
+        ("overflow", 863)),
+    3: (("first_0", 32), ("overflow", 38), ("first_1", 551), ("all_1", 671),
+        ("all_0", 728), ("first_2", 750), ("all_2", 870)),
+}
+
+#: Every positional case's copies: 256 interior classes and 16 seamed
+#: residues an execution, two launches of five repeats.
+POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 
 #: What the run carries, and the item every item rig holds.
 CARGO = stock.CARGO
@@ -434,6 +474,160 @@ class ItemRunTests(MachineSceneCase):
         cases = [compiled[(record.rule, record.facing, record.mirrored,
                            record.scenario_name)] for record in records(ITEMWAYS)]
         self.assertEqual(len(cases), 24)
+        for case in cases:
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored)):
+                self.assertIsNone(sc.ticker_ordered(case.layout))
+
+
+class SorterRunTests(unittest.TestCase):
+    """ItemSorter and its twin, as the game ran them in all eight frames and
+    as ``sorters.json`` keeps what it did: each sorter passing, every copy
+    holding, its measures section 1.3's table; the twin failing; and none
+    ticker-ordered."""
+
+    #: Each case id by the pin of the circuit it was compiled from.
+    PINS = {**{f"item_sorter_{n}": sorter.circuit().layout_digest()
+               for n, sorter in SORTERS_BY_KINDS.items()},
+            "item_sorter_1_twin": SORTERS_BY_KINDS[1].twin().layout_digest()}
+
+    def by_rule(self, rule: str) -> list:
+        return [record for record in records(SORTERS) if record.rule == rule]
+
+    def test_the_fixture_reads_as_the_three_sorters_and_the_twin_in_eight_frames(self):
+        """``sorters.json`` through both loaders: thirty-two cases, the
+        sorter of one, two and three kinds and the one-kind twin in each of
+        the eight frames, each the case the catalog's sample compiles now --
+        the unturned layout its pin, four pins in all, its frame's placed,
+        scenario ``sort``, run in 26.3 -- positional, so each ran at every
+        class and sixteen seamed residues, two launches of five repeats;
+        and its verdicts one a frame of each pin, a pass for every sorter
+        and a fail for the twin."""
+        found = records(SORTERS)
+        self.assertEqual(len(found), 32)
+        self.assertEqual(len(set(self.PINS.values())), 4)
+        compiled = compiled_cases()
+        for rule in self.PINS:
+            self.assertEqual(sorted((r.facing, r.mirrored) for r in self.by_rule(rule)),
+                             sorted(FRAMES), rule)
+        for record in found:
+            with self.subTest(rule=record.rule, frame=(record.facing, record.mirrored)):
+                case = compiled[(record.rule, record.facing, record.mirrored,
+                                 record.scenario_name)]
+                self.assertEqual(
+                    (record.pin, record.placed, record.scenario_name, record.scenario,
+                     record.game, record.copies, case.positional),
+                    (self.PINS[record.rule], case.placed, "sort", case.local.digest(),
+                     "26.3", POSITIONAL_COPIES, True))
+        table = sc.read_verdicts(SORTERS)
+        self.assertEqual(sorted(table), sorted(self.PINS.values()))
+        for rule, pin in self.PINS.items():
+            outcome = "fail" if rule.endswith("_twin") else "pass"
+            verdicts = table[pin]
+            self.assertEqual([(v.facing, v.mirrored) for v in verdicts], list(FRAMES))
+            for verdict in verdicts:
+                with self.subTest(rule=rule, frame=(verdict.facing, verdict.mirrored)):
+                    self.assertEqual(
+                        (verdict.rule, verdict.family, verdict.outcome,
+                         verdict.positional, verdict.classes, len(verdict.seams),
+                         verdict.deterministic, verdict.scenarios, verdict.launches,
+                         verdict.repeats, verdict.game, verdict.data_version),
+                        (rule, "sorters", outcome, True, proven.ALL_CLASSES, pm.SEAMS,
+                         True, ("sort",), pm.LAUNCHES, pm.REPEATS, "26.3", 5023))
+
+    def test_each_sorter_passes_in_every_frame_every_copy_holding(self):
+        """Each of the three sorters, in each of the eight frames: every one
+        of its 2,720 copies held -- each kind's chest its whole feed and
+        nothing else, each filter back at 41 of its kind, each gate holding
+        one, the stream empty, the strays in the overflow chest and every
+        state as it stood at rest -- and every copy left one trace, whose
+        wake changed no cell. Its record and its trace, judged again, say
+        so alike."""
+        for n in ItemSorter.KINDS:
+            found = self.by_rule(f"item_sorter_{n}")
+            self.assertEqual(len(found), 8)
+            for record in found:
+                with self.subTest(kinds=n, frame=(record.facing, record.mirrored)):
+                    judgment = judged("sorters", record)
+                    self.assertEqual(
+                        (record.verdict, record.deterministic, record.held,
+                         record.copies, record.wake_changes),
+                        ("pass", True, POSITIONAL_COPIES, POSITIONAL_COPIES, 0))
+                    self.assertEqual(
+                        (judgment.verdict, judgment.deterministic, judgment.copies,
+                         judgment.held, judgment.wake_changes),
+                        ("pass", True, POSITIONAL_COPIES, POSITIONAL_COPIES, 0))
+                    self.assertEqual([outcome.failures for outcome in judgment.outcomes],
+                                     [()])
+
+    def test_its_measures_are_section_1_3s_table_in_every_frame(self):
+        """Each sorter's measures, as each frame's trace measured them from
+        the last put: the row of section 1.3's table for its count of kinds
+        (:data:`SORT_TABLE`), every tick of it, in every frame and in that
+        tick order -- the lead pushing its k-th item at ``1 + 8 (k - 1)``,
+        an item of kind ``i`` landing in its chest ``7 i + 7`` ticks after
+        that and a stray in the overflow chest ``7 n`` after
+        (``HopperBlockEntity.tryMoveInItem`` and ``MOVE_ITEM_SPEED``, the
+        comparator, the repeater and the torch; javap 26.3). The record and
+        its trace, judged again, say so alike, and ``ItemSorter.measures``,
+        the arithmetic the rule's windows were set by before the game was
+        asked, is the same row: so a game that moves any of these ticks
+        fails here, naming it. The one ticker order the run showed is the
+        one the table is for; the other would put every ``first_<i>`` and
+        ``all_<i>`` a tick earlier."""
+        for n, sorter in SORTERS_BY_KINDS.items():
+            row = SORT_TABLE[n]
+            self.assertEqual(list(sorter.measures().items()), list(row), n)
+            for record in self.by_rule(f"item_sorter_{n}"):
+                with self.subTest(kinds=n, frame=(record.facing, record.mirrored)):
+                    judgment = judged("sorters", record)
+                    self.assertEqual(record.measures, dict(row))
+                    self.assertEqual(judgment.measures, dict(row))
+                    (outcome,) = judgment.outcomes
+                    self.assertEqual(list(outcome.measures.items()), list(row))
+
+    def test_the_twin_fails_in_every_frame_its_kind_piling_up_and_spilling(self):
+        """The twin, every repeater turned round so that no gate unlocks,
+        failed in each of the eight frames with no copy holding, every copy
+        one trace, its wake changing nothing: first at ``first_0``, its
+        chest holding none of its kind when the window closed, and then its
+        filter holding 64 of its kind, 23 past the 41 it rests at, and the
+        overflow chest 84 of any item -- the 35 strays and the 49 of its kind
+        the full filter passed on -- the twin failing by its lock never
+        lifting, as it was built to. Its record and its trace, judged
+        again, say so alike."""
+        sorter = SORTERS_BY_KINDS[1]
+        kind = sorter.items[0]
+        (chest,), (filter_,) = sorter.chests, sorter.filters
+        found = self.by_rule("item_sorter_1_twin")
+        self.assertEqual(len(found), 8)
+        for record in found:
+            with self.subTest(frame=(record.facing, record.mirrored)):
+                judgment = judged("sorters", record)
+                self.assertEqual((record.verdict, record.held, record.copies,
+                                  record.wake_changes),
+                                 ("fail", 0, POSITIONAL_COPIES, 0))
+                self.assertEqual((judgment.verdict, judgment.held, judgment.copies),
+                                 ("fail", 0, POSITIONAL_COPIES))
+                for outcome in judgment.outcomes:
+                    first = outcome.failures[0]
+                    self.assertEqual((first.step, first.cell, first.found),
+                                     ("first_0", chest, f"holds 0 {kind}"))
+                    seen = [(failure.cell, failure.found) for failure in outcome.failures]
+                    self.assertIn((filter_, f"holds 64 {kind}"), seen)
+                    self.assertIn((sorter.overflow, "holds 84 of any item"), seen)
+
+    def test_none_is_a_layout_ticker_order_decides(self):
+        """None of the thirty-two cases, in any frame, is a layout the order
+        the game ticks block entities in decides
+        (``scenario.ticker_ordered``): each stream hopper, pushed into by
+        the hopper before it and pulled from by the filter under it, is a
+        tap, that function's word for a hopper two act on where the order
+        decides when an item moves and never where it goes, and the probe
+        ran every one outside the bench."""
+        compiled = compiled_cases()
+        cases = [compiled[(record.rule, record.facing, record.mirrored,
+                           record.scenario_name)] for record in records(SORTERS)]
+        self.assertEqual(len(cases), 32)
         for case in cases:
             with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored)):
                 self.assertIsNone(sc.ticker_ordered(case.layout))

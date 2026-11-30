@@ -10,8 +10,9 @@ scenarios the game is asked, what it answered, and the rules.
 The values a session names -- :class:`Part`, :class:`Circuit` with its
 ports, nets and strokes (:class:`Stroke`) and the kinds a net carries
 (``NET_KINDS``), the rules (:class:`LampSwitch`, :class:`HopperRun`,
-:class:`RetractableBridge`) and the proof levels -- are exported from
-here; the rest is imported from its module:
+:class:`ItemSorter`, :class:`RetractableBridge`, :class:`PistonDoor`) and
+the proof levels -- are exported from here; the rest is imported from its
+module:
 
 * ``layout`` -- the layout text every verdict is pinned to, and its
   digest.
@@ -33,8 +34,8 @@ here; the rest is imported from its module:
   after: its play, its signals and its surroundings.
 * ``mixin`` -- ``Builder.machine``, the writer, and ``MachineResult``.
 * ``amenities`` -- the rules of the catalog's last category.
-* ``itemways`` -- item routes: ``HopperRun``.
-* ``pistons`` -- pistons: ``RetractableBridge``.
+* ``itemways`` -- item routes: ``HopperRun``, ``ItemSorter``.
+* ``pistons`` -- pistons: ``RetractableBridge``, ``PistonDoor``.
 
 Where each design came from
 ---------------------------
@@ -65,6 +66,42 @@ Where each design came from
 |                        | beside the piston and the uneven banks; fixture    |
 |                        | ``fixtures/machines/pistons.json``                 |
 +------------------------+----------------------------------------------------+
+| ``ItemSorter``         | a line of filter slices under a stream of hoppers, |
+|                        | each sorting one kind into its chest and passing   |
+|                        | the rest on to an overflow chest. The slice -- a   |
+|                        | filter hopper read by a comparator, two dust on    |
+|                        | blocks and a third a step down, a repeater back    |
+|                        | under them into the block that holds a torch, the  |
+|                        | torch under the block beside the lower hopper --   |
+|                        | is the long-standing community item sorter         |
+|                        | (Minecraft Wiki, "Tutorial: Hopper", item sorter), |
+|                        | recalled by the design's review as the standard    |
+|                        | tileable slice cell for cell. Nothing was          |
+|                        | downloaded or copied for it: it was rebuilt from   |
+|                        | the game's own rules (``HopperBlockEntity``,       |
+|                        | ``ComparatorBlock``, ``RedstoneTorchBlock``,       |
+|                        | ``HopperBlock``) and is run by the harness; ours:  |
+|                        | the lead hopper, the gate hopper kept loaded, the  |
+|                        | chest beside the gate, the plinth and the filter's |
+|                        | count, derived from ``analog.items_for`` and never |
+|                        | a literal. Whether a re-derived standard           |
+|                        | arrangement meets the rule against copied grids is |
+|                        | the owner's to say; fixture                        |
+|                        | ``fixtures/machines/sorters.json``                 |
++------------------------+----------------------------------------------------+
+| ``PistonDoor``         | two stacked pairs of sticky pistons, one pair each |
+|                        | side of a doorway two wide and two high, the upper |
+|                        | piston of each pair under a lintel line of powered |
+|                        | dust and the lower one powered by                  |
+|                        | quasi-connectivity alone (the game's               |
+|                        | ``PistonBaseBlock.getNeighborSignal``); the        |
+|                        | stacked sticky pair with a quasi-powered lower     |
+|                        | piston is the common 2x2 door feed (Minecraft      |
+|                        | Wiki, "Tutorial: Piston uses", piston doors);      |
+|                        | ours: the layout, the top line and the single post |
+|                        | the lever hangs on; fixture                        |
+|                        | ``fixtures/machines/doors.json``                   |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -72,14 +109,14 @@ from .amenities import LampSwitch  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Found, Joined, Net, Port, Stroke,
                       Tiled, casing_class, casing_members)
-from .itemways import HopperRun  # noqa: F401
+from .itemways import HopperRun, ItemSorter  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
-from .pistons import RetractableBridge  # noqa: F401
+from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
 from .standing import played  # noqa: F401
 
-__all__ = ["Circuit", "Found", "HAND", "HopperRun", "Joined", "LAYOUT_FORMAT",
-           "LampSwitch", "NET_KINDS", "Net", "PART_KINDS", "PORT_KINDS",
-           "PROOF_LEVELS", "Part", "Port", "Proof", "RetractableBridge",
-           "Stroke", "Tiled", "VOLUMES", "casing_class", "casing_members",
-           "catalog", "played", "proof_of"]
+__all__ = ["Circuit", "Found", "HAND", "HopperRun", "ItemSorter", "Joined",
+           "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS", "Net", "PART_KINDS",
+           "PORT_KINDS", "PROOF_LEVELS", "Part", "PistonDoor", "Port", "Proof",
+           "RetractableBridge", "Stroke", "Tiled", "VOLUMES", "casing_class",
+           "casing_members", "catalog", "played", "proof_of"]
