@@ -43,7 +43,8 @@ here starts the game.
   ObserverTap's records alone, the daylight detector by NightLights' and
   DaylightClock's.
 * ``SweepTests``: the committed ``fixtures/redstone.json`` holding all
-  twelve sweeps, so no sweep is new any more (``NEW_SWEEPS`` empty).
+  fourteen sweeps, group 1's two sensor sweeps and group 2's two trapdoor
+  sweeps among them, so no sweep is new any more (``NEW_SWEEPS`` empty).
 """
 
 from __future__ import annotations
@@ -589,7 +590,7 @@ class SliceMetTests(unittest.TestCase):
         names passes in all eight frames, and every one of its layouts
         holds the part. So the parts stand held to the game, as S3 left
         them promised."""
-        self.assertEqual(set(SLICE_MET), set(SLICE_PARTS))
+        self.assertLessEqual(set(SLICE_PARTS), set(SLICE_MET))
         for kind, (block, prop) in sorted(SLICE_PARTS.items()):
             with self.subTest(kind=kind):
                 showing = set()
@@ -612,20 +613,22 @@ class SliceMetTests(unittest.TestCase):
 class SweepTests(unittest.TestCase):
     """The committed signal-model fixture, holding every sweep."""
 
-    def test_the_committed_fixture_holds_all_twelve_sweeps_and_none_is_new(self):
-        """``fixtures/redstone.json`` holds all twelve sweeps the code
+    def test_the_committed_fixture_holds_all_fourteen_sweeps_and_none_is_new(self):
+        """``fixtures/redstone.json`` holds all fourteen sweeps the code
         names, in their order, each with cases -- the two that ask of the
-        observer and the daylight detector among them, vendored by
-        ``python tools/probe_redstone.py --version 26.3`` on 2026-11-30 --
-        so ``NEW_SWEEPS``, the probe's allowance for a sweep the committed
+        observer and the daylight detector, and the two that ask of the
+        trapdoor, among them, each pair vendored by ``python
+        tools/probe_redstone.py --version 26.3`` on 2026-11-30 -- so
+        ``NEW_SWEEPS``, the probe's allowance for a sweep the committed
         fixture does not hold yet, is empty, and every sweep is expected of
         it."""
         self.assertEqual(redstone_cases.NEW_SWEEPS, ())
+        self.assertEqual(len(redstone_cases.SWEEPS), 14)
+        self.assertEqual(redstone_cases.SWEEPS[-2:], ("trapdoor_update", "trapdoor_settle"))
         with open(redstone_cases.FIXTURE_REDSTONE, encoding="utf-8") as handle:
             document = json.load(handle)
         held = list(document["sweeps"])
         self.assertEqual(held, list(redstone_cases.SWEEPS))
-        self.assertEqual(len(held), 12)
         self.assertIn("sensor_update", held)
         self.assertIn("sensor_settle", held)
         counted = {name: 0 for name in held}

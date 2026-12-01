@@ -4413,7 +4413,7 @@ them:
 12. its signals, over the world with the plan laid, each block entity and
     entity it writes laid as it will be stored
     (`machines.standing.signal_check`): the surroundings rule, below; then
-    rest, every cell of the model's ten families, the five containers, the
+    rest, every cell of the model's eleven families, the five containers, the
     arm, the moving piston, the observer and the daylight detector judged at rest as its next update leaves it
     (`redstone.rest_state`), and **a jammed piston of the machine's own**
     refused: `<jammed>: a piston held back at rest extends at its next
@@ -4832,7 +4832,14 @@ door each with one, each with `then`; and the five group-1 examples,
 lights and the daylight clock with no doorstep, since the sky works them,
 and the other three each with one. Their default `--name`s are
 `night-lights`, `switched-lights`, `repeater-clock`, `hopper-clock` and
-`daylight-clock`.
+`daylight-clock`. The four group-2 examples, `examples/hatch_entrance.py`,
+`examples/hidden_door.py`, `examples/piston_door_3x3.py` and
+`examples/combination_lock.py`, import `lay` to lay a `HatchEntrance`, a
+`HiddenDoor`, a `PistonDoor3` and a `CombinationLock`, each with a
+doorstep and `then` -- the three doors' lines walking the passage each is
+laid for, the lock's saying how its frames stand -- under the default
+`--name`s `hatch-entrance`, `hidden-door`, `piston-door-3x3` and
+`combination-lock` ("Doors and lock", below).
 
 **`--name` is the worksite's directory**, so it must be one plain directory
 directly under the world's `worksites` on every system the world is copied
@@ -4869,8 +4876,10 @@ status of `session()`, one call of `lay` or of a function laying through
 it, as `run` is. `examples/hopper_run.py`, `examples/retractable_bridge.py`,
 `examples/item_sorter.py`, `examples/piston_door.py`,
 `examples/night_lights.py`, `examples/switched_lights.py`,
-`examples/repeater_clock.py`, `examples/hopper_clock.py` and
-`examples/daylight_clock.py` import it beside `lay`, so every machine
+`examples/repeater_clock.py`, `examples/hopper_clock.py`,
+`examples/daylight_clock.py`, `examples/hatch_entrance.py`,
+`examples/hidden_door.py`, `examples/piston_door_3x3.py` and
+`examples/combination_lock.py` import it beside `lay`, so every machine
 example exits alike.
 
 On a scratch copy of FlatWorld on 2026-11-23, `--at 100 -100 --write`
@@ -5021,6 +5030,7 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.slime(at)`, `Part.honey(at)` | `minecraft:slime_block` and `minecraft:honey_block`, the two blocks a piston's resolver drags by, each taking its cell alone |
 | `Part.observer(at, *, watching)` | `minecraft:observer` facing `watching`, any of the six, `powered=false`: the game's `facing` is the side whose shape update it answers (`ObserverBlock.updateShape`), and its signal leaves by the side opposite (`getSignal`, `getDirectSignal`), the repeater's trap, so the argument is named for what it does. There is no `powered=`: one written into a chunk powered, with no tick scheduled, is never cleared -- only its own tick clears it, or `onPlace` when the game itself places one (javap 26.3), and an offline write runs neither -- so it is written unpowered, as a button is unpressed |
 | `Part.detector(at, *, inverted=False, power=0)` | `minecraft:daylight_detector`, inverted or not, at `power`, 0 to 15: what the sky and the clock give it where it stands, re-read every 20 game ticks (`DaylightDetectorBlock.tickEntity`), declared as a lamp's `lit` is. It holds the empty block entity its block keeps (`Contents.empty`), has no side to aim, and a circuit holding one needs the sky over it (`Circuit.needs`) |
+| `Part.trapdoor(at, block, *, against, top=True)` | the trapdoor `block`, always named, any whose own class is `TrapDoorBlock` -- iron, the woods and the four waxed coppers -- written shut, unpowered and dry (`open=false`, `powered=false`, `waterlogged=false`), its `facing` `OPPOSITE[against]`: `against`, one of the four sides, is the side of its cell its panel stands against once open, which is where a ladder under it hangs, since the open shape is `TrapDoorBlock.SHAPES.get(FACING)`, a panel on the side opposite `facing`, the shape a ladder of that `facing` has (javap 26.3) -- the repeater's trap again, so the argument is named for what it does and a raw `facing=` or `half=` is refused. `top` puts it flush with the top of its cell, `half=top`, and False at the bottom, `half=bottom`. There is no `open=` or `powered=`: the game sets both from the signal it reads (`TrapDoorBlock.neighborChanged`), so an open one is play. A copper trapdoor that is not waxed is refused by its own class, `WeatheringCopperTrapDoorBlock`, which is none the signal model judges and which turns each stage but the oxidized one into the next on a random tick, the refusal naming its waxed form |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5063,7 +5073,8 @@ a block no part writes yet; a state that holds fluid, a waterlogged one
 included; a block a part here writes, named by the part to use -- a piston
 or a sticky piston to `Part.piston`, one with its arm out told first that a
 part writes a piston retracted, slime and honey to their parts, and an observer and a daylight detector
-to `Part.observer` and `Part.detector`; any
+to `Part.observer` and `Part.detector`, and a trapdoor to `Part.trapdoor`,
+a copper one that is not waxed told by its own class why no part writes it; any
 other block that reads a signal -- a door, TNT, a rail, a note block --
 named with the part and phase that bring it where one is planned; a signal
 source the game aims (a lightning rod, a tripwire hook); a
@@ -5086,11 +5097,14 @@ which never holds a block entity; a block that keeps one is read with its
 contents, and an entity read back is the entity part it is. A retracted
 piston reads back as its part, and slime and honey as theirs; a piston base
 with its arm out, an arm and a moving piston are refused, never kept as
-found, since a circuit is read at rest.
+found, since a circuit is read at rest. A shut, unpowered, dry trapdoor
+whose own class is `TrapDoorBlock` reads back as its part; an open, a
+powered or a waterlogged one is kept as found, and so is a copper trapdoor
+that is not waxed, turned away by its own class before a part is looked up.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
-"honey", "observer", "detector")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"honey", "observer", "detector", "trapdoor")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5106,7 +5120,13 @@ by, and to the game itself by a rig per heading and its twin
 piston, slime and honey by `--family motion`) -- but for the observer and
 the daylight detector, which no rig holds: each meets the game in the
 catalog slices built on it, the observer in `ObserverTap` and the detector
-in `NightLights` and `DaylightClock` ("Lighting and clocks", below).
+in `NightLights` and `DaylightClock` ("Lighting and clocks", below) --
+and for the trapdoor, which no rig holds either and which meets the game in
+`HatchEntrance`, the catalog's "trapdoor and lever", whose `entrances`
+family the game ran on 2026-11-30, every trapdoor opening in the tick of
+the pull in every copy ("Doors and lock", below). What holds it there is
+its geometry, held to the generated block facts by test, and those runs:
+an iron and an oak trapdoor opened by a lever, nothing else.
 
 ### `Circuit`
 
@@ -5514,11 +5534,37 @@ no casing, all at depth `F`, in three families of their own:
 clock",)`; `RuleEntry("HopperClock", "itemways", "clocks", ...)` at 1 and 5
 items, `("hopper clock",)`; and `RuleEntry("DaylightClock", "timing",
 "clocks", ...)`, `("daylight clock, dusk and dawn",)` ("Lighting and
-clocks", below). `rule_class(entry)` and
+clocks", below). The core set's second group adds four, on
+`minecraft:stone`, at depth `F`, in three families of their own:
+`RuleEntry("HatchEntrance", "hatches",
+"entrances", ...)` at width 1 in `minecraft:iron_trapdoor` and in
+`minecraft:oak_trapdoor` and at width 2 in iron, `("trapdoor and
+lever",)`; `RuleEntry("HiddenDoor", "hidden", "entrances", ...)`, face
+and leaf `minecraft:bookshelf`, `("bookshelf door",)`;
+`RuleEntry("PistonDoor3", "door3", "doors3", (("casing",
+"minecraft:stone"), ("leaf", "minecraft:smooth_stone")),), "F",
+("piston door 3×3",))`; and `RuleEntry("CombinationLock", "locks",
+"locks", ((("casing", "minecraft:stone"),),), "F", ("item-frame keys",
+"combination locks"))`, whose `cases()` are seventeen (dial, key) pairs and
+its twin ("Doors and lock", below). `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
 owner's decision, and none has.
+
+**`ANSWERS`** is where a written rule answers a row that writes it under
+another name: `{"PistonDoor3": ("PistonDoor(3,3)",), "CombinationLock":
+("FrameLock",)}`, a read-only mapping of a class name to the row's rule
+expressions it is. `CATALOG` is the plan's text and does not move, so the
+3×3 row still writes `PistonDoor(3,3)` and the "item-frame keys" row
+`FrameLock`; an entry's request is a row that names its class or one of its
+`ANSWERS` expressions, and `row(name)` finds a class no row names by its
+first `ANSWERS` expression -- `row("PistonDoor3")` is the 3×3 row. Every
+key is an entry of `RULES`, every expression a rule expression of a row,
+and every pair is needed by a request of its entry, or the suite calls it
+stale. No `FrameLock` of its own is built, nor the lock row's `BookKey`:
+a lectern's signal is one the static model does not rule, no contents
+value writes a lectern's book and no bench step turns a page.
 
 `machines.rigs.cases()` gives the 146 rig cases the game runs for the parts,
 each a `RigCase(id, part, intent, circuit, steps, outcome)`: the smallest
@@ -5953,21 +5999,32 @@ ran, sorted, and `placed` its turned class digest at each frame, in
 members of a class disagree on a frame's turned class digest, or where two
 that both passed at a frame differ there in their scenario digest or any
 measure (`class <digest>: <pin> and <pin> both passed facing <frame> and
-did not do the same thing: <what>`). As the core set's first group ships
+did not do the same thing: <what>`). As the core set's second group ships
 it -- recomposed on 2026-11-30 by `python tools/probe_machines.py --version
-26.3 --family sensors`, then `--family lights` and then `--family clocks`,
+26.3 --family entrances`, then `--family doors3` and then `--family locks`,
 each run composing the family it ran with every committed fixture as it
-stood, 387,520 bytes -- it holds 523 verdicts over 243 layouts: the 339
-over 220 below, each as it was; ObserverTap's 48 over 6, watching north, up
-and down and each twin in all eight turns; NightLights' and
-SwitchedLights' 48 over 6, the night lights of one and five lamps, the
-switched lights of four and each twin; and the clocks' 88 over 11,
-RepeaterClock at (1, 1) and (4, 4), HopperClock of one and five items, each
-twin, and DaylightClock, its night stand and its twin. `PLAYED` gained five
-entries, an observer's `powered`, a daylight detector's `power`, a
-standing and a wall torch's `lit` and a comparator's `powered`, and
-`CLASSES` is as phase 3 left it: no rule of the group has a cross. As the
-first two machines shipped it --
+stood, 528,751 bytes -- it holds 747 verdicts over 271 layouts: the 523
+over 243 below, each as it was; the entrances' 64 over 8, HatchEntrance's
+three samples (an iron trapdoor one and two wide, an oak one one wide) and
+HiddenDoor, each with its twin, in all eight turns; PistonDoor3's 16 over
+2, the door and its twin; and CombinationLock's 144 over 18, the lock at
+its seventeen (dial, key) pairs and its twin. `PLAYED` holds sixteen
+entries, two of them new -- the iron and the oak trapdoor's `open` and
+`powered` -- and `CLASSES` is as phase 3 left it: no rule of the group has
+a cross. As the core set's first group shipped it -- recomposed on
+2026-11-30 by `python tools/probe_machines.py --version 26.3 --family
+sensors`, then `--family lights` and then `--family clocks`, each run
+composing the family it ran with every committed fixture as it stood,
+387,520 bytes -- it held 523 verdicts over 243 layouts: the 339 over 220
+below, each as it was; ObserverTap's 48 over 6, watching north, up and down
+and each twin in all eight turns; NightLights' and SwitchedLights' 48 over
+6, the night lights of one and five lamps, the switched lights of four and
+each twin; and the clocks' 88 over 11, RepeaterClock at (1, 1) and (4, 4),
+HopperClock of one and five items, each twin, and DaylightClock, its night
+stand and its twin. `PLAYED` gained five entries, an observer's `powered`,
+a daylight detector's `power`, a standing and a wall torch's `lit` and a
+comparator's `powered`, and `CLASSES` was as phase 3 left it: no rule of
+that group has a cross. As the first two machines shipped it --
 recomposed on 2026-11-29 by `python tools/probe_machines.py --version 26.3
 --family doors` and then `--family sorters`, each run composing the family
 it ran with every committed fixture as it stood, 256,899 bytes -- it held
@@ -6879,7 +6936,9 @@ door.passage(placed, save)           # [] where the walk through its doorway hol
 A doorway two wide and two high, shut by four sticky pistons at the pull of
 a lever and opened by its push back: the catalog's "piston door 2×2", the
 first of M2's piston doors, built at that one size (`SIZES`, `((2, 2),)`;
-any other is refused naming M2) on the parts phase 3 left. **Open at rest,
+any other is refused naming M2, but 3 by 3, which is refused naming
+`PistonDoor3`, a rule of its own: "Doors and lock", below) on the parts
+phase 3 left. **Open at rest,
 the lever shuts it, the lever back opens it**, since a piston is written
 retracted; a door shut at rest waits for an extended rest pose. Its layout,
 local `(across, up, out)` designed facing south, the wall running along
@@ -7575,6 +7634,401 @@ about; `tests/test_group1_examples.py` holds each on the suite's scene: a
 dry run, a write read back from disk, a refusal in the rule's words, the
 `use()` line, and for the clocks the chunk-border entry at a site astride a
 border and none inside one chunk.
+
+### Doors and lock: the core set's second group
+
+Four rules, three families, each family vendored by its own run on
+2026-11-30, leaving the eleven before them byte for byte: `HatchEntrance`
+(`machines/hatches.py`) and `HiddenDoor` (`machines/hidden.py`), family
+`entrances` (`fixtures/machines/entrances.json`), the catalog's "trapdoor
+and lever" and "bookshelf door"; `PistonDoor3` (`machines/door3.py`, family
+`doors3`, `fixtures/machines/doors3.json`), its "piston door 3×3"; and
+`CombinationLock` (`machines/locks.py`, family `locks`,
+`fixtures/machines/locks.json`), its "item-frame keys" and "combination
+locks". Each is a value in `PistonDoor`'s mold -- `circuit()`, `twin()`,
+`scenarios()`, `cases()`, `at(x, y, z)`, `turned(frame)`, and for the three
+doors `passage(placed, save, *, dimension=None)` -- immutable and hashable,
+a copy the value itself and a pickle rebuilt through its constructor; each
+is designed facing south, local `(across, up, out)`, `up=0` the feet cell
+and `up=-1` the floor course it may write. Every material is named, an id,
+a `BlockState` or `(name, properties)`, kept as its canonical state less
+what a block update derives, and a `Mix`, a `Material`, `FROM_PALETTE` or
+None for one is a `TypeError`: a rule of other blocks than the game ran is
+`static`. None has a cross-run: each is proven at the samples its catalog
+entry names, on `minecraft:stone`, and any other width, trapdoor, face,
+leaf, casing or (dial, key) pair is `static`, refused by the default
+`proof=` until `tools/bench_machine.py --record` runs it.
+
+```python
+from heaton_voxel.craft.build.machines import (
+    CombinationLock, HatchEntrance, HiddenDoor, PistonDoor3)
+
+HatchEntrance(1, trapdoor="minecraft:iron_trapdoor", casing="minecraft:stone")
+HatchEntrance(1, trapdoor="minecraft:oak_trapdoor", casing="minecraft:stone")
+HatchEntrance(2, trapdoor="minecraft:iron_trapdoor", casing="minecraft:stone")
+HiddenDoor(face="minecraft:bookshelf", leaf="minecraft:bookshelf",
+           casing="minecraft:stone")
+PistonDoor3(casing="minecraft:stone", leaf="minecraft:smooth_stone")
+CombinationLock(0, 0, casing="minecraft:stone")   # dial and key, 0 to 7
+```
+
+**The trapdoor, a part and a family.** `Part.trapdoor` ("Parts, named by
+what they do", above) writes a trapdoor shut, unpowered and dry, named by
+the side its panel stands against once open, which is where a ladder under
+it hangs; `craft.redstone` judges it as the eleventh family (below). It has
+no rig of its own, for the observer's reason: a rig would have had the
+`parts` family vendored again. It meets the game in the rule built on it
+instead -- `tests/test_motion_rigs.py`'s `SLICE_MET` names `HatchEntrance`
+for it -- and `tests/test_group2_runs.py` holds exactly that to the
+vendored records: of every passing record of every family, those that
+played a trapdoor's `open` are the hatch's, in all eight frames of each of
+its three samples. Those records are also what taught `proven.PLAYED` a
+trapdoor's `open` and `powered`, and it learns by block id: the iron and
+the oak trapdoor, the two that ran.
+
+**What the static checks judge, and what they do not.** The hatch is the
+one rule of the group whose net the writer judges: no piston stands in it,
+and nothing stands on, hangs on or joins a trapdoor it moves, so the
+settle opens the trapdoors, finds no cell that reads otherwise, and
+reaches every one -- the hatch writes at `proof="static"` with its net
+reached. The two piston doors declare their nets as the 2x2 door does, and
+the writer does not judge them: each piston's reach is named not judged,
+since another piston of the machine's may travel as the circuit settles,
+so each is written only at `run`, and `proof="static"` refuses it naming
+the net. The 3x3 door also declares no stroke (below), so the motion check
+names its nine pistons, and a pair of them through one cell, not judged.
+The lock's two readers read an item frame, which the model leaves
+`Unknown`, so they are not judged either; a layout the game has not run
+counts every cell it leaves unjudged as a fault, so the lock is written only
+where its layout ran, and refused at every `proof=`, `"static"` among them,
+anywhere else.
+
+**Every positional one needs an interior site.** The width-2 hatch, the
+hidden door and the 3x3 door hold dust or pistons, so their verdicts cover
+the 256 hash classes and 16 seamed residues they ran at, and a site at any
+other residue is `static`, the refusal naming the shifts onto an interior
+one (`scenario.nearest_interior`). The 3x3's box is 13 by 9 by 5, so 9.3%
+of all sites facing south or north, and 21.0% facing east or west, are
+seamed; the width-1 hatch and the lock hold neither, one copy an execution,
+and a verdict covers every site.
+
+**The examples**, each `examples/lamp_switch.py`'s `lay` with a `use()`
+line (above), a dry run unless `--write`, `--at X Z` the column named
+below and `--y` the floor block there (the ground by default), `--facing`
+and `--mirrored` as a `Frame`, `--name` the label hyphenated, and each
+designed facing south with its `DOORSTEP` local `(across, up, out)`, the
+floor block one beyond where a player stands to work it:
+`examples/hatch_entrance.py <world> --at X Z [--width 1|2] [--trapdoor ID]
+[--casing ID]` (width 1, `minecraft:iron_trapdoor` and `minecraft:stone`
+by default; the column of its column-0 trapdoor, at width 2 the east one
+of the two; doorstep `(0, -1, 2)`); `examples/hidden_door.py <world> --at
+X Z [--face ID] [--leaf ID] [--casing ID]` (`minecraft:bookshelf`,
+`minecraft:bookshelf` and `minecraft:stone`; the opening's column;
+doorstep `(-2, -1, -3)`); `examples/piston_door_3x3.py <world> --at X Z
+[--casing ID] [--leaf ID]` (`minecraft:stone` and
+`minecraft:smooth_stone`; the column of the doorway's low west cell;
+doorstep `(-9, -1, 2)`); and `examples/combination_lock.py <world> --at X
+Z [--dial N] [--key N] [--casing ID]` (0, 0 and `minecraft:stone`, a turn
+being a whole eighth from 0 to 7; the column of the lock's middle, under
+its lamp; doorstep `(0, -1, -7)`). None takes a proof: the hatch's net is
+the one the static checks judge, and the hidden door, the 3x3 and the lock
+are written only at `run`. The three doors' `use()` lines first walk the
+passage each is laid for over a fresh read of the world with the plan
+laid over it -- open, a walk with no jump both ways; shut, nothing passes,
+jump or not -- and a passage that does not hold is refused as the writer
+refuses one, nothing saved; then each says where its lever stands and what
+it does, and what the rule is honest about. The lock's says where its
+lamp, dial and key stand, how to set the code, and what it is honest
+about; a lock has no passage. `tests/test_group2_examples.py` holds each
+on the suite's scene: its session `lay`'s, its site there interior, a dry
+run, a write read back from disk, a refusal in the writer's words, the
+`use()` line, and for each door a passage that does not hold saving
+nothing.
+
+#### `HatchEntrance`
+
+A trapdoor in a floor over a ladder shaft, flush with the floor and shut
+at rest, opened at the pull of a floor lever beside it and shut by its push
+back. `HatchEntrance(width=1, *, trapdoor, casing)`: `width` 1 or 2
+(`WIDTHS`); `trapdoor` any whose own class is `TrapDoorBlock` -- iron, the
+woods, the four waxed coppers -- named with no property, since the rule
+sets each (`Part.trapdoor`); `casing` every casing cell, a conductor that
+holds a ladder on its sides, glass refused. With `w` the width, the hatch
+columns are `across` `1 - w` to 0:
+
+| cells | part |
+| --- | --- |
+| `(x, -1, 0)` each column | the trapdoor, `Part.trapdoor(..., against="north", top=True)` |
+| `(x, -2, 0)`, `(x, -3, 0)` | `minecraft:ladder[facing=south]`, hung on the wall north of it |
+| `(x, -2, -1)`, `(x, -3, -1)`; `(x, -4, 0)`; `(x, -1, 1)` | casing, role `course`: the wall the ladder hangs on; the shaft's foot; the near rim |
+| width 1: `(0, -1, -1)`; `(1, -1, 0)`; `(1, 0, 0)` | the far rim (`course`); the lever's block (`line`); a floor lever, off |
+| width 2: `(x, -1, -1)`; `(x, 0, -1)`; `(1, -1, -1)`; `(1, 0, -1)` | the far rim (`line`); dust on it; the lever's block (`line`); a floor lever, off |
+
+Ten blocks at width 1 and twenty at width 2. Volume: `(x, 0, 0)` and
+`(x, 1, 0)`, `access`. One port, `switch`, the lever worked by hand from
+`STAND`, the near rim, `(0, -1, 1)`; one net, `switch`, lever to every
+trapdoor; no strokes, no block entities. At width 1 the lever powers the
+block it stands on strongly, which powers the trapdoor beside it; at width
+2 the lever powers the dust, and each dust the rim block under it. Its
+scenario, `toggle`: `Snapshot("rest")`, a `Wake()`, `Unchanged("rest")`;
+the lever used and each trapdoor expected `open=true, powered=true` in that
+tick; four ticks on, `Snapshot("open")`; the lever used again and each
+`open=false, powered=false` in that tick; four ticks on, every cell as at
+rest. **The twin** carries the lever's power on glass -- the lever's block
+at width 1, the rim at width 2 -- so the trapdoors never open: the static
+check refuses it (`unreached`) and the game fails it. Width 1 is not
+positional; width 2 is; both are chiral. `cases()` is
+`hatch_entrance_<iron|oak>_<width>` and its `_twin`.
+
+**`passage(placed, save)`** walks from `NEAR`, the near rim, `(0, -1, 1)`,
+to `FOOT`, the shaft's foot, `(0, -4, 0)`, in the box of the hatch columns
+and the near rim, `up` -4 to `HEAD_ROOM`, over the world with the plan laid:
+shut, the rest cells, `FOOT` must not be reached, jump or not; open, the
+rest cells with **a ladder standing in each trapdoor's cell**, it must be
+reached and the walk come back, with no jump. `survey.step_kind` reads an
+open trapdoor as a wall, the safe reading anywhere else, and is not
+changed; the substitution is the game's own rule for climbing one -- a body
+in an open trapdoor's cell climbs where the block below is a ladder facing
+as it does (`LivingEntity.trapdoorUsableAsLadder`, javap 26.3), and the
+open panel's shape is that ladder's -- held by the test to the facings the
+rule lays and by the premise digests the probe records. A shut hatch stops
+a walk and not a dig: its walls are the casing a builder sets into the
+ground, and `passage` answers for the shaft's own columns.
+
+The game answered on 2026-11-30 (`python tools/probe_machines.py --version
+26.3 --family entrances`): every trapdoor open in the tick of the pull and
+shut in the tick of the push back, 10 copies of 10 at width 1 in iron and
+oak and 2,720 of 2,720 at width 2, in all eight turns, wake 0, one trace a
+turn; every twin failing in every copy. **What it is honest about**: the
+bench pulls levers and presses buttons and nothing else, so a wooden
+trapdoor opened **by hand** is not game-run -- it is the bytecode's (a hand
+toggles `open` whatever the lever says, and the lever's next change sets it
+again) and the owner's hand test; an iron one opens by no hand, and nobody
+below can work the lever. **A trapdoor is heard and the writer does not
+count it**: opening or shutting sends `BLOCK_OPEN` or `BLOCK_CLOSE`, which
+a sculk sensor hears, and the writer's sensor rule (`standing._HEARD`)
+counts the lever, buttons, plates and pistons and no trapdoor; the lever
+stands beside the hatch, so a sensor within 8 of a trapdoor is nearly
+always within 8 of the lever and refused for that, but one past 8 of the
+lever is not refused. **Play is taught by block id**: a hatch laid with
+another trapdoor than iron or oak is `static`, and once opened it reads as
+off its rule to `verify` and to `finish()`'s second look, by name, until a
+run records it.
+
+#### `HiddenDoor`
+
+An opening one wide and two high in a wall face, shut from behind by two
+stacked sticky pistons pushing two leaves across its back at the pull of a
+lever, and opened by its push back. `HiddenDoor(*, face, leaf, casing)`:
+the ten face cells, role `course`, a conductor (the lever hangs on one);
+the two leaves, role `leaf`; the eight sill cells, role `course`. The face
+and the leaf may be one block, and in the sample both are
+`minecraft:bookshelf`.
+
+| cells | part |
+| --- | --- |
+| `(-2..1, -1, 0..1)` | the sill, casing |
+| `(-2..1, 0..2, 0)` less `OPENING`, `(0, 0..1, 0)` | the face |
+| `(-2, 1, -1)` (`LEVER`) | a lever on the face block south of it, off |
+| `(-2, 0, 1)`, `(-2, 1, 1)` (`PISTONS`) | sticky pistons pushing east |
+| `(-1, 0, 1)`, `(-1, 1, 1)` (`HOMES`) | the leaves |
+
+Twenty-three blocks in a 4 x 4 x 3 box. Volume: `SWEEP`, `(0, 0..1, 1)`,
+`sweep`; the opening and the cells before it and behind the sweep,
+`access`. One port, `switch`, worked from `STAND`, `(-2, -1, -2)`, on the
+room side; one net, `switch`, lever to both pistons, not judged by the
+writer; two strokes, `low` and `high`, each one leaf, returning. The lever
+powers the face block it hangs on strongly, which powers the upper piston
+behind it; the lower piston is powered by quasi-connectivity alone, the
+powered face block standing beside the cell above it
+(`redstone.quasi_powered`). Its scenario is the 2x2 door's `toggle` over two
+strokes: rest, a wake, the lever pulled, `mid` a tick on with a moving
+piston in the upper sweep cell, still and `shut` within 20 ticks
+(`closed`), the lever pushed back, still and `back` within 20 (`opened`),
+every cell as at rest. **The twin** is the lower piston not sticky, which
+leaves its leaf behind the opening: the motion check refuses it (its `low`
+stroke does not come back) and the game fails it. Positional and chiral.
+`passage` walks the opening's one column from `NEAR`, `(0, -1, -2)`, to
+`FAR`, `(0, -1, 3)`: open, there and back with no jump; shut, by the
+writer's pose of both strokes out, not at all.
+
+The game answered on 2026-11-30, the same run: `closed` 3 and `opened` 3,
+2,720 copies of 2,720 in all eight turns, wake 0, the twin failing in every
+copy, gate 8 replaying the door's travels and its twin's, `64 travels of 16
+cases replayed, 0 still poses with none`. **What it is honest about**: it
+is **open at rest and the lever hides it**, as the 2x2 door is, since a
+piston is written retracted and no piston pushes a block out of a cell
+without leaving its arm there; it is **recessed one block**, a niche, not
+flush; **one lever, on the room side, in sight**, and no book key and no
+concealed switch (the catalog's "bookshelf door" row's `BookKey` is not
+built); it seals its own opening and nothing round it, so its walk is the
+opening's column alone, and the wall it stands in is the builder's; a leaf
+a walker passes through shuts nothing, and a sill nobody can stand on -- a
+light block, a cobweb, powder snow -- is taken by the role `course`, which
+`passage` reports of the open walk.
+
+#### `PistonDoor3`
+
+A doorway three wide and three high, shut by nine sticky pistons at the
+pull of a lever and opened by its push back: the catalog's "piston door
+3×3", which `PistonDoor(3, 3, ...)` refuses naming, every other size of
+`PistonDoor` refused in the words it always was. `PistonDoor3(*, casing,
+leaf)`: the fifty casing cells, role `line`, a conductor; the eight leaves,
+role `leaf`, with a full top, since a walker crosses the bottom row's. The
+honey (`HONEY`), the four obsidian anchors (`ANCHOR`) and one glass floor
+tile (`COVER`) are the mechanism's, not materials.
+
+**The scheme.** Eight of the nine doorway cells touch the frame and are
+each filled by one stroke: three sticky pistons over the lintel push three
+leaves down, three under the sill push three up (the bottom row's leaves
+are the doorway's floor at rest), and one on the east pushes one west. The
+center is two cells from every edge, so its leaf travels twice along the
+middle row and passes the west middle cell, which the same line must fill
+behind it, while a sticky piston pulls one block. So the west middle cell
+is a **honey block**: it rides the line with the center leaf ahead of it
+and drags the leaf home, two sticky pistons in line -- `back` at `(-4, 1,
+0)`, `front` at `(-3, 1, 0)` -- moving the pair two cells, a double
+extender; over and under the honey's two resting cells stand the four
+anchors, which honey cannot drag. The doorway is `DOORWAY`, `(0..2, 0..2,
+0)`; the lever, `LEVER`, hangs on the west face of `SWITCH`, `(-6, 1, 2)`,
+and a ground bus of dust feeds every line from it: the top line up a climb
+of dust and a repeater of delay 1, the bottom pistons through a cellar bus
+and repeaters of delay 1, the east piston down a step of dust, the back
+piston through a repeater of delay 4, and the anchor under the cell the
+front piston is pushed to through a repeater of delay 2; an observer at
+`(-4, 1, 1)` watching the back piston feeds the block behind the front
+piston's home, `PULSE`, through one dust. 113 blocks -- 50 casing, 32 dust,
+9 sticky pistons, 8 leaves, 6 repeaters, 4 anchors, a lever, an observer,
+the honey and the glass tile -- 13 across by 9 up by 5 out.
+
+**The arithmetic** (`PistonDoor3.arithmetic()`, ticks; held only for
+repeater delays `0 < rows < front < back`, and run only at the rule's own
+1, 2 and 4):
+
+| shutting, from the pull | opening, from the push back |
+| --- | --- |
+| 2: the top and bottom rows and the east piston go out | 2: the rows go back, so the cells beside the honey are air |
+| 4: the anchor under the front piston's forward cell is powered | 4: the front piston goes back, pulling the honey and the center leaf one cell |
+| 8: the back piston goes out, pushing the front piston, the honey and the leaf | 8: the back piston goes back, pulling the front piston home |
+| 10: the front piston lands beside its powered anchor; 11: it goes out | 10: the observer's pulse reaches `PULSE` as the front piston lands; 11: it goes out into the empty cell |
+| 13: the honey in the west middle doorway cell, the leaf in the center | 12: the pulse ends and it goes back; 14: the honey and the leaf home |
+
+A piston's block event runs in the tick it is powered after a scheduled
+tick or another block event (`ServerLevel.runBlockEvents` runs its queue
+until it is empty), and the next tick after a lever or a moving piston
+setting its block down, a block entity's tick, which runs after the tick's
+block events; a stroke sets its block down 2 ticks after it starts.
+
+**Volume.** The doorway, `sweep`; the nine cells before it and the nine
+behind it, `access`; and twelve cells `clear` (`CLEAR`): before and behind
+the honey's line, where honey would drag a block from, and the eight where
+a conductor would cut a dust's climb or step, found by standing stone in
+every empty cell of the box grown by one and reading each dust's shape
+again. One port, `switch`, worked from `STAND`, `(-8, -1, 2)`; one net,
+`switch`, lever to all nine pistons (`PISTONS`), not judged by the writer:
+another piston of the machine's may travel as the circuit settles, and the
+front piston's second feed is an observer's pulse. **No strokes**: a
+`Stroke` is one piston's extension from the rule's rest and its return, and
+the front piston's second travel starts where its first ended, so none is
+declared, the scenario takes no snapshot after a `Still`, gate 8 compares
+nothing of it, check 13 names its pistons not judged, and `verify` reads
+the door as its rule only open -- found shut, it is off its rule, by name.
+Its scenario, `toggle`: rest, a wake; the lever pulled; still within 80
+ticks (`closed`), the honey in `(0, 1, 0)`, the leaf block in the other
+eight doorway cells, every row piston and the back one extended and a
+sticky piston extended at `(-2, 1, 0)`; the lever pushed back; still within
+100 (`opened`), the nine cells air and every leaf and the honey home; every
+cell as at rest. **The twin** is the front piston not sticky: shut, it is
+the door; opened, the honey and the center leaf stay in the doorway. No
+stroke is declared, so no static check refuses it; the game fails it.
+`passage` walks the doorway's three columns from `NEAR`, `(1, -1, -2)`, to
+`FAR`, `(1, -1, 2)`: at rest, there and back with no jump; shut -- laid by
+`shut()`, the nine doorway cells full -- not at all. Positional and chiral.
+
+The game answered on 2026-11-30 (`python tools/probe_machines.py --version
+26.3 --family doors3`): `closed` 13 and `opened` 14, 2,720 copies of 2,720
+in all eight turns, wake 0, one trace a turn; the twin failing in every
+copy; no gate-8 line, since nothing is declared to replay. **What it is
+honest about**: open at rest, and the lever shuts it; a honey block is one
+of the nine; it stands in a frame of its own, with a cellar under the far
+side of the doorway and a mechanism eight blocks wide on its west; its walk
+answers for the doorway's three columns alone; it ran standing free and,
+in the design's development run, set into flat stone, unlined, and a
+hillside against its upper works has not been run.
+
+#### `CombinationLock`
+
+One tumbler: a dial frame on the front, a key frame on the back, and a
+lamp lit where the two stand at the same turn. `CombinationLock(dial=0,
+key=0, *, casing)`: each frame's eighth turns, 0 to 7 (`TURNS`), its own
+`ItemRotation`, each frame holding one `stock.FRAMED`; the twenty-one
+casing cells, role `line`, a plain conductor that no comparator reads an
+analog signal of -- a respawn anchor is refused, since a comparator reads
+that ahead of a frame behind it. A comparator reads each frame through a
+block, `a = dial + 1` and `b = key + 1`; two comparators in subtract mode
+face one block `X`, `(0, 1, 0)`, from either side, at `max(a - b, 0)` and
+`max(b - a, 0)`, each fed the other frame's signal at its side by
+comparators relaying it halfway round `X`, so `X` is powered unless the two
+are equal, and a torch on it, `TORCH`, lights the lamp over it, `LAMP`,
+only then. Every comparator stands on casing at `up=0`, at eye level `up=1`:
+
+| cells | part |
+| --- | --- |
+| `(0, 1, 0)` `X`; `(0, 2, 0)`; `(0, 3, 0)` | casing; a torch on it; the lamp |
+| `(0, 1, -5)` `DIAL`; `(0, 1, -4)`; `(0, 1, -3)`; `(0, 1, -2)` | the dial, hung on the block south of it; casing; a comparator toward south, at `a`; casing |
+| `(0, 1, 5)` `KEY`; `(0, 1, 4)`; `(0, 1, 3)`; `(0, 1, 2)` | the key, hung on the block north of it; casing; a comparator toward north, at `b`; casing |
+| `(0, 1, -1)`; `(0, 1, 1)` | a comparator toward south, subtract; a comparator toward north, subtract |
+| `(-1, 1, -2)`, `(-2, 1, -2)`, `(-2, 1, -1)`, `(-2, 1, 0)`, `(-2, 1, 1)`, `(-1, 1, 1)` | `a`'s way round the west: relays, a casing corner each end |
+| `(1, 1, 2)`, `(2, 1, 2)`, `(2, 1, 1)`, `(2, 1, 0)`, `(2, 1, -1)`, `(1, 1, -1)` | `b`'s way round the east, the same |
+
+Thirty-five blocks and two frames in a 5 x 4 x 11 box: twelve comparators,
+twenty-one casing cells, a torch and a lamp. Ports: `dial` and `key`
+(hand), at each frame's cell, worked from `DIAL_STAND`, `(0, -1, -6)`, and
+`KEY_STAND`, `(0, -1, 6)`; and `out` (`power_out`), the lamp's cell. No net
+and no volume. The rule computes the rest -- the two readers and the eight
+relays powered at `a` or `b`, the subtracting two at their differences,
+torch and lamp lit where `dial == key` -- and writes every comparator's
+`OutputSignal` with it (`outputs`). **No dust**: no hash order reaches it,
+one copy an execution, and a verdict covers every site.
+
+**Proven as a truth table.** No bench step turns an item frame, so each
+(dial, key) pair is a layout of its own, and `cases()` gives `PAIRS`,
+seventeen: the equal pairs at 0, 3 and 7, scenario `opens`, and the
+fourteen adjacent pairs both ways, scenario `refuses`; each is
+`Snapshot("rest")`, a `Wake()`, `Wait(30)`, the lamp and the torch expected
+lit or dark, and every cell as at rest -- a wake of no change saying that
+every stored comparator output is the one the game works out. **The twin**
+is the last relay of `a`'s way, `TWIN_RELAY`, `(-1, 1, 1)`, turned round
+and written at its own rest, the rest downstream as the game leaves it: it
+wakes still, so no static check refuses it, and it fails `opens` at (0, 0).
+`cases()` is `combination_lock_d<dial>_k<key>` for each pair and
+`combination_lock_twin`.
+
+The game answered on 2026-11-30 (`python tools/probe_machines.py --version
+26.3 --family locks`): all 136 rule cases passed, 10 copies of 10 each,
+wake 0, the lamp lit at the three equal pairs and dark at the fourteen
+others in all eight turns; the twin failed `opens` in every copy of every
+turn. **What it is honest about**: one tumbler, eight combinations; a lamp
+and a power port, not a door; no try lever, the lamp following the frames,
+about 14 ticks behind by the arithmetic -- six comparators and a torch --
+which no run shows, since no step turns a frame. Written at (0, 0) it
+stands lit: the owner sets the code in play by turning the key, then the
+dial, and `verify` then names the turned frames. A pair outside the
+seventeen, or another casing, is another layout, `static`, and refused at
+every `proof=` until the game runs it.
+
+**Worked in place.** `tools/bench_machine.py --make-doors DIR` writes the
+iron hatch of width 1, the hidden door, the 3x3 door and the lock at (0, 0)
+by `Builder.machine` into a copy of `fixtures/modern/`, the two piston
+doors at interior sites, and prints the `--seeded` command that works them
+there in the game's test server. Its run on 2026-11-30
+(`fixtures/machines/seeded/doors.json`) read the hatch open and powered in
+its lever's tick and shut in the tick of the second use, the hidden door
+and the 3x3 door shut at their `closed` and open at their `opened`, each
+box as at first, and the lock's lamp and torch lit. The lock stands there
+as written: no seeded step makes a comparator read a frame again, so a
+wrong key would read lit as well, and that the lock reads its key is
+`locks.json`'s alone.
 
 ---
 
@@ -9293,12 +9747,16 @@ print(report.text())                         # ends: This says it sits as writte
 ```
 
 What the game's own redstone code says of a plan laid over a world, worked
-out without running the game. Ten families are modeled, each by its block's
-own class (`FAMILIES`): dust (`RedstoneWireBlock`), the repeater, the
-standing and the wall redstone torch, the redstone lamp, the lever, the
+out without running the game. Eleven families are modeled, each by its
+block's own class (`FAMILIES`): dust (`RedstoneWireBlock`), the repeater,
+the standing and the wall redstone torch, the redstone lamp, the lever, the
 comparator, the hopper, the dispenser and the dropper, whose own class
-shadows the dispenser's it extends, and the piston and the sticky piston
-(`PistonBaseBlock`, `"piston"`). Five containers are judged at rest
+shadows the dispenser's it extends, the piston and the sticky piston
+(`PistonBaseBlock`, `"piston"`), and the trapdoor (`TrapDoorBlock`,
+`"trapdoor"`: the iron trapdoor, the wooden ones and the four waxed
+copper ones; the four copper trapdoors that are not waxed have
+`WeatheringCopperTrapDoorBlock` for their own class, with `TrapDoorBlock`
+behind it, and stay unjudged, as the copper chests do beside the chest). Five containers are judged at rest
 beside them, each by its own class too, in a table of their own and never
 among the families (`CONTAINER_RESTS`: the chest, the barrel, the furnace,
 the smoker and the blast furnace), so no block whose classes hold
@@ -9336,7 +9794,26 @@ by the game, since `checkIfExtend` queues nothing then, and asked again by
 nothing but an update: it extends at its next update once what holds it has
 gone. The arm breaks at a shape update from its base's side unless that
 base fits it or is a moving piston facing its way (`PistonHeadBlock`); a
-moving piston is a travel in progress, never a machine at rest. Every other
+moving piston is a travel in progress, never a machine at rest. **A
+trapdoor** is at rest wherever its `powered` is what reaches it
+(`powered`), whatever its `open` says, so one a hand opened rests open
+while nothing powers it; otherwise its next neighbor update sets `open`
+and `powered` both to that, in the tick of the update, with no tick
+scheduled (`TrapDoorBlock.neighborChanged` 0-129, javap 26.3) -- and,
+where `open` moves, plays its sound and sends `BLOCK_OPEN` or
+`BLOCK_CLOSE`, which a sculk sensor hears and nothing here follows. No
+shape update changes one (`updateShape` 0-51 only schedules the water of
+a waterlogged one), it declares no `canSurvive` and stands anywhere, and a
+waterlogged one is an `Unknown`, its updates scheduling the water. It
+reads its six neighbors, as a lamp does, and conducts and gives a signal
+alike open and shut, in every state the facts know: what its `open`
+moves is what stands on it -- a shut top trapdoor has a rigid top that
+dust, a repeater, a comparator, a torch or a lever stands on, an open one
+none -- and the faces dust climbing it meets, which is the settle's rule
+for it, below. A report says what a trapdoor would do: `would open at its
+next neighbor update: it is powered`, `would shut ...: nothing powers
+it`, or `would set powered=... at its next neighbor update, staying open`
+(or `shut`). Every other
 block takes part only as the generated facts record it
 (`block_facts.mechanics` and `facts`): the signal it gives each way, weak
 and strong, whether it conducts, whether dust joins it, and what dust stands
@@ -9476,7 +9953,7 @@ read, so a full container still takes items here.
 
 **One update, and rest** -- a machine is at rest when no block changes
 without a stimulus. `next_update(view, cell)` is what one round of updates
-does to a cell of the ten families, the five containers, the arm, the
+does to a cell of the eleven families, the five containers, the arm, the
 moving piston, the observer or the daylight detector -- a shape update from
 each of its six sides and one neighbor update -- as an `Update(cell,
 stored, shape, neighbor, after, more, block_entity, note, watch)` with
@@ -9517,7 +9994,7 @@ which says the jammed pistons under `jammed` only where there are any, so a
 report with no piston reads byte for byte as it did.
 Stone, glass and air are counted in `read` and nothing else; there is no
 yes-or-no "at rest" on the report, and consumers read `.cell` and `.reason`
-by attribute. A block outside the ten families, the five containers, the
+by attribute. A block outside the eleven families, the five containers, the
 arm, the moving piston, the observer and the daylight detector is named
 with the phase that brings its rule: phase 4. A container's contents moving at rest is the one change the report
 excepts: `ticker` says which block entities tick by themselves, and where a
@@ -9579,8 +10056,8 @@ pose it rests in, its arm and what it has moved laid by the rule
 settles a circuit again with each `Driver(cell, active)` of each
 `Trial(name, drivers, loads)` thrown and compares every load's reading -- a
 lamp lit, a hopper locked, a dispenser triggered, a comparator powered, a
-piston `"extended"` or `"retracted"`, so a signal net may name a piston as
-its sink --
+piston `"extended"` or `"retracted"`, a trapdoor `"open"` or `"shut"`, so a
+signal net may name a piston as its sink --
 into a `ReachReport` of `Reach` values, `Finding`s, what it could not judge
 and what changed `outside` the cells; `worked(state)` is a lever with
 `powered` flipped, and an `NBTError` for anything else -- a button's press is
@@ -9594,6 +10071,38 @@ giving, sorted by net and cell, a `Finding("unreached", net, cell, reason)`
 for each sink no source of its net changes and a `Finding("unjudged", ...)`
 for each sink, source or net it could not try. It never raises for what it
 cannot judge, and raises `NBTError` for a source or sink outside `cells`.
+
+**A trapdoor the settle moves.** `settle` reads each cell's footing
+(`survives`) and each dust's shape once, from the cells as laid, since no
+other play property moves either; a trapdoor's `open` moves both. So when
+the rounds come to rest with a trapdoor's `open` other than as laid, or
+with one whose own signal cannot be said, `settle` reads again, over the
+cells as laid with that trapdoor at its other `open`: the footing of every
+family cell within one cell of it on each axis -- a held one too, such as a
+lever thrown on its top, which the game drops however it is held -- and the
+shape of every dust beside it not held; and where a cell that stood would
+then go, or may, the shape of every dust within one cell of that cell, read
+with it gone as well, since dust joined to a lever, a torch or dust that
+drops reshapes. Each cell that then reads otherwise, or cannot be said, is
+a sticky `Unknown` -- `<block> at <cell> stands on` (`hangs on`, `joins`)
+`the trapdoor at <cell>, which opens` (`shuts`, `may open or shut`) `as the
+circuit settles: what the game does to it then is play, which nothing here
+follows` -- and the rounds run again, so everything it feeds is unknown by
+the settle's own propagation, a dust that may reshape giving toward every
+side a dust can; until no cell is added. A held cell keeps its forced
+state in `Settled.states` and is named in `unjudged` in the same words,
+and whatever reads it is unknown for the rest of the settle. A cell whose reading
+does not move stays judged: `HatchEntrance`'s rim dust stands beside its
+trapdoors and reads nothing of their `open`, so the hatch's net is reached.
+An observer watching a trapdoor the settle moves fires by the watcher rule,
+as for any cell it watches, and a settle that moves no trapdoor reads
+nothing again. The game pops such a dust, and the trapdoor under it shuts
+again: nothing settles, which is why the answer is `Unknown` and never a
+popped block, and a machine built that way is refused at `static` as not
+judged. A rail on a trapdoor is no cell of the model, so what a moving
+trapdoor does to one stays the survival audit's (`survey.unsupported`).
+`next_update` and `rest_state` are one round over the cells as they stand
+and need no such rule: the trapdoor is the cell that would change.
 
 **Not promised:** tick timing and pulse widths; the order updates spread in
 (the default evaluator walks a `HashSet`, and its order is the hash class's,
@@ -9610,9 +10119,13 @@ take items by side; a double or a waterlogged chest's rest, and the rest of
 a furnace that is lit, holds both what it smelts and its fuel, or counts a
 time down; a block entity of another type than its block holds; anything in
 a chunk not read; what a daylight detector will read, and an observer's
-pulse and anything else timed; any block but the ten families, the five
+pulse and anything else timed; any block but the eleven families, the five
 containers, the arm, the moving piston, the observer and the daylight
-detector, which a later phase names rather than judges quietly.
+detector, which a later phase names rather than judges quietly; a
+trapdoor's sound and the game event it sends as it opens or shuts; and
+what the game does to a block standing on, hanging on or joining a
+trapdoor that moves as a circuit settles, which `settle` names as
+unknown.
 
 `tools/probe_redstone.py` holds the model to the game: it asks the 26.3
 jar's own redstone code, with no server, what this module answers over
@@ -9622,7 +10135,29 @@ every answer agrees: 56,849 cases in ten sweeps and 1,425,496 answers on
 2026-11-24, a sample of 1,400; and on 2026-11-30, with two sweeps of the
 observer and the daylight detector added (`sensor_update`, 4,096 cells;
 `sensor_settle`, 256 circuits and 582 configurations), 61,527 cases in
-twelve, every answer agreeing, a sample of 1,570. The `Level`-taking methods
+twelve, every answer agreeing, a sample of 1,570; and later that day, with
+two sweeps of the trapdoor added, 66,481 cases in fourteen, every answer
+asked agreeing, a sample of 1,704. `trapdoor_update` is 4,096 cells, an
+iron or an oak trapdoor at the center of a ball of the signal pool in all
+four of `open` and `powered`, asked its six shape updates, whether it
+survives and its neighbor update -- **but not the neighbor update that
+would move both `open` and `powered`**, 1,024 of the 4,096: there the game
+plays the trapdoor's sound, drawn through `level.getRandom()`, which the
+grid refuses as a read of the world. Of each ball the three states that
+play nothing are asked -- the two at rest and the one that sets `powered`
+alone -- so a model that read the signal wrong would part from the game in
+one of them, and the run refuses where a state left unasked is not one
+whose `open` and `powered` agree, or a ball leaves more than one. The
+opening itself is held by the premises' digests of the trapdoor's methods
+-- its neighbor update, its shape update, its toggle by hand, its shape,
+the ladder's, and `LivingEntity.trapdoorUsableAsLadder` -- and by
+`HatchEntrance`'s game runs. `trapdoor_settle` is 256 circuits of the
+settle grammar, 858 configurations, each spine's end lamp a trapdoor: in 64
+of them a dust of the line lies on a top trapdoor in place of its block,
+and thrown, the model must give that dust and all it feeds as unknown
+naming the trapdoor (it does), while the game is asked one thing, whether
+the dust survives over the trapdoor open, which it does not in any of
+the 64 -- the game saying what the `Unknown` stands for. The `Level`-taking methods
 (a wire's target strength, a diode's input, a torch's, a comparator's,
 every `neighborChanged`) are asked over a generated `Level` that answers a
 case's blocks out of a grid, the block entities the game's own
@@ -9645,9 +10180,9 @@ level stage's (`fixtures/level_stage.json`'s `piston` and `hand` sweeps,
 `craft.motion` below), and `tests/test_redstone.py` names the piston as the
 one family `redstone.json` does not hold. `python examples/redstone_rest.py
 <world> --box X0 Y0 Z0 X1 Y1 Z1 [--dimension ID]` prints `rest_state` over a
-box of a world, the ten families, the five containers, the arm, the
-moving piston and the observer judged, the daylight detector named as the
-world's, a jammed piston named as such, every other signal
+box of a world, the eleven families -- the trapdoor among them -- the five
+containers, the arm, the moving piston and the observer judged, the
+daylight detector named as the world's, a jammed piston named as such, every other signal
 source, reader or block a comparator reads named as not judged, and where
 the box holds hoppers, that what they move is not judged -- reading only
 (exit 0, the report printed; 1, the world could not be read; 3, it runs the

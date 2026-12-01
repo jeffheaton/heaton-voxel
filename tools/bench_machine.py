@@ -198,6 +198,28 @@ by. A detector turns on the 20-tick beat of the launch's game time, so the
 sky's machines are read two beats after each change of the clock, never at
 a tick of their own.
 
+**Making the doors' world** (``--make-doors DIR``, :func:`doors_world`): a
+padded copy of ``fixtures/modern/`` into which the catalog's iron hatch of
+width 1, its hidden door, its 3x3 piston door and its combination lock at
+dial 0 and key 0 are written by ``Builder.machine`` at the default
+``proof=``, each at ``run`` -- the two piston doors at interior sites,
+chosen and checked by ``scenario.site_class`` -- in air and apart, or
+refused as the writer refuses, then ``finish()``, made in a new directory;
+each box, the cells its run works and its site printed, with the
+``--seeded`` command that works them in place (:func:`doors_command`):
+each machine through its own scenario (:func:`doors_steps`), every read at
+that scenario's ticks and each piston door's at its vendored ``closed``
+and ``opened`` (:func:`doors_measures`) -- the hatch open in the tick of
+its lever and shut in the tick of the second; each door shut, then open
+with its box as at ``first``; the lock's lamp lit -- and every box at
+``last`` as at ``first``: the one ``fixtures/machines/seeded/doors.json``
+is vendored by. The lock is read as it is stored: its lamp, torch, twelve
+comparators and two frames stand as written for the run's length, and no
+seeded step -- a lever, a wait, a read, the clock -- makes a comparator
+read a frame again, so a wrong key reads lit as well. That the lock reads
+its key is ``fixtures/machines/locks.json``'s, whose scenario wakes the
+box; the seeded run shows only that the game keeps it as written.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -216,6 +238,7 @@ Usage::
     python tools/bench_machine.py --make-slices DIR
     python tools/bench_machine.py --make-machines DIR
     python tools/bench_machine.py --make-clocks DIR
+    python tools/bench_machine.py --make-doors DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -223,8 +246,8 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 ``--record`` could not write
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
-``--make-clocks``: a directory that is there and holds something, or a refusal while the
-world was made).
+``--make-clocks``, ``--make-doors``: a directory that is there and holds something, or a
+refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -269,7 +292,7 @@ from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, Snapshot,
-    Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
+    Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
 from heaton_voxel.craft.build.machines.timing import DaylightClock  # noqa: E402
 from heaton_voxel.craft.contents import (  # noqa: E402
     MINECART_KINDS, Contents, Occupant, kind_of)
@@ -2462,35 +2485,44 @@ def machine_measures(made) -> dict:
     found = {}
     for name, _ in MACHINES_AT:
         machine = made[name]
-        placed = machine["placed"]
         (scenario,) = machine["rule"].scenarios()
         wanted = (tuple(machine["rule"].measures()) if name == "ItemSorter"
                   else DOOR_MEASURES)
-        frame = placed.frame
-        pin = placed.layout_digest()
-        family = entries[name].family
-        record = next((r for r in _family_cases(family, f"--family {family}")
-                       if (r.pin, r.facing, r.mirrored, r.scenario_name)
-                       == (pin, frame.facing, frame.mirrored, scenario.name)), None)
-        if record is None:
-            raise NBTError(f"fixtures/machines/{family}.json holds no record of the "
-                           f"{name} machine's layout {pin[:12]}... "
-                           f"{_frame_words(frame.facing, frame.mirrored)} in its "
-                           f"scenario {scenario.name}")
-        if record.verdict != "pass":
-            raise NBTError(f"fixtures/machines/{family}.json records the {name} "
-                           f"machine's scenario {scenario.name} as {record.verdict}, "
-                           f"not a pass")
-        measures = {}
-        for measure in wanted:
-            ticks = record.measures.get(measure)
-            if not isinstance(ticks, int) or isinstance(ticks, bool) or ticks < 1:
-                raise NBTError(f"fixtures/machines/{family}.json measures {measure} "
-                               f"of the {name} machine as {ticks!r}, and its run waits "
-                               f"a whole number of ticks, 1 or more, by it")
-            measures[measure] = ticks
-        found[name] = measures
+        found[name] = _vendored_measures(name, machine["placed"], scenario,
+                                         entries[name].family, wanted)
     return found
+
+
+def _vendored_measures(name: str, placed, scenario, family: str, wanted) -> dict:
+    """``{measure: ticks}`` of each of ``wanted``: what the vendored record
+    of ``placed``'s layout, at the turn and hand it stands at, measured of
+    ``scenario`` -- the record in ``fixtures/machines/<family>.json``.
+    Refused (``NBTError``), in the words :func:`machine_measures` gives: a
+    family not vendored, no such record, a record that is no pass, and a
+    measure it lacks or timed out."""
+    frame = placed.frame
+    pin = placed.layout_digest()
+    record = next((r for r in _family_cases(family, f"--family {family}")
+                   if (r.pin, r.facing, r.mirrored, r.scenario_name)
+                   == (pin, frame.facing, frame.mirrored, scenario.name)), None)
+    if record is None:
+        raise NBTError(f"fixtures/machines/{family}.json holds no record of the "
+                       f"{name} machine's layout {pin[:12]}... "
+                       f"{_frame_words(frame.facing, frame.mirrored)} in its "
+                       f"scenario {scenario.name}")
+    if record.verdict != "pass":
+        raise NBTError(f"fixtures/machines/{family}.json records the {name} "
+                       f"machine's scenario {scenario.name} as {record.verdict}, "
+                       f"not a pass")
+    measures = {}
+    for measure in wanted:
+        ticks = record.measures.get(measure)
+        if not isinstance(ticks, int) or isinstance(ticks, bool) or ticks < 1:
+            raise NBTError(f"fixtures/machines/{family}.json measures {measure} "
+                           f"of the {name} machine as {ticks!r}, and its run waits "
+                           f"a whole number of ticks, 1 or more, by it")
+        measures[measure] = ticks
+    return measures
 
 
 def sort_feed(rule) -> tuple:
@@ -2771,7 +2803,8 @@ def _expected(state, props) -> str:
     return f"{state.name}[{','.join(f'{key}={value}' for key, value in props.items())}]"
 
 
-def clock_steps(prefix: str, placed, scenario) -> tuple:
+def clock_steps(prefix: str, placed, scenario, *, measures=None, poses=None,
+                run: str = "clocks'") -> tuple:
     """``(then, expects, same, holds)``: ``scenario``, a levered machine's
     own -- what the probe ran of its layout -- as the steps of a seeded run
     over ``placed``, the machine stood unturned, each at the scenario's own
@@ -2781,14 +2814,28 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
 
     * ``Use`` a ``("use", cell)`` at the cell it names, and ``Wait`` the
       ticks the next step waits;
+    * ``Still`` named by a measure of ``measures`` (``{name: ticks}``, the
+      vendored record's), a wait to that many ticks after the last use --
+      the tick the game's box was found still at, counted as the probe
+      counts it from the stimulus before it -- and a read there if the
+      steps after it ask one; a ``Still`` that ``measures`` does not name
+      is refused, as is one whose measure falls before ticks already
+      waited since the use;
     * the ``Expect`` steps of one tick, a read ``<prefix>_<k>`` taken
       there, ``k`` counting from 1, with an expectation of each: the block
-      the machine writes there with the properties the step names;
+      it names, or else the block the machine holds there -- by
+      ``poses`` (``{measure: {world cell: state}}``, the cells the rule
+      says stand otherwise than as written once that ``Still`` is read,
+      until the next use) where the last ``Still`` names one, and the
+      block the machine writes otherwise -- with the properties the step
+      names;
     * ``Snapshot``, the read it is, and ``Unchanged``, a read and the
       machine's box the same in it as in the snapshot it names, cell for
       cell, block entities and entities with them, which is stricter than
       an ``Unchanged`` that leaves block entities out, and true of a
-      machine whose box holds none;
+      machine whose box holds none; an ``Unchanged`` of the read its
+      snapshot is -- before any use or wait, a ``Wake`` between, which is
+      left out -- is the same read and asks nothing;
     * a step of the tick a read was taken at -- no use and no wait since --
       asked of that read, ``first`` before any use or wait, which the run
       takes before its steps;
@@ -2806,7 +2853,10 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
     ``Wake`` after a use or a wait, whatever was read between, which no
     seeded step gives; two counts of one cell and item after the last use
     that differ, which the one ``last`` read cannot both hold; an
-    ``Unchanged`` of a snapshot it has not taken; and any other step."""
+    ``Unchanged`` of a snapshot it has not taken; an expectation naming a
+    property its block does not take; and any other step, a ``Still`` that
+    ``measures`` does not name among them. ``run`` names the seeded run in
+    that last refusal."""
     frame = placed.frame
     if (frame.facing, frame.mirrored) != ("south", False):
         raise NBTError(f"a clock's steps are its scenario's, in the cells of the "
@@ -2824,8 +2874,13 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
     # come since: a step of the tick a read was taken at is asked of it.
     # ``touched`` is whether a use or a wait has come at all, which a read
     # never resets: a wake after one is refused whatever was read between.
+    # ``since`` counts the ticks waited since the last use, which a Still's
+    # measure counts from; ``pose`` is what the last Still's measure names
+    # in ``poses``, until the next use.
     state = {"waited": 0, "moved": False, "touched": False, "reads": 0,
-             "current": "first"}
+             "current": "first", "since": 0, "pose": {}}
+    measures = dict(measures or {})
+    poses = dict(poses or {})
 
     def cell_of(step, what: str):
         at = step.at
@@ -2852,9 +2907,17 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
         name = read()
         for step in group:
             cell = cell_of(step, "expect")
-            block = BlockState.parse(step.block) if step.block else states.get(
-                cell, BlockState.parse("minecraft:air"))
-            expects.append((name, cell, _expected(block, step.props or {})))
+            block = BlockState.parse(step.block) if step.block else state["pose"].get(
+                cell, states.get(cell, BlockState.parse("minecraft:air")))
+            text = _expected(block, step.props or {})
+            try:
+                check_state(text)
+            except NBTError:
+                raise NBTError(f"the {prefix} scenario {scenario.name} expects "
+                               f"{dict(step.props or {})} at {cell}, which {block.name}, "
+                               f"the block the machine holds there, does not take") \
+                    from None
+            expects.append((name, cell, text))
         group.clear()
 
     for index, step in enumerate(steps):
@@ -2868,6 +2931,7 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
         flush()
         if isinstance(step, Wait):
             state["waited"] += step.ticks
+            state["since"] += step.ticks
             state["moved"] = state["touched"] = True
         elif isinstance(step, Use):
             if state["waited"]:
@@ -2875,6 +2939,19 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
                 state["waited"] = 0
             then.append(("use", cell_of(step, "use")))
             state["moved"] = state["touched"] = True
+            state["since"], state["pose"] = 0, {}
+        elif isinstance(step, Still) and step.name in measures:
+            remaining = measures[step.name] - state["since"]
+            if remaining < 0:
+                raise NBTError(f"the {prefix} scenario {scenario.name} waits "
+                               f"{state['since']} ticks after its use before its "
+                               f"{step.name}, which the game measured at "
+                               f"{measures[step.name]}")
+            if remaining:
+                state["waited"] += remaining
+                state["since"] += remaining
+                state["moved"] = state["touched"] = True
+            state["pose"] = dict(poses.get(step.name) or {})
         elif isinstance(step, Snapshot):
             snapshots[step.name] = read()
         elif isinstance(step, Unchanged):
@@ -2882,7 +2959,9 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
                 raise NBTError(f"the {prefix} scenario {scenario.name} holds its box "
                                f"to the snapshot {step.since!r}, which it has not "
                                f"taken")
-            same.append((snapshots[step.since], read(), box))
+            now = read()
+            if snapshots[step.since] != now:
+                same.append((snapshots[step.since], now, box))
         elif isinstance(step, Holds):
             if index > last_use:
                 cell = cell_of(step, "count")
@@ -2902,7 +2981,7 @@ def clock_steps(prefix: str, placed, scenario) -> tuple:
                                f"after a use or a wait, which no seeded step does")
         elif not isinstance(step, Sample):
             raise NBTError(f"the {prefix} scenario {scenario.name} takes a "
-                           f"{type(step).__name__} step, which the clocks' seeded "
+                           f"{type(step).__name__} step, which the {run} seeded "
                            f"run does not take")
     flush()
     if state["waited"]:
@@ -2961,6 +3040,324 @@ def clocks_command(directory, made) -> str:
         words += ["--same", name, other, *low, *high]
     words += ["--vendor", CLOCKS_VENDOR]
     return _seeded_command(directory, [made[name]["box"] for name, _ in CLOCKS_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
+# The doors' world: the entrances, the 3x3 door and the lock as the writer
+# writes them, worked in place by the game
+# --------------------------------------------------------------------------
+
+#: Each machine the doors' world holds, in the order it is written and
+#: worked, by its catalog name, with the floor block it stands on, unturned.
+#: Every one floats over the 26.3 fixture's two finished chunks of ground,
+#: (-31, 0) and (-30, 0), whose ground tops out at y=65, so every cell of a
+#: box the machine does not write is air, and stands far enough inside them
+#: that what the writer reads round a machine -- a calibrated sculk sensor
+#: hears a lever 16 blocks off -- lies in chunks the copy stores
+#: (:data:`SEEDED_PADDING`); three cells of air or more lie between the
+#: boxes; and each machine holding dust or a piston stands at an interior
+#: hash class -- the hidden door's 15 and the 3x3 door's 11 -- where its
+#: verdicts, run at all 256, cover it. The hatch of width 1 and the lock
+#: hold neither, so their verdicts cover every site.
+DOORS_AT = (("HatchEntrance", (-475, 72, 2)),
+            ("HiddenDoor", (-480, 72, 10)),
+            ("PistonDoor3", (-489, 72, 1)),
+            ("CombinationLock", (-468, 72, 8)))
+#: Which catalog sample of each the doors' world writes, by the attributes
+#: that tell its samples apart, a block by its id: the iron hatch of width
+#: 1. The others have one each, the lock's at dial 0 and key 0.
+DOOR_SAMPLES = {"HatchEntrance": (("width", 1), ("trapdoor", "minecraft:iron_trapdoor"))}
+#: The prefix of the reads each machine's own scenario takes
+#: (:func:`clock_steps`), by name.
+DOORS_PREFIXES = {"HatchEntrance": "hatch", "HiddenDoor": "hidden",
+                  "PistonDoor3": "door3", "CombinationLock": "lock"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_door_finding`): the hatch, which the static checks judge,
+#: nothing; each piston door its net, the 3x3's pistons, which declare no
+#: stroke, besides; and the lock its two readers, each a comparator reading
+#: an item frame, and its nets, which it declares none of.
+DOORS_LEFT = {"HatchEntrance": (), "HiddenDoor": ("net",),
+              "PistonDoor3": ("net", "piston"),
+              "CombinationLock": ("reader", "nets")}
+#: Where the doors' seeded run is vendored, from the repository's root.
+DOORS_VENDOR = "fixtures/machines/seeded/doors.json"
+
+
+def _door_rule(entry):
+    """The catalog sample of a :data:`DOORS_AT` entry's rule the doors'
+    world writes (:data:`DOOR_SAMPLES`)."""
+    found = catalog.samples(entry)
+    for attribute, value in DOOR_SAMPLES.get(entry.rule, ()):
+        found = [rule for rule in found
+                 if getattr(getattr(rule, attribute), "name", getattr(rule, attribute))
+                 == value]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {entry.rule} the "
+                       f"doors' world could write, and it writes one")
+    return found[0]
+
+
+def _door_cells(name: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the doors' world its seeded
+    run names, by role: the hatch's lever and trapdoors; the hidden door's
+    lever, the cells behind its opening its leaves are pushed into, its
+    pistons and its leaves' homes; the 3x3 door's lever, doorway, pistons,
+    leaves' homes and the honey's home; and the lock's lamp, torch, the two
+    comparators that read its frames and the frames' cells. A role of
+    several cells is a tuple, in the rule's order."""
+    if name == "HatchEntrance":
+        local = {"lever": rule.lever, "trapdoors": rule.trapdoors}
+    elif name == "HiddenDoor":
+        local = {"lever": rule.LEVER, "sweep": rule.SWEEP,
+                 "pistons": tuple(rule.PISTONS.values()),
+                 "homes": tuple(rule.HOMES.values())}
+    elif name == "PistonDoor3":
+        local = {"lever": rule.LEVER, "doorway": rule.DOORWAY,
+                 "pistons": tuple(rule.PISTONS.values()),
+                 "homes": tuple(rule.HOMES.values()), "carrier": rule.CARRIER}
+    else:
+        local = {"lamp": rule.LAMP, "torch": rule.TORCH,
+                 "readers": tuple(rule.READERS.values()),
+                 "frames": (rule.DIAL, rule.KEY)}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def _door_finding(line: str, machine) -> str | None:
+    """The kind of ``line``, a finding ``finish()`` left not judged, where
+    it is ``machine``'s own and of a kind :data:`DOORS_LEFT` names: ``net``,
+    a net of it; ``piston``, a piston of it that declares no stroke, or two
+    that move through one cell; ``reader``, a comparator of its reading an
+    item frame; ``nets``, its saying it declares none. None otherwise."""
+    prefix = f"machine {machine['placed'].name!r}: not judged: "
+    if not line.startswith(prefix):
+        return None
+    rest = line[len(prefix):]
+    if rest.startswith("net "):
+        return "net"
+    if rest.startswith("the piston at "):
+        return "piston"
+    if rest.startswith("declared nets: none"):
+        return "nets"
+    if any(rest.startswith(f"{cell} minecraft:comparator[")
+           for cell in machine["cells"].get("readers", ())):
+        return "reader"
+    return None
+
+
+def doors_world(directory) -> dict:
+    """The doors' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
+    iron hatch of width 1, the hidden door, the 3x3 piston door and the
+    combination lock at dial 0 and key 0 -- each its catalog sample
+    (:func:`_door_rule`) -- written by ``Builder.machine`` at the default
+    ``proof=`` on its floor block of :data:`DOORS_AT`, unturned, its walk
+    left out (each passage, and the walk to a lever or a frame, is the hand
+    test's question); the session finished, and saved.
+
+    Gives ``{name: machine}`` in :data:`DOORS_AT` order, each machine a
+    dict: ``rule`` the sample, ``placed`` the placed circuit, ``result``
+    the writer's result, ``box`` the placed circuit's box, volume, frames
+    and all, ``cells`` the world cells its seeded run names
+    (:func:`_door_cells`), ``positional`` whether it holds dust or a piston
+    (``scenario.POSITIONAL_BLOCKS``), ``site`` its site's hash class
+    (``scenario.site_class``), and ``unjudged`` what ``finish()`` left not
+    judged of it, each finding in words, of the kinds :data:`DOORS_LEFT`
+    names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an
+    ``NBTError``, before any machine is written: one holding dust or a
+    piston at a seamed site, naming the shifts onto an interior one, and
+    one whose box overlaps another's, reaches a chunk the copy does not
+    store or holds anything but air there; then a machine written at a
+    level below ``run``, since the run that works it in place asks the
+    game of what the game ran; and
+    anything ``finish()`` found but what it leaves not judged of a kind
+    :data:`DOORS_LEFT` names: a block the game will not keep, a machine
+    fault, one not at rest, and any other finding not judged. A refusal
+    leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the doors' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*SEEDED_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    planned = []
+    for name, at in DOORS_AT:
+        rule = _door_rule(entries[name])
+        placed = rule.at(*at)
+        cells_low, cells_high = placed.box(volume=False)
+        size = tuple(top - bottom + 1 for bottom, top in zip(cells_low, cells_high))
+        positional = any(state.name in sc.POSITIONAL_BLOCKS
+                         for state in placed.world_cells().values())
+        site = sc.site_class(placed.corner(), size)
+        if positional and site is None:
+            shifts = ", ".join(str(shift) for shift in
+                               sc.nearest_interior(placed.corner(), size)[:3])
+            raise NBTError(f"the {name} machine holds dust or a piston and stands at "
+                           f"{at}, a seamed site, and every such machine of the "
+                           f"doors' world stands at an interior hash class: shift it "
+                           f"by one of {shifts}")
+        (low, high) = box = placed.box()
+        for other, (olow, ohigh) in planned:
+            if all(low[k] <= ohigh[k] and olow[k] <= high[k] for k in range(3)):
+                raise NBTError(f"the {name} machine's box {low}..{high} overlaps the "
+                               f"{other} machine's, {olow}..{ohigh}")
+        for y in range(low[1], high[1] + 1):
+            for z in range(low[2], high[2] + 1):
+                for x in range(low[0], high[0] + 1):
+                    standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                    if standing is None:
+                        raise NBTError(f"the {name} machine's box {low}..{high} "
+                                       f"reaches {(x, y, z)}, in a chunk the copy "
+                                       f"does not store")
+                    if standing.name not in AIR_BLOCKS:
+                        raise NBTError(f"the {name} machine's box {low}..{high} holds "
+                                       f"{standing} at {(x, y, z)} in the copy, and "
+                                       f"every machine of the doors' world stands "
+                                       f"in air")
+        planned.append((name, box))
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for name, at in DOORS_AT:
+        rule = _door_rule(entries[name])
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False)
+        if result.proof.level != "run":
+            raise NBTError(f"the {name} machine was written at {result.proof}, and the "
+                           f"doors' seeded run is asked only of a machine written at "
+                           f"run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entries[name].family})")
+        cells_low, cells_high = placed.box(volume=False)
+        size = tuple(top - bottom + 1 for bottom, top in zip(cells_low, cells_high))
+        made[name] = {"rule": rule, "placed": placed, "result": result,
+                      "box": placed.box(), "cells": _door_cells(name, placed, rule),
+                      "positional": any(state.name in sc.POSITIONAL_BLOCKS
+                                        for state in placed.world_cells().values()),
+                      "site": sc.site_class(placed.corner(), size), "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((name for name, _ in DOORS_AT
+                      if _door_finding(line, made[name]) in DOORS_LEFT[name]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a doors' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def _still_names(scenario) -> tuple:
+    """The measures ``scenario``'s ``Still`` steps name, in its order."""
+    return tuple(step.name for step in scenario.steps
+                 if isinstance(step, Still) and step.name is not None)
+
+
+def doors_measures(made) -> dict:
+    """``{name: {measure: ticks}}``: for each machine of the doors' world
+    (:func:`doors_world` gave ``made``), what the vendored record of its
+    layout, at the turn and hand it stands at, measured of each ``Still``
+    its own scenario names -- the hidden door's and the 3x3 door's
+    ``closed`` and ``opened`` -- and ``{}`` for the hatch and the lock,
+    whose scenarios wait fixed ticks and measure nothing. Refused
+    (``NBTError``) as :func:`machine_measures` refuses."""
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    found = {}
+    for name, _ in DOORS_AT:
+        machine = made[name]
+        (scenario,) = machine["rule"].scenarios()
+        wanted = _still_names(scenario)
+        found[name] = (_vendored_measures(name, machine["placed"], scenario,
+                                          entries[name].family, wanted)
+                       if wanted else {})
+    return found
+
+
+def doors_steps(made, measures) -> tuple:
+    """``(then, expects, same)`` of the doors' run: each machine of
+    :data:`DOORS_AT` worked through its own scenario in turn
+    (:func:`clock_steps`, its reads prefixed by :data:`DOORS_PREFIXES`),
+    each ``Still`` a wait to its vendored measure (:func:`doors_measures`),
+    and the 3x3 door's ``closed`` read in its shut pose, which the rule
+    lays (``PistonDoor3.shut``), so the piston that rides the honey's line
+    is asked for at the honey's home; then every box held to ``first`` at
+    ``last``. The scenarios ask no count."""
+    then, expects, same = [], [], []
+    for name, _ in DOORS_AT:
+        machine = made[name]
+        rule, placed = machine["rule"], machine["placed"]
+        (scenario,) = rule.scenarios()
+        poses = {"closed": rule.shut(placed)} if name == "PistonDoor3" else None
+        steps = clock_steps(DOORS_PREFIXES[name], placed, scenario,
+                            measures=measures.get(name), poses=poses, run="doors'")
+        if steps[3]:
+            raise NBTError(f"the {name} scenario {scenario.name} counts what a "
+                           f"container holds, which the doors' run does not ask")
+        then += steps[0]
+        expects += steps[1]
+        same += steps[2]
+    same += [("first", "last", _box(*made[name]["box"])) for name, _ in DOORS_AT]
+    return then, expects, same
+
+
+def doors_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the doors' run over the world in
+    ``directory`` (:func:`doors_world` gave ``made``;
+    :func:`doors_measures` ``measures``): every machine's box; the steps of
+    :func:`doors_steps` -- the hatch's lever used and each trapdoor read
+    open in that tick, four ticks on used again and read shut in that tick,
+    and its box read four ticks on as at ``first``; the hidden door's lever
+    used, a tick on its upper sweep cell read a moving piston, at its
+    ``closed`` both leaves read behind the opening and both pistons
+    extended, its lever used again and at its ``opened`` both leaves read
+    home, its box as at ``first``; the 3x3 door's lever used and at its
+    ``closed`` the honey and the leaves read in the doorway and every
+    piston extended, used again and at its ``opened`` the doorway read air,
+    every leaf and the honey home, its box as at ``first``; the lock's lamp
+    and torch read lit 30 ticks on and its box as at ``first``; then a wait
+    of :data:`SEEDED_WAIT` and every box at ``last`` as at ``first``;
+    vendored at :data:`DOORS_VENDOR`.
+
+    The lock's reads ask only that the game keeps it as stored: its
+    scenario's ``Wake`` is left out (:func:`clock_steps`), and no step here
+    makes a comparator read a frame again, so the lamp would read lit with
+    a wrong key too. Its reading of its key rests on
+    ``fixtures/machines/locks.json``, whose scenario wakes it."""
+    then, expects, same = doors_steps(made, measures)
+    words = []
+    for verb, value in then:
+        words += ["--then", verb, *(value if verb == "use" else (value,))]
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", DOORS_VENDOR]
+    return _seeded_command(directory, [made[name]["box"] for name, _ in DOORS_AT],
                            *words)
 
 
@@ -3056,6 +3453,10 @@ def _parser() -> argparse.ArgumentParser:
                         help="make the clocks' world in DIR, a new directory, and "
                              "print the --seeded command that puts the lights and "
                              "clocks to work in place, by day and then by night")
+    parser.add_argument("--make-doors", metavar="DIR",
+                        help="make the doors' world in DIR, a new directory, and "
+                             "print the --seeded command that puts the hatch, the "
+                             "hidden door, the 3x3 door and the lock to work in place")
     return parser
 
 
@@ -3462,6 +3863,74 @@ def run_make_clocks(args, parser) -> int:
     return 0
 
 
+def run_make_doors(args, parser) -> int:
+    """``--make-doors DIR``: the doors' world made in ``DIR``
+    (:func:`doors_world`), each machine's box, the cells its run works,
+    its site and what ``finish()`` left to the game printed, and the
+    ``--seeded`` command that works them in place (:func:`doors_command`),
+    from the repository's root, its ticks each machine's own scenario's and
+    the doors' vendored measures (:func:`doors_measures`). It goes with no
+    other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_doors"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-doors makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_doors
+    fault = _not_new(directory, "the doors' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = doors_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = doors_measures(made)
+        command = doors_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the doors' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"{name} at {made[name]['result'].proof.level}"
+                       for name, _ in DOORS_AT)
+    unjudged = sum(len(made[name]["unjudged"]) for name, _ in DOORS_AT)
+    print(f"made the doors' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left "
+          f"{_count(unjudged, 'finding', 'findings')} not judged: a door's net or "
+          f"piston, which the seeded run asks of the game, and a reader of the "
+          f"lock's frames, which it does not, since no seeded step makes a "
+          f"comparator read a frame again -- the lock's reading of its key is "
+          f"locks.json's, and the seeded run reads it as stored")
+    labels = {"HatchEntrance": "the hatch", "HiddenDoor": "the hidden door",
+              "PistonDoor3": "the 3x3 door", "CombinationLock": "the lock"}
+    for name, _ in DOORS_AT:
+        machine = made[name]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        site = (f"hash class {machine['site']}" if machine["positional"]
+                else "any site, holding no dust and no piston")
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures.get(name, {}).items())
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  {labels[name]}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; {site}" + (f"; measured {ticks} ticks" if ticks else "")
+              + f"; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -3674,6 +4143,8 @@ def main(argv=None) -> int:
         return run_make_machines(args, parser)
     if args.make_clocks is not None:
         return run_make_clocks(args, parser)
+    if args.make_doors is not None:
+        return run_make_doors(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

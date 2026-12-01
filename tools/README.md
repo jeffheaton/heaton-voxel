@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `clocks`, `doors`, `itemways`, `lights`, `pistons`, `sensors` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines` or `--make-clocks` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `clocks`, `doors`, `doors3`, `entrances`, `itemways`, `lights`, `locks`, `pistons`, `sensors` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks` or `--make-doors` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -356,18 +356,23 @@ catalog rule's samples, all its cases in all eight turns and hands
 (`--rule LampSwitch`, `--rule HopperRun`, `--rule RetractableBridge`,
 `--rule ItemSorter`, `--rule PistonDoor`, and the core set's first group,
 `--rule ObserverTap`, `--rule NightLights`, `--rule SwitchedLights`,
-`--rule RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`), or
-every case whose rule id is NAME (a part or piston rig, `bench.lamp_line`,
+`--rule RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`, and
+its second, `--rule HatchEntrance`, `--rule HiddenDoor`, `--rule
+PistonDoor3`, `--rule CombinationLock`), or every case whose rule id is
+NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
 `--family` of a catalog family runs that family (`amenities`, `clocks`,
-`doors`, `itemways`, `lights`, `pistons`, `sensors`, `sorters`), vendoring
+`doors`, `doors3`, `entrances`, `itemways`, `lights`, `locks`, `pistons`,
+`sensors`, `sorters`), vendoring
 it alone where it is not a
 development run: it composes `proven.py` from every committed fixture with
 the family it ran, and gate 5 meets no committed record for a new family,
 so `--family doors` and `--family sorters` each wrote their own fixture and
 left the six before them byte for byte, and `--family sensors`, `--family
 lights` and `--family clocks`, in that order on 2026-11-30, theirs, leaving
-the eight before them byte for byte; `--all` runs every family once:
+the eight before them byte for byte, and `--family entrances`, `--family
+doors3` and `--family locks`, in that order later that day, theirs,
+leaving the eleven before them byte for byte; `--all` runs every family once:
 `bench`, `parts`, then `motion` and the catalog's families in name order.
 ItemSorter's cases are its sorters of one, two and three kinds,
 `item_sorter_1` to `item_sorter_3`, which must pass, and the one-kind
@@ -393,6 +398,20 @@ HopperRun's cases are the rule, its twin and its cross (`lamp_switch_cross`,
 `hopper_run_cross`: the rule on its casing's second class member, which
 must pass as the rule does), and RetractableBridge's the bridge and its
 twin, each in all eight turns and hands.
+
+**The three families of the core set's second group**, doors and lock,
+have no cross either, every sample on stone, each in all eight turns and
+hands: `entrances` is HatchEntrance of width 1 in iron and in oak and of
+width 2 in iron, and HiddenDoor, each with its twin, every case asked
+`toggle`, 64 cases; `doors3` is PistonDoor3 and its twin, asked `toggle`,
+16; and `locks` is CombinationLock at its seventeen (dial, key) pairs --
+`opens` at the three equal ones, 0, 3 and 7, and `refuses` at the
+fourteen adjacent ones -- and its twin, asked `opens` at (0, 0), 144. No
+bench step turns an item frame, so each pair is a layout written at its
+turns and the lock's proof a truth table of them. PistonDoor3 declares no
+stroke, so its scenario takes no snapshot after a `Still` and gate 8
+replays nothing of it; the hidden door's two strokes it replays. A dry
+run plans the three in 8, 16 and 15 batches a launch.
 
 **Where the copies stand.** Each case is a token test whose copies the
 driver places at planned positions: a layout holding dust or a piston at
@@ -668,6 +687,27 @@ pose. The clocks family's 64 lever-clock cases stand 2,720 copies each,
 dust being in every one of them, against the daylight clock's 10 -- most
 of its copies and chunks.
 
+The core set's second group's runs, all on 2026-11-30, each through the
+game lock on the same machine, shared with other agents' work, none of them
+waiting for it. Each family was vendored by its own run, in the order
+below, and no family fixture before them was written; the dry runs, which
+start no game, planned 64 cases in 8 batches a launch, 16 in 16 and 144 in
+15, in 1.2 s, 0.8 s and 2.2 s.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family entrances --quick` | 56.6 s | one launch of 55.3 s, 2 batches: 64 cases, 1,317 chunks; ending `gate 8: 64 travels of 16 cases replayed, 0 still poses with none` |
+| `--family doors3 --quick` | 36.2 s | one launch of 35.0 s, 1 batch: 16 cases, 1,062 chunks |
+| `--family locks --quick` | 33.0 s | one launch of 30.1 s, 3 batches: 144 cases, 574 chunks |
+| `--family doors3 --launches 1 --repeats 1` | 59.3 s | one launch of 56.2 s, 3 batches, 6,078 chunks: 16 cases at all 256 classes and 16 seams, 272 copies each, the door holding in 272 of 272 in every turn and its twin in none; nothing written |
+| `--family entrances` | 571.3 s | two launches of 280.7 s and 275.0 s, 8 batches each, 27,934 and 27,861 chunks, no players: 64 cases, 87,360 copies; wrote `fixtures/machines/entrances.json` (924,510 bytes) and `proven.py`, ending `gate 8: 64 travels of 16 cases replayed, 0 still poses with none`; the design had guessed about 12 minutes |
+| `--family doors3` | 508.8 s | two launches of 245.5 s and 241.3 s, 16 batches each, 29,988 and 30,265 chunks, no players: 16 cases, 43,520 copies; wrote `fixtures/machines/doors3.json` (844,617 bytes) and `proven.py`, no gate-8 line, since PistonDoor3 declares no stroke; the design had guessed 10 to 15 minutes |
+| `--family locks` | 237.9 s | two launches of 118.5 s and 111.7 s, 15 batches each, 1,969 and 1,719 chunks, no players: 144 cases, 1,440 copies; wrote `fixtures/machines/locks.json` (1,188,201 bytes) and `proven.py`, which then held 747 verdicts over 271 layouts (528,751 bytes); the design had guessed about 6 minutes |
+
+The width-2 hatch's, the hidden door's and the 3x3 door's 48 cases stand
+2,720 copies each, dust or a piston being in every one of them, against the
+width-1 hatches' and the lock's 10: 130,560 of the group's 132,320 copies.
+
 ### `bench_machine.py`
 
 ```bash
@@ -686,6 +726,7 @@ python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
 python tools/bench_machine.py --make-machines DIR
 python tools/bench_machine.py --make-clocks DIR
+python tools/bench_machine.py --make-doors DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -910,7 +951,7 @@ its steps and runs nothing.
 server drew for its own test, once nothing is found;
 `fixtures/machines/seeded/` is written so, and the suite judges it again
 (`SeededTests`, `SeededAwayTests`, `SeededSlicesTests`,
-`SeededMachinesTests`, `SeededClocksTests`): `hopper_run.json` was written on 2026-11-28 by
+`SeededMachinesTests`, `SeededClocksTests`, `SeededDoorsTests`): `hopper_run.json` was written on 2026-11-28 by
 `--seeded ... --vendor fixtures/machines/seeded/hopper_run.json`, over the
 run below; `away.json` and `slices.json` by the commands `--make-seeded
 --away` and `--make-slices` print, `away.json` on 2026-11-29 (one launch,
@@ -935,13 +976,24 @@ printed, run as printed through the game lock that afternoon, took one launch, t
 5.65 s for the whole command, 72 steps after no puts -- 6 uses, 33 reads
 and 2 time sets -- every count, block and sameness asked holding, and
 wrote `fixtures/machines/seeded/clocks.json`, 235,380 bytes; the making
-took 0.42 s. The
+took 0.42 s. And `doors.json` by the command `--make-doors` prints, which
+`SeededDoorsTests` judges against the world `doors_world` makes and is
+red, by name, wherever the file is not there: a development run of it
+on 2026-11-30 took one launch, the server 4.8 s, and its vendoring run
+that evening, the command `--make-doors DIR` printed run as printed
+through the game lock, one launch, the server 4.7 s by the harness's
+clock and 5.18 s for the whole command, four boxes over the two files
+it seeded and 24 steps after no puts -- 6 uses, 10 reads and 8 waits --
+every block, count and sameness asked holding; it wrote
+`fixtures/machines/seeded/doors.json`, 158,341 bytes: 63 events and 12
+reads of each of the 4 boxes, `first`, the ten its `--then` steps name
+and `last`. The making took 0.40 s. The
 files name no game: once `probe_machines.py --all` has written a new game's
 table, each is the old game's answer still and the classes that judge them
 are red, and CLAUDE.md's "Verifying" section says how they are made again.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
-world and the run's come from one function each. All four build on the
+world and the run's come from one function each. All five build on the
 world `_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
 `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
 `MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests` and
@@ -1045,23 +1097,56 @@ clock, never at a tick of their own. Where the world is made but its
 command cannot be composed -- a scenario holding a step no seeded step
 gives -- the world is left made and saved and the command is not printed,
 exit 2.
+`--make-doors DIR` (`doors_world(directory)`) makes a padded copy of
+`fixtures/modern/` into which the catalog's iron hatch of width 1, its
+hidden door, its 3x3 piston door and its combination lock at dial 0 and
+key 0 are each written by `Builder.machine` at the default `proof=`,
+unturned, at `DOORS_AT` -- floating over the fixture's ground, three cells
+of air or more between the boxes, the two piston doors at interior sites,
+classes 15 and 11, checked by `scenario.site_class` before anything is
+written -- then `finish()` run and saved. It is refused as the writer
+refuses, and so is a positional machine at a seamed site, naming the shifts
+onto an interior one, a box that overlaps another or stands anywhere but in
+air the copy stores, a machine written at any level below `run`, and
+anything `finish()` finds but what each machine leaves to the game
+(`DOORS_LEFT`): nothing of the hatch, which the static checks judge, each
+piston door's net, the 3x3 door's pistons, which declare no stroke, and the
+lock's two frame readers. The vendoring run's making left 24 such findings:
+0, 2, 19 and 3. It prints each box, the cells the run works by role (the
+hatch's lever and trapdoors; the hidden door's lever, sweep, pistons and
+homes; the 3x3 door's lever, doorway, pistons, homes and the honey's home;
+the lock's lamp, torch, readers and frames), each site and the `--seeded`
+command that works the four in place (`doors_command`): each machine
+through its own catalog scenario (`doors_steps`, through `clock_steps`), the
+hatch read open in its lever's tick and shut in the tick of the second use,
+each piston door read shut at its vendored `closed` and open at its
+`opened` (`doors_measures`, from `entrances.json` and `doors3.json`), and
+the lock's lamp and torch read lit 30 ticks on; then every box at `last`
+as at `first`; the one `doors.json` is vendored by. The lock is read as it
+is stored: its scenario's `Wake` is left out, and no seeded step makes a
+comparator read a frame again, so the lamp would read lit with a wrong key
+too -- that the lock reads its key is `locks.json`'s. Where the world is
+made but its command cannot be composed, the world is left made and saved
+and the command is not printed, exit 2.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
-world argument that exists and is not empty; `--make-machines` and
-`--make-clocks` go with nothing else at all, a world argument included.
+world argument that exists and is not empty; `--make-machines`,
+`--make-clocks` and `--make-doors` go with nothing else at all, a world
+argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
-`--make-machines` or `--make-clocks`, the world made. 1: a case whose verdict is not a
+`--make-machines`, `--make-clocks` or `--make-doors`, the world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
 harness fault, which leaves nothing judged; or where `--record` refuses
 after the run, as above; `--make-seeded`, `--make-slices`,
-`--make-machines` or `--make-clocks`, a directory that is there and holds
-something, or a refusal while the world was made, the partial world named,
-and for `--make-machines` and `--make-clocks` a world made whose `--seeded`
-command could not be printed, as above.
+`--make-machines`, `--make-clocks` or `--make-doors`, a directory that is
+there and holds something, or a refusal while the world was made, the
+partial world named, and for `--make-machines`, `--make-clocks` and
+`--make-doors` a world made whose `--seeded` command could not be printed,
+as above.
 
 A rule in another casing earns `run` this way. Write the rule out as a
 schematic and its scenario as JSON
@@ -1199,8 +1284,9 @@ the container a hopper finds at a cell. `fixtures.redstone_cases.answer`
 is the one dispatcher, the run's and the tests' alike.
 
 **The sweeps**, drawn with `noise.cell_hash` so every run asks the same,
-61,527 cases in twelve: 56,849 in the ten before the core set's first
-group, which added two of the observer and the daylight detector (below). Phase 1's five stand as committed: `hand`, 40 cases
+66,481 cases in fourteen: 56,849 in the ten before the core set's first
+group, which added two of the observer and the daylight detector, and its
+second two of the trapdoor (below). Phase 1's five stand as committed: `hand`, 40 cases
 written down with the answers expected, each beside its twin;
 `wire_shape`, 19,081 dust neighborhoods; `signal`, 8,192 balls of blocks,
 every local-power question asked at the center; `update`, 16,384 cells of
@@ -1265,6 +1351,43 @@ of the rules built on them: a detector's ticker (`getTicker` asks the level
 for its dimension type, which the grid refuses as a world read) and an
 observer's own `tick` (it takes a `ServerLevel`).
 
+And two of the trapdoor, the twelfth class of the model's families,
+classified by a table written out in the tool, `GROUP2_FAMILIES`, with the
+phase-1 six where a settle circuit holds them:
+
+- `trapdoor_update`, 4,096 cells: 1,024 balls of radius 2 drawn from the
+  signal pool as a sensor update's are, each with an iron or an oak
+  trapdoor at its center, at one facing and half, in all four of `open`
+  and `powered`; asked the center's six shape updates, whether it survives
+  and its neighbor update -- but where the model says that update would
+  move both `open` and `powered`, since the game plays the trapdoor's sound
+  there through `level.getRandom()`, which the grid refuses as a read. So
+  of each ball three cases of four are asked it, the two at rest and the
+  one that sets `powered` alone, and the run prints how many it did not ask
+  (`UNASKED`; 1,024 of 4,096 on 2026-11-30), refusing, asking nothing,
+  where a pose left unasked holds `open` and `powered` unequal or a ball
+  leaves more than one (`unasked_faults`);
+- `trapdoor_settle`, 256 circuits of the settle grammar, 858
+  configurations, each spine's end lamp a trapdoor, settled as the settle
+  sweep's are, each twin its end trapdoor's `powered` flipped with `open`
+  left as the signal has it, so the game answers it by setting `powered`
+  alone. In one circuit in four (`STOOD_EVERY`, 64 of the 256) a dust of
+  the first spine's line, dark at rest and lit thrown, stands on a top
+  trapdoor in place of its stone: asked at rest as any other, and thrown,
+  the model must not settle it -- the run refuses unless that dust and
+  every cell it feeds come back unknown naming the trapdoor (`Unrefused`)
+  -- and the game is asked one thing, whether the dust survives over the
+  trapdoor open, which gate 2 holds false (`STOOD`).
+
+Never asked, and held instead by the premises' digests and by the game runs
+of the rule built on them, `HatchEntrance`'s: a trapdoor's neighbor update
+where it moves `open`, its toggle by hand and its shape open, the ladder's
+shape and the climb up an open trapdoor over a ladder
+(`TRAPDOOR_PREMISES`: `TrapDoorBlock.neighborChanged`, `updateShape`,
+`useWithoutItem`, `toggle` and `getShape`, `LadderBlock.getShape` and
+`LivingEntity.trapdoorUsableAsLadder`, each printed new to the fixture by
+the run that wrote it).
+
 **What stops it.** Every answer of every case is compared token for token
 (gate 1), the first 20 disagreements printed with the case's cells; a hand
 case whose stated answer the game does not give, a configuration the model
@@ -1279,8 +1402,9 @@ sweep and the first thing that parted named (gate 4). Gate 4 refuses a
 sweep the committed fixture does not hold, but for one
 `fixtures/redstone_cases.py`'s `NEW_SWEEPS` names, which it prints as `gate
 4: the sweep <name> is new: the committed fixture does not hold it yet`:
-that let the two sensor sweeps be written on 2026-11-30, and `NEW_SWEEPS`
-has been empty since, every one of the twelve held as committed. Each writes nothing
+that let the two sensor sweeps be written on 2026-11-30 and the two
+trapdoor sweeps later that day, and `NEW_SWEEPS` has been empty since each
+write, every one of the fourteen held as committed. Each writes nothing
 and exits 1. The game asked must be the one the generated tables were
 written from -- the block facts, and the item registry, which sizes every
 stack the sweeps draw -- so after a game update `generate_item_registry.py`
@@ -1293,9 +1417,10 @@ agreement: the first case of every stratum of each sweep, then cases in
 order up to the sweep's cap (`CAPS`: wire shapes 256, signals 256, updates
 512, settle 12 circuits, analog 64, item updates 96, containers 40,
 item_settle 3 circuits raised as far as 5 where three do not cover every
-feature, sensor updates 100, sensor_settle 30 circuits; the hand sweeps
-whole), 1,570 cases in all -- phase 1's 1,108, phase 2's 292 and the
-sensor sweeps' 170 -- read back, answered again and composed again
+feature, sensor updates 100, sensor_settle 30 circuits, trapdoor updates
+96, trapdoor_settle 12 circuits; the hand sweeps whole), 1,704 cases in
+all -- phase 1's 1,108, phase 2's 292, the sensor sweeps' 170 and the
+trapdoor sweeps' 134 -- read back, answered again and composed again
 byte for byte, and written atomically; the game's `logs/` stays in the
 temporary directory it runs in. Exit 0 when every answer agrees, written,
 or with `--check` nothing written; 1 for a disagreement or a gate; 2 when
@@ -1317,7 +1442,13 @@ and the write after it 36.4 s, the game answering 61,527 cases in 7.9 s and
 10.1 s, every answer agreeing, gate 4 printing the ten committed sweeps as
 committed and the two new ones as new; the write took the file from
 1,836,375 bytes to 2,542,595, about 700 KB where the design had estimated
-200. Phase 1's runs, over its five sweeps alone, took
+200. Later that day, with the two trapdoor sweeps, `--check` took 32.5 s
+and the write after it 32.2 s, the game answering 66,481 cases in 6.9 s
+and 6.5 s, every answer agreeing, gate 4 printing the twelve committed
+sweeps as committed and the two new ones as new, 1,024 trapdoor updates
+not asked and the 64 stood-on circuits refused by the model and answered
+false by the game; the write took the file from 2,542,595 bytes to
+2,789,469, about 247 KB where the design had estimated 300. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 
@@ -1457,6 +1588,7 @@ s, 3.4 to 4.3 of it the resolver's, and the model answers in about 3.5.
 | `--older 26.2` again | 41.6 s | the same answers; as composed already, nothing written |
 | `--older 26.2 --check` | 40 s just after it, 36.5 s after the build's first review, 36.9 s after its second and 35.0 s over the model as phase 3 left it | the same answers each time, the server 10.8 to 12.8 s; 336,660 bytes composed, nothing written |
 | `--older 26.2 --check`, 2026-11-30 | 48.5 s | over `fixtures/redstone.json` as the sensor sweeps' write left it: the same answers, the server 15.7 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
+| `--older 26.2 --check`, later on 2026-11-30 | 36.0 s | over `fixtures/redstone.json` as the trapdoor sweeps' write left it: the same answers, the server 11.8 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
 
 ## The item registry: `generate_item_registry.py`
 

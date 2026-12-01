@@ -147,6 +147,7 @@ from heaton_voxel.craft.build.machines.layout import (  # noqa: E402
 )
 from heaton_voxel.craft.build.machines.parts import (  # noqa: E402
     _found,
+    _inferred,
     Part,
     PART_KINDS,
 )
@@ -695,7 +696,8 @@ class ConstructionTests(unittest.TestCase):
         self.assertEqual({part.kind for c in SAMPLES.values()
                           for part in c.parts},
                          set(PART_KINDS) - {"found", "piston", "slime",
-                                            "honey", "observer", "detector"})
+                                            "honey", "observer", "detector",
+                                            "trapdoor"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -7265,6 +7267,197 @@ class SensorTests(MachineSceneCase):
                                                    watching="east")])
         self.assertEqual(mirrored.needs, (("sky", (0, 0, 0)),))
         self.assertEqual(mirrored.mirrored(), c)
+
+
+#: A circuit holding group 2's part, made here from parts and no rule: an
+#: iron trapdoor flush with the top of its cell over a ladder, its open
+#: panel against the side the ladder hangs on; an oak one at the bottom of
+#: its cell against east; and a waxed copper one against south, each over
+#: a block of smooth stone.
+HATCH_IRON = (0, -1, 0)
+HATCH_LADDER = (0, -2, 0)
+HATCH_TRAPDOORS = {HATCH_IRON: ("minecraft:iron_trapdoor", "north", True),
+                   (1, -1, 0): ("minecraft:oak_trapdoor", "east", False),
+                   (2, -1, 0): ("minecraft:waxed_copper_trapdoor", "south",
+                                True)}
+
+
+def hatches() -> Circuit:
+    """:data:`HATCH_TRAPDOORS`' three trapdoors, a ladder under the iron
+    one hanging on smooth stone to its north, and smooth stone under the
+    other two."""
+    made = [stone((0, -2, -1)),
+            Part.block(HATCH_LADDER, "minecraft:ladder[facing=south]"),
+            stone((1, -2, 0)), stone((2, -2, 0))]
+    made += [Part.trapdoor(cell, block, against=against, top=top)
+             for cell, (block, against, top) in HATCH_TRAPDOORS.items()]
+    return Circuit(made, name="hatches")
+
+
+def trapdoors_of(c: Circuit) -> dict:
+    """``{local cell: (block, against, top)}`` of every trapdoor part of
+    ``c``."""
+    return {part.at: (part.intent["block"], part.intent["against"],
+                      part.intent["top"])
+            for part in c.parts if part.kind == "trapdoor"}
+
+
+class TrapdoorTests(MachineSceneCase):
+    """Group 2's part in a circuit: placed by each of the eight frames
+    exactly as the schematic route turns its state, its open panel still
+    against the side the ladder under it hangs on; through a ``.schem`` and
+    through a world, read back in every frame as itself, standing against
+    the side its frame turned its own to; mirrored as a piston's pushing
+    is; said and counted by kind; and a copper trapdoor that weathers,
+    standing in a world, never read back as one. Nothing here holds the
+    part to the game: ``HatchEntrance``'s family does that once it is
+    vendored."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_eight_frames_agree_with_the_schematic_route(self):
+        """Each frame places every trapdoor at the state the schematic
+        route (``Schematic.flipped`` and ``rotated``, the lower tier's own
+        turn of a state) puts there, and the part read back from that state
+        stands against the side the frame's heading turns its own to, at
+        the same half; the iron one's facing is still the ladder's under
+        it, so its open panel still stands against the ladder's wall. Left
+        unturned, ``against`` names another state in every frame that
+        turns, so the check is one that can fail."""
+        c = hatches()
+        route = c.to_schematic(5023)
+        turned_any = 0
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = c.turned(frame)
+                own = placed.to_schematic(5023)
+                turned = turned_route(route, frame)
+                self.assertEqual((own.size, own.offset),
+                                 (turned.size, turned.offset))
+                self.assertSequencesEqual(cells_of(own).items(),
+                                          cells_of(turned).items())
+                cells = placed.world_cells()
+                for local, (block, against, top) in HATCH_TRAPDOORS.items():
+                    cell = placed.world_cell(local)
+                    state = cells[cell]
+                    self.assertEqual(state.name, block)
+                    back = _inferred(cell, state)
+                    self.assertEqual(
+                        back, Part.trapdoor(cell, block,
+                                            against=frame.heading(against),
+                                            top=top))
+                    stayed = Part.trapdoor(cell, block, against=against,
+                                           top=top)
+                    if frame.heading(against) != against:
+                        turned_any += 1
+                        self.assertNotEqual(stayed.cells[cell], state)
+                ladder = cells[placed.world_cell(HATCH_LADDER)]
+                iron = cells[placed.world_cell(HATCH_IRON)]
+                self.assertEqual(iron.properties["facing"],
+                                 ladder.properties["facing"])
+        self.assertGreater(turned_any, 0)
+
+    def test_a_schem_gives_them_back_in_every_frame(self):
+        c = hatches()
+        for version in (3, 2):
+            with self.subTest(version=version):
+                path = os.path.join(self.directory, "hatches.schem")
+                c.to_schematic(5023).save(path, version=version)
+                back = Circuit.from_schematic(Schematic.load(path))
+                self.assertEqual(back, c)
+                self.assertEqual(trapdoors_of(back), HATCH_TRAPDOORS)
+                self.assertEqual(back.layout_digest(), c.layout_digest())
+        for origin, (facing, mirrored) in zip(SLOTS, FRAMES):
+            frame = Frame(origin, facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = c.turned(frame)
+                path = os.path.join(self.directory, "placed.schem")
+                placed.to_schematic(5023).save(path)
+                back = Circuit.from_schematic(
+                    Schematic.load(path)).at(*frame.origin)
+                self.assertEqual(back.world_cells(), placed.world_cells())
+                self.assertEqual(back.layout_digest(), placed.placed_digest())
+                self.assertEqual(
+                    sorted((against, top) for _, against, top
+                           in trapdoors_of(back).values()),
+                    sorted((frame.heading(against), top)
+                           for _, against, top in HATCH_TRAPDOORS.values()))
+
+    def test_they_read_back_off_a_world_in_every_frame(self):
+        c = hatches()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(dict(read.unplaced().blocks), dict(c.blocks))
+                self.assertEqual(trapdoors_of(read.unplaced()),
+                                 HATCH_TRAPDOORS)
+                self.assertEqual(read.layout_digest(), c.layout_digest())
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+
+    def test_a_weathering_copper_trapdoor_is_never_read_as_one(self):
+        """A copper trapdoor that weathers, standing where the waxed one
+        was, is read back as found -- its own class is turned away before
+        the part is looked up through its chain -- and the circuit read is
+        not the one laid."""
+        c = hatches()
+        _, save, placed = stamped(self, c)
+        frame, p = next(iter(placed.items()))
+        cell = p.world_cell((2, -1, 0))
+        laid = save.get_block(*cell).canonical()
+        self.assertEqual(laid.name, "minecraft:waxed_copper_trapdoor")
+        weathering = BlockState("minecraft:copper_trapdoor",
+                                dict(laid.properties)).canonical()
+        save.set_block(*cell, weathering)
+        read = Circuit.read(save, *p.box(), frame=frame).unplaced()
+        kinds = {part.at: part.kind for part in read.parts}
+        self.assertEqual(kinds[(2, -1, 0)], "found")
+        self.assertEqual(read.blocks[(2, -1, 0)].name,
+                         "minecraft:copper_trapdoor")
+        self.assertEqual(set(trapdoors_of(read)),
+                         set(HATCH_TRAPDOORS) - {(2, -1, 0)})
+        self.assertNotEqual(read.layout_digest(), c.layout_digest())
+        with self.assertRaises(NBTError) as caught:
+            Part.trapdoor((2, -1, 0), "minecraft:copper_trapdoor",
+                          against="south")
+        self.assertIn("WeatheringCopperTrapDoorBlock", str(caught.exception))
+        self.assertIn("minecraft:waxed_copper_trapdoor",
+                      str(caught.exception))
+
+    def test_the_mirror_moves_against_as_it_moves_pushing(self):
+        c = hatches()
+        mirrored = c.mirrored()
+        self.assertEqual(trapdoors_of(mirrored), {
+            (0, -1, 0): ("minecraft:iron_trapdoor", "north", True),
+            (-1, -1, 0): ("minecraft:oak_trapdoor", "west", False),
+            (-2, -1, 0): ("minecraft:waxed_copper_trapdoor", "south", True)})
+        self.assertEqual(mirrored.mirrored(), c)
+        piston = Circuit([Part.piston((1, 0, 0), pushing="east")],
+                         name="one").mirrored()
+        self.assertEqual([part.intent["pushing"] for part in piston.parts],
+                         ["west"], "against moves as pushing does")
+
+    def test_they_are_said_and_counted_by_kind(self):
+        c = hatches()
+        said = c.describe().splitlines()
+        self.assertIn("  3 smooth_stone, 1 ladder, 3 trapdoors", said)
+        self.assertIn("  iron_trapdoor at (0, -1, 0) against north, top half",
+                      said)
+        self.assertIn("  oak_trapdoor at (1, -1, 0) against east, bottom half",
+                      said)
+        self.assertEqual(c.layout_format, 1, "a trapdoor keeps no block "
+                         "entity")
+        self.assertIn("0 1 1 minecraft:iron_trapdoor[facing=south,half=top,"
+                      "open=false,powered=false,waterlogged=false]\n",
+                      c.layout_text())
+        with self.assertRaises(NBTError) as caught:
+            Circuit([Part.trapdoor((0, 0, 0), "minecraft:iron_trapdoor",
+                                   against="north")],
+                    name="kept", volume={(0, 0, 0): "access"})
+        self.assertIn("and puts a trapdoor there", str(caught.exception))
 
 
 if __name__ == "__main__":

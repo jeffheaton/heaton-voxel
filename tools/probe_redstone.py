@@ -188,8 +188,38 @@ signal, classified by a table written out here (:data:`GROUP1_FAMILIES`):
   the cell it watches sends that update -- and each twin, the rest with a
   spine's end lamp flipped, not.
 
+And two that ask of the trapdoor, classified by a table written out here
+(:data:`GROUP2_FAMILIES`, with the phase 1 six in a settle circuit):
+
+* ``trapdoor_update`` -- 4,096 cells, 1,024 balls of radius 2 drawn from
+  the signal pool as a sensor update ball is, each with an iron or an oak
+  trapdoor at its center at one facing and half in all four of ``open``
+  and ``powered``; asked of the center its six shape updates, whether it
+  survives, and its neighbor update -- but where the model says that
+  update would move both ``open`` and ``powered``, where the game plays a
+  sound through ``level.getRandom()``, which the grid refuses as a read.
+  So of each ball three cases of four are asked it, the two at rest and
+  the one that sets ``powered`` alone, and the run prints how many it did
+  not ask (:data:`UNASKED`), refusing, asking nothing, where a pose left
+  unasked holds ``open`` and ``powered`` unequal or a ball leaves more
+  than one (:func:`unasked_faults`);
+* ``trapdoor_settle`` -- 256 circuits of the settle grammar, each spine's
+  end lamp a trapdoor, settled as the settle sweep's are, each twin its end
+  trapdoor's ``powered`` flipped with ``open`` left as the signal has it,
+  so the game answers it by setting ``powered`` alone. In one circuit in
+  four (:data:`STOOD_EVERY`) a dust of the first spine's line, dark at rest
+  and lit thrown, stands on a top trapdoor in place of its stone: asked at
+  rest as any other, and thrown, the model must not settle it -- the run
+  refuses unless the dust and every cell it feeds come back unknown naming
+  that trapdoor (:class:`Unrefused`) -- and the game is asked one thing,
+  whether the dust survives over the trapdoor open, which gate 2 holds
+  false (:data:`STOOD`).
+
 Never asked, and held instead by the premises and by the game runs of the
-rules built on them: a detector's ``ticks`` (``getTicker`` asks the level for
+rules built on them: a trapdoor's neighbor update where it moves ``open``,
+its toggle by hand and its shape open, the ladder's shape and the climb up
+an open trapdoor over a ladder (:data:`TRAPDOOR_PREMISES`); a detector's
+``ticks`` (``getTicker`` asks the level for
 its dimension type, which the grid refuses as a world read) and an
 observer's own ``tick`` (it takes a ``ServerLevel``).
 
@@ -197,7 +227,8 @@ observer's own ``tick`` (it takes a ``ServerLevel``).
 token (gate 1); the first 20 disagreements are printed with the case's
 cells, and nothing is written (exit 1). So are (gate 2) a hand case whose
 stated answer the game does not give, a configuration the model settled
-that the game does not find at rest, and a twin the game finds at rest;
+that the game does not find at rest, a twin the game finds at rest, and a
+dust standing on a trapdoor its line opens that the game keeps there;
 and (gate 3) an analog answer of a committed case, of a container a
 comparator reads by the formula alone, that the formula over the case's
 tile as the game loads it does not give -- the arithmetic held to the game
@@ -212,7 +243,7 @@ again byte for byte, and written atomically.
 
 **Every sweep stands as committed** (gate 4). While the game asked is the
 one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the twelve sweeps
+``fixtures/redstone.json`` unless told), each of the fourteen sweeps
 (:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
 (seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
 committed case read back -- or nothing is written (exit 1), the sweep and
@@ -225,8 +256,10 @@ written out here, never by the model's growing ``redstone.FAMILIES`` and
 ``redstone.CONTAINER_RESTS``: the five phase 1 sweeps by
 :data:`PHASE1_FAMILIES`, the six classes the model judged when they were
 written, the five that ask of the items by :data:`PHASE2_FAMILIES`, the
-fifteen it judged when they were, and the two that ask of the sensors by
-:data:`GROUP1_FAMILIES`; so a family the model gains moves none of
+fifteen it judged when they were, the two that ask of the sensors by
+:data:`GROUP1_FAMILIES`, and the two that ask of the trapdoor by
+:data:`GROUP2_FAMILIES`, with the phase 1 six in a settle circuit
+(:data:`TRAPDOOR_FAMILIES`); so a family the model gains moves none of
 them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
@@ -329,20 +362,23 @@ SEED = 0x5EED_1D
 #: are written down, never drawn.
 SWEEP_IDS = {"hand": None, "wire_shape": 1, "signal": 2, "update": 3, "settle": 4,
              "hand_items": None, "analog": 5, "item_update": 6, "containers": 7,
-             "item_settle": 8, "sensor_update": 9, "sensor_settle": 10}
+             "item_settle": 8, "sensor_update": 9, "sensor_settle": 10,
+             "trapdoor_update": 11, "trapdoor_settle": 12}
 
 #: How many cases each drawn sweep has; for a settle sweep, how many
 #: circuits.
 COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
           "analog": 4096, "item_update": 4096, "containers": 2048, "item_settle": 256,
-          "sensor_update": 4096, "sensor_settle": 256}
+          "sensor_update": 4096, "sensor_settle": 256,
+          "trapdoor_update": 4096, "trapdoor_settle": 256}
 
 #: How many cases of each sweep the committed sample keeps (for a settle
 #: sweep, circuits, with all their configurations): tuned to the suite's
 #: budget, and never below the sweep's count of strata, which refuses.
 CAPS = {"wire_shape": 256, "signal": 256, "update": 512, "settle": 12,
         "analog": 64, "item_update": 96, "containers": 40, "item_settle": 3,
-        "sensor_update": 100, "sensor_settle": 30}
+        "sensor_update": 100, "sensor_settle": 30,
+        "trapdoor_update": 96, "trapdoor_settle": 12}
 
 #: How many circuits a settle sweep may keep where its cap does not cover
 #: every feature: ``item_settle``'s three are raised as far as five, and
@@ -1173,19 +1209,24 @@ class Circuit(NamedTuple):
     cells: dict
 
 
-def _spine(dice: Dice, z: int, away: int) -> Spine:
+def _spine(dice: Dice, z: int, away: int, *, first: str | None = None) -> Spine:
     """A spine at ``z``: a floor lever at ``x = 0``, two to six stages each
     in its own run of ``x``, then a lamp, on a stone floor running from ``x =
     -1`` to one past the lamp under the spine and under every tap and spur,
     which turn ``away`` from the other spine. A tap or a spur leaves two
-    columns between it and the next, so no two of them meet."""
+    columns between it and the next, so no two of them meet. ``first``, a
+    stage kind, is the first stage whatever its draw says: the draw is still
+    made, so every draw after it is the one it would be, and a spine drawn
+    without it is the one every committed settle sweep holds."""
     cells = {(0, 0, z): LEVER_OFF}
     kinds = set()
     lamps = []
     beside = []          # (x, length) of every tap and spur: z + away * 1..length
     x = 1
-    for _stage in range(2 + dice.below(5)):
+    for stage in range(2 + dice.below(5)):
         kind = STAGES[dice.weighted([weight for _kind, weight in STAGES])][0]
+        if stage == 0 and first is not None:
+            kind = first
         kinds.add(kind)
         if kind == "dust":
             length = dice.pick(DUST_LENGTHS)
@@ -2736,6 +2777,360 @@ def _watched_tokens(cells: dict) -> frozenset:
 
 
 # --------------------------------------------------------------------------
+# The trapdoor sweeps
+# --------------------------------------------------------------------------
+
+#: The class the two trapdoor sweeps add to what they classify their cells
+#: by, and its word, written out here as :data:`PHASE1_FAMILIES`,
+#: :data:`PHASE2_FAMILIES` and :data:`GROUP1_FAMILIES` are, never read from
+#: the model's table: the trapdoor, which reads a signal and gives none.
+#: What a ``trapdoor_update`` case is named by (:func:`stratum`) and, with
+#: the six classes of phase 1 (:data:`TRAPDOOR_FAMILIES`), what a
+#: ``trapdoor_settle`` configuration asks of (:func:`trapdoor_settle_asks`),
+#: frozen as they are when those sweeps are first committed.
+GROUP2_FAMILIES = MappingProxyType({"TrapDoorBlock": "trapdoor"})
+
+#: What a ``trapdoor_settle`` configuration asks of: the six classes of
+#: phase 1, whose blocks the settle grammar lays, and the trapdoor.
+TRAPDOOR_FAMILIES = MappingProxyType({**PHASE1_FAMILIES, **GROUP2_FAMILIES})
+
+#: The trapdoors the two sweeps draw: one that only a signal opens and one
+#: a hand opens too, each by its own class a ``TrapDoorBlock``.
+TRAPDOOR_BLOCKS = ("minecraft:iron_trapdoor", "minecraft:oak_trapdoor")
+#: A trapdoor's halves, and the ``(open, powered)`` of the four cases a
+#: ``trapdoor_update`` neighborhood is asked in, in index order.
+TRAPDOOR_HALVES = ("bottom", "top")
+TRAPDOOR_POSES = ((False, False), (False, True), (True, False), (True, True))
+
+#: What a run prints of the neighbor updates the trapdoor update sweep
+#: leaves unasked, with how many: the game's ``TrapDoorBlock
+#: .neighborChanged`` plays a sound wherever it moves ``open`` (javap, 26.3,
+#: 33-73), and ``playSound`` reads ``level.getRandom()``, which the grid
+#: refuses as a read of the world.
+UNASKED = ("trapdoor_update: {count} of {cases} neighbor updates not asked, where "
+           "the model says both open and powered would change: the game plays a "
+           "sound there, through level.getRandom(), which the grid refuses as a read; "
+           "held by the premises and by the hatch's game runs")
+
+
+#: Gate 2's words for the stood-on stratum of ``trapdoor_settle``, once
+#: every stood case has passed it.
+STOOD = ("trapdoor_settle: {count} stood-on circuits of {circuits}: with the lever "
+         "thrown the model refuses each, its dust and all the dust feeds unknown "
+         "naming the trapdoor its line opens, and the game's survives of that dust "
+         "over the trapdoor open is false for each")
+
+
+def _trapdoor_of(block: str, facing: str, half: str, opened: bool, powered: bool):
+    """A dry trapdoor of ``block``, as the game loads it."""
+    return _state(f"{block}[facing={facing},half={half},open={str(opened).lower()},"
+                  f"powered={str(powered).lower()},waterlogged=false]")
+
+
+def _sounds(cells: dict, tiles) -> bool:
+    """Whether the model says the trapdoor at the center of ``cells`` would
+    move both ``open`` and ``powered`` at its neighbor update, where the
+    game plays a sound the grid cannot answer. An update the model cannot
+    give is asked, so the game says what it is."""
+    found = redstone.next_update(PlanView.of(cells, block_entities=tiles), O)
+    if (not isinstance(found, redstone.Update) or not found.neighbor
+            or found.neighbor[0] != "set"):
+        return False
+    stored, after = cells[O].properties, found.neighbor[1].properties
+    return stored["open"] != after["open"] and stored["powered"] != after["powered"]
+
+
+def unasked_faults(updates) -> list:
+    """What is wrong with the neighbor updates the trapdoor update sweep
+    leaves unasked, one line each: the game plays its sound only where a
+    trapdoor's ``open`` and ``powered`` both differ from its signal, which
+    is a yes or no, so a pose left unasked holds the two equal, and of a
+    neighborhood's four poses (:data:`TRAPDOOR_POSES`) one at most is
+    left. A run refuses on any line, asking nothing, rather than let a
+    model that says "both change" too often leave updates unasked with
+    only a count to show for it."""
+    faults = []
+    by_ball = {}
+    for made in updates:
+        if "neighbor" in made.asks:
+            continue
+        props = made.cells[O].properties
+        by_ball.setdefault(made.index // len(TRAPDOOR_POSES), []).append(made.index)
+        if props["open"] != props["powered"]:
+            faults.append(
+                f"trapdoor_update {made.index}: its neighbor update is left unasked "
+                f"with open={props['open']} and powered={props['powered']}, where the "
+                f"game plays its sound only for a trapdoor whose open and powered are "
+                f"equal")
+    for ball, indices in sorted(by_ball.items()):
+        if len(indices) > 1:
+            faults.append(
+                f"trapdoor_update neighborhood {ball}: {len(indices)} of its "
+                f"{len(TRAPDOOR_POSES)} poses leave the neighbor update unasked "
+                f"({', '.join(map(str, indices))}), where one at most moves both open "
+                f"and powered")
+    return faults
+
+
+def trapdoor_update_case(index: int, pools: Pools) -> Generated:
+    """A trapdoor at the center of a ball of radius 2 drawn from the signal
+    pool, as a sensor update ball is drawn (:func:`_sensor_draw`): the
+    neighborhood ``index // 4``, its block (:data:`TRAPDOOR_BLOCKS`), facing
+    and half drawn with it, so the four cases of a neighborhood hold the
+    same cells but for the center, which is in each of
+    :data:`TRAPDOOR_POSES` by ``index % 4``, dry. Asked of the center: its
+    six shape updates, whether it survives, and its neighbor update -- but
+    where the model says that update would move both ``open`` and
+    ``powered`` (:func:`_sounds`), where the game plays a sound through
+    ``level.getRandom()``, which the grid refuses: so of each neighborhood
+    the two cases at rest and the one that sets ``powered`` alone are asked
+    it. Every block that holds a block entity is given its bare tile."""
+    neighborhood, pose = divmod(index, len(TRAPDOOR_POSES))
+    dice = Dice(SWEEP_IDS["trapdoor_update"], neighborhood)
+    block = dice.pick(TRAPDOOR_BLOCKS)
+    facing = dice.pick(HORIZONTAL)
+    half = dice.pick(TRAPDOOR_HALVES)
+    cells = {O: _trapdoor_of(block, facing, half, *TRAPDOOR_POSES[pose])}
+    for offset in BALL2:
+        if offset not in cells:
+            cells[offset] = _sensor_draw(dice, pools, far=sum(map(abs, offset)) == 2)
+    laid = _laid(cells)
+    tiles = _tiles_for(dice, pools, laid, {}, fill=False) or None
+    asks = [*(f"shape:{side}" for side in SIDES), "survives"]
+    if not _sounds(laid, tiles):
+        asks.append("neighbor")
+    return Generated("trapdoor_update", index, O, laid, tuple(asks), tiles=tiles)
+
+
+def _trapdoor_stratum(made: Generated, by_token: dict) -> str:
+    """A trapdoor update case's stratum: its block, its half, its ``open``
+    and ``powered``, and the kind of its neighbor update as the game
+    answered it, or ``not asked``."""
+    center = made.cells[O]
+    props = center.properties
+    word = center.name.split(":")[1].split("_")[0]
+    neighbor = by_token.get("neighbor")
+    kind = "not asked" if neighbor is None else _neighbor_kind(neighbor)
+    return (f"{word} trapdoor, {props['half']}, "
+            f"{'open' if props['open'] == 'true' else 'shut'}, "
+            f"{'powered' if props['powered'] == 'true' else 'unpowered'}, neighbor {kind}")
+
+
+class TrapdoorSpine(NamedTuple):
+    """One spine of a trapdoor settle circuit, as :class:`Spine` is, its
+    end a trapdoor; and, where its line stands a dust on a top trapdoor, that
+    dust (``stood``) and the trapdoor under it (``floor``), else None."""
+
+    lever: tuple
+    end: tuple
+    lamps: tuple
+    cells: dict
+    kinds: frozenset
+    stood: tuple | None = None
+    floor: tuple | None = None
+
+
+#: One trapdoor settle circuit in this many stands a dust of its first
+#: spine's line on a top trapdoor: 64 of the 256.
+STOOD_EVERY = 4
+
+
+def _trapdoor_end(dice: Dice, spine: Spine) -> TrapdoorSpine:
+    """``spine`` with a trapdoor drawn for its end lamp -- its block, facing
+    and half -- shut and unpowered; its kinds gain ``trapdoor <word>
+    <half>``."""
+    block = dice.pick(TRAPDOOR_BLOCKS)
+    facing = dice.pick(HORIZONTAL)
+    half = dice.pick(TRAPDOOR_HALVES)
+    cells = {**spine.cells, spine.end: state_text(_trapdoor_of(block, facing, half, False,
+                                                            False))}
+    word = block.split(":")[1].split("_")[0]
+    return TrapdoorSpine(spine.lever, spine.end, spine.lamps, cells,
+                         frozenset({*spine.kinds, f"trapdoor {word} {half}"}))
+
+
+def _line_power(cells: dict, lever, thrown: bool) -> dict:
+    """``{cell: power}`` of every dust of ``cells`` once the model settles
+    them, the lever at ``lever`` thrown or not."""
+    forced = {lever: redstone.worked(_state(cells[lever]))} if thrown else None
+    laid = _laid(cells)
+    settled = _settled(PlanView.of(laid), laid, forced)
+    return {cell: int(state.properties["power"]) for cell, state in settled.items()
+            if state.name == WIRE}
+
+
+def _stand(dice: Dice, circuit_cells: dict, spine: TrapdoorSpine) -> TrapdoorSpine:
+    """``spine`` with one dust of its line, at its own height on the stone
+    floor, standing on a top trapdoor in place of its stone -- a dust dark
+    at rest and lit with the lever thrown, as the model settles the circuit
+    with stone there, so its line opens the trapdoor under itself; the
+    dust, the trapdoor's block and its facing drawn. Its kinds gain
+    ``stood``. Left as it is where no dust of its line is so."""
+    z = spine.lever[2]
+    rest = _line_power(circuit_cells, spine.lever, False)
+    thrown = _line_power(circuit_cells, spine.lever, True)
+    candidates = [cell for cell in sorted(rest)
+                  if cell[1] == 0 and cell[2] == z and cell[0] > 0
+                  and state_text(_state(circuit_cells.get((cell[0], -1, z), AIR))) == STONE
+                  and rest[cell] == 0 and thrown.get(cell, 0) > 0]
+    if not candidates:
+        return spine
+    dust = dice.pick(candidates)
+    floor = (dust[0], -1, z)
+    block = dice.pick(TRAPDOOR_BLOCKS)
+    facing = dice.pick(HORIZONTAL)
+    cells = {**spine.cells, floor: state_text(_trapdoor_of(block, facing, "top", False,
+                                                        False))}
+    return spine._replace(cells=cells, kinds=frozenset({*spine.kinds, "stood"}),
+                          stood=dust, floor=floor)
+
+
+def trapdoor_circuit(number: int) -> Circuit:
+    """Trapdoor settle circuit ``number``: spine A at ``z = 0``, and one
+    time in three spine B at ``z = 6``, as :func:`circuit` lays them, each
+    spine's end lamp a trapdoor (:func:`_trapdoor_end`). In one circuit in
+    :data:`STOOD_EVERY` spine A's first stage is a run of dust whatever its
+    draw says, and one dust of its line stands on a top trapdoor
+    (:func:`_stand`)."""
+    dice = Dice(SWEEP_IDS["trapdoor_settle"], number)
+    stood = number % STOOD_EVERY == 0
+    spines = [_trapdoor_end(dice, _spine(dice, 0, -1, first="dust" if stood else None))]
+    if dice.below(3) == 0:
+        spines.append(_trapdoor_end(dice, _spine(dice, 6, 1)))
+    if stood:
+        every = {cell: state for spine in spines for cell, state in spine.cells.items()}
+        spines[0] = _stand(dice, every, spines[0])
+    cells = {}
+    for spine in spines:
+        cells.update(spine.cells)
+    return Circuit(number, tuple(spines), _laid(cells))
+
+
+def trapdoor_settle_asks(cells: dict) -> tuple:
+    """Every cell of :data:`TRAPDOOR_FAMILIES`: its shape update from each
+    side and its neighbor update, cell by cell in ``(y, z, x)`` order."""
+    asks = []
+    for cell in _ordered(cells):
+        if _family_word(cells[cell], TRAPDOOR_FAMILIES) is None:
+            continue
+        at = _where(cell)
+        asks.extend(f"shape:{side}{at}" for side in SIDES)
+        asks.append(f"neighbor{at}")
+    return tuple(asks)
+
+
+def _load_of(state) -> str:
+    """What a trapdoor settle load reads: a lamp ``lit`` or ``dark``, a
+    trapdoor ``open`` or ``shut``."""
+    props = state.properties
+    if "lit" in props:
+        return "lit" if props["lit"] == "true" else "dark"
+    return "open" if props["open"] == "true" else "shut"
+
+
+def _trapdoor_twin(state):
+    """A trapdoor settle twin's end: a trapdoor with ``powered`` flipped and
+    ``open`` left as the signal has it, so the game answers its neighbor
+    update by setting ``powered`` alone, which plays no sound."""
+    return state.with_properties(powered="false" if state.properties["powered"] == "true"
+                                 else "true")
+
+
+class Unrefused(Exception):
+    """The model settled a thrown circuit whose dust stands on a trapdoor its
+    line opens, or left a cell that dust feeds judged: nothing is asked."""
+
+
+def _names(value, door) -> bool:
+    """Whether ``value`` is an :class:`~heaton_voxel.craft.redstone.Unknown`
+    naming the trapdoor at ``door``, by its cells or in its words."""
+    return isinstance(value, redstone.Unknown) and (
+        door in value.cells or str(door) in value.reason)
+
+
+def _fed_by(rest: dict, spine: TrapdoorSpine, thrown) -> list:
+    """The cells of :data:`TRAPDOOR_FAMILIES` the stood dust of ``spine``
+    feeds: with stone in place of its trapdoor and its lever thrown, every
+    one but the dust whose settled state the model gives otherwise with the
+    dust gone, in cell order."""
+    held = {**rest, spine.floor: _state(STONE)}
+    gone = {cell: state for cell, state in held.items() if cell != spine.stood}
+    forced = {spine.lever: thrown}
+    standing = _settled(PlanView.of(held), held, forced)
+    without = _settled(PlanView.of(gone), gone, forced)
+    return [cell for cell in sorted(standing)
+            if cell != spine.stood and _family_word(standing[cell], TRAPDOOR_FAMILIES)
+            and standing[cell] != without.get(cell)]
+
+
+def _stood_case(number: int, slot: int, spine: TrapdoorSpine, rest: dict) -> Generated:
+    """The configuration of a stood spine with its lever thrown, which the
+    model must not settle: :class:`Unrefused` unless the settle gives the
+    stood dust, and every cell it feeds (:func:`_fed_by`), an
+    :class:`~heaton_voxel.craft.redstone.Unknown` naming the trapdoor under
+    it. The case asks the game one thing, whether that dust survives over
+    the rest with the lever thrown and the trapdoor open, which gate 2 holds
+    false; its kind is ``stood``, at a worked configuration's index, with no
+    twin and no load read."""
+    thrown = redstone.worked(rest[spine.lever])
+    found = redstone.settle(PlanView.of(rest), list(rest), forced={spine.lever: thrown})
+    fed = _fed_by(rest, spine, thrown)
+    judged = [cell for cell in (spine.stood, *fed)
+              if not _names(found.states.get(cell), spine.floor)]
+    if judged:
+        cell = judged[0]
+        raise Unrefused(
+            f"trapdoor settle circuit {number}: with its lever at {spine.lever} thrown, "
+            f"the dust at {spine.stood} stands on the trapdoor at {spine.floor}, which "
+            f"its line opens, and the model gives {cell} as "
+            f"{found.states.get(cell)!r}, not unknown naming the trapdoor"
+            + (f" ({len(judged)} cells so)" if len(judged) > 1 else ""))
+    door = rest[spine.floor]
+    cells = {**rest, spine.lever: thrown,
+             spine.floor: door.with_properties(open="true", powered="true")}
+    return Generated("trapdoor_settle", SETTLE_SLOTS * number + 1 + 2 * slot, O,
+                     _laid(cells), (f"survives{_where(spine.stood)}",), circuit=number,
+                     kind="stood", driver=spine.lever, loads={})
+
+
+@functools.lru_cache(maxsize=32)
+def trapdoor_settle_cases(number: int) -> tuple:
+    """Every configuration of trapdoor settle circuit ``number``, as cases,
+    as :func:`settle_cases` makes them, each load read ``lit`` or ``dark``,
+    ``open`` or ``shut``: at rest, then each spine's lever thrown, and that
+    with the spine's end trapdoor's ``powered`` flipped (:func:`_trapdoor_twin`),
+    which the game must not find at rest -- but for a stood spine, whose
+    thrown configuration the model must not settle, and whose one case asks
+    whether its dust survives (:func:`_stood_case`)."""
+    made = trapdoor_circuit(number)
+    loads = tuple(load for spine in made.spines for load in spine.lamps)
+
+    def read(cells):
+        return {load: _load_of(cells[load]) for load in loads}
+
+    rest = _settled(PlanView.of(made.cells), made.cells)
+    out = [Generated("trapdoor_settle", SETTLE_SLOTS * number, O, _laid(rest),
+                     trapdoor_settle_asks(rest), circuit=number, kind="rest",
+                     written=made.cells, loads=read(rest))]
+    view = PlanView.of(rest)
+    for slot, spine in enumerate(made.spines):
+        if spine.stood is not None:
+            out.append(_stood_case(number, slot, spine, rest))
+            continue
+        thrown = redstone.worked(rest[spine.lever])
+        active = _settled(view, rest, forced={spine.lever: thrown})
+        out.append(Generated("trapdoor_settle", SETTLE_SLOTS * number + 1 + 2 * slot, O,
+                             _laid(active), trapdoor_settle_asks(active), circuit=number,
+                             kind="worked", driver=spine.lever, loads=read(active)))
+        twin = {**active, spine.end: _trapdoor_twin(active[spine.end])}
+        out.append(Generated("trapdoor_settle", SETTLE_SLOTS * number + 2 + 2 * slot, O,
+                             _laid(twin), trapdoor_settle_asks(twin), circuit=number,
+                             kind="twin", driver=spine.lever, lamp=spine.end,
+                             loads=read(twin)))
+    return tuple(out)
+
+
+# --------------------------------------------------------------------------
 # Every case, by sweep and index
 # --------------------------------------------------------------------------
 
@@ -2763,12 +3158,14 @@ def case(sweep: str, index: int, pools: Pools | None = None):
 #: each settle sweep a circuit's configurations from its number.
 _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update_case,
           "analog": analog_case, "item_update": item_update_case,
-          "containers": containers_case, "sensor_update": sensor_update_case}
+          "containers": containers_case, "sensor_update": sensor_update_case,
+          "trapdoor_update": trapdoor_update_case}
 _CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases,
-                   "sensor_settle": sensor_settle_cases}
+                   "sensor_settle": sensor_settle_cases,
+                   "trapdoor_settle": trapdoor_settle_cases}
 #: Each settle sweep's circuit, as its grammar writes it, by number.
 _CIRCUITS = {"settle": circuit, "item_settle": item_circuit,
-             "sensor_settle": sensor_circuit}
+             "sensor_settle": sensor_circuit, "trapdoor_settle": trapdoor_circuit}
 
 
 def sweep_cases(sweep: str, pools: Pools) -> tuple:
@@ -2805,6 +3202,24 @@ SENSOR_PREMISES = (
       "onPlace")),
     ("net.minecraft.world.level.block.DaylightDetectorBlock",
      ("ownSignal", "updateSignalStrength", "tickEntity", "getTicker")),
+)
+
+#: The trapdoor's methods among :data:`PREMISES`, which a fixture vendored
+#: before the two trapdoor sweeps does not digest: its neighbor update and
+#: its shape update, which the trapdoor update sweep asks -- but the
+#: neighbor update that moves ``open``, whose sound reads
+#: ``level.getRandom()``, which the grid refuses -- and what no sweep asks:
+#: a hand's toggle (``useWithoutItem``, ``toggle``), the shape an open one
+#: has, the ladder's shape it stands in for, and the rule that lets a body
+#: climb an open trapdoor over a ladder (``LivingEntity
+#: .trapdoorUsableAsLadder``), which the hatch's walk is built on. So a game
+#: update that moves any of them is named, and the unasked ones are held by
+#: the hatch's game runs and by reading the bytecode again.
+TRAPDOOR_PREMISES = (
+    ("net.minecraft.world.level.block.TrapDoorBlock",
+     ("neighborChanged", "updateShape", "useWithoutItem", "toggle", "getShape")),
+    ("net.minecraft.world.level.block.LadderBlock", ("getShape",)),
+    ("net.minecraft.world.entity.LivingEntity", ("trapdoorUsableAsLadder",)),
 )
 
 #: The methods whose bytecode ``heaton_voxel.craft.redstone`` ports, by
@@ -2881,6 +3296,7 @@ PREMISES = (
     ("net.minecraft.world.level.block.entity.HopperBlockEntity",
      ("getContainerAt", "getBlockContainer", "getEntityContainer", "tryMoveItems")),
     *SENSOR_PREMISES,
+    *TRAPDOOR_PREMISES,
 )
 
 
@@ -3132,7 +3548,9 @@ def check_cases(cases, game) -> list:
     at rest, but a twin's flipped load, which must not be -- an unpowered
     observer of a sensor settle configuration at rest where its shape update
     from the side it faces schedules its pulse (:data:`WATCHED`), since only
-    a change of the cell it watches sends that update."""
+    a change of the cell it watches sends that update; and a trapdoor settle
+    configuration of kind ``stood`` answered ``0``: the dust standing on a
+    trapdoor its line opens does not survive it open."""
     faults = []
     for made, said in zip(cases, game):
         by_token = dict(zip(made.asks, said))
@@ -3161,8 +3579,16 @@ def check_cases(cases, game) -> list:
                         f"the hand case {made.name} expected {token} = {wanted}, the "
                         f"game answered {by_token[token]}: the expectation or the "
                         f"game changed; read the bytecode again")
-        elif made.sweep in ("settle", "sensor_settle"):
-            words = "settle" if made.sweep == "settle" else "sensor settle"
+        elif made.sweep in ("settle", "sensor_settle", "trapdoor_settle"):
+            words = made.sweep.replace("_", " ")
+            if made.kind == "stood":
+                for token, answer_ in by_token.items():
+                    if answer_ != "0":
+                        faults.append(
+                            f"{words} circuit {made.circuit} (stood): the game keeps the "
+                            f"dust @{token.partition('@')[2]} on the trapdoor its line "
+                            f"opens: {token} = {answer_}, where it must drop it")
+                continue
             lamp = None if made.lamp is None else ",".join(map(str, made.lamp))
             watched = (_watched_tokens(made.cells) if made.sweep == "sensor_settle"
                        else frozenset())
@@ -3312,6 +3738,8 @@ def stratum(made: Generated, said) -> str:
         return _item_stratum(made, by_token)
     if made.sweep == "sensor_update":
         return _sensor_stratum(made, by_token)
+    if made.sweep == "trapdoor_update":
+        return _trapdoor_stratum(made, by_token)
     if made.sweep == "containers":
         center = made.cells.get(O)
         chain = classes_of(center.name) if center is not None else ()
@@ -3517,12 +3945,13 @@ ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where 
 #: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: The sweeps gate 4 holds, in their order: all twelve, each as the fixture
-#: holds it while the game asked is the fixture's -- but a sweep of
+#: The sweeps gate 4 holds, in their order: all fourteen, each as the
+#: fixture holds it while the game asked is the fixture's -- but a sweep of
 #: :data:`~fixtures.redstone_cases.NEW_SWEEPS` the fixture does not hold
 #: yet, which is said to be new. Each classifies its cells by a table
 #: written out here (:data:`PHASE1_FAMILIES`, :data:`PHASE2_FAMILIES`,
-#: :data:`GROUP1_FAMILIES`), so a family the model gains moves none of them.
+#: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`), so a family the model
+#: gains moves none of them.
 HELD_SWEEPS = SWEEPS
 
 #: Gate 4's words for a sweep of :data:`~fixtures.redstone_cases.NEW_SWEEPS`
@@ -3666,17 +4095,24 @@ def read_back(text: str) -> Redstone:
     return document
 
 
-#: The :data:`SENSOR_PREMISES` methods no sweep asks the grid, even
-#: through another: an observer's own tick and its ``onPlace``, and the
-#: daylight detector's ticker and what it runs. A digest of one that moves
-#: is held by no answer here, so :func:`premise_changes` says the rules'
-#: game runs decide it, a prompt to read the bytecode again.
+#: The :data:`SENSOR_PREMISES` and :data:`TRAPDOOR_PREMISES` methods no
+#: sweep asks the grid, even through another: an observer's own tick and its
+#: ``onPlace``, the daylight detector's ticker and what it runs, and a
+#: trapdoor's toggle by hand, its shape, the ladder's and the climb over
+#: one. A digest of one that moves is held by no answer here, so
+#: :func:`premise_changes` says the rules' game runs decide it, a prompt to
+#: read the bytecode again.
 UNASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.ObserverBlock", "tick"),
     ("net.minecraft.world.level.block.ObserverBlock", "onPlace"),
     ("net.minecraft.world.level.block.DaylightDetectorBlock", "updateSignalStrength"),
     ("net.minecraft.world.level.block.DaylightDetectorBlock", "tickEntity"),
     ("net.minecraft.world.level.block.DaylightDetectorBlock", "getTicker"),
+    ("net.minecraft.world.level.block.TrapDoorBlock", "useWithoutItem"),
+    ("net.minecraft.world.level.block.TrapDoorBlock", "toggle"),
+    ("net.minecraft.world.level.block.TrapDoorBlock", "getShape"),
+    ("net.minecraft.world.level.block.LadderBlock", "getShape"),
+    ("net.minecraft.world.entity.LivingEntity", "trapdoorUsableAsLadder"),
 })
 
 
@@ -3909,9 +4345,23 @@ def main(argv=None) -> int:
             print(f"the model could not settle a settle circuit, which the grammar "
                   f"makes feed-forward: {unsettled}", file=sys.stderr)
             return 1
+        except Unrefused as unrefused:
+            print(f"the model judged what a trapdoor its circuit opens drops: "
+                  f"{unrefused}; nothing asked", file=sys.stderr)
+            return 1
         print(f"  {sweep}: {len(by_sweep[sweep])} cases made in "
               f"{time.monotonic() - made_at:.1f} s", file=sys.stderr)
     every = [made for sweep in SWEEPS for made in by_sweep[sweep]]
+    updates = by_sweep["trapdoor_update"]
+    print(UNASKED.format(count=sum("neighbor" not in made.asks for made in updates),
+                         cases=len(updates)))
+    unasked = unasked_faults(updates)
+    if unasked:
+        print(f"the model leaves {len(unasked)} trapdoor updates unasked that the game "
+              f"would answer without a sound; nothing asked", file=sys.stderr)
+        for fault in unasked[:20]:
+            print(f"  {fault}", file=sys.stderr)
+        return 1
     missing = asked_kinds(every) - set(KINDS)
     if missing:
         print(f"the probe asks {sorted(missing)}, which no dispatcher answers",
@@ -3958,6 +4408,9 @@ def main(argv=None) -> int:
             print(f"  {fault}")
         return 1
 
+    stood = [made for made in by_sweep["trapdoor_settle"] if made.kind == "stood"]
+    print(STOOD.format(count=len(stood), circuits=len(
+        {made.circuit for made in by_sweep["trapdoor_settle"]})))
     sweeps = {}
     committed = []
     for sweep in SWEEPS:

@@ -480,10 +480,13 @@ def shipped(*parts: str):
 #: twins, ``lights``, NightLights' two and SwitchedLights' one and their
 #: twins, and ``clocks``, RepeaterClock's two, HopperClock's two and
 #: DaylightClock, as it stands by day and at night, and their twins, which
-#: the core set's first group added on 2026-11-30. A phase that vendors a
-#: family adds it here.
-FAMILIES = ("amenities", "bench", "clocks", "doors", "itemways", "lights", "motion",
-            "parts", "pistons", "sensors", "sorters")
+#: the core set's first group added on 2026-11-30; and ``entrances``,
+#: HatchEntrance's three samples and HiddenDoor and their twins,
+#: ``doors3``, PistonDoor3 and its twin, and ``locks``, CombinationLock's
+#: seventeen (dial, key) pairs and its twin, which the core set's second
+#: group added the same day. A phase that vendors a family adds it here.
+FAMILIES = ("amenities", "bench", "clocks", "doors", "doors3", "entrances", "itemways",
+            "lights", "locks", "motion", "parts", "pistons", "sensors", "sorters")
 
 #: The families the core set's first group vendored, and how many verdicts
 #: each added to the shipped table over how many layouts: ObserverTap's
@@ -493,10 +496,22 @@ FAMILIES = ("amenities", "bench", "clocks", "doors", "itemways", "lights", "moti
 #: and its twin.
 GROUP1_FAMILIES = {"sensors": (48, 6), "lights": (48, 6), "clocks": (88, 11)}
 
+#: The families the core set's second group vendored, and how many verdicts
+#: each added to the shipped table over how many layouts: HatchEntrance's
+#: three samples and HiddenDoor, and their twins, in eight frames (six
+#: hatch layouts and the door's two); PistonDoor3 and its twin; and
+#: CombinationLock's seventeen (dial, key) pairs and its twin.
+GROUP2_FAMILIES = {"entrances": (64, 8), "doors3": (16, 2), "locks": (144, 18)}
+
 #: The shipped table's size once the first group's families were vendored:
 #: the 339 verdicts over 220 layouts before them, each as it was, and the
-#: group's 184 over 23.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 523, 243
+#: group's 184 over 23. What the second group found standing.
+BEFORE_GROUP2 = (523, 243)
+
+#: The shipped table's size once the second group's families were
+#: vendored: the 523 verdicts over 243 layouts before them, each as it
+#: was, and the group's 224 over 28.
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 747, 271
 
 
 def shipped_families() -> dict:
@@ -7019,14 +7034,16 @@ class PinTests(unittest.TestCase):
     in pure Python, finds the verdict the shipped ``proven.py`` holds for
     it; every case of every family fixture -- the bench's, the part rigs',
     the piston rigs', LampSwitch's, HopperRun's, RetractableBridge's,
-    PistonDoor's and ItemSorter's, and the first group's ObserverTap's,
+    PistonDoor's and ItemSorter's, the first group's ObserverTap's,
     NightLights', SwitchedLights', RepeaterClock's, HopperClock's and
-    DaylightClock's -- is the case the code compiles now, and its record is what its traces,
-    judged again, say, at sites the planner stands copies at, its casing
-    class its circuit's or none, and its travels what its first trace's
-    poses show; the shipped table names the two rules after phase 3,
-    PistonDoor and ItemSorter, and the first group's six, at 26.3 in every
-    frame, 523 verdicts over 243 layouts in all; one block changed
+    DaylightClock's, and the second group's HatchEntrance's, HiddenDoor's,
+    PistonDoor3's and CombinationLock's -- is the case the code compiles
+    now, and its record is what its traces, judged again, say, at sites the
+    planner stands copies at, its casing class its circuit's or none, and
+    its travels what its first trace's poses show; the shipped table names
+    the two rules after phase 3, PistonDoor and ItemSorter, the first
+    group's six and the second group's four, at 26.3 in every frame, 747
+    verdicts over 271 layouts in all; one block changed
     finds no verdict, and says so by name; and a record that keeps no trace
     is let by only where it is a pass that may differ by chance, and
     refused by name wherever a trace would be read."""
@@ -7074,12 +7091,18 @@ class PinTests(unittest.TestCase):
         every class and sixteen seamed residues, two launches of five
         repeats, run in 26.3 at DataVersion 5023: where
         ``Builder.machine``'s run proofs for the two rules come from. A
-        case no verdict pins fails naming the command that runs it."""
-        families = {"piston_door": "doors", "item_sorter": "sorters"}
-        found = {family: 0 for family in families.values()}
+        case no verdict pins fails naming the command that runs it.
+
+        The door's cases are chosen by their exact rule names, never by the
+        prefix ``piston_door``, which the 3x3 door and its twin
+        (``piston_door_3x3``, family ``doors3``) share: those are pinned by
+        ``tests/test_group2_runs.py``."""
+        families = {"piston_door": "doors", "piston_door_twin": "doors"}
+        found = {"doors": 0, "sorters": 0}
         for key, case in sorted(compiled_cases().items()):
-            family = next((families[stem] for stem in families
-                           if case.rule.startswith(stem)), None)
+            family = families.get(case.rule)
+            if family is None and case.rule.startswith("item_sorter"):
+                family = "sorters"
             if family is None:
                 continue
             with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored)):
@@ -7112,10 +7135,12 @@ class PinTests(unittest.TestCase):
         residue, one copy an execution covering every site, where it holds
         none; two launches of five repeats, run in 26.3 at DataVersion
         5023. So each family adds the verdicts and layouts
-        :data:`GROUP1_FAMILIES` counts, and the shipped table holds 523
-        verdicts over 243 layouts: the 339 over 220 before the group, and
-        its 184 over 23. A case no verdict pins fails naming the command
-        that runs it."""
+        :data:`GROUP1_FAMILIES` counts, and the shipped table held 523
+        verdicts over 243 layouts after it: the 339 over 220 before the
+        group, and its 184 over 23 -- which the second group's families
+        leave as they were (:data:`BEFORE_GROUP2`), and the whole table now
+        :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`. A case no
+        verdict pins fails naming the command that runs it."""
         found = {family: 0 for family in GROUP1_FAMILIES}
         pins = {family: set() for family in GROUP1_FAMILIES}
         for key, case in sorted(compiled_cases().items()):
@@ -7145,8 +7170,75 @@ class PinTests(unittest.TestCase):
         self.assertEqual(counted, GROUP1_FAMILIES)
         self.assertEqual({v.family for vs in proven.VERDICTS.values() for v in vs}
                          & set(GROUP1_FAMILIES), set(GROUP1_FAMILIES))
+        earlier = {pin: found for pin, found in proven.VERDICTS.items()
+                   if not {v.family for v in found} & set(GROUP2_FAMILIES)}
+        self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
+                         BEFORE_GROUP2)
         self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
                           len(proven.VERDICTS)), (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
+
+    def test_the_shipped_table_names_the_second_groups_four_rules_at_26_3(self):
+        """Every case the second group's catalog samples compile, in each
+        of the eight frames -- HatchEntrance's three and HiddenDoor and
+        their twins (``entrances``), PistonDoor3 and its twin (``doors3``),
+        CombinationLock's seventeen pairs and its twin (``locks``) -- finds,
+        by its pin and frame, the shipped verdict of its rule and family,
+        its turned layout placed and its one scenario with that scenario's
+        digest; a pass for a rule and a fail for a twin; positional at
+        every class and sixteen seamed residues where its layout holds dust
+        or a piston (the hatch of width 2 and both doors), and at every
+        class and no residue, one copy an execution covering every site,
+        where it holds neither (the hatches of width 1 and every lock); two
+        launches of five repeats, run in 26.3 at DataVersion 5023. So each
+        family adds the verdicts and layouts :data:`GROUP2_FAMILIES`
+        counts, no layout of the group's shares a pin with one before it,
+        and the shipped table holds :data:`SHIPPED_VERDICTS` verdicts over
+        :data:`SHIPPED_LAYOUTS` layouts: the 523 over 243 before the group
+        and its 224 over 28. A case no verdict pins fails naming the
+        command that runs it."""
+        found = {family: 0 for family in GROUP2_FAMILIES}
+        pins = {family: set() for family in GROUP2_FAMILIES}
+        positional = {family: set() for family in GROUP2_FAMILIES}
+        for key, case in sorted(compiled_cases().items()):
+            if case.family not in GROUP2_FAMILIES:
+                continue
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored),
+                              scenario=case.local.name):
+                verdict = sc.verdict_for(case.pin, case.facing, case.mirrored)
+                self.assertIsNotNone(verdict, sc.pin_message(case))
+                self.assertEqual(
+                    (verdict.rule, verdict.family, verdict.placed, verdict.scenarios,
+                     verdict.scenario_digests, verdict.outcome, verdict.positional,
+                     verdict.classes, len(verdict.seams), verdict.launches,
+                     verdict.repeats, verdict.game, verdict.data_version),
+                    (case.rule, case.family, case.placed, (case.local.name,),
+                     (case.local.digest(),), case.expect, case.positional,
+                     proven.ALL_CLASSES, pm.SEAMS if case.positional else 0,
+                     pm.LAUNCHES, pm.REPEATS, "26.3", 5023),
+                    sc.pin_message(case))
+                found[case.family] += 1
+                pins[case.family].add(case.pin)
+                if case.positional:
+                    positional[case.family].add(case.rule)
+        self.assertEqual(found, {"entrances": 64, "doors3": 16, "locks": 144})
+        self.assertEqual(positional, {
+            "entrances": {"hatch_entrance_iron_2", "hatch_entrance_iron_2_twin",
+                          "hidden_door", "hidden_door_twin"},
+            "doors3": {"piston_door_3x3", "piston_door_3x3_twin"},
+            "locks": set()})
+        counted = {family: (sum(len(sc.verdicts(pin)) for pin in pins[family]),
+                            len(pins[family])) for family in GROUP2_FAMILIES}
+        self.assertEqual(counted, GROUP2_FAMILIES)
+        for family, family_pins in pins.items():
+            with self.subTest(family=family):
+                self.assertEqual({v.family for pin in family_pins
+                                  for v in sc.verdicts(pin)}, {family})
+        self.assertEqual(
+            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            (BEFORE_GROUP2[0] + sum(n for n, _ in GROUP2_FAMILIES.values()),
+             BEFORE_GROUP2[1] + sum(n for _, n in GROUP2_FAMILIES.values())))
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (747, 271))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
 
     def test_one_changed_block_fails_the_pin_by_name(self):
@@ -7186,7 +7278,8 @@ class PinTests(unittest.TestCase):
     def test_the_vendored_traces_judge_as_their_records_say(self):
         """Every case of every family fixture -- the bench's self-tests,
         the part rigs, the piston rigs, LampSwitch, HopperRun,
-        RetractableBridge, PistonDoor and ItemSorter, whose records are where
+        RetractableBridge, PistonDoor and ItemSorter, the first group's six
+        rules and the second group's four, whose records are where
         ``Builder.machine``'s run proofs come from -- is the case the code
         compiles now (its pin, the layout placed, its scenario local and
         compiled, its size, what it was expected to come out as, and
@@ -7229,8 +7322,9 @@ class PinTests(unittest.TestCase):
         marks none: the bench's layouts, the part rigs and the piston rigs
         today, LampSwitch, HopperRun, their cross-runs and twins,
         RetractableBridge, PistonDoor and ItemSorter and their twins each
-        carrying both, and of the first group's rules every one but
-        NightLights and ObserverTap watching up, which mark none. A class
+        carrying both, of the first group's rules every one but
+        NightLights and ObserverTap watching up, which mark none, and every
+        one of the second group's. A class
         digest
         is what opens a casing class to ``equivalent`` (``proven.CLASSES``),
         so a record whose class is not its circuit's would open a class to
@@ -7256,27 +7350,30 @@ class PinTests(unittest.TestCase):
                                      f"{said}: its class keys are not its circuit's")
                     carried[wanted is not None] += 1
         # Both kinds stand among the records, so neither half of the rule
-        # goes unasked: 264 cased records -- the 112 before the first group
-        # (phase 3's 64, the door's 16 and the sorter's 32) and the group's
-        # 152: ObserverTap watching north and down and their twins, 32,
-        # SwitchedLights and its twin, 16, and the 104 of the clocks -- and
-        # 323 that mark no casing cell: the 227 of the bench and the rigs,
-        # and the group's 96, NightLights' 80 and ObserverTap's watching up,
-        # 16, whose lever stands on the observer.
-        self.assertEqual((carried[True], carried[False]), (264, 323))
+        # goes unasked: 488 cased records -- the 112 before the first group
+        # (phase 3's 64, the door's 16 and the sorter's 32), the first
+        # group's 152: ObserverTap watching north and down and their twins,
+        # 32, SwitchedLights and its twin, 16, and the 104 of the clocks --
+        # and the second group's 224, every record of ``entrances``,
+        # ``doors3`` and ``locks``, each rule naming the role of every
+        # casing cell -- and 323 that mark no casing cell: the 227 of the
+        # bench and the rigs, and the first group's 96, NightLights' 80 and
+        # ObserverTap's watching up, 16, whose lever stands on the observer.
+        self.assertEqual((carried[True], carried[False]), (488, 323))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
-        a pose -- the piston rigs, RetractableBridge and PistonDoor, and
-        nothing of the families before them, nor ItemSorter, whose scenario
-        reads none -- holds ``travels``: the poses of the first
+        a pose -- the piston rigs, RetractableBridge, PistonDoor and
+        HiddenDoor, and nothing of the families before them, nor
+        ItemSorter, nor PistonDoor3, whose scenarios read none -- holds
+        ``travels``: the poses of the first
         trace it vendors in digest order, each with the travels its poses
         show since the pose before, read again here from that trace
         (``probe_machines._trace_travels``) and held equal, in the local
         cells its scenario names; and a record whose scenario reads no pose
         holds none. 79 travels over the 50 piston rigs, 32 over the
-        bridge's 16 cases and 128 over the door's 16, as each run's gate 8
-        counted them."""
+        bridge's 16 cases, 128 over the door's 16 and 64 over the hidden
+        door's 16 in ``entrances``, as each run's gate 8 counted them."""
         compiled = compiled_cases()
         counted: dict = {}
         for family, data in sorted(shipped_families().items()):
@@ -7299,7 +7396,8 @@ class PinTests(unittest.TestCase):
                          for pose, seen in shown], said)
                     counted[family] = counted.get(family, 0) + sum(
                         len(seen) for _, seen in shown)
-        self.assertEqual(counted, {"doors": 128, "motion": 79, "pistons": 32})
+        self.assertEqual(counted, {"doors": 128, "entrances": 64, "motion": 79,
+                                   "pistons": 32})
 
     def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
         """A pass that may differ by chance and left several traces keeps

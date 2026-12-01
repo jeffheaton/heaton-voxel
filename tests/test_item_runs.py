@@ -220,7 +220,11 @@ STAYS_PRESSED = 20
 #: in turn as the latch flips (group 1's run, which taught the table
 #: nothing new: the hopper's entry was phase 2's); and a dropper's
 #: ``triggered`` and a stone button's ``powered``, by the spill rig alone,
-#: whose button fires its dropper.
+#: whose button fires its dropper. The core set's second group's families,
+#: ``entrances``, ``doors3`` and ``locks``, walked with the rest, show none
+#: of the three: what they taught the table is the iron and the oak
+#: trapdoor's ``open`` and ``powered``, by the hatch's traces
+#: (``tests/test_group2_runs.py``), no item case's.
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

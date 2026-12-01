@@ -53,6 +53,59 @@ as it stands at night. Both lever clocks are written held by their enable
 lever; the daylight clock has no enable, the day holds it. Any other size,
 delay, count or casing is ``static`` until a run records it.
 
+The core set's second group, doors and lock, adds four entries in three
+families of its own, every sample cased in stone. ``HatchEntrance``, in
+the module ``hatches`` and the family ``entrances``, answers "trapdoor and
+lever", whose row names it: a trapdoor in a floor over a ladder shaft, shut
+at rest and opened by a floor lever beside it, at width 1 in iron and in
+oak and at width 2 in iron. It is the one rule of the group the static
+checks judge, its net the lever to every trapdoor; a wooden trapdoor opened
+by hand is not game-run, since no bench step but a lever's turns one. Any
+other width, trapdoor or casing is ``static`` until a run records it.
+
+``HiddenDoor``, in the module ``hidden`` and the same family, answers
+"bookshelf door" by the row's ``HiddenDoor("bookshelf")``, at one size --
+an opening one wide and two high in a wall face, shut from behind by two
+stacked sticky pistons -- with face and leaves of bookshelf on stone. It is
+written only at ``run``: the static checks leave its net unjudged, since
+either piston may travel as the circuit settles, so ``proof="static"``
+refuses it.
+The same row's ``BookKey`` is not built: a lectern's signal is one the
+static model does not rule, no contents value writes a lectern's book, and
+no bench step turns a page, so a book key would be unjudged, unwritable and
+unrun; the door is worked by a lever on the room side, in sight.
+
+``PistonDoor3``, in the module ``door3`` and the family ``doors3``, answers
+"piston door 3×3", whose row writes it ``PistonDoor(3,3)``: its layout
+shares nothing with ``PistonDoor``'s 2x2, so it is a class of its own, and
+:data:`ANSWERS` records it as that row's ``PistonDoor(3,3)``, which
+``PistonDoor(3, 3, ...)`` refuses naming it. It is built at that one size,
+casing stone and leaves of smooth stone, a honey block one of the nine
+doorway cells, open at rest. It is written only at ``run``: the static
+checks leave its net unjudged, since another piston of the door's may
+travel as the circuit settles and its front piston's second feed is an
+observer's pulse, so ``proof="static"`` refuses it; and it declares no
+stroke, the scenario's ``Expect`` lines its proof.
+
+``CombinationLock``, in the family ``locks``, on stone, is one tumbler: a
+dial frame and a key frame, each read by a comparator, compared by two
+cross-fed subtracting comparators, and a lamp lit where the two stand at
+the same turn. It answers "combination locks", whose row names it, and
+"item-frame keys", whose row names ``FrameLock``: its key is an item frame,
+so :data:`ANSWERS` records it as that row's ``FrameLock``, and no
+``FrameLock`` of its own is built. The lock row's ``BookKey`` is not built
+either, for the reason above. No bench step turns a frame, so the lock is
+proven as a truth table of written layouts -- its ``cases()`` are
+seventeen (dial, key) pairs, the three equal at 0, 3 and 7 and the
+fourteen adjacent both ways, and the twin -- and its two frame readers are
+unjudged by the static model, so it is written only at ``run``; a pair
+outside the seventeen is ``static``.
+
+:data:`ANSWERS` is where a written rule answers a row that writes it under
+another name: :data:`CATALOG` is the plan's text and does not move, so a
+class a row does not name says there which of the row's expressions it is,
+and :func:`row` finds the class by it.
+
 :data:`UNPROVEN` is a requested rule the game has not passed, refused by
 name, with its last trace. A row goes there only by the owner's decision,
 recorded with the date and in the owner's words; none has.
@@ -74,9 +127,9 @@ from typing import NamedTuple
 from ....nbt import NBTError
 from .stock import SORTED_FIRST, SORTED_SECOND, SORTED_THIRD
 
-__all__ = ["CATALOG", "CATEGORIES", "CatalogRow", "DEPTHS", "OPTIONAL_BLOCKS",
-           "PHASES", "READ_RULES", "RULES", "RuleEntry", "UNPROVEN",
-           "Unproven", "row", "rows", "rule_class", "samples"]
+__all__ = ["ANSWERS", "CATALOG", "CATEGORIES", "CatalogRow", "DEPTHS",
+           "OPTIONAL_BLOCKS", "PHASES", "READ_RULES", "RULES", "RuleEntry",
+           "UNPROVEN", "Unproven", "row", "rows", "rule_class", "samples"]
 
 #: The plan's six categories of request, in its order.
 CATEGORIES = ("Doors and gates", "Item transport and sorting", "Farms",
@@ -310,7 +363,37 @@ RULES = (
     RuleEntry("DaylightClock", "timing", "clocks",
               ((("casing", "minecraft:stone"),),), "F",
               ("daylight clock, dusk and dawn",)),
+    RuleEntry("HatchEntrance", "hatches", "entrances",
+              tuple((("width", width), ("trapdoor", trapdoor),
+                     ("casing", "minecraft:stone"))
+                    for width, trapdoor in
+                    ((1, "minecraft:iron_trapdoor"),
+                     (1, "minecraft:oak_trapdoor"),
+                     (2, "minecraft:iron_trapdoor"))), "F",
+              ("trapdoor and lever",)),
+    RuleEntry("HiddenDoor", "hidden", "entrances",
+              ((("face", "minecraft:bookshelf"),
+                ("leaf", "minecraft:bookshelf"),
+                ("casing", "minecraft:stone")),), "F",
+              ("bookshelf door",)),
+    RuleEntry("PistonDoor3", "door3", "doors3",
+              ((("casing", "minecraft:stone"),
+                ("leaf", "minecraft:smooth_stone")),), "F",
+              ("piston door 3×3",)),
+    RuleEntry("CombinationLock", "locks", "locks",
+              ((("casing", "minecraft:stone"),),), "F",
+              ("item-frame keys", "combination locks")),
 )
+
+#: A written rule's class where a row of the plan writes it under another
+#: name: {class name: (rule expression, ...)}. Each expression is one a row
+#: of :data:`CATALOG` holds, and each pair is needed: a request its rule's
+#: entry answers is a row that holds the expression and does not name the
+#: class.
+ANSWERS = MappingProxyType({
+    "PistonDoor3": ("PistonDoor(3,3)",),
+    "CombinationLock": ("FrameLock",),
+})
 
 
 class Unproven(NamedTuple):
@@ -349,9 +432,11 @@ def row(rule: str) -> CatalogRow:
     A rule that answers more than one request -- ``FrameLock``,
     ``BookKey`` -- is found at the first row that names it, in the plan's
     order; :func:`rows` lists every row. A name that starts expressions in
-    more than one row (``"PistonDoor"``) is an ``NBTError`` naming them, as
-    is a rule no row names: a slice such as ``LampSwitch`` answers no
-    request."""
+    more than one row (``"PistonDoor"``) is an ``NBTError`` naming them. A
+    class name no row names is looked up by its first :data:`ANSWERS`
+    expression, the row that writes it under another name; any other rule
+    no row names is an ``NBTError``: a slice such as ``LampSwitch`` answers
+    no request."""
     if not isinstance(rule, str) or not rule:
         raise NBTError(f"a catalog rule is named by a rule expression or its "
                        f"leading name, not {rule!r}")
@@ -368,6 +453,8 @@ def row(rule: str) -> CatalogRow:
                        f"{len(named)} rows of the catalog -- "
                        f"{', '.join(expression for _, expression in led)}: "
                        f"name the one meant")
+    if rule in ANSWERS:
+        return row(ANSWERS[rule][0])
     raise NBTError(f"no row of the catalog names {rule!r}: a rule expression "
                    f"or its leading name, as the plan writes it "
                    f"(catalog.rows() lists them)")

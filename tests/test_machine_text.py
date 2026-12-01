@@ -776,6 +776,45 @@ class SensorTests(unittest.TestCase):
         self.assertEqual(barred_words(text), [])
 
 
+class TrapdoorTests(unittest.TestCase):
+    """A trapdoor in the power and fault views, as the rest report takes it
+    (``redstone.FAMILIES``' ``TrapDoorBlock``): the power reaching it, and
+    judged by its own rule -- ``!`` where its ``powered`` is not what
+    reaches it, bare where it is, even open with nothing powering it, as a
+    hand leaves a wooden one, and ``?`` waterlogged."""
+
+    def test_a_trapdoor_in_the_power_and_fault_views(self):
+        cells = {(0, 0, 0): "minecraft:redstone_block",
+                 (1, 0, 0): "minecraft:iron_trapdoor[facing=north,half=bottom,"
+                            "open=false,powered=false,waterlogged=false]",
+                 (2, 0, 0): "minecraft:oak_trapdoor[facing=north,half=bottom,"
+                            "open=true,powered=false,waterlogged=false]",
+                 (3, 0, 0): "minecraft:iron_trapdoor[facing=north,half=bottom,"
+                            "open=false,powered=false,waterlogged=true]"}
+        view = PlanView.of({cell: BlockState.parse(state)
+                            for cell, state in cells.items()})
+        power = machine_text(view, 0, (0, 0, 0), (3, 0, 0), mode="power")
+        self.assertEqual(power, "   0 0 0 0\n   0 1 2 3\n0  f f . .\ny=0, power\n"
+                                "4 cells read, 0 not judged. " + D7,
+                         "the iron trapdoor reads the block beside it")
+        text = machine_text(view, 0, (0, 0, 0), (3, 0, 0), mode="fault")
+        self.assertEqual(text, "   0 0 0 0\n   0 1 2 3\n0 *?t!t t?\ny=0, fault\n"
+                               "4 cells read, 2 judged, 1 would change, 2 not "
+                               "judged. " + D7)
+        self.assertEqual(
+            machine_text(view, 0, (0, 0, 0), (3, 0, 0), mode="fault",
+                         legend=True),
+            text + _MARKS
+            + "\n(0, 0, 0) redstone_block: not judged (no rest rule for a "
+              "redstone block before phase 4)"
+              "\n(1, 0, 0) iron_trapdoor: would open at its next neighbor "
+              "update: it is powered"
+              "\n(3, 0, 0) iron_trapdoor: not judged (no rest rule for a "
+              "waterlogged trapdoor before phase 4: its updates schedule the "
+              "water's tick, which nothing here follows)")
+        self.assertEqual(barred_words(power + text), [])
+
+
 class RefusalTests(MachineSceneCase):
     """What the view will not draw, and the world it will not judge."""
 

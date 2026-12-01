@@ -277,6 +277,7 @@ _KIND_WORDS = {
     "honey": ("honey block", "honey blocks"),
     "observer": ("observer", "observers"),
     "detector": ("daylight detector", "daylight detectors"),
+    "trapdoor": ("trapdoor", "trapdoors"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -3589,11 +3590,13 @@ class Circuit:
 
     def _said(self, cell) -> str:
         """A cell said as the part in it: ``lever at (0, 0, 0)``, a
-        furnace by the block it is, ``smoker at (1, 0, 0)``."""
+        furnace by the block it is, ``smoker at (1, 0, 0)``, and a button,
+        a plate or a trapdoor by its block, ``iron_trapdoor at (0, -1,
+        0)``."""
         part = self._owner(cell)
         if part.kind in ("block", "found", "furnace"):
             word = _bare(self._blocks[cell].name)
-        elif part.kind in ("button", "plate"):
+        elif part.kind in ("button", "plate", "trapdoor"):
             word = _bare(part.intent["block"])
         else:
             word = part.kind

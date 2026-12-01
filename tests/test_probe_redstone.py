@@ -16,11 +16,12 @@ refused), the fixture (composed, read back and composed again byte for
 byte, each committed case made again from its index and the stored pools),
 the tiles a case carries (sent to the Java and kept in the fixture as the
 game writes a tag, a case with none keeping its line), gate 4 (every one of
-the twelve sweeps refused where it comes out otherwise than the fixture of
+the fourteen sweeps refused where it comes out otherwise than the fixture of
 the same game holds it, a sweep the fixture holds no record of among them
 but one ``NEW_SWEEPS`` names, which is said to be new) and the freeze it
-rests on (the phase 1 sweeps, the phase 2 sweeps and the sensor sweeps
-classify by families written out in the probe, whatever the model judges).
+rests on (the phase 1 sweeps, the phase 2 sweeps, the sensor sweeps and the
+trapdoor sweeps classify by families written out in the probe, whatever the
+model judges).
 The Java half is a file of its own, read whole and run itself, and the
 exchange it reads states the level its cases are asked in where a run
 gives one (``level.txt``, ``virtual.txt``), the getter stage's
@@ -126,7 +127,8 @@ O = (0, 0, 0)
 #: that keep every case, so no stratum is past its cap.
 SMALL_COUNTS = {"wire_shape": 30, "signal": 24, "update": 40, "settle": 4,
                 "analog": 10, "item_update": 10, "containers": 8, "item_settle": 1,
-                "sensor_update": 12, "sensor_settle": 2}
+                "sensor_update": 12, "sensor_settle": 2,
+                "trapdoor_update": 16, "trapdoor_settle": 4}
 SMALL_CAPS = dict(SMALL_COUNTS)
 #: Smaller still, for the gate's runs, which ask what a run does with the
 #: fixture at its target rather than what it draws, and for any other run
@@ -134,7 +136,8 @@ SMALL_CAPS = dict(SMALL_COUNTS)
 #: it names, a hand case it refuses -- rather than what it draws.
 GATE_COUNTS = {"wire_shape": 4, "signal": 4, "update": 4, "settle": 1,
                "analog": 2, "item_update": 2, "containers": 2, "item_settle": 1,
-               "sensor_update": 2, "sensor_settle": 1}
+               "sensor_update": 2, "sensor_settle": 1,
+               "trapdoor_update": 4, "trapdoor_settle": 1}
 #: How many of the hand cases of the items a run asks where it judges none
 #: of them, as the counts above cut the drawn sweeps: the first eight -- a
 #: hopper locking, unlocking and ticking on its own and a dropper firing,
@@ -893,10 +896,11 @@ class RefusalTests(_Scratch):
 
     def test_a_changed_answer_in_any_sweep_refuses(self):
         """Every sweep is compared, not one: an answer changed in each of
-        the twelve is counted and named, and nothing is written."""
+        the fourteen is counted and named, and nothing is written."""
         changed = {"hand": 3, "wire_shape": 7, "signal": 5, "update": 11, "settle": 1,
                    "hand_items": 50, "analog": 4, "item_update": 6, "containers": 2,
-                   "item_settle": 1, "sensor_update": 9, "sensor_settle": 2}
+                   "item_settle": 1, "sensor_update": 9, "sensor_settle": 2,
+                   "trapdoor_update": 5, "trapdoor_settle": 1}
         self.assertEqual(sorted(changed), sorted(probe.SWEEPS))
 
         def change(made, said):
@@ -907,7 +911,7 @@ class RefusalTests(_Scratch):
         code, out, _err = _run(["--version", GAME_VERSION, "--out", self.target],
                                game=_Game(change), hand_items=None)
         self.assertEqual(code, 1)
-        self.assertIn("12 answers disagree", out)
+        self.assertIn("14 answers disagree", out)
         for sweep, index in changed.items():
             self.assertRegex(out, rf"(?m)^  {sweep} {index}[:( ]", sweep)
         self.assertFalse(os.path.exists(self.target))
@@ -1208,12 +1212,12 @@ class CompositionTests(_Scratch):
                     if made.sweep == sweep}
             self.assertEqual(held, set(document.sweeps[sweep]["strata"]), sweep)
             self.assertTrue(held, sweep)
-        for sweep in ("sensor_update",):
+        for sweep in ("sensor_update", "trapdoor_update"):
             held = {probe.stratum(made, made.game) for made in document.cases
                     if made.sweep == sweep}
             self.assertEqual(held, set(document.sweeps[sweep]["strata"]), sweep)
             self.assertTrue(held, sweep)
-        for sweep in ("settle", "item_settle", "sensor_settle"):
+        for sweep in ("settle", "item_settle", "sensor_settle", "trapdoor_settle"):
             settled = [made for made in document.cases if made.sweep == sweep]
             held = {feature for number in {made.circuit for made in settled}
                     for feature in probe.settle_features(
@@ -1245,7 +1249,9 @@ class CompositionTests(_Scratch):
         """A method the fixture does not digest is new to it, never
         changed; one the run did not digest is gone; and a sensor premise
         no sweep asks is decided by the rules' game runs, while one a sweep
-        asks is decided by the sweep."""
+        asks is decided by the sweep: a trapdoor's neighbor update, which the
+        trapdoor update sweep asks but where it would move ``open``, by the
+        sweep, and its toggle and the climb over a ladder by the runs."""
         observer = "net.minecraft.world.level.block.ObserverBlock"
         detector = "net.minecraft.world.level.block.DaylightDetectorBlock"
         lamp = "net.minecraft.world.level.block.RedstoneLampBlock.tick(Lx;)V"
@@ -1253,11 +1259,16 @@ class CompositionTests(_Scratch):
                      f"{observer}.tick(Lx;)V": "2" * 64,
                      f"{observer}.updateShape(Lx;)Lx;": "3" * 64,
                      "net.minecraft.Gone.away()V": "4" * 64}
+        trapdoor = "net.minecraft.world.level.block.TrapDoorBlock"
+        living = "net.minecraft.world.entity.LivingEntity"
         found = {lamp: "9" * 64,
                  f"{observer}.tick(Lx;)V": "8" * 64,
                  f"{observer}.updateShape(Lx;)Lx;": "7" * 64,
                  f"{observer}.onPlace(Lx;)V": "6" * 64,
-                 f"{detector}.getTicker(Lx;)Lx;": "5" * 64}
+                 f"{detector}.getTicker(Lx;)Lx;": "5" * 64,
+                 f"{trapdoor}.neighborChanged(Lx;)V": "a" * 64,
+                 f"{trapdoor}.toggle(Lx;)V": "b" * 64,
+                 f"{living}.trapdoorUsableAsLadder(Lx;)Z": "c" * 64}
         path = os.path.join(self.dir, "premises.json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({"premises": committed}, handle)
@@ -1269,16 +1280,22 @@ class CompositionTests(_Scratch):
             "ObserverBlock.tick changed since the fixture" + unasked,
             "ObserverBlock.onPlace is new to the fixture" + unasked,
             "DaylightDetectorBlock.getTicker is new to the fixture" + unasked,
+            "TrapDoorBlock.neighborChanged is new to the fixture: the sweep decides",
+            "TrapDoorBlock.toggle is new to the fixture" + unasked,
+            "LivingEntity.trapdoorUsableAsLadder is new to the fixture" + unasked,
         ]))
         self.assertEqual(probe.premise_changes(committed, path), [])
-        # Every unasked premise is a sensor premise the table names.
-        named = {(owner, name) for owner, names in probe.SENSOR_PREMISES for name in names}
+        # Every unasked premise is a sensor or a trapdoor premise the tables
+        # name.
+        named = {(owner, name) for owner, names in (*probe.SENSOR_PREMISES,
+                                                    *probe.TRAPDOOR_PREMISES)
+                 for name in names}
         self.assertLessEqual(probe.UNASKED_PREMISES, named)
 
     def test_check_writes_nothing_and_prints_a_moved_premise_that_decides_nothing(self):
         """The fixture at the target is the game's own, as a run of these
         sweeps wrote it, but for its premises: ``--check`` prints each
-        premise that moved, holds all twelve sweeps to the fixture and finds
+        premise that moved, holds all fourteen sweeps to the fixture and finds
         every one as it holds them (gate 4), and writes nothing. The run
         asks every hand case of the items, as the run that wrote it did: a
         hand sweep cut short is a sweep that moved."""
@@ -1296,7 +1313,7 @@ class CompositionTests(_Scratch):
         self.assertIn("Probe.method changed since the fixture: the sweep decides", out)
         self.assertIn("Gone.away is gone since the fixture: the sweep decides", out)
         self.assertEqual(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 12)
+        self.assertEqual(len(probe.HELD_SWEEPS), 14)
         for name in probe.HELD_SWEEPS:
             self.assertIn(f"gate 4: the sweep {name} came out as committed\n", out)
         self.assertNotIn("is new", out)
@@ -1645,7 +1662,7 @@ class TileTests(_Scratch):
 
 class GateTests(_Scratch):
     """Gate 4: while the game asked is the one the fixture at the target was
-    asked of, each of the twelve sweeps must come out as that fixture holds
+    asked of, each of the fourteen sweeps must come out as that fixture holds
     it -- its record and its committed cases, read back -- or nothing is
     written, a sweep it holds no record of refused but one of
     ``NEW_SWEEPS``, which is said to be new; a fixture of another game, or
@@ -1725,7 +1742,7 @@ class GateTests(_Scratch):
 
     def test_each_way_a_sweep_can_move_is_named(self):
         """``sweeps_moved`` names the first thing each moved sweep parts
-        at, of all twelve: a record's field, its strata, a committed case's
+        at, of all fourteen: a record's field, its strata, a committed case's
         field, a case gone, a record gone -- but the record of a sweep of
         ``NEW_SWEEPS``, which is new, and refused once ``NEW_SWEEPS`` no
         longer names it; a sweep that did not move is not named, and a state
@@ -1832,20 +1849,20 @@ class GateTests(_Scratch):
     def test_a_new_sweep_the_fixture_lacks_is_new_and_a_committed_one_refused(self):
         """A fixture of the game asked that lacks a sweep ``NEW_SWEEPS``
         names lets it be absent: the run says it is new, holds every other
-        as committed and passes. One that lacks a sweep of the ten as well is
-        refused naming that sweep alone, and so is one lacking a new sweep
+        as committed and passes. One that lacks a sweep of the twelve as well
+        is refused naming that sweep alone, and so is one lacking a new sweep
         once ``NEW_SWEEPS`` names it no longer; and a new sweep the fixture
         does record is held as any other, a moved one refused. The
-        allowance is asked with ``NEW_SWEEPS`` naming the two sensor sweeps,
-        as it does until the fixture holds them, so the test stands once it
-        is emptied."""
+        allowance is asked with ``NEW_SWEEPS`` naming the two trapdoor
+        sweeps, as it does until the fixture holds them, so the test stands
+        once it is emptied."""
         self.assertIs(probe.NEW_SWEEPS, redstone_cases.NEW_SWEEPS)
-        self.assertLessEqual(set(probe.NEW_SWEEPS), set(SENSOR_SWEEPS))
-        self.assertLessEqual(set(SENSOR_SWEEPS), set(probe.HELD_SWEEPS))
-        self.assertEqual(probe.NEW.format(name="sensor_update"),
-                         "gate 4: the sweep sensor_update is new: the committed fixture "
+        self.assertLessEqual(set(probe.NEW_SWEEPS), set(TRAPDOOR_SWEEPS))
+        self.assertLessEqual(set(TRAPDOOR_SWEEPS), set(probe.HELD_SWEEPS))
+        self.assertEqual(probe.NEW.format(name="trapdoor_update"),
+                         "gate 4: the sweep trapdoor_update is new: the committed fixture "
                          "does not hold it yet")
-        named = mock.patch.object(probe, "NEW_SWEEPS", SENSOR_SWEEPS)
+        named = mock.patch.object(probe, "NEW_SWEEPS", TRAPDOOR_SWEEPS)
         named.start()
         self.addCleanup(named.stop)
 
@@ -1883,22 +1900,22 @@ class GateTests(_Scratch):
         self.assertNotIn("came out as committed", out)
         self._unchanged(data)
 
-        data = self._target(without("sensor_settle"))
+        data = self._target(without("trapdoor_settle"))
         with mock.patch.object(probe, "NEW_SWEEPS", ()):
             code, out, _err = check()
         self.assertEqual(code, 1, out)
-        self.assertIn(probe.MOVED.format(name="sensor_settle")
+        self.assertIn(probe.MOVED.format(name="trapdoor_settle")
                       + "\n  the committed fixture holds no record of it\n", out)
         self.assertNotIn("is new", out)
         self._unchanged(data)
 
         def moved(document):
-            document["sweeps"]["sensor_update"]["answers"] = "0" * 64
+            document["sweeps"]["trapdoor_update"]["answers"] = "0" * 64
 
         data = self._target(moved)
         code, out, _err = check()
         self.assertEqual(code, 1, out)
-        self.assertIn(probe.MOVED.format(name="sensor_update") + "\n  its record's "
+        self.assertIn(probe.MOVED.format(name="trapdoor_update") + "\n  its record's "
                       "answers: '" + "0" * 64 + "' committed", out)
         self.assertNotIn("is new", out)
         self._unchanged(data)
@@ -2157,40 +2174,42 @@ class FreezeTests(unittest.TestCase):
 # --------------------------------------------------------------------------
 
 
-#: The two sweeps that ask of the sensors, which ``NEW_SWEEPS`` names until
+#: The two sweeps that ask of the trapdoor, which ``NEW_SWEEPS`` names until
 #: the committed fixture holds them.
-SENSOR_SWEEPS = ("sensor_update", "sensor_settle")
+TRAPDOOR_SWEEPS = ("trapdoor_update", "trapdoor_settle")
 
 
 class HeldSweepTests(unittest.TestCase):
     """The committed fixture holds every sweep the code names but a sweep of
     ``NEW_SWEEPS`` it does not hold yet (``expected_sweeps``): so the test
     is green before the run that vendors a new sweep and after it, and a
-    committed sweep gone from the fixture is red. Gate 4 holds all twelve."""
+    committed sweep gone from the fixture is red. Gate 4 holds all
+    fourteen."""
 
     def test_the_committed_fixture_holds_every_sweep_but_a_new_one_it_lacks(self):
         held = _vendored().sweeps
         self.assertEqual(list(held), list(redstone_cases.expected_sweeps(held)))
         self.assertLessEqual(set(probe.SWEEPS) - set(held), set(probe.NEW_SWEEPS))
         self.assertIs(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 12)
+        self.assertEqual(len(probe.HELD_SWEEPS), 14)
+        self.assertEqual(probe.SWEEPS[-2:], TRAPDOOR_SWEEPS)
 
-    @mock.patch.object(redstone_cases, "NEW_SWEEPS", SENSOR_SWEEPS)
+    @mock.patch.object(redstone_cases, "NEW_SWEEPS", TRAPDOOR_SWEEPS)
     def test_expected_sweeps_leaves_out_a_new_sweep_alone_and_only_where_it_is_not_held(self):
         sweeps = redstone_cases.SWEEPS
-        ten = tuple(name for name in sweeps if name not in SENSOR_SWEEPS)
-        self.assertEqual(len(ten), 10)
+        twelve = tuple(name for name in sweeps if name not in TRAPDOOR_SWEEPS)
+        self.assertEqual(len(twelve), 12)
         expected = redstone_cases.expected_sweeps
-        self.assertEqual(expected(ten), ten)
+        self.assertEqual(expected(twelve), twelve)
         self.assertEqual(expected(sweeps), sweeps)
         self.assertEqual(expected(reversed(sweeps)), sweeps)
-        self.assertEqual(expected(("hand",)), ten)
-        self.assertEqual(expected(()), ten)
-        self.assertEqual(expected((*ten, "sensor_settle")),
-                         tuple(name for name in sweeps if name != "sensor_update"))
-        self.assertEqual(expected((*ten, "no_such_sweep")), ten)
+        self.assertEqual(expected(("hand",)), twelve)
+        self.assertEqual(expected(()), twelve)
+        self.assertEqual(expected((*twelve, "trapdoor_settle")),
+                         tuple(name for name in sweeps if name != "trapdoor_update"))
+        self.assertEqual(expected((*twelve, "no_such_sweep")), twelve)
         with mock.patch.object(redstone_cases, "NEW_SWEEPS", ()):
-            self.assertEqual(expected(ten), sweeps)
+            self.assertEqual(expected(twelve), sweeps)
 
 
 def _observer(facing: str, powered: bool = False) -> BlockState:
@@ -2472,8 +2491,406 @@ class SensorSweepTests(unittest.TestCase):
         self.assertLessEqual(sensors, {f"{owner}.{method}"
                                        for owner, methods in probe.SENSOR_PREMISES
                                        for method in methods})
-        self.assertEqual(probe.PREMISES[-len(probe.SENSOR_PREMISES):],
-                         probe.SENSOR_PREMISES)
+        self.assertEqual(probe.PREMISES[-len(probe.SENSOR_PREMISES)
+                                        - len(probe.TRAPDOOR_PREMISES):],
+                         (*probe.SENSOR_PREMISES, *probe.TRAPDOOR_PREMISES))
+
+
+class TrapdoorSweepTests(unittest.TestCase):
+    """The two sweeps that ask of the trapdoor: ``trapdoor_update``, a
+    trapdoor at the center of a ball of radius 2 in each of four poses of
+    ``open`` and ``powered``, its neighbor update left unasked just where
+    the model says it would move both, since the game plays a sound there
+    that the grid refuses; ``trapdoor_settle``, the settle grammar with a
+    trapdoor for each end lamp, its twin the end's ``powered`` flipped with
+    ``open`` as the signal has it, and in one circuit in four a dust of the
+    first spine's line standing on a top trapdoor its line opens, which the
+    model must refuse to settle thrown and the game is asked only whether
+    that dust survives; gate 2 over both; the table they classify by
+    written out; and their premises."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pools = probe.make_pools()
+        cls.updates = _first_cases("trapdoor_update", 64)
+
+    def test_a_case_is_made_the_same_twice_and_the_sweeps_differ(self):
+        for index in (0, 7, 131):
+            first = probe.case("trapdoor_update", index, self.pools)
+            assert_same_case(self, first, probe.case("trapdoor_update", index, self.pools),
+                             f"trapdoor_update {index}")
+        for index in (0, 1, 6, 7):
+            afresh = {each.index: each
+                      for each in probe.trapdoor_settle_cases.__wrapped__(index // 5)}
+            assert_same_case(self, probe.case("trapdoor_settle", index), afresh[index],
+                             f"trapdoor_settle {index}")
+        self.assertNotEqual(probe.case("trapdoor_update", 3, self.pools).cells,
+                            probe.case("trapdoor_update", 4, self.pools).cells)
+        self.assertNotEqual(probe.trapdoor_circuit(1).cells, probe.trapdoor_circuit(2).cells)
+        self.assertEqual((probe.SWEEP_IDS["trapdoor_update"],
+                          probe.SWEEP_IDS["trapdoor_settle"]), (11, 12))
+        self.assertEqual((probe.COUNTS["trapdoor_update"], probe.COUNTS["trapdoor_settle"]),
+                         (4096, 256))
+        self.assertEqual((probe.CAPS["trapdoor_update"], probe.CAPS["trapdoor_settle"]),
+                         (96, 12))
+        self.assertLessEqual(set(redstone_cases.NEW_SWEEPS), set(TRAPDOOR_SWEEPS))
+        self.assertIn("trapdoor_settle", redstone_cases.SETTLE_SWEEPS)
+        self.assertIn("stood", redstone_cases.SETTLE_KINDS)
+        self.assertLessEqual({"open", "shut"}, set(redstone_cases.LOAD_READINGS))
+
+    def test_a_neighborhood_is_one_ball_in_four_poses_of_its_trapdoor(self):
+        """The four cases of a neighborhood hold the same cells and tiles
+        but at the center, a dry iron or oak trapdoor of one facing and half
+        in each pose of ``TRAPDOOR_POSES`` in index order; every cell within
+        taxicab 2; every block holding a block entity given its tile; and
+        the questions the center's six shape updates, whether it survives
+        and, but where the model says it would move both ``open`` and
+        ``powered``, its neighbor update -- so three cases of four ask it,
+        the one left being the pose whose ``open`` and ``powered`` are both
+        not the signal the model reads."""
+        blocks, halves = set(), set()
+        for start in range(0, len(self.updates), 4):
+            four = self.updates[start:start + 4]
+            centers = [made.cells[O] for made in four]
+            first = centers[0]
+            blocks.add(first.name)
+            halves.add(first.properties["half"])
+            self.assertIn(first.name, probe.TRAPDOOR_BLOCKS)
+            for made, center, (opened, powered) in zip(four, centers, probe.TRAPDOOR_POSES):
+                self.assertEqual(center.name, first.name)
+                self.assertEqual(
+                    {key: center.properties[key] for key in ("facing", "half")},
+                    {key: first.properties[key] for key in ("facing", "half")})
+                self.assertEqual((center.properties["open"], center.properties["powered"],
+                                  center.properties["waterlogged"]),
+                                 (str(opened).lower(), str(powered).lower(), "false"))
+                rest = {cell: state for cell, state in made.cells.items() if cell != O}
+                self.assertEqual(rest, {cell: state for cell, state
+                                        in four[0].cells.items() if cell != O})
+                self.assertEqual(redstone_cases.tile_items(made.tiles),
+                                 redstone_cases.tile_items(four[0].tiles))
+                self.assertTrue(all(sum(map(abs, cell)) <= 2 for cell in made.cells))
+                holders = {cell for cell, state in made.cells.items()
+                           if probe.block_entity_of(state.name) is not None}
+                self.assertEqual(set(made.tiles or {}), holders, made.index)
+            view = PlanView.of(four[0].cells, block_entities=four[0].tiles)
+            signal = redstone.powered(view, O)
+            self.assertIsInstance(signal, bool)
+            for made, (opened, powered) in zip(four, probe.TRAPDOOR_POSES):
+                asks = [*(f"shape:{side}" for side in redstone.SIDES), "survives"]
+                if not (opened != signal and powered != signal):
+                    asks.append("neighbor")
+                assert_sequences_equal(self, made.asks, asks, f"trapdoor_update "
+                                                              f"{made.index}")
+            self.assertEqual(sum("neighbor" in made.asks for made in four), 3)
+        self.assertEqual(blocks, set(probe.TRAPDOOR_BLOCKS))
+        self.assertEqual(halves, set(probe.TRAPDOOR_HALVES))
+
+    def test_the_update_left_unasked_is_the_one_that_moves_open(self):
+        """The model's neighbor update of a case asked it sets nothing or
+        sets ``powered`` alone, which the game does with no sound; of the
+        case left unasked it would set both, where the game's
+        ``neighborChanged`` plays a sound that reads ``level.getRandom()``,
+        which the grid refuses. And an update the model cannot give is
+        asked, so that the game says what it is."""
+        for made in self.updates:
+            view = PlanView.of(made.cells, block_entities=made.tiles)
+            update = redstone.next_update(view, O)
+            stored = made.cells[O].properties
+            moved = ({key for key in ("open", "powered")
+                      if update.neighbor[1].properties[key] != stored[key]}
+                     if update.neighbor else set())
+            if "neighbor" in made.asks:
+                self.assertIn(moved, (set(), {"powered"}), made.index)
+                self.assertFalse(probe._sounds(made.cells, made.tiles))
+            else:
+                self.assertEqual(moved, {"open", "powered"}, made.index)
+                self.assertTrue(probe._sounds(made.cells, made.tiles))
+        made = self.updates[0]
+        unknown = redstone.Unknown("a read the model cannot make")
+        with mock.patch.object(probe.redstone, "next_update", lambda view, cell: unknown):
+            self.assertFalse(probe._sounds(made.cells, made.tiles))
+        self.assertEqual(probe.UNASKED.format(count=1024, cases=4096),
+                         "trapdoor_update: 1024 of 4096 neighbor updates not asked, where "
+                         "the model says both open and powered would change: the game plays "
+                         "a sound there, through level.getRandom(), which the grid refuses "
+                         "as a read; held by the premises and by the hatch's game runs")
+
+    def test_a_trapdoor_update_case_is_named_by_its_pose_and_its_neighbor_update(self):
+        found = set()
+        for made in self.updates:
+            said = answers(PlanView.of(made.cells, block_entities=made.tiles), made.asks,
+                           made.center)
+            stratum = probe.stratum(made, said)
+            found.add(stratum)
+            self.assertRegex(stratum, r"\A(iron|oak) trapdoor, (bottom|top), (open|shut), "
+                                      r"(powered|unpowered), neighbor (none|set|not asked)\Z")
+            self.assertEqual(stratum.endswith("not asked"), "neighbor" not in made.asks)
+        self.assertTrue(any(each.endswith("neighbor set") for each in found))
+        self.assertTrue(any(each.endswith("neighbor none") for each in found))
+
+    def test_a_trapdoor_circuit_ends_each_spine_in_a_trapdoor_and_stands_one_in_four(self):
+        """Each spine's end is a dry trapdoor of ``TRAPDOOR_BLOCKS``, shut and
+        unpowered as written, its kinds naming its block and half; in every
+        circuit whose number is a multiple of ``STOOD_EVERY``, and in no
+        other, the first spine's line stands a dust at its own height on a
+        top trapdoor in place of the stone under it, shut and unpowered,
+        and its kinds say ``stood``."""
+        kinds = set()
+        for number in range(48):
+            made = probe.trapdoor_circuit(number)
+            for slot, spine in enumerate(made.spines):
+                end = made.cells[spine.end]
+                self.assertIn(end.name, probe.TRAPDOOR_BLOCKS)
+                self.assertEqual((end.properties["open"], end.properties["powered"],
+                                  end.properties["waterlogged"]), ("false", "false", "false"))
+                word = end.name.split(":")[1].split("_")[0]
+                self.assertIn(f"trapdoor {word} {end.properties['half']}", spine.kinds)
+                kinds |= spine.kinds
+                if slot or number % probe.STOOD_EVERY:
+                    self.assertIsNone(spine.stood, number)
+                    self.assertNotIn("stood", spine.kinds)
+                    continue
+                self.assertIsNotNone(spine.stood, number)
+                self.assertIn("stood", spine.kinds)
+                x, y, z = spine.stood
+                self.assertEqual((y, z), (0, spine.lever[2]))
+                self.assertEqual(spine.floor, (x, -1, z))
+                self.assertEqual(made.cells[spine.stood].name, redstone.WIRE)
+                floor = made.cells[spine.floor]
+                self.assertIn(floor.name, probe.TRAPDOOR_BLOCKS)
+                self.assertEqual((floor.properties["half"], floor.properties["open"],
+                                  floor.properties["powered"]), ("top", "false", "false"))
+        self.assertIn("stood", kinds)
+        self.assertLessEqual({f"trapdoor {word} {half}" for word in ("iron", "oak")
+                              for half in probe.TRAPDOOR_HALVES}, kinds)
+
+    def test_its_configurations_and_their_loads_pass_gate_2(self):
+        """A circuit is its rest, and for each spine its lever thrown and a
+        twin -- the thrown configuration with the end trapdoor's
+        ``powered`` alone flipped -- or, for a stood spine, one case of kind
+        ``stood`` at the thrown configuration's index: its rest with the
+        lever thrown and the trapdoor under the dust open and powered,
+        asking only whether that dust survives, its loads read none. Every
+        other configuration asks every cell of ``TRAPDOOR_FAMILIES``, and
+        reads each load ``lit``, ``dark``, ``open`` or ``shut``; the model's
+        own answers pass gate 2, the stood dust's ``0``."""
+        stood = 0
+        for number in range(16):
+            made = probe.trapdoor_settle_cases(number)
+            circuit = probe.trapdoor_circuit(number)
+            expected = [(5 * number, "rest")]
+            for slot, spine in enumerate(circuit.spines):
+                if spine.stood is not None:
+                    expected.append((5 * number + 1 + 2 * slot, "stood"))
+                else:
+                    expected += [(5 * number + 1 + 2 * slot, "worked"),
+                                 (5 * number + 2 + 2 * slot, "twin")]
+            self.assertEqual([(each.index, each.kind) for each in made], expected)
+            rest = made[0]
+            by_index = {each.index: each for each in made}
+            for each in made:
+                if each.kind == "stood":
+                    stood += 1
+                    spine = next(s for s in circuit.spines if s.lever == each.driver)
+                    dust = ",".join(map(str, spine.stood))
+                    self.assertEqual(each.asks, (f"survives@{dust}",))
+                    self.assertEqual(each.loads, {})
+                    parted = sorted(cell for cell in set(rest.cells) | set(each.cells)
+                                    if rest.cells.get(cell) != each.cells.get(cell))
+                    self.assertEqual(parted, sorted([spine.lever, spine.floor]))
+                    self.assertEqual(each.cells[spine.lever], redstone.worked(
+                        rest.cells[spine.lever]))
+                    floor = each.cells[spine.floor].properties
+                    self.assertEqual((floor["open"], floor["powered"]), ("true", "true"))
+                    continue
+                asked = {token.partition("@")[2] for token in each.asks}
+                families = {",".join(map(str, cell)) for cell, state in each.cells.items()
+                            if probe._family_word(state, probe.TRAPDOOR_FAMILIES)}
+                self.assertEqual(asked, families)
+                self.assertTrue(set(each.loads.values()) <= {"lit", "dark", "open", "shut"})
+                if each.kind == "twin":
+                    worked = by_index[each.index - 1]
+                    parted = sorted(cell for cell in each.cells
+                                    if each.cells[cell] != worked.cells[cell])
+                    self.assertEqual(parted, [each.lamp])
+                    was, now = worked.cells[each.lamp], each.cells[each.lamp]
+                    self.assertEqual(now.properties["open"], was.properties["open"])
+                    self.assertNotEqual(now.properties["powered"], was.properties["powered"])
+                    self.assertEqual(was.properties["open"], was.properties["powered"])
+            said = [answers(PlanView.of(each.cells), each.asks, each.center)
+                    for each in made]
+            self.assertEqual(probe.check_cases(made, said), [], number)
+        self.assertEqual(stood, 4)
+
+    def test_gate_2_wants_the_stood_dust_dropped_and_each_twin_not_at_rest(self):
+        made = probe.trapdoor_settle_cases(0)
+        said = [answers(PlanView.of(each.cells), each.asks, each.center) for each in made]
+        stood = next(n for n, each in enumerate(made) if each.kind == "stood")
+        self.assertEqual(said[stood], ("0",))
+        kept = [*said[:stood], ("1",), *said[stood + 1:]]
+        faults = probe.check_cases(made, kept)
+        self.assertEqual(len(faults), 1)
+        self.assertIn("trapdoor settle circuit 0 (stood): the game keeps the dust @",
+                      faults[0])
+        self.assertIn("= 1, where it must drop it", faults[0])
+        made = next(cases for cases in map(probe.trapdoor_settle_cases, range(1, 16))
+                    if any(each.kind == "twin" for each in cases))
+        said = [answers(PlanView.of(each.cells), each.asks, each.center) for each in made]
+        twin = next(n for n, each in enumerate(made) if each.kind == "twin")
+        end = ",".join(map(str, made[twin].lamp))
+        self.assertRegex(said[twin][made[twin].asks.index(f"neighbor@{end}")],
+                         r"\Aset:minecraft:(iron|oak)_trapdoor\[")
+        quiet = list(said[twin])
+        quiet[made[twin].asks.index(f"neighbor@{end}")] = "none"
+        faults = probe.check_cases(made, [*said[:twin], tuple(quiet), *said[twin + 1:]])
+        self.assertEqual(len(faults), 1)
+        self.assertIn("trapdoor settle circuit", faults[0])
+        self.assertIn("proves nothing", faults[0])
+
+    def test_the_model_refuses_every_thrown_stood_circuit_naming_the_trapdoor(self):
+        """With the lever of a stood spine thrown, the model's settle gives
+        the dust, and every cell it feeds, an ``Unknown`` naming the
+        trapdoor under it; where it gives any of them a state the tool
+        refuses the circuit (``Unrefused``), and a run refuses whole, exit
+        1, asking the game nothing."""
+        fed_any = 0
+        for number in range(0, 64, probe.STOOD_EVERY):
+            spine = probe.trapdoor_circuit(number).spines[0]
+            rest = dict(probe.trapdoor_settle_cases(number)[0].cells)
+            thrown = redstone.worked(rest[spine.lever])
+            found = redstone.settle(PlanView.of(rest), list(rest),
+                                    forced={spine.lever: thrown})
+            fed = probe._fed_by(rest, spine, thrown)
+            fed_any += bool(fed)
+            for cell in (spine.stood, *fed):
+                self.assertTrue(probe._names(found.states[cell], spine.floor),
+                                (number, cell, found.states[cell]))
+        self.assertGreater(fed_any, 8)
+        spine = probe.trapdoor_circuit(0).spines[0]
+        other = (spine.floor[0] + 1, spine.floor[1], spine.floor[2])
+        self.assertTrue(probe._names(redstone.Unknown("x", cells=(spine.floor,)),
+                                     spine.floor))
+        self.assertTrue(probe._names(redstone.Unknown(f"the trapdoor at {spine.floor}"),
+                                     spine.floor))
+        self.assertFalse(probe._names(redstone.Unknown("x", cells=(other,)), spine.floor))
+        self.assertFalse(probe._names(redstone.Unknown(f"the cell at {other}"),
+                                      spine.floor))
+        self.assertFalse(probe._names(probe._state("minecraft:stone"), spine.floor))
+        real = redstone.settle
+
+        def elsewhere(view, cells, **kwargs):
+            found = real(view, cells, **kwargs)
+            states = {cell: (redstone.Unknown("a read elsewhere", cells=(other,))
+                             if isinstance(value, redstone.Unknown) else value)
+                      for cell, value in found.states.items()}
+            return found._replace(states=states)
+
+        with mock.patch.object(probe.redstone, "settle", elsewhere):
+            with self.assertRaisesRegex(probe.Unrefused, r"trapdoor settle circuit 0: "):
+                probe.trapdoor_settle_cases.__wrapped__(0)
+
+        def judging(view, cells, **kwargs):
+            found = real(view, cells, **kwargs)
+            states = {cell: (view.state(cell) if isinstance(value, redstone.Unknown)
+                             else value) for cell, value in found.states.items()}
+            return found._replace(states=states)
+
+        with mock.patch.object(probe.redstone, "settle", judging):
+            with self.assertRaisesRegex(probe.Unrefused,
+                                        r"trapdoor settle circuit 0: with its lever at .* "
+                                        r"thrown, the dust at .* stands on the trapdoor at "
+                                        r".*, which its line opens, and the model gives"):
+                probe.trapdoor_settle_cases.__wrapped__(0)
+        probe.trapdoor_settle_cases.cache_clear()
+        self.addCleanup(probe.trapdoor_settle_cases.cache_clear)
+        game = _Game()
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-trapdoor-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        with mock.patch.object(probe, "_names", lambda value, door: False):
+            code, _out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=game, counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertFalse(os.path.exists(target))
+        self.assertEqual(code, 1)
+        self.assertIn("the model judged what a trapdoor its circuit opens drops: "
+                      "trapdoor settle circuit 0", err)
+        self.assertIn("nothing asked", err)
+        self.assertEqual(game.asked, [])
+
+    def test_a_run_says_what_it_did_not_ask_and_what_the_stood_circuits_showed(self):
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-trapdoor-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out", target],
+                               counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(target))
+        updates = [probe.case("trapdoor_update", index, self.pools)
+                   for index in range(GATE_COUNTS["trapdoor_update"])]
+        skipped = sum("neighbor" not in made.asks for made in updates)
+        self.assertEqual(skipped, 1)
+        self.assertIn(probe.UNASKED.format(count=skipped, cases=len(updates)) + "\n", out)
+        self.assertIn(probe.STOOD.format(count=1, circuits=1) + "\n", out)
+        self.assertIn("trapdoor_settle: 1 stood-on circuits of 1: with the lever thrown the "
+                      "model refuses each", out)
+
+    def test_an_update_left_unasked_where_the_game_plays_no_sound_refuses_the_run(self):
+        """Of a ball's four poses one at most is left unasked, and that one
+        holds ``open`` and ``powered`` equal; a model that says both change
+        anywhere else leaves updates unasked that the game would answer, so
+        the run refuses, exit 1, asking the game nothing."""
+        updates = [probe.case("trapdoor_update", index, self.pools) for index in range(64)]
+        self.assertEqual(probe.unasked_faults(updates), [])
+        with mock.patch.object(probe, "_sounds", lambda cells, tiles: True):
+            loud = [probe.case("trapdoor_update", index, self.pools) for index in range(8)]
+            faults = probe.unasked_faults(loud)
+            self.assertEqual(len(faults), 4 + 2, faults)
+            self.assertIn("trapdoor_update neighborhood 0: 4 of its 4 poses leave the "
+                          "neighbor update unasked (0, 1, 2, 3)", faults[4])
+            self.assertIn("trapdoor_update 1: its neighbor update is left unasked with "
+                          "open=false and powered=true", faults[0])
+            game = _Game()
+            scratch = tempfile.mkdtemp(prefix="probe-redstone-trapdoor-")
+            self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+            target = os.path.join(scratch, "redstone.json")
+            code, _out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=game, counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(target))
+        self.assertIn("trapdoor updates unasked that the game would answer without a "
+                      "sound; nothing asked", err)
+        self.assertEqual(game.asked, [])
+
+    def test_the_trapdoor_families_are_a_copy_written_out(self):
+        """``GROUP2_FAMILIES`` is the trapdoor alone, written out, not the
+        model's table, its word the one the model judges it by today; a
+        trapdoor settle configuration asks of it and the six classes of
+        phase 1 (``TRAPDOOR_FAMILIES``)."""
+        self.assertEqual(dict(probe.GROUP2_FAMILIES), {"TrapDoorBlock": "trapdoor"})
+        self.assertIsNot(probe.GROUP2_FAMILIES, redstone.FAMILIES)
+        self.assertEqual(dict(probe.TRAPDOOR_FAMILIES),
+                         {**probe.PHASE1_FAMILIES, "TrapDoorBlock": "trapdoor"})
+        for name, word in probe.TRAPDOOR_FAMILIES.items():
+            self.assertEqual(redstone.FAMILIES.get(name), word, name)
+        for block in probe.TRAPDOOR_BLOCKS:
+            self.assertEqual(classes_of(block)[0], "TrapDoorBlock", block)
+
+    def test_the_trapdoors_methods_are_among_the_premises_and_the_unasked_named(self):
+        named = {f"{owner}.{method}" for owner, methods in probe.PREMISES
+                 for method in methods}
+        trapdoor = {f"net.minecraft.world.level.block.TrapDoorBlock.{method}"
+                    for method in ("neighborChanged", "updateShape", "useWithoutItem",
+                                   "toggle", "getShape")}
+        trapdoor |= {"net.minecraft.world.level.block.LadderBlock.getShape",
+                     "net.minecraft.world.entity.LivingEntity.trapdoorUsableAsLadder"}
+        self.assertEqual({f"{owner}.{method}" for owner, methods in probe.TRAPDOOR_PREMISES
+                          for method in methods}, trapdoor)
+        self.assertLessEqual(trapdoor, named)
+        unasked = {f"{owner}.{method}" for owner, method in probe.UNASKED_PREMISES}
+        self.assertEqual(trapdoor & unasked, trapdoor - {
+            "net.minecraft.world.level.block.TrapDoorBlock.neighborChanged",
+            "net.minecraft.world.level.block.TrapDoorBlock.updateShape"})
 
 
 class HandItemTests(unittest.TestCase):

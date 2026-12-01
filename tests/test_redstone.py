@@ -1,9 +1,10 @@
 """The static signal model, held to the game's own rules with no game.
 
-``craft.redstone`` ports the game's signal code for ten families -- the
-nine of phase 2 and the piston (``PistonBaseBlock``), with its arm
+``craft.redstone`` ports the game's signal code for eleven families -- the
+nine of phase 2, the piston (``PistonBaseBlock``), with its arm
 (``PistonHeadBlock``) and the moving piston (``MovingPistonBlock``) in a
-table of their own -- and the rest rules of five containers beside them.
+table of their own, and the trapdoor (``TrapDoorBlock``) -- and the rest
+rules of five containers beside them.
 What is held here:
 :class:`Unknown`, a value that refuses to be read as a number; the compass
 and the families; local power (``SignalGetter``'s defaults, which
@@ -231,6 +232,12 @@ CHEST = "minecraft:chest[facing=north,type=single,waterlogged=false]"
 OBSIDIAN = "minecraft:obsidian"
 #: A moving piston facing east, with no block entity unless one is given.
 MOVING_EAST = "minecraft:moving_piston[facing=east,type=normal]"
+
+#: The woods 26.3 makes a trapdoor of, each ``minecraft:<wood>_trapdoor``,
+#: whose own class is ``TrapDoorBlock`` (``block_facts.classes_of``).
+WOODEN_TRAPDOORS = ("acacia", "bamboo", "birch", "cherry", "crimson", "dark_oak",
+                    "jungle", "mangrove", "oak", "pale_oak", "poplar", "spruce",
+                    "warped")
 
 
 def piston_of(facing="east", *, extended=False, sticky=False):
@@ -463,9 +470,9 @@ class ConstantTests(unittest.TestCase):
 
 
 class FamilyTests(unittest.TestCase):
-    """The ten families, the five containers judged at rest beside them,
-    and the arm and the moving piston in a table of their own, each by its
-    block's own class."""
+    """The eleven families, the trapdoor among them, the five containers
+    judged at rest beside them, and the arm and the moving piston in a
+    table of their own, each by its block's own class."""
 
     def test_each_family_class_makes_exactly_one_block_but_the_pistons(self):
         """Read off ``block_facts.classes_of``: the dropper's chain holds
@@ -473,7 +480,11 @@ class FamilyTests(unittest.TestCase):
         piston's family is the stated exception: ``PistonBaseBlock`` is the
         own class of exactly the two pistons, which one rule judges. And
         the piston is the one family ``fixtures/redstone.json`` holds no
-        block of: its cases are ``fixtures/level_stage.json``'s."""
+        block of: its cases are ``fixtures/level_stage.json``'s. The
+        trapdoor's is the second: ``TrapDoorBlock`` is the own class of the
+        iron trapdoor, the wooden ones and the four waxed copper ones, which
+        one rule judges; the four copper ones that are not waxed have a
+        class of their own (``test_no_other_block_is_made_by_a_family_class``)."""
         found = {}
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -491,10 +502,16 @@ class FamilyTests(unittest.TestCase):
             "DispenserBlock": ["minecraft:dispenser"],
             "DropperBlock": ["minecraft:dropper"],
             "PistonBaseBlock": ["minecraft:piston", "minecraft:sticky_piston"],
+            "TrapDoorBlock": sorted(
+                ["minecraft:iron_trapdoor"]
+                + [f"minecraft:{wood}_trapdoor" for wood in WOODEN_TRAPDOORS]
+                + [f"minecraft:waxed_{age}copper_trapdoor"
+                   for age in ("", "exposed_", "weathered_", "oxidized_")]),
         })
-        self.assertEqual(len(FAMILIES), 11)
-        self.assertEqual(len(set(FAMILIES.values())), 11)
+        self.assertEqual(len(FAMILIES), 12)
+        self.assertEqual(len(set(FAMILIES.values())), 12)
         self.assertEqual(FAMILIES["PistonBaseBlock"], "piston")
+        self.assertEqual(FAMILIES["TrapDoorBlock"], "trapdoor")
         self.assertEqual(redstone.PISTONS, tuple(found["PistonBaseBlock"]))
         self.assertIn("DispenserBlock", classes_of("minecraft:dropper"))
         held = {cell_state.name for case in _committed().document.cases
@@ -533,12 +550,48 @@ class FamilyTests(unittest.TestCase):
         """A block whose classes hold a family's, its own class being none
         of them, would be judged by a family's rule it may not keep: a game
         update that adds one fails here by name. (The wall torch's own
-        class is a family's, and its chain holds the standing torch's.)"""
+        class is a family's, and its chain holds the standing torch's.)
+        The four copper trapdoors that are not waxed are the named
+        exception, each with its reason: their own class is
+        ``WeatheringCopperTrapDoorBlock``, with ``TrapDoorBlock`` behind it,
+        so each stays unjudged, naming phase 4, as the copper chests do
+        beside the chest. Each stage but the oxidized one weathers on a
+        random tick (``isRandomlyTicking`` is whether
+        ``WeatheringCopper.getNext`` has a next stage, javap, 26.3), which
+        its reason says and ``block_facts`` is held to. An exception that
+        excuses nothing fails as stale."""
+        own = ("its own class, WeatheringCopperTrapDoorBlock, is no family's: "
+               "{}, and is not judged before phase 4")
+        excused = {
+            f"minecraft:{age}copper_trapdoor": own.format(
+                "it is the last stage and weathers no further"
+                if age == "oxidized_"
+                else "it weathers on a random tick, which no rule here follows")
+            for age in ("", "exposed_", "weathered_", "oxidized_")}
         strays = sorted(
             name for name in BLOCK_IDS
             if classes_of(name) and classes_of(name)[0] not in FAMILIES
             and set(classes_of(name)) & set(FAMILIES))
-        self.assertEqual(strays, [])
+        self.assertEqual([name for name in strays if name not in excused], [])
+        self.assertEqual(sorted(name for name in excused if name not in strays), [],
+                         "an exception that excuses nothing is stale")
+        for name in sorted(excused):
+            with self.subTest(block=name):
+                self.assertEqual(classes_of(name)[:2],
+                                 ("WeatheringCopperTrapDoorBlock", "TrapDoorBlock"))
+                self.assertIsNone(_family(BlockState.parse(name)))
+                state = (f"{name}[facing=north,half=top,open=false,powered=false,"
+                         f"waterlogged=false]")
+                found = next_update(view_of({O: state}), O)
+                self.assertIsInstance(found, Unjudged)
+                self.assertEqual(_phases(found.reason), {"4"})
+                # The reason given: the oxidized stage alone does not tick.
+                weathers = "weathers on a random tick" in excused[name]
+                self.assertIs(mechanics(name, {
+                    "facing": "north", "half": "top", "open": "false",
+                    "powered": "false", "waterlogged": "false"}).random_ticks,
+                    weathers)
+                self.assertIs(weathers, "oxidized" not in name)
 
     def test_each_container_rest_class_makes_exactly_one_block(self):
         found = {}
@@ -3948,8 +4001,8 @@ class UpdateTests(unittest.TestCase):
         self.assertIn("only to dust, a repeater, a redstone torch, a lamp, a lever, "
                       "a comparator, a hopper, a dispenser, a dropper, a chest, a "
                       "barrel, a furnace, a smoker, a blast furnace, a piston, a "
-                      "piston arm, a moving piston, an observer or a daylight "
-                      "detector",
+                      "piston arm, a moving piston, an observer, a daylight "
+                      "detector or a trapdoor",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -4830,7 +4883,8 @@ class SettleTests(unittest.TestCase):
                   [Trial("push", (Driver(O, _worked_lever()),), ((1, -1, 0),))])
         self.assertTrue(str(caught.exception).endswith(
             "a load is dust, a lamp, a redstone torch, a repeater, a comparator, a "
-            "hopper, a dispenser, a dropper or a piston"), str(caught.exception))
+            "hopper, a dispenser, a dropper, a piston or a trapdoor"),
+            str(caught.exception))
 
     def test_unreached_passes_a_piston_powered_through_the_cell_above_it(self):
         """A lever two above a piston, on glass, which conducts nothing:
@@ -6355,8 +6409,9 @@ class SensorTests(unittest.TestCase):
 
     def test_a_table_of_their_own(self):
         """Each class the own class of one block, neither a signal reader
-        (``family_of`` None, so no family), FAMILIES still its eleven
-        classes, and no class or word in two of the four tables."""
+        (``family_of`` None, so no family), FAMILIES its twelve classes, the
+        trapdoor's the last, and no class or word in two of the four
+        tables."""
         found = {}
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -6371,8 +6426,8 @@ class SensorTests(unittest.TestCase):
             SENSOR_RESTS["ObserverBlock"] = "dust"
         for name in ("minecraft:observer", "minecraft:daylight_detector"):
             self.assertIsNone(family_of(name), name)
-        self.assertEqual(len(FAMILIES), 11)
-        self.assertEqual(len(set(FAMILIES.values())), 11)
+        self.assertEqual(len(FAMILIES), 12)
+        self.assertEqual(len(set(FAMILIES.values())), 12)
         tables = (FAMILIES, CONTAINER_RESTS, ARM_RESTS, SENSOR_RESTS)
         classes = [key for table in tables for key in table]
         words = [word for table in tables for word in set(table.values())]
@@ -6835,6 +6890,587 @@ class SensorTests(unittest.TestCase):
                          "at (3, 0, 0) stays dark, as it is at rest")
 
 
+def trapdoor(block="iron", *, facing="north", half="top", open_=False,
+             powered=False, waterlogged=False) -> str:
+    """A ``minecraft:<block>_trapdoor`` state: top half and dry, shut and
+    unpowered unless told otherwise."""
+    return (f"minecraft:{block}_trapdoor[facing={facing},half={half},"
+            f"open={_text(open_)},powered={_text(powered)},"
+            f"waterlogged={_text(waterlogged)}]")
+
+
+class TrapdoorTests(unittest.TestCase):
+    """The trapdoor, the eleventh family (``TrapDoorBlock``, javap, 26.3):
+    at rest wherever its ``powered`` is what reaches it
+    (``hasNeighborSignal``), whatever its ``open`` says, and otherwise set,
+    in the tick of its neighbor update, to ``open`` and ``powered`` both
+    what reaches it; a waterlogged one and the copper ones that are not
+    waxed not judged. In a settle, what stands on, hangs on or joins a
+    trapdoor the settle moves is read again with the trapdoor at its other
+    open, and a cell that reads otherwise is unknown, naming it, with all
+    it feeds."""
+
+    LEVER = "minecraft:lever[face=floor,facing=north,powered=true]"
+    LAMP_AT = (3, 1, 0)
+    DOOR = (2, 0, 0)
+    ON = (2, 1, 0)
+
+    def judged(self, cells, at=O):
+        found = next_update(view_of(cells), at)
+        self.assertIsInstance(found, Update)
+        return found
+
+    def test_the_states_every_trapdoor_shows_are_the_same_open_and_shut(self):
+        """The premise of the settle rule: over every state of every block
+        whose classes hold ``TrapDoorBlock``, ``open`` moves no signal, no
+        conducting and no join of dust, and no footing -- what moves is what
+        stands on it and its faces, which the settle reads again."""
+        doors = sorted(name for name in BLOCK_IDS
+                       if "TrapDoorBlock" in (classes_of(name) or ()))
+        self.assertEqual(len(doors), 22)
+        for name in doors:
+            for props in _states_of(name):
+                if props["open"] != "false":
+                    continue
+                other = dict(props, open="true")
+                shut, opened = mechanics(name, props), mechanics(name, other)
+                with self.subTest(block=name, props=props):
+                    self.assertEqual(
+                        (shut.source, shut.weak, shut.strong, shut.connects,
+                         facts(name, props).conductor),
+                        (opened.source, opened.weak, opened.strong,
+                         opened.connects, facts(name, other).conductor))
+                    self.assertEqual((footing(name, props), footing(name, other)),
+                                     ((), ()))
+        # What it moves: a shut top trapdoor is a top dust stands on, an
+        # open one is not.
+        self.assertEqual([mechanics("minecraft:iron_trapdoor", {
+            "facing": "north", "half": "top", "open": opened, "powered": "false",
+            "waterlogged": "false"}).dust & 1 for opened in ("false", "true")],
+            [1, 0])
+
+    def test_beside_a_block_a_lever_powers_it_opens(self):
+        found = self.judged({(1, 0, 0): STONE, (1, 1, 0): self.LEVER, O: trapdoor()})
+        opened = BlockState.parse(trapdoor(open_=True, powered=True))
+        self.assertEqual((found.shape, found.neighbor, found.after),
+                         ((), ("set", opened), opened))
+        self.assertFalse(found.at_rest)
+        # Nothing powers the stone: at rest, shut.
+        found = self.judged({(1, 0, 0): STONE, O: trapdoor()})
+        self.assertTrue(found.at_rest)
+        self.assertEqual(found.after, BlockState.parse(trapdoor()))
+
+    def test_dust_beside_it_powers_it_only_pointing_at_it(self):
+        line_x = dust(15, north="none", south="none")
+        found = self.judged({(1, -1, 0): STONE, (1, 0, 0): line_x, O: trapdoor()})
+        self.assertEqual(found.after, BlockState.parse(trapdoor(open_=True,
+                                                                powered=True)))
+        # A line along z, joined so by dust either side of it, points past it.
+        line_z = dust(15, east="none", west="none")
+        cells = {(1, -1, -1): STONE, (1, -1, 0): STONE, (1, -1, 1): STONE,
+                 (1, 0, -1): line_z, (1, 0, 0): line_z, (1, 0, 1): line_z,
+                 O: trapdoor()}
+        self.assertTrue(self.judged(cells).at_rest)
+
+    def test_dust_on_it_powers_it_from_above(self):
+        found = self.judged({O: trapdoor(), (0, 1, 0): dust(15)})
+        self.assertEqual(found.after, BlockState.parse(trapdoor(open_=True,
+                                                                powered=True)))
+        self.assertTrue(self.judged({O: trapdoor(), (0, 1, 0): dust(0)}).at_rest)
+
+    def test_a_wooden_one_a_hand_opened_rests_open(self):
+        for block in ("oak", "spruce"):
+            with self.subTest(block=block):
+                found = self.judged({O: trapdoor(block, open_=True)})
+                self.assertTrue(found.at_rest)
+                self.assertEqual(found.after, BlockState.parse(trapdoor(block,
+                                                                        open_=True)))
+        # Shut by hand beside a powered block, powered: at rest too.
+        found = self.judged({(1, 0, 0): BLOCK, O: trapdoor("oak", powered=True)})
+        self.assertTrue(found.at_rest)
+
+    def test_powered_and_shut_or_unpowered_and_open_is_not_at_rest(self):
+        """Its ``powered`` not what reaches it: set to it, ``open`` with it,
+        so each comes to the other's ``open`` only where that differs."""
+        found = self.judged({O: trapdoor(powered=True)})
+        self.assertEqual(found.after, BlockState.parse(trapdoor()))
+        self.assertFalse(found.at_rest)
+        report = rest_state(view_of({O: trapdoor(powered=True)}), [O])
+        self.assertEqual(report.faults[0].props, ("powered",))
+        self.assertEqual(report.faults[0].reason,
+                         "would set powered=false at its next neighbor update, "
+                         "staying shut: nothing powers it")
+        found = self.judged({(1, 0, 0): BLOCK, O: trapdoor(open_=True)})
+        self.assertEqual(found.after, BlockState.parse(trapdoor(open_=True,
+                                                                powered=True)))
+        found = self.judged({(1, 0, 0): BLOCK, O: trapdoor()})
+        self.assertEqual(found.after, BlockState.parse(trapdoor(open_=True,
+                                                                powered=True)))
+        report = rest_state(view_of({(1, 0, 0): BLOCK, O: trapdoor()}), [O])
+        self.assertEqual((report.faults[0].props, report.faults[0].reason),
+                         (("open", "powered"),
+                          "would open at its next neighbor update: it is powered"))
+        self.assertEqual(report.text().splitlines()[0],
+                         "read 1 cell: 1 trapdoor; 0 others")
+
+    def test_a_waterlogged_one_and_a_weathering_copper_one_are_not_judged(self):
+        found = next_update(view_of({(1, 0, 0): BLOCK,
+                                     O: trapdoor(waterlogged=True)}), O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertIn("no rest rule for a waterlogged trapdoor before phase 4",
+                      found.reason)
+        found = next_update(view_of({O: trapdoor("copper")}), O)
+        self.assertIsInstance(found, Unjudged)
+        self.assertEqual(found.reason, "no rest rule for a copper trapdoor before "
+                                       "phase 4")
+        # A waxed one is the family's.
+        self.assertTrue(self.judged({O: trapdoor("waxed_copper")}).at_rest)
+
+    def chain(self, top):
+        """A floor lever, off, beside dust along x, which points at a shut
+        top trapdoor facing north (whose west face is no full face, open or
+        shut) and climbs it to ``top`` standing on it where ``top`` is dust,
+        a lamp east of that: the lever thrown, the trapdoor opens."""
+        return {(0, -1, 0): STONE, (1, -1, 0): STONE, (2, -1, 0): STONE,
+                O: LEVER_OFF, (1, 0, 0): dust(0, north="none", south="none"),
+                self.DOOR: trapdoor(), self.ON: top, self.LAMP_AT: LAMP}
+
+    def thrown(self, cells):
+        return settle(view_of(cells), [cell for cell in cells if cell[1] >= 0],
+                      forced={O: _worked_lever()})
+
+    def test_dust_on_a_trapdoor_the_settle_opens_is_unknown_with_what_it_feeds(self):
+        """Never power 14 and a lamp lit over an open trapdoor: what the
+        game does to dust it no longer holds up is play."""
+        cells = self.chain(dust(0, north="none", south="none"))
+        found = self.thrown(cells)
+        self.assertEqual(found.states[self.DOOR],
+                         BlockState.parse(trapdoor(open_=True, powered=True)))
+        self.assertEqual(found.states[(1, 0, 0)].properties["power"], "15")
+        why = (f"dust at {self.ON} stands on the trapdoor at {self.DOOR}, which "
+               f"opens as the circuit settles: what the game does to it then is "
+               f"play, which nothing here follows")
+        for cell in (self.ON, self.LAMP_AT):
+            with self.subTest(cell=cell):
+                self.assertIsInstance(found.states[cell], Unknown)
+                self.assertEqual(found.states[cell].reason, why)
+        self.assertEqual(found.states[self.ON].cells, (self.DOOR, self.ON))
+        self.assertEqual(sorted(each.cell for each in found.unjudged),
+                         [self.ON, self.LAMP_AT])
+        self.assertEqual(barred_words(why), [])
+        # The lever off: the trapdoor stays shut, and all settles as laid.
+        rest = settle(view_of(cells), [cell for cell in cells if cell[1] >= 0])
+        self.assertEqual(rest.unjudged, ())
+        self.assertEqual(rest.changed, ())
+        self.assertEqual(rest.states[self.LAMP_AT], BlockState.parse(LAMP))
+
+    def test_a_settle_that_moves_no_trapdoor_reads_nothing_again(self):
+        """With the lever off, the settle reads each dust's shape and each
+        footing as often as it does with the second reading taken out;
+        thrown, it reads them again."""
+        cells = self.chain(dust(0, north="none", south="none"))
+        asked = [cell for cell in cells if cell[1] >= 0]
+        moves = []
+        real = redstone._trapdoor_moves
+
+        def spy(laid, settled):
+            moves.append(real(laid, settled))
+            return moves[-1]
+
+        def reads(run, second=True) -> int:
+            with mock.patch.object(redstone, "_shaped",
+                                   wraps=redstone._shaped) as shaped, \
+                    mock.patch.object(redstone, "_survives",
+                                      wraps=redstone._survives) as footing_:
+                if second:
+                    run()
+                else:
+                    with mock.patch.object(redstone, "_shaken_by",
+                                           return_value={}):
+                        run()
+            return shaped.call_count + footing_.call_count
+
+        def resting():
+            return settle(view_of(cells), asked)
+
+        with mock.patch.object(redstone, "_trapdoor_moves", spy):
+            self.assertEqual(reads(resting), reads(resting, second=False))
+            self.assertEqual(moves, [None])
+            del moves[:]
+            self.assertGreater(reads(lambda: self.thrown(cells)),
+                               reads(lambda: self.thrown(cells), second=False))
+        self.assertIn("opens", moves)
+
+    def test_a_repeater_a_torch_or_a_lever_on_a_trapdoor_the_settle_opens(self):
+        tops = {
+            "a repeater": "minecraft:repeater[delay=1,facing=west,locked=false,"
+                          "powered=false]",
+            "a redstone torch": TORCH,
+            "a lever": "minecraft:lever[face=floor,facing=north,powered=false]",
+        }
+        for named, top in tops.items():
+            with self.subTest(top=named):
+                cells = self.chain(top)
+                # The torch lights the lamp beside it at rest.
+                cells[self.LAMP_AT] = LAMP_LIT if top == TORCH else LAMP
+                found = self.thrown(cells)
+                why = (f"{named} at {self.ON} stands on the trapdoor at "
+                       f"{self.DOOR}, which opens as the circuit settles: what "
+                       f"the game does to it then is play, which nothing here "
+                       f"follows")
+                self.assertEqual(found.states[self.ON].reason, why)
+                self.assertIsInstance(found.states[self.LAMP_AT], Unknown)
+                self.assertIn(why, found.states[self.LAMP_AT].reasons)
+                rest = settle(view_of(cells), [cell for cell in cells if cell[1] >= 0])
+                self.assertEqual((rest.unjudged, rest.changed), ((), ()))
+
+    def test_dust_whose_join_reads_the_trapdoor_is_unknown(self):
+        """Facing east, an open trapdoor's panel is its west face, whole, so
+        the dust west of it climbs it ``up`` open and ``side`` shut: what it
+        joins moves, and so does what it powers, the trapdoor itself."""
+        cells = self.chain(dust(0, north="none", south="none"))
+        cells[self.DOOR] = trapdoor(facing="east")
+        found = self.thrown(cells)
+        self.assertEqual(found.states[(1, 0, 0)].reason,
+                         f"dust at (1, 0, 0) joins the trapdoor at {self.DOOR}, "
+                         f"which opens as the circuit settles: what the game does "
+                         f"to it then is play, which nothing here follows")
+        for cell in (self.DOOR, self.ON, self.LAMP_AT):
+            self.assertIsInstance(found.states[cell], Unknown)
+
+    def test_a_lever_held_thrown_on_the_trapdoor_its_throw_opens_gives_unknown(self):
+        """Forced on, a floor lever on a top trapdoor opens it, and the game
+        drops the lever as its footing goes, however it is held: it keeps
+        the state it is held at and is named, and what it gives is unknown
+        -- never a lamp beside it lit."""
+        lever = (0, 1, 0)
+        cells = {O: trapdoor(), lever: LEVER_OFF, (1, 1, 0): LAMP, (1, 0, 0): STONE}
+        view = view_of(cells)
+        asked = [O, lever, (1, 1, 0)]
+        found = settle(view, asked, forced={lever: _worked_lever()})
+        why = (f"a lever at {lever} stands on the trapdoor at {O}, which opens "
+               f"as the circuit settles: what the game does to it then is play, "
+               f"which nothing here follows")
+        self.assertEqual(found.states[lever], _worked_lever())
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertEqual(named[lever], why)
+        self.assertIsInstance(found.states[(1, 1, 0)], Unknown)
+        self.assertIn(why, found.states[(1, 1, 0)].reasons)
+        self.assertEqual(barred_words(why), [])
+        findings = unreached(view, [("switch", [lever], [(1, 1, 0)])], cells=asked)
+        self.assertEqual([(each.kind, each.cell) for each in findings],
+                         [("unjudged", (1, 1, 0))])
+        self.assertIn(why, findings[0].reason)
+        # Not thrown: all settles as laid.
+        rest = settle(view, asked)
+        self.assertEqual((rest.unjudged, rest.changed), ((), ()))
+
+    def drop_chain(self, west=False):
+        """A wall lever at ``(0, -1, 0)`` on stone under dust A at
+        ``(1, 0, 0)``, whose only join east is dust B on a shut top trapdoor
+        at ``self.DOOR``, a lamp north of A; ``west``: dust C west of A too,
+        on stone, so A keeps its line however B goes. The dust laid in the
+        shapes its neighbors give it, the lever and the dust."""
+        cells = {(1, -1, 0): STONE, (1, -1, -1): STONE,
+                 (0, -1, 0): "minecraft:lever[face=wall,facing=west,powered=false]",
+                 (1, 0, 0): dust(0, north="none", south="none"),
+                 self.DOOR: trapdoor(), self.ON: dust(0, north="none", south="none"),
+                 (1, 0, -1): LAMP}
+        if west:
+            cells[(0, -1, 0)] = STONE
+            cells[(-1, -1, 0)] = STONE
+            cells[(-1, 0, 0)] = "minecraft:lever[face=floor,facing=north,powered=false]"
+            cells[(0, 0, 0)] = dust(0, north="none", south="none")
+        lever = (-1, 0, 0) if west else (0, -1, 0)
+        return cells, lever
+
+    def test_dust_joined_to_dust_the_trapdoor_drops_is_unknown_and_so_is_its_reach(self):
+        """Dust B stands on the trapdoor the lever opens, and goes; dust A,
+        whose only join it was, reshapes to a cross, which points at the
+        lamp north of it: the model's own rest over the cells with B gone
+        says so. So A is unknown, naming B and the trapdoor, and could point
+        anywhere: the lamp is unknown, never dark, and ``unreached`` says it
+        cannot say rather than that it is not reached."""
+        cells, lever = self.drop_chain()
+        view = view_of(cells)
+        asked = [cell for cell in cells if cells[cell] != STONE]
+        thrown = BlockState.parse("minecraft:lever[face=wall,facing=west,powered=true]")
+        found = settle(view, asked, forced={lever: thrown})
+        why = (f"dust at (1, 0, 0) joins dust at {self.ON}, which stands on the "
+               f"trapdoor at {self.DOOR}, which opens as the circuit settles: "
+               f"what the game does to it then is play, which nothing here "
+               f"follows")
+        self.assertEqual(found.states[(1, 0, 0)].reason, why)
+        self.assertEqual(found.states[(1, 0, 0)].cells,
+                         ((1, 0, 0), self.DOOR, self.ON))
+        self.assertIsInstance(found.states[(1, 0, -1)], Unknown)
+        self.assertIn(why, found.states[(1, 0, -1)].reasons)
+        self.assertEqual(barred_words(why), [])
+        findings = unreached(view, [("switch", [lever], [(1, 0, -1)])], cells=asked)
+        self.assertEqual([(each.kind, each.cell) for each in findings],
+                         [("unjudged", (1, 0, -1))])
+        # The premise: with B gone and the trapdoor open, A would reshape to
+        # a cross and the lamp would light.
+        gone = {**cells, lever: str(thrown), self.ON: "minecraft:air",
+                self.DOOR: trapdoor(open_=True, powered=True),
+                (1, 0, 0): dust(15, north="none", south="none")}
+        report = rest_state(view_of(gone), asked)
+        self.assertEqual({fault.cell for fault in report.faults},
+                         {(1, 0, 0), (1, 0, -1)})
+        # Not thrown: all settles as laid.
+        rest = settle(view, asked)
+        self.assertEqual((rest.unjudged, rest.changed), ((), ()))
+
+    def test_dust_whose_shape_the_dropped_dust_does_not_move_stays_judged(self):
+        """With dust C west of A, A is a line west to east with B or without
+        it: it stays judged, and so does the lamp north of it, dark."""
+        cells, lever = self.drop_chain(west=True)
+        view = view_of(cells)
+        asked = [cell for cell in cells if cells[cell] != STONE]
+        found = settle(view, asked, forced={
+            lever: BlockState.parse("minecraft:lever[face=floor,facing=north,"
+                                    "powered=true]")})
+        self.assertIsInstance(found.states[self.ON], Unknown)
+        self.assertEqual(found.states[(1, 0, 0)].properties["power"], "14")
+        self.assertEqual(found.states[(1, 0, -1)], BlockState.parse(LAMP))
+        self.assertEqual([each.cell for each in found.unjudged], [self.ON])
+
+    def test_a_trapdoor_whose_signal_cannot_be_said_may_move(self):
+        cells = {(0, -1, 0): STONE, O: TRAPPED, (1, 0, 0): trapdoor(),
+                 (1, 1, 0): dust(0, north="none", south="none"), (2, 1, 0): LAMP}
+        found = settle(view_of(cells), [(1, 0, 0), (1, 1, 0), (2, 1, 0)])
+        self.assertIsInstance(found.states[(1, 0, 0)], Unknown)
+        self.assertEqual(found.states[(1, 1, 0)].reason,
+                         "dust at (1, 1, 0) stands on the trapdoor at (1, 0, 0), "
+                         "which may open or shut as the circuit settles: what the "
+                         "game does to it then is play, which nothing here follows")
+        self.assertIsInstance(found.states[(2, 1, 0)], Unknown)
+
+    def test_an_observer_watching_a_trapdoor_the_settle_moves_fires(self):
+        cells = self.chain(dust(0, north="none", south="none"))
+        cells[(2, 0, 1)] = "minecraft:observer[facing=north,powered=false]"
+        cells[(2, -1, 1)] = STONE
+        found = self.thrown(cells)
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertEqual(named[(2, 0, 1)],
+                         "the observer at (2, 0, 1) watches (2, 0, 0), which "
+                         "changes as the circuit settles: it fires, and a pulse "
+                         "is play, which nothing here follows")
+
+    def test_a_trapdoor_a_chain_feeds_is_unknown_where_the_rounds_run_out(self):
+        """A trapdoor reads its six neighbors, as a lamp does, so where the
+        rounds run out with the repeater before it still changing, the
+        trapdoor it feeds is unknown too, never shut as laid."""
+        cells = {(0, -1, 0): STONE, O: LEVER_OFF, (1, -1, 0): STONE,
+                 (1, 0, 0): repeater("west"), self.DOOR: trapdoor()}
+        view = view_of(cells)
+        asked = [O, (1, 0, 0), self.DOOR]
+        for rounds in (0, 1):
+            with self.subTest(rounds=rounds):
+                found = settle(view, asked, forced={O: _worked_lever()},
+                               rounds=rounds)
+                self.assertIsInstance(found.states[self.DOOR], Unknown)
+                self.assertEqual(found.states[self.DOOR].reason,
+                                 f"does not settle in {rounds} rounds: a clock, "
+                                 f"or a chain longer than that")
+        found = settle(view, asked, forced={O: _worked_lever()})
+        self.assertEqual(found.states[self.DOOR],
+                         BlockState.parse(trapdoor(open_=True, powered=True)))
+
+    def test_an_observer_watching_a_lever_held_on_a_trapdoor_its_throw_opens(self):
+        """The lever is held thrown, and the game drops it as its throw
+        opens the trapdoor under it: whether the observer watching it
+        fires cannot be said, rather than that it fires at the throw."""
+        lever, watcher = (0, 1, 0), (0, 1, 1)
+        cells = {O: trapdoor(), lever: LEVER_OFF, (1, 0, 0): STONE,
+                 watcher: "minecraft:observer[facing=north,powered=false]",
+                 (0, 0, 1): STONE}
+        found = settle(view_of(cells), [O, lever, watcher],
+                       forced={lever: _worked_lever()})
+        named = {each.cell: each.reason for each in found.unjudged}
+        self.assertEqual(named[watcher],
+                         f"the observer at {watcher} watches {lever}, whose state "
+                         f"as the circuit settles cannot be said: whether it "
+                         f"fires cannot be said, and a pulse is play, which "
+                         f"nothing here follows")
+
+    def test_dust_a_moving_trapdoor_may_reshape_closes_a_loop(self):
+        """A wall torch, dust under it and a repeater power the stone under
+        dust A, which climbs to dust B on a shut top trapdoor and so opens
+        it at rest. B goes as it opens, and A, a line along x while B
+        stands, may reshape to a cross pointing north into the block the
+        torch hangs on: what A feeds is then every side, which closes a
+        loop through the torch that A's line alone does not."""
+        a, wall_torch = (1, 0, 0), (1, 0, -2)
+        cells = {(1, -1, 0): STONE, a: dust(15, north="none", south="none"),
+                 self.DOOR: trapdoor(), self.ON: dust(14, north="none", south="none"),
+                 (1, 0, -1): STONE,
+                 wall_torch: "minecraft:redstone_wall_torch[facing=north,lit=true]",
+                 (1, -2, -2): STONE, (1, -1, -2): dust(15, east="none", west="none"),
+                 (1, -2, -1): STONE, (1, -1, -1): repeater("north", powered=True)}
+        view = view_of(cells)
+        asked = [cell for cell in cells if cells[cell] != STONE]
+        loop = ((1, -1, -2), (1, -1, -1), wall_torch, a)
+        found = settle(view, asked)
+        self.assertEqual(found.loops, (loop,))
+        self.assertEqual(found.states[wall_torch].reason,
+                         f"a loop through {redstone._cells_words(loop)}: a clock or a "
+                         f"latch, whose state depends on timing this model does "
+                         f"not follow")
+        # The premise: the loop is not there in A's line.
+        self.assertEqual(redstone._loops(
+            asked, {cell: _family(BlockState.parse(cells[cell])) for cell in asked},
+            redstone._feeds(view, asked, {cell: _family(BlockState.parse(cells[cell]))
+                                          for cell in asked}, {})), ())
+
+    def test_dust_held_beside_the_trapdoor_it_opens_is_not_read_again(self):
+        """A held dust keeps the state it is held at, so the trapdoor it
+        opens moves no shape of its: it is not named, while the dust on
+        the trapdoor is."""
+        cells = {(1, -1, 0): STONE, self.DOOR: trapdoor(facing="east"),
+                 (1, 0, 0): dust(0, north="none", south="none"),
+                 self.ON: dust(0, north="none", south="none")}
+        held = BlockState.parse(dust(15, north="none", south="none"))
+        found = settle(view_of(cells), [(1, 0, 0), self.DOOR, self.ON],
+                       forced={(1, 0, 0): held})
+        self.assertEqual(found.states[(1, 0, 0)], held)
+        self.assertEqual(found.states[self.DOOR],
+                         BlockState.parse(trapdoor(facing="east", open_=True,
+                                                   powered=True)))
+        self.assertEqual([each.cell for each in found.unjudged], [self.ON])
+
+    def test_a_cell_already_unknown_keeps_why_as_well(self):
+        """Dust standing on nothing, whose join reads a trapdoor a lever
+        opens: unknown for both reasons, neither taking the other's
+        place."""
+        lever = (3, 0, 0)
+        cells = {self.DOOR: trapdoor(facing="east"),
+                 (1, 0, 0): dust(0, north="none", south="none"),
+                 self.ON: dust(0, north="none", south="none"),
+                 (3, -1, 0): STONE, lever: LEVER_OFF}
+        found = settle(view_of(cells), [(1, 0, 0), self.DOOR, self.ON, lever],
+                       forced={lever: _worked_lever()})
+        self.assertEqual(found.states[(1, 0, 0)].reasons, (
+            f"dust at (1, 0, 0) joins the trapdoor at {self.DOOR}, which opens "
+            f"as the circuit settles: what the game does to it then is play, "
+            f"which nothing here follows",
+            "would break at a shape update from down: dust needs a sturdy top "
+            "or a hopper there"))
+
+    def test_cells_that_may_drop_are_read_each_way_up_to_four(self):
+        """No family's footing names two sides, so a cell beside a trapdoor
+        either stands with it at its other open or does not; the rule for
+        one that may or may not, a side of its footing not read, is held
+        here with ``_survives`` made to say so of lamps round the
+        trapdoor. Dust beside such a lamp, which joins no lamp, reads the
+        same each way and stays judged while there are four; past four,
+        each way is not read, and it is unknown."""
+        lamps = [(-1, 0, 0), (0, 0, -1), (0, 0, 1), (1, 0, 0), (0, 1, 0)]
+        line = (2, 0, 0)
+        real = redstone._survives
+
+        def unsure(view, cell, state):
+            if cell in lamps and view.state(O).properties["open"] == "true":
+                return Unknown("a side of its footing was not read",
+                               cells=(cell,), low=0, high=1)
+            return real(view, cell, state)
+
+        # The premise: every state of every family's block names one side
+        # at most.
+        for name in sorted(BLOCK_IDS):
+            chain = classes_of(name)
+            if not chain or chain[0] not in FAMILIES:
+                continue
+            for props in _states_of(name):
+                rule = footing(name, props)
+                self.assertNotIsInstance(rule, str, (name, props))
+                self.assertLessEqual(len({side for side, _kind in rule}), 1,
+                                     (name, props))
+        for count in (4, 5):
+            with self.subTest(lamps=count):
+                cells = {O: trapdoor(), (2, -1, 0): STONE, line: dust(0)}
+                cells.update((cell, LAMP) for cell in lamps[:count])
+                view = view_of(cells)
+                kinds = {cell: _family(BlockState.parse(cells[cell]))
+                         for cell in cells if cells[cell] != STONE}
+                opened = BlockState.parse(trapdoor(open_=True, powered=True))
+                with mock.patch.object(redstone, "_survives", unsure):
+                    found = redstone._shaken_by(view, [O], {O: opened},
+                                                list(kinds), kinds)
+                self.assertEqual(sorted(found), sorted(lamps[:count] + [line]
+                                                      if count > 4 else lamps[:count]))
+                if count > 4:
+                    self.assertEqual(found[line].reason,
+                                     f"dust at {line} joins a redstone lamp at "
+                                     f"(1, 0, 0), which hangs on the trapdoor at "
+                                     f"{O}, which opens as the circuit settles: "
+                                     f"what the game does to it then is play, "
+                                     f"which nothing here follows")
+
+    @staticmethod
+    def hatch(width, mount=STONE):
+        """``HatchEntrance`` as DESIGN.md 4.1 lays it, the prototype's
+        cells: top trapdoors facing south over a ladder shaft, and at width
+        1 a floor lever on the block beside the hatch, at width 2 one on the
+        rim's end, the rim's dust carrying it along the hatch; ``mount`` the
+        block that carries the lever's power, glass in the twin. The lever
+        and the trapdoors."""
+        columns = range(1 - width, 1)
+        cells = {}
+        for x in columns:
+            cells[(x, -1, 0)] = trapdoor(facing="south")
+            for y in (-2, -3):
+                cells[(x, y, 0)] = "minecraft:ladder[facing=south,waterlogged=false]"
+                cells[(x, y, -1)] = STONE
+            cells[(x, -4, 0)] = STONE
+            cells[(x, -1, 1)] = STONE
+        if width == 1:
+            cells[(0, -1, -1)] = STONE
+            cells[(1, -1, 0)] = mount
+            lever = (1, 0, 0)
+        else:
+            for x in columns:
+                cells[(x, -1, -1)] = mount
+                cells[(x, 0, -1)] = dust(0, north="none", south="none")
+            cells[(1, -1, -1)] = STONE
+            lever = (1, 0, -1)
+        cells[lever] = "minecraft:lever[face=floor,facing=north,powered=false]"
+        return cells, lever, [(x, -1, 0) for x in columns]
+
+    def test_the_hatchs_rim_dust_reads_nothing_of_its_trapdoors_and_stays_judged(self):
+        cells, lever, doors = self.hatch(2)
+        view = view_of(cells)
+        found = settle(view, list(cells), forced={lever: worked(view.state(lever))})
+        self.assertEqual(found.unjudged, ())
+        for door in doors:
+            self.assertEqual(found.states[door],
+                             BlockState.parse(trapdoor(facing="south", open_=True,
+                                                       powered=True)))
+        for x in (-1, 0):
+            self.assertNotEqual(found.states[(x, 0, -1)].properties["power"], "0")
+
+    def test_reach_names_a_trapdoor_reached_and_the_glass_twin_unreached(self):
+        for width in (1, 2):
+            with self.subTest(width=width):
+                cells, lever, doors = self.hatch(width)
+                view = view_of(cells)
+                self.assertEqual(unreached(view, [("switch", [lever], doors)],
+                                           cells=list(cells)), [])
+                report = reach(view, list(cells),
+                               [Trial("switch", (Driver(lever, worked(view.state(lever))),),
+                                      tuple(doors))])
+                self.assertEqual({(each.rest, each.active, each.reached)
+                                  for each in report.reaches},
+                                 {("shut", "open", True)})
+                cells, lever, doors = self.hatch(width, GLASS)
+                found = unreached(view_of(cells), [("switch", [lever], doors)],
+                                  cells=list(cells))
+                self.assertEqual([(each.kind, each.cell) for each in found],
+                                 [("unreached", door) for door in doors])
+                self.assertTrue(all(each.reason.endswith(
+                    "stays shut, as it is at rest") for each in found))
+
+
 class ExampleTests(unittest.TestCase):
     """``examples/redstone_rest.py``, run over a world written to disk."""
 
@@ -6959,7 +7595,7 @@ class ExampleTests(unittest.TestCase):
                    "wall torch": "redstone torches", "lamp": "lamps", "lever": "levers",
                    "comparator": "comparators", "hopper": "hoppers",
                    "dispenser": "dispensers", "dropper": "droppers",
-                   "piston": "pistons"}
+                   "piston": "pistons", "trapdoor": "trapdoors"}
         self.assertEqual(sorted(set(FAMILIES.values())), sorted(plurals))
         for family, plural in plurals.items():
             with self.subTest(family=family):
@@ -7141,8 +7777,8 @@ class RefusalTests(unittest.TestCase):
                  (torch_fed, (1, 0, 0), "not a redstone torch"),
                  (survives, O, "not dust, a repeater, a redstone torch, a lamp, a "
                                "lever, a comparator, a hopper, a dispenser, a "
-                               "dropper, a piston, a piston arm, an observer or "
-                               "a daylight detector"),
+                               "dropper, a piston, a trapdoor, a piston arm, an "
+                               "observer or a daylight detector"),
                  (survives, (5, 0, 0), "not dust"),
                  (survives, (4, 0, 0), "not dust"),
                  (comparator_output, (3, 0, 0), "not a comparator"),
@@ -7366,6 +8002,11 @@ class CommittedSampleTests(unittest.TestCase):
         if not {"sensor_update", "sensor_settle"} <= set(document.sweeps):
             named -= {f"{owner}.{method}" for owner, methods in _probe().SENSOR_PREMISES
                       for method in methods}
+        # And one vendored before the trapdoor sweeps none of theirs
+        # (``TRAPDOOR_PREMISES``).
+        if not {"trapdoor_update", "trapdoor_settle"} <= set(document.sweeps):
+            named -= {f"{owner}.{method}" for owner, methods in _probe().TRAPDOOR_PREMISES
+                      for method in methods}
         self.assertEqual(sorted({key.split("(")[0] for key in premises}), sorted(named))
         for key, found in sorted(premises.items()):
             self.assertRegex(found, r"\A[0-9a-f]{64}\Z", key)
@@ -7421,12 +8062,18 @@ class CommittedSampleTests(unittest.TestCase):
                 self.assertEqual(sorted(found), sorted(recorded))
         # A sensor circuit throws no lever, so it leaves nothing unreached; it
         # holds a detector at each of its powers and an observer at each of
-        # what it watches instead.
+        # what it watches instead. A trapdoor circuit ends each spine in a
+        # trapdoor of each block and half, and stands a dust on one.
         grammars = {"settle": (probe.STAGES, ("unreached",)),
                     "item_settle": (probe.ITEM_STAGES, ("unreached", "stage dropper_end")),
                     "sensor_settle": (probe.STAGES, (
                         *(f"stage detector {power}" for power in probe.DETECTOR_POWERS),
-                        "stage observer dust", "stage observer lamp"))}
+                        "stage observer dust", "stage observer lamp")),
+                    "trapdoor_settle": (probe.STAGES, (
+                        "unreached", "stage stood",
+                        *(f"stage trapdoor {block.split(':')[1].split('_')[0]} {half}"
+                          for block in probe.TRAPDOOR_BLOCKS
+                          for half in probe.TRAPDOOR_HALVES)))}
         self.assertEqual(sorted(grammars), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(grammars):
             stages, more = grammars[sweep]
@@ -7505,7 +8152,10 @@ class CommittedSampleTests(unittest.TestCase):
                     earlier |= features
                     first = probe.SETTLE_SLOTS * number
                     expected = [(first, "rest")]
-                    for spine in range(len(_circuit_of(sweep, number).spines)):
+                    for spine, laid in enumerate(_circuit_of(sweep, number).spines):
+                        if getattr(laid, "stood", None) is not None:
+                            expected.append((first + 1 + 2 * spine, "stood"))
+                            continue
                         if sweep != "sensor_settle":
                             expected.append((first + 1 + 2 * spine, "worked"))
                         expected.append((first + 2 + 2 * spine, "twin"))
@@ -7540,7 +8190,8 @@ class CommittedSampleTests(unittest.TestCase):
                 self.assertSameInputs(case, probe.case(case.sweep, case.index, pools))
         configurations = {"settle": probe.settle_cases,
                           "item_settle": probe.item_settle_cases,
-                          "sensor_settle": probe.sensor_settle_cases}
+                          "sensor_settle": probe.sensor_settle_cases,
+                          "trapdoor_settle": probe.trapdoor_settle_cases}
         self.assertEqual(sorted(configurations), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(configurations):
             configured = configurations[sweep]
@@ -7590,17 +8241,32 @@ class CommittedSampleTests(unittest.TestCase):
         thrown comes to the configuration the game found at rest with it
         thrown, its comparators' outputs with it. A sensor circuit, whose
         driver is a daylight detector that no hand works, has no such
-        configuration."""
+        configuration. A trapdoor circuit whose dust stands on a trapdoor its
+        line opens has none either: thrown, the settle gives that dust an
+        ``Unknown`` naming the trapdoor, and the game, asked whether the
+        dust survives with the trapdoor open, said no (its ``stood``
+        case)."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             if sweep == "sensor_settle":
                 self.assertEqual([case.index for case in _sweep(sweep)
                                   if case.kind == "worked"], [])
                 continue
-            thrown = 0
+            thrown = stood = 0
             circuits = _circuits(sweep)
             for number, cases in circuits.items():
                 rest = cases[0]
                 for case in cases:
+                    if case.kind == "stood":
+                        spine = next(each for each in _circuit_of(sweep, number).spines
+                                     if each.lever == case.driver)
+                        found = settle(_view(rest), sorted(rest.cells),
+                                       forced={case.driver: case.cells[case.driver]})
+                        dust = found.states[spine.stood]
+                        self.assertIsInstance(dust, Unknown, f"{sweep} circuit {number}")
+                        self.assertIn(spine.floor, dust.cells, f"{sweep} circuit {number}")
+                        self.assertEqual(case.game, ("0",), f"{sweep} circuit {number}")
+                        stood += 1
+                        continue
                     if case.kind != "worked":
                         continue
                     lever = rest.cells[case.driver]
@@ -7612,7 +8278,9 @@ class CommittedSampleTests(unittest.TestCase):
                                        f"{number}, the lever at {case.driver} thrown",
                                        rest.tiles)
                     thrown += 1
-            self.assertGreater(thrown, len(circuits), sweep)
+            self.assertGreater(thrown, len(circuits) - stood, sweep)
+            if sweep == "trapdoor_settle":
+                self.assertGreater(stood, 0, sweep)
 
     def test_a_twin_is_its_thrown_configuration_with_the_end_load_flipped(self):
         """Each twin is the configuration before it -- its lever thrown --
@@ -7621,7 +8289,9 @@ class CommittedSampleTests(unittest.TestCase):
         were, and ``rest_state`` names that load and nothing else, where
         over the thrown configuration it names nothing. A sensor circuit's
         twin is its rest so flipped, one a spine, its driver the spine's
-        detector."""
+        detector. A trapdoor circuit's end is a trapdoor, whose twin flips
+        ``powered`` alone, ``open`` left as the signal has it, so its
+        reading, ``open`` or ``shut``, is the thrown configuration's."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             twins = expected = 0
             for number, cases in _circuits(sweep).items():
@@ -7645,7 +8315,8 @@ class CommittedSampleTests(unittest.TestCase):
                     self.assertEqual(_parted(case.cells, active.cells), [end], where)
                     was = active.cells[end]
                     self.assertEqual(case.cells[end], _flipped_load(was), where)
-                    self.assertEqual(_parted(case.loads, active.loads), [end], where)
+                    self.assertEqual(_parted(case.loads, active.loads),
+                                     [] if _load_key(was) == "powered" else [end], where)
                     _assert_same(self, _tile_texts(case.tiles), _tile_texts(active.tiles),
                                  f"{where}: tiles")
                     faults = rest_state(_view(case)).faults
@@ -7670,13 +8341,21 @@ class CommittedSampleTests(unittest.TestCase):
         table of their own (``SENSOR_RESTS``), an unpowered observer at rest
         where its shape update from the side it faces schedules its pulse
         (``same+tick:2:NORMAL``), which only a change of the cell it watches
-        sends; and its twin is its rest with a load flipped."""
+        sends; and its twin is its rest with a load flipped. A trapdoor
+        circuit's ``stood`` case asks one thing, whether the dust standing on
+        the trapdoor its line opens survives with that trapdoor open, and the
+        game said no."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             for number, cases in _circuits(sweep).items():
                 by_index = {case.index: case for case in cases}
                 for case in cases:
                     where = f"{sweep} circuit {number} ({case.kind}, index {case.index})"
                     answers = _game_answers(case)
+                    if case.kind == "stood":
+                        dust = next(each.stood for each in _circuit_of(sweep, number).spines
+                                    if each.lever == case.driver)
+                        self.assertEqual(answers, {dust: {"survives": "0"}}, where)
+                        continue
                     self.assertEqual(sorted(answers), sorted(
                         cell for cell, state in case.cells.items()
                         if _judged(state) or _sensor_rest(state)), where)
@@ -9196,9 +9875,12 @@ def _watching(state) -> str | None:
 
 
 def _load_key(state) -> str:
-    """What a load of a settle circuit reads by: a lamp its ``lit``, a
-    dropper its ``triggered``."""
-    return "lit" if "lit" in state.properties else "triggered"
+    """What a load of a settle circuit is flipped by in its twin: a lamp its
+    ``lit``, a dropper its ``triggered``, a trapdoor its ``powered``, which
+    it reads by ``open``: its twin leaves ``open`` as the signal has it."""
+    if "lit" in state.properties:
+        return "lit"
+    return "powered" if "open" in state.properties else "triggered"
 
 
 def _flipped_load(state) -> BlockState:

@@ -52,6 +52,21 @@ Neither has a rig: they meet the game in the catalog slices built on them
 (``SLICE_MET`` in ``tests/test_motion_rigs.py``), so until those families
 are vendored nothing here holds either to the game.
 
+Group 2's trapdoor -- named by its block, the side its open panel stands
+against and whether it is flush with the top of its cell -- is held the
+same way: every trapdoor whose own class is ``TrapDoorBlock``, each state
+written out here from the game's own rule (its open shape is
+``TrapDoorBlock.SHAPES.get(FACING)``, a panel on the side opposite
+``facing``, so ``facing`` is the side opposite ``against``; javap 26.3),
+written shut, unpowered and dry; every refusal in its words, the copper
+trapdoors that are not waxed by their own class among them; each turned by
+every frame; and each read back as its part, a weathering one never. Its
+geometry is held to the game's own facts: open, every state it writes has
+the collision and sturdy faces of a ladder of the same facing, its one full
+side the side ``against`` names. No rig holds its behavior: it meets the
+game in ``HatchEntrance`` (``SLICE_MET``), so until the ``entrances``
+family is vendored nothing holds what it does to the game.
+
 The rigs that put each part to the game (:mod:`.rigs`) are held here as far
 as they can be without it: 146 cases on 146 layouts, every constructor and
 every value that decides what the game does among them; each case compiling
@@ -95,6 +110,8 @@ from heaton_voxel.craft.block_facts import (  # noqa: E402
     block_entity_of,
     classes_of,
     FACES,
+    facts,
+    FULL_FACE,
     family_of,
     footing,
     holds_fluid,
@@ -402,6 +419,44 @@ def every_sensor_part(at=AT):
                    Contents.empty(DETECTOR))
 
 
+#: Every trapdoor :meth:`Part.trapdoor` writes, by its own class: iron, the
+#: woods and the four waxed coppers.
+TRAPDOORS = sorted(name for name in BLOCK_IDS
+                   if classes_of(name)[:1] == ("TrapDoorBlock",))
+
+#: The four copper trapdoors that are not waxed, by their own class, with
+#: TrapDoorBlock behind it in their chain: no part writes them.
+WEATHERING_TRAPDOORS = sorted(
+    name for name in BLOCK_IDS
+    if classes_of(name)[:1] == ("WeatheringCopperTrapDoorBlock",))
+
+
+def weathering_words(name: str) -> str:
+    """Why a copper trapdoor that is not waxed is no part, written out."""
+    path = name.partition(":")[2]
+    return ("a copper trapdoor that is not waxed has its own class, "
+            "WeatheringCopperTrapDoorBlock, which is none the signal model "
+            "judges, and each stage of it but the oxidized one turns into "
+            "the next on a random tick: use Part.trapdoor with its waxed "
+            f"form, minecraft:waxed_{path}")
+
+
+def every_trapdoor_part(at=AT):
+    """One part for every value of every intent argument of group 2's
+    constructor, with the state the parts module's docstring says it
+    writes, built here from its words: every trapdoor whose own class is
+    TrapDoorBlock, standing against each of the four sides at the top or
+    the bottom of its cell, shut, unpowered and dry, its ``facing`` the
+    side opposite the one its open panel stands against."""
+    for block in TRAPDOORS:
+        for against in SIDES:
+            for top in FLAGS:
+                half = "top" if top else "bottom"
+                yield (Part.trapdoor(at, block, against=against, top=top),
+                       f"{block}[facing={FACING_AWAY[against]},half={half},"
+                       f"open=false,powered=false,waterlogged=false]")
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -479,7 +534,101 @@ class ConstructorTests(unittest.TestCase):
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
                 self.assertEqual(part.contents, contents)
                 self.assertIsNone(part.occupant)
+        for part, state in every_trapdoor_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
+
+    def test_a_trapdoor_stands_against_its_side(self):
+        """The trapdoors, written out here: eighteen blocks -- iron, the
+        woods and the four waxed coppers, never a copper one not waxed
+        -- each against the four sides at the top or the bottom of its
+        cell, shut, unpowered and dry, its facing the side opposite
+        ``against``; every state one the registry has, and each part's
+        intent as given and defaulted."""
+        self.assertEqual(len(TRAPDOORS), 18)
+        self.assertEqual(len(WEATHERING_TRAPDOORS), 4)
+        self.assertIn("minecraft:iron_trapdoor", TRAPDOORS)
+        self.assertIn("minecraft:waxed_copper_trapdoor", TRAPDOORS)
+        self.assertNotIn("minecraft:copper_trapdoor", TRAPDOORS)
+        for name in WEATHERING_TRAPDOORS:
+            self.assertIn("TrapDoorBlock", classes_of(name))
+            self.assertIn(f"minecraft:waxed_{name.partition(':')[2]}",
+                          TRAPDOORS)
+        self.assertEqual(
+            [(dict(part.intent), str(part.cells[AT]))
+             for part, _ in every_trapdoor_part()][:2],
+            [({"block": "minecraft:acacia_trapdoor", "against": "north",
+               "top": False},
+              "minecraft:acacia_trapdoor[facing=south,half=bottom,"
+              "open=false,powered=false,waterlogged=false]"),
+             ({"block": "minecraft:acacia_trapdoor", "against": "north",
+               "top": True},
+              "minecraft:acacia_trapdoor[facing=south,half=top,open=false,"
+              "powered=false,waterlogged=false]")])
+        made = list(every_trapdoor_part())
+        self.assertEqual(len(made), 18 * 4 * 2)
+        self.assertEqual(len({part for part, _ in made}), len(made))
+        for part, state in made:
+            written = part.cells[AT]
+            values = properties_of(written.name)
+            self.assertEqual(set(written.properties), set(values), state)
+            for key, value in written.properties.items():
+                self.assertIn(value, values[key], (state, key))
+            self.assertIsNone(block_entity_of(written.name), state)
+        iron = "minecraft:iron_trapdoor"
+        self.assertEqual(Part.trapdoor(AT, iron, against="east"),
+                         Part.trapdoor(AT, block=iron, against="east",
+                                       top=True))
+        self.assertEqual(Part.trapdoor(AT, (iron, {}), against="east"),
+                         Part.trapdoor(AT, BlockState(iron), against="east"))
+        self.assertNotEqual(Part.trapdoor(AT, iron, against="east"),
+                            Part.trapdoor(AT, iron, against="east",
+                                          top=False))
+        self.assertNotEqual(Part.trapdoor(AT, iron, against="east"),
+                            Part.trapdoor(AT, "minecraft:oak_trapdoor",
+                                          against="east"))
+        self.assertFalse(Part.trapdoor(AT, iron, against="east").casing)
+
+    def test_an_open_trapdoor_stands_against_its_side_by_the_games_facts(self):
+        """What holds ``against`` to the game before any rig does: for
+        every state :meth:`Part.trapdoor` writes, the same state opened
+        has, by the generated facts (read off the jar), the collision and
+        sturdy faces of ``minecraft:ladder`` at the same ``facing`` -- the
+        shape the parts module's docstring says it has -- and its one full
+        collision face, and its one sturdy face, is the side ``against``
+        names. A part that wrote ``facing=against`` would put the panel on
+        the other side and fail here, whatever the hand-written states
+        above say. Shut, at the top or the bottom, it is no ladder: its
+        full face is ``up`` or ``down``."""
+        made = list(every_trapdoor_part())
+        self.assertEqual(len(made), 18 * 4 * 2)
+        for part, _ in made:
+            written = part.cells[AT]
+            against = part.intent["against"]
+            opened = dict(written.properties, open="true")
+            got = facts(written.name, opened)
+            ladder = facts("minecraft:ladder",
+                           {"facing": written.properties["facing"],
+                            "waterlogged": "false"})
+            self.assertEqual(got.collision, ladder.collision, part)
+            self.assertEqual(got.sturdy, ladder.sturdy, part)
+            full = [face for face, mask in zip(FACES, got.collision)
+                    if mask == FULL_FACE]
+            self.assertEqual(full, [against], part)
+            self.assertEqual(
+                [face for i, face in enumerate(FACES) if got.sturdy >> i & 1],
+                [against], part)
+            shut = facts(written.name, written.properties)
+            self.assertEqual(
+                [face for face, mask in zip(FACES, shut.collision)
+                 if mask == FULL_FACE],
+                ["up" if part.intent["top"] else "down"], part)
 
     def test_an_observer_watches_and_a_detector_holds_its_power(self):
         """The six observers and the thirty-two detectors, written out
@@ -568,11 +717,14 @@ class ConstructorTests(unittest.TestCase):
             "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
             "comparator", "frame", "cart",
             "piston", "slime", "honey",
-            "observer", "detector"))
-        self.assertEqual(PART_KINDS[-5:-2], ("piston", "slime", "honey"),
+            "observer", "detector",
+            "trapdoor"))
+        self.assertEqual(PART_KINDS[-6:-3], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-2:], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-3:-1], ("observer", "detector"),
                          "group 1's two, appended after them")
+        self.assertEqual(PART_KINDS[-1:], ("trapdoor",),
+                         "group 2's one, appended after those")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1025,7 +1177,9 @@ class RefusalTests(unittest.TestCase):
                          lambda c: Part.slime(c),
                          lambda c: Part.honey(c),
                          lambda c: Part.observer(c, watching="up"),
-                         lambda c: Part.detector(c)):
+                         lambda c: Part.detector(c),
+                         lambda c: Part.trapdoor(
+                             c, "minecraft:iron_trapdoor", against="north")):
                 self.assertRefused(NBTError, lambda: make(at),
                                    "a part's cell must be three whole "
                                    "numbers, got")
@@ -1056,6 +1210,8 @@ class RefusalTests(unittest.TestCase):
             "honey": lambda **k: Part.honey(AT, **k),
             "observer": lambda **k: Part.observer(AT, watching="up", **k),
             "detector": lambda **k: Part.detector(AT, **k),
+            "trapdoor": lambda **k: Part.trapdoor(
+                AT, "minecraft:iron_trapdoor", against="north", **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1065,7 +1221,8 @@ class RefusalTests(unittest.TestCase):
                   "comparator": "toward=", "frame": "turns=",
                   "cart": "kind=", "piston": "pushing=",
                   "slime": "its cell alone", "honey": "its cell alone",
-                  "observer": "watching=", "detector": "inverted="}
+                  "observer": "watching=", "detector": "inverted=",
+                  "trapdoor": "against="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -1235,6 +1392,99 @@ class RefusalTests(unittest.TestCase):
                 f"a daylight detector's power is its rest signal, 0 to 15, "
                 f"not {power!r}")
 
+    def test_a_trapdoors_words(self):
+        """Group 2's part's refusals, written out: the block or
+        ``against=`` left out; a raw facing or half, named for what a
+        trapdoor's facing is, and any other word naming the arguments; no
+        ``open=``, ``powered=`` or ``waterlogged=``, since a trapdoor is
+        written shut, unpowered and dry; a side that is none of the four; a
+        ``top`` that is no flag; a block naming what the part sets; a block
+        that is no trapdoor; and each copper trapdoor not waxed, turned
+        away by its own class, saying why and naming its waxed form."""
+        iron = "minecraft:iron_trapdoor"
+        self.assertRefusedIn(
+            TypeError, lambda: Part.trapdoor(AT, against="north"),
+            "Part.trapdoor needs the trapdoor it writes: "
+            "Part.trapdoor(at, block, against=...)")
+        self.assertRefusedIn(
+            TypeError, lambda: Part.trapdoor(AT, iron),
+            "Part.trapdoor needs against=, the side its open panel stands "
+            "against")
+        for raw in ("facing", "half"):
+            self.assertRefusedIn(
+                TypeError,
+                lambda: Part.trapdoor(AT, iron, against="north",
+                                      **{raw: "top"}),
+                f"Part.trapdoor takes the block, against=, the side its open "
+                f"panel stands against, and top=, and no {raw}=: a "
+                f"trapdoor's facing is the side opposite the one its open "
+                f"panel stands against, which a facing given by hand gets "
+                f"backwards, and its half is top=")
+        self.assertRefusedIn(
+            TypeError,
+            lambda: Part.trapdoor(AT, iron, against="north", toward="up"),
+            "Part.trapdoor takes the block, against=, the side its open "
+            "panel stands against, and top=, and no toward=: "
+            "Part.trapdoor's arguments are the block, against= and top=")
+        for given, named in (({"open": True}, "open="),
+                             ({"powered": False}, "powered="),
+                             ({"waterlogged": False}, "waterlogged="),
+                             ({"open": False, "powered": True},
+                              "open= or powered=")):
+            self.assertRefusedIn(
+                TypeError,
+                lambda: Part.trapdoor(AT, iron, against="north", **given),
+                f"Part.trapdoor takes no {named}: a trapdoor is written "
+                f"shut, unpowered and dry, at rest, and the game opens it "
+                f"when it is powered")
+        for against in ("up", "down", "North", 0, None):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.trapdoor(AT, iron, against=against),
+                f"Part.trapdoor's against is one of north, south, east, "
+                f"west -- the side its open panel stands against -- not "
+                f"{against!r}")
+        for top in (1, "true", None):
+            self.assertRefusedIn(
+                NBTError,
+                lambda: Part.trapdoor(AT, iron, against="north", top=top),
+                f"top must be True or False, got {top!r}")
+        for block in ("minecraft:iron_trapdoor[facing=east]",
+                      "minecraft:iron_trapdoor[half=top]",
+                      "minecraft:oak_trapdoor[open=true]",
+                      "minecraft:oak_trapdoor[powered=false]",
+                      "minecraft:oak_trapdoor[waterlogged=true]"):
+            self.assertRefused(
+                NBTError,
+                lambda: Part.trapdoor(AT, block, against="north"),
+                f"Part.trapdoor's block {block} names",
+                "which the part sets: against= and top= say where it "
+                "stands, and a trapdoor is written shut, unpowered and dry")
+        for block in ("minecraft:stone", "minecraft:oak_door",
+                      "minecraft:iron_bars", "minecraft:oak_fence_gate"):
+            self.assertRefusedIn(
+                NBTError, lambda: Part.trapdoor(AT, block, against="north"),
+                f"Part.trapdoor's block is a trapdoor, and {block} is not "
+                f"one")
+        self.assertRefused(IllegalBlock,
+                           lambda: Part.trapdoor(AT, "minecraft:trapdoor",
+                                                 against="north"))
+        self.assertRefused(TypeError,
+                           lambda: Part.trapdoor(AT, FROM_PALETTE,
+                                                 against="north"),
+                           "Part.trapdoor's block is named at the call")
+        self.assertEqual(WEATHERING_TRAPDOORS, [
+            "minecraft:copper_trapdoor", "minecraft:exposed_copper_trapdoor",
+            "minecraft:oxidized_copper_trapdoor",
+            "minecraft:weathered_copper_trapdoor"])
+        for block in WEATHERING_TRAPDOORS:
+            for top in FLAGS:
+                self.assertRefusedIn(
+                    NBTError,
+                    lambda: Part.trapdoor(AT, block, against="west", top=top),
+                    f"Part.trapdoor's block is a trapdoor whose own class is "
+                    f"TrapDoorBlock, and {block} is not one: "
+                    f"{weathering_words(block)}")
+
     def test_an_intent_argument_left_out(self):
         for call, words in (
                 (lambda: Part.repeater(AT),
@@ -1271,7 +1521,12 @@ class RefusalTests(unittest.TestCase):
                  "Part.piston needs pushing=, the side its arm pushes out "
                  "of"),
                 (lambda: Part.observer(AT),
-                 "Part.observer needs watching=, the side it watches")):
+                 "Part.observer needs watching=, the side it watches"),
+                (lambda: Part.trapdoor(AT, "minecraft:iron_trapdoor"),
+                 "Part.trapdoor needs against=, the side its open panel "
+                 "stands against"),
+                (lambda: Part.trapdoor(AT, against="north"),
+                 "Part.trapdoor needs the trapdoor it writes")):
             self.assertRefused(TypeError, call, words)
 
     def test_each_new_parts_word_outside_its_list(self):
@@ -1655,6 +1910,13 @@ class RefusalTests(unittest.TestCase):
                                     "phase M1")),
             ("minecraft:observer", ("use Part.observer",)),
             ("minecraft:observer[powered=true]", ("use Part.observer",)),
+            ("minecraft:iron_trapdoor", ("use Part.trapdoor",)),
+            ("minecraft:oak_trapdoor[open=true,powered=true]",
+             ("use Part.trapdoor",)),
+            ("minecraft:copper_trapdoor",
+             (weathering_words("minecraft:copper_trapdoor"),)),
+            ("minecraft:oxidized_copper_trapdoor[half=top]",
+             (weathering_words("minecraft:oxidized_copper_trapdoor"),)),
             ("minecraft:lightning_rod", ("a signal source with a facing is "
                                          "named by intent; not a part yet",)),
             ("minecraft:daylight_detector", ("use Part.detector",)),
@@ -1725,8 +1987,10 @@ class RefusalTests(unittest.TestCase):
                               "Part.rails, phase M4"),
                              ("minecraft:note_block", "Part.note, phase M1"),
                              ("minecraft:copper_bulb", "Part.bulb, phase M1"),
-                             ("minecraft:iron_trapdoor", "phase M1"),
-                             ("minecraft:oak_fence_gate", "phase M1")):
+                             ("minecraft:oak_door", "doors and gates, "
+                              "phase M1"),
+                             ("minecraft:oak_fence_gate", "doors and gates, "
+                              "phase M1")):
             self.assertRefused(NBTError, lambda: Part.block(AT, block),
                                "reads a signal", words)
         self.assertRefused(NBTError,
@@ -1767,14 +2031,16 @@ def _independently_refused(name: str) -> bool:
         or facts.sticky)
 
 
-#: ``_plain``'s fifth reason: the classes a phase-1, a phase-3 or a group-1
-#: part writes, anywhere in a block's chain -- a piston of either kind,
-#: slime and honey being phase 3's, and the observer group 1's.
+#: ``_plain``'s fifth reason: the classes a phase-1, a phase-3, a group-1 or
+#: a group-2 part writes, anywhere in a block's chain -- a piston of either
+#: kind, slime and honey being phase 3's, the observer group 1's and the
+#: trapdoor group 2's (a copper trapdoor not waxed turned away first,
+#: by its own class).
 PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock",
                 "PistonBaseBlock", "SlimeBlock", "HoneyBlock",
-                "ObserverBlock"}
+                "ObserverBlock", "TrapDoorBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -1841,6 +2107,8 @@ class PlainTests(unittest.TestCase):
                 continue
             elif holds_fluid(name):
                 want = "captured from the game"
+            elif classes[0] == "WeatheringCopperTrapDoorBlock":
+                want = weathering_words(name)
             elif set(classes) & PART_CLASSES:
                 want = "use Part."
             elif family_of(name) is not None:
@@ -1863,11 +2131,17 @@ class PlainTests(unittest.TestCase):
                  | set(parts._CONTENTS_CLASSES)
                  | set(parts._READERS_PLANNED) | set(parts._SOURCES_PLANNED)
                  | {parts._MOVING_PISTON, parts._TRAPPED_CHEST,
-                    parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET})
+                    parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET,
+                    parts._TRAPDOOR, parts._WEATHERING_TRAPDOOR})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
-                         "the classes phase 1's, phase 3's and group 1's "
-                         "parts write are _plain's fifth reason")
+                         "the classes phase 1's, phase 3's, group 1's and "
+                         "group 2's parts write are _plain's fifth reason")
+        self.assertNotIn("TrapDoorBlock", parts._READERS_PLANNED,
+                         "a trapdoor's part has come")
+        self.assertEqual(parts._WEATHERING_TRAPDOOR,
+                         "WeatheringCopperTrapDoorBlock")
+        self.assertEqual(parts._TRAPDOOR, "TrapDoorBlock")
         self.assertEqual(dict(parts._SOURCES_PLANNED), {},
                          "the observer's part has come, and no other aimed "
                          "source has one planned")
@@ -1994,6 +2268,45 @@ class PlainTests(unittest.TestCase):
         with mock.patch.object(parts, "_PART_CLASSES", less):
             self.assertEqual(_plain(BlockState("minecraft:observer")), aimed,
                              "taken away, its part leaves the seventh reason")
+
+    def test_group_2s_trapdoors_are_sent_to_their_part(self):
+        """A trapdoor whose own class is TrapDoorBlock, in every dry state
+        -- open, powered, either half, any facing -- is sent to
+        Part.trapdoor by its class; a waterlogged one is the fourth
+        reason's, as every wet state is; and a copper trapdoor not waxed
+        is turned away in every dry state by its own class before the part
+        is looked up through its chain, which holds TrapDoorBlock, so it is
+        never sent to a part that would refuse it. Taken away, the
+        trapdoor's part leaves the sixth reason with no part planned."""
+        for name in TRAPDOORS + WEATHERING_TRAPDOORS:
+            values = properties_of(name)
+            keys = sorted(values)
+            states = [BlockState(name, dict(zip(keys, combo)))
+                      for combo in itertools.product(*(values[key]
+                                                       for key in keys))]
+            self.assertEqual(len(states), 64)
+            for state in states:
+                if state.properties["waterlogged"] == "true":
+                    want = ("water a circuit holds is captured from the game "
+                            "(phase 5, M3); lava, never")
+                elif name in WEATHERING_TRAPDOORS:
+                    want = weathering_words(name)
+                else:
+                    want = "use Part.trapdoor"
+                self.assertEqual(_plain(state), want, state)
+        less = {key: value for key, value in parts._PART_CLASSES.items()
+                if key != "TrapDoorBlock"}
+        with mock.patch.object(parts, "_PART_CLASSES", less):
+            self.assertEqual(_plain(BlockState("minecraft:iron_trapdoor")),
+                             "a block that reads a signal is a part with a "
+                             "rest rule; none for it yet")
+            self.assertEqual(_plain(BlockState("minecraft:copper_trapdoor")),
+                             weathering_words("minecraft:copper_trapdoor"),
+                             "turned away by its own class all the same")
+        # The own-class gate, not the chain, is what turns them away.
+        with mock.patch.object(parts, "_WEATHERING_TRAPDOOR", "NoSuchBlock"):
+            self.assertEqual(_plain(BlockState("minecraft:copper_trapdoor")),
+                             "use Part.trapdoor")
 
     def test_a_plain_signal_source_and_a_falling_block_are_plain(self):
         for name in ("minecraft:redstone_block", "minecraft:target",
@@ -2260,6 +2573,8 @@ def _commuting_parts():
         yield part
     for part, _, _ in every_sensor_part():
         yield part
+    for part, _ in every_trapdoor_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -2283,9 +2598,10 @@ def _standing(part: Part) -> list:
 #: where a signal leaves, what a part hangs on, how a floor lever lies,
 #: where a hopper sends, where a dropper or a dispenser fires, where a
 #: chest's or a furnace's front faces, where a barrel's lid is, where a
-#: piston's arm pushes out and the side an observer watches.
+#: piston's arm pushes out, the side an observer watches and the side an
+#: open trapdoor stands against.
 DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid",
-              "pushing", "watching")
+              "pushing", "watching", "against")
 
 
 def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
@@ -2431,7 +2747,8 @@ class CommutationTests(unittest.TestCase):
                                  0 if part.occupant is None else 1)
         self.assertEqual({part.kind for part in made},
                          set(PART_KINDS) - {"found"})
-        for kind, blocks in (("button", BUTTONS), ("plate", PLATES)):
+        for kind, blocks in (("button", BUTTONS), ("plate", PLATES),
+                             ("trapdoor", TRAPDOORS)):
             self.assertEqual(sorted({part.intent["block"] for part in made
                                      if part.kind == kind}), blocks, kind)
 
@@ -2441,7 +2758,8 @@ class CommutationTests(unittest.TestCase):
         firing, a chest's or a furnace's front, a barrel's lid, a torch's,
         a lever's, a button's or an item frame's on, a floor lever's handle
         left out and so north, a plain block's facing or axis, a piston's
-        pushing, an observer's watching -- the same words placed unturned
+        pushing, an observer's watching, a trapdoor's against -- the same
+        words placed unturned
         write another state, or hang the item frame another way; and every
         kind with a direction meets such a frame, while a minecart, a slime
         block, a honey block and a daylight detector, which face nothing,
@@ -2469,7 +2787,7 @@ class CommutationTests(unittest.TestCase):
         self.assertEqual(moved, {"block", "repeater", "torch", "lever",
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
-                                 "frame", "piston", "observer"})
+                                 "frame", "piston", "observer", "trapdoor"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -2617,6 +2935,17 @@ ONE_OF_EACH = (
     (lambda: Part.detector((2, 0, 1), inverted=True, power=11),
      "Part.detector((2, 0, 1), inverted=True, power=11)",
      "daylight detector at (2, 0, 1), inverted, power 11"),
+    # Group 2's trapdoor: its block named first, as Part.block's is, the
+    # side its open panel stands against, and its half said always.
+    (lambda: Part.trapdoor((0, -1, 0), "minecraft:iron_trapdoor",
+                           against="north"),
+     "Part.trapdoor((0, -1, 0), 'minecraft:iron_trapdoor', against='north')",
+     "iron_trapdoor at (0, -1, 0) against north, top half"),
+    (lambda: Part.trapdoor((1, -1, 0), block="minecraft:oak_trapdoor",
+                           against="west", top=False),
+     "Part.trapdoor((1, -1, 0), 'minecraft:oak_trapdoor', against='west', "
+     "top=False)",
+     "oak_trapdoor at (1, -1, 0) against west, bottom half"),
 )
 
 
@@ -2701,7 +3030,9 @@ class ValueTests(unittest.TestCase):
             self.assertEqual(pickle.loads(pickle.dumps(part)), part)
         for part, *_ in itertools.chain(every_block_contents_part(),
                                         every_entity_part(),
-                                        every_motion_part()):
+                                        every_motion_part(),
+                                        every_sensor_part(),
+                                        every_trapdoor_part()):
             self.assertEqual(pickle.loads(pickle.dumps(part)), part)
 
     def test_immutable(self):
@@ -2848,6 +3179,8 @@ class InferredTests(unittest.TestCase):
                       "minecraft:light_weighted_pressure_plate[power=3]",
                       "minecraft:oak_door[half=upper]",
                       "minecraft:observer[facing=down,powered=true]",
+                      "minecraft:oak_trapdoor[open=true]",
+                      "minecraft:copper_trapdoor",
                       "minecraft:target[power=11]",
                       "minecraft:lava",
                       "minecraft:water[level=1]",
@@ -2910,6 +3243,48 @@ class InferredTests(unittest.TestCase):
         with self.assertRaises(NBTError) as caught:
             _inferred(AT, DETECTOR, Contents.comparator(3))
         self.assertIn("what was read with it is", str(caught.exception))
+
+    def test_a_trapdoor_is_its_part_and_a_weathering_one_never(self):
+        """Group 2's part is read back from the state it writes as itself:
+        a shut, unpowered, dry trapdoor by its block, the side opposite its
+        facing and its half -- a bare one its block's defaults, facing north
+        and at the bottom, so against south. An open, a powered or a
+        waterlogged one is kept as found, since Part.trapdoor writes none
+        of them; and a copper trapdoor not waxed, in every state, is
+        never inferred a trapdoor: its own class turns it away, and it is
+        kept as found."""
+        for part, state in every_trapdoor_part():
+            with self.subTest(part=part):
+                back = _inferred(AT, state)
+                self.assertEqual(back, part)
+                self.assertEqual(back.kind, "trapdoor")
+                self.assertEqual(str(back.cells[AT]), state)
+        self.assertEqual(_inferred(AT, "minecraft:iron_trapdoor"),
+                         Part.trapdoor(AT, "minecraft:iron_trapdoor",
+                                       against="south", top=False),
+                         "a bare trapdoor faces north at the bottom")
+        for state in ("minecraft:oak_trapdoor[open=true]",
+                      "minecraft:iron_trapdoor[powered=true]",
+                      "minecraft:iron_trapdoor[open=true,powered=true]",
+                      "minecraft:waxed_copper_trapdoor[waterlogged=true]"):
+            back = _inferred(AT, state)
+            self.assertEqual(back.kind, "found", state)
+            self.assertEqual(back.cells[AT],
+                             BlockState.parse(state).canonical())
+        for name in WEATHERING_TRAPDOORS:
+            values = properties_of(name)
+            keys = sorted(values)
+            for combo in itertools.product(*(values[key] for key in keys)):
+                state = BlockState(name, dict(zip(keys, combo))).canonical()
+                back = _inferred(AT, state)
+                self.assertEqual(back.kind, "found", state)
+                self.assertEqual(back.cells[AT], state)
+        # The own-class gate, not the chain, keeps it from the part: let
+        # the part's lookup run through the chain and it would be read as
+        # the trapdoor whose state it is not.
+        self.assertIsNone(parts._named_part(
+            AT, BlockState("minecraft:copper_trapdoor").canonical(),
+            classes_of("minecraft:copper_trapdoor")))
 
     def test_a_piston_with_its_arm_out_and_an_arm_are_refused(self):
         """A circuit is read at rest: a piston base with its arm out, of
@@ -4141,12 +4516,13 @@ class RigTests(unittest.TestCase):
         # motion rigs, rigs.motion_cases(), family motion, which
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
-        # The observer and the daylight detector have no rig at all: they
-        # meet the game in the catalog slices SLICE_MET names, so that no
-        # rig sends these 146 to the game again (core set, group 1).
+        # The observer, the daylight detector and the trapdoor have no rig
+        # at all: they meet the game in the catalog slices SLICE_MET names,
+        # so that no rig sends these 146 to the game again (core set,
+        # groups 1 and 2).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
-        self.assertEqual(sliced, {"observer", "detector"})
+        self.assertEqual(sliced, {"observer", "detector", "trapdoor"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases

@@ -101,7 +101,9 @@ WHOLE = ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
          "examples/retractable_bridge.py", "examples/item_sorter.py",
          "examples/piston_door.py", "examples/night_lights.py",
          "examples/switched_lights.py", "examples/repeater_clock.py",
-         "examples/hopper_clock.py", "examples/daylight_clock.py")
+         "examples/hopper_clock.py", "examples/daylight_clock.py",
+         "examples/hatch_entrance.py", "examples/hidden_door.py",
+         "examples/piston_door_3x3.py", "examples/combination_lock.py")
 
 #: The program's text inside files it does not own: only these definitions
 #: are read, a method as ``Class.method`` and a module-level helper by its
@@ -406,7 +408,9 @@ class MachineWordTests(unittest.TestCase):
             "examples/retractable_bridge.py", "examples/item_sorter.py",
             "examples/piston_door.py", "examples/night_lights.py",
             "examples/switched_lights.py", "examples/repeater_clock.py",
-            "examples/hopper_clock.py", "examples/daylight_clock.py"})
+            "examples/hopper_clock.py", "examples/daylight_clock.py",
+            "examples/hatch_entrance.py", "examples/hidden_door.py",
+            "examples/piston_door_3x3.py", "examples/combination_lock.py"})
         self.assertEqual(SCOPED, {
             "heaton_voxel/craft/build/builder.py": (
                 "BuildFinish", "_verdict_source", "Builder.__init__",
@@ -443,7 +447,7 @@ class MachineWordTests(unittest.TestCase):
                 self.assertIn((path, None), files)
         # The files read whole at this checkout, whichever later ones exist:
         # every one phases 1 to 3, the first two machines after them and
-        # the core set's first group landed, so a file moved, renamed or
+        # the core set's first two groups landed, so a file moved, renamed or
         # split out of the list fails here by name rather than going
         # unread.
         for path in ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
@@ -462,7 +466,11 @@ class MachineWordTests(unittest.TestCase):
                      "examples/switched_lights.py",
                      "examples/repeater_clock.py",
                      "examples/hopper_clock.py",
-                     "examples/daylight_clock.py"):
+                     "examples/daylight_clock.py",
+                     "examples/hatch_entrance.py",
+                     "examples/hidden_door.py",
+                     "examples/piston_door_3x3.py",
+                     "examples/combination_lock.py"):
             self.assertIn((path, None), files)
         for path, scope in SCOPED.items():
             self.assertIn((path, scope), files)

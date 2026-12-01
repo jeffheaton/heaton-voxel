@@ -727,7 +727,8 @@ class PistonDoor:
     :meth:`.circuit.Circuit.at` and :meth:`.circuit.Circuit.turned` do.
 
     Refused as it is made, with nothing read: a width or height that is no
-    whole number of 1 or more, and any size but 2 by 2 (``NBTError``: M2's);
+    whole number of 1 or more, and any size but 2 by 2 (``NBTError``: M2's,
+    but 3 by 3, which names :class:`~.door3.PistonDoor3`);
     for ``casing`` and ``leaf`` each, ``FROM_PALETTE``, ``None``, a Mix, a
     Material or anything that is no block (a ``TypeError``); text that does
     not parse (the parser's ``ValueError``); a block, property or value the
@@ -1039,6 +1040,11 @@ def _door_size(width, height) -> tuple:
             raise NBTError(f"{_DOOR}'s {name} is a whole number of 1 or "
                            f"more, the doorway's {name} in blocks, not "
                            f"{value!r}")
+    if (width, height) == (3, 3):
+        raise NBTError(f"{_DOOR} is built 2 wide and 2 high: the doorway 3 "
+                       f"wide and 3 high is a rule of its own, "
+                       f"PistonDoor3(casing=, leaf=), from "
+                       f"heaton_voxel.craft.build.machines.door3")
     if (width, height) not in PistonDoor.SIZES:
         raise NBTError(f"{_DOOR} is built 2 wide and 2 high: a doorway "
                        f"{width} wide and {height} high comes with the "

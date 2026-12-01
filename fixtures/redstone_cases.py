@@ -137,10 +137,11 @@ SEEING = frozenset(("neighbor", "input", "cout", "con", "tick", "analog", "cont"
 #: The sweeps a fixture holds, in the order it holds them: the five phase 1
 #: vendored, then the five that ask of comparators, hoppers, dispensers,
 #: droppers and the containers they read, then the two that ask of the
-#: observer and the daylight detector.
+#: observer and the daylight detector, then the two that ask of the
+#: trapdoor.
 SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
           "hand_items", "analog", "item_update", "containers", "item_settle",
-          "sensor_update", "sensor_settle")
+          "sensor_update", "sensor_settle", "trapdoor_update", "trapdoor_settle")
 
 #: The sweeps of :data:`SWEEPS` the committed fixture may not hold yet: added
 #: to the probe before the run that vendors them. The probe's gate 4 lets a
@@ -150,7 +151,9 @@ SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
 #: :func:`expected_sweeps`. Emptied once the fixture holds them: the two
 #: sensor sweeps, ``sensor_update`` and ``sensor_settle``, stood here until
 #: ``python tools/probe_redstone.py --version 26.3`` vendored both on
-#: 2026-11-30, so every sweep is held now, all twelve.
+#: 2026-11-30, and the two trapdoor sweeps, ``trapdoor_update`` and
+#: ``trapdoor_settle``, until the same command vendored both later that
+#: day, so every sweep is held now, all fourteen.
 NEW_SWEEPS = ()
 
 #: The sweeps whose cases a person wrote down, each with the answers it
@@ -159,7 +162,7 @@ HAND_SWEEPS = ("hand", "hand_items")
 
 #: The sweeps whose cases are the configurations of a circuit (``circuit``,
 #: ``kind``, ``driver``, ``written`` and ``loads``).
-SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle")
+SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle", "trapdoor_settle")
 
 
 def expected_sweeps(held) -> tuple:
@@ -173,12 +176,18 @@ def expected_sweeps(held) -> tuple:
 
 #: What a settle case is: the circuit at rest as the model settled it, a
 #: lever thrown and settled again, or that with its spine's end load
-#: flipped, which the game must not find at rest.
-SETTLE_KINDS = ("rest", "worked", "twin")
+#: flipped, which the game must not find at rest; or, in a trapdoor settle
+#: circuit whose dust stands on a trapdoor its line opens, that lever
+#: thrown with the trapdoor open, which the model does not settle and the
+#: game is asked only whether the dust survives (``stood``, its loads read
+#: none).
+SETTLE_KINDS = ("rest", "worked", "twin", "stood")
 
 #: What a settle case's loads read: a lamp lit or dark, a hopper locked or
-#: unlocked (its ``enabled`` false or true), a dropper triggered or not.
-LOAD_READINGS = ("lit", "dark", "locked", "unlocked", "triggered", "untriggered")
+#: unlocked (its ``enabled`` false or true), a dropper triggered or not, a
+#: trapdoor open or shut.
+LOAD_READINGS = ("lit", "dark", "locked", "unlocked", "triggered", "untriggered",
+                 "open", "shut")
 
 _AIR = "minecraft:air"
 

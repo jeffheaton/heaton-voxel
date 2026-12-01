@@ -347,6 +347,17 @@ class RuleTests(SequenceAssertions):
                              f"with the piston doors of M2",
                              width=width, height=height)
 
+    def test_3_wide_and_3_high_names_the_rule_of_its_own(self):
+        """The 3x3 door is ``PistonDoor3``, whose layout shares nothing
+        with this one's: ``PistonDoor(3, 3)`` refuses naming it, before the
+        casing and the leaf are read."""
+        words = ("PistonDoor is built 2 wide and 2 high: the doorway 3 wide "
+                 "and 3 high is a rule of its own, PistonDoor3(casing=, "
+                 "leaf=), from heaton_voxel.craft.build.machines.door3")
+        self.refused(words, width=3, height=3)
+        self.refused(words, width=3, height=3, casing="minecraft:glass",
+                     leaf="minecraft:obsidian")
+
     def test_a_size_that_is_no_whole_number_of_1_or_more_says_so(self):
         for value in (0, -1, 2.0, True, "2", None):
             for name in ("width", "height"):

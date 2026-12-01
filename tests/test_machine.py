@@ -29,8 +29,9 @@ patch in held to the shipped ones -- and the last three methods of
 play; every play a choice ever named still played as the game's runs take
 choices over, a locked hopper, a triggered dropper, a piston's base
 found extended, and the observer, the daylight detector, the torches and
-the comparator the first group's runs showed, standing by the shipped
-table alone; and no named choice
+the comparator the first group's runs showed, and the iron and oak trapdoors
+the second group's showed, standing by the shipped table alone; and no
+named choice
 it covers, which would be stale. The switch's own verdicts, measures and snapshots are
 ``tests/test_lamp_switch.py``'s ``ProofTests`` and ``ShippedTests``.
 
@@ -408,7 +409,11 @@ class PlayTableTests(unittest.TestCase):
     #: read from the code: the sides, post and in_wall a block update
     #: derives (fences, walls, panes, bars, gates, a stair's shape), and a
     #: door's open and powered. A trapdoor and a gate are no doors, and
-    #: dust's sides are the circuit's to say, never derived here.
+    #: dust's sides are the circuit's to say, never derived here. So a
+    #: trapdoor's open and powered are dropped only where they are named
+    #: played: the shipped ``proven.PLAYED`` names them for the iron and
+    #: the oak trapdoor since the hatch's runs (:attr:`GROUP2_SHOWN`), and
+    #: by block id, never by being a trapdoor.
     DROPPED = {
         "minecraft:redstone_lamp": frozenset(),
         "minecraft:lever": frozenset(),
@@ -612,6 +617,21 @@ class PlayTableTests(unittest.TestCase):
         ("minecraft:redstone_wall_torch", "lit"): "RedstoneTorchBlock.tick",
     }
 
+    #: The play the game's runs of the core set's second group showed, after
+    #: each case's wake, vendored on 2026-11-30, with the game's method that
+    #: moves it (javap 26.3): a trapdoor opened and powered by the lever
+    #: beside it, iron and oak, in the tick of the pull, and shut and
+    #: unpowered in the tick it is pushed back (HatchEntrance,
+    #: ``entrances.json``). No choice ever named them: a trapdoor was no
+    #: part before the group, and its play is taught by block id, so any
+    #: other trapdoor's is not played until a run records it.
+    GROUP2_SHOWN = {
+        ("minecraft:iron_trapdoor", "open"): "TrapDoorBlock.neighborChanged",
+        ("minecraft:iron_trapdoor", "powered"): "TrapDoorBlock.neighborChanged",
+        ("minecraft:oak_trapdoor", "open"): "TrapDoorBlock.neighborChanged",
+        ("minecraft:oak_trapdoor", "powered"): "TrapDoorBlock.neighborChanged",
+    }
+
     #: The play of a piston's base, ``extended`` while its arm is out, set
     #: by the game's method named (javap 26.3): named among the choices
     #: until the game's runs of the motion rigs and the retractable bridge
@@ -630,13 +650,14 @@ class PlayTableTests(unittest.TestCase):
         never the hopper's or the dropper's (:attr:`CONTAINER_SHOWN`), a
         piston's or a sticky piston's ``extended`` (:attr:`PISTON_SHOWN`),
         nor the five the first group's runs showed (:attr:`GROUP1_SHOWN`),
-        which the game's runs showed. A choice the shipped table comes to
-        cover is stale, and goes once the game's runs show it."""
+        nor the four the second group's showed (:attr:`GROUP2_SHOWN`), which
+        the game's runs showed. A choice the shipped table comes to cover is
+        stale, and goes once the game's runs show it."""
         self.assertEqual(sorted(_PLAY_CHOICES), sorted(
             [("minecraft:repeater", "locked"), *self.CONTAINER_CHOICES]))
         self.assertEqual(len(_PLAY_CHOICES), 6)
         for shown in sorted({**self.CONTAINER_SHOWN, **self.PISTON_SHOWN,
-                             **self.GROUP1_SHOWN}):
+                             **self.GROUP1_SHOWN, **self.GROUP2_SHOWN}):
             with self.subTest(shown=shown):
                 self.assertNotIn(shown, _PLAY_CHOICES)
 
@@ -728,6 +749,53 @@ class PlayTableTests(unittest.TestCase):
                 with self.subTest(stands=laid.name, table="empty"):
                     self.assertFalse(
                         _same_standing(found, laid, played(laid.name)))
+
+    def test_each_play_the_second_group_showed_is_the_shipped_tables(self):
+        """Each of the four of :attr:`GROUP2_SHOWN` is a property its block
+        has, none of the build's (``NEVER_PLAY``), no named choice, and the
+        shipped ``proven.PLAYED``'s, which holds of the two trapdoors that
+        and nothing more; so under the shipped table a trapdoor the lever
+        has opened -- ``open`` and ``powered`` -- stands as the shut one its
+        rule laid, while one hung on the other half or facing another way
+        does not; and over a table patched empty it is another block, as
+        :attr:`DROPPED` says of the oak trapdoor with nothing played. A
+        trapdoor no run has recorded, spruce here, plays nothing under the
+        shipped table: play is taught by block id."""
+        for (block, prop), method in sorted(self.GROUP2_SHOWN.items()):
+            with self.subTest(block=block, prop=prop):
+                self.assertIn(block, BLOCK_IDS)
+                self.assertIn(prop, properties_of(block))
+                self.assertNotIn(prop, NEVER_PLAY)
+                self.assertNotIn((block, prop), _PLAY_CHOICES)
+                self.assertTrue(method.strip())
+        for block in ("minecraft:iron_trapdoor", "minecraft:oak_trapdoor"):
+            with self.subTest(block=block):
+                self.assertEqual(proven.PLAYED.get(block),
+                                 frozenset({"open", "powered"}),
+                                 f"the game's runs vendored {block}'s play")
+        self.assertEqual(sorted(block for block, _ in self.GROUP2_SHOWN),
+                         ["minecraft:iron_trapdoor"] * 2
+                         + ["minecraft:oak_trapdoor"] * 2)
+        for block in ("minecraft:iron_trapdoor", "minecraft:oak_trapdoor"):
+            laid = BlockState.parse(f"{block}[facing=south,half=top,open=false,"
+                                    f"powered=false,waterlogged=false]")
+            found = BlockState.parse(f"{block}[facing=south,half=top,open=true,"
+                                     f"powered=true,waterlogged=false]")
+            others = (BlockState.parse(f"{block}[facing=south,half=bottom,open=true,"
+                                       f"powered=true,waterlogged=false]"),
+                      BlockState.parse(f"{block}[facing=north,half=top,open=true,"
+                                       f"powered=true,waterlogged=false]"))
+            with self.subTest(stands=block, table="shipped"):
+                self.assertTrue(_same_standing(found, laid, played(block)))
+                self.assertFalse(_same_crown(found, laid),
+                                 "at rest, play is no part of the rule")
+                for other in others:
+                    self.assertFalse(_same_standing(other, laid, played(block)),
+                                     other)
+            with mock.patch.object(proven, "PLAYED", {}):
+                with self.subTest(stands=block, table="empty"):
+                    self.assertFalse(_same_standing(found, laid, played(block)))
+        self.assertEqual(played("minecraft:spruce_trapdoor"), frozenset())
 
     def test_each_container_choice_names_the_method_that_plays_it(self):
         """Each of the five is a property its block has, none of the

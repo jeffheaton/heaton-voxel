@@ -84,7 +84,16 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   argument is named for what it does;
 * ``Part.detector(at, inverted=False, power=0)``:
   ``minecraft:daylight_detector``, inverted or not, its ``power`` 0 to 15
-  a declared rest value, holding the empty block entity its block keeps.
+  a declared rest value, holding the empty block entity its block keeps;
+* ``Part.trapdoor(at, block, against=d, top=True)``: the trapdoor
+  ``block``, any whose own class is ``TrapDoorBlock`` -- iron, the woods
+  and the four waxed coppers -- written shut, unpowered and dry, its
+  ``facing`` the side opposite ``d``, the side of its cell its panel stands
+  against once open, which is where a ladder under it hangs (the open
+  shape is ``TrapDoorBlock.SHAPES.get(FACING)``, a panel on the side
+  opposite ``facing``, the shape a ladder of that facing has, javap 26.3)
+  -- a repeater's trap again, so the argument is named for what it does --
+  and its ``half`` ``top`` with ``top``, flush with the top of its cell.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -97,6 +106,14 @@ neither -- so no argument names it, as a button's press.
 A detector's ``power`` is what the sky and the clock give it, re-read every
 20 game ticks (``DaylightDetectorBlock.tickEntity``), so it is declared as
 a lamp's ``lit`` is, and it needs the sky over it (:attr:`.Circuit.needs`).
+A trapdoor is written shut and unpowered, always: no argument names its
+``open`` or ``powered``, since the game sets both from the signal it reads
+(``TrapDoorBlock.neighborChanged``, javap 26.3), and an open one is play.
+A copper trapdoor that is not waxed is refused: its own class,
+``WeatheringCopperTrapDoorBlock``, is none the signal model judges, and
+each stage of it but the oxidized one turns into the next on a random tick
+(its ``isRandomlyTicking`` is ``WeatheringCopper.getNext(block)``, javap
+26.3), another block, so its waxed form is the one to name.
 
 ``on=`` is the block a part stands or hangs on. ``handle=`` is which way a
 lever or a button on a floor or ceiling lies, the four compass words,
@@ -173,7 +190,11 @@ placed by, and to the game itself, by a rig per heading run in its test
 server with a twin built to fail (:mod:`.rigs`) -- but for the observer and
 the detector, which no rig holds: they meet the game in the catalog slices
 built on them, the observer in ``ObserverTap`` and the detector in
-``NightLights`` and ``DaylightClock``.
+``NightLights`` and ``DaylightClock``; and for the trapdoor, which no rig
+holds either and which meets the game in ``HatchEntrance``, the catalog's
+"trapdoor and lever", whose vendored ``entrances`` records
+``tests/test_group2_runs.py`` holds it to -- an iron and an oak trapdoor
+opened by a lever, and nothing else.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -216,7 +237,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "hopper", "dropper", "dispenser", "chest", "barrel", "furnace",
               "comparator", "frame", "cart",
               "piston", "slime", "honey",
-              "observer", "detector")
+              "observer", "detector",
+              "trapdoor")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -235,7 +257,7 @@ _PUSHING = _HUNG_ON
 _WATCHING = _HUNG_ON
 
 #: The four sides, in the order a refusal names them: where a chest's or a
-#: furnace's front faces.
+#: furnace's front faces, and the side an open trapdoor stands against.
 _FOUR = ("north", "south", "east", "west")
 
 #: Where a hopper sends items: down, or one of the four sides. The game's
@@ -370,6 +392,13 @@ _TAKES = {
         "inverted= and power=, its rest value",
         "a daylight detector has no side to aim",
         "inverted= and power="),
+    "trapdoor": (
+        "the block, against=, the side its open panel stands against, and "
+        "top=",
+        "a trapdoor's facing is the side opposite the one its open panel "
+        "stands against, which a facing given by hand gets backwards, and "
+        "its half is top=",
+        "the block, against= and top="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -403,6 +432,7 @@ _REST = {
     ("piston", "sticky"): False,
     ("detector", "inverted"): False,
     ("detector", "power"): 0,
+    ("trapdoor", "top"): True,
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -425,7 +455,18 @@ _PART_CLASSES = MappingProxyType({
     "SlimeBlock": "slime",
     "HoneyBlock": "honey",
     "ObserverBlock": "observer",
+    "TrapDoorBlock": "trapdoor",
 })
+
+#: A trapdoor's own class: the blocks :meth:`Part.trapdoor` writes. Only by
+#: the own class, since the four copper trapdoors that are not waxed carry
+#: it behind their own (:data:`_WEATHERING_TRAPDOOR`).
+_TRAPDOOR = "TrapDoorBlock"
+
+#: The own class of the four copper trapdoors that are not waxed, with
+#: ``TrapDoorBlock`` behind it in their chain: turned away by it before
+#: :data:`_PART_CLASSES` is looked up through that chain.
+_WEATHERING_TRAPDOOR = "WeatheringCopperTrapDoorBlock"
 
 #: The blocks that keep a block entity and that a part here writes, by the
 #: block's own class (the first of ``classes_of``), each to the part that
@@ -476,9 +517,8 @@ _READERS_PLANNED = MappingProxyType({
     "CopperBulbBlock": "Part.bulb, phase M1",
     "TntBlock": "Part.tnt, phase M6",
     "BaseRailBlock": "Part.rails, phase M4",
-    "DoorBlock": "doors, trapdoors and gates, phase M1",
-    "TrapDoorBlock": "doors, trapdoors and gates, phase M1",
-    "FenceGateBlock": "doors, trapdoors and gates, phase M1",
+    "DoorBlock": "doors and gates, phase M1",
+    "FenceGateBlock": "doors and gates, phase M1",
 })
 
 #: The aimed signal sources a later phase brings a part for: none since
@@ -682,6 +722,22 @@ def _keeper(name: str, classes) -> str | None:
     return "it holds a block entity, and no part writes one for it yet"
 
 
+def _weathering(name: str, classes) -> str | None:
+    """Why a copper trapdoor that is not waxed is no part, or None for any
+    other block: its own class is ``WeatheringCopperTrapDoorBlock``, with
+    ``TrapDoorBlock`` behind it in its chain, so it is turned away by that
+    own class before a part is looked up through the chain -- in
+    :func:`_plain`, :meth:`Part.trapdoor` and :func:`_inferred` alike."""
+    if not classes or classes[0] != _WEATHERING_TRAPDOOR:
+        return None
+    waxed = name.replace(":", ":waxed_", 1)
+    return (f"a copper trapdoor that is not waxed has its own class, "
+            f"{_WEATHERING_TRAPDOOR}, which is none the signal model "
+            f"judges, and each stage of it but the oxidized one turns into "
+            f"the next on a random tick: use Part.trapdoor with its waxed "
+            f"form, {waxed}")
+
+
 def _plain(state) -> str | None:
     """Why :meth:`Part.block` refuses ``state``, or None for a plain block
     it takes: the first of these that applies, read off the generated
@@ -697,8 +753,11 @@ def _plain(state) -> str | None:
        any other, which no part writes yet;
     4. a state that holds fluid, a waterlogged one included;
     5. a block a part here writes, named by the part to use: a piston, a
-       sticky piston, slime, honey and an observer among them -- a piston
-       with its arm out told first that a part writes a piston retracted;
+       sticky piston, slime, honey, an observer and a trapdoor among them
+       -- a piston with its arm out told first that a part writes a piston
+       retracted, and a copper trapdoor that is not waxed told, by its own
+       class and before the part is looked up through its chain, why no
+       part writes it (:func:`_weathering`);
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -732,6 +791,9 @@ def _plain(state) -> str | None:
     if holds_fluid(name, state.properties):
         return ("water a circuit holds is captured from the game (phase 5, "
                 "M3); lava, never")
+    weathers = _weathering(name, classes)
+    if weathers is not None:
+        return weathers
     part = next((_PART_CLASSES[simple] for simple in classes
                  if simple in _PART_CLASSES), None)
     if part is not None:
@@ -812,8 +874,8 @@ class Part:
     :meth:`plate`, :meth:`lamp`, :meth:`hopper`, :meth:`dropper`,
     :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
-    :meth:`slime`, :meth:`honey`, :meth:`observer` and :meth:`detector` --
-    each writing
+    :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector` and
+    :meth:`trapdoor` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame` and
     :meth:`cart`, putting one entity in that cell and writing no block; the
@@ -858,7 +920,8 @@ class Part:
                         "Part.dropper, Part.dispenser, Part.chest, "
                         "Part.barrel, Part.furnace, Part.comparator, "
                         "Part.frame, Part.cart, Part.piston, Part.slime, "
-                        "Part.honey, Part.observer or Part.detector")
+                        "Part.honey, Part.observer, Part.detector or "
+                        "Part.trapdoor")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1046,6 +1109,10 @@ class Part:
             if intent["inverted"]:
                 text += ", inverted"
             return f"{text}, power {intent['power']}"
+        if kind == "trapdoor":
+            half = "top" if intent["top"] else "bottom"
+            return (f"{_bare(intent['block'])} at {at} against "
+                    f"{intent['against']}, {half} half")
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1055,7 +1122,7 @@ class Part:
         for key, value in self._intent.items():
             if _defaulted(self._kind, key, value):
                 continue
-            if self._kind == "block" and key == "block":
+            if self._kind in ("block", "trapdoor") and key == "block":
                 shown.append(repr(value))
             elif self._kind == "block" and key == "role":
                 continue
@@ -1540,6 +1607,66 @@ class Part:
                      {"inverted": inverted, "power": power},
                      contents=contents)
 
+    @classmethod
+    def trapdoor(cls, at, block=_NEEDED, *, against=_NEEDED,
+                 top: bool = True, **raw) -> "Part":
+        """A trapdoor at ``at``: ``block``, any trapdoor whose own class is
+        ``TrapDoorBlock`` -- iron, the woods and the four waxed coppers --
+        always named, written shut, unpowered and dry. ``against``, one of
+        the four sides, is the side of its cell its panel stands against
+        once it is open, which is where a ladder under it hangs: the game's
+        open shape is ``TrapDoorBlock.SHAPES.get(FACING)``, a panel on the
+        side opposite ``facing``, the shape a ladder of that ``facing`` has
+        (javap 26.3), so the state's ``facing`` is the side opposite
+        ``against`` -- a repeater's trap, so the argument is named for what
+        it does. ``top`` puts it flush with the top of its cell,
+        ``half=top``, and False at the bottom, ``half=bottom``.
+
+        There is no ``open=`` or ``powered=``: the game sets both from the
+        signal it reads (``TrapDoorBlock.neighborChanged``), so a machine
+        writes one shut and unpowered, at rest, and an open one is play. A
+        copper trapdoor that is not waxed is refused, saying why: its own
+        class is none the signal model judges, and each stage of it but the
+        oxidized one turns into the next on a random tick; its waxed form is
+        the one to name."""
+        unsaid = sorted(key for key in ("open", "powered", "waterlogged")
+                        if key in raw)
+        if unsaid:
+            named = " or ".join(f"{key}=" for key in unsaid)
+            raise TypeError(f"Part.trapdoor takes no {named}: a trapdoor is "
+                            f"written shut, unpowered and dry, at rest, and "
+                            f"the game opens it when it is powered")
+        _refuse_raw("trapdoor", raw)
+        if block is _NEEDED:
+            raise TypeError("Part.trapdoor needs the trapdoor it writes: "
+                            "Part.trapdoor(at, block, against=...)")
+        _needed(against, "trapdoor", "against",
+                "the side its open panel stands against")
+        cell = _cell(at, "a part's cell")
+        against = _side(against, "trapdoor", "against", _FOUR,
+                        "the side its open panel stands against")
+        top = _flag(top, "top")
+        given = _given(block, "Part.trapdoor's block")
+        classes = classes_of(given.name)
+        weathers = _weathering(given.name, classes)
+        if weathers is not None:
+            raise NBTError(f"Part.trapdoor's block is a trapdoor whose own "
+                           f"class is {_TRAPDOOR}, and {given.name} is not "
+                           f"one: {weathers}")
+        if not classes or classes[0] != _TRAPDOOR:
+            raise NBTError(f"Part.trapdoor's block is a trapdoor, and "
+                           f"{given.name} is not one")
+        _unsaid(given, ("facing", "half", "open", "powered", "waterlogged"),
+                "Part.trapdoor's block",
+                "against= and top= say where it stands, and a trapdoor is "
+                "written shut, unpowered and dry")
+        state = BlockState(given.name, {
+            "facing": OPPOSITE[against], "half": "top" if top else "bottom",
+            "open": "false", "powered": "false",
+            "waterlogged": "false"}).canonical()
+        return _made("trapdoor", cell, state,
+                     {"block": given.name, "against": against, "top": top})
+
 
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
     """A slime or a honey block (``kind``, writing ``block``): the one
@@ -1671,14 +1798,19 @@ def _hanging(properties: dict) -> dict:
 def _named_part(cell, state: BlockState, classes) -> Part | None:
     """The part a constructor makes of ``state`` (canonical), or None for
     a block no part between the repeater and the lamp, nor the piston, the
-    slime, the honey or the observer writes -- or one whose state that
+    slime, the honey, the observer or the trapdoor writes -- or one whose
+    state that
     part's constructor will not write, a pressed button or a pressed
     plate. An observer is named by the side it watches whether it is
     powered or not, and :func:`_inferred` keeps a powered one as found,
     since the part it names writes another state. A
     piston is named by its facing and whether it is the sticky one; one
     with its arm out names a part that writes another state, and
-    :func:`_inferred` refuses it before asking here."""
+    :func:`_inferred` refuses it before asking here. A trapdoor is named
+    by its block, the side opposite its facing and its half, by its own
+    class only, so a copper trapdoor that is not waxed is none: an open, a
+    powered or a waterlogged one names a part that writes another state,
+    and :func:`_inferred` keeps it as found."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -1709,6 +1841,9 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
         return Part.honey(cell)
     if "ObserverBlock" in classes:
         return Part.observer(cell, watching=p["facing"])
+    if classes and classes[0] == _TRAPDOOR:
+        return Part.trapdoor(cell, state.name, against=OPPOSITE[p["facing"]],
+                             top=p["half"] == "top")
     return None
 
 
@@ -1839,11 +1974,15 @@ def _inferred(at, state, contents=None) -> Part:
        pistons retracted;
     4. to 10. a repeater, a wall torch, a standing torch, a lever, an
        unpressed button, an unpressed plate, a lamp, a retracted piston,
-       slime, honey or an unpowered observer: the constructor that writes
-       it, its intent read off the state -- taken only when what the
+       slime, honey, an unpowered observer or a shut, unpowered, dry
+       trapdoor whose own class is ``TrapDoorBlock``: the constructor that
+       writes it, its intent read off the state -- taken only when what the
        constructor writes is ``state`` exactly, so a state no constructor
-       writes, a powered observer among them, is kept as found, never
-       forced.
+       writes, a powered observer and an open trapdoor among them, is kept
+       as found, never forced. A copper trapdoor that is not waxed is turned
+       away by its own class before this (:func:`_weathering`), and
+       :func:`_plain` refuses it for the same reason, so it is kept as
+       found too, never inferred a trapdoor.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.

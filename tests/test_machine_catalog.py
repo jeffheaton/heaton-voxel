@@ -66,6 +66,7 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     Wake,
 )
 from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
+    ANSWERS,
     CATALOG,
     CatalogRow,
     CATEGORIES,
@@ -211,6 +212,16 @@ def _depth_said(depth: str) -> bool:
     ``DEPTHS`` first, or nothing run until an experiment."""
     first = depth.split()[0].rstrip(",;")
     return first in DEPTHS or depth == "none until the experiment"
+
+
+def _answered(rule: str, found: CatalogRow, answers) -> bool:
+    """Whether the row ``found`` answers to ``rule``: one of its rule
+    expressions starts with the class's name, or is one of the expressions
+    ``answers`` (:data:`ANSWERS`, or a copy short of a pair) gives it."""
+    return (rule in {expression.partition("(")[0]
+                     for expression in found.rules}
+            or any(expression in found.rules
+                   for expression in answers.get(rule, ())))
 
 
 class CatalogTests(unittest.TestCase):
@@ -544,19 +555,202 @@ class RuleEntryTests(unittest.TestCase):
                 self.assertEqual(samples(entry), built[entry.rule])
         self.assertEqual(built["HopperClock"][0].item, stock.COUNTER)
 
+    def test_the_hatch_entrance_entry(self):
+        """The hatch: three samples on stone -- width 1 in iron and in oak,
+        width 2 in iron, in that order -- in a module of its own and the
+        family ``entrances``, which no earlier rule writes to, straight
+        after the first group's six; the request it answers is the row that
+        names it, at that row's depth; and each sample builds the rule,
+        whose cases are the hatch and its twin."""
+        from heaton_voxel.craft.build.machines.hatches import HatchEntrance
+
+        entry, = [found for found in RULES if found.rule == "HatchEntrance"]
+        names = [found.rule for found in RULES]
+        self.assertEqual(names.index("HatchEntrance"),
+                         names.index(self.GROUP_1[-1].rule) + 1)
+        self.assertEqual((entry.module, entry.family),
+                         ("hatches", "entrances"))
+        before = {found.family
+                  for found in RULES[:names.index("HatchEntrance")]}
+        self.assertNotIn("entrances", before)
+        self.assertEqual(entry.requested, ("trapdoor and lever",))
+        self.assertEqual(entry.requested, (row("HatchEntrance").requested,))
+        self.assertEqual(row("HatchEntrance").depth, entry.depth)
+        self.assertNotIn("HatchEntrance", ANSWERS)
+        self.assertIs(rule_class(entry), HatchEntrance)
+        self.assertIs(machines.HatchEntrance, HatchEntrance)
+        self.assertEqual(samples(entry), tuple(
+            HatchEntrance(width, trapdoor=trapdoor, casing="minecraft:stone")
+            for width, trapdoor in ((1, "minecraft:iron_trapdoor"),
+                                    (1, "minecraft:oak_trapdoor"),
+                                    (2, "minecraft:iron_trapdoor"))))
+        for sample in samples(entry):
+            with self.subTest(width=sample.width, trapdoor=sample.trapdoor):
+                (case, _, _, expect), (twin, _, _, fails) = sample.cases()
+                self.assertEqual((twin, expect, fails),
+                                 (f"{case}_twin", "pass", "fail"))
+
+    def test_the_hidden_door_entry(self):
+        """The hidden door: one sample, face and leaves of bookshelf on
+        stone, in a module of its own and the family ``entrances``, which
+        no earlier rule but the hatch writes to, straight after the hatch;
+        the request it answers is the row ``HiddenDoor("bookshelf")`` stands
+        in, named by its leading name, at that row's depth; and its sample
+        builds the rule."""
+        from heaton_voxel.craft.build.machines.hidden import HiddenDoor
+
+        entry, = [found for found in RULES if found.rule == "HiddenDoor"]
+        names = [found.rule for found in RULES]
+        self.assertEqual(names.index("HiddenDoor"),
+                         names.index("HatchEntrance") + 1)
+        self.assertEqual((entry.module, entry.family), ("hidden", "entrances"))
+        before = [found.rule for found in RULES[:names.index("HiddenDoor")]
+                  if found.family == "entrances"]
+        self.assertEqual(before, ["HatchEntrance"])
+        self.assertIs(row("HiddenDoor"), row('HiddenDoor("bookshelf")'))
+        self.assertEqual(entry.requested, (row("HiddenDoor").requested,))
+        self.assertEqual(entry.requested, ("bookshelf door",))
+        self.assertEqual(row("HiddenDoor").depth, entry.depth)
+        self.assertIs(rule_class(entry), HiddenDoor)
+        self.assertIs(machines.HiddenDoor, HiddenDoor)
+        self.assertEqual(samples(entry), (HiddenDoor(
+            face="minecraft:bookshelf", leaf="minecraft:bookshelf",
+            casing="minecraft:stone"),))
+
+    def test_the_piston_door_3x3_entry(self):
+        """The 3x3 door: one sample, casing stone and leaves of smooth
+        stone, in a module and the family ``doors3`` of its own, which no
+        earlier rule writes to, after the first group's six. It answers the
+        row "piston door 3×3", which writes it ``PistonDoor(3,3)`` and which
+        :data:`ANSWERS` says it is, at that row's depth, and :func:`row`
+        finds that row by its class name; its sample builds the rule, whose
+        cases are the door and its twin."""
+        from heaton_voxel.craft.build.machines.door3 import PistonDoor3
+
+        entry, = [found for found in RULES if found.rule == "PistonDoor3"]
+        names = [found.rule for found in RULES]
+        self.assertGreater(names.index("PistonDoor3"),
+                           names.index(self.GROUP_1[-1].rule))
+        self.assertEqual((entry.module, entry.family), ("door3", "doors3"))
+        before = {found.family
+                  for found in RULES[:names.index("PistonDoor3")]}
+        self.assertNotIn("doors3", before)
+        self.assertEqual(entry.requested, ("piston door 3×3",))
+        self.assertEqual(ANSWERS["PistonDoor3"], ("PistonDoor(3,3)",))
+        self.assertIs(row("PistonDoor3"), row("PistonDoor(3,3)"))
+        self.assertEqual(row("PistonDoor3").requested, "piston door 3×3")
+        self.assertEqual(row("PistonDoor3").depth, entry.depth)
+        self.assertIs(rule_class(entry), PistonDoor3)
+        self.assertIs(machines.PistonDoor3, PistonDoor3)
+        self.assertEqual(samples(entry), (PistonDoor3(
+            casing="minecraft:stone", leaf="minecraft:smooth_stone"),))
+        self.assertEqual([(case, expect) for case, _, _, expect
+                          in samples(entry)[0].cases()],
+                         [("piston_door_3x3", "pass"),
+                          ("piston_door_3x3_twin", "fail")])
+
+    def test_the_combination_lock_entry(self):
+        """The lock: one sample on stone, in a module and the family
+        ``locks`` of its own, which no earlier rule writes to, after the
+        first group's six. It answers two rows at their depth: "combination
+        locks", which names it, and "item-frame keys", which names
+        ``FrameLock`` and which :data:`ANSWERS` says it is; and its sample
+        builds the rule, whose cases are the seventeen pairs and the
+        twin."""
+        from heaton_voxel.craft.build.machines.locks import CombinationLock
+
+        entry, = [found for found in RULES if found.rule == "CombinationLock"]
+        names = [found.rule for found in RULES]
+        self.assertGreater(names.index("CombinationLock"),
+                           names.index(self.GROUP_1[-1].rule))
+        self.assertEqual((entry.module, entry.family), ("locks", "locks"))
+        before = {found.family
+                  for found in RULES[:names.index("CombinationLock")]}
+        self.assertNotIn("locks", before)
+        self.assertEqual(entry.requested,
+                         ("item-frame keys", "combination locks"))
+        self.assertEqual(row("CombinationLock").requested, "combination locks")
+        self.assertEqual(ANSWERS["CombinationLock"], ("FrameLock",))
+        self.assertEqual(row("FrameLock").requested, "item-frame keys")
+        for requested in entry.requested:
+            found, = [found for found in CATALOG
+                      if found.requested == requested]
+            self.assertEqual(found.depth, entry.depth)
+        self.assertIs(rule_class(entry), CombinationLock)
+        self.assertIs(machines.CombinationLock, CombinationLock)
+        self.assertEqual(samples(entry),
+                         (CombinationLock(casing="minecraft:stone"),))
+        cases = samples(entry)[0].cases()
+        self.assertEqual(len(cases), 18)
+        self.assertEqual([expect for *_, expect in cases],
+                         ["pass"] * 17 + ["fail"])
+
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
-        naming that rule, by an expression or the name one starts with. Not
+        naming that rule, by an expression or the name one starts with, or
+        holding one of the expressions :data:`ANSWERS` gives the rule. Not
         held of nothing: the bridge answers one."""
         for entry in RULES:
             for requested in entry.requested:
                 with self.subTest(rule=entry.rule, requested=requested):
                     found, = [found for found in CATALOG
                               if found.requested == requested]
-                    self.assertIn(entry.rule,
-                                  {expression.partition("(")[0]
-                                   for expression in found.rules})
+                    self.assertTrue(_answered(entry.rule, found, ANSWERS),
+                                    f"the row {requested!r} names "
+                                    f"{found.rules}, not {entry.rule}, and "
+                                    f"catalog.ANSWERS gives it none of them")
         self.assertTrue(any(entry.requested for entry in RULES))
+
+    def test_answers_are_rules_of_rows_and_each_is_needed(self):
+        """:data:`ANSWERS` is a read-only mapping of an entry's class to
+        rule expressions a row holds, and every pair is needed: some request
+        the entry answers is a row that holds the expression and would not
+        be answered without it. A pair nothing needs fails as stale. Not
+        held of nothing: the lock answers "item-frame keys" by
+        ``FrameLock``."""
+        self.assertIsInstance(ANSWERS, types.MappingProxyType)
+        self.assertTrue(ANSWERS)
+        entries = {entry.rule: entry for entry in RULES}
+        held = {expression for found in CATALOG for expression in found.rules}
+        for rule, expressions in ANSWERS.items():
+            with self.subTest(rule=rule):
+                self.assertIn(rule, entries, "an answer names no entry")
+                self.assertIsInstance(expressions, tuple)
+                self.assertTrue(expressions)
+                self.assertEqual(len(expressions), len(set(expressions)))
+                for expression in expressions:
+                    self.assertIn(expression, held,
+                                  "no row holds the expression")
+                    without = dict(ANSWERS)
+                    without[rule] = tuple(other for other in expressions
+                                          if other != expression)
+                    needed = [requested
+                              for requested in entries[rule].requested
+                              for found in CATALOG
+                              if found.requested == requested
+                              and expression in found.rules
+                              and not _answered(rule, found, without)]
+                    self.assertTrue(needed, f"stale: {rule} as {expression} "
+                                            f"answers no request of its "
+                                            f"entry the row does not already")
+
+    def test_a_class_no_row_names_is_found_by_its_answer(self):
+        """:func:`row` looks a class name no row names up by its first
+        :data:`ANSWERS` expression; a name a row does name is found as it
+        always was, whatever the answers say, and a name neither has is
+        refused as before."""
+        answers = types.MappingProxyType({
+            "SampleDoor": ("PistonDoor(3,3)", "PistonDoor(4,4)"),
+            "ItemSorter": ("FrameLock",),
+        })
+        with mock.patch.object(catalog, "ANSWERS", answers):
+            self.assertEqual(row("SampleDoor").requested, "piston door 3×3")
+            self.assertEqual(row("ItemSorter").requested,
+                             "item sorter, overflow, chained")
+            with self.assertRaises(NBTError):
+                row("Nope")
+        with self.assertRaises(NBTError):
+            row("SampleDoor")
 
     def test_every_entry_has_its_form(self):
         requested = {found.requested for found in CATALOG}
@@ -610,13 +804,13 @@ class RuleEntryTests(unittest.TestCase):
         """Each entry's rule is a name the machines package exports, the
         class its entry reaches, and has a row of its own in the package's
         table "Where each design came from", which names its family's
-        fixture. Not held of nothing: eleven rules."""
+        fixture. Not held of nothing: fifteen rules."""
         doc = machines.__doc__
         table = doc[doc.index("Where each design came from"):]
-        named = re.findall(r"^\| ``([A-Za-z]+)``", table, re.MULTILINE)
+        named = re.findall(r"^\| ``([A-Za-z0-9]+)``", table, re.MULTILINE)
         self.assertEqual(len(named), len(set(named)))
         self.assertEqual(set(named), {entry.rule for entry in RULES})
-        self.assertGreaterEqual(len(RULES), 11)
+        self.assertGreaterEqual(len(RULES), 15)
         rows_of = re.split(r"^\+[-=+]+\+$", table, flags=re.MULTILINE)
         for entry in RULES:
             with self.subTest(rule=entry.rule):

@@ -13,9 +13,11 @@ ports, nets and strokes (:class:`Stroke`) and the kinds a net carries
 :class:`ItemSorter`, :class:`RetractableBridge`, :class:`PistonDoor`, and
 the lighting and clocks of the core set's first group,
 :class:`ObserverTap`, :class:`NightLights`, :class:`SwitchedLights`,
-:class:`RepeaterClock`, :class:`HopperClock` and :class:`DaylightClock`)
-and the proof levels -- are exported from here; the rest is imported from its
-module:
+:class:`RepeaterClock`, :class:`HopperClock` and :class:`DaylightClock`,
+and the doors and lock of its second group, :class:`HatchEntrance`,
+:class:`HiddenDoor`, :class:`PistonDoor3` and :class:`CombinationLock`)
+and the proof levels -- are exported from here; the rest is imported from
+its module:
 
 * ``layout`` -- the layout text every verdict is pinned to, and its
   digest.
@@ -44,6 +46,11 @@ module:
 * ``sensors`` -- machines that answer a change in the world:
   ``ObserverTap``.
 * ``timing`` -- clocks: ``RepeaterClock``, ``DaylightClock``.
+* ``hatches`` -- the hatch entrance: ``HatchEntrance``.
+* ``hidden`` -- the hidden door: ``HiddenDoor``.
+* ``door3`` -- the 3x3 piston door: ``PistonDoor3``.
+* ``locks`` -- machines that answer whether two settings agree:
+  ``CombinationLock``.
 
 Where each design came from
 ---------------------------
@@ -169,6 +176,69 @@ Where each design came from
 |                        | ``ObserverBlock``); ours; fixture                  |
 |                        | ``fixtures/machines/clocks.json``                  |
 +------------------------+----------------------------------------------------+
+| ``HatchEntrance``      | a trapdoor in a floor over a ladder shaft, shut at |
+|                        | rest, and a floor lever beside it powering the     |
+|                        | block it stands on, which powers the trapdoor      |
+|                        | beside it, or at width 2 two dust on the rim each  |
+|                        | powering the rim block under it (the game's        |
+|                        | ``TrapDoorBlock``, ``LeverBlock``); a lever beside |
+|                        | a hatch is as old as the trapdoor, re-expressed    |
+|                        | from those two classes; ours: the layout, the      |
+|                        | shaft and its rims, and the dust along the rim of  |
+|                        | a hatch two wide; fixture                          |
+|                        | ``fixtures/machines/entrances.json``               |
++------------------------+----------------------------------------------------+
+| ``HiddenDoor``         | a wall face one block thick with an opening one    |
+|                        | wide and two high, and directly behind the face    |
+|                        | two stacked sticky pistons pushing two leaves      |
+|                        | sideways across the back of the opening, the lever |
+|                        | hung on the face block before the upper piston     |
+|                        | powering it through that block and the lower one   |
+|                        | by quasi-connectivity (the game's                  |
+|                        | ``PistonBaseBlock``,                               |
+|                        | ``PistonBaseBlock.getNeighborSignal``); the        |
+|                        | stacked sticky pair with a quasi-powered lower     |
+|                        | piston is the common door feed, the 2x2 door's,    |
+|                        | half of it turned behind a face; ours: the face,   |
+|                        | the recess and the lever through the face; fixture |
+|                        | ``fixtures/machines/entrances.json``               |
++------------------------+----------------------------------------------------+
+| ``PistonDoor3``        | a doorway three wide and three high, seven of its  |
+|                        | eight edge cells each filled by one sticky piston  |
+|                        | from the frame, and the west middle cell and the   |
+|                        | center by a double piston extender in the middle   |
+|                        | row, a back sticky piston pushing a front one, a   |
+|                        | honey block, which stands in the west middle cell  |
+|                        | once the door is shut, and the center leaf, the    |
+|                        | honey dragging the leaf home and four obsidian     |
+|                        | beside its cells, which it cannot drag; an         |
+|                        | observer watching the back piston pulses the front |
+|                        | one out and back to fetch them (the game's         |
+|                        | ``PistonBaseBlock``, ``PistonStructureResolver``,  |
+|                        | ``HoneyBlock``, ``ObserverBlock``); the double     |
+|                        | extender and a sticky block carrying a second one  |
+|                        | are standard piston-door technique (Minecraft      |
+|                        | Wiki, "Tutorial: Piston uses"); ours: the layout,  |
+|                        | the feed that depends on where the front piston    |
+|                        | stands, the delays and the observer's pull;        |
+|                        | fixture ``fixtures/machines/doors3.json``          |
++------------------------+----------------------------------------------------+
+| ``CombinationLock``    | two item frames, a dial and a key, each read by a  |
+|                        | comparator through the block it hangs on (the      |
+|                        | game's ``ItemFrame.getAnalogOutput``,              |
+|                        | ``ComparatorBlock.getInputSignal``), and two       |
+|                        | comparators in subtract mode facing one block from |
+|                        | either side, each fed the other frame's signal at  |
+|                        | its side                                           |
+|                        | (``ComparatorBlock.calculateOutputSignal``), so a  |
+|                        | torch on that block lights the lamp over it only   |
+|                        | where the two signals are equal; comparing two     |
+|                        | analog signals with two cross-fed subtracting      |
+|                        | comparators is standard, re-expressed from those   |
+|                        | classes; ours: each signal relayed halfway round   |
+|                        | the block by comparators, with no dust; fixture    |
+|                        | ``fixtures/machines/locks.json``                   |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
@@ -176,7 +246,11 @@ from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Found, Joined, Net, Port, Stroke,
                       Tiled, casing_class, casing_members)
+from .door3 import PistonDoor3  # noqa: F401
+from .hatches import HatchEntrance  # noqa: F401
+from .hidden import HiddenDoor  # noqa: F401
 from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
+from .locks import CombinationLock  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
 from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
@@ -184,10 +258,11 @@ from .sensors import ObserverTap  # noqa: F401
 from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["Circuit", "DaylightClock", "Found", "HAND", "HopperClock",
-           "HopperRun", "ItemSorter", "Joined", "LAYOUT_FORMAT", "LampSwitch",
-           "NET_KINDS", "Net", "NightLights", "ObserverTap", "PART_KINDS",
-           "PORT_KINDS", "PROOF_LEVELS", "Part", "PistonDoor", "Port", "Proof",
-           "RepeaterClock", "RetractableBridge", "Stroke", "SwitchedLights",
-           "Tiled", "VOLUMES", "casing_class", "casing_members", "catalog",
-           "played", "proof_of"]
+__all__ = ["Circuit", "CombinationLock", "DaylightClock", "Found", "HAND",
+           "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
+           "ItemSorter", "Joined", "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS",
+           "Net", "NightLights", "ObserverTap", "PART_KINDS", "PORT_KINDS",
+           "PROOF_LEVELS", "Part", "PistonDoor", "PistonDoor3", "Port",
+           "Proof", "RepeaterClock", "RetractableBridge", "Stroke",
+           "SwitchedLights", "Tiled", "VOLUMES", "casing_class",
+           "casing_members", "catalog", "played", "proof_of"]

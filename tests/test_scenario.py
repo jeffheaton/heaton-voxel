@@ -82,11 +82,15 @@ def shipped(name: str):
 #: twin, which the first machines added; and ``sensors.json``, ObserverTap
 #: and its twin, ``lights.json``, SwitchedLights and NightLights and their
 #: twins, and ``clocks.json``, RepeaterClock, HopperClock and DaylightClock
-#: and their twins, which the core set's lighting and clocks added. A phase
-#: that vendors a family adds it here.
+#: and their twins, which the core set's lighting and clocks added; and
+#: ``entrances.json``, HatchEntrance and HiddenDoor and their twins,
+#: ``doors3.json``, PistonDoor3 and its twin, and ``locks.json``,
+#: CombinationLock and its twin, which the core set's doors and lock added.
+#: A phase that vendors a family adds it here.
 FAMILY_FILES = ("amenities.json", "bench.json", "clocks.json", "doors.json",
-                "itemways.json", "lights.json", "motion.json", "parts.json",
-                "pistons.json", "sensors.json", "sorters.json")
+                "doors3.json", "entrances.json", "itemways.json", "lights.json",
+                "locks.json", "motion.json", "parts.json", "pistons.json",
+                "sensors.json", "sorters.json")
 
 
 def shipped_names() -> list:
@@ -3491,7 +3495,8 @@ class VerdictTests(unittest.TestCase):
         hold it to -- the bench's self-tests, the part rigs, the piston
         rigs, LampSwitch, HopperRun, RetractableBridge, PistonDoor(2, 2),
         ItemSorter, ObserverTap, SwitchedLights, NightLights, RepeaterClock,
-        HopperClock and DaylightClock -- so a fixture lost, or the whole
+        HopperClock, DaylightClock, HatchEntrance, HiddenDoor,
+        PistonDoor3 and CombinationLock -- so a fixture lost, or the whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
         to the list."""

@@ -1,24 +1,28 @@
 """The static signal model: what the game's own redstone code says of a plan
 laid over a world, worked out without running the game.
 
-Ten families are modeled, each by its block's own class (:data:`FAMILIES`):
-dust (``RedstoneWireBlock``), the repeater, the standing and the wall
-redstone torch, the redstone lamp, the lever, the comparator, the hopper,
-the dispenser and the dropper (whose own class is a family's, shadowing the
-dispenser's it extends), and the piston and the sticky piston
-(``PistonBaseBlock``). Five containers are judged at rest beside them,
-each by its own class too, in a table of their own
-(:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the smoker and
-the blast furnace), so no block whose classes hold ``ChestBlock`` without
-being a chest -- the trapped chest, the copper chests -- is ever taken for
-one; and so are a piston's arm and a moving piston, which read no signal,
-in a third table (:data:`ARM_RESTS`), and the observer and the daylight
-detector, which read none either, in a fourth (:data:`SENSOR_RESTS`): an
-observer at rest whatever its neighbors, but for one stored powered, which
-nothing clears once written into a chunk, and a detector whose power is
-the sky's and the clock's, which the model takes as the world's and names,
-never judges. Every other block takes part only as the generated facts
-record it
+Eleven families are modeled, each by its block's own class
+(:data:`FAMILIES`): dust (``RedstoneWireBlock``), the repeater, the
+standing and the wall redstone torch, the redstone lamp, the lever, the
+comparator, the hopper, the dispenser and the dropper (whose own class is a
+family's, shadowing the dispenser's it extends), the piston and the sticky
+piston (``PistonBaseBlock``), and the trapdoor (``TrapDoorBlock``: the iron
+trapdoor, the wooden ones and the four waxed copper ones; the four copper
+trapdoors that are not waxed, each stage of which but the oxidized one
+weathers on a random tick, have ``WeatheringCopperTrapDoorBlock`` for their
+own class and stay unjudged, as the copper chests do). Five containers are
+judged at rest beside them, each by its own class too, in a table of their
+own (:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the
+smoker and the blast furnace), so no block whose classes hold
+``ChestBlock`` without being a chest -- the trapped chest, the copper
+chests -- is ever taken for one; and so are a piston's arm and a moving
+piston, which read no signal, in a third table (:data:`ARM_RESTS`), and the
+observer and the daylight detector, which read none either, in a fourth
+(:data:`SENSOR_RESTS`): an observer at rest whatever its neighbors, but for
+one stored powered, which nothing clears once written into a chunk, and a
+detector whose power is the sky's and the clock's, which the model takes as
+the world's and names, never judges. Every other block takes part only as
+the generated facts record it
 (:func:`~heaton_voxel.craft.block_facts.mechanics` and
 :func:`~heaton_voxel.craft.block_facts.facts`): the signal it gives each
 way, weak and strong, whether it conducts, whether dust joins it, and what
@@ -49,8 +53,11 @@ dust of a region comes to, whatever order the game updates it in.
 ``DiodeBlock``, ``RepeaterBlock`` and ``ComparatorBlock``), :func:`torch_fed`
 (what the block a torch stands or hangs on gives it) and :func:`survives`
 (``canSurvive``, by the generated footing). A lamp is lit by
-:func:`powered`, a hopper locked by it, and a dispenser or a dropper fired
-by it at its own cell or the cell above it; a lever reads nothing.
+:func:`powered`, a hopper locked by it, a trapdoor opened by it -- its
+``open`` and ``powered`` set to it wherever its ``powered`` is not, so one a
+hand opened rests open while nothing powers it -- and a dispenser or a
+dropper fired by it at its own cell or the cell above it; a lever reads
+nothing.
 
 **The container arithmetic** is the game's own, with no world in it:
 :func:`container_strength` is what a comparator reads of a container
@@ -86,7 +93,7 @@ up -- an entity standing within a block there makes the answer an
 
 **One update, and rest**: a machine is at rest when no block changes
 without a stimulus. :func:`next_update` is what one round of updates
-does to a cell of the ten families, the five containers, the arm, the
+does to a cell of the eleven families, the five containers, the arm, the
 moving piston, the observer or the daylight detector -- a shape update
 from each side (``updateShape``) and a
 neighbor update (``handleNeighborChanged``) -- as an :class:`Update`, the
@@ -117,26 +124,28 @@ it, a conductor the strong power it hands on. :func:`output_sides` is
 where a block could give a signal at all.
 
 **Steady state and nets.** :func:`settle` brings the families among some
-cells to rest, some cells held at a state (a lever thrown), round by
-round -- a comparator's output carried from round to round as its block
-entity would hold it (:attr:`Settled.outputs`) -- and names an
-:class:`Unknown` wherever no rest can be named: a loop through a torch, a
-repeater or a comparator it disturbs, a lock that moves while it settles,
-a comparator reading a container whose contents a hopper moves or a
-dispenser's firing stirs -- a hopper beside a cell not read or an entity
-counted as moving its own -- a cell that would break, a circuit still
-changing after its rounds, and whatever reads an observer whose watched
-cell settles otherwise than it stands at rest, which fires: a pulse is
-play, which nothing here follows. :func:`rest_states` is the states a machine is
-written in, :func:`rest_outputs` the outputs from 0 to 15 its comparators
-are written with, or a refusal. :func:`reach` settles a circuit again with
-each :class:`Driver` of each :class:`Trial` thrown, and compares every load's
-reading -- a lamp lit, a hopper locked, a dispenser triggered, a
-comparator powered: :func:`unreached`, in the writer's form, gives a
-:class:`Finding` for each declared load no lever reaches and for whatever
-it could not try. A daylight detector is a source it tries too, at its
-other reading (:func:`other_reading`): power 1, the weakest night, where
-it is written at 0, and 0 otherwise.
+cells to rest, some cells held at a state (a lever thrown), round by round
+-- a comparator's output carried from round to round as its block entity
+would hold it (:attr:`Settled.outputs`) -- and names an :class:`Unknown`
+wherever no rest can be named: a loop through a torch, a repeater or a
+comparator it disturbs, a lock that moves while it settles, a comparator
+reading a container whose contents a hopper moves or a dispenser's firing
+stirs -- a hopper beside a cell not read or an entity counted as moving its
+own -- a cell that would break, a circuit still changing after its rounds,
+whatever reads an observer whose watched cell settles otherwise than it
+stands at rest, which fires: a pulse is play, which nothing here follows,
+and whatever stands on, hangs on or joins a trapdoor the settling opens or
+shuts, or joins what stands or hangs on one, read again with it moved and
+unknown where it reads otherwise. :func:`rest_states` is the states a
+machine is written in, :func:`rest_outputs` the outputs from 0 to 15 its
+comparators are written with, or a refusal. :func:`reach` settles a circuit
+again with each :class:`Driver` of each :class:`Trial` thrown, and compares
+every load's reading -- a lamp lit, a hopper locked, a dispenser triggered,
+a comparator powered, a trapdoor open: :func:`unreached`, in the writer's
+form, gives a :class:`Finding` for each declared load no lever reaches and
+for whatever it could not try. A daylight detector is a source it tries
+too, at its other reading (:func:`other_reading`): power 1, the weakest
+night, where it is written at 0, and 0 otherwise.
 
 **Item routes.** :func:`item_container` is the container a hopper finds
 at a cell (``HopperBlockEntity.getContainerAt``): a block's, a double
@@ -223,9 +232,12 @@ slots take items by side; a double or a waterlogged chest's rest; a block
 entity of another type than its block holds; anything in a chunk not
 read; what a piston's travel moves, which :mod:`~heaton_voxel.craft.motion`
 answers; what a daylight detector will read, and an observer's pulse and
-anything else timed; any block but the ten families, the five containers,
+anything else timed; any block but the eleven families, the five containers,
 the arm, the moving piston, the observer and the daylight detector, which a
-later phase names rather than judges quietly.
+later phase names rather than judges quietly; a trapdoor's sound and the
+game event it sends as it opens or shuts, which a sculk sensor hears, and
+what the game does to a block standing on, hanging on or joining a trapdoor
+that moves as a circuit settles, which :func:`settle` names as unknown.
 """
 
 from __future__ import annotations
@@ -370,18 +382,26 @@ CLOCKWISE = MappingProxyType({
     "north": "east", "south": "west", "west": "north", "east": "south",
 })
 
-#: The ten families, by their block's own class (``classes_of(name)[0]``):
-#: in 26.3 each of the first nine classes makes exactly one block --
+#: The eleven families, by their block's own class (``classes_of(name)[0]``):
+#: in 26.3 each of the first ten classes makes exactly one block --
 #: ``redstone_wire``, ``repeater``, ``redstone_torch``,
 #: ``redstone_wall_torch``, ``redstone_lamp``, ``lever``, ``comparator``,
-#: ``hopper``, ``dispenser`` and ``dropper`` -- and ``PistonBaseBlock``
+#: ``hopper``, ``dispenser`` and ``dropper`` -- ``PistonBaseBlock``
 #: makes two, the piston and the sticky piston, which one rule judges (its
-#: ``isSticky`` field changes only what a retraction pulls, javap, 26.3).
-#: No other block has one among its classes: the wall torch's own class
-#: extends the torch's, and the dropper's the dispenser's, overriding none
-#: of its rest methods (javap, 26.3), so each is judged by its own class
-#: and the dropper by the dispenser's rule. The piston's arm and a moving
-#: piston read no signal and are no family (:data:`ARM_RESTS`).
+#: ``isSticky`` field changes only what a retraction pulls, javap, 26.3),
+#: and ``TrapDoorBlock`` the iron trapdoor, the wooden ones and the four
+#: waxed copper ones, which one rule judges (``neighborChanged`` 0-129 and
+#: ``updateShape`` 0-51, javap, 26.3; the block set type changes only
+#: whether a hand opens one). Only the wall torch, the dropper and the four
+#: copper trapdoors that are not waxed hold one among their classes without it
+#: being their own: the wall torch's own class extends the torch's, and the
+#: dropper's the dispenser's, overriding none of its rest methods (javap,
+#: 26.3), so each is judged by its own class and the dropper by the
+#: dispenser's rule; ``WeatheringCopperTrapDoorBlock``, the own class of
+#: the trapdoors that are not waxed (each stage but the oxidized one
+#: weathers on a random tick), is no family, so they stay unjudged, as the
+#: copper chests do beside the chest. The piston's arm and a moving piston read no
+#: signal and are no family (:data:`ARM_RESTS`).
 FAMILIES = MappingProxyType({
     "RedstoneWireBlock": "dust",
     "RepeaterBlock": "repeater",
@@ -394,6 +414,7 @@ FAMILIES = MappingProxyType({
     "DispenserBlock": "dispenser",
     "DropperBlock": "dropper",
     "PistonBaseBlock": "piston",
+    "TrapDoorBlock": "trapdoor",
 })
 
 #: The containers judged at rest beside the families, by their block's own
@@ -2043,7 +2064,7 @@ def torch_fed(view: PlanView, cell):
     return _torch_fed(view, cell, state)
 
 
-#: What :func:`survives` is asked of: the ten families, the arm, the
+#: What :func:`survives` is asked of: the eleven families, the arm, the
 #: observer and the daylight detector.
 _SURVIVING = _FAMILY_WORDS + ("piston arm", "observer", "daylight detector")
 
@@ -2054,21 +2075,23 @@ def survives(view: PlanView, cell):
     (:func:`~heaton_voxel.craft.block_facts.footing`): dust on a sturdy top
     or a hopper, a repeater or a comparator on a rigid top, a torch on a
     top sturdy at its middle, a wall torch or a lever on a whole sturdy
-    face, a lamp, a hopper, a dispenser, a dropper, a piston, an observer
-    and a daylight detector anywhere (neither of the last two, nor a class
-    between it and ``BlockBehaviour``, overrides ``canSurvive``: javap,
-    26.3; and each one's generated footing is ``()`` in every state);
+    face, a lamp, a hopper, a dispenser, a dropper, a piston, a trapdoor,
+    an observer and a daylight detector anywhere (none of the last three,
+    nor a class between it and ``BlockBehaviour``, overrides
+    ``canSurvive``: javap, 26.3; and each one's generated footing is ``()``
+    in every state);
     and a piston's arm by ``PistonHeadBlock.canSurvive`` (javap, 26.3,
     0-69), whose footing the generated facts leave unmodeled: behind it, a
     piston of its type, extended and facing its way, or a moving piston
-    facing its way. ``NBTError`` for a block that is none of the ten
+    facing its way. ``NBTError`` for a block that is none of the eleven
     families, no arm, no observer and no daylight detector."""
     _refuse_experimental(view)
     cell = _cell(cell)
     state = _of_family(view, cell, _SURVIVING,
                        "dust, a repeater, a redstone torch, a lamp, a lever, a "
                        "comparator, a hopper, a dispenser, a dropper, a piston, "
-                       "a piston arm, an observer or a daylight detector")
+                       "a trapdoor, a piston arm, an observer or a daylight "
+                       "detector")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
     if _arm_rest(state) == "piston arm":
@@ -3146,7 +3169,7 @@ def _blocked_words(view, piston, facing: str, extending: bool, reason: str,
 
 
 class Update(NamedTuple):
-    """What one round of updates does to a cell of the ten families, the
+    """What one round of updates does to a cell of the eleven families, the
     five containers, the arm, the moving piston, the observer or the
     daylight detector: the game's answer to a shape update from each of its
     six sides (``BlockState.updateShape``, the neighbor on that side as it
@@ -3388,6 +3411,32 @@ def _next_lamp(view, cell, state: BlockState):
                       state.with_properties(lit="false"))
     lighter = state.with_properties(lit="true")
     return Update(cell, state, (), ("set", lighter), lighter)
+
+
+def _next_trapdoor(view, cell, state: BlockState):
+    """:func:`next_update` for a trapdoor, or an :class:`Unknown` (javap,
+    26.3): ``TrapDoorBlock.updateShape`` (0-51) only schedules the water's
+    tick for a waterlogged one, and the class declares no ``canSurvive``,
+    so no shape update changes it and it stands anywhere;
+    ``neighborChanged`` (0-129) reads ``hasNeighborSignal`` (:func:`powered`)
+    and, where that is not its ``powered``, sets ``powered`` to it and
+    ``open`` with it -- in the tick of the update, with no tick scheduled,
+    a sound and a game event where ``open`` moves. So one whose ``powered``
+    is what reaches it rests whatever its ``open`` says: a wooden one a hand
+    opened rests open while nothing powers it. A waterlogged one is not
+    judged: its updates schedule the water, which nothing here follows."""
+    props = _properties(state)
+    if props["waterlogged"] == "true":
+        return Unknown(f"no rest rule for a waterlogged trapdoor before phase "
+                       f"{_phase_of(state)}: its updates schedule the water's "
+                       f"tick, which nothing here follows", cells=(cell,))
+    signal = _powered(view, cell)
+    if isinstance(signal, Unknown):
+        return signal
+    if (props["powered"] == "true") == signal:
+        return Update(cell, state, (), (), state)
+    after = state.with_properties(open=_text(signal), powered=_text(signal))
+    return Update(cell, state, (), ("set", after), after)
 
 
 def _next_lever(view, cell, state: BlockState):
@@ -3778,11 +3827,11 @@ _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "smoker": _next_furnace, "blast furnace": _next_furnace,
          "piston": _next_piston, "piston arm": _next_arm,
          "moving piston": _next_moving, "observer": _next_observer,
-         "daylight detector": _next_detector}
+         "daylight detector": _next_detector, "trapdoor": _next_trapdoor}
 
 
 def _next(view, cell, state: BlockState):
-    """:func:`next_update` for a cell of the ten families, the five
+    """:func:`next_update` for a cell of the eleven families, the five
     containers, the arm, the moving piston, the observer or the daylight
     detector: an :class:`Update`, or the :class:`Unknown` an answer it
     needed is."""
@@ -3808,7 +3857,7 @@ def _phase_of(state: BlockState) -> int:
 
 
 def _no_rest_rule(state: BlockState) -> str:
-    """Why a block outside the ten families, the five containers, the arm,
+    """Why a block outside the eleven families, the five containers, the arm,
     the moving piston, the observer and the daylight detector is not
     judged."""
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
@@ -3818,8 +3867,8 @@ def _no_rest_rule(state: BlockState) -> str:
 _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "comparator, a hopper, a dispenser, a dropper, a chest, a "
                  "barrel, a furnace, a smoker, a blast furnace, a piston, a "
-                 "piston arm, a moving piston, an observer or a daylight "
-                 "detector")
+                 "piston arm, a moving piston, an observer, a daylight "
+                 "detector or a trapdoor")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -3835,7 +3884,7 @@ def next_update(view: PlanView, cell):
     stimulus: one shape update from each of its six sides and one neighbor
     update, as an :class:`Update`.
 
-    Asked of the ten families, the five containers, the arm, the moving
+    Asked of the eleven families, the five containers, the arm, the moving
     piston, the observer and the daylight detector alone. Any other
     block, a cell of them whose rule does not judge it as it stands -- a
     double chest, a lit furnace -- and a cell whose answer reads something
@@ -3993,6 +4042,16 @@ def _because(view, update: Update, changed: tuple) -> str:
         else:
             parts.append("would retract at its next neighbor update: nothing "
                          "powers it")
+    elif family == "trapdoor":
+        on = now["powered"] == "true"
+        why = "it is powered" if on else "nothing powers it"
+        if "open" in changed:
+            parts.append(f"would {'open' if on else 'shut'} at its next "
+                         f"neighbor update: {why}")
+        else:
+            parts.append(f"would set powered={now['powered']} at its next "
+                         f"neighbor update, staying "
+                         f"{'open' if now['open'] == 'true' else 'shut'}: {why}")
     return "; ".join(parts)
 
 
@@ -4068,6 +4127,7 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("piston", "piston", "pistons"),
             ("piston arm", "piston arm", "piston arms"),
             ("moving piston", "moving piston", "moving pistons"),
+            ("trapdoor", "trapdoor", "trapdoors"),
             ("observer", "observer", "observers"),
             ("daylight detector", "daylight detector", "daylight detectors"))
 
@@ -4107,7 +4167,7 @@ def _section(title: str, lines) -> list:
 
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
-    ``judged`` (the cells of the ten families, the five containers, the
+    ``judged`` (the cells of the eleven families, the five containers, the
     arm, the moving piston and the observer whose rule ran and judged them),
     ``faults`` (a :class:`RestFault`
     for each judged cell the game would change with no stimulus, or would
@@ -4181,7 +4241,7 @@ class RestReport:
 
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
-    plan where none are given) holding one of the ten families, the five
+    plan where none are given) holding one of the eleven families, the five
     containers, an arm, a moving piston or an observer is judged by
     :func:`next_update`,
     and is at rest where the next round of updates would change nothing
@@ -4380,14 +4440,16 @@ class _Unsure:
     model asks for entities while it settles is told to it. Every other
     member is the view's own."""
 
-    __slots__ = ("view", "unsure", "outputs", "moving", "told")
+    __slots__ = ("view", "unsure", "outputs", "moving", "told", "reshaped")
 
-    def __init__(self, view, unsure: dict, outputs=None, moving=None, seen=None):
+    def __init__(self, view, unsure: dict, outputs=None, moving=None, seen=None,
+                 reshaped=frozenset()):
         self.view = view
         self.unsure = unsure
         self.outputs = {} if outputs is None else outputs
         self.moving = {} if moving is None else moving
         self.told = seen
+        self.reshaped = reshaped
 
     @property
     def experimental(self) -> bool:
@@ -4470,7 +4532,8 @@ def _piston_reads(now, cell, state: BlockState, update) -> tuple:
     extended. Read again through a view of its own that tells nobody's
     ``seen`` list, so the settle's asks are told once."""
     reads = _Reads(now.view)
-    view = _Unsure(reads, now.unsure, now.outputs, now.moving)
+    view = _Unsure(reads, now.unsure, now.outputs, now.moving,
+                   reshaped=now.reshaped)
     facing = _properties(state)["facing"]
     arm = _at(cell, facing)
     reads.log = set()
@@ -4509,7 +4572,8 @@ def _piston_moves(now, cell, state: BlockState, word: str):
         push = facing
     elif state.name == PISTONS[1]:
         cleared = _Unsure(now.view.with_cells({arm: BlockState.parse("minecraft:air")}),
-                          now.unsure, now.outputs, now.moving)
+                          now.unsure, now.outputs, now.moving,
+                          reshaped=now.reshaped)
         found = _structure(cleared, cell, facing, False)
         push = OPPOSITE[facing]
     else:
@@ -4543,7 +4607,11 @@ def _unsure_gives(view, cell, state: BlockState, toward: str, direct: bool,
     up or with the wire's guard down."""
     if state.name == WIRE and (for_wire or toward == "up"):
         return 0
-    sides = _output_sides(view, cell, state, direct)
+    if cell in view.reshaped:
+        # A dust that may reshape as a trapdoor moves could point anywhere.
+        sides = ("down",) + HORIZONTAL
+    else:
+        sides = _output_sides(view, cell, state, direct)
     if isinstance(sides, Unknown):
         return _merged((unsure, sides), 0, SIGNAL_MAX)
     if toward not in sides:
@@ -4622,11 +4690,11 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     repeater does, and its two sides as ``getControlInputSignal`` reads
     them -- dust by identity, any source by its strong signal -- while
     what it reads of a container or past a conductor is contents, which
-    no play property moves; a hopper reads its six neighbors, as a lamp
-    does, and a dispenser or a dropper those and the six of the cell
-    above it (``DispenserBlock.neighborChanged``); a piston each neighbor
-    but the one it faces, then each neighbor of the cell above but the
-    piston itself, the cells ``getNeighborSignal`` reads
+    no play property moves; a hopper and a trapdoor read their six
+    neighbors, as a lamp does, and a dispenser or a dropper those and the
+    six of the cell above it (``DispenserBlock.neighborChanged``); a
+    piston each neighbor but the one it faces, then each neighbor of the
+    cell above but the piston itself, the cells ``getNeighborSignal`` reads
     (:func:`_quasi_signals`), and every other piston among ``nodes``,
     whose pose its resolver or its arm's cell may read, however far its
     structure reaches."""
@@ -4691,7 +4759,7 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     elif family == "wall torch":
         facing = _properties(view.state(cell))["facing"]
         through(_at(cell, OPPOSITE[facing]), facing, False)
-    elif family in ("lamp", "hopper"):
+    elif family in ("lamp", "hopper", "trapdoor"):
         for side, _step, back in _AROUND:
             through(_at(cell, side), back, False)
     elif family in ("dispenser", "dropper"):
@@ -4716,12 +4784,13 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     return found
 
 
-def _feeds(view, region, kinds: dict, held: dict) -> dict:
+def _feeds(view, region, kinds: dict, held: dict, reshaped=frozenset()) -> dict:
     """``{cell: (reader, ...)}``: for each cell of the region or forced,
     the region cells whose next update can read its play properties --
     the edges of the potential dependency graph, an emitter to a reader,
     where an emitter feeds only toward a side some state of its block
-    gives a signal toward."""
+    gives a signal toward, and a dust of ``reshaped``, which may reshape
+    as a trapdoor moves, toward every side a dust can."""
     nodes = set(region) | set(held)
     could: dict = {}
 
@@ -4731,7 +4800,8 @@ def _feeds(view, region, kinds: dict, held: dict) -> dict:
             state = view.state(cell)
             sides = () if state is None else _output_sides(view, cell, state, strong_)
             # A dust whose shape cannot be said could point anywhere.
-            could[key] = (("down",) + HORIZONTAL) if isinstance(sides, Unknown) else sides
+            could[key] = (("down",) + HORIZONTAL if isinstance(sides, Unknown)
+                          or cell in reshaped else sides)
         return could[key]
 
     readers: dict = {}
@@ -4967,14 +5037,140 @@ def _stirred(view, cell, state: BlockState):
     return _merged(hits + [Unknown(hits[0].reasons, cells=(cell,))], 0, SIGNAL_MAX)
 
 
+def _trapdoor_moves(laid: BlockState, settled):
+    """How the trapdoor ``laid`` moves as a circuit settles to ``settled``:
+    ``"opens"``, ``"shuts"``, ``"may open or shut"`` where ``settled`` is an
+    :class:`Unknown`, or None where its ``open`` stays as laid."""
+    if isinstance(settled, Unknown):
+        return "may open or shut"
+    was = _properties(laid)["open"] == "true"
+    now = _properties(settled)["open"] == "true"
+    if was == now:
+        return None
+    return "opens" if now else "shuts"
+
+
+def _shaken_by(base, trapdoors, settled: dict, cells, kinds: dict,
+               held=()) -> dict:
+    """``{cell: Unknown}``: each family cell of ``cells`` (those a settle
+    reads, held ones included, but those already found here) that a
+    trapdoor among ``trapdoors`` moving as the circuit settles would read
+    otherwise.
+
+    :func:`settle` reads each dust's shape (:func:`_shaped`) and each
+    cell's footing (:func:`_survives`) once, from the cells as laid in
+    ``base``, since no other play property moves either; a trapdoor's
+    ``open`` moves both (``block_facts``: a shut top trapdoor has a top
+    dust stands on and an open one none, and its faces toward dust that
+    climbs it are its panel's). So for each trapdoor whose ``open``
+    settles other than as laid, or cannot be said (``settled``), every
+    family cell within one cell of it on each axis -- a held one too,
+    such as a lever thrown on its top, which the game drops however it is
+    held -- is read for its footing again over ``base`` with the trapdoor
+    at its other open, and every dust beside it that ``held`` does not
+    hold for its shape. A cell that stood and then does not, or may not,
+    is gone as the game moves the trapdoor, so every free dust within one
+    cell of a gone cell on each axis is read for its shape again too, over
+    ``base`` with the trapdoor moved and that cell air: dust joined to a
+    lever, a torch or dust that drops reshapes, and so may point at what
+    it did not. Where a cell may or may not go, each way is read. One
+    whose footing or shape then reads otherwise, or cannot be said, is an
+    :class:`Unknown` naming the trapdoor, since what the game does to it
+    as the trapdoor moves is play. One that reads the same stays judged,
+    and a settle that moves no trapdoor reads nothing again. The
+    trapdoor's own conducting, signals and joins are the same open and
+    shut in every state, so they are not read again."""
+    found: dict = {}
+    held = set(held)
+    loose = set(cells)
+    air = BlockState.parse("minecraft:air")
+    for door in sorted(trapdoors):
+        laid = base.state(door)
+        moves = _trapdoor_moves(laid, settled.get(door, laid))
+        if moves is None:
+            continue
+        flipped = laid.with_properties(
+            open=_text(_properties(laid)["open"] != "true"))
+        other = base.with_cells({door: flipped})
+        x, y, z = door
+        settles = (f"the trapdoor at {door}, which {moves} as the circuit "
+                   f"settles: what the game does to it then is play, which "
+                   f"nothing here follows")
+        # The cells that stood as laid and do not, or may not, with the
+        # trapdoor moved, and how each held on.
+        gone: dict = {}
+        maybe: dict = {}
+        for cell in _around(door):
+            if cell not in kinds:
+                continue
+            state = base.state(cell)
+            how = []
+            first = _survives(base, cell, state)
+            second = _survives(other, cell, state)
+            if isinstance(second, Unknown) or first != second:
+                how.append("stands on" if cell == (x, y + 1, z) else "hangs on")
+                if first is True:
+                    (maybe if isinstance(second, Unknown) else gone)[cell] = how[0]
+            if kinds[cell] == "dust" and cell not in held:
+                first = _shaped(base, cell, state)
+                second = _shaped(other, cell, state)
+                if isinstance(second, Unknown) or first != second:
+                    how.append("joins")
+            if how and cell in loose and cell not in found:
+                found[cell] = Unknown(
+                    f"{_named_block(state)} at {cell} {' and '.join(how)} "
+                    f"{settles}", cells=(cell, door))
+        if not gone and not maybe:
+            continue
+        # Each way the cells that may go can go, the ones that do gone in
+        # every one; past four of them, every dust beside one is unknown.
+        uncertain = sorted(maybe)
+        ways = ([{**{cell: air for cell in gone},
+                  **{cell: air for i, cell in enumerate(uncertain)
+                     if pick >> i & 1}}
+                 for pick in range(1 << len(uncertain))]
+                if len(uncertain) <= 4 else None)
+        dropped = {**gone, **maybe}
+        for cell in sorted({near for each in dropped for near in _around(each)}):
+            if (cell in dropped or cell == door or kinds.get(cell) != "dust"
+                    or cell in held or cell not in loose or cell in found):
+                continue
+            state = base.state(cell)
+            first = _shaped(base, cell, state)
+            joined = sorted(each for each in dropped
+                            if all(d <= 1 for d in map(abs, (
+                                cell[0] - each[0], cell[1] - each[1],
+                                cell[2] - each[2]))))
+            if ways is not None and not any(
+                    isinstance(second, Unknown) or second != first
+                    for second in (_shaped(other.with_cells(way), cell, state)
+                                   for way in ways)):
+                continue
+            each = joined[0]
+            found[cell] = Unknown(
+                f"{_named_block(state)} at {cell} joins "
+                f"{_named_block(base.state(each))} at {each}, which "
+                f"{dropped[each]} {settles}", cells=(cell, each, door))
+    return found
+
+
+def _around(cell) -> list:
+    """The 26 cells within one of ``cell`` on each axis, in cell order."""
+    x, y, z = cell
+    return sorted((x + dx, y + dy, z + dz) for dx in (-1, 0, 1)
+                  for dy in (-1, 0, 1) for dz in (-1, 0, 1)
+                  if dx or dy or dz)
+
+
 def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     """Where the families among ``cells`` come to rest, with every
     cell of ``forced`` (``{cell: state}``, each among ``cells``) laid first
     and held there: a lever thrown, say.
 
     Round after round, all at once: the dust's power by
-    :func:`settle_wires`, its shape by :func:`wire_sides` (which no play
-    property changes); then every other cell to its :class:`Update`'s
+    :func:`settle_wires`, its shape by :func:`wire_sides`, read once from
+    the cells as laid (no play property changes it but a trapdoor's
+    ``open``, below); then every other cell to its :class:`Update`'s
     ``after``, read over the dust just settled, and every comparator's
     output to the one its update leaves in its block entity, which the
     next round reads (what a powered comparator gives is that output);
@@ -5053,19 +5249,45 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     with it fired from the start. A cell that changes in some round and
     comes back is not followed outside the cells.
 
+    A trapdoor settles with the rest, ``open`` and ``powered`` to what
+    reaches it. Its ``open`` is the one play property that moves what a
+    settle otherwise reads once from the cells as laid -- each cell's
+    footing and each dust's shape: a shut top trapdoor has a top dust, a
+    repeater, a comparator, a torch or a lever stands on, an open one none,
+    and its faces toward dust that climbs it are its panel's. So where the
+    rounds come to rest with a trapdoor among the cells settled to the
+    other ``open`` than it was laid with, or to a state that cannot be
+    said, every family cell and every dust within one cell of it on each
+    axis is read again with it at its other ``open``, a forced cell's
+    footing too, since the game drops a lever thrown on a trapdoor however
+    it is held; and a cell that stood and then does not, or may not, is
+    gone, so every dust within one cell of it is read again for its shape
+    with that cell air. Each that reads otherwise, or cannot be said, is
+    unknown from the start, naming the trapdoor -- what the game does to it
+    then is play -- and the rounds run again, so all it feeds is unknown
+    too, until no more is found; a forced cell among them keeps its state
+    and is named, and what it gives is unknown. A cell that reads the same
+    stays judged, and a settle that moves no trapdoor reads nothing again.
+    An observer watching a trapdoor that moves fires, as it does watching
+    any cell, and one watching a forced cell the trapdoor drops.
+
     A view that keeps a ``seen`` list is told every place a settle asks
     for entities. ``NBTError`` for a forced cell outside ``cells``."""
     return _settle(view, cells, forced=forced, rounds=rounds)
 
 
 def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
-            rest=None, fire=None) -> Settled:
+            rest=None, fire=None, shaken=None) -> Settled:
     """:func:`settle`, with ``rest`` the states the cells settle to with
     nothing forced (``Settled.states``), where the caller has them --
     settled here where an observer needs them and the caller has not --
-    and ``fire`` ``{cell: why}`` the observers among the cells to settle
+    ``fire`` ``{cell: why}`` the observers among the cells to settle
     fired from the start, as an observer watching a cell outside them that
-    the settling leaves not at rest is."""
+    the settling leaves not at rest is, and ``shaken`` ``{cell: Unknown}``
+    the cells unknown from the start because what holds them up or what
+    they join is a trapdoor the settling moves, or what they join drops as
+    it moves (:func:`_shaken_by`): a held one among them keeps its state,
+    and what it gives is unknown."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -5126,7 +5348,12 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
     comparators = [cell for cell in free if kinds[cell] == "comparator"]
     hoppers = [cell for cell in region if kinds[cell] == "hopper"]
     firers = [cell for cell in free if kinds[cell] in ("dispenser", "dropper")]
-    feeds = _feeds(base, region, kinds, held)
+    # What stands on, hangs on or joins a trapdoor an earlier pass found
+    # moving: unknown from the start (below), so what it feeds is unknown
+    # too; and a dust among them may reshape, so it could point anywhere.
+    shaken = dict(shaken or {})
+    reshaped = frozenset(cell for cell in shaken if kinds.get(cell) == "dust")
+    feeds = _feeds(base, region, kinds, held, reshaped)
     loops = _loops(region, kinds, feeds)
     # A dust's shape: what joins it, which no play property moves.
     sides: dict = {}
@@ -5151,6 +5378,10 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
             broken = Update(cell, state, tuple((side, None) for side in
                                                _support(cell, state)), ("remove",), None)
             sticky[cell] = Unknown(_because(base, broken, ()), cells=(cell,))
+    for cell in sorted(shaken):
+        had = sticky.get(cell)
+        sticky[cell] = (shaken[cell] if had is None
+                        else _merged((had, shaken[cell]), 0, SIGNAL_MAX))
 
     def stick(loop) -> None:
         marked.add(loop)
@@ -5211,6 +5442,8 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         if cell in fire:
             fired_observers[cell] = fire[cell]
             sticky[cell] = Unknown(fire[cell], cells=(cell, sees))
+        elif sees in held and sees in shaken:
+            sticky[cell] = fires(cell, False)
         elif sees in held:
             fired_now = judge(cell, base.state(sees))
             if fired_now is not None:
@@ -5235,7 +5468,8 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         once: the states, unknowns and outputs it gives, what it finds
         sticks, each piston it moves (``{cell: travel}``), what each piston
         read (``{cell: (power, geometry)}``) and each piston's note."""
-        now = _Unsure(base.with_cells(states), unsure, outputs, moving, told)
+        now = _Unsure(base.with_cells(states), unsure, outputs, moving, told,
+                      reshaped)
         live = [cell for cell in dust if cell not in sticky]
         powers = settle_wires(now, live) if live else {}
         next_states = dict(states)
@@ -5253,7 +5487,7 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         now = _Unsure(base.with_cells(next_states),
                       {**{cell: value for cell, value in unsure.items()
                           if kinds.get(cell) != "dust"}, **next_unsure},
-                      outputs, moving, told)
+                      outputs, moving, told, reshaped)
         fresh: dict = {}
         setting: dict = {}
         read: dict = {}
@@ -5327,7 +5561,8 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
 
     applied = 0
     while True:
-        _movers(_Unsure(base.with_cells(states), unsure, outputs, moving, told),
+        _movers(_Unsure(base.with_cells(states), unsure, outputs, moving, told,
+                        reshaped),
                 view, hoppers, firers, moving, fired, containers)
         next_states, next_unsure, next_outputs, fresh, setting, read, notes = evaluate()
         # Pistons traveling in one round, one reading what another moves:
@@ -5394,6 +5629,16 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         for cell in stuck:
             unsure[cell] = (why if cell not in unsure
                             else _merged((unsure[cell], why), 0, SIGNAL_MAX))
+    # A trapdoor the settling moves, or may: what stands on, hangs on or
+    # joins it is read again with it at its other open, and each cell that
+    # reads otherwise is settled again unknown from the start.
+    more = _shaken_by(base, [cell for cell in free if kinds[cell] == "trapdoor"],
+                      {cell: unsure.get(cell, states.get(cell)) for cell in free},
+                      [cell for cell in region if cell not in shaken], kinds,
+                      held)
+    if more:
+        return _settle(view, asked, forced=forced, rounds=rounds,
+                       rest=resting[0], fire=fire, shaken={**shaken, **more})
     for cell in region:
         if cell in held:
             final[cell] = base.state(cell)
@@ -5425,6 +5670,11 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         value = final[cell]
         if isinstance(value, Unknown):
             unjudged.setdefault(cell, Unjudged(cell, base.state(cell), value.reason))
+        elif cell in held and cell in shaken:
+            # Held at its state, but what it gives is unknown: the game
+            # drops it as the trapdoor it stands or hangs on moves.
+            unjudged.setdefault(cell, Unjudged(cell, base.state(cell),
+                                               shaken[cell].reason))
     for cell in sorted(fired):
         unjudged.setdefault(cell, Unjudged(cell, base.state(cell), fired[cell]))
     for cell in sorted(traveled):
@@ -5445,7 +5695,7 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
     settled_view = _Unsure(base.with_cells(states), {
         cell: value for cell, value in unsure.items()
         if cell in final or cell in fired_observers},
-        settled_outputs, moving, told)
+        settled_outputs, moving, told, reshaped)
     outside = []
     # The cells outside that the settling leaves not at rest, or that could
     # not be read or judged: an observer among the cells watching one fires.
@@ -5517,7 +5767,7 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
                           f"which nothing here follows")
     if late:
         return _settle(view, asked, forced=forced, rounds=rounds,
-                       rest=resting[0], fire={**fire, **late})
+                       rest=resting[0], fire={**fire, **late}, shaken=shaken)
     return Settled(final, changed, applied, loops, tuple(outside),
                    tuple(unjudged[cell] for cell in sorted(unjudged)),
                    tuple(sorted(settled_outputs.items())))
@@ -5630,8 +5880,8 @@ class Reach(NamedTuple):
     ``"powered"`` or ``"unpowered"`` for dust, a repeater or a comparator,
     ``"locked"`` or ``"unlocked"`` for a hopper, ``"triggered"`` or
     ``"untriggered"`` for a dispenser or a dropper, ``"extended"`` or
-    ``"retracted"`` for a piston -- each an :class:`Unknown` where the
-    settle could not say."""
+    ``"retracted"`` for a piston, ``"open"`` or ``"shut"`` for a trapdoor
+    -- each an :class:`Unknown` where the settle could not say."""
 
     net: str
     driver: tuple
@@ -5665,11 +5915,11 @@ class Finding(NamedTuple):
 
 #: The families a load is read from (:func:`_reading` reads each).
 _READABLE = ("dust", "repeater", "torch", "wall torch", "lamp", "comparator",
-             "hopper", "dispenser", "dropper", "piston")
+             "hopper", "dispenser", "dropper", "piston", "trapdoor")
 
 #: The loads, in a refusal's words.
 _LOAD_WORDS = ("dust, a lamp, a redstone torch, a repeater, a comparator, a "
-               "hopper, a dispenser, a dropper or a piston")
+               "hopper, a dispenser, a dropper, a piston or a trapdoor")
 
 
 def _the(state: BlockState) -> str:
@@ -5696,6 +5946,8 @@ def _reading(value):
         return "triggered" if props["triggered"] == "true" else "untriggered"
     if family == "piston":
         return "extended" if props["extended"] == "true" else "retracted"
+    if family == "trapdoor":
+        return "open" if props["open"] == "true" else "shut"
     return "lit" if props["lit"] == "true" else "dark"
 
 
