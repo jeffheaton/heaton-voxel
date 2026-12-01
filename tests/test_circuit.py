@@ -130,6 +130,7 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     PORT_KINDS,
     Stroke,
     Tiled,
+    Tiles,
     VOLUMES,
 )
 from heaton_voxel.craft.build.machines import (  # noqa: E402
@@ -160,7 +161,11 @@ from heaton_voxel.craft.contents import (  # noqa: E402
     Occupant,
     Stack,
 )
-from heaton_voxel.craft.errors import IllegalBlock, Refused  # noqa: E402
+from heaton_voxel.craft.errors import (  # noqa: E402
+    IllegalBlock,
+    IllegalItem,
+    Refused,
+)
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
 from heaton_voxel.craft.render import MACHINE_MODES  # noqa: E402
 from heaton_voxel.craft.style import Mix  # noqa: E402
@@ -697,7 +702,7 @@ class ConstructionTests(unittest.TestCase):
                           for part in c.parts},
                          set(PART_KINDS) - {"found", "piston", "slime",
                                             "honey", "observer", "detector",
-                                            "trapdoor"})
+                                            "trapdoor", "water"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -7458,6 +7463,580 @@ class TrapdoorTests(MachineSceneCase):
                                    against="north")],
                     name="kept", volume={(0, 0, 0): "access"})
         self.assertIn("and puts a trapdoor there", str(caught.exception))
+
+
+# --------------------------------------------------------------------------
+# Group 3: still water, growth and tiles
+# --------------------------------------------------------------------------
+
+WATER_STATE = BlockState("minecraft:water", {"level": "0"})
+WATER_CELL = (0, 0, 0)
+
+
+def pond() -> Circuit:
+    """One still source boxed in smooth stone below and on its four sides,
+    and a repeater on a stone beyond its east wall, so the circuit turns
+    with its frame."""
+    made = [Part.water(WATER_CELL), stone((0, -1, 0)), stone((-1, 0, 0)),
+            stone((1, 0, 0)), stone((0, 0, -1)), stone((0, 0, 1)),
+            stone((2, -1, 0)), Part.repeater((2, 0, 0), toward="east")]
+    return Circuit(made, name="pond")
+
+
+class WaterTests(MachineSceneCase):
+    """Group 3's part in a circuit: one still source, placed by each of the
+    eight frames as the schematic route places it -- water has no side to
+    turn, so the same source in every frame -- given back by a ``.schem``
+    and by a world in every frame as ``Part.water``, said and counted by
+    kind, and a source no rule writes elsewhere: a flow read back is kept
+    as found, never made a source."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_eight_frames_agree_with_the_schematic_route(self):
+        c = pond()
+        route = c.to_schematic(5023)
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = c.turned(frame)
+                own = placed.to_schematic(5023)
+                turned = turned_route(route, frame)
+                self.assertEqual((own.size, own.offset),
+                                 (turned.size, turned.offset))
+                self.assertSequencesEqual(cells_of(own).items(),
+                                          cells_of(turned).items())
+                cell = placed.world_cell(WATER_CELL)
+                self.assertEqual(placed.world_cells()[cell], WATER_STATE)
+                self.assertEqual(_inferred(cell, placed.world_cells()[cell]),
+                                 Part.water(cell))
+
+    def test_a_schem_gives_it_back_in_every_frame(self):
+        c = pond()
+        for version in (3, 2):
+            with self.subTest(version=version):
+                path = os.path.join(self.directory, "pond.schem")
+                c.to_schematic(5023).save(path, version=version)
+                back = Circuit.from_schematic(Schematic.load(path))
+                self.assertEqual(back, c)
+                self.assertIn(Part.water(WATER_CELL), back.parts)
+                self.assertEqual(back.layout_digest(), c.layout_digest())
+        for origin, (facing, mirrored) in zip(SLOTS, FRAMES):
+            frame = Frame(origin, facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = c.turned(frame)
+                path = os.path.join(self.directory, "placed.schem")
+                placed.to_schematic(5023).save(path)
+                back = Circuit.from_schematic(
+                    Schematic.load(path)).at(*frame.origin)
+                self.assertEqual(back.world_cells(), placed.world_cells())
+                self.assertEqual(back.layout_digest(), placed.placed_digest())
+                self.assertEqual(sum(part.kind == "water"
+                                     for part in back.parts), 1)
+
+    def test_it_reads_back_off_a_world_in_every_frame(self):
+        c = pond()
+        _, save, placed = stamped(self, c)
+        for frame, p in placed.items():
+            with self.subTest(frame=frame):
+                read = Circuit.read(save, *p.box(), frame=frame)
+                self.assertEqual(dict(read.unplaced().blocks), dict(c.blocks))
+                self.assertIn(Part.water(WATER_CELL), read.unplaced().parts)
+                self.assertEqual(read.placed_digest(), p.placed_digest())
+
+    def test_a_flow_is_kept_as_found_and_mirrored_water_is_water(self):
+        for level in range(1, 16):
+            state = BlockState("minecraft:water", {"level": str(level)})
+            found = _inferred(WATER_CELL, state)
+            self.assertEqual(found.kind, "found", level)
+        self.assertEqual(_inferred(WATER_CELL, "minecraft:water"),
+                         Part.water(WATER_CELL))
+        mirrored = pond().mirrored()
+        self.assertIn(Part.water(WATER_CELL), mirrored.parts)
+        self.assertEqual(mirrored.mirrored(), pond())
+
+    def test_it_is_said_and_counted_by_kind(self):
+        c = pond()
+        said = c.describe().splitlines()
+        self.assertIn("  6 smooth_stone, 1 repeater, 1 water source", said)
+        self.assertIn("  water source at (0, 0, 0)", said)
+        self.assertEqual(c.layout_format, 1, "water keeps no block entity")
+        self.assertIn("1 1 1 minecraft:water[level=0]\n", c.layout_text())
+        with self.assertRaises(NBTError) as caught:
+            Circuit([Part.water((0, 0, 0))], name="kept",
+                    volume={(0, 0, 0): "access"})
+        self.assertIn("and puts a water source there", str(caught.exception))
+
+
+# A row of units at across k: a hopper into east holding five of an item,
+# a smooth stone course under it, a cross of dust on it and a cell kept
+# clear before it, in which sugar cane may grow; a smooth stone head west
+# of the row; and a tail of a chest and a still source east of the last
+# unit.
+ROW_UNIT = ((0, -1, 0), (0, 0, 0), (0, 0, 1), (0, 1, 0))
+ROW_ITEMS = ("minecraft:gold_ingot", "minecraft:iron_ingot")
+INGOT = "minecraft:iron_ingot"
+CANE = "minecraft:sugar_cane"
+
+
+def row(n: int, *, gap: int = 1, items=None, under="minecraft:smooth_stone",
+        held=None, count=None, tiles=True, step=None) -> Circuit:
+    """``n`` units ``gap`` apart across, as above. ``items`` gives each
+    unit's hopper its item (every one an iron ingot by default) and
+    ``held`` the tiles' class (gold and iron ingots); ``count`` and
+    ``step`` the tiles' own where they are not the row's."""
+    items = items or [INGOT] * n
+    parts = [Part.block((-1, 0, 0), "minecraft:smooth_stone")]
+    volume, grows = {}, {}
+    for k in range(n):
+        x = k * gap
+        parts += [Part.block((x, -1, 0), under),
+                  Part.hopper((x, 0, 0), into="east",
+                              items=[Stack(items[k], 5)]),
+                  Part.dust((x, 1, 0))]
+        volume[(x, 0, 1)] = "clear"
+        grows[(x, 0, 1)] = (CANE,)
+    end = (n - 1) * gap + 1
+    parts += [Part.chest((end, 0, 0), front="south"),
+              Part.water((end, 0, 1))]
+    made = None
+    if tiles:
+        made = Tiles(n if count is None else count,
+                     (gap, 0, 0) if step is None else step, ROW_UNIT,
+                     ((end, 0, 0), (end, 0, 1)),
+                     ROW_ITEMS if held is None else held)
+    return Circuit(parts, name=f"row {n}", volume=volume, grows=grows,
+                   tiles=made)
+
+
+#: The tiling text of :func:`row` (1), written out from the circuit
+#: module's words: every cell less the low corner of the head, the unit
+#: and the tail less (count - 1) steps, here (-1, -1, 0); the dust as it
+#: was given, a cross; each ingot said as the class's stack size.
+ROW_TILING = (
+    "heaton-voxel circuit tiling 1\n"
+    "step 1 0 0\n"
+    "head\n"
+    "0 1 0 part block minecraft:smooth_stone\n"
+    "unit\n"
+    "1 0 0 part block minecraft:smooth_stone\n"
+    "1 1 0 part hopper minecraft:hopper[enabled=true,facing=east] "
+    "minecraft:hopper {Items:[{Slot:0b,count:5,id:\"~64\"}],"
+    "TransferCooldown:0}\n"
+    "1 1 1 grows minecraft:sugar_cane\n"
+    "1 1 1 volume clear\n"
+    "1 2 0 part dust minecraft:redstone_wire[east=side,north=side,power=0,"
+    "south=side,west=side]\n"
+    "tail\n"
+    "2 1 0 part chest minecraft:chest[facing=south,type=single,"
+    "waterlogged=false] minecraft:chest {}\n"
+    "2 1 1 part water minecraft:water[level=0]\n")
+
+
+#: The tiling text of :func:`row` (1) mirrored: the row runs west, so its
+#: tail is lowest in x and the low corner is the tail's, (-1, -1, 0).
+MIRRORED_ROW_TILING = (
+    "heaton-voxel circuit tiling 1\n"
+    "step -1 0 0\n"
+    "head\n"
+    "2 1 0 part block minecraft:smooth_stone\n"
+    "unit\n"
+    "1 0 0 part block minecraft:smooth_stone\n"
+    "1 1 0 part hopper minecraft:hopper[enabled=true,facing=west] "
+    "minecraft:hopper {Items:[{Slot:0b,count:5,id:\"~64\"}],"
+    "TransferCooldown:0}\n"
+    "1 1 1 grows minecraft:sugar_cane\n"
+    "1 1 1 volume clear\n"
+    "1 2 0 part dust minecraft:redstone_wire[east=side,north=side,power=0,"
+    "south=side,west=side]\n"
+    "tail\n"
+    "0 1 0 part chest minecraft:chest[facing=south,type=single,"
+    "waterlogged=false] minecraft:chest {}\n"
+    "0 1 1 part water minecraft:water[level=0]\n")
+
+
+def row_holding(n: int, item: str, *, at) -> Circuit:
+    """:func:`row` (``n``) with a chest at ``at`` holding seven of
+    ``item``: west of the head where ``at`` is (-1, 0, 1), or the tail's
+    own chest where ``at`` is the tail's."""
+    bare = row(n, tiles=False)
+    parts = [part for part in bare.parts if part.at != at]
+    parts.append(Part.chest(at, front="south", items=[Stack(item, 7)]))
+    return Circuit(parts, name=f"row {n}", volume=bare.volume,
+                   grows=bare.grows, tiles=row(n).tiles)
+
+
+class GrowthTests(unittest.TestCase):
+    """What may stand in a cell besides what the rule lays, by block id:
+    intent that no digest reads, held to the circuit's own cells, turned
+    and moved with it, carried by a join and a tiling, said in words."""
+
+    def test_it_is_kept_sorted_and_read_by_no_digest(self):
+        bare = row(2, tiles=False)
+        grows = {(1, 0, 1): (CANE, CANE), (0, 0, 1): (CANE,),
+                 (0, 0, 0): ("minecraft:stone", "minecraft:dirt")}
+        c = Circuit(bare.parts, name=bare.name, volume=bare.volume,
+                    grows=grows)
+        self.assertEqual(dict(c.grows), {
+            (0, 0, 0): ("minecraft:dirt", "minecraft:stone"),
+            (0, 0, 1): (CANE,), (1, 0, 1): (CANE,)})
+        self.assertEqual(list(c.grows), sorted(c.grows))
+        with self.assertRaises(TypeError):
+            c.grows[(0, 0, 1)] = ()
+        plain = Circuit(bare.parts, name=bare.name, volume=bare.volume)
+        self.assertEqual(dict(plain.grows), {})
+        for digest in ("layout_digest", "class_digest", "placed_digest"):
+            self.assertEqual(getattr(c, digest)(), getattr(plain, digest)())
+        self.assertNotEqual(c, plain, "growth is intent, and a value")
+        self.assertEqual(pickle.loads(pickle.dumps(c)), c)
+        self.assertEqual(pickle.loads(pickle.dumps(c)).grows, c.grows)
+
+    def test_it_is_turned_and_moved_with_the_circuit(self):
+        c = row(2, tiles=False)
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            placed = c.turned(frame)
+            self.assertEqual(placed.world_grows(), {
+                placed.world_cell(cell): grown
+                for cell, grown in c.grows.items()})
+            self.assertEqual(list(placed.world_grows()),
+                             sorted(placed.world_grows()))
+        self.assertEqual(dict(c.moved(3, 1, -2).grows),
+                         {(3, 1, -1): (CANE,), (4, 1, -1): (CANE,)})
+        self.assertEqual(dict(c.mirrored().grows),
+                         {(0, 0, 1): (CANE,), (-1, 0, 1): (CANE,)})
+        with self.assertRaises(NBTError) as caught:
+            c.world_grows()
+        self.assertIn("is not placed yet", str(caught.exception))
+
+    def test_a_join_and_a_tiling_carry_it(self):
+        c = row(1, tiles=False)
+        tiled = c.tiled(2, (0, 0, 3))
+        self.assertEqual(dict(tiled.grows),
+                         {(0, 0, 1): (CANE,), (0, 0, 4): (CANE,)})
+        other = Circuit([stone((5, 0, 0))], name="other",
+                        volume={(5, 1, 0): "clear"},
+                        grows={(5, 1, 0): ("minecraft:dandelion",),
+                               (5, 0, 0): ("minecraft:dirt",)})
+        joined = c.joined(other)
+        self.assertEqual(dict(joined.grows), {
+            (0, 0, 1): (CANE,), (5, 0, 0): ("minecraft:dirt",),
+            (5, 1, 0): ("minecraft:dandelion",)})
+        again = c.joined(Circuit([stone((7, 0, 0))], name="cane",
+                                 volume={(0, 0, 1): "clear"},
+                                 grows={(0, 0, 1): ("minecraft:bamboo",)}))
+        self.assertEqual(again.grows[(0, 0, 1)], ("minecraft:bamboo", CANE))
+
+    def test_it_is_said_in_words(self):
+        said = row(2, tiles=False).describe().splitlines()
+        at = said.index("grows:")
+        self.assertEqual(said[at + 1],
+                         "  sugar_cane at (0, 0, 1) and (1, 0, 1)")
+        self.assertNotIn("grows:", row(2, tiles=False).relabeled()
+                         .describe().replace("grows:", "", 1).splitlines())
+        self.assertFalse(any(line.startswith("grows")
+                             for line in pond().describe().splitlines()),
+                         "a circuit where nothing grows says nothing")
+
+    def test_what_it_refuses(self):
+        bare = row(1, tiles=False)
+
+        def made(grows):
+            return Circuit(bare.parts, name="g", volume=bare.volume,
+                           grows=grows)
+
+        rows = (
+            ({(9, 9, 9): (CANE,)},
+             "circuit 'g' names (9, 9, 9) among the cells a block grows "
+             "into, and it is neither a cell it puts a block in nor one it "
+             "keeps clear"),
+            ({(0, 0, 1): ()},
+             "circuit 'g' names (0, 0, 1) among the cells a block grows "
+             "into, and names no block"),
+            ({(0, 0, 1): ("minecraft:sugar_cane[age=3]",)},
+             "a growth is a block by its id, whatever its properties"),
+            ({(0, 0, 1): ("minecraft:cave_air",)},
+             "nothing grows as air: a cell left empty is volume"),
+            ({(0, 0, 1): ("minecraft:chest",)},
+             "circuit 'g' names minecraft:chest among the blocks that grow "
+             "at (0, 0, 1), which keeps a block entity, and no growth "
+             "brings one"),
+            ({(0, 0, 1): ("minecraft:lava",)},
+             "circuit 'g' names minecraft:lava among the blocks that grow "
+             "at (0, 0, 1): lava grows nowhere"),
+            ({(0, 0, 1): ("minecraft:structure_void",)},
+             "a structure void is a paste's mark for a cell it leaves "
+             "alone"),
+            ({(0, 0, 1, 2): (CANE,)}, "three whole numbers"),
+        )
+        for grows, words in rows:
+            with self.subTest(grows=grows):
+                with self.assertRaises(NBTError) as caught:
+                    made(grows)
+                self.assertIn(words, str(caught.exception))
+        for block in ("minecraft:sugar_canes", "sugar_cane"):
+            with self.subTest(block=block):
+                with self.assertRaises(IllegalBlock):
+                    made({(0, 0, 1): (block,)})
+        for grows in ({(0, 0, 1): CANE}, {(0, 0, 1): (7,)}):
+            with self.subTest(grows=grows):
+                with self.assertRaises(TypeError):
+                    made(grows)
+        with self.assertRaises(NBTError) as caught:
+            made([((0, 0, 1), (CANE,))])
+        self.assertIn("is a mapping of local cells", str(caught.exception))
+
+
+def _plus_x(cell, dx: int) -> tuple:
+    """``cell`` moved ``dx`` along x where it is east of the head, as a
+    row's tail is; the head's own cells stay."""
+    return cell if cell[0] < 0 else (cell[0] + dx, cell[1], cell[2])
+
+
+class TilesTests(unittest.TestCase):
+    """A circuit made of copies of one unit: every copy held to copy 0 as
+    it is made, and a tiling text that is one at every count, moved or
+    not, and another for another unit, step or item outside the class --
+    while no layout text moves."""
+
+    def test_the_text_is_written_out(self):
+        c = row(1)
+        self.assertEqual(c.tiling_text(), ROW_TILING)
+        self.assertEqual(c.tiling_digest(), hashlib.sha256(
+            ROW_TILING.encode("utf-8")).hexdigest())
+        self.assertEqual(c.tiles, Tiles(1, (1, 0, 0), tuple(sorted(ROW_UNIT)),
+                                        ((1, 0, 0), (1, 0, 1)), ROW_ITEMS))
+
+    def test_the_text_is_one_at_counts_1_2_and_3(self):
+        made = [row(n) for n in (1, 2, 3)]
+        self.assertEqual({c.tiling_text() for c in made}, {ROW_TILING})
+        self.assertEqual(len({c.layout_digest() for c in made}), 3)
+        # Its tail moves with the count, and its dust settles to the row's
+        # ends: what the text says is neither.
+        self.assertNotEqual(made[2].blocks[(0, 1, 0)],
+                            made[0].blocks[(0, 1, 0)])
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = {c.turned(frame).placed_tiling_digest()
+                          for c in made}
+                self.assertEqual(len(placed), 1)
+                if frame.quarters or frame.mirrored:
+                    self.assertNotIn(made[0].tiling_digest(), placed)
+                else:
+                    self.assertEqual(placed, {made[0].tiling_digest()})
+        self.assertEqual(made[2].moved(4, -1, 2).tiling_digest(),
+                         made[2].tiling_digest())
+        self.assertEqual(made[1].at(3, 60, 3).tiling_text(), ROW_TILING)
+
+    def test_it_differs_with_a_unit_cell_an_item_or_the_step(self):
+        base = row(2).tiling_digest()
+        self.assertNotEqual(row(2, under="minecraft:glass").tiling_digest(),
+                            base, "one unit cell")
+        self.assertNotEqual(row(2, items=["minecraft:stone"] * 2)
+                            .tiling_digest(), base,
+                            "an item outside the class")
+        self.assertNotEqual(row(2, gap=2).tiling_digest(), base, "the step")
+        self.assertEqual(row(2, items=["minecraft:gold_ingot"] * 2)
+                         .tiling_digest(), base, "an item of the class")
+        self.assertEqual(row(2, items=[INGOT, "minecraft:gold_ingot"])
+                         .tiling_digest(), base,
+                         "units holding two items of the class are one unit")
+        self.assertNotEqual(row(2, held=()).tiling_digest(), base,
+                            "no class: an ingot is said as itself")
+
+    def test_only_the_unit_says_a_stack_as_its_class(self):
+        for at in ((-1, 0, 1), (2, 0, 0)):
+            with self.subTest(at=at):
+                iron = row_holding(2, INGOT, at=at)
+                gold = row_holding(2, "minecraft:gold_ingot", at=at)
+                self.assertNotEqual(iron.tiling_digest(),
+                                    gold.tiling_digest(),
+                                    "a head or a tail holding another item "
+                                    "of the class is another tiling")
+                self.assertIn('{Items:[{Slot:0b,count:7,'
+                              'id:"minecraft:iron_ingot"}]}',
+                              iron.tiling_text())
+                self.assertEqual(
+                    {row_holding(n, INGOT, at=_plus_x(at, n - 2))
+                     .tiling_digest() for n in (2, 3)},
+                    {iron.tiling_digest()})
+
+    def test_a_tail_lowest_counts_the_corner_from_the_tail(self):
+        made = [row(n).mirrored() for n in (1, 2, 3)]
+        self.assertEqual({c.tiling_text() for c in made},
+                         {MIRRORED_ROW_TILING})
+
+    def test_a_frame_in_the_unit_is_placed_on_its_turned_side(self):
+        def framed(n):
+            parts = []
+            for k in range(n):
+                parts += [stone((k, 0, 0)),
+                          Part.frame((k, 0, 1), on="north",
+                                     item=Stack(INGOT))]
+            return Circuit(parts, name=f"frames {n}", tiles=Tiles(
+                n, (1, 0, 0), ((0, 0, 0), (0, 0, 1)), (), ROW_ITEMS))
+
+        made = [framed(n) for n in (1, 2, 3)]
+        self.assertEqual(len({c.tiling_digest() for c in made}), 1)
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                placed = [c.turned(frame) for c in made]
+                self.assertEqual(
+                    len({c.placed_tiling_digest() for c in placed}), 1)
+                side = placed[2].world_entities()[
+                    placed[2].world_cell((0, 0, 1))].on
+                lines = [line for line in
+                         placed[2].placed_tiling_text().splitlines()
+                         if " entity " in line]
+                self.assertEqual(len(lines), 1)
+                self.assertEqual(lines[0].split()[6], side)
+                self.assertIn('id:"~64"', lines[0])
+
+    def test_units_that_differ_are_refused_naming_the_cell(self):
+        with self.assertRaises(NBTError) as caught:
+            row(2, items=[INGOT, "minecraft:stone"])
+        self.assertEqual(str(caught.exception), (
+            "copy 1 of the unit of circuit 'row 2' differs from copy 0 at "
+            "(1, 0, 0): copy 0 holds part hopper "
+            "minecraft:hopper[enabled=true,facing=east] minecraft:hopper "
+            "{Items:[{Slot:0b,count:5,id:\"~64\"}],TransferCooldown:0} at "
+            "(0, 0, 0), and copy 1 holds part hopper "
+            "minecraft:hopper[enabled=true,facing=east] minecraft:hopper "
+            "{Items:[{Slot:0b,count:5,id:\"minecraft:stone\"}],"
+            "TransferCooldown:0}"))
+        with self.assertRaises(NBTError) as caught:
+            row(2, items=[INGOT, "minecraft:ender_pearl"],
+                held=ROW_ITEMS + ("minecraft:ender_pearl",))
+        self.assertIn('id:"~16"', str(caught.exception),
+                      "a class holds one stack size")
+        with self.assertRaises(NBTError) as caught:
+            row(2, count=3)
+        self.assertIn("copy 2 of the unit of circuit 'row 2' stands at "
+                      "(2, 0, 0), which is the tail's", str(caught.exception))
+        bare = row(3, tiles=False)
+        less = [part for part in bare.parts if part.at != (2, 1, 0)]
+        with self.assertRaises(NBTError) as caught:
+            Circuit(less, name="less", volume=bare.volume, grows=bare.grows,
+                    tiles=row(3).tiles)
+        self.assertIn("differs from copy 0 at (2, 1, 0)",
+                      str(caught.exception))
+        self.assertIn("and copy 2 holds nothing", str(caught.exception))
+
+    def test_what_else_it_refuses(self):
+        bare = row(2, tiles=False)
+        tail = ((2, 0, 0), (2, 0, 1))
+
+        def made(tiles):
+            return Circuit(bare.parts, name="t", volume=bare.volume,
+                           grows=bare.grows, tiles=tiles)
+
+        rows = (
+            (Tiles(0, (1, 0, 0), ROW_UNIT, tail),
+             "tiles a whole number of units, 1 or more, not 0"),
+            (Tiles(True, (1, 0, 0), ROW_UNIT, tail),
+             "tiles a whole number of units"),
+            (Tiles(2, (0, 0, 0), ROW_UNIT, tail),
+             "(0, 0, 0) moves none"),
+            (Tiles(2, (1, 0), ROW_UNIT, tail), "three whole numbers"),
+            (Tiles(2, (1, 0, 0), (), tail), "tiles a unit of no cells"),
+            (Tiles(1, (1, 0, 0), ROW_UNIT + ((9, 9, 9),), tail),
+             "names (9, 9, 9) in the unit of its tiles, and it holds "
+             "nothing of the circuit's"),
+            (Tiles(2, (1, 0, 0), ROW_UNIT, tail + ((8, 8, 8),)),
+             "names (8, 8, 8) in the tail of its tiles"),
+            (Tiles(2, (1, 0, 0), ROW_UNIT + ((0, 0, 0),), tail),
+             "name (0, 0, 0) twice"),
+            (Tiles(1, (1, 0, 0), ROW_UNIT, tail + ((0, 0, 0),)),
+             "names (0, 0, 0) in both the unit and the tail"),
+            (Tiles(2, (1, 0, 0), ROW_UNIT + ((1, 0, 0),), tail),
+             "copy 1 of the unit of circuit 't' stands at (1, 0, 0), which "
+             "is copy 0's"),
+            (Tiles(3, (1, 0, 0), ROW_UNIT, tail),
+             "copy 2 of the unit of circuit 't' stands at (2, 0, 0), which "
+             "is the tail's"),
+        )
+        for tiles, words in rows:
+            with self.subTest(tiles=tiles):
+                with self.assertRaises(NBTError) as caught:
+                    made(tiles)
+                self.assertIn(words, str(caught.exception))
+        with self.assertRaises(TypeError):
+            made((2, (1, 0, 0), ROW_UNIT))
+        with self.assertRaises(TypeError):
+            made(Tiles(2, (1, 0, 0), ROW_UNIT, tail, INGOT))
+        with self.assertRaises(IllegalItem):
+            made(Tiles(2, (1, 0, 0), ROW_UNIT, tail, ("minecraft:ingot",)))
+        # A count past what the circuit holds is refused at the first copy
+        # that holds nothing, not after counting every copy.
+        with self.assertRaises(NBTError) as caught:
+            Circuit([stone((0, 0, 0))], name="one",
+                    tiles=Tiles(10 ** 9, (1, 0, 0), ((0, 0, 0),)))
+        self.assertIn("copy 1 of the unit of circuit 'one' differs from "
+                      "copy 0 at (1, 0, 0)", str(caught.exception))
+        self.assertIn("and copy 1 holds nothing", str(caught.exception))
+
+    def test_it_is_kept_by_at_turned_and_mirrored(self):
+        c = row(3)
+        frame = Frame((5, 60, -7), "west", mirrored=True)
+        self.assertEqual(c.at(1, 2, 3).tiles, c.tiles)
+        self.assertEqual(c.turned(frame).tiles, c.tiles)
+        self.assertEqual(c.turned(frame).tiling_digest(), c.tiling_digest())
+        m = c.mirrored()
+        self.assertEqual(m.tiles, Tiles(
+            3, (-1, 0, 0), ((0, -1, 0), (0, 0, 0), (0, 0, 1), (0, 1, 0)),
+            ((-3, 0, 0), (-3, 0, 1)), ROW_ITEMS))
+        self.assertEqual({row(n).mirrored().tiling_digest()
+                          for n in (1, 2, 3)}, {m.tiling_digest()})
+        self.assertEqual(m.mirrored(), c)
+        # The other hand placed by a frame is this hand placed by the frame
+        # with its hand toggled.
+        for facing, mirrored in FRAMES:
+            toggled = Frame((7, 64, -2), facing, mirrored=not mirrored)
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            with self.subTest(frame=frame):
+                self.assertEqual(m.turned(frame).placed_tiling_text(),
+                                 c.turned(toggled).placed_tiling_text())
+        self.assertEqual(c.moved(0, 0, 5).tiles.unit,
+                         ((0, -1, 5), (0, 0, 5), (0, 0, 6), (0, 1, 5)))
+        self.assertEqual(c.relabeled().tiles, c.tiles)
+        self.assertEqual(pickle.loads(pickle.dumps(c.turned(frame))),
+                         c.turned(frame))
+
+    def test_a_join_and_a_tiling_drop_it(self):
+        c = row(2)
+        joined = c.joined(Circuit([stone((9, 0, 0))], name="x"))
+        self.assertIsNone(joined.tiles)
+        self.assertIsNone(joined.tiling_digest())
+        tiled = c.tiled(2, (0, 0, 4))
+        self.assertIsNone(tiled.tiles)
+        self.assertIsNone(tiled.tiling_text())
+        self.assertIsNone(tiled.placed_tiling_digest())
+
+    def test_no_layout_text_moves(self):
+        for n in (1, 2, 3):
+            with self.subTest(n=n):
+                c, bare = row(n), row(n, tiles=False)
+                self.assertEqual(c.layout_text(), bare.layout_text())
+                self.assertEqual(c.class_text(), bare.class_text())
+                self.assertIsNone(bare.tiles)
+                self.assertIsNone(bare.tiling_digest())
+                self.assertIsNone(bare.at(0, 0, 0).placed_tiling_digest())
+                self.assertNotEqual(c, bare, "tiles are intent, and a value")
+
+    def test_it_is_said_in_words(self):
+        said = row(3).describe().splitlines()
+        self.assertIn("tiles: 3 units of 4 cells, step (1, 0, 0), a tail "
+                      "of 2 cells; gold_ingot and iron_ingot said as one "
+                      "class", said)
+        self.assertTrue(said[-1].endswith(
+            f", tiling {row(3).tiling_digest()[:12]}"))
+        self.assertFalse(any("tiling" in line or line.startswith("tiles")
+                             for line in row(3, tiles=False).describe()
+                             .splitlines()))
 
 
 if __name__ == "__main__":

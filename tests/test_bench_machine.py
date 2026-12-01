@@ -56,8 +56,10 @@ from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines import stock
 from heaton_voxel.craft.build.machines.amenities import (LampSwitch, NightLights,
                                                          SwitchedLights)
+from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
+from heaton_voxel.craft.build.machines.gourds import GourdFarm
 from heaton_voxel.craft.build.machines.hatches import HatchEntrance
 from heaton_voxel.craft.build.machines.hidden import HiddenDoor
 from heaton_voxel.craft.build.machines.itemways import HopperClock, HopperRun, ItemSorter
@@ -66,6 +68,7 @@ from heaton_voxel.craft.build.machines.locks import CombinationLock
 from heaton_voxel.craft.build.machines.parts import Part
 from heaton_voxel.craft.build.machines.pistons import PistonDoor
 from heaton_voxel.craft.build.machines.proof import proof_of
+from heaton_voxel.craft.build.machines.smelters import SmelterArray
 from heaton_voxel.craft.build.machines.scenario import (
     FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, SetTime, Snapshot,
     Still, Unchanged, Use, Wait, Wake, hash_class, position_hash, read_local_verdicts,
@@ -2329,6 +2332,44 @@ class SeededJudgeTests(MachineSceneCase):
             f"the use at {intake} found minecraft:hopper[enabled=true,facing=south], "
             f"which is no lever: nothing was pulled there"])
 
+    def test_a_count_at_a_named_read_is_held_in_that_read(self):
+        """``counts``, ``--holds-at``: a container's count in the read it
+        names, held as a ``--holds`` count is in the last: as asked, nothing
+        found; otherwise, found in this code's words naming the read; a read
+        the steps do not take found, naming the reads they do; a cell in no
+        box, and one holding no container in that read, found as ``holds``
+        finds them. The last read's counts are held as before beside them."""
+        then, result = self.stepped()
+        key = ",".join(str(c) for c in self.chest)
+        result["snapshots"]["lit_0"]["block_entities"][key] = \
+            '{Items:[{Slot:0b,count:12,id:"%s"}]}' % CARGO
+
+        def faults(counts):
+            return bm.seeded_faults(result, self.save, self.boxes, holds=self.holds,
+                                    then=then, counts=counts)
+
+        self.assertEqual(faults([("lit", self.chest, CARGO, 12),
+                                 ("lit", self.chest, None, 12),
+                                 ("first", self.chest, None, 0)]), [])
+        self.assertEqual(faults([("lit", self.chest, CARGO, 13)]), [
+            f"{self.chest}: 13 {CARGO} was asked, and the game's lit snapshot holds 12"])
+        self.assertEqual(faults([("last", self.chest, CARGO, 12)]), [
+            f"{self.chest}: 12 {CARGO} was asked, and the game's last snapshot holds 0"])
+        self.assertEqual(faults([("mid", self.chest, CARGO, 12)]), [
+            "--holds-at asks the read 'mid', which the run's steps do not take: its "
+            "reads are first, lit, last"])
+        outside = (self.chest[0] + 40, self.chest[1], self.chest[2])
+        under = (self.chest[0], self.chest[1] - 1, self.chest[2])
+        self.assertEqual(faults([("lit", outside, CARGO, 0), ("lit", under, None, 0)]), [
+            f"{outside}: a count is asked of a cell in no box",
+            f"{under}: 0 of any item was asked, and the game's lit snapshot holds no "
+            f"container there"])
+        # The last read is held by ``holds`` as it always was, beside them.
+        self.assertEqual(bm.seeded_faults(result, self.save, self.boxes,
+                                          holds=[(self.chest, CARGO, 12)], then=then,
+                                          counts=[("lit", self.chest, CARGO, 12)]), [
+            f"{self.chest}: 12 {CARGO} was asked, and the game's last snapshot holds 0"])
+
     def test_a_first_read_state_other_than_the_world_stores_is_found(self):
         """Every cell of the game's first snapshot is held to what the world
         stores, its defaults filled in: one cell of air changed there is
@@ -2808,6 +2849,67 @@ class SeededStepTests(MachineSceneCase):
         self.assertRegex(java, r'case "set_time" -> \{\s*helper\.setTime\(step\.get\("time"\)'
                                r'\.getAsLong\(\)\);')
 
+    def test_a_grow_step_random_ticks_a_box_beside_the_steps_after_it(self):
+        """``("grow", (low, high, ticks, until))``, ``--then grow X0 Y0 Z0 X1
+        Y1 Z1 TICKS [X Y Z BLOCK]``: the protocol-1 step
+        ``random_tick_abs`` that ``Bench.java`` performs, at its place among
+        the steps, its box taken either way round, its ``until`` a cell and
+        a block's whole id or left out; the run's bound counts its ticks,
+        since the run does not end while one runs; anything else refused,
+        in this code's words."""
+        stem = "minecraft:attached_pumpkin_stem"
+        then = [("grow", ((2, 65, 3), (0, 64, 0), 40, None)), ("wait", 31),
+                ("read", "grown"),
+                ("grow", ((0, 64, 0), (0, 65, 0), 600, ((0, 65, 0), stem))),
+                ("wait", 724)]
+        steps = bm.seeded_steps(self.BOXES, then=then, wait=20)
+        self.assertEqual([step for step in steps
+                          if step["op"] in ("random_tick_abs", "wait")], [
+            {"op": "random_tick_abs", "from": [0, 64, 0], "to": [2, 65, 3], "ticks": 40},
+            {"op": "wait", "ticks": 31},
+            {"op": "random_tick_abs", "from": [0, 64, 0], "to": [0, 65, 0], "ticks": 600,
+             "until": {"at": [0, 65, 0], "block": stem}},
+            {"op": "wait", "ticks": 724}, {"op": "wait", "ticks": 20}])
+        named = [step.get("name") or step["op"] for step in steps]
+        self.assertLess(named.index("first_1"), named.index("random_tick_abs"))
+        self.assertLess(named.index("random_tick_abs"), named.index("grown_0"))
+        self.assertEqual(bm.seeded_case(self.BOXES, then=then, wait=20).max_ticks,
+                         bm.AWAIT_TICKS * 2 + 20 + 31 + 724 + 40 + 600 + 200)
+        for bad, words in (
+                ((0, 64, 0), "a seeded run's grow is (low, high, ticks, until), not "),
+                (((0, 64), (1, 64, 1), 40, None), "a seeded run's grow is over a box"),
+                (((0, 64, 0), (1, 64.0, 1), 40, None), "a seeded run's grow is over a box"),
+                (((0, 64, 0), (1, 64, 1), 0, None),
+                 "a seeded run's grow runs a whole number of ticks, 1 to 72000, not 0"),
+                (((0, 64, 0), (1, 64, 1), 72001, None), "1 to 72000, not 72001"),
+                (((0, 64, 0), (1, 64, 1), True, None), "1 to 72000, not True"),
+                (((0, 64, 0), (1, 64, 1), 40, (0, 64, 0)),
+                 "a seeded run's grow stops at a cell holding a block, (cell, block)"),
+                (((0, 64, 0), (1, 64, 1), 40, ((0, 64, 0), "attached_pumpkin_stem")),
+                 "by its whole id, as the driver compares it: not 'attached_pumpkin_stem'"),
+                (((0, 64, 0), (1, 64, 1), 40, ((0, 64, 0), "minecraft:pumpkin_stem[age=7]")),
+                 "not 'minecraft:pumpkin_stem[age=7]'"),
+                (((0, 64, 0), (1, 64, 1), 40, ((0, 64, 0), "minecraft:no_such_block")),
+                 "not 'minecraft:no_such_block'")):
+            with self.subTest(grow=bad), self.assertRaises(NBTError) as caught:
+                bm.seeded_steps(self.BOXES, then=[("grow", bad)])
+            self.assertIn(words, str(caught.exception))
+        parser = bm._parser()
+        self.assertEqual(bm._then([["grow", "2", "65", "3", "0", "64", "0", "40"],
+                                   ["grow", "0", "64", "0", "0", "65", "0", "600", "0",
+                                    "65", "0", stem]], parser),
+                         [("grow", ((0, 64, 0), (2, 65, 3), 40, None)),
+                          ("grow", ((0, 64, 0), (0, 65, 0), 600, ((0, 65, 0), stem)))])
+        # Read back from the words the farms' command writes them in.
+        args = parser.parse_args([str(word) for word in bm._then_words(then)])
+        self.assertEqual(bm._then(args.then, parser),
+                         [("grow", ((0, 64, 0), (2, 65, 3), 40, None)), *then[1:]])
+        # The step is the driver's own, and protocol 1 performs it.
+        with open(os.path.join(_TOOLS, "gametest", "Bench.java"), encoding="utf-8") as handle:
+            java = handle.read()
+        self.assertIn('case "random_tick_abs" -> {', java)
+        self.assertIn("random_tick_abs", gh.__doc__)
+
     def test_a_wait_of_one_tick_or_more_is_taken(self):
         """``--then wait N`` is taken from 1 tick on -- the slices' run waits
         a single tick for the bridge's ``mid`` read -- and refused at 0."""
@@ -2829,7 +2931,24 @@ class SeededStepTests(MachineSceneCase):
         box = [*low, *high]
         for more, words in (
                 (["--then", "jump", "1"],
-                 "--then is 'use X Y Z', 'wait N', 'read NAME' or 'time N', not jump 1"),
+                 "--then is 'use X Y Z', 'wait N', 'read NAME', 'time N' or 'grow X0 Y0 "
+                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', not jump 1"),
+                (["--then", "grow", *low, *high],
+                 f"--then grow takes X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK], the box, its "
+                 f"ticks and the cell and block it stops at, not grow "
+                 f"{' '.join(str(v) for v in (*low, *high))}"),
+                (["--then", "grow", *low, *high, "forty"],
+                 f"--then grow takes whole numbers for its box, its ticks and the cell it "
+                 f"stops at, not grow {' '.join(str(v) for v in (*low, *high))} forty"),
+                (["--then", "grow", *low, *high, "0"],
+                 "--then grow: a seeded run's grow runs a whole number of ticks, 1 to "
+                 "72000, not 0"),
+                (["--then", "grow", *low, *high, "40", *low, "sugar_cane"],
+                 "--then grow: a seeded run's grow stops at a block the game has, by its "
+                 "whole id, as the driver compares it: not 'sugar_cane'"),
+                (["--holds-at", "lit", *low, CARGO, "1"],
+                 "--holds-at names the read 'lit', which the run does not take: its "
+                 "reads are first, last"),
                 (["--then", "time"],
                  "--then time takes N, the clock in game ticks, not time"),
                 (["--then", "time", "dusk"],
@@ -2874,7 +2993,14 @@ class SeededStepTests(MachineSceneCase):
                  f"--expect first at {outside}: the cell lies in no box"),
                 (["--same", "first", "last", *outside, *outside],
                  f"--same first last: the box {outside}..{outside} is none of the --box "
-                 f"boxes")):
+                 f"boxes"),
+                (["--then", "grow", *low, *outside, "40"],
+                 f"--then grow over {low}..{outside}: the box lies inside no one --box"),
+                (["--then", "grow", *low, *high, "40", *outside, "minecraft:sugar_cane"],
+                 f"--then grow until minecraft:sugar_cane at {outside}: the cell lies in "
+                 f"no box"),
+                (["--holds-at", "first", *outside, CARGO, "1"],
+                 f"--holds-at first at {outside}: the cell lies in no box")):
             with self.subTest(more=more):
                 code, out, err, handed = self.run_main(directory, low, high, *more)
                 self.assertEqual(code, 2, out + err)
@@ -2886,7 +3012,8 @@ class SeededStepTests(MachineSceneCase):
         self.assertIn("refused: minecraft:stone[lit=true] is not a state Minecraft", out)
         self.assertEqual(handed, {})
         for flag, more in (("--then", ["wait", "2"]), ("--expect", ["first", *low, "a"]),
-                           ("--same", ["first", "last", *box])):
+                           ("--same", ["first", "last", *box]),
+                           ("--holds-at", ["first", *low, CARGO, "1"])):
             with self.subTest(flag=flag), quiet(), \
                     contextlib.redirect_stderr(io.StringIO()) as err:
                 with self.assertRaises(SystemExit):
@@ -2911,10 +3038,12 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: :class:`SeededMachinesTests`, ``clocks.json``, the run of the world
 #: ``bm.clocks_world`` makes, by :class:`SeededClocksTests`, and
 #: ``doors.json``, the run of the world ``bm.doors_world`` makes, by
-#: :class:`SeededDoorsTests`.
+#: :class:`SeededDoorsTests`, and ``farms.json``, the run of the world
+#: ``bm.farms_world`` makes, by :class:`SeededFarmsTests`.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
-                os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR))
+                os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
+                os.path.basename(bm.FARMS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -6919,6 +7048,748 @@ class SeededDoorsTests(unittest.TestCase):
                 self.assertEqual(reads[word][lock], reads["first"][lock])
                 self.assertEqual(sorted(spot for _, spot, *_ in reads[word][lock]),
                                  sorted(cells["frames"]))
+
+
+# --------------------------------------------------------------------------
+# The farms' world
+# --------------------------------------------------------------------------
+
+#: The catalog samples the farms' world writes, by name, each named here
+#: rather than read through the code under test.
+FARM_RULES = {
+    "SmelterArray": SmelterArray(3, casing="minecraft:stone"),
+    "CaneFarm": CaneFarm(3, casing="minecraft:stone"),
+    "GourdFarm": GourdFarm(1, gourd="pumpkin", casing="minecraft:stone")}
+#: Where the farms' seeded run is vendored.
+FARMS_RESULT = os.path.join(_ROOT, *bm.FARMS_VENDOR.split("/"))
+#: The farms' world ``bm.farms_world`` makes under the shipped tables, once
+#: a process: ``(listing, given)``.
+_FARMS: dict = {}
+
+
+def _farms_made() -> tuple:
+    if not _FARMS:
+        made = tempfile.mkdtemp(prefix="bench-farms-made-")
+        try:
+            world = os.path.join(made, "world")
+            given = bm.farms_world(world)
+            _FARMS["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _FARMS["made"]
+
+
+def farms_copy(directory) -> dict:
+    """The farms' world, as ``bm.farms_world`` makes it under the shipped
+    tables, written into ``directory``, and what that call gave; made once
+    a process and written out afresh for every caller."""
+    (folders, files), given = _farms_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+def farm_record(name, scenario_name):
+    """The family fixture's record of the farms' world's ``name`` in its
+    scenario ``scenario_name``, unturned: what ``farms_measures`` reads its
+    ticks from."""
+    rule = FARM_RULES[name]
+    family = {"SmelterArray": "smelters", "CaneFarm": "canes", "GourdFarm": "gourds"}[name]
+    pin = rule.circuit().layout_digest()
+    (record,) = [record for record in sc.read_cases(
+        os.path.join(_ROOT, "fixtures", "machines", f"{family}.json"))
+        if record.pin == pin and record.scenario_name == scenario_name
+        and (record.facing, record.mirrored) == ("south", False)]
+    return record
+
+
+#: The blocks of the farms' world's machines no ground of the fixture holds:
+#: a cell holding one is a machine written.
+_MACHINE_BLOCKS = ("minecraft:hopper", "minecraft:furnace", "minecraft:chest",
+                   "minecraft:piston", "minecraft:observer", "minecraft:redstone_wire",
+                   "minecraft:sugar_cane", "minecraft:pumpkin_stem", "minecraft:mud",
+                   "minecraft:farmland", "minecraft:glowstone", "minecraft:glass")
+
+
+def _world(placed, cells) -> tuple:
+    return tuple(placed.world_cell(cell) for cell in cells)
+
+
+class FarmsWorldTests(unittest.TestCase):
+    """``farms_world`` and ``--make-farms``, under the shipped tables, which
+    hold the smelters', the canes' and the gourds' verdicts: the smelter
+    array of three units, the cane farm of three columns and the pumpkin
+    farm of one unit written at ``run``, each farm at an interior site, in
+    air and apart; ``finish()`` leaving every machine cell as written, each
+    verifying as its rule, and nothing it refuses, what it leaves to the
+    game kept by machine; the ``--seeded`` command printed -- the smelter
+    fed and read at its vendored measures, the cane grown and cut twice,
+    the pumpkin grown until its stem attaches and cut -- taken by the
+    bench's own readers of each argument, and its dry form planned with no
+    game; and refused as the writer refuses, or in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-farms-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_three_are_written_at_run_each_farm_at_an_interior_site(self):
+        given = farms_copy(self.directory)
+        self.assertEqual(list(given), list(FARM_RULES))
+        self.assertEqual(list(given), [name for name, _ in bm.FARMS_AT])
+        positional = {"SmelterArray": False, "CaneFarm": True, "GourdFarm": True}
+        left = {"SmelterArray": [], "CaneFarm": ["nets"] + ["piston"] * 3,
+                "GourdFarm": ["nets", "piston"]}
+        for name, at in bm.FARMS_AT:
+            with self.subTest(machine=name):
+                made = given[name]
+                self.assertEqual(made["rule"], FARM_RULES[name])
+                entry = next(e for e in catalog.RULES if e.rule == name)
+                self.assertIn(made["rule"], catalog.samples(entry))
+                self.assertEqual(made["placed"], FARM_RULES[name].at(*at))
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                cells = made["placed"].world_cells().values()
+                self.assertEqual(any(state.name in sc.POSITIONAL_BLOCKS for state in cells),
+                                 positional[name])
+                self.assertEqual(made["positional"], positional[name])
+                self.assertEqual(made["site"], site.index)
+                if positional[name]:
+                    self.assertTrue(site.interior)
+                    self.assertIsNotNone(sc.site_class(made["placed"].corner(), size))
+                # Inside one of the fixture's two chunks of ground.
+                (x0, _, z0), (x1, _, z1) = made["box"]
+                self.assertEqual(len({(x0 >> 4, z0 >> 4), (x1 >> 4, z1 >> 4)}), 1)
+                self.assertIn((x0 >> 4, z0 >> 4), {(-31, 0), (-30, 0)})
+                prefix = f"machine {made['placed'].name!r}: not judged: "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._door_finding(line, made)
+                                        for line in made["unjudged"]), left[name])
+        boxes = [given[name]["box"] for name, _ in bm.FARMS_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        smelter = given["SmelterArray"]
+        rule, placed = smelter["rule"], smelter["placed"]
+        self.assertEqual(smelter["cells"], {
+            "ore_hoppers": _world(placed, rule.ore_hoppers),
+            "fuel_hoppers": _world(placed, rule.fuel_hoppers),
+            "furnaces": _world(placed, rule.furnaces), "line": _world(placed, rule.line),
+            "chest": placed.world_cell(rule.chest)})
+        cane = given["CaneFarm"]
+        placed = cane["placed"]
+        self.assertEqual(cane["cells"], {
+            "canes": _world(placed, ((0, 2, k) for k in range(3))),
+            "seconds": _world(placed, ((0, 3, k) for k in range(3))),
+            "tops": _world(placed, ((0, 4, k) for k in range(3))),
+            "chest": placed.world_cell((0, 0, 4))})
+        gourd = given["GourdFarm"]
+        placed = gourd["placed"]
+        self.assertEqual(gourd["cells"], {
+            "stems": (placed.world_cell((0, 2, 0)),),
+            "fruits": (placed.world_cell((1, 2, 0)),),
+            "soils": (placed.world_cell((0, 1, 0)),),
+            "hoppers": _world(placed, ((a, 0, 0) for a in range(3))),
+            "chest": placed.world_cell((3, 0, 0))})
+
+    def test_each_stands_as_written_and_verifies_as_its_rule(self):
+        """Read back from what was saved, every cell of each box is the
+        state the circuit settled, air where it writes none -- the cane at
+        ``age`` 0, the stem at 7 and the farmland moist; each block entity
+        it declares stands there and no other, every one empty; no entity
+        in any box; a bench read of each box in the machine's frame pins the
+        rule's own layout; and each verifies as its rule, at rest and as it
+        stands."""
+        given = farms_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        air = BlockState.parse("minecraft:air")
+        counts = {"SmelterArray": 13, "CaneFarm": 6, "GourdFarm": 4}
+        for name, _ in bm.FARMS_AT:
+            placed = given[name]["placed"]
+            low, high = given[name]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=name):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), air).canonical(),
+                                             (x, y, z))
+                held = {}
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    held.update(found)
+                self.assertEqual(set(held), set(placed.world_block_entities()))
+                self.assertEqual(len(held), counts[name])
+                for tag in held.values():
+                    self.assertEqual(list(tag.get("Items") or ()), [])
+                self.assertEqual(save.entities_in(low, high, dimension=OVERWORLD).entities,
+                                 [])
+                read = bm.read_box(save, low, high, frame=placed.frame, dimension=OVERWORLD)
+                self.assertEqual(read.layout_digest(), placed.layout_digest())
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD), [])
+        cells = given["CaneFarm"]["cells"]
+        for cell in cells["canes"]:
+            self.assertEqual(str(save.get_block(*cell).canonical()),
+                             "minecraft:sugar_cane[age=0]")
+        cells = given["GourdFarm"]["cells"]
+        self.assertEqual(str(save.get_block(*cells["stems"][0]).canonical()),
+                         "minecraft:pumpkin_stem[age=7]")
+        self.assertEqual(str(save.get_block(*cells["soils"][0]).canonical()),
+                         "minecraft:farmland[moisture=7]")
+
+    def make_farms(self, *more):
+        # The world is made before ``farms_world`` is patched, or the mock's
+        # ``farms_copy`` would call the mock again from ``_farms_made`` and
+        # recurse whenever this test ran before any other filled ``_FARMS``.
+        _farms_made()
+        with quiet() as out, \
+                mock.patch.object(bm, "farms_world", side_effect=farms_copy) as made:
+            code = bm.main(["--make-farms", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the farms' world written to a
+        directory, and the command ``--make-farms`` printed for it, read by
+        the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_farms(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = farms_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.farms_command(world, given, bm.farms_measures(given)))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_the_measures_are_the_vendored_records_or_refused(self):
+        """The smelter's ``first`` and ``all`` and the cane's ``grown`` are
+        their family fixtures' records of their layouts facing south, each
+        its rule's own arithmetic; the pumpkin farm measures nothing;
+        refused, in this code's words, where the family is not vendored."""
+        given = farms_copy(self.directory)
+        measures = bm.farms_measures(given)
+        self.assertEqual(measures, {"SmelterArray": {"first": 210, "all": 626},
+                                    "CaneFarm": {"grown": 31}, "GourdFarm": {}})
+        self.assertEqual(measures["SmelterArray"],
+                         farm_record("SmelterArray", "smelt").measures)
+        self.assertEqual(measures["SmelterArray"], FARM_RULES["SmelterArray"].measures())
+        self.assertEqual(measures["CaneFarm"], farm_record("CaneFarm", "harvest").measures)
+        self.assertEqual(measures["CaneFarm"], FARM_RULES["CaneFarm"].measures()["harvest"])
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.farms_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/smelters.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family smelters)"))
+
+    def test_make_farms_feeds_and_grows_each_at_its_scenario_ticks(self):
+        """The printed command: the three boxes; the smelter's own puts, a
+        coal and three of each ore into its three units; its chest read
+        holding one ingot at its ``first`` of 210 and nine at its ``all`` of
+        626; the cane's three cells of every column grown for 40 ticks, read
+        three high at its ``grown`` of 31 and cut at the end of its window,
+        ``220 + 24 n``, with six canes in the chest, then grown again and
+        cut with twelve; the pumpkin's farmland and stem grown until the
+        stem attaches, for at most 600, and read cut at the end of its
+        window of 724, the stem at ``age`` 7, the fruit's cell air, the
+        farmland moist and one pumpkin in the chest; at ``last``, taken no
+        sooner than every coal has burned out, three of each ingot and
+        nothing else in the smelter's chest, every hopper and furnace empty
+        and every furnace unlit, twelve canes and one pumpkin in their
+        chests and nothing else, and every hopper of the pumpkin farm
+        empty; vendored at ``farms.json``. Every argument is taken by the
+        bench's own reader of it, and every put, growth, count and
+        expectation lies in a printed box, its own machine's."""
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor),
+                         (world, True, bm.FARMS_VENDOR))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/farms.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "farms.json")))
+        self.assertEqual(boxes, [given[name]["box"] for name, _ in bm.FARMS_AT])
+        smelter, cane, gourd = (given[name] for name in FARM_RULES)
+        s, c, g = smelter["cells"], cane["cells"], gourd["cells"]
+        ores = [ore for ore, _ in stock.SMELTS]
+        self.assertEqual(bm._puts(args.put), [
+            put for k in range(3)
+            for put in ((s["fuel_hoppers"][k], stock.FUEL, 1, 0),
+                        (s["ore_hoppers"][k], ores[k], 3, 0))])
+        stem = "minecraft:attached_pumpkin_stem"
+        self.assertEqual(then, [
+            ("wait", 210), ("read", "smelter_first"), ("wait", 416),
+            ("read", "smelter_all"),
+            ("grow", (c["canes"][0], c["tops"][2], 40, None)), ("wait", 31),
+            ("read", "cane_grown"), ("wait", 220 + 24 * 3 - 31), ("read", "cane_cut_1"),
+            ("grow", (c["canes"][0], c["tops"][2], 40, None)), ("wait", 220 + 24 * 3),
+            ("read", "cane_cut_2"),
+            ("grow", (g["soils"][0], g["stems"][0], 600, (g["stems"][0], stem))),
+            ("wait", 724), ("read", "gourd_cut")])
+        elapsed = sum(value for verb, value in then if verb == "wait")
+        self.assertEqual(args.wait, 626 + 1700 - elapsed)
+        self.assertEqual(bm._holds_at(args.holds_at, names, parser), [
+            ("smelter_first", s["chest"], None, 1), ("smelter_all", s["chest"], None, 9),
+            ("cane_cut_1", c["chest"], "minecraft:sugar_cane", 6),
+            ("cane_cut_2", c["chest"], "minecraft:sugar_cane", 12),
+            ("gourd_cut", g["chest"], "minecraft:pumpkin", 1)])
+        empty = [(cell, None, 0) for k in range(3)
+                 for cell in (s["furnaces"][k], s["ore_hoppers"][k], s["fuel_hoppers"][k],
+                              s["line"][k])]
+        self.assertEqual(bm._holds(args.holds), [
+            (s["chest"], "minecraft:iron_ingot", 3), (s["chest"], "minecraft:gold_ingot", 3),
+            (s["chest"], "minecraft:copper_ingot", 3), (s["chest"], None, 9), *empty,
+            (c["chest"], None, 12), (c["chest"], "minecraft:sugar_cane", 12),
+            (g["chest"], "minecraft:pumpkin", 1), (g["chest"], None, 1),
+            *((cell, None, 0) for cell in g["hoppers"])])
+        expects = [(name, cell, str(state))
+                   for name, cell, state in bm._expects(args.expect, names, parser)]
+        cut = [*((cell, "minecraft:air") for cell in c["seconds"]),
+               *((cell, "minecraft:sugar_cane") for cell in c["canes"])]
+        self.assertEqual(expects, [
+            *(("last", cell, "minecraft:furnace[lit=false]") for cell in s["furnaces"]),
+            *(("cane_grown", cell, "minecraft:sugar_cane") for cell in c["tops"]),
+            *(("cane_cut_1", cell, text) for cell, text in cut),
+            *(("cane_cut_2", cell, text) for cell, text in cut),
+            ("gourd_cut", g["stems"][0], "minecraft:pumpkin_stem[age=7]"),
+            ("gourd_cut", g["fruits"][0], "minecraft:air"),
+            ("gourd_cut", g["soils"][0], "minecraft:farmland[moisture=7]")])
+        self.assertEqual(bm._sames(args.same, names, parser), [])
+        # Each put, growth, count and expectation lies in its own machine's box.
+        index = {"smelter": 0, "cane": 1, "gourd": 2}
+        for cell, *_ in bm._puts(args.put):
+            self.assertEqual(bm._box_index(boxes, cell), 0)
+        grows = [value for verb, value in then if verb == "grow"]
+        for (low, high, _, until), at in zip(grows, (1, 1, 2)):
+            self.assertTrue(bm._inside(low, *boxes[at]) and bm._inside(high, *boxes[at]))
+            if until is not None:
+                self.assertEqual(bm._box_index(boxes, until[0]), at)
+        for name, cell, *_ in bm._holds_at(args.holds_at, names, parser):
+            self.assertEqual(bm._box_index(boxes, cell), index[name.split("_")[0]])
+        for name, cell, _ in expects:
+            if name != "last":
+                self.assertEqual(bm._box_index(boxes, cell), index[name.split("_")[0]])
+        self.assertIn("SmelterArray at run, CaneFarm at run, GourdFarm at run; finish() "
+                      "found nothing it refuses, and left 6 findings not judged", out)
+        self.assertIn("any site, holding no dust and no piston; measured first 210, all "
+                      "626 ticks; 0 findings not judged", out)
+        self.assertIn(f"hash class {cane['site']}; measured grown 31 ticks; 4 findings "
+                      f"not judged", out)
+        self.assertIn(f"hash class {gourd['site']}; 2 findings not judged", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed and nothing launched, six puts and
+        three growths among them, and nothing written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.farms_command(world, given, bm.farms_measures(given))
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual(printed, bm.seeded_steps(boxes, puts=bm._puts(args.put),
+                                                  then=then, wait=args.wait))
+        self.assertEqual(len([step for step in printed if step["op"] == "put_abs"]), 6)
+        self.assertEqual(len([step for step in printed
+                              if step["op"] == "random_tick_abs"]), 3)
+        self.assertIn(f"seeded: 3 boxes in {OVERWORLD}, 1 file seeded, 6 puts, "
+                      f"{len(then)} steps after them, a wait of {args.wait} ticks",
+                      out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="model")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.farms_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the SmelterArray machine was written at model, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the farms' seeded run is asked only of a machine written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family smelters)"))
+
+    def test_a_site_that_is_seamed_taken_or_not_in_air_is_refused_before_a_write(self):
+        """Before any machine is written: the cane farm at a seamed site,
+        naming the shifts onto an interior one; the pumpkin farm's box over
+        the cane farm's; the smelter dug into the fixture's ground; and a box
+        reaching a chunk the copy does not store. Nothing of any machine is
+        written."""
+        at = dict(bm.FARMS_AT)
+        seamed = (-491, 66, -6)
+        placed = FARM_RULES["CaneFarm"].at(*seamed)
+        low, high = placed.box(volume=False)
+        size = tuple(b - a + 1 for a, b in zip(low, high))
+        self.assertIsNone(sc.site_class(placed.corner(), size))
+        shifts = ", ".join(str(shift) for shift in
+                           sc.nearest_interior(placed.corner(), size)[:3])
+        cases = (
+            ({"CaneFarm": seamed},
+             (f"the CaneFarm machine holds dust or a piston and stands at {seamed}, a "
+              f"seamed site, and every such machine of the farms' world stands at an "
+              f"interior hash class: shift it by one of {shifts}",)),
+            ({"GourdFarm": (-490, 72, 3)},
+             ("the GourdFarm machine's box (-491, 73, 2)..(-487, 77, 5) overlaps the "
+              "CaneFarm machine's, (-493, 73, 2)..(-490, 78, 8)",)),
+            ({"SmelterArray": (-474, 58, 3)},
+             ("the SmelterArray machine's box (-474, 59, 2)..(-471, 62, 4) holds "
+              "minecraft:", "in the copy, and every machine of the farms' world stands "
+              "in air")),
+            ({"SmelterArray": (-474, 72, 40)},
+             ("the SmelterArray machine's box (-474, 73, 39)..(-471, 76, 41) reaches "
+              "(-474, 73, 39), in a chunk the copy does not store",)))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((name, moved.get(name, at[name])) for name, _ in bm.FARMS_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with mock.patch.object(bm, "FARMS_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.farms_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for name, site in bm.FARMS_AT:
+                    for cell in FARM_RULES[name].at(*site).world_cells():
+                        standing = save.get_block(*cell, dimension=OVERWORLD)
+                        self.assertNotIn(None if standing is None else standing.name,
+                                         _MACHINE_BLOCKS, (name, cell))
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a machine not at rest (a farm found grown among
+        them), a finding not judged of no machine's, and one of a machine's
+        of a kind it may not leave (a net of the smelter's) -- is refused in
+        this code's words, what each may leave to the game left out of it,
+        and nothing is saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'smelter array': not judged: net ore: elsewhere")
+            found.machines_not_at_rest.append("machine 'cane farm': grown")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.farms_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a farms' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: machine 'cane "
+            "farm': grown; not judged: a cell nobody judged; not judged: machine "
+            "'smelter array': not judged: net ore: elsewhere"))
+        save = MinecraftSave.load(world)
+        for name, at in bm.FARMS_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in FARM_RULES[name].at(*at).world_cells()), name)
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_farms(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"farms' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--away"], ["--wait", "100"], [self.directory],
+                     ["--then", "time", "18000"],
+                     ["--holds-at", "last", "1", "2", "3", "any", "0"]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-farms", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("--make-farms makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
+
+
+class SeededFarmsTests(unittest.TestCase):
+    """The farms' seeded run the game made, judged again. The world
+    ``bm.farms_world`` makes -- a padded copy of the 26.3 fixture into which
+    ``Builder.machine`` wrote the smelter array of three units, the cane
+    farm of three columns and the pumpkin farm of one unit at the default
+    ``proof=``, ``finish()`` run -- was seeded into the game's test server by
+    the command ``--make-farms`` printed and worked in place: its three
+    boxes read (``first``); the smelter fed and read at its vendored
+    ``first`` and ``all``; the cane grown by ``--then grow``, read grown and
+    cut, twice; the pumpkin's stem grown until it attached, then read cut;
+    and a last read (``last``), once every coal had burned out. The result,
+    less its timings, is ``fixtures/machines/seeded/farms.json``, which the
+    steward's run G-seeded vendors.
+
+    The oracle is that file alone: wherever it is not there every test here
+    is red, by name, naming the command that makes it. The world is made
+    again here by the function the run's world was made by
+    (:func:`farms_copy`), and the run's arguments are those
+    ``bm.farms_command`` prints for it, read by the bench's own readers: so
+    the first read is held byte for byte to what the writer stores now, and
+    every count, block and harvest to what the game did then. When a stem
+    fruits and where each cane's item goes are the level's random, so
+    nothing here holds the file to a tick the game chose: only to what the
+    command asked, and to what the rules say of every read."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = None
+        if os.path.exists(FARMS_RESULT):
+            with open(FARMS_RESULT, encoding="utf-8") as handle:
+                cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-farms-seeded-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.given = farms_copy(cls.directory)
+        cls.save = MinecraftSave.load(cls.directory)
+        cls.measures = bm.farms_measures(cls.given)
+        parser = bm._parser()
+        command = bm.farms_command(cls.directory, cls.given, cls.measures)
+        cls.args = parser.parse_args(shlex.split(command)[2:])
+        cls.then = bm._then(cls.args.then, parser)
+        cls.names = bm.read_names(cls.then)
+        cls.boxes = [bm._box(box[:3], box[3:]) for box in cls.args.box]
+        cls.puts = bm._puts(cls.args.put)
+        cls.holds = bm._holds(cls.args.holds)
+        cls.counts = bm._holds_at(cls.args.holds_at, cls.names, parser)
+        cls.expects = bm._expects(cls.args.expect, cls.names, parser)
+        cls.index = {name: index for index, (name, _) in enumerate(bm.FARMS_AT)}
+
+    def setUp(self):
+        if self.text is None:
+            self.fail(f"{bm.FARMS_VENDOR} is not there: the farms' seeded run has not "
+                      f"been vendored (python tools/bench_machine.py --make-farms DIR, "
+                      f"then the --seeded command it prints)")
+        self.result = json.loads(self.text)
+
+    def shot(self, name, word) -> dict:
+        return self.result["snapshots"][f"{word}_{self.index[name]}"]
+
+    def cells(self, name, word) -> dict:
+        return bm._snapshot_cells(self.shot(name, word))
+
+    def held(self, name, word, cell) -> dict:
+        """``{item: count}`` the container at ``cell`` holds in the read
+        ``word`` of ``name``'s box."""
+        text = self.shot(name, word)["block_entities"][",".join(str(c) for c in cell)]
+        found = {}
+        for stack in parse_snbt(text).get("Items") or ():
+            found[str(stack["id"])] = found.get(str(stack["id"]), 0) + int(stack["count"])
+        return found
+
+    def faults(self, **changed) -> list:
+        asked = {"holds": self.holds, "then": self.then, "expects": self.expects,
+                 "counts": self.counts, **changed}
+        return bm.seeded_faults(self.result, self.save, self.boxes,
+                                dimension=OVERWORLD, **asked)
+
+    def test_the_vendored_result_is_the_seeded_run_the_command_names(self):
+        """The result is what the bench vendors of the seeded run of the
+        printed command: a file ``seeded/`` may hold; its id and dimension,
+        no timing kept; each event the step the bench handed the driver, in
+        order -- each box's chunks forced, each put made, each growth begun
+        over its box, the pumpkin's with its stop -- a snapshot of each box
+        at each read, the whole box; and no entity in any box in any read:
+        every item the harvests dropped was picked up."""
+        self.assertIn(os.path.basename(FARMS_RESULT), SEEDED_FILES)
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        self.assertEqual(self.boxes, [self.given[name]["box"] for name, _ in bm.FARMS_AT])
+        steps = [step for step in bm.seeded_steps(self.boxes, puts=self.puts,
+                                                  then=self.then, wait=self.args.wait)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for order, (event, step) in enumerate(zip(events, steps)):
+            with self.subTest(event=order, op=event["op"]):
+                for key in sorted(set(event) & set(step)):
+                    self.assertEqual(event[key], step[key], key)
+        puts = [event for event in events if event["op"] == "put_abs"]
+        self.assertEqual([(tuple(event["at"]), event["item"], event["count"], event["done"])
+                          for event in puts],
+                         [(cell, item, count, True) for cell, item, count, _ in self.puts])
+        grows = [event for event in events if event["op"] == "random_tick_abs"]
+        self.assertEqual([(tuple(event["from"]), tuple(event["to"]), event["ticks"],
+                           event.get("until")) for event in grows],
+                         [(low, high, ticks, None if until is None else
+                           {"at": list(until[0]), "block": until[1]})
+                          for verb, (low, high, ticks, until) in
+                          ((verb, value) for verb, value in self.then if verb == "grow")])
+        self.assertEqual(sorted(self.result["snapshots"]),
+                         sorted(f"{word}_{index}" for index in range(len(self.boxes))
+                                for word in self.names))
+        for word in self.names:
+            for index, (low, high) in enumerate(self.boxes):
+                shot = self.result["snapshots"][f"{word}_{index}"]
+                self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+                self.assertEqual(len(shot["cells"]), (high[0] - low[0] + 1)
+                                 * (high[1] - low[1] + 1) * (high[2] - low[2] + 1))
+        reads = [event for event in events if event["op"] == "entities_abs"]
+        self.assertEqual(len(reads), len(self.names) * len(self.boxes))
+        self.assertEqual([event["entities"] for event in reads], [[]] * len(reads))
+
+    def test_seeded_faults_finds_nothing_again_and_finds_what_is_asked_otherwise(self):
+        """The judge the run was held by finds nothing in the game's result
+        over the world made again. Asked otherwise, it finds what the game
+        held, in this code's words: seven canes at the first cut where the
+        game held six, and a third cane standing where the game held air."""
+        self.assertEqual(self.faults(), [])
+        chest = self.given["CaneFarm"]["cells"]["chest"]
+        self.assertEqual(self.faults(counts=[("cane_cut_1", chest, "minecraft:sugar_cane",
+                                              7)]), [
+            f"{chest}: 7 minecraft:sugar_cane was asked, and the game's cane_cut_1 "
+            f"snapshot holds 6"])
+        top = self.given["CaneFarm"]["cells"]["tops"][0]
+        cane = BlockState.parse("minecraft:sugar_cane")
+        held = BlockState.parse(self.cells("CaneFarm", "cane_cut_1")[top])
+        self.assertEqual(self.faults(expects=[("cane_cut_1", top, cane)]), [
+            f"{top}: --expect asked {cane} in the read cane_cut_1, and the game held "
+            f"{held} there"])
+
+    def test_the_first_read_is_byte_for_byte_what_the_writer_stored(self):
+        """Before any put or growth, the game held each box as the writer
+        stored it, byte for byte: every cell's state the game's own text of
+        the state stored there, and that state the one the circuit settled,
+        air where it writes none; every block entity stored, less the keys a
+        chunk adds, the game's text of it -- the smelter's nine hoppers,
+        three furnaces and chest, each farm's hoppers and chest, all
+        empty."""
+        dim = self.save.dimension(OVERWORLD)
+        compared = {"cells": 0, "block entities": 0}
+        for name, _ in bm.FARMS_AT:
+            low, high = self.given[name]["box"]
+            written = self.given[name]["placed"].world_cells()
+            with self.subTest(machine=name):
+                for cell, text in self.cells(name, "first").items():
+                    stored = self.save.get_block(*cell, dimension=OVERWORLD)
+                    self.assertEqual(str(stored.canonical()), text, cell)
+                    want = written.get(cell, BlockState.parse("minecraft:air"))
+                    self.assertEqual(stored.canonical(), want.canonical(), cell)
+                    compared["cells"] += 1
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    placed, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(placed)
+                texts = self.shot(name, "first")["block_entities"]
+                self.assertEqual(sorted(texts), sorted(
+                    ",".join(str(c) for c in cell) for cell in stored))
+                for cell, tag in sorted(stored.items()):
+                    game = texts[",".join(str(c) for c in cell)]
+                    self.assertEqual(to_snbt(TagCompound(
+                        (key, value) for key, value in tag.items()
+                        if key not in _CHUNK_KEYS)), game, cell)
+                    compared["block entities"] += 1
+        self.assertEqual(compared, {"cells": sum(
+            len(self.result["snapshots"][f"first_{index}"]["cells"])
+            for index in range(len(self.boxes))), "block entities": 13 + 6 + 4})
+
+    def test_the_smelter_holds_one_ingot_at_its_first_and_nine_at_its_all(self):
+        """The smelter's chest holds one ingot at its vendored ``first`` and
+        three of each ingot at its ``all``, and at ``last`` the same, every
+        hopper and furnace empty and every furnace unlit; the farms' boxes
+        stand as at ``first`` until their growths begin."""
+        cells = self.given["SmelterArray"]["cells"]
+        chest = cells["chest"]
+        self.assertEqual(sum(self.held("SmelterArray", "smelter_first", chest).values()), 1)
+        nine = {"minecraft:iron_ingot": 3, "minecraft:gold_ingot": 3,
+                "minecraft:copper_ingot": 3}
+        for word in ("smelter_all", "last"):
+            self.assertEqual(self.held("SmelterArray", word, chest), nine)
+        for cell in (*cells["ore_hoppers"], *cells["fuel_hoppers"], *cells["line"],
+                     *cells["furnaces"]):
+            self.assertEqual(self.held("SmelterArray", "last", cell), {}, cell)
+        last = self.cells("SmelterArray", "last")
+        self.assertEqual([BlockState.parse(last[cell]).properties["lit"]
+                          for cell in cells["furnaces"]], ["false"] * 3)
+        for name in ("CaneFarm", "GourdFarm"):
+            for word in ("smelter_first", "smelter_all"):
+                self.assertEqual(self.cells(name, word), self.cells(name, "first"))
+
+    def test_the_cane_grows_three_high_and_is_cut_twice(self):
+        """Each column three canes high at the cane's vendored ``grown``,
+        nothing cut yet; at each cut its second and third cells air and its
+        first cane, two canes a column more in the chest each time --
+        nothing was replanted -- and the chest holding canes alone."""
+        cells = self.given["CaneFarm"]["cells"]
+        grown = self.cells("CaneFarm", "cane_grown")
+        for cell in (*cells["canes"], *cells["seconds"], *cells["tops"]):
+            self.assertEqual(BlockState.parse(grown[cell]).name, "minecraft:sugar_cane",
+                             cell)
+        self.assertEqual(self.held("CaneFarm", "cane_grown", cells["chest"]), {})
+        for word, count in (("cane_cut_1", 6), ("cane_cut_2", 12), ("last", 12)):
+            with self.subTest(read=word):
+                held = self.cells("CaneFarm", word)
+                self.assertEqual([BlockState.parse(held[cell]).name
+                                  for cell in (*cells["seconds"], *cells["tops"])],
+                                 ["minecraft:air"] * 6)
+                self.assertEqual([BlockState.parse(held[cell]).name
+                                  for cell in cells["canes"]], ["minecraft:sugar_cane"] * 3)
+                self.assertEqual(self.held("CaneFarm", word, cells["chest"]),
+                                 {"minecraft:sugar_cane": count})
+
+    def test_the_pumpkin_is_grown_cut_and_collected(self):
+        """The stem at ``age`` 7 and no fruit at ``first``; at the cut the
+        stem at ``age`` 7 again, its fruit's cell air, its farmland moist,
+        and one pumpkin in the chest, every hopper empty, as at ``last``;
+        the smelter and the cane untouched by the pumpkin's growth."""
+        cells = self.given["GourdFarm"]["cells"]
+        stem, fruit, soil = cells["stems"][0], cells["fruits"][0], cells["soils"][0]
+        for word in ("first", "gourd_cut", "last"):
+            with self.subTest(read=word):
+                held = self.cells("GourdFarm", word)
+                self.assertEqual(held[stem], "minecraft:pumpkin_stem[age=7]")
+                self.assertEqual(held[fruit], "minecraft:air")
+                self.assertEqual(held[soil], "minecraft:farmland[moisture=7]")
+        self.assertEqual(self.held("GourdFarm", "first", cells["chest"]), {})
+        for word in ("gourd_cut", "last"):
+            self.assertEqual(self.held("GourdFarm", word, cells["chest"]),
+                             {"minecraft:pumpkin": 1})
+            for cell in cells["hoppers"]:
+                self.assertEqual(self.held("GourdFarm", word, cell), {}, cell)
+        for name in ("SmelterArray", "CaneFarm"):
+            self.assertEqual(self.cells(name, "gourd_cut"), self.cells(name, "last"))
 
 
 if __name__ == "__main__":

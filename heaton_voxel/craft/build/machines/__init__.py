@@ -8,16 +8,18 @@ runs it to the depth its rule states. This package holds the values, the
 scenarios the game is asked, what it answered, and the rules.
 
 The values a session names -- :class:`Part`, :class:`Circuit` with its
-ports, nets and strokes (:class:`Stroke`) and the kinds a net carries
-(``NET_KINDS``), the rules (:class:`LampSwitch`, :class:`HopperRun`,
-:class:`ItemSorter`, :class:`RetractableBridge`, :class:`PistonDoor`, and
-the lighting and clocks of the core set's first group,
+ports, nets and strokes (:class:`Stroke`), the tiles it declares
+(:class:`Tiles`) and the kinds a net carries (``NET_KINDS``), the rules
+(:class:`LampSwitch`, :class:`HopperRun`, :class:`ItemSorter`,
+:class:`RetractableBridge`, :class:`PistonDoor`, and the lighting and
+clocks of the core set's first group,
 :class:`ObserverTap`, :class:`NightLights`, :class:`SwitchedLights`,
 :class:`RepeaterClock`, :class:`HopperClock` and :class:`DaylightClock`,
-and the doors and lock of its second group, :class:`HatchEntrance`,
-:class:`HiddenDoor`, :class:`PistonDoor3` and :class:`CombinationLock`)
-and the proof levels -- are exported from here; the rest is imported from
-its module:
+the doors and lock of its second group, :class:`HatchEntrance`,
+:class:`HiddenDoor`, :class:`PistonDoor3` and :class:`CombinationLock`,
+and the smelter and farms of its third group, :class:`SmelterArray`,
+:class:`CaneFarm` and :class:`GourdFarm`) and the proof levels -- are
+exported from here; the rest is imported from its module:
 
 * ``layout`` -- the layout text every verdict is pinned to, and its
   digest.
@@ -51,6 +53,10 @@ its module:
 * ``door3`` -- the 3x3 piston door: ``PistonDoor3``.
 * ``locks`` -- machines that answer whether two settings agree:
   ``CombinationLock``.
+* ``smelters`` -- machines that feed furnaces: ``SmelterArray``.
+* ``canes`` -- the farms of a plant that grows up out of its own block:
+  ``CaneFarm``.
+* ``gourds`` -- the gourd farm: ``GourdFarm``.
 
 Where each design came from
 ---------------------------
@@ -239,14 +245,57 @@ Where each design came from
 |                        | the block by comparators, with no dust; fixture    |
 |                        | ``fixtures/machines/locks.json``                   |
 +------------------------+----------------------------------------------------+
+| ``SmelterArray``       | a hopper on each face of a furnace -- over it      |
+|                        | pushing down into what it smelts, behind it        |
+|                        | pushing in its fuel, under it pulling what came    |
+|                        | out -- the standard furnace arrangement any player |
+|                        | would name (the game's                             |
+|                        | ``AbstractFurnaceBlockEntity``,                    |
+|                        | ``HopperBlockEntity``; Minecraft Wiki,             |
+|                        | "Smelting"), rebuilt from the game's rules and run |
+|                        | by the harness; ours: the shared collecting line   |
+|                        | under the row, the chest at its end, the casing    |
+|                        | under each fuel hopper and the tiling; fixture     |
+|                        | ``fixtures/machines/smelters.json``                |
++------------------------+----------------------------------------------------+
+| ``CaneFarm``           | an observer watching the third cell of each cane   |
+|                        | over a piston, dust behind the observer feeding    |
+|                        | the block beside the piston, the cane on mud       |
+|                        | beside still water over hoppers that carry the     |
+|                        | harvest to a chest: the standard sugar cane farm   |
+|                        | (the game's ``SugarCaneBlock``, ``ObserverBlock``, |
+|                        | ``PistonBaseBlock``, ``HopperBlockEntity``;        |
+|                        | Minecraft Wiki, "Tutorials/Sugar cane farming"),   |
+|                        | no grid consulted, grown from the parts' code by   |
+|                        | runs; ours: the empty buffer column at each end of |
+|                        | the row, the lamp over each column's water, the    |
+|                        | levels and the tiling; fixture                     |
+|                        | ``fixtures/machines/canes.json``                   |
++------------------------+----------------------------------------------------+
+| ``GourdFarm``          | a stem on moist farmland with one side open to its |
+|                        | fruit, an observer watching the stem and a piston  |
+|                        | beyond the fruit cutting it: the standard pumpkin  |
+|                        | and melon farm (the game's ``StemBlock``,          |
+|                        | ``AttachedStemBlock``, ``ObserverBlock``,          |
+|                        | ``PistonBaseBlock``; Minecraft Wiki,               |
+|                        | "Tutorials/Pumpkin and melon farming"), grown from |
+|                        | the parts' code by runs; ours: the push toward the |
+|                        | stem, the hopper under the farmland, the wiring    |
+|                        | that stops at the next unit, the lamp, the one     |
+|                        | shell of glass the sky reaches the stem through,   |
+|                        | and the tiling; fixture                            |
+|                        | ``fixtures/machines/gourds.json``                  |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
+from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Found, Joined, Net, Port, Stroke,
-                      Tiled, casing_class, casing_members)
+                      Tiled, Tiles, casing_class, casing_members)
 from .door3 import PistonDoor3  # noqa: F401
+from .gourds import GourdFarm  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
 from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
@@ -255,14 +304,16 @@ from .parts import PART_KINDS, Part  # noqa: F401
 from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
 from .sensors import ObserverTap  # noqa: F401
+from .smelters import SmelterArray  # noqa: F401
 from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["Circuit", "CombinationLock", "DaylightClock", "Found", "HAND",
-           "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
-           "ItemSorter", "Joined", "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS",
-           "Net", "NightLights", "ObserverTap", "PART_KINDS", "PORT_KINDS",
-           "PROOF_LEVELS", "Part", "PistonDoor", "PistonDoor3", "Port",
-           "Proof", "RepeaterClock", "RetractableBridge", "Stroke",
-           "SwitchedLights", "Tiled", "VOLUMES", "casing_class",
-           "casing_members", "catalog", "played", "proof_of"]
+__all__ = ["CaneFarm", "Circuit", "CombinationLock", "DaylightClock",
+           "Found", "GourdFarm", "HAND", "HatchEntrance", "HiddenDoor",
+           "HopperClock", "HopperRun", "ItemSorter", "Joined",
+           "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS", "Net", "NightLights",
+           "ObserverTap", "PART_KINDS", "PORT_KINDS", "PROOF_LEVELS", "Part",
+           "PistonDoor", "PistonDoor3", "Port", "Proof", "RepeaterClock",
+           "RetractableBridge", "SmelterArray", "Stroke", "SwitchedLights",
+           "Tiled", "Tiles", "VOLUMES", "casing_class", "casing_members",
+           "catalog", "played", "proof_of"]

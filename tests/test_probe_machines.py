@@ -41,7 +41,9 @@ import dataclasses
 import functools
 import hashlib
 import importlib
+import inspect
 import io
+import itertools
 import json
 import os
 import random
@@ -56,12 +58,12 @@ from typing import NamedTuple
 from unittest import mock
 
 from heaton_voxel.blocks import BlockState
-from heaton_voxel.craft import contents_facts
+from heaton_voxel.craft import block_facts, contents_facts
 from heaton_voxel.craft.build.machines import proven
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.layout import layout_digest
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, Delay, Drop, Expect, Holds, Lying, Press, Pulse, Put, Sample,
+    FACINGS, FRAMES, Delay, Drop, Expect, Grow, Holds, Lying, Press, Pulse, Put, Sample,
     Scenario, SetTime, Snapshot, Still, Unchanged, Use, Wait, WaitUntil, Wake)
 from heaton_voxel.craft.contents import Contents, Occupant, Stack
 from heaton_voxel.craft.errors import Refused
@@ -319,6 +321,50 @@ class CasedCircuit(StubCircuit):
         return hashlib.sha256(f"{facing} {mirrored}".encode("ascii")).hexdigest()
 
 
+class TiledCircuit(StubCircuit):
+    """A stub circuit that declares tiles, as the probe reads one: ``count``
+    copies along x of a lever on stone (or on ``floor``), its tiling digest the ``tiling``
+    given at every count and its placed tiling digest a digest of the turn
+    alone (:meth:`turned_digest`), so that every count turns alike; each
+    unit ``k`` holding ``fillings[k]`` of the tiles' item class as a block
+    entity the layout does not write, which is all
+    ``proof.unit_fillings`` reads of it."""
+
+    ITEMS = ("minecraft:gold_ingot", "minecraft:iron_ingot")
+
+    def __init__(self, count, fillings=None, tiling="d" * 64, frame=None, floor=None):
+        cells = {}
+        for k in range(count):
+            cells[(k, -1, 0)] = floor or STONE
+            cells[(k, 0, 0)] = LEVER_OFF
+        super().__init__(cells, frame=frame)
+        self.count = count
+        self.fillings = tuple(fillings or ((),) * count)
+        self.tiling = tiling
+        self.floor = floor
+        self.tiles = SimpleNamespace(count=count, step=(1, 0, 0),
+                                     unit=((0, -1, 0), (0, 0, 0)),
+                                     tail=(), items=self.ITEMS)
+        self.occupants = {}
+        self.block_entities = {
+            (k, 0, 0): SimpleNamespace(raw=False, intent=functools.partial(
+                lambda held: {"Items": [{"id": item} for item in held]}, held))
+            for k, held in enumerate(self.fillings) if held}
+
+    def turned(self, frame):
+        return TiledCircuit(self.count, self.fillings, self.tiling, frame, self.floor)
+
+    def tiling_digest(self):
+        return self.tiling
+
+    def placed_tiling_digest(self):
+        return self.turned_digest(self.frame.facing, self.frame.mirrored)
+
+    @staticmethod
+    def turned_digest(facing, mirrored) -> str:
+        return hashlib.sha256(f"tiling {facing} {mirrored}".encode("ascii")).hexdigest()
+
+
 @contextlib.contextmanager
 def quiet():
     out = io.StringIO()
@@ -484,9 +530,14 @@ def shipped(*parts: str):
 #: HatchEntrance's three samples and HiddenDoor and their twins,
 #: ``doors3``, PistonDoor3 and its twin, and ``locks``, CombinationLock's
 #: seventeen (dial, key) pairs and its twin, which the core set's second
-#: group added the same day. A phase that vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "clocks", "doors", "doors3", "entrances", "itemways",
-            "lights", "locks", "motion", "parts", "pistons", "sensors", "sorters")
+#: group added the same day; and ``smelters``, SmelterArray's three
+#: samples and its twin, ``canes``, CaneFarm's three and its twin, and
+#: ``gourds``, GourdFarm's three of pumpkins and three of melons and the
+#: pumpkin farm's twin, which the core set's third group added on
+#: 2026-12-01. A phase that vendors a family adds it here.
+FAMILIES = ("amenities", "bench", "canes", "clocks", "doors", "doors3", "entrances",
+            "gourds", "itemways", "lights", "locks", "motion", "parts", "pistons",
+            "sensors", "smelters", "sorters")
 
 #: The families the core set's first group vendored, and how many verdicts
 #: each added to the shipped table over how many layouts: ObserverTap's
@@ -508,10 +559,33 @@ GROUP2_FAMILIES = {"entrances": (64, 8), "doors3": (16, 2), "locks": (144, 18)}
 #: group's 184 over 23. What the second group found standing.
 BEFORE_GROUP2 = (523, 243)
 
-#: The shipped table's size once the second group's families were
-#: vendored: the 523 verdicts over 243 layouts before them, each as it
-#: was, and the group's 224 over 28.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 747, 271
+#: The bench's self-tests the core set's third group added -- a sugar
+#: cane grown by the driver's growth step, and its twin on stone -- and
+#: how many verdicts they added to the shipped table over how many
+#: layouts, one frame each: what the run that vendored every family again
+#: on 2026-12-01 found new beside the committed families.
+GROUP3_BENCH_RULES = ("bench.random_tick", "bench.random_tick_twin")
+GROUP3_BENCH = (2, 2)
+
+#: The shipped table's size once the run that vendored every family again
+#: for the third group had written it: the 523 verdicts over 243 layouts
+#: before the second group, the second group's 224 over 28, and the
+#: bench's two new self-tests, 2 over 2. What the third group's families
+#: found standing.
+BEFORE_GROUP3 = (749, 273)
+
+#: The families the core set's third group vendored, and how many verdicts
+#: each added to the shipped table over how many layouts, in eight frames
+#: each: SmelterArray's three samples and its twin; CaneFarm's three and
+#: its twin, its two scenarios one verdict a frame; and GourdFarm's three
+#: of pumpkins and three of melons, and the pumpkin farm's twin.
+GROUP3_FAMILIES = {"smelters": (32, 4), "canes": (32, 4), "gourds": (56, 7)}
+
+#: The shipped table's size once the third group's families were vendored
+#: (``--family smelters``, ``canes``, ``gourds`` and ``sorters``, the last
+#: adding no verdict): the 749 verdicts over 273 layouts before them, and
+#: their 120 over 15.
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 869, 288
 
 
 def shipped_families() -> dict:
@@ -1280,6 +1354,89 @@ class PlanTests(_Sequences):
                                            for copy in copies],
                                           [sample[3] for sample in samples], "hashes")
 
+    def test_scenarios_of_one_layout_and_frame_stand_at_one_set_of_seams(self):
+        """Two scenarios of one positional layout at one frame stand their
+        seamed copies at the same residues, ``s00`` at the same residue in
+        each, in every execution -- a verdict holds only at the residues
+        every scenario of it ran at -- though the second's region lies
+        further east, where its own seam rows would have fallen at others;
+        each still stands at all 256 classes. A case of another layout
+        before them is planned as it is alone, and the first scenario
+        planned stands where it stands without the rule."""
+        width, height, length = 3, 2, 4
+        layout = Schematic(width, height, length, DV)
+        layout.set_block(0, 0, 0, "minecraft:stone")
+        layout.set_block(width - 1, height - 1, length - 1, "minecraft:stone")
+        layout.set_block(0, 0, length - 1, DUST)
+        scenarios = (Scenario("again", (Wake(), Wait(1))), Scenario("rest", (Wake(),)))
+        frames = (("south", False), ("east", False))
+        cases = pm.compile_layout_cases("plan.scenarios", "bench", layout, scenarios,
+                                        frames=frames)
+        other = box_case((5, 2, 3))
+        ordered = [other, *cases]
+        alone = pm.plan_launch(ordered[:1], 1, repeats=5, reach="none")[1]
+        plans = [pm.plan_launch(ordered, launch, repeats=5, reach="none")[1]
+                 for launch in (1, 2)]
+
+        def seams(copies, size):
+            return [(copy.label, sc.hash_class(copy.reference, size).residue)
+                    for copy in copies if not sc.hash_class(copy.reference, size).interior]
+
+        by_frame: dict = {}
+        for case in cases:
+            by_frame.setdefault((case.facing, case.mirrored), []).append(case)
+        self.assertEqual({len(group) for group in by_frame.values()}, {2})
+        for (facing, mirrored), (first, second) in sorted(by_frame.items()):
+            with self.subTest(facing=facing, mirrored=mirrored):
+                self.assertEqual(first.pin, second.pin)
+                for plan in plans:
+                    for one, two in zip(plan["cases"][first.id].runs,
+                                        plan["cases"][second.id].runs):
+                        first_seams = seams(one, first.size)
+                        self.assertEqual(len(first_seams), pm.SEAMS)
+                        self.assertEqual(seams(two, second.size), first_seams)
+                        for case, copies in ((first, one), (second, two)):
+                            self.assertEqual(
+                                {sc.hash_class(copy.reference, case.size).index
+                                 for copy in copies
+                                 if sc.hash_class(copy.reference, case.size).interior},
+                                set(range(256)))
+        # Without the rule the second scenarios' own seam rows fall elsewhere,
+        # so the test is not passing by chance.
+        plain_sweep = pm.plan_sweep
+
+        def own_seams(case, base, *, seams=pm.SEAMS, residues=(), seamed_at=None):
+            return plain_sweep(case, base, seams=seams, residues=residues)
+
+        with mock.patch.object(pm, "plan_sweep", own_seams):
+            unruled = pm.plan_launch(ordered, 1, repeats=5, reach="none")[1]
+        self.assertTrue(any(
+            {r for _, r in seams(unruled["cases"][second.id].runs[0], second.size)}
+            != {r for _, r in seams(unruled["cases"][first.id].runs[0], first.size)}
+            for first, second in by_frame.values()))
+        # The cases before the first second scenario stand where they stand
+        # without the rule (a later region's x turns on the widths before it).
+        self.assertSequencesEqual(plans[0]["cases"][other.id].runs,
+                                  alone["cases"][other.id].runs, "the first case")
+        self.assertSequencesEqual(plans[0]["cases"][cases[0].id].runs,
+                                  unruled["cases"][cases[0].id].runs, "the first scenario")
+
+    def test_seamed_rows_refuse_what_residue_rows_refuse_and_a_residue_twice(self):
+        """``plan_sweep(seamed_at=)`` stands each residue given once, in
+        rows, and refuses an interior residue, one that is no residue, and
+        one given twice."""
+        case = bench("bench.lamp_line")
+        given = tuple(sorted({copy.hash_class.residue for copy in pm.plan_sweep(
+            case, (0, 5 + case.reference[1], 0)).copies if not copy.hash_class.interior}))
+        sweep = pm.plan_sweep(case, (4000, 5 + case.reference[1], 0), seamed_at=given)
+        placed = [(copy.label, copy.hash_class.residue) for copy in sweep.copies
+                  if not copy.hash_class.interior]
+        self.assertEqual(placed, [(f"s{n:02d}", r) for n, r in enumerate(given)])
+        interior = sc.hash_class(interior_reference(case), case.size).residue
+        for bad in ((interior,), (1 << 20,), ("0x1",), (given[0], given[0])):
+            with self.subTest(residues=bad), self.assertRaises(NBTError):
+                pm.plan_sweep(case, (0, 5 + case.reference[1], 0), seamed_at=bad)
+
     def stands(self, reach):
         case = self.cases[4]
         plan = pm.plan_launch([case], 1, repeats=2, reach=reach)[1]
@@ -1620,20 +1777,65 @@ class ProtocolTests(unittest.TestCase):
     def test_put_and_loose_are_steps_and_put_is_no_longer_reserved(self):
         """Phase 2's two ops are protocol 2's steps after phase 1's: ``put``,
         a player's put into a container, and ``loose``, the item entities in
-        a box; phase 3's ``still``, the box come still, follows them. ``put``
-        is off the reserved list, which keeps the three ops later phases
-        bring, and no op is both. The module docstring's first table lists
-        the steps in ``STEP_OPS`` order, and its second names protocol 1's
-        two new ops. This pins the harness's own lists and text, which
-        ``Bench.java`` keeps alike by hand (held below)."""
+        a box; phase 3's ``still``, the box come still, follows them, and
+        the core set's third group's ``random_tick``, the growth step, last.
+        ``put`` and ``random_tick`` are off the reserved list, which keeps
+        the two ops later phases bring, and no op is both. The module
+        docstring's first table lists the steps in ``STEP_OPS`` order, and
+        its second names protocol 1's three new ops. This pins the harness's
+        own lists and text, which ``Bench.java`` keeps alike by hand (held
+        below)."""
         self.assertEqual(gh.STEP_OPS, (
             "snapshot", "wake", "record", "wait_until", "watch", "use", "press", "pulse",
-            "drop", "time", "wait", "sample", "put", "loose", "still"))
-        self.assertEqual(gh.RESERVED_OPS, {"spawn": "4", "player": "5", "random_tick": "MC"})
+            "drop", "time", "wait", "sample", "put", "loose", "still", "random_tick"))
+        self.assertEqual(gh.RESERVED_OPS, {"spawn": "4", "player": "5"})
         self.assertFalse(set(gh.STEP_OPS) & set(gh.RESERVED_OPS))
         steps, protocol_one = docstring_tables(gh.__doc__)
         self.assertEqual(tuple(steps), gh.STEP_OPS)
-        self.assertEqual(protocol_one, ["put_abs", "entities_abs"])
+        self.assertEqual(protocol_one, ["put_abs", "entities_abs", "random_tick_abs"])
+        with open(gh.BENCH_JAVA, encoding="utf-8") as handle:
+            code = java_code(handle.read())
+        self.assertIn('Map.of(\n                "spawn", "4", "player", "5");', code)
+        self.assertNotIn('"random_tick", "MC"', code)
+
+    def test_random_tick_grows_the_box_after_the_levels_tick(self):
+        """The driver's growth step: checked as a box, its ticks 1 to 72000
+        and its until's ``at`` inside the box and its block one the game
+        has; each copy's growth its own, an event ``random_tick`` naming the
+        box, the ticks and the until, and the copy's last stimulus; ticked
+        once a call after the pulses end and before the samples, every cell
+        whose state ``isRandomlyTicking`` handed its own ``randomTick`` with
+        the level's random, ended at its tick plus ``ticks`` or by its
+        until read after the box was ticked; an execution not ended while
+        one runs; and protocol 1's ``random_tick_abs`` ticked first in its
+        pump, its run not ended while one runs. This pins the driver's own
+        text."""
+        check = java_code(bench_java_method("void check(JsonObject step)"))
+        grow = check[check.index('case "random_tick"'):check.index('case "still"')]
+        for words in ("box(step);", 'integer(step.get("ticks"), "ticks", 1, 72000);',
+                      'inside(until.get("at"));', 'Growth.block(string(until, "block")'):
+            self.assertIn(words, grow)
+        perform = java_code(bench_java_method("void randomTick(JsonObject step, long now)"))
+        for words in ('event(now, "random_tick")', "growths.add(new Growth(",
+                      "copy.world(asked.get(\"at\"))", "now + ticks",
+                      "copy.lastStimulus = now;", 'event.add("until", asked);'):
+            self.assertIn(words, perform)
+        tick = java_code(bench_java_method("boolean tick(ServerLevel level, long now)"))
+        self.assertIn("if (end <= now) {", tick)
+        self.assertIn("state.isRandomlyTicking()", tick)
+        self.assertIn("state.randomTick(level, pos, level.getRandom());", tick)
+        self.assertLess(tick.index("randomTick("), tick.index("until != null"))
+        with open(gh.BENCH_JAVA, encoding="utf-8") as handle:
+            code = java_code(handle.read())
+        self.assertIn("            endPulses(now);\n            Growth.due(level, growths, now);\n"
+                      "            sampleDue(now);\n            advance(now);", code)
+        self.assertIn("if (pulses.isEmpty() && samplers.isEmpty() && growths.isEmpty()) {",
+                      java_code(bench_java_method("void advance(long now)")))
+        pump = java_code(bench_java_method("void pump(long tick)"))
+        self.assertLess(pump.index("Growth.due(level, growths, tick);"),
+                        pump.index("sampler.at(tick);"))
+        self.assertIn("tick >= resumeAt && growths.isEmpty()", pump)
+        self.assertIn('case "random_tick_abs" -> {', code)
 
     def test_the_driver_checks_and_performs_every_step_and_no_other(self):
         """``Bench.java`` keeps ``STEP_OPS`` by hand: the switch that checks
@@ -2661,6 +2863,97 @@ class JudgeTests(unittest.TestCase):
                                                                    "minecraft:stone"))))))
         self.assertTrue(pm.deterministic_required(self.case))
 
+    def test_a_growth_is_a_random_tick_and_its_windows_count_from_it(self):
+        """A ``Grow`` is written as the driver's ``random_tick`` -- its box,
+        its ticks and its until as ``{at, block}``, none where it has none
+        -- and judged as a stimulus: its event is the copy's last stimulus,
+        a window after it counts from its tick, and a window counted from
+        another is the harness's fault. A case holding one is judged on its
+        assertions alone."""
+        cane = "minecraft:sugar_cane"
+        grow = Grow((1, 1, 1), (1, 1, 0), 40, until=((1, 1, 0), cane))
+        case = item_case((Wake(), grow, Expect((1, 1, 0), block=cane, within=36,
+                                               name="grown")))
+        self.assertEqual(pm.protocol_steps(case.scenario)[1], {
+            "op": "random_tick", "from": [1, 1, 0], "to": [1, 1, 1], "ticks": 40,
+            "until": {"at": [1, 1, 0], "block": cane}})
+        plain = item_case((Wake(), Grow((0, 1, 0), (2, 1, 2), 7)))
+        self.assertEqual(pm.protocol_steps(plain.scenario)[1], {
+            "op": "random_tick", "from": [0, 1, 0], "to": [2, 1, 2], "ticks": 7})
+        self.assertFalse(pm.deterministic_required(case))
+        self.assertFalse(pm.deterministic_required(plain))
+        self.assertEqual(pm.runnable_faults(case, DV), [])
+
+        def events(since=20):
+            return [dict(WOKEN),
+                    {"tick": 20, "op": "random_tick", "from": [1, 1, 0], "to": [1, 1, 1],
+                     "ticks": 40, "until": {"at": [1, 1, 0], "block": cane}},
+                    {"tick": 20, "op": "wait_until", "label": "grown", "at": [1, 1, 0],
+                     "since": since, "satisfied": 51, "state": f"{cane}[age=0]"}]
+
+        found = pm.evaluate(case, items_copy(case, events()))
+        self.assertEqual((found.held, found.measures), (True, {"grown": 31}))
+        with self.assertRaises(ValueError) as caught:
+            pm.evaluate(case, items_copy(case, events(since=0)))
+        self.assertIn("the last stimulus was at tick 20", str(caught.exception))
+        missing = events()[:1] + events()[2:]
+        with self.assertRaises(ValueError):
+            pm.evaluate(case, items_copy(case, missing))
+
+    def test_the_bench_grows_a_cane_and_a_stem_and_its_twin_misses(self):
+        """``bench.random_tick``, facing south, expected to pass, and its
+        twin, expected to fail, the cane's half of its layout and its
+        scenario alone, a layout of its own (two rules pin no one layout at
+        one frame): the cane's first growth covers its column and only
+        that, the twin's covers a column where nothing ticks at random, and
+        the second growth covers the stem and the witness cane, until the
+        stem has attached. Every cell that ticks at random (``block_facts``'
+        ``random_ticks``) is one of the three plants or the stem's farmland;
+        the waters are boxed in."""
+        grown, missed = bench("bench.random_tick"), bench("bench.random_tick_twin")
+        self.assertEqual((grown.expect, missed.expect), ("pass", "fail"))
+        for rule in ("bench.random_tick", "bench.random_tick_twin"):
+            self.assertEqual([(c.facing, c.mirrored) for c in SELF_TESTS if c.rule == rule],
+                             [("south", False)])
+        self.assertNotEqual(grown.pin, missed.pin)
+        cells = sc.layout_cells(grown.layout)
+        alone = sc.layout_cells(missed.layout)
+        self.assertEqual({c: alone[c] for c in alone if alone[c] != cells.get(c)}, {})
+        self.assertEqual(sorted(c for c in cells if cells[c] != alone.get(c)),
+                         [(0, 2, 3), (1, 1, 3), (1, 2, 2), (1, 2, 3), (1, 2, 4), (2, 1, 3),
+                          (3, 1, 3), (3, 2, 3), (4, 1, 2), (4, 1, 3), (4, 1, 4), (5, 1, 3)])
+        ticking = sorted(cell for cell, state in cells.items()
+                         if block_facts.mechanics(state.name, state.properties).random_ticks)
+        self.assertEqual(ticking, [(1, 1, 3), (1, 2, 1), (1, 2, 3), (3, 2, 3)])
+
+        def inside(step):
+            return [cell for cell in ticking
+                    if all(lo <= c <= hi for lo, c, hi in zip(step.low, cell, step.high))]
+
+        first, second = (s for s in grown.scenario.steps if isinstance(s, Grow))
+        self.assertEqual((inside(first), first.ticks, first.until), ([(1, 2, 1)], 40, None))
+        self.assertEqual((inside(second), second.ticks),
+                         ([(1, 2, 3), (3, 2, 3)], 600))
+        self.assertEqual(second.until, ((1, 2, 3), "minecraft:attached_pumpkin_stem"))
+        twin_first, = (s for s in missed.scenario.steps if isinstance(s, Grow))
+        self.assertEqual(inside(twin_first), [])
+        self.assertEqual(missed.scenario.steps[:3] + missed.scenario.steps[4:],
+                         grown.scenario.steps[:3] + grown.scenario.steps[4:9])
+        # The cane's top held to the tick: air at 30 after the step, a cane
+        # by 31, so a driver ticking the box twice a tick, or late, fails.
+        _wait, air, cane = grown.scenario.steps[4:7]
+        self.assertEqual((_wait.ticks, air.block, cane.block, cane.within, cane.name),
+                         (30, "minecraft:air", "minecraft:sugar_cane", 31, "grown"))
+        self.assertEqual(air.at, cane.at)
+        for water in ((2, 1, 1), (4, 1, 3)):
+            x, y, z = water
+            around = [(x + 1, y, z), (x - 1, y, z), (x, y, z + 1), (x, y, z - 1), (x, y - 1, z)]
+            self.assertEqual(cells[water].name, "minecraft:water")
+            self.assertTrue(all(cells[c].name not in ("minecraft:air", "minecraft:water")
+                                for c in around), water)
+        self.assertEqual(pm.protocol_steps(grown.scenario)[3]["op"], "random_tick")
+        self.assertFalse(pm.deterministic_required(grown))
+
     def test_a_put_the_game_would_not_take_is_the_cases_failure(self):
         """A put not done is a stimulus failure naming what it found and
         why, and the last stimulus all the same, as a use that met no lever
@@ -3629,6 +3922,44 @@ class GateTests(unittest.TestCase):
                 self.assertIsNotNone(sc.ticker_ordered(case.layout))
                 self.assertEqual(pm.runnable_faults(case, DV), [])
 
+    def test_a_wet_sponge_brought_to_a_furnace_runs_only_in_the_bench(self):
+        """A furnace fed on its three faces is no race for what it smelts
+        and burns, but a wet sponge finished over an empty bucket in slot 1
+        fills it (``AbstractFurnaceBlockEntity.burn``, javap 26.3), and a
+        hopper beside it or under it moves that bucket: so a case that puts,
+        drops or stores a wet sponge there is refused outside the bench,
+        and one smelting anything else is not."""
+        furnace = "minecraft:furnace[facing=south,lit=false]"
+        cells = {(1, 1, 1): furnace, (1, 2, 1): HOPPER,
+                 (0, 1, 1): "minecraft:hopper[enabled=true,facing=east]"}
+        held = {(1, 1, 1): Contents.furnace(), (1, 2, 1): Contents.hopper(cooldown=0),
+                (0, 1, 1): Contents.hopper(cooldown=0)}
+        sponge = "minecraft:wet_sponge"
+        for family, steps, faulted in (
+                ("parts", (Wake(), Put((1, 2, 1), sponge)), True),
+                ("parts", (Wake(), Drop((1, 2, 1), sponge)), True),
+                ("bench", (Wake(), Put((1, 2, 1), sponge)), False),
+                ("parts", (Wake(), Put((1, 2, 1), "minecraft:raw_iron"),
+                           Put((0, 1, 1), "minecraft:bucket")), False)):
+            with self.subTest(family=family, steps=steps):
+                case = item_case(steps, cells=cells, block_entities=held,
+                                 family=family, size=(3, 3, 3))
+                self.assertIsNone(sc.ticker_ordered(case.layout))
+                found = pm.runnable_faults(case, DV)
+                self.assertEqual(bool(found), faulted, found)
+                if faulted:
+                    self.assertEqual(found, [
+                        "items.test (south): a hopper reaches slot 1 of the furnace at "
+                        "(1, 1, 1), and the case puts or drops a wet sponge, which fills "
+                        "a bucket there or not -- " + sc._TICKER_WHY])
+        stored = dict(held)
+        stored[(1, 2, 1)] = Contents.hopper([Stack(sponge)], cooldown=0)
+        case = item_case((Wake(),), cells=cells, block_entities=stored,
+                         family="parts", size=(3, 3, 3))
+        found = pm.runnable_faults(case, DV)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("the case stores a wet sponge", found[0])
+
     def test_an_entity_no_case_here_writes_is_refused_naming_its_phase(self):
         """An entity of a kind no contents value writes is refused before any
         launch, naming the phase that brings it into the bench; one that
@@ -3911,6 +4242,85 @@ class GateTests(unittest.TestCase):
         for bad in ("bench.lamp_line:toggle", "a:up:s", "a:west:left:s"):
             with self.assertRaises(NBTError):
                 pm._parse_replace([bad])
+
+    def chance_cases(self):
+        """Cases judged on their assertions alone: a daylight detector,
+        which reads the sky on the game time's beat, so where that falls
+        is chance (the layout alone, as ``deterministic_required`` reads
+        it); and a growth, whose random ticks draw on the level's random."""
+        detector = SimpleNamespace(
+            layout=pm._layout((3, 2, 3), {(1, 1, 1): "minecraft:daylight_detector"}, DV),
+            scenario=Scenario("rest", (Wake(),)))
+        grown = pm.compile_layout_cases(
+            "stub.grown", "stubs", pm._layout((3, 2, 3), {}, DV),
+            (Scenario("grow", (Wake(), Grow((0, 1, 0), (2, 1, 2), 40))),),
+            frames=(("south", False),))[0]
+        for case in (detector, grown):
+            self.assertFalse(pm.deterministic_required(case))
+        return detector, grown
+
+    def test_gate_five_holds_a_trace_only_where_a_case_must_leave_one(self):
+        """A case judged on its assertions alone records a trace where its
+        copies happened to agree and None where they did not, so its trace
+        moving is chance: a committed record with a trace against a rerun
+        with none, and the other way, is no fault, while either with its
+        verdict changed is one. A case that must leave one trace and leaves
+        another is a fault, as it always was, and so is a trace moving
+        where no case is given."""
+        must = self.case
+        self.assertTrue(pm.deterministic_required(must))
+
+        def record(verdict="pass", trace="t"):
+            found = self.records(verdict=verdict)
+            found["trace"] = None if trace is None else trace * 64
+            return found
+
+        for chance, (before, after) in itertools.product(
+                self.chance_cases(), (("t", None), (None, "t"), ("t", "u"))):
+            committed = {"game": "26.3", "cases": [record(trace=before)]}
+            with self.subTest(chance=chance.scenario.name, before=before, after=after):
+                self.assertEqual(pm.same_case_faults([record(trace=after)], committed, "26.3",
+                                                     cases=[chance]), [])
+                moved = pm.same_case_faults([record("fail", trace=after)], committed,
+                                            "26.3", cases=[chance])
+                self.assertEqual(len(moved), 1)
+                self.assertIn("pass with trace", moved[0])
+                self.assertIn("this run's fail", moved[0])
+                self.assertEqual(len(pm.same_case_faults([record(trace=after)], committed,
+                                                         "26.3", cases=[must])), 1)
+                self.assertEqual(len(pm.same_case_faults([record(trace=after)], committed,
+                                                         "26.3")), 1)
+        committed = {"game": "26.3", "cases": [record()]}
+        self.assertEqual(pm.same_case_faults([record()], committed, "26.3", cases=[must]), [])
+        with self.assertRaises(ValueError):
+            pm.same_case_faults([record()], committed, "26.3", cases=[])
+
+    def test_gate_five_still_holds_a_trace_judged_on_assertions_for_anything_else(self):
+        """Only a detector's or a growth's trace is chance to gate 5
+        (``trace_by_chance``): a case judged on its assertions alone for a
+        dropped item -- as the locks' item frames and the parts' frame and
+        plate rigs are for their entities, every one of which has always
+        recorded one trace -- keeps its trace held, so a move there is
+        refused unless ``--replace`` names it."""
+        dropped = SimpleNamespace(layout=pm._layout((3, 2, 3), {}, DV),
+                                  scenario=Scenario("d", (Wake(),
+                                                          Drop((1, 1, 1), "minecraft:stone"))))
+        self.assertFalse(pm.deterministic_required(dropped))
+        self.assertFalse(pm.trace_by_chance(dropped))
+        self.assertFalse(pm.trace_by_chance(self.case))
+        for chance in self.chance_cases():
+            self.assertTrue(pm.trace_by_chance(chance))
+        # The detector read as the game loads it: no namespace is minecraft's.
+        bare = SimpleNamespace(layout=pm._layout((3, 2, 3), {(1, 1, 1): "daylight_detector"},
+                                                 DV),
+                               scenario=Scenario("rest", (Wake(),)))
+        self.assertTrue(pm.trace_by_chance(bare))
+        committed = {"game": "26.3", "cases": [dict(self.records(), trace="t" * 64)]}
+        for after in (None, "u" * 64):
+            with self.subTest(after=after):
+                moved = dict(self.records(), trace=after)
+                self.assertEqual(len(pm.same_case_faults([moved], committed, "26.3",
+                                                         cases=[dropped])), 1)
 
     def test_fixtures_of_two_games_or_two_drivers(self):
         other = dict(HEADER, bench="c" * 64)
@@ -4260,6 +4670,147 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(len({id(layout) for layout in layouts}), 1)
                 self.assertIsNotNone(layouts[0])
                 self.assertEqual(sc._content(layouts[0]), sc._content(case.layout))
+
+
+class ChanceGroupTests(unittest.TestCase):
+    """A failing record whose case's trace is chance keeps a bounded sample
+    of its groups (``probe_machines.recorded_groups``). GourdFarm's twin is
+    why. Its stem fruits on a random tick, so 2,720 copies a frame split
+    into 673 to 809 traces, each failing at ``cut0_0``. Kept whole, the
+    probe wrote ``gourds.json`` at 72.6 MB, 65.2 MB of it those traces
+    (G-gourds, 2026-12-01). These copies are built here, a growth that
+    fails in a trace of its own in every copy, and nothing here reads the
+    vendored file."""
+
+    #: The size no family fixture reaches: GitHub warns at 50 MB, and the
+    #: largest family before the farms was ``clocks.json``, 1.74 MB.
+    FIXTURE_BOUND = 5_000_000
+
+    def setUp(self):
+        self.grown = pm.compile_layout_cases(
+            "stub.grown", "stubs", pm._layout((3, 2, 3), {}, DV),
+            (Scenario("grow", (Wake(), Grow((0, 1, 0), (2, 1, 2), 40))),),
+            frames=(("south", False),))[0]
+        self.assertTrue(pm.trace_by_chance(self.grown))
+
+    def observed(self, case, count, *, failures=3):
+        """``count`` copies of ``case``, each failing ``failures`` times in
+        a trace of its own and each measuring ``grown`` at its index; and
+        the traces by digest."""
+        sweep = pm.plan_sweep(case, (0, 5 + case.reference[1], 0))
+        references = [copy.reference for copy in sweep.copies
+                      if copy.hash_class.interior][:count]
+        self.assertEqual(len(references), count)
+        found, traces = [], {}
+        for index, reference in enumerate(references):
+            digest = f"{index + 1:064x}"
+            traces[digest] = {"events": [{"tick": index}], "samples": [],
+                              "snapshots": {}}
+            failed = tuple(pm.Failure(case.local.name, f"grown{index}_{n}", (0, 1, 0),
+                                      "minecraft:stone", "minecraft:air", 40 + n,
+                                      "assertion")
+                           for n in range(failures))
+            outcome = pm.Outcome(digest, False, failed, {"grown": index}, 0,
+                                 frozenset(), frozenset())
+            found.append(pm.Observed(1, 1, f"c{index:03d}", reference, outcome))
+        return found, traces
+
+    def test_a_chance_failure_past_the_bound_keeps_the_groups_its_failures_name(self):
+        """Fifteen copies, fifteen traces, three failures each: the eight
+        failures listed are the first three copies', so the record keeps
+        those three groups and names ``groups_met`` 15. The fixture
+        composed holds those three traces and no other. What the record
+        says of every copy is still every copy's: none held, the measure's
+        spread 0 to 14 and the classes the fifteen stood at. The family
+        reader reads it back."""
+        observed, traces = self.observed(self.grown, pm.CHANCE_GROUPS + 5)
+        judgment = pm.verdict_of(self.grown, observed, traces)
+        self.assertEqual((judgment.verdict, len(judgment.groups)), ("fail", 15))
+        kept, met = pm.recorded_groups(judgment)
+        firsts = [f"{n:064x}" for n in (1, 2, 3)]
+        self.assertEqual(([group.trace for group in kept], met), (firsts, 15))
+        self.assertEqual(judgment.failure_traces, tuple(firsts))
+        record = pm.case_record(judgment)
+        self.assertEqual([group["trace"] for group in record["groups"]], firsts)
+        self.assertEqual(record["groups_met"], 15)
+        self.assertEqual((record["held"], record["runs"]["copies"], len(record["failures"])),
+                         (0, 15, 8))
+        self.assertEqual(record["spread"]["grown"], [0, 14])
+        self.assertEqual(set(record["classes"]),
+                         {c for g in judgment.groups for c in g.classes})
+        data = json.loads(pm.compose_family("stubs", HEADER, [judgment]))
+        self.assertEqual(sorted(data["traces"]), firsts)
+        read, = sc.fixture_cases(data, source="a composed stub")
+        self.assertEqual((read.verdict, read.held, read.copies), ("fail", 0, 15))
+
+    def test_at_the_bound_or_where_the_trace_is_no_chance_every_group_is_kept(self):
+        """Ten traces of a growth are kept whole, as every chance record
+        committed before the farms was (DaylightClock's twin at ``dusk``
+        split ten ways at most), and so are fifteen of a case that must
+        leave one trace, whose groups are sites, not chance."""
+        observed, traces = self.observed(self.grown, pm.CHANCE_GROUPS)
+        record = pm.case_record(pm.verdict_of(self.grown, observed, traces))
+        self.assertEqual(len(record["groups"]), pm.CHANCE_GROUPS)
+        self.assertNotIn("groups_met", record)
+        must = box_case((3, 2, 3), dust=False, steps=(Wake(),), family="stubs")
+        self.assertFalse(pm.trace_by_chance(must))
+        observed, traces = self.observed(must, 15)
+        record = pm.case_record(pm.verdict_of(must, observed, traces))
+        self.assertEqual(len(record["groups"]), 15)
+        self.assertNotIn("groups_met", record)
+
+    def test_a_pass_keeps_no_group_and_names_none_met(self):
+        observed, traces = self.observed(self.grown, 15, failures=0)
+        observed = [o._replace(outcome=o.outcome._replace(held=True)) for o in observed]
+        judgment = pm.verdict_of(self.grown, observed, traces)
+        self.assertEqual(judgment.verdict, "pass")
+        self.assertEqual(pm.recorded_groups(judgment), ((), None))
+        record = pm.case_record(judgment)
+        self.assertEqual((record["groups"], record.get("groups_met")), (None, None))
+
+    def test_the_reader_refuses_a_groups_met_that_says_nothing_or_too_much(self):
+        """``groups_met`` names how many groups a failure split into where
+        it keeps fewer. The reader refuses it on a pass, where it keeps as
+        many as it met or more, and where the groups kept and one copy for
+        each left out are more copies than ran."""
+        observed, traces = self.observed(self.grown, 15)
+        data = json.loads(pm.compose_family(
+            "stubs", HEADER, [pm.verdict_of(self.grown, observed, traces)]))
+        record = data["cases"][0]
+        for change, words in (({"groups_met": 3}, "written only where it keeps fewer"),
+                              ({"groups_met": 14.5}, "groups_met is a whole number"),
+                              ({"groups_met": 20}, "more than its 15 copies"),
+                              ({"verdict": "pass", "held": 15, "failures": None},
+                               "only a failure keeps fewer groups")):
+            with self.subTest(change=change):
+                broken = dict(data, cases=[dict(record, **change)])
+                with self.assertRaises(NBTError) as raised:
+                    sc.fixture_cases(broken, source="a stub")
+                self.assertIn(words, str(raised.exception))
+
+    def test_a_development_run_names_what_it_would_write_and_how_big(self):
+        printed = io.StringIO()
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "stubs.json")
+            with mock.patch("sys.stdout", printed):
+                self.assertEqual(pm.conclude([(path, "x" * 1234 + "\n")], [], [],
+                                             vendor=False), 0)
+            self.assertFalse(os.path.exists(path))
+        self.assertIn("a development run: nothing written (1 files would change)",
+                      printed.getvalue())
+        self.assertIn(": 1,235 bytes", printed.getvalue())
+
+    def test_no_family_fixture_is_past_the_bound(self):
+        """Every family fixture under ``fixtures/machines/`` is under
+        :attr:`FIXTURE_BOUND`. A record that kept every chance trace of a
+        twin made one 72.6 MB."""
+        directory = os.path.join(_ROOT, "fixtures", "machines")
+        sizes = {name: os.path.getsize(os.path.join(directory, name))
+                 for name in sorted(os.listdir(directory)) if name.endswith(".json")}
+        self.assertIn("clocks.json", sizes)
+        over = {name: size for name, size in sizes.items() if size >= self.FIXTURE_BOUND}
+        self.assertEqual(over, {}, "rerun the family past the bound: "
+                         "python tools/probe_machines.py --version 26.3 --family F")
 
 
 class RaceTests(unittest.TestCase):
@@ -5573,6 +6124,251 @@ class MotionHarness(FakeHarness):
                            events=self.events, snapshots=self.snapshots)
 
 
+class TilingComposeTests(unittest.TestCase):
+    """The tiling keys of a record of a tiled circuit, and ``TILINGS``
+    composed from them (DESIGN G4, the probe's half)."""
+
+    IRON = ("minecraft:iron_ingot",)
+    GOLD = ("minecraft:gold_ingot",)
+
+    def judgments(self, circuit, rule, frames=FRAMES[:2], family="tiled"):
+        cases = pm.compile_circuit_cases(rule, family, circuit,
+                                         (Scenario("rest", (Wake(),)),),
+                                         expect="pass", frames=frames)
+        return [pm.judge(case, [(1, 1, {"copies": [driver_copy(
+            case, (0, 5, 0), label="c000", events=[dict(WOKEN)])]})]) for case in cases]
+
+    def failed(self, record):
+        """``record`` as a case that failed in its one copy."""
+        record.update(verdict="fail", held=0, failures=[
+            {"scenario": "rest", "expect": "the wake", "launch": 1, "repeat": 1,
+             "copy": "c000", "observed": None, "tick": None}])
+
+    def tiled_fixture(self, frames=FRAMES[:2]):
+        """One tiling at counts 1, 2 and 3 in one family, a fourth layout of
+        no tiling beside it: count 1 holding iron, count 2 iron and gold,
+        count 3 gold, gold and nothing."""
+        circuits = {1: TiledCircuit(1, (self.IRON,)),
+                    2: TiledCircuit(2, (self.IRON, self.GOLD)),
+                    3: TiledCircuit(3, (self.GOLD, self.GOLD, ()))}
+        judgments = []
+        for count, circuit in circuits.items():
+            judgments += self.judgments(circuit, f"tiled_{count}", frames=frames)
+        judgments += self.judgments(stub_circuit(), "untiled", frames=frames)
+        data = json.loads(pm.compose_family("tiled", HEADER, judgments))
+        pins = {count: circuit.layout_digest() for count, circuit in circuits.items()}
+        return data, pins
+
+    def test_a_record_of_a_tiled_circuit_carries_its_tiling(self):
+        """Where a circuit declares tiles, each record carries its tiling
+        digest, the placed one at its frame, its count of units and each
+        unit's filling of the item class, which the readers read back as
+        ``CaseRecord.tiling``, ``placed_tiling``, ``tiles`` and ``items``;
+        a circuit declaring none writes none of the four, and a layout
+        compiled after a tiled circuit under its case id carries none of
+        its tiling."""
+        circuit = TiledCircuit(3, (self.GOLD, (), self.IRON + self.GOLD))
+        judgments = self.judgments(circuit, "tiled_3")
+        records = [pm.case_record(j) for j in judgments]
+        self.assertEqual(
+            [(r["tiling"], r["placed_tiling"], r["tiles"], r["items"]) for r in records],
+            [("d" * 64, TiledCircuit.turned_digest(facing, mirrored), 3,
+              [["minecraft:gold_ingot"], [],
+               ["minecraft:gold_ingot", "minecraft:iron_ingot"]])
+             for facing, mirrored in FRAMES[:2]])
+        read = sc.fixture_cases(json.loads(pm.compose_family("tiled", HEADER, judgments)))
+        self.assertEqual([(r.tiling, r.placed_tiling, r.tiles, r.items) for r in read],
+                         [("d" * 64, TiledCircuit.turned_digest(facing, mirrored), 3,
+                           (self.GOLD, (), ("minecraft:gold_ingot",
+                                            "minecraft:iron_ingot")))
+                          for facing, mirrored in FRAMES[:2]])
+        plain = pm.case_record(self.judgments(stub_circuit(), "untiled")[0])
+        self.assertFalse({"tiling", "placed_tiling", "tiles", "items"} & set(plain))
+        self.assertEqual(sc.fixture_cases({"format": 1, "family": "tiled", **HEADER,
+                                           "cases": [plain], "traces": {}})[0][-4:],
+                         (None, None, None, None))
+        [case] = pm.compile_circuit_cases("tiled_3", "tiled", circuit,
+                                          (Scenario("rest", (Wake(),)),), expect="pass",
+                                          frames=FRAMES[:1])
+        self.assertIn(case.id, pm._TILING)
+        [again] = pm.compile_layout_cases(case.rule, case.family, case.layout,
+                                          (case.local,), frames=FRAMES[:1])
+        self.assertNotIn(again.id, pm._TILING)
+
+    def test_the_readers_refuse_tiling_keys_that_are_not_whole(self):
+        """The four tiling keys are written together or not at all; the
+        digests are digests, the count is 1 or more, and ``items`` holds a
+        filling of sorted ids a unit, or none."""
+        data, _ = self.tiled_fixture(frames=FRAMES[:1])
+        record = next(r for r in data["cases"] if r.get("tiling"))
+        sc.fixture_cases(data)
+        for change, words in (
+                ({"items": None}, "are written together, or none is"),
+                ({"placed_tiling": None}, "are written together, or none is"),
+                ({"tiling": "d" * 63}, "tiling is a digest"),
+                ({"tiles": 0}, "tiles is the count of units"),
+                ({"tiles": True}, "tiles is the count of units"),
+                ({"items": [["minecraft:iron_ingot"], []]}, "holds 2 fillings"),
+                ({"items": [["minecraft:iron_ingot", "minecraft:gold_ingot"]]},
+                 "items is a list of fillings"),
+                ({"items": [["minecraft:iron_ingot", "minecraft:iron_ingot"]]},
+                 "items is a list of fillings"),
+                ({"items": [[""]]}, "items is a list of fillings")):
+            with self.subTest(change=change):
+                broken = json.loads(json.dumps(data))
+                target = next(r for r in broken["cases"] if r["pin"] == record["pin"])
+                target.update(change)
+                with self.assertRaises(NBTError) as caught:
+                    sc.fixture_cases(broken)
+                self.assertIn(words, str(caught.exception))
+        # No filling at all is a tiling whose tiles name no item class.
+        broken = json.loads(json.dumps(data))
+        next(r for r in broken["cases"] if r["pin"] == record["pin"])["items"] = []
+        self.assertEqual(sc.fixture_cases(broken)[0].items, ())
+
+    def test_tilings_are_composed_and_read_back_with_a_failing_count(self):
+        """``TILINGS`` lists each tiling any record carries, last in the
+        table: each count's pin, fails included; its placed tiling digest
+        at each frame, in ``FRAMES`` order; and the distinct fillings of the
+        layouts that passed at a frame, so a count that failed everywhere
+        adds none. Gate 7 holds it, the tiled proof reads it, and its text
+        passes the word scan. Fixtures whose records carry no tiling
+        compose the text they did."""
+        from heaton_voxel.craft.build.machines import proof
+
+        frames = FRAMES[:4]
+        self.assertNotEqual(sorted(frames), list(frames))
+        data, pins = self.tiled_fixture(frames=frames)
+        for record in data["cases"]:
+            if record["pin"] == pins[2]:
+                self.failed(record)
+        families = {"tiled": data}
+        text = pm.compose_proven(families, HEADER)
+        self.assertLess(text.index("PLAYED: dict"), text.index("TILINGS: dict"))
+        self.assertNotIn("CLASSES: dict", text)
+        wanted = {"d" * 64: pm.Tiling(
+            ((1, pins[1]), (2, pins[2]), (3, pins[3])),
+            tuple((facing, mirrored, TiledCircuit.turned_digest(facing, mirrored))
+                  for facing, mirrored in frames),
+            ((), self.GOLD, self.IRON))}
+        self.assertEqual(pm.tiling_table(families), wanted)
+        module = pm._composed(text)
+        self.assertEqual(module.Tiling._fields, ("counts", "placed", "fillings"))
+        self.assertEqual({k: tuple(v) for k, v in module.TILINGS.items()},
+                         {k: tuple(v) for k, v in wanted.items()})
+        self.assertEqual(pm.readback_faults(text, families), [])
+        self.assertEqual(unexcused(scan_source(text, path=pm.PROVEN_PATH)), [])
+        # The tiled proof reads the entry, and finds the failing count's
+        # verdict where t1 asks for it.
+        counts, placed, fillings = proof._tiling_entry(module.TILINGS["d" * 64], "d" * 64)
+        self.assertEqual(counts, {1: pins[1], 2: pins[2], 3: pins[3]})
+        self.assertEqual(len(placed), 4)
+        self.assertEqual(fillings, ((), self.GOLD, self.IRON))
+        self.assertEqual({v.outcome for v in module.VERDICTS[pins[2]]}, {"fail"})
+        # A count that passed at one frame and failed at another still
+        # adds its fillings; one that failed at every frame adds none.
+        data, pins = self.tiled_fixture(frames=frames)
+        for record in data["cases"]:
+            if record["pin"] == pins[2] and record["facing"] != "south":
+                self.failed(record)
+            if record["pin"] == pins[3]:
+                self.failed(record)
+        self.assertEqual(pm.tiling_table({"tiled": data})["d" * 64].fillings,
+                         (self.GOLD, self.IRON))
+        # The tiling keys stripped, the table is what it was before them.
+        bare = {"tiled": dict(families["tiled"], cases=[
+            {k: v for k, v in r.items()
+             if k not in ("tiling", "placed_tiling", "tiles", "items")}
+            for r in families["tiled"]["cases"]])}
+        plain = pm.compose_proven(bare, HEADER)
+        self.assertNotIn("TILINGS", plain)
+        self.assertNotIn("class Tiling", plain)
+        self.assertTrue(text.startswith(plain))
+        self.assertEqual(pm.readback_faults(plain, bare), [])
+        self.assertTrue(pm.readback_faults(plain, families))
+        # Gate 7 reads the table: a count's pin changed, a filling
+        # dropped, or the table gone.
+        entry = f'            (2, "{pins[2]}"),\n'
+        filling = '            ("minecraft:gold_ingot",),\n'
+        for old, new in ((entry, f'            (2, "{"f" * 64}"),\n'),
+                         (filling, ""),
+                         (text[text.index("\n\nclass Tiling"):], "\n")):
+            with self.subTest(old=old[:40]):
+                self.assertEqual(text.count(old), 1)
+                self.assertTrue(pm.readback_faults(text.replace(old, new), families))
+        # And its fields: every value the same, a field renamed.
+        with self.subTest(field="fillings"):
+            renamed = text
+            for old, new in (("    fillings: tuple\n", "    filling: tuple\n"),
+                             ("        fillings=(\n", "        filling=(\n")):
+                self.assertIn(old, renamed)
+                renamed = renamed.replace(old, new)
+            self.assertEqual(pm._composed(renamed).Tiling._fields,
+                             ("counts", "placed", "filling"))
+            self.assertTrue(pm.readback_faults(renamed, families))
+
+    def test_a_tiling_whose_layouts_disagree_is_refused(self):
+        """A tiling holds one layout a count, a layout is recorded at one
+        count with one set of fillings, and every count turns alike at a
+        frame: otherwise the composition is refused, naming the pins."""
+        data, pins = self.tiled_fixture()
+        other = TiledCircuit(2, (self.IRON, self.GOLD), floor="minecraft:andesite")
+        self.assertNotEqual(other.layout_digest(), pins[2])
+        data["cases"] += [pm.case_record(j) for j in self.judgments(other, "tiled_2b")]
+        first, second = sorted((pins[2], other.layout_digest()))
+        with self.assertRaises(NBTError) as caught:
+            pm.compose_proven({"tiled": data}, HEADER)
+        self.assertEqual(str(caught.exception), (
+            f"tiling {'d' * 64}: {first} and {second} are both its layout at 2 "
+            f"units: a tiling holds one layout a count"))
+        data, pins = self.tiled_fixture()
+        record = next(r for r in data["cases"]
+                      if r["pin"] == pins[3] and r["facing"] == "west")
+        record["placed_tiling"] = "e" * 64
+        with self.assertRaises(NBTError) as caught:
+            pm.tiling_table({"tiled": data})
+        order = sorted(pins.values())
+        turned = TiledCircuit.turned_digest("west", False)
+        if order[0] == pins[3]:
+            pair, digests = (pins[3], order[1]), ("e" * 64, turned)
+        else:
+            pair, digests = (order[0], pins[3]), (turned, "e" * 64)
+        self.assertEqual(str(caught.exception), (
+            f"tiling {'d' * 64}: {pair[0]} and {pair[1]} were placed facing west as "
+            f"{digests[0]} and {digests[1]}: the tiling text is one at every count, "
+            f"so its layouts turn alike"))
+        data, pins = self.tiled_fixture()
+        record = next(r for r in data["cases"]
+                      if r["pin"] == pins[1] and r["facing"] == "west")
+        record.update(tiles=3, items=[[], [], []])
+        with self.assertRaises(NBTError) as caught:
+            pm.tiling_table({"tiled": data})
+        self.assertIn(f"the layout {pins[1]} is recorded at 1 units holding "
+                      f"[('minecraft:iron_ingot',)] and at 3 units", str(caught.exception))
+        # Gate 7 says a refusal as a fault rather than raising.
+        data, pins = self.tiled_fixture()
+        text = pm.compose_proven({"tiled": data}, HEADER)
+        record = next(r for r in data["cases"] if r["pin"] == pins[3])
+        record["placed_tiling"] = "e" * 64
+        faults = pm.readback_faults(text, {"tiled": data})
+        self.assertTrue(any(f.startswith("the fixtures' tilings do not compose")
+                            for f in faults))
+
+    def test_the_shipped_table_holds_a_tiling_table_only_where_a_record_carries_one(self):
+        """The committed fixtures compose to the committed ``proven.py``
+        (``ComposeTests``), and its ``TILINGS`` is there exactly where a
+        committed record carries a tiling: before the tiled rules' runs,
+        none does, and the table holds none."""
+        families = shipped_families()
+        text = committed(pm.PROVEN).decode("utf-8")
+        carried = pm._carries_tilings(families)
+        self.assertEqual("TILINGS: dict" in text, carried)
+        self.assertEqual(hasattr(proven, "TILINGS"), carried)
+        if carried:
+            self.assertEqual({k: tuple(v) for k, v in proven.TILINGS.items()},
+                             {k: tuple(v) for k, v in pm.tiling_table(families).items()})
+
+
 class MotionGateTests(unittest.TestCase):
     """Gate 8, ``motion_faults``, over synthetic traces with a stub motion
     model patched in by name and stub rig tables: each fault 8.1 to 8.10
@@ -6083,9 +6879,12 @@ class MotionGateTests(unittest.TestCase):
         code, printed = self.run_main(case, self.motion)
         self.assertEqual(code, 0, printed)
         lines = printed.splitlines()
-        self.assertEqual(lines[-2:], [
-            "a development run: nothing written (2 files would change)",
-            "gate 8: 2 travels of 1 cases replayed, 0 still poses with none"])
+        self.assertEqual(lines[-4], "a development run: nothing written (2 files would change)")
+        self.assertEqual(lines[-1],
+                         "gate 8: 2 travels of 1 cases replayed, 0 still poses with none")
+        # Each file it would write, named with its size.
+        self.assertTrue(all(line.startswith("  would write ") and line.endswith(" bytes")
+                            for line in lines[-3:-1]), lines[-3:-1])
         blocked = StubMotion({((1, 1, 1), True): StubBlocked((1, 1, 1), "start", (2, 1, 1)),
                               ((1, 1, 1), False): RETRACTS})
         code, printed = self.run_main(case, blocked)
@@ -7029,6 +7828,102 @@ class ServerMemoryTests(unittest.TestCase):
                          ([], [gh.TestReport("minecraft:always_pass", 0.5)]))
 
 
+class LaunchBoundTests(unittest.TestCase):
+    """Each launch's server is stopped at a bound its own plan gives it,
+    never at the harness's fixed default: the first ``--all`` over the
+    fourteen committed families, 194 and 195 batches and about 363,000
+    chunks a launch, was stopped at that default's 1,800 s in both launches
+    on 2026-12-01 with about half its cases back, so no run of it could
+    ever vendor."""
+
+    #: Launches run to the end, and the one that was stopped: ``(what,
+    #: chunks, batches, seconds)``, the seconds each took or, for the one
+    #: stopped, about what it needed -- about half its cases back at 1,800 s.
+    MEASURED = (("phase 3's --all, launch 1", 144_246, 42, 1183.7),
+                ("phase 2's --all, launch 1, first try", 69_797, 26, 633.1),
+                ("group 3's gourds at scale, launch 2", 53_383, 56, 636.7),
+                ("group 3's canes at scale, launch 2", 41_084, 48, 529.0),
+                ("a cane prototype, 32 batches", 1_258, 32, 79.6),
+                ("ObserverTap's prototype, 80 batches", 816, 80, 61.4),
+                ("group 3's --all, launch 1, stopped", 363_402, 194, 3600.0),
+                ("group 3's --all, launch 2, stopped", 364_341, 195, 3600.0))
+
+    @staticmethod
+    def plan(chunks, batches):
+        return {"chunks": chunks, "batches": {f"heaton_voxel:bench_{i}": [] for i in
+                                              range(batches)}}
+
+    def test_every_launch_measured_runs_well_inside_its_bound(self):
+        """Every launch measured, at a load of other agents' work, took a
+        third of its bound or less, so a machine three times as busy
+        still finishes; the two that the fixed default stopped needed
+        more than it, which is the fault the bound mends."""
+        for what, chunks, batches, seconds in self.MEASURED:
+            with self.subTest(what):
+                self.assertGreaterEqual(pm.launch_bound(self.plan(chunks, batches)),
+                                        3 * seconds)
+        stopped = [seconds for what, _, _, seconds in self.MEASURED if "stopped" in what]
+        self.assertTrue(stopped)
+        self.assertTrue(all(seconds > gh.TIMEOUT for seconds in stopped))
+
+    def test_a_small_launch_keeps_the_harness_bound_and_a_larger_one_grows(self):
+        """A plan of nothing has the harness's own bound, which every small
+        launch has always run inside; a chunk or a batch more never lowers
+        it, and it is a whole number of seconds."""
+        self.assertEqual(gh.TIMEOUT, 1800.0)
+        self.assertEqual(pm.launch_bound(self.plan(0, 0)), gh.TIMEOUT)
+        last = gh.TIMEOUT
+        for chunks, batches in ((1, 0), (1, 1), (999, 1), (999, 7), (363_402, 194)):
+            bound = pm.launch_bound(self.plan(chunks, batches))
+            self.assertGreaterEqual(bound, last)
+            self.assertEqual(bound, int(bound))
+            last = bound
+        self.assertGreater(last, 2 * gh.TIMEOUT)
+        self.assertEqual(inspect.signature(gh.run).parameters["timeout"].default, gh.TIMEOUT)
+
+    def test_each_launch_hands_the_harness_the_bound_of_its_own_plan(self):
+        """``run_launches`` gives ``game_harness.run`` the bound of the
+        plan it launches, launch by launch, and says it on the launch
+        line; a dry run prints each launch's bound and launches nothing."""
+        fake, given, bounds = FakeHarness(), [], []
+        bound_of = pm.launch_bound
+
+        def harness(cases, version="26.3", **options):
+            # The calibration's two launches keep the harness's own bound.
+            if not any(isinstance(case, gh.CalibrationCase) for case in cases):
+                given.append(options.get("timeout"))
+            return fake(cases, version, **options)
+
+        def recorded(plan):
+            bounds.append(bound_of(plan))
+            return bounds[-1]
+
+        for argv, launcher in (
+                (("--launches", "2", "--repeats", "1"), harness),
+                (("--dry-run",), mock.Mock(side_effect=AssertionError))):
+            given.clear()
+            bounds.clear()
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as scratch:
+                fixtures = os.path.join(scratch, "machines")
+                os.makedirs(fixtures)
+                with mock.patch.object(pm, "read_version", lambda version: VERSION), \
+                        mock.patch.object(pm.game_harness, "run", launcher), \
+                        mock.patch.object(pm, "launch_bound", recorded), \
+                        mock.patch.object(pm, "FIXTURES", fixtures), \
+                        mock.patch.object(pm, "PROVEN", os.path.join(scratch, "proven.py")), \
+                        mock.patch.object(pm, "PLAYER_REACH", "none"), quiet() as out:
+                    self.assertEqual(pm.main(["--version", "26.3", "--rule",
+                                              "bench.observer_rest", *argv]), 0)
+                printed = out.getvalue()
+                self.assertEqual(len(bounds), 2)
+                self.assertTrue(all(bound >= gh.TIMEOUT for bound in bounds))
+                if launcher is harness:
+                    self.assertEqual(given, bounds)
+                for launch, bound in enumerate(bounds, 1):
+                    self.assertRegex(printed, rf"launch {launch}: .*, bound {bound:.0f} s\n")
+                self.assertEqual(os.listdir(fixtures), [])
+
+
 class PinTests(unittest.TestCase):
     """The verdicts, pinned to their layouts: each self-test rebuilt here,
     in pure Python, finds the verdict the shipped ``proven.py`` holds for
@@ -7036,14 +7931,17 @@ class PinTests(unittest.TestCase):
     the piston rigs', LampSwitch's, HopperRun's, RetractableBridge's,
     PistonDoor's and ItemSorter's, the first group's ObserverTap's,
     NightLights', SwitchedLights', RepeaterClock's, HopperClock's and
-    DaylightClock's, and the second group's HatchEntrance's, HiddenDoor's,
-    PistonDoor3's and CombinationLock's -- is the case the code compiles
+    DaylightClock's, the second group's HatchEntrance's, HiddenDoor's,
+    PistonDoor3's and CombinationLock's, and the third group's
+    SmelterArray's, CaneFarm's and GourdFarm's -- is the case the code compiles
     now, and its record is what its traces, judged again, say, at sites the
     planner stands copies at, its casing class its circuit's or none, and
     its travels what its first trace's poses show; the shipped table names
     the two rules after phase 3, PistonDoor and ItemSorter, the first
-    group's six and the second group's four, at 26.3 in every frame, 747
-    verdicts over 271 layouts in all; one block changed
+    group's six, the second group's four and the third group's three,
+    SmelterArray, CaneFarm and GourdFarm, at 26.3 in every frame,
+    :data:`SHIPPED_VERDICTS` verdicts over :data:`SHIPPED_LAYOUTS` layouts
+    in all; one block changed
     finds no verdict, and says so by name; and a record that keeps no trace
     is let by only where it is a pass that may differ by chance, and
     refused by name wherever a trace would be read."""
@@ -7138,7 +8036,9 @@ class PinTests(unittest.TestCase):
         :data:`GROUP1_FAMILIES` counts, and the shipped table held 523
         verdicts over 243 layouts after it: the 339 over 220 before the
         group, and its 184 over 23 -- which the second group's families
-        leave as they were (:data:`BEFORE_GROUP2`), and the whole table now
+        and the third group's bench self-tests and families leave as they
+        were
+        (:data:`BEFORE_GROUP2`), and the whole table now
         :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`. A case no
         verdict pins fails naming the command that runs it."""
         found = {family: 0 for family in GROUP1_FAMILIES}
@@ -7171,7 +8071,9 @@ class PinTests(unittest.TestCase):
         self.assertEqual({v.family for vs in proven.VERDICTS.values() for v in vs}
                          & set(GROUP1_FAMILIES), set(GROUP1_FAMILIES))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if not {v.family for v in found} & set(GROUP2_FAMILIES)}
+                   if not {v.family for v in found}
+                   & (set(GROUP2_FAMILIES) | set(GROUP3_FAMILIES))
+                   and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP2)
         self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
@@ -7194,9 +8096,11 @@ class PinTests(unittest.TestCase):
         family adds the verdicts and layouts :data:`GROUP2_FAMILIES`
         counts, no layout of the group's shares a pin with one before it,
         and the shipped table holds :data:`SHIPPED_VERDICTS` verdicts over
-        :data:`SHIPPED_LAYOUTS` layouts: the 523 over 243 before the group
-        and its 224 over 28. A case no verdict pins fails naming the
-        command that runs it."""
+        :data:`SHIPPED_LAYOUTS` layouts: the 523 over 243 before the group,
+        its 224 over 28, and the third group's two bench self-tests,
+        :data:`GROUP3_BENCH` -- :data:`BEFORE_GROUP3` -- and the third
+        group's families, :data:`GROUP3_FAMILIES`. A case no verdict pins
+        fails naming the command that runs it."""
         found = {family: 0 for family in GROUP2_FAMILIES}
         pins = {family: set() for family in GROUP2_FAMILIES}
         positional = {family: set() for family in GROUP2_FAMILIES}
@@ -7235,10 +8139,110 @@ class PinTests(unittest.TestCase):
                 self.assertEqual({v.family for pin in family_pins
                                   for v in sc.verdicts(pin)}, {family})
         self.assertEqual(
+            BEFORE_GROUP3,
+            (BEFORE_GROUP2[0] + sum(n for n, _ in GROUP2_FAMILIES.values())
+             + GROUP3_BENCH[0],
+             BEFORE_GROUP2[1] + sum(n for _, n in GROUP2_FAMILIES.values())
+             + GROUP3_BENCH[1]))
+        self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
-            (BEFORE_GROUP2[0] + sum(n for n, _ in GROUP2_FAMILIES.values()),
-             BEFORE_GROUP2[1] + sum(n for _, n in GROUP2_FAMILIES.values())))
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (747, 271))
+            (BEFORE_GROUP3[0] + sum(n for n, _ in GROUP3_FAMILIES.values()),
+             BEFORE_GROUP3[1] + sum(n for _, n in GROUP3_FAMILIES.values())))
+        self.assertEqual({v.rule for vs in proven.VERDICTS.values() for v in vs
+                          if v.rule in GROUP3_BENCH_RULES}, set(GROUP3_BENCH_RULES))
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (869, 288))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
+
+    def test_the_shipped_table_names_the_third_groups_three_rules_at_26_3(self):
+        """Every case the third group's catalog samples compile, in each of
+        the eight frames -- SmelterArray's three and its twin
+        (``smelters``), CaneFarm's three, ``harvest`` at each and
+        ``staggered`` from two, and its twin (``canes``), and GourdFarm's
+        three of pumpkins and three of melons and the pumpkin farm's twin
+        (``gourds``) -- finds, by its pin and frame, the shipped verdict of
+        its rule and family, its turned layout placed, every scenario of
+        the case among the verdict's with its digest; a pass for a rule and
+        a fail for a twin; positional at every class and sixteen seamed
+        residues where its layout holds dust or a piston (both farms), and
+        at every class and no residue, one copy an execution covering
+        every site, where it holds neither (the smelter); two launches of
+        five repeats, run in 26.3 at DataVersion 5023. A verdict's residues
+        are those every one of its scenarios ran at. The planner stands a
+        second scenario's seamed copies at the first's residues, and the
+        committed ``canes.json`` was vendored by it (its first run, before
+        that rule, had stood the cane farm's ``harvest`` and ``staggered``
+        of two and of three columns at disjoint residues, which left those
+        verdicts none): so every cane farm verdict names the sixteen
+        residues both its scenarios ran at. So each family adds
+        the verdicts and layouts :data:`GROUP3_FAMILIES` counts, no layout
+        of the group's shares a pin with one before it, and the shipped
+        table holds :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`.
+        A case no verdict pins fails naming the command that runs it."""
+        found = {family: 0 for family in GROUP3_FAMILIES}
+        pins = {family: set() for family in GROUP3_FAMILIES}
+        positional = {family: set() for family in GROUP3_FAMILIES}
+        # The residues each verdict should name, read off its records: those
+        # every scenario of its rule ran at in that frame. Derived rather
+        # than named, so a rerun that stands a farm's scenarios at one set of
+        # residues moves the expectation with it.
+        ran_at: dict = {}
+        for family in GROUP3_FAMILIES:
+            for record in shipped(f"{family}.json")["cases"]:
+                key = (record["rule"], record["facing"], record["mirrored"])
+                seams = frozenset(record["seams"])
+                ran_at[key] = ran_at[key] & seams if key in ran_at else seams
+        for key, case in sorted(compiled_cases().items()):
+            if case.family not in GROUP3_FAMILIES:
+                continue
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored),
+                              scenario=case.local.name):
+                verdict = sc.verdict_for(case.pin, case.facing, case.mirrored)
+                self.assertIsNotNone(verdict, sc.pin_message(case))
+                self.assertIn(case.local.name, verdict.scenarios, sc.pin_message(case))
+                digest = verdict.scenario_digests[verdict.scenarios.index(case.local.name)]
+                self.assertEqual(
+                    (verdict.rule, verdict.family, verdict.placed, digest,
+                     verdict.outcome, verdict.positional, verdict.classes,
+                     verdict.seams, verdict.launches, verdict.repeats,
+                     verdict.game, verdict.data_version),
+                    (case.rule, case.family, case.placed, case.local.digest(),
+                     case.expect, case.positional, proven.ALL_CLASSES,
+                     ran_at[(case.rule, case.facing, case.mirrored)],
+                     pm.LAUNCHES, pm.REPEATS, "26.3", 5023),
+                    sc.pin_message(case))
+                found[case.family] += 1
+                pins[case.family].add(case.pin)
+                if case.positional:
+                    positional[case.family].add(case.rule)
+        self.assertEqual(found, {"smelters": 32, "canes": 48, "gourds": 56})
+        # Both scenarios of a two-scenario farm ran at one set of sixteen
+        # residues, as the planner stands them, so its verdict names all
+        # sixteen and a seamed site at one of them is ``run``.
+        by_scenario: dict = {}
+        for record in shipped("canes.json")["cases"]:
+            self.assertEqual(len(record["seams"]), pm.SEAMS)
+            by_scenario.setdefault((record["rule"], record["facing"], record["mirrored"]),
+                                   []).append(set(record["seams"]))
+        for key, seams in by_scenario.items():
+            with self.subTest(two_scenarios=key):
+                self.assertEqual(len(seams), 1 if key[0] in ("cane_farm_1",
+                                                             "cane_farm_1_twin") else 2)
+                self.assertEqual(len(set.intersection(*seams)), pm.SEAMS)
+        self.assertEqual(positional, {
+            "smelters": set(),
+            "canes": {"cane_farm_1", "cane_farm_2", "cane_farm_3", "cane_farm_1_twin"},
+            "gourds": {f"gourd_farm_{gourd}_{n}" for gourd in ("pumpkin", "melon")
+                       for n in (1, 2, 3)} | {"gourd_farm_pumpkin_1_twin"}})
+        counted = {family: (sum(len(sc.verdicts(pin)) for pin in pins[family]),
+                            len(pins[family])) for family in GROUP3_FAMILIES}
+        self.assertEqual(counted, GROUP3_FAMILIES)
+        for family, family_pins in pins.items():
+            with self.subTest(family=family):
+                self.assertEqual({v.family for pin in family_pins
+                                  for v in sc.verdicts(pin)}, {family})
+        self.assertEqual(
+            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
 
     def test_one_changed_block_fails_the_pin_by_name(self):
@@ -7312,6 +8316,23 @@ class PinTests(unittest.TestCase):
         self.assertEqual(unrecorded, [], sc.pin_message(compiled[unrecorded[0]])
                          if unrecorded else "")
 
+    def test_every_committed_scenario_digests_as_it_did(self):
+        """Every record of every family fixture names a scenario, local and
+        compiled, that the code's case for it digests to now: scenario
+        format 4 added :class:`Grow` and moved no digest, since the header a
+        digest is taken after has said ``scenario 1`` since format 1. Held
+        apart from the judgment of each record above, so that a case the
+        code compiles and no fixture records yet leaves this green."""
+        compiled = compiled_cases()
+        for family, data in sorted(shipped_families().items()):
+            for record in data["cases"]:
+                key = (record["rule"], record["facing"], record["mirrored"],
+                       record["scenario_name"])
+                with self.subTest(family=family, case=key):
+                    case = compiled[key]
+                    self.assertEqual((case.local.digest(), case.scenario.digest()),
+                                     (record["scenario"], record["compiled"]))
+
     def test_every_record_names_the_casing_class_of_its_circuit_or_none(self):
         """Every record of every family fixture carries ``class`` and
         ``placed_class`` exactly where the circuit it was compiled from
@@ -7350,16 +8371,19 @@ class PinTests(unittest.TestCase):
                                      f"{said}: its class keys are not its circuit's")
                     carried[wanted is not None] += 1
         # Both kinds stand among the records, so neither half of the rule
-        # goes unasked: 488 cased records -- the 112 before the first group
+        # goes unasked: 624 cased records -- the 112 before the first group
         # (phase 3's 64, the door's 16 and the sorter's 32), the first
         # group's 152: ObserverTap watching north and down and their twins,
         # 32, SwitchedLights and its twin, 16, and the 104 of the clocks --
         # and the second group's 224, every record of ``entrances``,
         # ``doors3`` and ``locks``, each rule naming the role of every
-        # casing cell -- and 323 that mark no casing cell: the 227 of the
-        # bench and the rigs, and the first group's 96, NightLights' 80 and
-        # ObserverTap's watching up, 16, whose lever stands on the observer.
-        self.assertEqual((carried[True], carried[False]), (488, 323))
+        # casing cell, and the third group's 136, every record of
+        # ``smelters``, ``canes`` and ``gourds``, each naming the roles of
+        # its casing -- and 325 that mark no casing cell: the 229 of the
+        # bench and the rigs (the third group's two bench self-tests among
+        # them), and the first group's 96, NightLights' 80 and ObserverTap's
+        # watching up, 16, whose lever stands on the observer.
+        self.assertEqual((carried[True], carried[False]), (624, 325))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
@@ -7414,7 +8438,10 @@ class PinTests(unittest.TestCase):
         pass, whose every copy must leave one trace -- is refused by
         ``traced`` itself, since the probe writes neither. A record that
         keeps its trace is its own judgment, and the shipped records that
-        keep none are DaylightClock's sixteen."""
+        keep none are DaylightClock's sixteen, the bench's grown cane, and
+        every passing record of the third group's farms -- CaneFarm's
+        forty and GourdFarm's forty-eight -- whose growth the level's
+        random times copy by copy; their twins, a fail each, keep theirs."""
         def bare(rule, verdict=None):
             key = (rule, "south", False, "rig")
             record = dict(shipped_case(shipped("parts.json"), *key[:3]),
@@ -7457,8 +8484,16 @@ class PinTests(unittest.TestCase):
             (family, record["rule"], record["scenario_name"])
             for family in FAMILIES for record in _judged_family(family)["cases"]
             if record["trace"] is None and not record["groups"])
-        self.assertEqual(untraced, [("clocks", "daylight_clock", "dusk")] * 8
-                         + [("clocks", "daylight_clock_night", "dawn")] * 8)
+        farms = sorted(
+            [("canes", f"cane_farm_{n}", "harvest") for n in (1, 2, 3)]
+            + [("canes", f"cane_farm_{n}", "staggered") for n in (2, 3)]
+            + [("gourds", f"gourd_farm_{gourd}_{n}", "harvest")
+               for gourd in ("melon", "pumpkin") for n in (1, 2, 3)])
+        self.assertEqual(untraced, sorted(
+            [("bench", "bench.random_tick", "grow")]
+            + [("clocks", "daylight_clock", "dusk")] * 8
+            + [("clocks", "daylight_clock_night", "dawn")] * 8
+            + [farm for farm in farms for _ in range(8)]))
 
     def assertJudgedAsRecorded(self, family, record, compiled):
         """``record``, a case of ``family``'s fixture, held to the case
@@ -7490,6 +8525,10 @@ class PinTests(unittest.TestCase):
         # trace, and a pass that may differ by chance no trace at all.
         kept = [(group.trace, group.copies) for group in judged.groups]
         groups = record["groups"]
+        met = record.get("groups_met")
+        if met is not None:
+            self.assertJudgedAsSampled(record, case, judged, said)
+            return
         if groups:
             self.assertEqual(kept, [(group["trace"], group["copies"]) for group in groups],
                              said)
@@ -7527,6 +8566,61 @@ class PinTests(unittest.TestCase):
         if record["verdict"] != "fail":
             self.assertIsNone(record["failures"], said)
             return
+        self.assertFailuresListed(record, judged, said)
+
+    def assertJudgedAsSampled(self, record, case, judged, said):
+        """``record``, a failure that keeps fewer groups than its copies
+        split into (``groups_met``, ``probe_machines.recorded_groups``),
+        held to the traces it keeps judged again: a failure whose case's
+        trace is chance, which split past ``CHANCE_GROUPS``; its kept
+        groups those named, standing for no more copies, held copies,
+        classes or seams than it ran; every trace it keeps one its listed
+        failures were met in, so each fails, and its failures listed as
+        any failure's are; its measures each kept trace's where the record
+        names one, and inside its spread; its wake no more than the most
+        the record names. What only the copies it left out could show is
+        the record's alone."""
+        met = record["groups_met"]
+        groups = record["groups"]
+        self.assertEqual(record["verdict"], "fail", said)
+        self.assertTrue(pm.trace_by_chance(case), said)
+        self.assertGreater(met, pm.CHANCE_GROUPS, said)
+        self.assertFalse(record["deterministic"], said)
+        self.assertIsNone(record["trace"], said)
+        self.assertEqual([(group.trace, group.copies) for group in judged.groups],
+                         [(group["trace"], group["copies"]) for group in groups], said)
+        self.assertEqual(list(judged.digests), [group["trace"] for group in groups],
+                         f"{said}: a trace it keeps is not the trace its digest names")
+        self.assertLessEqual(judged.copies + met - len(groups), record["runs"]["copies"],
+                             said)
+        self.assertLessEqual(judged.held, record["held"], said)
+        every = set(range(256))
+        classes = every if record["classes"] == "all" else set(record["classes"])
+        for group in groups:
+            ran = every if group["classes"] == "all" else set(group["classes"])
+            self.assertLessEqual(ran, classes, said)
+            self.assertLessEqual(set(group["seams"]), set(record["seams"]), said)
+        self.assertTrue(all(not outcome.held for outcome in judged.outcomes), said)
+        self.assertEqual(judged.verdict, "fail", said)
+        spread = record["spread"] or {}
+        for outcome in judged.outcomes:
+            for name, value in record["measures"].items():
+                self.assertEqual(outcome.measures.get(name), value, f"{said}: {name}")
+            for name, (least, most) in spread.items():
+                value = outcome.measures.get(name)
+                if value is None:
+                    self.assertIsNone(most, f"{said}: {name}")
+                else:
+                    self.assertIsNotNone(least, f"{said}: {name}")
+                    self.assertLessEqual(least, value, f"{said}: {name}")
+                    self.assertTrue(most is None or value <= most, f"{said}: {name}")
+        self.assertLessEqual(judged.wake_changes, record["wake_changes"], said)
+        self.assertEqual((record["played"], record["build_changes"]), (None, None), said)
+        self.assertFailuresListed(record, judged, said)
+
+    def assertFailuresListed(self, record, judged, said):
+        """The failures ``record`` lists, held to the traces it keeps judged
+        again (``judged``)."""
         # The failures it lists are the first eight the copies met, each a
         # failure some trace that did not hold meets, and the first of them
         # the first of such a trace's.

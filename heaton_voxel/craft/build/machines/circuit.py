@@ -25,7 +25,28 @@ declares:
   :data:`VOLUMES`;
 * its **strokes** (:class:`Stroke`): for a piston of it, the cells whose
   blocks its extension pushes one cell on, and whether its retraction
-  brings them back.
+  brings them back;
+* its **growth** (``grows``): for a cell it keeps clear or one of its own
+  blocks, the blocks that may stand there besides what the rule lays, by
+  block id whatever their properties -- the cane that grows into a farm's
+  clear cells, the attached stem the game swaps a stem for;
+* its **tiles** (:class:`Tiles`): the copies of one unit it is made of,
+  each a step on from the last, between a head and a tail.
+
+**Growth and tiles are intent** too, as a stroke is: no layout text and
+no layout digest reads either. A circuit holds its growth, as it is made,
+to its own cells -- each a cell of its blocks or of its volume, each block
+one the game has and one that keeps no block entity -- and its tiles to
+what they say: every copy ``k`` holds, cell for cell, what copy 0 holds --
+each part's kind and its state as the part was given it, never as settled,
+since a dust's shape at a row's end is the end's; what its block entity
+holds, each stack of an item the tiles name (``Tiles.items``) said as
+``~`` and its stack size, so two units holding different items of that
+class are one unit; each entity likewise; the volume kind; the growth.
+:meth:`Circuit.tiling_text` writes the tiling -- the step, then the head,
+the unit and the tail, the tail less ``(count - 1)`` steps -- so its text
+is one at every count, and :meth:`Circuit.tiling_digest` and
+:meth:`Circuit.placed_tiling_digest` are what a tiled verdict is pinned to.
 
 **A stroke is intent**, as a port, a net and the volume are: no layout
 text and no digest reads one. A circuit holds each stroke, as it is made,
@@ -175,6 +196,7 @@ from ....nbt import (NBTError, TAG_COMPOUND, TAG_END, TAG_INT_ARRAY,
                      TagString)
 from ....schem import Schematic
 from ....schem.structure import STRUCTURE_VOID
+from ....snbt import to_snbt
 from ....wall_cover import wall_cover
 from ...block_facts import (analog_of, block_entity_of, classes_of, FACES,
                             facts, footing, holds_fluid, holds_water,
@@ -187,6 +209,7 @@ from ...contents import (Contents, ENTITY_KINDS, entity_version_fault,
                          kind_of, noun, Occupant, version_fault)
 from ...errors import Refused
 from ...geometry import CLOCKWISE, Frame
+from ...iteminfo import check_item, stack_size
 from ...redstone import ROUTED_CONTAINERS
 from .._common import _derived, _empty
 from .casing import ROLES, unfit as _unfit_as
@@ -196,8 +219,8 @@ from .parts import (_bare, _cell, _CONTENTS_CLASSES, _entity_part, _inferred,
                     _keeper, _rebuilt_part, Part, PART_KINDS)
 
 __all__ = ["Circuit", "Found", "HAND", "Joined", "LAYOUT_FORMAT", "Net",
-           "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled", "VOLUMES",
-           "casing_class", "casing_members"]
+           "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled", "Tiles",
+           "VOLUMES", "casing_class", "casing_members"]
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -223,6 +246,11 @@ NET_KINDS = ("signal", "items")
 #: The words a class text's header puts before its format: a layout text
 #: with each casing cell said as its class, in the format its layout is.
 _CLASS_WORDS = "heaton-voxel circuit class"
+
+#: The first line of a tiling text (:meth:`Circuit.tiling_text`). A change
+#: to what the text holds is a new number, and every tiling pinned to the
+#: old one runs again.
+_TILING_HEADER = "heaton-voxel circuit tiling 1"
 
 #: The ``item_in`` port's kind: the one port an items net may start at.
 _ITEM_IN = "item_in"
@@ -278,12 +306,13 @@ _KIND_WORDS = {
     "observer": ("observer", "observers"),
     "detector": ("daylight detector", "daylight detectors"),
     "trapdoor": ("trapdoor", "trapdoors"),
+    "water": ("water source", "water sources"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
 #: a placed copy keeps.
 _UNPLACED_MEMO = frozenset(("layout_text", "layout_digest", "class_text",
-                            "class_digest"))
+                            "class_digest", "tiling_text", "tiling_digest"))
 
 #: What leaving an argument of :meth:`Circuit._copy` out keeps.
 _KEEP = object()
@@ -368,6 +397,31 @@ class Stroke(NamedTuple):
     #: Whether its retraction brings every one of them back, as only a
     #: sticky piston pulls.
     returns: bool = True
+
+
+class Tiles(NamedTuple):
+    """What a circuit declares of the copies of one unit it is made of:
+    copy ``k`` is copy 0 moved ``k`` steps, between a head that stands
+    once and a tail that moves on with the count. Intent alone: no layout
+    text and no layout digest reads it, and the circuit holds every copy to
+    copy 0 as it is made. Cells only, so tiles can be read as plain
+    tuples."""
+
+    #: How many copies, 1 or more.
+    count: int
+    #: The local step from one copy to the next, three whole numbers, not
+    #: all 0.
+    step: tuple
+    #: The cells of copy 0: each a cell a part of the circuit writes, an
+    #: entity of it stands or hangs in, or it keeps clear.
+    unit: tuple
+    #: The cells that move on with the count, after the last copy; every
+    #: cell of the circuit in no copy and not in the tail is the head.
+    tail: tuple = ()
+    #: The item ids of one class: a stack of any of them in a unit is said
+    #: as ``~`` and its stack size, so units that hold different ones are
+    #: one unit.
+    items: tuple = ()
 
 
 class Joined(NamedTuple):
@@ -743,6 +797,8 @@ def _noun(part: Part, state: BlockState) -> str:
         return str(state)
     if part.kind == "dust":
         return "dust"
+    if part.kind == "water":
+        return "a water source"
     if part.contents is not None:
         return noun(part.contents.kind)
     article = "an" if part.kind[0] in "aeiou" else "a"
@@ -1293,11 +1349,12 @@ def _moved_part(part: Part, shift) -> Part:
 
 
 def _shifted(circuit: "Circuit", shift, *, name: str,
-             suffix: str = "") -> "Circuit":
-    """``circuit`` with every cell, stand, net cell, volume cell and stroke
-    cell moved by ``shift``, each port's, net's and stroke's name given
-    ``suffix``, and named ``name``: made again through the constructor, so
-    settled afresh."""
+             suffix: str = "", tiles: bool = False) -> "Circuit":
+    """``circuit`` with every cell, stand, net cell, volume cell, stroke
+    cell and growth cell moved by ``shift``, each port's, net's and
+    stroke's name given ``suffix``, and named ``name``: made again through
+    the constructor, so settled afresh. Its tiles move with it where
+    ``tiles`` says so, and are left out otherwise."""
     return Circuit(
         [_moved_part(part, shift) for part in circuit._parts], name=name,
         ports=[Port(port.name + suffix, _plus(port.cell, shift), port.face,
@@ -1315,7 +1372,12 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                      name=stroke.name + suffix,
                      piston=_plus(stroke.piston, shift),
                      moves=tuple(_plus(cell, shift) for cell in stroke.moves))
-                 for stroke in circuit._strokes])
+                 for stroke in circuit._strokes],
+        grows={_plus(cell, shift): grown
+               for cell, grown in circuit._grows.items()},
+        tiles=(_moved_tiles(circuit._tiles,
+                            lambda cell: _plus(cell, shift))
+               if tiles else None))
 
 
 def _mirrored_provenance(made):
@@ -1330,6 +1392,258 @@ def _mirrored_provenance(made):
         return Tiled(made.unit.mirrored(), made.count, (-sa, su, so),
                      made.chain)
     return made
+
+
+#: Blocks no growth names, each with why: what a writer would then leave
+#: standing in a grown cell as the world has it.
+_NEVER_GROWN = {
+    "minecraft:lava": "lava grows nowhere, and the writer refuses it",
+    "minecraft:structure_void": "a structure void is a paste's mark for a "
+                                "cell it leaves alone, never a block that "
+                                "stands",
+}
+
+
+def _growth(grows, blocks: dict, space, name: str):
+    """``grows`` as a read-only ``{cell: (block id, ...)}`` in cell order,
+    each cell's ids sorted and once each. Refused (``NBTError``): a value
+    that is no mapping; a malformed cell; a cell that is neither one the
+    circuit puts a block in nor one it keeps clear -- an entity's cell
+    among them; no block named; a block named with its properties, since
+    a growth is a block whatever they are; any of the game's airs, since a
+    cell left empty is volume; a block that keeps a block entity, which
+    no growth brings; and lava or a structure void (``_NEVER_GROWN``). An
+    id the game lacks is the registry's
+    :class:`~heaton_voxel.craft.errors.IllegalBlock`, which names the
+    nearest real ones; a value that is no block id is a ``TypeError``."""
+    if grows is None:
+        return MappingProxyType({})
+    try:
+        items = list(grows.items())
+    except AttributeError:
+        raise NBTError(f"the growth of circuit {name!r} is a mapping of "
+                       f"local cells to the block ids that may stand there "
+                       f"besides what the rule lays, not "
+                       f"{type(grows).__name__}") from None
+    found: dict = {}
+    for key, ids in items:
+        cell = _cell(key, f"a growth cell of circuit {name!r}")
+        if cell not in blocks and cell not in space:
+            raise NBTError(f"circuit {name!r} names {cell} among the cells a "
+                           f"block grows into, and it is neither a cell it "
+                           f"puts a block in nor one it keeps clear: a "
+                           f"plant grows into the volume, or the game swaps "
+                           f"a part's own block")
+        if cell in found:
+            raise NBTError(f"circuit {name!r} names {cell} twice in its "
+                           f"growth")
+        if isinstance(ids, str):
+            raise TypeError(f"circuit {name!r} gives {cell} the growth "
+                            f"{ids!r}, and a growth is a tuple of block ids: "
+                            f"({ids!r},)")
+        given = _iterated(ids, f"the blocks that grow at {cell} of circuit "
+                               f"{name!r}")
+        if not given:
+            raise NBTError(f"circuit {name!r} names {cell} among the cells a "
+                           f"block grows into, and names no block")
+        held = set()
+        for block in given:
+            if not isinstance(block, str):
+                raise TypeError(f"circuit {name!r} names {block!r} among the "
+                                f"blocks that grow at {cell}, and a growth "
+                                f"is a block id")
+            if "[" in block:
+                raise NBTError(f"circuit {name!r} names {block} among the "
+                               f"blocks that grow at {cell}: a growth is a "
+                               f"block by its id, whatever its properties, "
+                               f"so name it without them")
+            whole = check_state(block).name
+            if _empty(BlockState(whole)):
+                raise NBTError(f"circuit {name!r} names {whole} among the "
+                               f"blocks that grow at {cell}, and nothing "
+                               f"grows as air: a cell left empty is volume")
+            if block_entity_of(whole) is not None:
+                raise NBTError(f"circuit {name!r} names {whole} among the "
+                               f"blocks that grow at {cell}, which keeps a "
+                               f"block entity, and no growth brings one")
+            if whole in _NEVER_GROWN:
+                raise NBTError(f"circuit {name!r} names {whole} among the "
+                               f"blocks that grow at {cell}: "
+                               f"{_NEVER_GROWN[whole]}")
+            held.add(whole)
+        found[cell] = tuple(sorted(held))
+    return MappingProxyType(dict(sorted(found.items())))
+
+
+def _cell_tuple(values, what: str) -> tuple:
+    """``values``, an iterable of cells, as a sorted tuple of three whole
+    numbers each; a cell named twice is an ``NBTError``."""
+    found = []
+    for value in _iterated(values, what):
+        cell = _cell(value, f"a cell of {what}")
+        if cell in found:
+            raise NBTError(f"{what} name {cell} twice")
+        found.append(cell)
+    return tuple(sorted(found))
+
+
+def _class_stack(entry, items: tuple) -> None:
+    """Say a stack's compound ``entry`` as its class: its ``id`` ``~`` and
+    the item's stack size where the item is one of ``items``."""
+    item = str(entry["id"])
+    if item in items:
+        entry["id"] = TagString(f"~{stack_size(item)}")
+
+
+def _held_said(held, items: tuple) -> str:
+    """What a block entity or an entity holds (a
+    :class:`~heaton_voxel.craft.contents.Contents` or an
+    :class:`~heaton_voxel.craft.contents.Occupant`), as its canonical text
+    with each stack of an item of ``items`` said as ``~`` and its stack
+    size: the same text for two units that hold different items of the
+    class. A raw value is said as it is."""
+    if not items or held.raw:
+        return held.canonical()
+    tag = held.intent()
+    for entry in tag.get("Items", ()):
+        _class_stack(entry, items)
+    if "Item" in tag:
+        _class_stack(tag["Item"], items)
+    return to_snbt(tag)
+
+
+def _tile_entries(cell, owners, hung, space, grows, items, *,
+                  state=None, heading=None) -> tuple:
+    """What a cell of a tiled circuit holds, as a tiling text says it: one
+    entry a thing, the part in it, its volume kind, its growth. A block
+    part is its kind and its state as the part was given it, never as
+    settled, with what its block entity holds; an entity part its kind, the
+    entity's type, the side of its cell a frame hangs on (``-`` for a cart)
+    and what it holds; each stack of an item of ``items`` said as its class
+    (:func:`_held_said`). ``state`` and ``heading`` turn a state and a side
+    for a placed text; None leaves them as they are."""
+    entries = []
+    part = owners.get(cell)
+    if part is not None:
+        given = part.cells[cell]
+        if state is not None:
+            given = state(given)
+        text = f"part {part.kind} {state_text(given)}"
+        if part.contents is not None:
+            text += (f" {part.contents.kind} "
+                     f"{_held_said(part.contents, items)}")
+        entries.append(text)
+    part = hung.get(cell)
+    if part is not None:
+        held = part.occupant
+        on = held.on
+        if on is not None and heading is not None:
+            on = heading(on)
+        entries.append(f"entity {part.kind} {held.kind} {on or '-'} "
+                       f"{_held_said(held, items)}")
+    kind = space.get(cell)
+    if kind is not None:
+        entries.append(f"volume {kind}")
+    grown = grows.get(cell)
+    if grown is not None:
+        entries.append(f"grows {','.join(grown)}")
+    return tuple(entries)
+
+
+def _tile_said(entries: tuple) -> str:
+    """A cell's tiling entries in words, for a refusal."""
+    return "; ".join(entries) if entries else "nothing"
+
+
+def _tiling(tiles, owners: dict, hung: dict, space, grows, name: str):
+    """``tiles`` as the :class:`Tiles` a circuit keeps, its cells sorted
+    and its items whole ids, sorted -- or None for None -- held as made:
+    every copy ``k`` holds what copy 0 holds, cell for cell
+    (:func:`_tile_entries`).
+
+    Refused (``NBTError``, naming the circuit): a count that is no whole
+    number of 1 or more; a step that is not three whole numbers or moves
+    nothing; no unit cell; a unit or tail cell named twice, or holding
+    nothing of the circuit's; a cell in both the unit and the tail; copies
+    that overlap one another or the tail; and a copy that differs from copy
+    0, naming the cell and what each holds. An item the game lacks is the
+    item checks' ``IllegalItem``; a value that is no :class:`Tiles`, and
+    items that are no ids, a ``TypeError``."""
+    if tiles is None:
+        return None
+    if not isinstance(tiles, Tiles):
+        raise TypeError(f"the tiles of circuit {name!r} are a Tiles value, "
+                        f"not {tiles!r}")
+    count = tiles.count
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise NBTError(f"circuit {name!r} tiles a whole number of units, 1 "
+                       f"or more, not {count!r}")
+    step = _cell(tiles.step, f"the step circuit {name!r} tiles by")
+    if step == (0, 0, 0):
+        raise NBTError(f"circuit {name!r} tiles by a step that moves each "
+                       f"copy, and (0, 0, 0) moves none")
+    unit = _cell_tuple(tiles.unit, f"the unit of circuit {name!r}")
+    tail = _cell_tuple(tiles.tail, f"the tail of circuit {name!r}")
+    if not unit:
+        raise NBTError(f"circuit {name!r} tiles a unit of no cells")
+    if isinstance(tiles.items, str):
+        raise TypeError(f"the items of circuit {name!r}'s tiles are a tuple "
+                        f"of item ids: ({tiles.items!r},)")
+    items = []
+    for item in _iterated(tiles.items, f"the items of circuit {name!r}'s "
+                                       f"tiles"):
+        if not isinstance(item, str):
+            raise TypeError(f"the items of circuit {name!r}'s tiles are item "
+                            f"ids, and {item!r} is not one")
+        items.append(check_item(item))
+    items = tuple(sorted(set(items)))
+    for what, cells in (("unit", unit), ("tail", tail)):
+        for cell in cells:
+            if cell not in owners and cell not in hung and cell not in space:
+                raise NBTError(f"circuit {name!r} names {cell} in the {what} "
+                               f"of its tiles, and it holds nothing of the "
+                               f"circuit's: no part, no entity, no volume")
+    both = sorted(set(unit) & set(tail))
+    if both:
+        raise NBTError(f"circuit {name!r} names {both[0]} in both the unit "
+                       f"and the tail of its tiles")
+    taken = {cell: "the tail" for cell in tail}
+    taken.update((cell, "copy 0") for cell in unit)
+    first = {cell: _tile_entries(cell, owners, hung, space, grows, items)
+             for cell in unit}
+    # One copy at a time, each checked whole before the next is laid out,
+    # so a count past what the circuit holds is refused at the first copy
+    # that holds nothing rather than after every copy has been counted.
+    for k in range(1, count):
+        shift = (k * step[0], k * step[1], k * step[2])
+        for cell in unit:
+            there = _plus(cell, shift)
+            other = taken.get(there)
+            if other is not None:
+                raise NBTError(f"copy {k} of the unit of circuit {name!r} "
+                               f"stands at {there}, which is {other}'s: the "
+                               f"copies of a unit and its tail do not "
+                               f"overlap")
+            taken[there] = f"copy {k}"
+        for cell in unit:
+            there = _plus(cell, shift)
+            found = _tile_entries(there, owners, hung, space, grows, items)
+            if found != first[cell]:
+                raise NBTError(f"copy {k} of the unit of circuit {name!r} "
+                               f"differs from copy 0 at {there}: copy 0 holds "
+                               f"{_tile_said(first[cell])} at {cell}, and copy {k} "
+                               f"holds {_tile_said(found)}")
+    return Tiles(count, step, unit, tail, items)
+
+
+def _moved_tiles(tiles, move, step=None):
+    """``tiles`` with each cell through ``move`` and its step ``step`` (its
+    own where None); None for None."""
+    if tiles is None:
+        return None
+    return Tiles(tiles.count, tiles.step if step is None else step,
+                 tuple(map(move, tiles.unit)), tuple(map(move, tiles.tail)),
+                 tiles.items)
 
 
 def _renames(renames, existing, what: str, name: str) -> dict:
@@ -2059,7 +2373,12 @@ class Circuit:
     :class:`Port`; ``nets`` an iterable of :class:`Net`; ``volume`` a
     mapping of local cells to what each is kept clear for, one of
     :data:`VOLUMES`, or None for none; ``strokes`` an iterable of
-    :class:`Stroke`, none for a circuit whose pistons declare none.
+    :class:`Stroke`, none for a circuit whose pistons declare none;
+    ``grows`` a mapping of local cells -- each one it puts a block in or
+    keeps clear -- to the block ids that may stand there besides what the
+    rule lays, or None for none (:func:`_growth` has its refusals); and
+    ``tiles`` a :class:`Tiles`, or None for a circuit that declares none,
+    every copy held to copy 0 as it is made (:func:`_tiling`).
 
     Two parts in one cell merge when they write the same state holding the
     same contents, the cell casing only if every one of them says casing,
@@ -2094,10 +2413,11 @@ class Circuit:
 
     __slots__ = ("_name", "_parts", "_blocks", "_casing", "_roles", "_ports",
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
-                 "_frame", "_provenance", "_wire", "_memo")
+                 "_frame", "_provenance", "_wire", "_memo", "_grows",
+                 "_tiles")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
-                 strokes=()):
+                 strokes=(), grows=None, tiles=None):
         name = _named(name)
         given = _given_parts(parts, name)
         cells, casing, roles, kept, contents, hung = _collect(given, name)
@@ -2113,6 +2433,8 @@ class Circuit:
         found = _ports(ports, blocks, occupants, name)
         declared = _nets(nets, blocks, occupants, found, name)
         stated = _strokes(strokes, blocks, space, name)
+        grown = _growth(grows, blocks, space, name)
+        tiled = _tiling(tiles, owners, hung, space, grown, name)
         set_ = object.__setattr__
         set_(self, "_name", name)
         set_(self, "_parts", kept)
@@ -2130,6 +2452,8 @@ class Circuit:
         set_(self, "_wire", tuple(cell for cell, state in blocks.items()
                                   if state.name == _WIRE))
         set_(self, "_memo", {})
+        set_(self, "_grows", grown)
+        set_(self, "_tiles", tiled)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -2150,7 +2474,8 @@ class Circuit:
         return _rebuilt_circuit, (self._parts, self._name,
                                   tuple(self._ports.values()), self._nets,
                                   dict(self._volume), self._frame,
-                                  self._provenance, self._strokes)
+                                  self._provenance, self._strokes,
+                                  dict(self._grows), self._tiles)
 
     def _copy(self, *, frame=_KEEP, provenance=_KEEP) -> "Circuit":
         """This circuit with its frame or its provenance replaced. A frame
@@ -2342,6 +2667,29 @@ class Circuit:
         return dict(sorted(posed.items()))
 
     @property
+    def grows(self):
+        """``{local cell: (block id, ...)}`` in cell order: for each cell it
+        keeps clear or puts a block in, the blocks that may stand there
+        besides what the rule lays, each by its id whatever its properties.
+        Intent, as a stroke is: no digest reads it. Read-only, and empty
+        for a circuit where nothing grows."""
+        return self._grows
+
+    def world_grows(self) -> dict:
+        """:attr:`grows` of the placed circuit, each cell the world cell
+        the frame puts it at, in world cell order; a block id turns with
+        no frame. ``NBTError`` for a circuit not placed."""
+        self._placed()
+        return dict(sorted((self._lay(cell), grown)
+                           for cell, grown in self._grows.items()))
+
+    @property
+    def tiles(self) -> Tiles | None:
+        """The :class:`Tiles` it declares, its cells sorted and its items
+        whole ids, sorted; None where it declares none."""
+        return self._tiles
+
+    @property
     def frame(self) -> Frame | None:
         """The :class:`~heaton_voxel.craft.geometry.Frame` placing it --
         its origin the floor block under local ``(0, 0, 0)`` -- or None for
@@ -2401,7 +2749,7 @@ class Circuit:
                 tuple(self._volume.items()),
                 tuple(self._ports.items()), self._nets, self._strokes,
                 tuple(self._contents.items()), tuple(self._occupants.items()),
-                self._frame)
+                self._frame, tuple(self._grows.items()), self._tiles)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Circuit):
@@ -2627,7 +2975,8 @@ class Circuit:
         ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
         its hand toggled does. How it was made is mirrored with it: a join
         of the members mirrored, a tiling of the unit mirrored stepping the
-        other way across."""
+        other way across; and its growth cells and its tiles are mirrored,
+        the tiles stepping the other way across."""
         self._composable()
         made = Circuit(
             [_mirrored_part(part) for part in self._parts], name=self._name,
@@ -2642,18 +2991,24 @@ class Circuit:
                     for cell, kind in self._volume.items()},
             strokes=[stroke._replace(piston=_flipped(stroke.piston),
                                      moves=tuple(map(_flipped, stroke.moves)))
-                     for stroke in self._strokes])
+                     for stroke in self._strokes],
+            grows={_flipped(cell): grown
+                   for cell, grown in self._grows.items()},
+            tiles=_moved_tiles(self._tiles, _flipped,
+                               None if self._tiles is None
+                               else _flipped(self._tiles.step)))
         return made._copy(provenance=_mirrored_provenance(self._provenance))
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
-        """This circuit with every cell, stand, net cell, volume cell and
-        stroke cell moved by ``(across, up, out)``, three whole numbers;
-        how it was made kept. Its digests do not move: a layout's lines
-        count from its own corner."""
+        """This circuit with every cell, stand, net cell, volume cell,
+        stroke cell, growth cell and tile cell moved by ``(across, up,
+        out)``, three whole numbers; how it was made kept. Its digests do
+        not move: a layout's lines count from its own corner, and so do a
+        tiling's."""
         self._composable()
         shift = _cell((across, up, out),
                       f"how far circuit {self._name!r} moves")
-        made = _shifted(self, shift, name=self._name)
+        made = _shifted(self, shift, name=self._name, tiles=True)
         return made._copy(provenance=self._provenance)
 
     def joined(self, *others, connect=None,
@@ -2669,7 +3024,9 @@ class Circuit:
         starting at the in port become one, named by the first, from every
         source but the in port's cell to both nets' sinks, at the larger
         level either sets. Their strokes together, each as its member
-        declared it. Named ``" + "`` and the members' names unless
+        declared it, and their growth, a cell two name growing what either
+        names. Their tiles are left out: a join is no tiling of any one of
+        them. Named ``" + "`` and the members' names unless
         ``name`` is given; made by :class:`Joined`, which says it is a
         layout of its own: its members' verdicts are not its own.
 
@@ -2780,6 +3137,11 @@ class Circuit:
                                    f"{member._name!r}: rename one with "
                                    f"relabeled()")
                 strokes[stroke.name] = (stroke, member)
+        grown: dict = {}
+        for member in members:
+            for cell, blocks in member._grows.items():
+                grown[cell] = tuple(sorted(set(grown.get(cell, ()))
+                                           | set(blocks)))
         pairs = _meetings(connect, ports, name)
         merged = _merged_nets({label: net for label, (net, _) in nets.items()},
                               pairs, ports, name)
@@ -2789,7 +3151,7 @@ class Circuit:
             ports=[port for label, (port, _) in ports.items()
                    if label not in met],
             nets=list(merged.values()), volume=volume,
-            strokes=[stroke for stroke, _ in strokes.values()])
+            strokes=[stroke for stroke, _ in strokes.values()], grows=grown)
         return made._copy(provenance=Joined(members, pairs))
 
     def tiled(self, count: int, step, *, chain=None,
@@ -2800,7 +3162,9 @@ class Circuit:
         circuit) meets copy ``k``'s out port to copy ``k + 1``'s in port.
         Named ``"{name} x{count}"`` unless ``name`` is given; made by
         :class:`Tiled`, whose unit, count, step and chain say which counts
-        the game must have run for the tiling to be one it ran.
+        the game must have run for the tiling to be one it ran. Each copy's
+        growth comes with it, and the tiles this circuit declares, if any,
+        are left out, as a join leaves them.
 
         ``count`` is a whole number, 1 or more; ``step`` three whole
         numbers, not all 0; ``chain`` names ports of this circuit. Copies
@@ -2862,7 +3226,8 @@ class Circuit:
             volume=dict(self._volume),
             strokes=[stroke._replace(
                          name=stroke_names.get(stroke.name, stroke.name))
-                     for stroke in self._strokes])
+                     for stroke in self._strokes],
+            grows=dict(self._grows), tiles=self._tiles)
         return made._copy(provenance=self._provenance)
 
     # -- schematics ----------------------------------------------------------
@@ -3581,6 +3946,121 @@ class Circuit:
         return self._memoized("placed_class_digest", lambda: hashlib.sha256(
             self.placed_class_text().encode("utf-8")).hexdigest())
 
+    def _tiling_lines(self, *, placed: bool) -> list:
+        """The lines of the tiling text after its header: the step, then
+        ``head``, ``unit`` and ``tail`` each followed by a line a thing
+        each of its cells holds (:func:`_tile_entries`), a stack of the
+        tiles' items said as its class in the unit alone, in ``(y, z, x)``
+        order and then by the line's text, every cell less the low corner of
+        the head, the unit and the tail less ``(count - 1)`` steps -- the
+        same at every count, and wherever the circuit is moved. ``placed``
+        lays every cell, the step and each state by the frame and turns a
+        frame's side by its heading."""
+        tiles = self._tiles
+        owners = self._memoized("owners", lambda: {
+            spot: part for part in self._parts for spot in part.cells})
+        hung = {part.at: part for part in self._parts
+                if part.occupant is not None}
+        count, step = tiles.count, tiles.step
+        back = tuple(-(count - 1) * value for value in step)
+        copies = {_plus(cell, (k * step[0], k * step[1], k * step[2]))
+                  for cell in tiles.unit for k in range(count)}
+        held = set(owners) | set(hung) | set(self._volume)
+        head = sorted(held - copies - set(tiles.tail))
+        sections = (("head", [(cell, cell) for cell in head]),
+                    ("unit", [(cell, cell) for cell in tiles.unit]),
+                    ("tail", [(cell, _plus(cell, back))
+                              for cell in tiles.tail]))
+        if placed:
+            frame = self._frame
+            lay = self._lay
+            origin = lay((0, 0, 0))
+            shown = tuple(a - b for a, b in zip(lay(step), origin))
+
+            def turn(state):
+                return frame.state(state).canonical()
+
+            heading = frame.heading
+        else:
+            def lay(cell):
+                return cell
+
+            shown, turn, heading = step, None, None
+        laid = [(word, [(lay(at), cell) for cell, at in cells])
+                for word, cells in sections]
+        corner = tuple(min(spot[axis] for _, cells in laid
+                           for spot, _ in cells) for axis in range(3))
+        # Only the unit says a stack of the class as its class: what the
+        # head and the tail hold is the same in every tiling of a rule, so
+        # it is said as itself, and a head or a tail holding another item
+        # of the class is another tiling.
+        items = {"head": (), "unit": tiles.items, "tail": ()}
+        lines = [f"step {shown[0]} {shown[1]} {shown[2]}"]
+        for word, cells in laid:
+            lines.append(word)
+            rows = []
+            for spot, cell in cells:
+                x, y, z = (a - b for a, b in zip(spot, corner))
+                for entry in _tile_entries(cell, owners, hung, self._volume,
+                                           self._grows, items[word],
+                                           state=turn, heading=heading):
+                    rows.append(((y, z, x), entry))
+            rows.sort()
+            lines += [f"{x} {y} {z} {entry}" for (y, z, x), entry in rows]
+        return lines
+
+    def tiling_text(self) -> str | None:
+        """The tiling its tiles declare, in the rule's own cells: the line
+        ``heaton-voxel circuit tiling 1``, the line ``step a u o``, then
+        ``head``, ``unit`` and ``tail``, each followed by one line a thing
+        each of its cells holds -- ``x y z part <kind> <state as given>``
+        and what its block entity holds, ``x y z entity <kind> <type>
+        <side> <held>``, ``x y z volume <kind>``, ``x y z grows <ids>``,
+        a stack of an item of the tiles' ``items`` said as ``~`` and its
+        stack size in the unit and as itself in the head and the tail --
+        in ``(y, z, x)`` order and then by the line's text, every cell
+        less the low corner of the head, the unit and the tail less
+        ``(count - 1)`` steps, so the text is one at every count and
+        wherever the circuit is moved. UTF-8, every line ending in a
+        newline. None for a circuit that declares no tiles."""
+        if self._tiles is None:
+            return None
+        return self._memoized("tiling_text", lambda: "\n".join(
+            [_TILING_HEADER] + self._tiling_lines(placed=False)) + "\n")
+
+    def tiling_digest(self) -> str | None:
+        """The sha256 of :meth:`tiling_text`, in hex: what a tiled verdict
+        is pinned to, the same at every count. None for a circuit that
+        declares no tiles."""
+        if self._tiles is None:
+            return None
+        return self._memoized("tiling_digest", lambda: hashlib.sha256(
+            self.tiling_text().encode("utf-8")).hexdigest())
+
+    def placed_tiling_text(self) -> str | None:
+        """:meth:`tiling_text` of the tiling as placed: every cell and the
+        step where the frame lays them, every state as it turns it and a
+        frame's side by its heading; unplaced, :meth:`tiling_text`. None
+        for a circuit that declares no tiles."""
+        if self._tiles is None:
+            return None
+        if self._frame is None:
+            return self.tiling_text()
+        return self._memoized("placed_tiling_text", lambda: "\n".join(
+            [_TILING_HEADER] + self._tiling_lines(placed=True)) + "\n")
+
+    def placed_tiling_digest(self) -> str | None:
+        """The sha256 of :meth:`placed_tiling_text`, in hex: to
+        :meth:`tiling_digest` what :meth:`placed_digest` is to
+        :meth:`layout_digest`. None for a circuit that declares no
+        tiles."""
+        if self._tiles is None:
+            return None
+        if self._frame is None:
+            return self.tiling_digest()
+        return self._memoized("placed_tiling_digest", lambda: hashlib.sha256(
+            self.placed_tiling_text().encode("utf-8")).hexdigest())
+
     # -- words ---------------------------------------------------------------
 
     def _owner(self, cell) -> Part:
@@ -3680,9 +4160,11 @@ class Circuit:
         plain block or dust -- each part holding contents and each entity
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
-        volume, its strokes and each piston declaring none, each casing
-        block a later earthwork takes without being told, how it was made,
-        and its digests."""
+        volume, what grows in it where anything does, its strokes and each
+        piston declaring none, each casing block a later earthwork takes
+        without being told, how it was made, its tiles where it declares
+        some, and its digests, its tiling's among them where it has
+        one."""
         (a0, u0, o0), (a1, u1, o1) = self.bounds(volume=False)
         head = (f"{self._name}: {_count(len(self._blocks), 'block')}, "
                 f"{a1 - a0 + 1} across by {u1 - u0 + 1} up by {o1 - o0 + 1} "
@@ -3731,6 +4213,14 @@ class Circuit:
                              if kind in kinds)
             lines.append(f"volume: {_count(len(self._volume), 'cell')} kept "
                          f"clear: {each}")
+        if self._grows:
+            lines.append("grows:")
+            by_blocks: dict = {}
+            for cell, grown in self._grows.items():
+                by_blocks.setdefault(grown, []).append(cell)
+            for grown, cells in by_blocks.items():
+                lines.append(f"  {' or '.join(map(_bare, grown))} at "
+                             f"{_listed(str(cell) for cell in cells)}")
         lines.extend(self._stroke_lines())
         ground: list = []
         for part in self._parts:
@@ -3764,8 +4254,20 @@ class Circuit:
             else:
                 lines.append(f"read from {made.source}: no ports, nets, "
                              f"casing or name came with it")
+        tiles = self._tiles
+        if tiles is not None:
+            text = (f"tiles: {_count(tiles.count, 'unit')} of "
+                    f"{_count(len(tiles.unit), 'cell')}, step "
+                    f"{tuple(tiles.step)}, a tail of "
+                    f"{_count(len(tiles.tail), 'cell')}")
+            if tiles.items:
+                text += (f"; {_listed(map(_bare, tiles.items))} said as one "
+                         f"class")
+            lines.append(text)
         digests = (f"layout {self.layout_digest()[:12]}, class "
                    f"{self.class_digest()[:12]}")
+        if tiles is not None:
+            digests += f", tiling {self.tiling_digest()[:12]}"
         if self._frame is not None and (self._frame.quarters
                                         or self._frame.mirrored):
             digests += f", as placed {self.placed_digest()[:12]}"
@@ -3908,11 +4410,11 @@ class Circuit:
 
 
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
-                     strokes=()) -> Circuit:
+                     strokes=(), grows=None, tiles=None) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
     and given its provenance, which is how one unpickles; a pickle made
     before circuits had strokes holds seven arguments, and rebuilds with
-    none."""
+    none, and one made before growth and tiles rebuilds with neither."""
     made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
-                   strokes=strokes)
+                   strokes=strokes, grows=grows, tiles=tiles)
     return made._copy(frame=frame, provenance=provenance)

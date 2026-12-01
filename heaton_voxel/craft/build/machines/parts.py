@@ -93,7 +93,14 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   shape is ``TrapDoorBlock.SHAPES.get(FACING)``, a panel on the side
   opposite ``facing``, the shape a ladder of that facing has, javap 26.3)
   -- a repeater's trap again, so the argument is named for what it does --
-  and its ``half`` ``top`` with ``top``, flush with the top of its cell.
+  and its ``half`` ``top`` with ``top``, flush with the top of its cell;
+* ``Part.water(at)``: one still source, ``minecraft:water[level=0]``, in a
+  cell of its own -- the water a cane stands beside, the water that keeps
+  farmland moist. A source written in a cell flows from it once the game
+  ticks it wherever a side is open, so the writer holds a circuit's water
+  in by its one water check (``_contain_plan``), which refuses a source
+  that runs and every flow and lava; no part writes a flow, lava or a
+  waterlogged block.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -171,7 +178,9 @@ game's airs (a cell kept empty is volume); ``minecraft:structure_void``; a
 block that keeps a block entity (a moving piston, a piston's stroke in
 progress; a block one of the parts above writes, named by that part; a
 trapped chest, whose part comes with M4; or any other, which no part
-writes yet); one that holds fluid, a waterlogged state included; a block a
+writes yet); one that holds fluid, a waterlogged state included, still
+water sent to ``Part.water`` and lava and every other wet state refused,
+naming it; a block a
 part here writes -- a piston, slime, honey and an observer among them; any
 other block that reads a signal -- a door, TNT, a rail, a note block --
 which is a part with a rest rule of its own when its phase brings one; a
@@ -238,7 +247,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "comparator", "frame", "cart",
               "piston", "slime", "honey",
               "observer", "detector",
-              "trapdoor")
+              "trapdoor",
+              "water")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -399,6 +409,11 @@ _TAKES = {
         "stands against, which a facing given by hand gets backwards, and "
         "its half is top=",
         "the block, against= and top="),
+    "water": (
+        "its cell alone",
+        "a part writes still water, a source at level 0, which has no side "
+        "to aim",
+        None),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -509,6 +524,15 @@ _STICKY_PISTON = "minecraft:sticky_piston"
 
 #: The block :meth:`Part.detector` writes.
 _DETECTOR = "minecraft:daylight_detector"
+
+#: The block :meth:`Part.water` writes, and the one state it writes of it:
+#: still water, a source, ``level`` 0 (``LiquidBlock.getFluidState`` reads
+#: a level of 0 as a source; javap 26.3).
+_WATER = "minecraft:water"
+_SOURCE = BlockState(_WATER, {"level": "0"}).canonical()
+
+#: Lava, which no part writes, ever.
+_LAVA = "minecraft:lava"
 
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase.
@@ -738,6 +762,26 @@ def _weathering(name: str, classes) -> str | None:
             f"form, {waxed}")
 
 
+def _wet(state: BlockState) -> str:
+    """Why :meth:`Part.block` refuses ``state``, which holds fluid --
+    rule 4 of :func:`_plain`, in whose words :func:`_unwritten` refuses a
+    waterlogged chest too -- naming :meth:`Part.water` every time: still
+    water, a source, is sent to it; lava is refused outright; flowing water
+    runs, which is play; and any other wet state -- a waterlogged block, a
+    bubble column -- holds water no part writes in it."""
+    if state.canonical() == _SOURCE:
+        return "use Part.water"
+    if state.name == _LAVA:
+        return ("lava, never: the one fluid a circuit holds is still water, "
+                "Part.water")
+    if state.name == _WATER:
+        return ("flowing water runs, which is play: a circuit holds still "
+                "water, a source, with Part.water")
+    return (f"{_bare(state.name)} holds water, and no part writes water in a "
+            f"block: still water is Part.water, a source in a cell of its "
+            f"own")
+
+
 def _plain(state) -> str | None:
     """Why :meth:`Part.block` refuses ``state``, or None for a plain block
     it takes: the first of these that applies, read off the generated
@@ -751,7 +795,9 @@ def _plain(state) -> str | None:
        dispenser, a chest, a barrel, a furnace, a smoker, a blast furnace,
        a comparator, a daylight detector -- named by the part to use; and
        any other, which no part writes yet;
-    4. a state that holds fluid, a waterlogged one included;
+    4. a state that holds fluid, a waterlogged one included
+       (:func:`_wet`): still water sent to :meth:`Part.water`, and lava,
+       flowing water and every other wet state refused, each naming it;
     5. a block a part here writes, named by the part to use: a piston, a
        sticky piston, slime, honey, an observer and a trapdoor among them
        -- a piston with its arm out told first that a part writes a piston
@@ -789,8 +835,7 @@ def _plain(state) -> str | None:
     if kept is not None:
         return kept
     if holds_fluid(name, state.properties):
-        return ("water a circuit holds is captured from the game (phase 5, "
-                "M3); lava, never")
+        return _wet(state)
     weathers = _weathering(name, classes)
     if weathers is not None:
         return weathers
@@ -874,8 +919,8 @@ class Part:
     :meth:`plate`, :meth:`lamp`, :meth:`hopper`, :meth:`dropper`,
     :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
-    :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector` and
-    :meth:`trapdoor` -- each writing
+    :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
+    :meth:`trapdoor` and :meth:`water` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame` and
     :meth:`cart`, putting one entity in that cell and writing no block; the
@@ -920,8 +965,8 @@ class Part:
                         "Part.dropper, Part.dispenser, Part.chest, "
                         "Part.barrel, Part.furnace, Part.comparator, "
                         "Part.frame, Part.cart, Part.piston, Part.slime, "
-                        "Part.honey, Part.observer, Part.detector or "
-                        "Part.trapdoor")
+                        "Part.honey, Part.observer, Part.detector, "
+                        "Part.trapdoor or Part.water")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1113,6 +1158,8 @@ class Part:
             half = "top" if intent["top"] else "bottom"
             return (f"{_bare(intent['block'])} at {at} against "
                     f"{intent['against']}, {half} half")
+        if kind == "water":
+            return f"water source at {at}"
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1668,6 +1715,21 @@ class Part:
                      {"block": given.name, "against": against, "top": top})
 
 
+    @classmethod
+    def water(cls, at, **raw) -> "Part":
+        """Still water at ``at``: one source, ``minecraft:water[level=0]``,
+        in a cell of its own -- what a cane stands beside and what keeps
+        farmland moist. It has no side to aim and takes its cell alone. A
+        source flows from its cell once the game ticks it wherever a side
+        lets water in, so the writer holds a circuit's water in by its
+        water check, which refuses a source that runs; no part writes a
+        flow, lava or a waterlogged block, and :meth:`block` refuses each,
+        naming this part."""
+        _refuse_raw("water", raw)
+        cell = _cell(at, "a part's cell")
+        return _made("water", cell, _SOURCE, {})
+
+
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
     """A slime or a honey block (``kind``, writing ``block``): the one
     constructor both share, taking a cell alone."""
@@ -1855,8 +1917,9 @@ def _unwritten(part: str, properties) -> str | None:
         if properties.get("type") != "single":
             return "a double chest: a part for one comes with M4"
         if properties.get("waterlogged") == "true":
-            return ("a waterlogged chest: water a circuit holds is captured "
-                    "from the game (phase 5, M3)")
+            return ("a waterlogged chest: a part writes a chest dry, and "
+                    "still water is Part.water, a source in a cell of its "
+                    "own")
     if part == "barrel" and properties.get("open") == "true":
         return ("an open barrel: a barrel stands open while a player has it "
                 "open, and a part writes one closed")
@@ -1983,6 +2046,8 @@ def _inferred(at, state, contents=None) -> Part:
        away by its own class before this (:func:`_weathering`), and
        :func:`_plain` refuses it for the same reason, so it is kept as
        found too, never inferred a trapdoor.
+    10a. still water, a source: :meth:`Part.water`. Flowing water, lava and
+        a wet state of any other block are no part's, and kept as found.
     11. a plain block (:func:`_plain`), once the properties a block update
         derives are left to the circuit: :meth:`Part.block`.
     12. anything else: :func:`_found`.
@@ -2004,6 +2069,8 @@ def _inferred(at, state, contents=None) -> Part:
                        f"entity, and {noun(contents.kind)} block entity was "
                        f"read with it ({contents.describe()})")
     _refuse_out(cell, state, classes)
+    if state == _SOURCE:
+        return Part.water(cell)
     if "RedstoneWireBlock" in classes:
         properties = state.properties
         return Part.dust(cell, dot=all(properties[side] == "none"

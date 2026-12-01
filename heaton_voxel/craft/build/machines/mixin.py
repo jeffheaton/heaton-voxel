@@ -90,7 +90,7 @@ from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
 from . import proven
 from .circuit import _PLACEHOLDER, HAND, Circuit, _meets_frame, _shapes
 from .parts import _cell, _flag
-from .proof import PROOF_LEVELS, proof_of, refuse_proof
+from .proof import PROOF_LEVELS, proof_of, refuse_proof, unit_fillings
 from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
                        _conserved, _entity_word, _hung_in, _occupants_said,
                        _rests, motion_check, played, signal_check,
@@ -102,9 +102,9 @@ __all__ = ["MachineMixin", "MachineResult"]
 _AIR = BlockState(AIR)
 
 #: The proof levels at which a cell the static model does not judge is
-#: named and passed, the game having run the layout: below them, each is a
-#: fault.
-_TRUSTED = ("run", "equivalent")
+#: named and passed, the game having run the layout -- or, at ``tiled``,
+#: its tiling at 1, 2 and 3 units: below them, each is a fault.
+_TRUSTED = ("run", "equivalent", "tiled")
 
 #: What every machine result names as not judged, whatever its proof: the
 #: declared nets say which sinks a control must reach, and nothing yet says
@@ -471,7 +471,9 @@ class _Occupied(NamedTuple):
     air, what is taken, by block, the block entities written by cell, the
     cells left with other contents than the rule's, the entities written
     and found standing, by cell, and the cells left holding a block entity
-    this library does not read at its chunk's DataVersion."""
+    this library does not read at its chunk's DataVersion, then the cells
+    left holding what its rule lets grow there (``grows``), the harvest a
+    write never takes."""
 
     writes: dict
     written: list
@@ -483,6 +485,7 @@ class _Occupied(NamedTuple):
     occupants_written: dict
     occupants_already: list
     unread: list = ()
+    grown: list = ()
 
 
 class MachineResult:
@@ -502,7 +505,12 @@ class MachineResult:
     were kept, and ``unread`` those standing already, and left, whose
     block entity this library does not read at its chunk's DataVersion --
     what it holds is not known, so it is counted apart from ``kept``, and
-    neither is counted among the rule's. ``proof`` is the
+    neither is counted among the rule's. ``grown`` counts the cells found
+    holding what the rule lets grow there (``Circuit.grows``: a cane over
+    its first, a fruit in a stem's sweep, an attached stem in its stem's
+    cell), each left as it stands and counted nowhere else -- the growth
+    is the circuit's own, as it was handed, since none of it travels in a
+    schematic. ``proof`` is the
     :class:`~.proof.Proof` it was written at.
     ``unjudged`` names, as ``"<cell or aspect>: <why>"``, everything the
     static checks read and did not judge -- always at least what a control
@@ -533,14 +541,15 @@ class MachineResult:
     __slots__ = ("name", "circuit", "frame", "box", "ports", "claim",
                  "written", "already", "cleared", "removed", "proof",
                  "unjudged", "reach", "pasted", "block_entities", "entities",
-                 "entities_already", "kept", "unread", "strokes", "_checks",
+                 "entities_already", "kept", "unread", "strokes", "grown",
+                 "_checks",
                  "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
                  removed=None, proof=None, unjudged=(), reach=None,
                  pasted=(), block_entities=0, entities=0, entities_already=0,
                  kept=0, unread=0, checks=(), verdict_files=(), carried=(),
-                 strokes=()):
+                 strokes=(), grown=0):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -561,6 +570,7 @@ class MachineResult:
         self.kept = kept
         self.unread = unread
         self.strokes = tuple(strokes)
+        self.grown = grown
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -620,6 +630,10 @@ class MachineResult:
             lines.append(f"kept as they stood: {blocks} holding a block "
                          f"entity this library does not read at its chunk's "
                          f"DataVersion, so what it holds is not known")
+        if self.grown:
+            cells = _count(self.grown, "cell", "cells")
+            lines.append(f"grown, left as they stand: {cells} holding what "
+                         f"its rule lets grow there")
         lines.append(f"proof: {self.proof}")
         if self._verdict_files:
             lines.append(f"verdicts: the shipped table and "
@@ -680,7 +694,10 @@ class MachineMixin:
         3. the proof (:func:`~.proof.proof_of`): the layout looked up by
            its digest, turn, hand and site in the verdict table -- the
            shipped one, with any verdict file the Builder was handed merged
-           in (``Builder.verdicts``) -- against ``level.dat``. A layout the
+           in (``Builder.verdicts``) -- against ``level.dat``, and a tiled
+           layout by its tiling digests, turned and as placed, its count of
+           units and what each holds of its item class, in
+           ``proven.TILINGS``. A layout the
            game failed is refused whatever ``proof=`` says; one below
            ``proof=`` is refused, saying why and how to earn it;
         4. a world that runs other rules than the game's test server ran
@@ -733,6 +750,13 @@ class MachineMixin:
            ``MachineResult.strokes`` says so, the rest check at 12 then
            judging the world's own fixed point (a piston out with its lever
            on stands; one out with nothing powering it would come back).
+           Then each cell its rule lets grow (``placed.world_grows()``,
+           from the circuit as handed: no growth travels in a schematic)
+           holding what grows there -- a cane over its first, a fruit in a
+           stem's sweep, an attached stem in its stem's cell -- is left as
+           it stands, a void in the paste, and counted grown
+           (``MachineResult.grown``), asked before ``dig=`` and
+           ``overwrite=`` are, which would take the harvest.
            Then each cell: each holds its block already, which is
            left as it stands (a running machine's lamp stays lit), or air;
            ``dig=True`` takes what an earthwork writer takes -- natural
@@ -789,8 +813,8 @@ class MachineMixin:
             declared nets, each signal net's sinks reached from its levers
             and each items net's by the hoppers' routes. A cell or a net
             the model cannot judge is named in the result, and is a fault
-            unless the game has run the layout (``run`` or
-            ``equivalent``). One refusal names every fault of the check,
+            unless the game has run the layout (``run``, ``equivalent`` or
+            ``tiled``). One refusal names every fault of the check,
             the surroundings first;
         13. motion (:func:`~.standing.motion_check`), over the world with
             the plan laid: each piston's extension and return replayed by
@@ -802,8 +826,8 @@ class MachineMixin:
             fault; and what the model cannot judge -- a piston that declares
             no stroke, two whose cells meet, a travel it cannot follow --
             named in the result, a fault unless the game has run the layout
-            (``run`` or ``equivalent``), as check 12's are. One refusal
-            names every fault;
+            (``run``, ``equivalent`` or ``tiled``), as check 12's are. One
+            refusal names every fault;
         14. the walk from ``doorstep`` to the cell a player stands on to
             work each control it is worked by hand, and back, with the plan
             laid (``walk=False`` skips it, and says so);
@@ -900,6 +924,14 @@ class MachineMixin:
         frame = placed.frame
         table = self._verdicts
 
+        # A tiled layout's three, together or none: proof_of refuses one
+        # or two of them given alone.
+        tiling = {}
+        if placed.tiles is not None:
+            tiling = dict(tiling=placed.tiling_digest(),
+                          placed_tiling=placed.placed_tiling_digest(),
+                          tiles=(placed.tiles.count, unit_fillings(placed)))
+
         def looked_up(chunk_versions=None):
             return proof_of(placed.layout_digest(), facing=frame.facing,
                             mirrored=frame.mirrored,
@@ -907,7 +939,8 @@ class MachineMixin:
                             size=size, world_version=world_version,
                             chunk_versions=chunk_versions, verdicts=table,
                             class_digest=placed.class_digest(),
-                            placed_class=placed.placed_class_digest())
+                            placed_class=placed.placed_class_digest(),
+                            **tiling)
 
         found = looked_up()
         self._proof_refused(found, proof, what, table)
@@ -1005,7 +1038,8 @@ class MachineMixin:
         occupied = self._occupancy(cells, volume, expects, contents, stood,
                                    what, dig=dig, overwrite=overwrite,
                                    occupants=occupants, presence=presence,
-                                   beings=beings, view=view, left=left)
+                                   beings=beings, view=view, left=left,
+                                   grows=placed.world_grows())
         writes = occupied.writes
         checks.append("occupancy")
         write_ops = [("set", cell, writes[cell])
@@ -1118,7 +1152,8 @@ class MachineMixin:
             entities_already=len(occupied.occupants_already),
             kept=len(occupied.kept), unread=len(occupied.unread),
             checks=checks, verdict_files=self._verdict_files,
-            carried=_carried(contents, versions), strokes=moves.poses)
+            carried=_carried(contents, versions), strokes=moves.poses,
+            grown=len(occupied.grown))
 
     # -- the checks -----------------------------------------------------------
 
@@ -1335,7 +1370,8 @@ class MachineMixin:
     def _occupancy(self, cells: dict, volume: dict, expects: dict,
                    contents: dict, stood: dict, what: str, *, dig: bool,
                    overwrite: bool, occupants=None, presence=None,
-                   beings=None, view=None, left=frozenset()) -> _Occupied:
+                   beings=None, view=None, left=frozenset(),
+                   grows=None) -> _Occupied:
         """What stands in the machine's cells (:meth:`machine`'s check 9),
         as an :class:`_Occupied`, or one refusal naming every cell taken.
 
@@ -1373,9 +1409,20 @@ class MachineMixin:
         A cell of ``left`` -- the cells of a declared stroke found out
         (:meth:`_posed`) -- is left as it stands and counted already, a
         cell the machine keeps clear among them, holding the block the
-        stroke moved there."""
+        stroke moved there.
+
+        A cell of ``grows`` (``{world cell: (block id, ...)}``, the placed
+        circuit's own ``world_grows()``, as it was handed: none of it
+        travels in a schematic) holding one of its blocks -- a volume cell
+        a plant has grown into, or a part's cell holding another block its
+        rule lets stand there, a stem's attached stem -- is left as it
+        stands and counted grown, asked before ``dig=`` and ``overwrite=``
+        are: cane, a pumpkin and a melon are what ``dig=True`` takes, and a
+        second write would take the harvest."""
+        grows = grows or {}
         writes: dict = {}
         written, already, cleared, kept, unread = [], [], [], [], []
+        grown: list = []
         removed: dict = {}
         contents_written: dict = {}
         faults = []
@@ -1413,6 +1460,8 @@ class MachineMixin:
                 writes[cell] = want
                 written.append(cell)
                 contents_written[cell] = holds
+            elif found.name in grows.get(cell, ()):
+                grown.append(cell)
             elif holds_fluid(found.name, found.properties):
                 faults.append(wet(cell, found))
             elif (_empty(found) or (dig and _takes(found)) or overwrite):
@@ -1434,7 +1483,9 @@ class MachineMixin:
             found = self._read(cell)
             if _empty(found):
                 continue
-            if holds_fluid(found.name, found.properties):
+            if found.name in grows.get(cell, ()):
+                grown.append(cell)
+            elif holds_fluid(found.name, found.properties):
                 faults.append(wet(cell, found))
             elif (dig and _takes(found)) or overwrite:
                 taken(found)
@@ -1499,7 +1550,7 @@ class MachineMixin:
                             if presence.get(cell) == "already"]
         return _Occupied(writes, written, already, cleared, removed,
                          contents_written, kept, written_entities,
-                         already_entities, unread)
+                         already_entities, unread, sorted(grown))
 
     def _border_met(self, occupants: dict) -> list:
         """:func:`_bordered` over ``occupants`` (``{cell: Occupant}``) and
@@ -1868,6 +1919,17 @@ class MachineMixin:
         stroke's ``not_at_rest`` entry names. Away from rest is never a
         fault.
 
+        A cell its rule lets grow (``placed.world_grows()``, the record's
+        circuit as it was handed to the write, never one read back, since
+        none of it travels in a schematic) holding what grows there -- a
+        volume cell a plant has grown into, or a part's cell holding a
+        block its rule lets stand there and not its own as it may stand in
+        play -- is one ``not_at_rest`` entry,
+        ``"grown: <cell> holds <block>"``, in cell order after the strokes,
+        and is neither compared nor held empty; a machine found grown is in
+        play, as one found with a stroke out is, and its other cells are
+        held so.
+
         Written cells are held to the states written -- exactly, with
         ``exact`` (right after the write, which nothing has touched), and
         otherwise but for what a block update derives (``_same_crown``);
@@ -1904,7 +1966,7 @@ class MachineMixin:
         a block entity standing already holds is not asked, nor an entity
         standing already: each was left as it stood. An entry the signal
         or the motion check did not judge is a fault where the record's
-        proof is below ``equivalent``, and is returned as not judged
+        proof is below ``tiled``, and is returned as not judged
         otherwise -- never dropped, but for the motion check's word that a
         stroke found moving is not judged, which its ``not_at_rest`` entry
         says. Reads only; entity storage that cannot be read, in the
@@ -1934,8 +1996,20 @@ class MachineMixin:
             else:
                 continue
             posed.update(placed.world_stroke_cells(stroke.name))
-        for cell in sorted(cells):
+        grown: set = set()
+        for cell, ids in placed.world_grows().items():
             if cell in posed:
+                continue
+            found = self._peek(cell)
+            if (found is None or found.name not in ids
+                    or (cell in cells and _same_standing(
+                        found, cells[cell], played(cells[cell].name)))):
+                continue
+            grown.add(cell)
+            not_at_rest.append(f"grown: {cell} holds {found}")
+        in_play = bool(posed or grown)
+        for cell in sorted(cells):
+            if cell in posed or cell in grown:
                 continue
             want = cells[cell]
             found = self._peek(cell)
@@ -1943,7 +2017,7 @@ class MachineMixin:
                 faults.append(f"{cell}: nothing to read there, where the "
                               f"machine has {want}")
                 continue
-            if cell in record.written and (exact or not posed):
+            if cell in record.written and (exact or not in_play):
                 same = (found.canonical() == want.canonical() if exact
                         else _same_crown(found, want))
             else:
@@ -1964,7 +2038,7 @@ class MachineMixin:
                                             view.chunk_version(cell),
                                             exact=exact)
         for cell in sorted(set(record.cleared) | set(placed.world_volume())):
-            if cell in posed:
+            if cell in posed or cell in grown:
                 continue
             found = self._peek(cell)
             if found is None:

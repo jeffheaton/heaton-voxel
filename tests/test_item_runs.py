@@ -51,6 +51,13 @@ starts the game.
   ticker order decides.
 * ``RaceTests``: the race passing in all eight frames, every copy's middle
   hopper taking the item of the side hopper the structure places first.
+* ``SmelterAndFarmTests``: the third group's item machines --
+  ``smelters.json``, ``canes.json`` and ``gourds.json``, 136 cases -- none
+  a layout whose behavior the order the game ticks block entities in
+  decides: each furnace fed by a hopper over it and one behind it and
+  emptied by one under it, which reach slots no other does, and each farm's
+  hoppers one line to one chest; and none of them a case the play table's
+  hopper, dropper or button entries were taught by.
 * ``PlayTests``: the shipped play table's entries for a hopper's lock, a
   dropper's trigger and a stone button's press, each exactly the one
   property of its block that is not the build and each taught by the
@@ -224,7 +231,13 @@ STAYS_PRESSED = 20
 #: ``entrances``, ``doors3`` and ``locks``, walked with the rest, show none
 #: of the three: what they taught the table is the iron and the oak
 #: trapdoor's ``open`` and ``powered``, by the hatch's traces
-#: (``tests/test_group2_runs.py``), no item case's.
+#: (``tests/test_group2_runs.py``), no item case's. The third group's,
+#: ``smelters``, ``canes`` and ``gourds``, are walked too and show none of
+#: the three either: the smelter's twin keeps the one trace a fail does,
+#: and every farm's twin its own, and no hopper of theirs is locked; their
+#: passing farm records keep no trace, a pass whose copies may differ by
+#: chance (``judged``), and what they played is in their records alone --
+#: the cane's ``age`` (``tests/test_group3_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}
@@ -1068,6 +1081,70 @@ class RigReadingTests(unittest.TestCase):
                     self.assertEqual(judgment.held, 0)
                     self.assertEqual(unreached, [sink])
         self.assertEqual(netted, 10)
+
+
+#: The third group's item machines' families, and how many records each
+#: holds.
+GROUP3_FAMILIES = {"smelters": 32, "canes": 48, "gourds": 56}
+
+
+class SmelterAndFarmTests(unittest.TestCase):
+    """The third group's item machines -- the smelter, whose furnaces three
+    hoppers act on, and the farms, whose hoppers pick up what is cut -- as
+    their fixtures keep what the game did with them."""
+
+    def test_none_is_a_layout_ticker_order_decides(self):
+        """None of the 136 cases of ``smelters``, ``canes`` and ``gourds``,
+        in any frame, is a layout the order the game ticks block entities
+        in decides (``scenario.ticker_ordered``): each furnace has at most
+        one hopper over it pushing down, one beside it pushing in and one
+        under it pulling, each reaching slots no other does, which moves
+        the tick an item moves on and never where it goes; and each farm's
+        hoppers are one line into one chest. So the probe ran every one
+        outside the bench, as the records show."""
+        compiled = compiled_cases()
+        counted = {}
+        for family, count in GROUP3_FAMILIES.items():
+            found = records(os.path.join(MACHINES, f"{family}.json"))
+            counted[family] = len(found)
+            for record in found:
+                case = compiled[(record.rule, record.facing, record.mirrored,
+                                 record.scenario_name)]
+                with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored),
+                                  scenario=case.local.name):
+                    self.assertEqual(case.family, family)
+                    self.assertIsNone(sc.ticker_ordered(case.layout))
+        self.assertEqual(counted, GROUP3_FAMILIES)
+
+    def test_none_of_them_taught_the_hopper_the_dropper_or_the_button(self):
+        """Of every passing case of the three families whose traces, judged
+        again, show what changed after the wake -- the smelter's three
+        counts in every frame -- none is among the cases the play table's
+        hopper, dropper and button entries were taught by: the smelter's
+        hoppers are never locked and nothing of it is pressed. Every
+        passing farm record keeps no trace and is let by, judged of
+        nothing."""
+        names = {record.rule for family in GROUP3_FAMILIES
+                 for record in records(os.path.join(MACHINES, f"{family}.json"))}
+        for cases in taught().values():
+            self.assertFalse({rule for rule, _, _ in cases} & names)
+        traced = 0
+        for family in GROUP3_FAMILIES:
+            for record in records(os.path.join(MACHINES, f"{family}.json")):
+                if record.verdict != "pass":
+                    continue
+                with self.subTest(family=family, rule=record.rule,
+                                  frame=(record.facing, record.mirrored),
+                                  scenario=record.scenario_name):
+                    outcomes = judged(family, record).outcomes
+                    if family == "smelters":
+                        self.assertEqual(len(outcomes), 1)
+                        traced += 1
+                    else:
+                        self.assertEqual(outcomes, ())
+                    for outcome in outcomes:
+                        self.assertEqual(outcome.played, frozenset())
+        self.assertEqual(traced, 24)
 
 
 if __name__ == "__main__":

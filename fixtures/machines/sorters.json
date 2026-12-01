@@ -1,5 +1,5 @@
 {
- "bench": "685e694d4d150f5851f6cca55a1dc2114007d5e48e84ae094829c52e56b3890d",
+ "bench": "5bcb6cdd1e7400bca0aa7448b16dfa6d1cbb1e7210b4d2403f889e9d37a9c990",
  "cases": [
   {
    "build_changes": {},
@@ -12,6 +12,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -21,6 +26,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed_class": "74ecbc5ffc46eb7a9941817f1803c9bd0cdd4480f4414e0d31eeeb7b915b67cb",
+   "placed_tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "played": {},
    "positional": true,
    "rendered": "6bae8b11c969112d951472a12ab55c19516ad560693d2a2768c05a35efc0d65f",
@@ -138,6 +144,8 @@
     6
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "8051e73a5cc48c86acd5e63b8b421f5094f44ae0fd445eac814703aa647b9ea5",
    "verdict": "pass",
    "wake_changes": 0
@@ -153,6 +161,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -162,6 +175,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "5e3c0928e373b3a13b68adaae19c050398e411e74723fb5dc97d40fa6b0bd8c3",
    "placed_class": "e30867aa56123f63174f426b24ec90e9875a1e41626fa50ce33df2ec48c2cbf8",
+   "placed_tiling": "600bb10127991219ec5a323556d6021e694e8ed57ff48641ed574c3b4ca8232e",
    "played": {},
    "positional": true,
    "rendered": "c8eaa3edfd8fbac60178ab8e98ac1d353b155aa60daf00da8b3cb0e071ac9a5e",
@@ -279,6 +293,8 @@
     3
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "76c4886e022d4f84c6438a1bf5370bf40548daaf446d4730fae708fbe0d7a967",
    "verdict": "pass",
    "wake_changes": 0
@@ -294,6 +310,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -303,6 +324,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "976f149ef03f7ac2a0318421ad8613a210e428d237311cae910eeaf7ece011a7",
    "placed_class": "ab84ca487e3f4e8d3a7104b79a8845ffb4ab877707623208d2c0a00f623de7a9",
+   "placed_tiling": "e9b2355aeb05a206674ba9f5acf53b6556a425e9791debc6ac56beb66457c614",
    "played": {},
    "positional": true,
    "rendered": "9dafbf223fb5d977fa5a50ff57005eb6a9f3ff0b4601e4acbdc0bde22f046604",
@@ -420,6 +442,8 @@
     6
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "0de083feb5c8700d8ef0ccb196ce03c7525d2b17639d97a8297847ec8cfcde49",
    "verdict": "pass",
    "wake_changes": 0
@@ -435,6 +459,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -444,6 +473,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "603de46e12bae4233eeb5c21b766a2105dd956cfbaa8fe030755e779720616c9",
    "placed_class": "6c71167fac86dd643d479faf4a29570fbda2cae8d4a002ed1e26c3f0b216f8fd",
+   "placed_tiling": "4795be7681b8ecf95f65a0118d69a4154235128e0e21bb1a4bcca5e4bb7ee76a",
    "played": {},
    "positional": true,
    "rendered": "ed4a67c0783deaa955284e4989442cb0ced1f3d519b17884622c232505fdf40f",
@@ -561,6 +591,8 @@
     3
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "7b9f469526f989ab4613c20bcd3e6e3e9d9a3e0a8a598da3982ccfc9b570bb52",
    "verdict": "pass",
    "wake_changes": 0
@@ -576,6 +608,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -585,6 +622,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "fbaa83f5e10bd5f3c6ae5d23b56363da6df989e0f258db60b8ec1bd1145bd427",
    "placed_class": "bdb99cb34d233d57f5201933bd437cbf25475f9e557601c546756121695c75c8",
+   "placed_tiling": "d146b1104a937535138142fb918ee81f79447b54cb4810a89a240a120dc46ab8",
    "played": {},
    "positional": true,
    "rendered": "bfb01510edd99caedc33d9fffa429ce85bc2eed98512df3e5a3bbf381936b8f6",
@@ -702,6 +740,8 @@
     6
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "36687a6e242211633209a8955cfad94ff6cb9ab470cff303033316084464cbff",
    "verdict": "pass",
    "wake_changes": 0
@@ -717,6 +757,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -726,6 +771,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "f2137080f3ae238010557962f78d112125df85c10c22774a782b19ef130c9cc8",
    "placed_class": "12eadfeb309a9e28a00acf9854a3cca87f3dcdd40976f03f929fd7959b7ef431",
+   "placed_tiling": "0f3a0d32d01cee9518a544a76b1ea594228b3fc8300762442f324f4971d59be0",
    "played": {},
    "positional": true,
    "rendered": "1e2dcbe4cf73ad7ebb7a36df3ba6460b59458fada817d610216305bc0a989345",
@@ -843,6 +889,8 @@
     3
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "c75cc13759de63d31c68948724307f13c0a22b6bdf08567ae5377c5be1940922",
    "verdict": "pass",
    "wake_changes": 0
@@ -858,6 +906,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -867,6 +920,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "267fab72969226adf0bcbb0cc46a142d476c550f8da9e3580555ef28069e5646",
    "placed_class": "44faad77b12d8d645c1ebe2f3a85c225c0439e8a5c386a0f40d1853256c5cc85",
+   "placed_tiling": "0b7ac72e1c9316716e270cf90ef911de5e1c24c4ee989e14b190fc7d6f2867c2",
    "played": {},
    "positional": true,
    "rendered": "172db099ae16460bc8c7ed073e8b4a4fe70165963e6f3512f3b3d3fb15da38e4",
@@ -984,6 +1038,8 @@
     6
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "f02350fb1b35cbb006ffbb67e5e76430ae1cce353e26f005ea3a5083a19c7015",
    "verdict": "pass",
    "wake_changes": 0
@@ -999,6 +1055,11 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "first_0": 32,
@@ -1008,6 +1069,7 @@
    "pin": "1d12ebc4ae51c22acf40b47bf28831591f484d0db7c27a5dac92da534c39ea02",
    "placed": "90782540f81d03592d10cfad737cfcb6deadc77e96cc30f427fc42a325715966",
    "placed_class": "641aa0807150253ec3ecd69eebddfdf1fd0531ff22c18023059e198af81c4da3",
+   "placed_tiling": "05b5080bfd54714b3981a2187c993cb17abc90c247ac3f6d8e27121dc143edd2",
    "played": {},
    "positional": true,
    "rendered": "0a2812161c4e2a7352de9775369afa65072237dcece92bc220d5036677dded8f",
@@ -1125,6 +1187,8 @@
     3
    ],
    "spread": null,
+   "tiles": 1,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "ab70c1944f9776e0e08ef8a660094fb3d07e98fe92a931187082555854c834a3",
    "verdict": "pass",
    "wake_changes": 0
@@ -3380,6 +3444,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -3391,6 +3463,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed_class": "4cfed7c710d57fd973124ea47c8916065d3e5a4e4961bcbafbb1094bcc92638a",
+   "placed_tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "played": {},
    "positional": true,
    "rendered": "86bcf3f7ad93a1b047440646f5fd921dddb4d0d2fc6980f102499a592dc0e064",
@@ -3508,6 +3581,8 @@
     6
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "eb1a961a10667aaaf52b1979c018c37ebfb7607bc98aaf571a6efa910ff258ae",
    "verdict": "pass",
    "wake_changes": 0
@@ -3523,6 +3598,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -3534,6 +3617,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "dd206de1498cad57524ef23a479f279833a65b919b96d1db3efa421a247d6d4d",
    "placed_class": "2ced8a6c92eec326ac4a56b8641012d1e410fb1f7d6a0fea682a9abd9e7af157",
+   "placed_tiling": "600bb10127991219ec5a323556d6021e694e8ed57ff48641ed574c3b4ca8232e",
    "played": {},
    "positional": true,
    "rendered": "6118da3db5830e2d04163670863914939621f18754df186c82ea126d7868d4a8",
@@ -3651,6 +3735,8 @@
     4
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "8c93ce4d8a8408f6b5e10abfdf3925158f6730b5d86c99135266a0b3348f4ede",
    "verdict": "pass",
    "wake_changes": 0
@@ -3666,6 +3752,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -3677,6 +3771,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "121a5b47db09f4603fe17047311d5b44cb923c504a51a3f578e9ded9a12986ce",
    "placed_class": "92254c170b06d13f050fd1af8bd71f82cef1cf6d139f19d06f5ba29c8f015148",
+   "placed_tiling": "e9b2355aeb05a206674ba9f5acf53b6556a425e9791debc6ac56beb66457c614",
    "played": {},
    "positional": true,
    "rendered": "30293a0977127853b40058f3eb64a346811dd590aef6b23d6f88da8511fab651",
@@ -3794,6 +3889,8 @@
     6
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "b6086b1d58c4307ad871c0b67b458dc85235b16152dde93a06a598d573996b49",
    "verdict": "pass",
    "wake_changes": 0
@@ -3809,6 +3906,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -3820,6 +3925,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "11658710b28ad6d2705dacadda50a98be194acb9c40067f645555b81129e24b7",
    "placed_class": "34260f268c107dd81ad966f8c5a78cc36ac5ca152a2734b643ff84c0ff7f697d",
+   "placed_tiling": "4795be7681b8ecf95f65a0118d69a4154235128e0e21bb1a4bcca5e4bb7ee76a",
    "played": {},
    "positional": true,
    "rendered": "d7205eae7f858881b5191dc0efd1011b691cf8e5fc6ec10a2a6af4f7df394bef",
@@ -3937,6 +4043,8 @@
     4
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "772ee25f443c960256def01ff0657d1dcda5e209d6df9284006691eaa5fee2ed",
    "verdict": "pass",
    "wake_changes": 0
@@ -3952,6 +4060,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -3963,6 +4079,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "80d4966f71b5507a479047b3883e557fb292acd628523c92a710aafd806a1a52",
    "placed_class": "7b2b780ac45cd59faa9abf52a70a3df9f7fc60337973ffe42cb9a5973d150b1f",
+   "placed_tiling": "d146b1104a937535138142fb918ee81f79447b54cb4810a89a240a120dc46ab8",
    "played": {},
    "positional": true,
    "rendered": "04e9d4e91c1c25250472d7c77291fcaacf1542b33c268b7902204299b858d7b9",
@@ -4080,6 +4197,8 @@
     6
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "52ec01531c8b342a0de1e68b14aa95db4360973524b59858dbe844124c6a6a22",
    "verdict": "pass",
    "wake_changes": 0
@@ -4095,6 +4214,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4106,6 +4233,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "088d9efa8108146f9f203b68a9b2ce301634988b2ad15665eaef6ec3cc13f2cd",
    "placed_class": "a4a436bc9c12f5f5982415ab4faad8bc69562959e1ef5a9a601c1b63d9ad0a02",
+   "placed_tiling": "0f3a0d32d01cee9518a544a76b1ea594228b3fc8300762442f324f4971d59be0",
    "played": {},
    "positional": true,
    "rendered": "1540e37ea8ace2a1587f62b0ed4011fe5e35c8a5da6a0f5802b1fdc1edd45dfb",
@@ -4223,6 +4351,8 @@
     4
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "bd9d611b97785e1d6c44c000881f1668841ed3ca78e878ac355fa6fded9a6ef7",
    "verdict": "pass",
    "wake_changes": 0
@@ -4238,6 +4368,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4249,6 +4387,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "c8188ff23aeee6225379ec2a5adbe5f00e6486820f45831788fdbc9e0b0f85b8",
    "placed_class": "97d29ea1fef150cec170fcd166446c7d2fe94bcb1294b8fa736d0b8302245ab3",
+   "placed_tiling": "0b7ac72e1c9316716e270cf90ef911de5e1c24c4ee989e14b190fc7d6f2867c2",
    "played": {},
    "positional": true,
    "rendered": "98d1eeddc64642514807a8162098ea8c7b7f7a62c8b234c4f10fcae3e641e066",
@@ -4366,6 +4505,8 @@
     6
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "06a7faf088b110020d1924a0fd913989ad2cc1992f20e9e554eeaca4a3e9ec2a",
    "verdict": "pass",
    "wake_changes": 0
@@ -4381,6 +4522,14 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4392,6 +4541,7 @@
    "pin": "cc563fc63ce5af637df1b022ca47784e9fda1d7ca716a4cfcd6d010f439b629b",
    "placed": "147cc45cf4cf56dc08dfc85729c91893a20e7bec6b05bdcf993eb473b1370918",
    "placed_class": "a1a2cba834219cd13a641bc670f16ae932cc17253c889eede311a3707cdb244e",
+   "placed_tiling": "05b5080bfd54714b3981a2187c993cb17abc90c247ac3f6d8e27121dc143edd2",
    "played": {},
    "positional": true,
    "rendered": "ce0749d03195d91694ebe15e0a0d723c1f0c3dacdb8f8dca5372c7875a0f8ffb",
@@ -4509,6 +4659,8 @@
     4
    ],
    "spread": null,
+   "tiles": 2,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "b044acc8fba0e6d4c74c66de9dd995dee70886e89802dab3af0ca5ccd7b87048",
    "verdict": "pass",
    "wake_changes": 0
@@ -4524,6 +4676,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4537,6 +4700,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed_class": "d40eb3e383752bbe5de4cd9f3f2ee68e306bd44d2f5f5fd8f13dfa2c4c061891",
+   "placed_tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "played": {},
    "positional": true,
    "rendered": "85c79f27c3cc415e31c35b1070176960f9fe3335e1d657007019468b1c33c69d",
@@ -4654,6 +4818,8 @@
     6
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "f95cb860419e0c23ca11927548e661757c6adc04ba2c56dd7db8e164bed4839f",
    "verdict": "pass",
    "wake_changes": 0
@@ -4669,6 +4835,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4682,6 +4859,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "7cc1267171149dd82e2e82b1e04ad0dc1080b49483e3ab3ec87897811a2c5f0d",
    "placed_class": "ceb0fe0a041a46bd157e90d8123851e10cf2f9eaefa6624f1b004e9073e8a2db",
+   "placed_tiling": "600bb10127991219ec5a323556d6021e694e8ed57ff48641ed574c3b4ca8232e",
    "played": {},
    "positional": true,
    "rendered": "39d9e5de8635056c3c492515767291d96998909e88a115e988754e46bbcb77fb",
@@ -4799,6 +4977,8 @@
     5
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "b319c2972c52a3e70b6bf7484892a229ddee9f94ce010beac83378f2b5a62e21",
    "verdict": "pass",
    "wake_changes": 0
@@ -4814,6 +4994,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4827,6 +5018,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "6f604050c37d7392381a23f64883c9200ce89eb7c8f40adb4309dd0c12db8cbc",
    "placed_class": "709881f6263e7d56fd9e7817afe6150584d1ac324a312d210797377b596a280d",
+   "placed_tiling": "e9b2355aeb05a206674ba9f5acf53b6556a425e9791debc6ac56beb66457c614",
    "played": {},
    "positional": true,
    "rendered": "b16c36a10682793912ebb40d99cbb43b332845eb9d6aae88fb4b57b86cda5222",
@@ -4944,6 +5136,8 @@
     6
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "a06188cf95cc52ba03f4763d69d1aa9db63a4c11f303d1a09ef7422cc33c90b5",
    "verdict": "pass",
    "wake_changes": 0
@@ -4959,6 +5153,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -4972,6 +5177,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "4437ee31d83d63439574d5e0218cad7738f28d84c76ce270752288c1aaa4f89d",
    "placed_class": "c10a5c32b84d9ffdc525df60c762e4a832f77f25b068dc6fce1cd8c4a54cecc4",
+   "placed_tiling": "4795be7681b8ecf95f65a0118d69a4154235128e0e21bb1a4bcca5e4bb7ee76a",
    "played": {},
    "positional": true,
    "rendered": "ffe65152c88ba20871f25283c20ab1478ba38695f72ad708ca22d21607e55be9",
@@ -5089,6 +5295,8 @@
     5
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "fc2b0a8898374c792070f200e5c71ece2d18d2b141b9dcad7602e7cf0d7b7793",
    "verdict": "pass",
    "wake_changes": 0
@@ -5104,6 +5312,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -5117,6 +5336,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "d27b84ad89d7506bd67ce77913630a9da16365c5cd63aa16b543765840482042",
    "placed_class": "1bdeed9078d1bdae31b87bafb85609721a654747a74afdba26b03aedf6f1e1ae",
+   "placed_tiling": "d146b1104a937535138142fb918ee81f79447b54cb4810a89a240a120dc46ab8",
    "played": {},
    "positional": true,
    "rendered": "4683a9fafab29d7430cb4a8371d96392a1748a7de08b6a0874fe23b82d4cac98",
@@ -5234,6 +5454,8 @@
     6
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "5c5ade5c7aaf50e597fde704605015b1b799c69c710ea28406bf85a7ce7ea2ee",
    "verdict": "pass",
    "wake_changes": 0
@@ -5249,6 +5471,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -5262,6 +5495,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "181187c78d5f1afd04de3cef0e35a7bac490d78e3c601fe2348c1b79be5ddb91",
    "placed_class": "019f99ff3094d4bfb4a2986443342b586b0c119fdf8cee3d646550c760151475",
+   "placed_tiling": "0f3a0d32d01cee9518a544a76b1ea594228b3fc8300762442f324f4971d59be0",
    "played": {},
    "positional": true,
    "rendered": "89a3e40e825de9b700f7909600b691f71a54a3c9844506e8392072750deb89f9",
@@ -5379,6 +5613,8 @@
     5
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "41d3ea219e6b0a904724dce1e5dc039fe22adcce5d1d8985dcd68c7699865a74",
    "verdict": "pass",
    "wake_changes": 0
@@ -5394,6 +5630,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -5407,6 +5654,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "f44cbf3874d22cecfe474990920a5ace44e9495857854f6e41f46d1d02134c32",
    "placed_class": "34a1ae34bde607eb342b1d5ed950abe939a51db8b88cc71b281375aba49c0eb1",
+   "placed_tiling": "0b7ac72e1c9316716e270cf90ef911de5e1c24c4ee989e14b190fc7d6f2867c2",
    "played": {},
    "positional": true,
    "rendered": "11fd7e4bf909513c8df6822a774c2895bf6fecdc2803ca64990ef0d5835cc5b7",
@@ -5524,6 +5772,8 @@
     6
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "d3d3a5c947c3dc9e856e9c7327db85851646827ec4189d9f1e4e7c13376397f6",
    "verdict": "pass",
    "wake_changes": 0
@@ -5539,6 +5789,17 @@
    "failures": null,
    "groups": null,
    "held": 2720,
+   "items": [
+    [
+     "minecraft:iron_ingot"
+    ],
+    [
+     "minecraft:gold_ingot"
+    ],
+    [
+     "minecraft:redstone"
+    ]
+   ],
    "measures": {
     "all_0": 728,
     "all_1": 671,
@@ -5552,6 +5813,7 @@
    "pin": "f587163b75c11c931a55d6fc5ad30c0229c3420121612c19d42f293049bfaa61",
    "placed": "2d6b4c2f796c6928385c0f6cbceda6fbb5f0b670d3235fec2e53720af00155ea",
    "placed_class": "95fdc7a84ad4b999b6e025a1f55606adec74024c88d341635898b64a0f2ee3a6",
+   "placed_tiling": "05b5080bfd54714b3981a2187c993cb17abc90c247ac3f6d8e27121dc143edd2",
    "played": {},
    "positional": true,
    "rendered": "b6620fbae2ebc228ee9ed7fc3061f080c4cc87766733f78008bf8d6a19bce4de",
@@ -5669,6 +5931,8 @@
     5
    ],
    "spread": null,
+   "tiles": 3,
+   "tiling": "085b16eaf6be1b77e82592e2cc361989cbb2b67cc41ea486fdc579a274e95016",
    "trace": "8fc4d6438396a897f1e1a68b948285e0a371c878ce7ee31df2c102700f194131",
    "verdict": "pass",
    "wake_changes": 0

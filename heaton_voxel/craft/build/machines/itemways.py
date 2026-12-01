@@ -52,12 +52,13 @@ from ...block_facts import facts
 from ...blockinfo import check_state
 from ...contents import Stack
 from ...geometry import Frame
+from ...item_registry import ITEM_IDS
 from ...iteminfo import check_item, stack_size
 from ...style import FROM_PALETTE, Mix
 from . import stock
 from .analog import items_for
 from .casing import _pair, at_cell, cross_of, keep
-from .circuit import HAND, Circuit, Net, Port
+from .circuit import HAND, Circuit, Net, Port, Tiles
 from .parts import Part
 from .scenario import (Expect, Holds, Put, Sample, Scenario, Snapshot,
                        Unchanged, Use, Wait, Wake)
@@ -487,21 +488,32 @@ _SORTER_NO_TORCH = (
 #: moment one item of its kind arrives: 41.
 _FILTER_COUNT = items_for(3, slots=5) - 1 - 4
 
-#: What a stray is chosen from, the first not among a sorter's items.
+#: What a stray is chosen from, the first not among a sorter's items; a
+#: sorter of four or more kinds that sorts all four takes the first item the
+#: game has, in id order, that stacks to 64 and that it neither sorts nor
+#: holds as its filters' sticks (:attr:`ItemSorter.stray`).
 _STRAY_CANDIDATES = (stock.STRAY, stock.STRAY_ELSE, stock.SORTED_FIRST,
                      stock.SORTED_SECOND)
 
 #: Ticks the scenario waits past the last item's arithmetic.
 _SORT_SLACK = 40
 
+#: Slice 0's cells, its tiles' unit: its 18 parts' cells, in the order the
+#: class docstring's table gives them, then the two its volume keeps.
+_SLICE_CELLS = ((0, 3, 0), (0, 2, 0), (0, 2, 1), (0, 2, 2), (0, 2, 3),
+                (0, 1, 4), (0, 1, -1), (0, 1, 0), (0, 1, 1), (0, 1, 2),
+                (0, 1, 3), (0, 0, -1), (0, 0, 0), (0, 0, 1), (0, 0, 2),
+                (0, 0, 3), (0, 0, 4), (0, -1, 3), (0, 2, -1), (0, 2, 4))
+
 
 class ItemSorter:
     """A line of filter slices under a stream of hoppers, each slice
     sorting one item kind into its own chest, and everything else passing
     on to an overflow chest at the end: the catalog's "item sorter,
-    overflow, chained", built for one to three kinds (:attr:`KINDS`).
+    overflow, chained", built for any number of kinds, one or more, the
+    game having run one, two and three (:attr:`KINDS`).
 
-    ``items`` is one to three item ids in stream order -- the first slice
+    ``items`` is one or more item ids in stream order -- the first slice
     sorts the first -- and ``casing`` the one block every casing cell is,
     an id, a :class:`~heaton_voxel.blocks.BlockState` or ``(name,
     properties)``, always named, since a machine has no material default,
@@ -558,7 +570,14 @@ class ItemSorter:
 
     ``18 n + 4`` cells in an ``(n + 2) x 5 x 6`` box, every casing cell
     marked ``casing="line"``, built by a loop of parts: the ends are no
-    unit, so it is no :meth:`.circuit.Circuit.tiled`. Its volume keeps
+    unit, so it is no :meth:`.circuit.Circuit.tiled`, but it declares its
+    tiles (:class:`.circuit.Tiles`): the unit is slice 0, its 18 cells and
+    the two its volume keeps, ``(0, 2, -1)`` and ``(0, 2, 4)``, stepped
+    :attr:`STEP`, ``(1, 0, 0)``; the head the lead, the casing under it
+    and the cell over it; the tail the overflow chest, the casing under it
+    and the cell over it; and the item class its kinds, so slices that
+    sort different kinds are one unit and a sorter of any number of kinds
+    has one tiling. Its volume keeps
     ``(i, 2, -1)``, ``(n, 4, 0)`` and ``(-1, 4, 0)`` for ``access`` -- a
     chest opens only under no conductor, and the lead is put into from
     above -- and ``(i, 2, 4)`` ``clear``, since a conductor there cuts d2
@@ -689,14 +708,23 @@ class ItemSorter:
       game ticks block entities in decides.
     * Single chests, 27 stacks a kind; a double chest is M4's part.
     * It is run for stacks of 64 only, in the kinds and casing of its
-      catalog samples; no item class is open, so another kind, order or
-      casing is ``static`` and refused until ``tools/bench_machine.py
-      --record`` runs it.
+      catalog samples, at one, two and three kinds. Its tiles name its
+      kinds as their item class, so once the game has run its tiling at
+      those counts (``proven.TILINGS``) a sorter of four or more kinds is
+      ``tiled`` and one of up to three other kinds that stack to 64, or the
+      same kinds in another order, ``equivalent`` (``proof.proof_of``'s
+      tiled path); until then each is ``static``. Another casing is
+      ``static`` and refused until ``tools/bench_machine.py --record`` runs
+      it.
     * The static checks do not judge its items net -- whether a gate is
       locked at rest, and what a comparator reads there, change with time,
       which the static model does not follow -- and the result says so.
     * Both of two neighboring filters reading 3 at once is asked only at
       the scenario's one boundary (:meth:`scenarios`).
+    * Its scenario feeds the first three kinds only, the lead having five
+      slots, so a run of a sorter of four or more kinds would show its
+      later slices passing strays and nothing more; what shows them
+      sorting is the tiling run at one, two and three kinds.
     * The runs vendored for it show one ticker order, the filter before
       the hopper feeding its stream hopper; the other was shown by a
       development run and is not vendored.
@@ -705,7 +733,8 @@ class ItemSorter:
     turned round, so that nothing ever powers B, the torch stays lit, no
     gate opens, and a kind piles up in its filter and then overflows. Every
     cell of it stands at rest and wakes with no change, so no static check
-    can refuse it; the game fails it.
+    can refuse it; the game fails it. It declares no tiles: a twin is the
+    rule's fault, not a tiling of another unit.
 
     :meth:`circuit` and :meth:`twin` are unplaced circuits, built once a
     value; :meth:`at` and :meth:`turned` place the first, as
@@ -714,8 +743,7 @@ class ItemSorter:
     Refused as it is made, with nothing read: ``items`` that are no list
     or tuple of ids -- a bare string, a set, a mapping or a generator,
     none of which has an order of its own writing (a ``TypeError``); no
-    items, or more than three (``NBTError``: a longer line is the tiled
-    proof's, which comes with M3); an item named twice; anything
+    items (``NBTError``); an item named twice; anything
     :func:`~heaton_voxel.craft.iteminfo.check_item` refuses; an item whose
     stack is not 64 (the filter is counted for stacks of 64); and
     ``stock.FILTER``, which the filter's sticks are. For ``casing``:
@@ -741,8 +769,12 @@ class ItemSorter:
     #: hopper reads as 3 (:func:`.analog.items_for`), less the four sticks
     #: and one more -- 41.
     FILTER_COUNT = _FILTER_COUNT
-    #: The counts of kinds built.
+    #: The counts of kinds the catalog samples, which the game runs: any
+    #: count of one or more is built, and a longer line is the tiled
+    #: proof's.
     KINDS = (1, 2, 3)
+    #: The local step from one slice to the next, the tiles' step.
+    STEP = (1, 0, 0)
     #: The intake: local (across, up, out), designed facing south.
     LEAD = (-1, 3, 0)
     #: Game ticks a hopper waits after it moves an item:
@@ -817,10 +849,14 @@ class ItemSorter:
     def stray(self) -> str:
         """What the scenario feeds it that it does not sort: the first of
         ``stock.STRAY``, ``stock.STRAY_ELSE``, ``stock.SORTED_FIRST`` and
-        ``stock.SORTED_SECOND`` not among its items. Four candidates and at
-        most three items, so one is always left."""
-        return next(item for item in _STRAY_CANDIDATES
-                    if item not in self._items)
+        ``stock.SORTED_SECOND`` not among its items -- four candidates, so
+        one is always left for up to three kinds, and the catalog's samples
+        are fed by them -- and for a sorter of four or more kinds that
+        sorts all four, the first item the game has, in id order, that
+        stacks to 64 and is neither among its items nor ``stock.FILTER``,
+        which its filters' sticks are. A sorter of every such item is
+        refused here (``NBTError``), since nothing is left to feed it."""
+        return self._memoized("stray", lambda: _stray_of(self._items))
 
     def _key(self) -> tuple:
         casing = self._casing
@@ -840,9 +876,9 @@ class ItemSorter:
 
     # -- its circuits --------------------------------------------------------
 
-    def _made(self, name: str, toward: str) -> Circuit:
+    def _made(self, name: str, toward: str, tiled: bool) -> Circuit:
         """The line of :class:`ItemSorter`'s docstring, every repeater's
-        signal leaving by ``toward``."""
+        signal leaving by ``toward``; its tiles declared where ``tiled``."""
         items, casing = self._items, self._casing
         n = len(items)
 
@@ -876,12 +912,17 @@ class ItemSorter:
             ]
             volume[(i, 2, -1)] = "access"
             volume[(i, 2, 4)] = "clear"
+        tiles = None
+        if tiled:
+            tiles = Tiles(n, self.STEP, unit=_SLICE_CELLS,
+                          tail=(self.overflow, (n, 2, 0), (n, 4, 0)),
+                          items=items)
         return Circuit(
             parts, name=name,
             ports=[Port("in", self.LEAD, "up", _ITEM_IN)],
             nets=[Net("items", (self.LEAD,), self.chests + (self.overflow,),
                       kind="items")],
-            volume=volume)
+            volume=volume, tiles=tiles)
 
     def _memoized(self, key: str, make):
         found = self._memo.get(key)
@@ -890,24 +931,29 @@ class ItemSorter:
         return found
 
     def circuit(self) -> Circuit:
-        """The sorter, unplaced, named ``"item sorter"``: what a session
-        places and what the game runs (:meth:`cases`)."""
+        """The sorter, unplaced, named ``"item sorter"``, its tiles
+        declared: what a session places and what the game runs
+        (:meth:`cases`)."""
         return self._memoized("circuit",
-                              lambda: self._made(_SORTER_NAME, "north"))
+                              lambda: self._made(_SORTER_NAME, "north", True))
 
     def twin(self) -> Circuit:
         """The twin built to fail, unplaced, named ``"item sorter, lock
         never lifts"``: the same parts with every repeater turned round, so
         that no gate ever unlocks. It differs from :meth:`circuit` in the
-        repeaters' cells alone."""
+        repeaters' cells alone, and declares no tiles."""
         return self._memoized("twin",
-                              lambda: self._made(_SORTER_TWIN_NAME, "south"))
+                              lambda: self._made(_SORTER_TWIN_NAME, "south",
+                                                 False))
 
     def measures(self) -> dict:
         """What :meth:`scenarios` measures, by the arithmetic of the class
         docstring, ``{name: ticks after the put}`` in tick order (a tie in
-        name order): ``first_<i>`` and ``all_<i>`` for each kind, and
-        ``overflow``, every stray in the overflow chest. In the order a
+        name order): ``first_<i>`` and ``all_<i>`` for each kind the
+        scenario feeds -- the first three, the lead's five slots holding no
+        more puts, so a sorter of four or more kinds has none for a kind
+        past the third -- and ``overflow``, every stray in the overflow
+        chest. In the order a
         placed structure ticks it; in the other, every ``first_<i>`` and
         ``all_<i>`` is one tick less."""
         return dict(_sort_timing(self._items, self.stray)[0])
@@ -924,7 +970,10 @@ class ItemSorter:
            stray for one kind), 8 of the first again and 16 of the third
            (the stray for fewer than three kinds) -- so from two kinds the
            third and fourth puts are neighbors' kinds back to back, and
-           filters 1 and 0 read 3 together;
+           filters 1 and 0 read 3 together; past three kinds nothing more
+           is fed, the lead having five slots, so a run of a sorter of
+           four or more shows the slices past the third passing strays,
+           their chests held to none, and no more;
         3. a ``Holds`` for each measure of :meth:`measures`, in its tick
            order: each kind's chest holding one of it (``first_<i>``) and
            its whole feed (``all_<i>``), and the overflow chest every stray
@@ -982,12 +1031,8 @@ def _sorted_items(items) -> tuple:
                         f"{items!r}")
     given = list(items)
     if not given:
-        raise NBTError(f"{_SORTER} sorts one to three kinds, and was given "
+        raise NBTError(f"{_SORTER} sorts one kind or more, and was given "
                        f"none")
-    if len(given) > len(ItemSorter.KINDS):
-        raise NBTError(f"{_SORTER} sorts one to three kinds, not "
-                       f"{len(given)}: a longer line is the tiled proof's, "
-                       f"which comes with M3")
     kept = []
     for item in given:
         if not isinstance(item, str):
@@ -1109,6 +1154,21 @@ def _sort(items: tuple, stray: str) -> Scenario:
     steps += [Holds(lead, None, 0), Holds(overflow, None, strays),
               Unchanged("rest", name="restored")]
     return Scenario("sort", tuple(steps))
+
+
+def _stray_of(items: tuple) -> str:
+    """:attr:`ItemSorter.stray` of a sorter of ``items``."""
+    for item in _STRAY_CANDIDATES:
+        if item not in items:
+            return item
+    found = next((item for item in sorted(ITEM_IDS)
+                  if item not in items and item != stock.FILTER
+                  and stack_size(item) == 64), None)
+    if found is None:
+        raise NBTError(f"{_SORTER} sorts every item that stacks to 64 but "
+                       f"{stock.FILTER}, which its filters hold, so nothing "
+                       f"is left to feed it as a stray")
+    return found
 
 
 def _rebuilt_item_sorter(items, casing) -> ItemSorter:

@@ -36,8 +36,19 @@ sixteen with an odd pitch, and sixteen seamed residues; any other layout
 reaches no position-ordered collection and runs one copy an execution, its
 verdict holding at every site. Every execution is shifted by ``(250, 0,
 2182)`` -- exactly ``2**21`` of hash -- so each class runs at ten places
-with one residue. A run that must stand a copy at a given seamed residue
-(the bench's, for the site a layout will stand at) names it among
+with one residue. Where the seam rows fall turns on the region's x, so a
+second scenario of one layout at one frame stands its seamed copies at the
+residues the first's stood at, packed into rows (``plan_sweep(seamed_at=)``):
+a verdict holds at the residues every scenario of it ran at, and two
+scenarios seamed apart would leave it none. ``fixtures/machines/canes.json``
+was vendored before this alignment: its two- and three-column cane farms'
+``harvest`` and ``staggered`` stood at disjoint residues, so those sixteen
+verdicts name no seamed residue, and a farm at a seamed site is ``static``
+until it is shifted onto an interior one. A rerun of ``--family canes``
+stands them together, moving the seams of those records and of their
+verdicts in ``proven.py`` and nothing of any other family. A run that must stand a copy
+at a given seamed residue (the bench's, for the site a layout will stand
+at) names it among
 ``residues``: one more copy an execution at each, labeled ``r00``,
 ``r01``, ..., in rows of their own after the seams; a vendoring run names
 none, so no committed plan moves. The copies stand on the flat test world's sandstone, the
@@ -76,7 +87,8 @@ the game says is neither a container nor ticked by its block (the driver's
 **passes** when every copy of every execution held and their traces are
 one, or several where the case may differ by chance (a dropped item, an
 entity, a dispenser holding anything, a dropper firing at no container, a
-daylight detector on the game time's beat, :func:`deterministic_required`); it
+daylight detector on the game time's beat, a growth's random ticks,
+:func:`deterministic_required`); it
 **varies** when every copy held but a case that must be identical split;
 it **fails** otherwise. The play table is every property a passing case
 changed after its wake, the build's properties (``scenario.NEVER_PLAY``)
@@ -116,14 +128,18 @@ never showed its machine at rest, so it teaches the table nothing.
 4. *calibration* (``bench``): the measurement no longer supports
    :data:`PLAYER_REACH`;
 5. *same game, same case*: a committed case of the game being run whose
-   verdict or trace moved, unless ``--replace`` names it;
+   verdict moved, or whose trace moved where it is no chance
+   (:func:`trace_by_chance`: a daylight detector's case or a growth's
+   records a trace or None as its copies happened to agree), unless
+   ``--replace`` names it;
 6. *one game, one driver*: every fixture composed names one game, one
    DataVersion, one set of feature flags, one ``Bench.java`` digest and one
    protocol -- which a run that vendors nothing prints as notes, since it
    writes none of them, as it does what it finds before the launches;
 7. *readback*: the composed ``proven.py`` imported answers every composed
    case, its play table is the union of the fixtures', its class table
-   the fixtures' classes, and its text says none of the words
+   the fixtures' classes, its tiling table the fixtures' tilings, and its
+   text says none of the words
    ``tests/test_machine_words.py`` bars;
 8. *motion* (:func:`motion_faults`), for every case whose scenario has a
    pose -- a ``Snapshot`` taken in the tick a ``Still`` ends: the motion
@@ -170,11 +186,20 @@ entity or an entity, what the game was handed of them (``rendered``,
 reference cell of each seamed copy (``seam_refs``), one for each residue
 it names, so a residue is held to the cell it was taken at; where its
 scenario has a pose, the travels the game showed at each (``travels``);
-and where its circuit marks a casing cell, the circuit's class digest and
-the placed layout's (``class``, ``placed_class``). ``proven.py``'s
+where its circuit marks a casing cell, the circuit's class digest and
+the placed layout's (``class``, ``placed_class``); and where its circuit
+declares tiles, the circuit's tiling digest and the placed tiling's, its
+count of units and what each unit holds of the tiles' item class
+(``tiling``, ``placed_tiling``, ``tiles``, ``items``). ``proven.py``'s
 ``CLASSES`` lists each class two or more pins carry, and is not written
 where two members of one disagree on a frame's turned class digest, or two
-that both passed at a frame did not do the same thing there.
+that both passed at a frame did not do the same thing there. Its
+``TILINGS`` lists each tiling any record carries -- the layout of each
+count, fails included, the placed tiling digest at each frame, and the
+distinct unit fillings that passed -- and is not written where two layouts
+of one tiling hold one count or turn otherwise at one frame. Each table
+is written only where some record carries what it lists, so fixtures
+whose records carry no tiling compose the text they did before any did.
 
 **Writing.** Every family fixture whose text changed, then ``proven.py``
 last, by :func:`write_files`: each whole to a temporary file beside its
@@ -205,7 +230,10 @@ case whose rule id is NAME (a part or piston rig, ``bench.lamp_line``, a
 catalog case id such as ``lamp_switch``), ``--facing`` and ``--mirrored``
 narrowing its frames; ``--all`` every family once: ``bench``, ``parts``,
 then ``motion`` and the catalog's families in name order. ``--heap SIZE``
-gives every launch's server that heap (default :data:`SERVER_HEAP`). ``--calibrate`` measures which fresh chunks come
+gives every launch's server that heap (default :data:`SERVER_HEAP`), and
+each launch's server is stopped once it runs past the bound its plan
+gives it (:func:`launch_bound`), which the launch line and the dry run
+print. ``--calibrate`` measures which fresh chunks come
 ready with and without a mock player and writes the table to a temporary
 file, never to the repository. ``--canned`` captures one small run for the
 parser tests under ``fixtures/machines/canned/``; with ``--check`` it
@@ -220,6 +248,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import math
 import os
 import re
 import shutil
@@ -247,15 +276,17 @@ from heaton_voxel.craft._plan import PlanView, loads_as  # noqa: E402
 from heaton_voxel.craft.block_facts import block_entity_of  # noqa: E402
 from heaton_voxel.craft.build.machines import proven  # noqa: E402
 from heaton_voxel.craft.build.machines.layout import state_text  # noqa: E402
+from heaton_voxel.craft.build.machines.proof import unit_fillings  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
-    FACINGS, FRAMES, NEVER_PLAY, Case, Delay, Drop, Expect, HashClass, Holds,
+    FACINGS, FRAMES, NEVER_PLAY, Case, Delay, Drop, Expect, Grow, HashClass, Holds,
     Lying, Press, Pulse, Put, Sample, Scenario, SetTime, Snapshot, Still, Unchanged,
     Use, Wait, WaitUntil, Wake, bucket, compile_cases, compile_rig_steps,
     fixture_verdicts, hash_class, layout_block_entities, layout_cells,
     layout_entities, position_hash, rendering_digest, ticker_ordered, verdict_for,
     wire_set_order)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
-    _QUARTERS, _ranges, _residues, _turn_cell, _turn_props)
+    _QUARTERS, _SLOT_ONE_TURNER, _TICKER_WHY, _furnace_slot_one, _ranges,
+    _residues, _turn_cell, _turn_props)
 from heaton_voxel.craft.contents import ENTITY_KINDS, Contents, Occupant, Stack  # noqa: E402
 from heaton_voxel.craft.errors import Refused  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
@@ -317,6 +348,22 @@ CHUNKS_PER_BATCH = 6000
 #: the same ends at once, a harness fault that names its heap
 #: (``game_harness.EXIT_ON_OUT_OF_MEMORY``, ``game_harness.log_faults``).
 SERVER_HEAP = "16G"
+#: What one launch's bound grows by, a forced chunk and a batch at a time
+#: (:func:`launch_bound`). A launch's time is mostly its chunks: phase 3's
+#: ``--all`` forced 144,246 in 1,183.7 s (0.0082 s a chunk, 2026-11-29),
+#: phase 2's 69,797 in 570.1 to 645.2 s (0.0092), and group 3's farms at
+#: scale 53,383 in 636.7 s and 41,084 in 529.0 s (0.0119 and 0.0129,
+#: 2026-11-30, at a load of other agents' work). Small launches are mostly
+#: their batches, each set up, waited on and torn down: 32 batches of 1,258
+#: chunks took 79.6 s and 80 of 816 took 61.4 s, under 2 s a batch past
+#: their chunks. The first ``--all`` over the fourteen committed families,
+#: 194 batches and 363,402 chunks a launch at a load of 6 to 9, was stopped
+#: at the harness's fixed 1,800 s in both launches (2026-12-01) with about
+#: half its cases back, so it needed about 3,600 s a launch, 0.0099 s a
+#: chunk. The rates below are about three times the slowest of those, so a
+#: machine two or three times as busy still finishes inside its bound.
+LAUNCH_SECONDS_PER_CHUNK = 0.03
+LAUNCH_SECONDS_PER_BATCH = 5.0
 #: What ``--heap`` takes: a whole number of megabytes or gigabytes, as the
 #: JVM's ``-Xmx`` reads it.
 _HEAP_SIZE = re.compile(r"[1-9][0-9]*[MG]")
@@ -506,6 +553,9 @@ class Judgment(NamedTuple):
     #: The reference cell of a copy that stood at each of ``seams``, in
     #: residue order: the first execution's of each.
     seam_refs: tuple = ()
+    #: The trace digest of each copy that ``failures`` lists a failure
+    #: of, each once, in the order first listed (:func:`recorded_groups`).
+    failure_traces: tuple = ()
 
 
 class Planned(NamedTuple):
@@ -540,6 +590,12 @@ _CASING: dict = {}
 #: (:func:`motion_faults`).
 _STROKES: dict = {}
 
+#: Each compiled case's tiling, ``(tiling, placed_tiling, count,
+#: fillings)``, by case id, where its circuit declares tiles: the record
+#: keys ``tiling``, ``placed_tiling``, ``tiles`` and ``items``
+#: (:func:`case_record`).
+_TILING: dict = {}
+
 
 def _declared_strokes(circuit) -> tuple:
     """The strokes ``circuit`` declares (``Circuit.strokes``), in its own
@@ -553,20 +609,23 @@ def _declared_strokes(circuit) -> tuple:
     return tuple(found)
 
 
-def _keep_compiled(case, origin, casing=None, strokes=()) -> None:
+def _keep_compiled(case, origin, casing=None, strokes=(), tiling=None) -> None:
     """What both compile paths keep of a case they made, by its id: where
-    its local ``(0, 0, 0)`` stands, and its casing class digests and
-    declared strokes, or neither. A case id names no casing or stroke, so
-    the last compile of an id, by either path, is the one its entries are
-    of: a layout compiled after a circuit of the same id carries none of
-    the circuit's."""
+    its local ``(0, 0, 0)`` stands, and its casing class digests, declared
+    strokes and tiling, or none of them. A case id names no casing, stroke
+    or tiling, so the last compile of an id, by either path, is the one
+    its entries are of: a layout compiled after a circuit of the same id
+    carries none of the circuit's."""
     _LOCAL_ORIGINS[case.id] = origin
     _CASING.pop(case.id, None)
     _STROKES.pop(case.id, None)
+    _TILING.pop(case.id, None)
     if casing is not None:
         _CASING[case.id] = casing
     if strokes:
         _STROKES[case.id] = tuple(strokes)
+    if tiling is not None:
+        _TILING[case.id] = tiling
 
 
 def compile_layout_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
@@ -610,7 +669,11 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
     ``placed_digest()``. Duck-typed on those six methods; where the circuit
     marks any casing cell (its ``casing``), its ``class_digest()`` and each
     turn's ``placed_class_digest()`` are kept for the case's record, and
-    the strokes it declares (its ``strokes``) for gate 8. Raises
+    the strokes it declares (its ``strokes``) for gate 8; and where it
+    declares tiles (its ``tiles``), its ``tiling_digest()``, each turn's
+    ``placed_tiling_digest()``, its count of units and what each unit
+    holds of the tiles' item class (``proof.unit_fillings``), for the
+    record. Raises
     :class:`NBTError` for a frame not in ``FRAMES`` or given twice, no
     scenario, and every rule ``Case`` keeps.
 
@@ -643,6 +706,11 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
     cased = bool(getattr(circuit, "casing", None))
     klass = circuit.class_digest() if cased else None
     strokes = _declared_strokes(circuit)
+    # A circuit declaring tiles carries its tiling into each record
+    # (duck-typed: a circuit with no ``tiles`` declares none).
+    tiles = getattr(circuit, "tiles", None)
+    tiling = None if tiles is None else (circuit.tiling_digest(), tiles.count,
+                                         unit_fillings(circuit))
     cases = []
     for facing, mirrored in frames:
         placed = circuit.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
@@ -669,7 +737,9 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
                         scenario.mapped(cell_map, turn), expect)
             _keep_compiled(case, origin,
                            (klass, placed.placed_class_digest()) if cased else None,
-                           strokes)
+                           strokes,
+                           None if tiling is None else
+                           (tiling[0], placed.placed_tiling_digest(), *tiling[1:]))
             cases.append(case)
     return tuple(cases)
 
@@ -869,6 +939,85 @@ def at_rest() -> Scenario:
                              Unchanged("rest", block_entities=True)))
 
 
+#: ``bench.random_tick``'s cells (:func:`_random_tick`): the first cane, the
+#: cell its column is three high at, the stem, the cell it fruits into, and
+#: the witness cane grown beside the stem.
+_CANE = "minecraft:sugar_cane"
+_CANE_FOOT = (1, 2, 1)
+_CANE_TOP = (1, 4, 1)
+_STEM = (1, 2, 3)
+_FRUIT = (2, 2, 3)
+_WITNESS = (3, 2, 3)
+_ATTACHED = "minecraft:attached_pumpkin_stem"
+
+
+def _random_tick(data_version=None, *, stem=True) -> Schematic:
+    """``bench.random_tick``'s layout, on its stone row, 6 x 5 x 5: at z 1 a
+    sugar cane at ``age`` 0 on sand at (1, 1, 1), beside it the water that
+    lets it stand at (2, 1, 1), boxed in by stone on its three other sides;
+    at z 3 a pumpkin stem at ``age`` 7 on farmland at ``moisture`` 7 at
+    (1, 1, 3), stone at its own height on three sides and on the fourth,
+    east, an open cell over mud, the one side it can fruit into; and east
+    of that a second cane, the witness, at ``age`` 0 on sand at (3, 1, 3)
+    with its own boxed water at (4, 1, 3). Nothing else ticks at random.
+    Without ``stem``, the cane alone: ``bench.random_tick_twin``'s, a layout
+    of its own, since two rules pin no one layout at one frame."""
+    stone = "minecraft:stone"
+    cane = {(1, 1, 1): "minecraft:sand", _CANE_FOOT: f"{_CANE}[age=0]",
+            (2, 1, 1): "minecraft:water[level=0]",
+            (3, 1, 1): stone, (2, 1, 0): stone, (2, 1, 2): stone}
+    if not stem:
+        return _layout((6, 5, 5), cane, data_version)
+    return _layout((6, 5, 5), {
+        **cane,
+        (1, 1, 3): "minecraft:farmland[moisture=7]",
+        _STEM: "minecraft:pumpkin_stem[age=7]",
+        (0, 2, 3): stone, (1, 2, 2): stone, (1, 2, 4): stone,
+        (2, 1, 3): "minecraft:mud",
+        (3, 1, 3): "minecraft:sand", _WITNESS: f"{_CANE}[age=0]",
+        (4, 1, 3): "minecraft:water[level=0]",
+        (5, 1, 3): stone, (4, 1, 2): stone, (4, 1, 4): stone}, data_version)
+
+
+def random_tick(missed: bool = False) -> Scenario:
+    """``bench.random_tick``'s scenario: at rest through its wake; the
+    cane's column grown 40 ticks (39 random ticks: ``Grow``), its top, the
+    third cell, still air 30 ticks after the step and a cane at 31, never
+    before and never after -- a cane ages one a tick and at ``age`` 15 sets
+    a cane over it, which is ticked in the tick it is set, its box being
+    walked bottom up -- and nothing over the third at 40. So the growth's
+    arithmetic is held to the tick: a driver that ticked the box twice a
+    game tick grows it three high by 16, and one that ticked it late or
+    seldom is not three high at 31, and either fails at ``grown``, which
+    nothing else would catch, a growth's case being judged on its
+    assertions alone. Then the stem and the witness cane grown ``until``
+    the stem has attached, its fruit beside it, and nothing in the box
+    changing for 40 ticks after. That shows the growth stopped in the tick
+    the stem attached wherever the stem attached before the witness, which
+    grows as the first cane did, was three high -- in about two copies of
+    three, the stem fruiting at 1 in 28 a tick -- and holds trivially
+    elsewhere, so only a run of many copies, the vendoring run's ten,
+    witnesses the stop; one copy of ``--quick`` may not. ``missed`` grows
+    the column beside the cane's instead, which holds nothing that ticks,
+    so its cane never grows, and stops there: ``bench.random_tick_twin``'s,
+    over the cane alone, which must fail at ``grown``."""
+    column = (0, 2, 1), (0, 4, 1)
+    if not missed:
+        column = _CANE_FOOT, _CANE_TOP
+    cane = (Snapshot("rest"), Wake(), Unchanged("rest"),
+            Grow(*column, 40),
+            Wait(30), Expect(_CANE_TOP, block=_AIR),
+            Expect(_CANE_TOP, block=_CANE, within=31, name="grown"),
+            Wait(9), Expect((1, 5, 1), block=_AIR))
+    if missed:
+        return Scenario("grow", cane)
+    return Scenario("grow", cane + (
+        Grow(_STEM, (3, 4, 3), 600, until=(_STEM, _ATTACHED)),
+        Expect(_STEM, block=_ATTACHED, within=600, name="attached"),
+        Expect(_FRUIT, block="minecraft:pumpkin"),
+        Snapshot("stopped"), Wait(40), Unchanged("stopped", name="still_grown")))
+
+
 def _self_test_builds(data_version) -> tuple:
     """``(rule, frames, build)`` for each case of the ``bench`` family, in
     its order: ``build()`` compiles the rule's cases at ``data_version``."""
@@ -910,6 +1059,10 @@ def _self_test_builds(data_version) -> tuple:
               ticker_race_2()),
         plain("bench.clear_order", partial(_clear_order, data_version), clear_race(),
               expect="varies", frames=_SOUTH),
+        plain("bench.random_tick", partial(_random_tick, data_version), random_tick(),
+              frames=_SOUTH),
+        plain("bench.random_tick_twin", partial(_random_tick, data_version, stem=False),
+              random_tick(missed=True), expect="fail", frames=_SOUTH),
     )
 
 
@@ -960,7 +1113,16 @@ def self_tests(data_version=None, *, rules=None) -> tuple:
       :func:`predict_clear` says: a sticky piston pulling a slime block
       and the two granites on it, and two observers, each watching a
       granite's cell, firing the two pistons that race for one cell in the
-      order the stroke's map clears those cells.
+      order the stroke's map clears those cells;
+    * ``bench.random_tick``, facing south, must pass: the growth step
+      (``Grow``) giving a sugar cane random ticks, three high 31 ticks
+      after the step and not at 30, and a pumpkin stem random ticks until
+      it has attached to its fruit, after which nothing in its box grows
+      -- which only a run of many copies is sure to witness, since a copy
+      whose stem attached after its witness cane was three high holds it
+      trivially (:func:`random_tick`);
+    * ``bench.random_tick_twin``, the cane alone, grown a column to one
+      side, where nothing ticks, must fail.
 
     A case holding a block entity is built only at a DataVersion
     ``tools/probe_contents.py`` read the game's block entities at
@@ -1111,6 +1273,29 @@ def _entity_fault(tag, data_version):
     return None
 
 
+def _sponge_over_bucket(case):
+    """Why ``case`` brings a wet sponge to a furnace a hopper reaches slot 1
+    of, or None. A wet sponge finished over an empty bucket in slot 1 fills
+    it with water, and where a hopper moves that bucket in or out, whether
+    it is there in the tick the sponge finishes can turn on the order the
+    game ticks block entities in (``scenario.ticker_ordered``, its
+    furnace): so outside ``bench`` a case is refused that puts or drops a
+    wet sponge, or whose layout stores one, where
+    ``scenario._furnace_slot_one`` names a furnace."""
+    furnaces = _furnace_slot_one(case.layout)
+    if not furnaces:
+        return None
+    brought = any(isinstance(step, (Put, Drop)) and step.item == _SLOT_ONE_TURNER
+                  for step in case.scenario.steps)
+    stored = any(_SLOT_ONE_TURNER in to_snbt(tag)
+                 for tag in layout_block_entities(case.layout).values())
+    if not (brought or stored):
+        return None
+    return (f"a hopper reaches slot 1 of the furnace at {furnaces[0]}, and the "
+            f"case {'puts or drops' if brought else 'stores'} a wet sponge, which "
+            f"fills a bucket there or not -- {_TICKER_WHY}")
+
+
 def runnable_faults(case, data_version: int) -> list:
     """Why the protocol cannot run ``case`` as it stands, before any launch:
     a layout at another DataVersion than the game's (every case this tool
@@ -1119,8 +1304,9 @@ def runnable_faults(case, data_version: int) -> list:
     naming the phase that brings it; and outside ``bench`` hoppers acting on
     one container in the order the game ticks block entities, which a world
     sets as it loads a chunk and no hash class covers
-    (``scenario.ticker_ordered``), so that only the bench runs such a
-    layout. A piston is run in any family."""
+    (``scenario.ticker_ordered``), or a wet sponge brought to a furnace a
+    hopper reaches slot 1 of (:func:`_sponge_over_bucket`), so that only
+    the bench runs such a layout. A piston is run in any family."""
     faults = []
     what = f"{case.rule} ({case.facing}{', mirrored' if case.mirrored else ''})"
     layout = case.layout
@@ -1136,6 +1322,9 @@ def runnable_faults(case, data_version: int) -> list:
         raced = ticker_ordered(layout)
         if raced is not None:
             faults.append(f"{what}: {raced}")
+        sponge = _sponge_over_bucket(case)
+        if sponge is not None:
+            faults.append(f"{what}: {sponge}")
     try:
         protocol_steps(case.scenario)
     except NBTError as error:
@@ -1184,6 +1373,30 @@ def _residue_of(x: int, y: int, z: int) -> int:
     return ((y + 31 * z) * 31 + x) & 0xFFFFF
 
 
+def _check_residue(case, residue, reach) -> None:
+    """Raises :class:`NBTError` for a residue that is no whole number from 0
+    to ``2**20 - 1``, or none a seamed site of the case's size has (its
+    hash's ``reach`` over the box): an interior site's verdict is its
+    class's."""
+    if isinstance(residue, bool) or not isinstance(residue, int) \
+            or not 0 <= residue < 1 << 20:
+        raise NBTError(f"{case.rule}: a residue is the hash of a site mod 2**20, "
+                       f"a whole number from 0 to {(1 << 20) - 1}, not {residue!r}")
+    word = residue & 0xFFFF
+    if 993 <= word and word + reach <= 0xFFFF:
+        raise NBTError(f"{case.rule}: residue 0x{residue:05x} is no seamed site "
+                       f"of a layout of size {tuple(case.size)}: a site there is "
+                       f"interior, and its class is what its verdict covers")
+
+
+def _residue_copy(case, reference, label, residue) -> Copy:
+    copy = _place(case, reference, label)
+    if copy.hash_class.interior or copy.hash_class.residue != residue:
+        raise NBTError(f"{case.rule}: the copy for residue 0x{residue:05x} "
+                       f"came out at {copy.reference}, {copy.hash_class}")
+    return copy
+
+
 def _residue_rows(case, out, x0, y0, z, residues) -> int:
     """A row for each residue of ``residues`` after ``z``, appended to
     ``out``: a copy labeled ``r00``, ``r01``, ... in order, its reference
@@ -1196,32 +1409,58 @@ def _residue_rows(case, out, x0, y0, z, residues) -> int:
     sd = _structure_size(case)[2]
     reach = width + 31 * height + 961 * depth
     for number, residue in enumerate(residues):
-        if isinstance(residue, bool) or not isinstance(residue, int) \
-                or not 0 <= residue < 1 << 20:
-            raise NBTError(f"{case.rule}: a residue is the hash of a site mod 2**20, "
-                           f"a whole number from 0 to {(1 << 20) - 1}, not {residue!r}")
-        word = residue & 0xFFFF
-        if 993 <= word and word + reach <= 0xFFFF:
-            raise NBTError(f"{case.rule}: residue 0x{residue:05x} is no seamed site "
-                           f"of a layout of size {tuple(case.size)}: a site there is "
-                           f"interior, and its class is what its verdict covers")
+        _check_residue(case, residue, reach)
         start = z
         while True:
             _scan(z - start, f"row for residue 0x{residue:05x}")
             dx = (residue - _residue_of(x0, y0, z)) & 0xFFFFF
             if dx < _RESIDUE_REACH:
-                copy = _place(case, (x0 + dx, y0, z), f"r{number:02d}")
-                if copy.hash_class.interior or copy.hash_class.residue != residue:
-                    raise NBTError(f"{case.rule}: the copy for residue 0x{residue:05x} "
-                                   f"came out at {copy.reference}, {copy.hash_class}")
-                out.append(copy)
+                out.append(_residue_copy(case, (x0 + dx, y0, z), f"r{number:02d}", residue))
                 z += sd + 1
                 break
             z += 1
     return z
 
 
-def plan_sweep(case, base, *, seams=SEAMS, residues=()) -> Sweep:
+def _seamed_rows(case, out, x0, y0, z, residues, pitch) -> int:
+    """The seamed copies of a sweep told where they stand, appended to
+    ``out``: a copy at each residue of ``residues``, labeled ``s00``,
+    ``s01``, ... in that order, packed into rows -- at each z from ``z`` on,
+    every residue still to stand whose reference lies within
+    :data:`_RESIDUE_REACH` blocks east of ``x0`` and ``pitch`` or more from
+    every copy the row already holds, a row taken wherever one stands -- so
+    the seams of one sweep, which lie a pitch apart in a few runs, stand in
+    a few rows rather than a row each a whole turn of the hash apart.
+    Returns the next free z. Raises :class:`NBTError` as
+    :func:`_residue_rows` does, and for a residue given twice."""
+    width, height, depth = case.size
+    sd = _structure_size(case)[2]
+    reach = width + 31 * height + 961 * depth
+    residues = tuple(residues)
+    for residue in residues:
+        _check_residue(case, residue, reach)
+    if len(set(residues)) != len(residues):
+        raise NBTError(f"{case.rule}: the seamed residues {residues} name one twice")
+    placed: dict = {}
+    start = z
+    while len(placed) < len(residues):
+        _scan(z - start, "row of seamed copies at the residues given")
+        base = _residue_of(x0, y0, z)
+        row: list = []
+        for number, residue in enumerate(residues):
+            if number in placed:
+                continue
+            dx = (residue - base) & 0xFFFFF
+            if dx < _RESIDUE_REACH and all(abs(dx - other) >= pitch for other in row):
+                row.append(dx)
+                placed[number] = _residue_copy(case, (x0 + dx, y0, z),
+                                               f"s{number:02d}", residue)
+        z += sd + 1 if row else 1
+    out.extend(placed[number] for number in range(len(residues)))
+    return z
+
+
+def plan_sweep(case, base, *, seams=SEAMS, residues=(), seamed_at=None) -> Sweep:
     """Where one execution stands ``case``'s copies, before its shift.
 
     ``base`` is ``(X0, Y0, Z0)``, the first copy's reference, ``Y0`` five
@@ -1238,7 +1477,14 @@ def plan_sweep(case, base, *, seams=SEAMS, residues=()) -> Sweep:
     interior placement at all is unsweepable, and runs 64 seamed copies in
     sixteen rows of four. Last, a copy at each of ``residues``, seamed
     residues a run names, in rows of their own (:func:`_residue_rows`):
-    none by default, so a plan with none is the plan it always was."""
+    none by default, so a plan with none is the plan it always was.
+
+    ``seamed_at``, where given, is where the seamed copies stand instead:
+    a tuple of seamed residues, ``s00``, ``s01``, ... one at each in that
+    order in rows of their own, in place of the seam rows above (``seams``
+    unread) -- how :func:`plan_launch` stands a second scenario of one
+    layout at one frame at the residues the first stood at, since where
+    the seam rows fall turns on ``base``."""
     width, height, depth = case.size
     sw, _, sd = _structure_size(case)
     x0, y0, z0 = base
@@ -1286,7 +1532,9 @@ def plan_sweep(case, base, *, seams=SEAMS, residues=()) -> Sweep:
             z += sd + 1
     else:
         sweepable = False
-    if sweepable:
+    if seamed_at is not None:
+        z = _seamed_rows(case, seamed, x0, y0, z, seamed_at, pitch)
+    elif sweepable:
         borrow = min(seams // 4, 992 // pitch + 1)
         carry = seams - borrow
         z = _seam_rows(case, seamed, x0, y0, z, carry, pitch, side="carry")
@@ -1468,7 +1716,13 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
     positional case stands its interior copies -- those of ``classes`` when
     given, a ``--quick`` run's diagonal -- and its seams; any other one copy
     an execution (:func:`_one_copy`), at class ``(37 p + 11) mod 256`` where
-    its sweep holds that class. ``residues`` -- seamed residues, a tuple
+    its sweep holds that class. A positional case whose layout and frame
+    an earlier case of the launch already planned -- another scenario of
+    one rule at one frame -- stands its seamed copies at the residues that
+    first case's seams stood at (:func:`plan_sweep`'s ``seamed_at``), since
+    a verdict holds at the residues every scenario of it ran at and where
+    the seam rows fall turns on the region's x; its interior copies stand
+    at every class as any case's do. ``residues`` -- seamed residues, a tuple
     for every case or ``{case id: tuple}`` -- stands one more copy an
     execution at each, labeled ``r00``, ``r01``, ..., whatever the case's
     other copies; a vendoring run names none, so its plan is the one it
@@ -1496,10 +1750,23 @@ def plan_launch(cases, launch, *, repeats, reach, classes=None, seams=SEAMS,
     radius = 0 if reach is None else reach
     sizes = {case.id: _structure_size(case) for case in cases}
     sweeps = []
+    # The seamed residues the first positional case of each layout at each
+    # frame stood at, by (pin, facing, mirrored): a verdict is aggregated
+    # over its scenarios at the residues every one of them ran at
+    # (``scenario.fixture_verdicts``), and where the seam rows fall turns
+    # on the region's x, so each later scenario of that layout and frame
+    # stands its seamed copies at the first's residues.
+    first_seams: dict = {}
     x0 = 0
     for number, case in enumerate(cases):
+        key = (case.pin, case.facing, case.mirrored)
         sweep = plan_sweep(case, (x0, FLOOR + MARGIN + case.reference[1], 0), seams=seams,
-                           residues=_residues_for(residues, case))
+                           residues=_residues_for(residues, case),
+                           seamed_at=first_seams.get(key) if case.positional else None)
+        if case.positional and key not in first_seams:
+            first_seams[key] = tuple(copy.hash_class.residue for copy in sweep.copies
+                                     if not copy.hash_class.interior
+                                     and not _at_named_residue(copy))
         sweeps.append(sweep)
         if number + 1 < len(cases):
             # The next region starts CASE_GAP past this one's east edge.
@@ -1661,8 +1928,10 @@ def protocol_steps(scenario) -> list:
     naming its item, null for every item together, and its count; a
     ``Still`` a ``still`` with its ``timeout``; every observation labeled by
     its name or by ``_expect_<i>`` / ``_delay_<i>`` / ``_holds_<i>`` /
-    ``_lying_<i>`` / ``_still_<i>``, ``i`` its index. Raises
-    :class:`NBTError` for a port left unresolved."""
+    ``_lying_<i>`` / ``_still_<i>``, ``i`` its index; a ``Grow`` a
+    ``random_tick`` over its box with its ``ticks``, and its ``until`` as
+    ``{"at", "block"}`` where it has one. Raises :class:`NBTError` for a
+    port left unresolved."""
     if scenario.ports():
         raise NBTError(f"scenario {scenario.name!r} still names the ports "
                        f"{', '.join(scenario.ports())}")
@@ -1718,6 +1987,12 @@ def protocol_steps(scenario) -> list:
                         "timeout": step.within})
         elif isinstance(step, Still):
             out.append({"op": "still", "label": label, "timeout": step.timeout})
+        elif isinstance(step, Grow):
+            grow = {"op": "random_tick", "from": list(step.low), "to": list(step.high),
+                    "ticks": step.ticks}
+            if step.until is not None:
+                grow["until"] = {"at": list(step.until[0]), "block": step.until[1]}
+            out.append(grow)
         else:
             raise NBTError(f"scenario {scenario.name!r}: step {index}, {step!r}, has "
                            f"no op in protocol {PROTOCOL}")
@@ -1903,12 +2178,14 @@ def deterministic_required(case) -> bool:
     that beat falls against a case's ticks is the launch's game time and a
     measure from a clock's change is a spread, never one tick -- such a
     case holds its arithmetic exactly by a ``Delay`` counted from the
-    detector's own change. Each state is read as the game loads it
-    (``loads_as``: an id with no namespace is minecraft's, a retired name the
-    block it became). A scenario cannot opt out by itself, and a case so judged may still come out deterministic."""
+    detector's own change; or its scenario grows the box (a ``Grow``), whose
+    random ticks draw on the level's random. Each state is read as the game
+    loads it (``loads_as``: an id with no namespace is minecraft's, a
+    retired name the block it became). A scenario cannot opt out by itself,
+    and a case so judged may still come out deterministic."""
     layout = case.layout
     steps = case.scenario.steps
-    if layout.entities or any(isinstance(step, Drop) for step in steps):
+    if layout.entities or any(isinstance(step, (Drop, Grow)) for step in steps):
         return False
     states = {cell: loads_as(state) for cell, state in layout_cells(layout).items()}
     if any(state.name == _DAYLIGHT_DETECTOR for state in states.values()):
@@ -1929,6 +2206,63 @@ def deterministic_required(case) -> bool:
             if state.name == _DROPPER and not _has_slots(states.get(_facing_cell(cell, state))):
                 return False
     return True
+
+
+def trace_by_chance(case) -> bool:
+    """Whether which trace ``case`` records -- one, or None where its copies
+    differed -- is chance from run to run, so that gate 5 holds its verdict
+    and not its trace: its layout holds a daylight detector, which reads
+    the sky on a beat of 20 game ticks that falls where the launch's game
+    time puts it, or its scenario grows the box (a ``Grow``), whose random
+    ticks draw on the level's random. Narrower than ``not``
+    :func:`deterministic_required`: a case judged on its assertions alone
+    for an entity, a drop or a dispenser is not exempt, since nothing yet
+    has shown its trace to move (see :func:`same_case_faults`). Each state
+    is read as the game loads it (``loads_as``)."""
+    if any(isinstance(step, Grow) for step in case.scenario.steps):
+        return True
+    return any(loads_as(state).name == _DAYLIGHT_DETECTOR
+               for state in layout_cells(case.layout).values())
+
+
+#: The most groups a failing record keeps whole where its case's trace is
+#: chance (:func:`trace_by_chance`). Past it the record keeps only the
+#: groups its listed failures were met in (:func:`recorded_groups`). Every
+#: such record committed before the gourd farm split into ten or fewer
+#: (DaylightClock's twin at ``dusk`` ten, at 10 copies), so each keeps
+#: every group it had. GourdFarm's twin is the case past it: its stem
+#: fruits on a random tick, so 2,720 copies a frame left 673 to 809
+#: traces, every one failing at ``cut0_0``. Kept whole, they made
+#: ``gourds.json`` 72.6 MB, 65.2 MB of it traces that say only when a stem
+#: happened to fruit (G-gourds, 2026-12-01).
+CHANCE_GROUPS = 10
+
+
+def recorded_groups(judgment) -> tuple:
+    """``(groups, met)``: the groups a record of ``judgment`` keeps, and how
+    many its copies split into where it keeps fewer, else None. A pass
+    keeps none (``case_record`` writes ``groups`` null). A ``fail`` or a
+    ``varies`` keeps every group. The one exception is a failing case whose
+    trace is chance (:func:`trace_by_chance`) and which split into more
+    than :data:`CHANCE_GROUPS` groups. That case keeps the groups its
+    listed failures were met in (``Judgment.failure_traces``), in digest
+    order. Which traces those are, past the first eight failures, says
+    nothing but when the level's random fell. What the record says of
+    every copy -- held, the classes and seams, the measures and their
+    spread, the failures -- is the judgment's, over all of them."""
+    groups = tuple(judgment.groups)
+    if judgment.verdict == "pass":
+        return (), None
+    if judgment.verdict != "fail" or len(groups) <= CHANCE_GROUPS \
+            or not trace_by_chance(judgment.case):
+        return groups, None
+    wanted = frozenset(judgment.failure_traces)
+    kept = tuple(group for group in groups if group.trace in wanted)
+    if not kept:
+        raise NBTError(f"{_what(judgment.case)}: it failed in {len(groups)} traces and "
+                       f"none of its listed failures names one, so no trace of it "
+                       f"could be kept")
+    return kept, len(groups)
 
 
 def _text_or_none(text) -> str:
@@ -2108,7 +2442,7 @@ def _assess(case, trace, placed) -> tuple:
         title = getattr(step, "name", None) or f"{_op_word(step)} #{index}"
         tick, payload = None, None
         if op in ("wake", "record", "wait_until", "watch", "use", "press", "pulse",
-                  "drop", "time", "put", "loose", "still"):
+                  "drop", "time", "put", "loose", "still", "random_tick"):
             if position >= len(events):
                 raise ValueError(f"{name}: step {index}, {op}, left no event")
             tick, found, payload = events[position]
@@ -2173,7 +2507,7 @@ def _assess(case, trace, placed) -> tuple:
                                         "no block entity", _recorded(payload, "was", context),
                                         tick, "stimulus"))
             last = tick
-        elif isinstance(step, (Drop, SetTime)):
+        elif isinstance(step, (Drop, SetTime, Grow)):
             last = tick
         elif isinstance(step, Expect) and step.within == 0:
             state = _recorded(payload, "state", context)
@@ -2570,11 +2904,12 @@ def verdict_of(case, observed, traces) -> Judgment:
     groups = tuple(Group(digest, entry[0], frozenset(entry[1]), frozenset(entry[2]),
                          tuple(sorted(entry[3])), entry[4])
                    for digest, entry in sorted(by_trace.items()))
-    failures = []
+    failures, failure_traces = [], {}
     for o in observed:
         for failure in o.outcome.failures:
             if len(failures) < 8:
                 failures.append(failure_record(failure, o.launch, o.repeat, o.label))
+                failure_traces.setdefault(o.outcome.trace, None)
     names = sorted({name for o in outcomes for name in o.measures})
     if deterministic:
         measures, spread = dict(outcomes[0].measures), None
@@ -2603,7 +2938,8 @@ def verdict_of(case, observed, traces) -> Judgment:
         launches=len(launches), repeats=repeats, copies=len(observed),
         held=sum(1 for o in outcomes if o.held),
         traces={digest: traces[digest] for digest in digests if digest in traces},
-        seam_refs=tuple(refs[residue][1] for residue in sorted(refs)))
+        seam_refs=tuple(refs[residue][1] for residue in sorted(refs)),
+        failure_traces=tuple(failure_traces))
 
 
 def _by_block(pairs) -> dict:
@@ -3320,7 +3656,7 @@ def record_travels(judgment):
     if judgment.verdict == "pass":
         vendored = [judgment.trace] if judgment.trace is not None else []
     else:
-        vendored = [group.trace for group in judgment.groups]
+        vendored = [group.trace for group in recorded_groups(judgment)[0]]
     vendored = sorted(digest for digest in vendored if digest in judgment.traces)
     if not vendored:
         return None
@@ -3764,17 +4100,42 @@ def committed_families() -> list:
 _HEADER_KEYS = ("game", "data_version", "features", "disabled", "bench", "protocol")
 
 
-def same_case_faults(records, committed, game, replace=()) -> list:
+def same_case_faults(records, committed, game, replace=(), *, cases=None) -> list:
     """Gate 5: where ``committed`` (a fixture, parsed) was written by the
     game being run, a case of ``records`` with the same pin, frame, local
-    scenario and placed layout whose verdict or trace moved -- unless
-    ``replace`` names it ``(rule, facing, mirrored, scenario_name)``."""
+    scenario and placed layout whose verdict moved, or whose trace moved
+    where that is no chance -- unless ``replace`` names it ``(rule, facing,
+    mirrored, scenario_name)``.
+
+    ``cases``, where given, is the :class:`Case` each record ran, in the
+    records' order. The verdict is held always; the trace unless
+    :func:`trace_by_chance` is true of the case that ran -- a daylight
+    detector's or a growth's, which records a trace where its copies
+    happened to agree and None where they did not (:func:`verdict_of`), so
+    its trace moving is chance by this tool's own account: the NightLights
+    twins' ``midnight`` records were committed 4 with a trace and 12
+    without, as the detector's beat fell. Every other trace is held, those
+    of the cases :func:`deterministic_required` judges on their assertions
+    for an entity, a drop or a dispenser among them: of the 316 committed
+    records whose case it so judges (2026-12-01), 280 recorded one trace
+    -- all of ``locks`` and of ``parts``' frame and plate rigs, and
+    ``lights``' and ``clocks``' detector cases that came out so -- and the
+    locks' and the rigs' have never moved, so a move there is news, which
+    ``--replace`` vendors where it is meant. Without ``cases`` every trace
+    is held."""
     if not committed or committed.get("game") != game:
         return []
+    if cases is not None:
+        cases = list(cases)
+        if len(cases) != len(records):
+            raise ValueError(f"gate 5 was given {len(cases)} cases for "
+                             f"{len(records)} records")
+    else:
+        cases = [None] * len(records)
     old = {(c["pin"], c["facing"], c["mirrored"], c["scenario"], c["placed"]): c
            for c in committed.get("cases", [])}
     faults = []
-    for record in records:
+    for record, case in zip(records, cases):
         key = (record["pin"], record["facing"], record["mirrored"], record["scenario"],
                record["placed"])
         before = old.get(key)
@@ -3783,7 +4144,8 @@ def same_case_faults(records, committed, game, replace=()) -> list:
         name = (record["rule"], record["facing"], record["mirrored"], record["scenario_name"])
         if name in replace:
             continue
-        if before["verdict"] != record["verdict"] or before["trace"] != record["trace"]:
+        held = case is None or not trace_by_chance(case)
+        if before["verdict"] != record["verdict"] or (held and before["trace"] != record["trace"]):
             hand = ":mirrored" if record["mirrored"] else ""
             frame = record["facing"] + (", mirrored" if record["mirrored"] else "")
             faults.append(
@@ -3843,17 +4205,26 @@ def case_record(judgment) -> dict:
     residue order -- where the layout is positional; ``travels`` -- each
     pose of the first trace the record vendors, with the travels the game
     showed since the pose before, in local cells (:func:`record_travels`)
-    -- where the case's scenario has a pose; and ``class`` and
+    -- where the case's scenario has a pose; ``class`` and
     ``placed_class`` -- the circuit's ``class_digest()`` and the placed
     layout's ``placed_class_digest()`` -- where its circuit marks any
-    casing cell."""
+    casing cell; and ``tiling``, ``placed_tiling``, ``tiles`` and ``items``
+    -- the circuit's ``tiling_digest()``, the placed one, its count of
+    units and each unit's filling of the tiles' item class, a list of
+    sorted item ids a unit or none where the tiles name no class -- where
+    its circuit declares tiles; and ``groups_met`` -- how many groups its
+    copies split into -- where it keeps fewer (:func:`recorded_groups`): a
+    failing case whose trace is chance, past :data:`CHANCE_GROUPS`."""
     case = judgment.case
     groups = None
+    kept, met = recorded_groups(judgment)
     if judgment.verdict != "pass":
         groups = [{"trace": g.trace, "copies": g.copies, "classes": _classes_json(g.classes),
                    "seams": sorted(g.seams), "executions": [list(e) for e in g.executions]}
-                  for g in judgment.groups]
+                  for g in kept]
     record = _base_record(judgment, case, groups)
+    if met is not None:
+        record["groups_met"] = met
     rendered = rendering_digest(case.layout)
     if rendered is not None:
         record["rendered"] = rendered
@@ -3866,6 +4237,11 @@ def case_record(judgment) -> dict:
     casing = _CASING.get(case.id)
     if casing is not None:
         record["class"], record["placed_class"] = casing
+    tiling = _TILING.get(case.id)
+    if tiling is not None:
+        digest, placed_tiling, count, fillings = tiling
+        record.update(tiling=digest, placed_tiling=placed_tiling, tiles=count,
+                      items=[sorted(filling) for filling in fillings])
     return record
 
 
@@ -4162,21 +4538,134 @@ _CASING_CLASS = '''class CasingClass(NamedTuple):
 '''
 
 
+class Tiling(NamedTuple):
+    """One tiling as ``proven.TILINGS`` holds it."""
+
+    #: ``(count, layout digest)`` of each count of units the game judged a
+    #: layout of the tiling at, sorted by count, fails included.
+    counts: tuple
+    #: ``(facing, mirrored, placed tiling digest)`` at each turn and hand
+    #: its layouts were placed in, in ``FRAMES`` order.
+    placed: tuple
+    #: The distinct unit fillings of its layouts that passed at a turn and
+    #: hand, each a sorted tuple of item ids of the tiles' item class,
+    #: sorted.
+    fillings: tuple
+
+
+def tiling_table(families) -> dict:
+    """``{tiling digest: Tiling}`` over every fixture, ``{family: parsed}``:
+    each tiling digest any record carries (a record's ``tiling``), its
+    counts each count of units a record of it gives (``tiles``) with the
+    pin of that count's layout, whatever its verdict, since a count that
+    failed closes the tiling at its frame; its placed tiling digest at
+    each frame a layout of it was placed in, in ``FRAMES`` order; and the
+    distinct fillings (``items``) of every layout of it whose records at
+    some frame all passed. Raises :class:`NBTError` naming both pins where
+    two layouts of one tiling hold one count, since a tiling holds one
+    layout a count; naming the pin where one layout is recorded at two
+    counts or holding two sets of fillings, which are its own; and naming
+    both pins where two layouts were placed at one frame as different
+    placed tiling digests: the tiling text is one at every count, so
+    every count of it turns alike."""
+    by_tiling: dict = {}
+    for family in sorted(families):
+        for record in families[family].get("cases", []):
+            if record.get("tiling") is not None:
+                by_tiling.setdefault(record["tiling"], []).append(record)
+    order = {frame: index for index, frame in enumerate(FRAMES)}
+    table = {}
+    for digest, records in sorted(by_tiling.items()):
+        counts: dict = {}
+        held: dict = {}
+        placed: dict = {}
+        passed: dict = {}
+        for record in sorted(records, key=lambda r: (r["pin"],
+                                                     order[(r["facing"], r["mirrored"])],
+                                                     r["scenario_name"])):
+            pin = record["pin"]
+            frame = (record["facing"], record["mirrored"])
+            count = record["tiles"]
+            fillings = tuple(tuple(filling) for filling in record["items"])
+            if pin in held and held[pin] != (count, fillings):
+                raise NBTError(f"tiling {digest}: the layout {pin} is recorded at "
+                               f"{held[pin][0]} units holding {list(held[pin][1])} and "
+                               f"at {count} units holding {list(fillings)}: a "
+                               f"layout's count and fillings are its own")
+            held.setdefault(pin, (count, fillings))
+            if count in counts and counts[count] != pin:
+                raise NBTError(f"tiling {digest}: {counts[count]} and {pin} are both "
+                               f"its layout at {count} units: a tiling holds one "
+                               f"layout a count")
+            counts.setdefault(count, pin)
+            turned = record["placed_tiling"]
+            if frame in placed and placed[frame][0] != turned:
+                raise NBTError(f"tiling {digest}: {placed[frame][1]} and {pin} were "
+                               f"placed facing {_frame_words(frame)} as "
+                               f"{placed[frame][0]} and {turned}: the tiling text is "
+                               f"one at every count, so its layouts turn alike")
+            placed.setdefault(frame, (turned, pin))
+            key = (pin, frame)
+            passed[key] = passed.get(key, True) and record["verdict"] == "pass"
+        # The fillings are kept for the tiling, not per frame: a layout
+        # adds its own where it passed at any frame. With one layout a
+        # count, a count that failed at the frame proof asks is closed
+        # there by t1 before t6 reads the fillings, so this changes no
+        # answer. A tiling run with two fillings at one count would want
+        # them keyed by frame.
+        fillings = sorted({filling for (pin, _), ok in passed.items() if ok
+                           for filling in held[pin][1]})
+        table[digest] = Tiling(
+            tuple(sorted(counts.items())),
+            tuple((facing, mirrored, placed[(facing, mirrored)][0])
+                  for facing, mirrored in FRAMES if (facing, mirrored) in placed),
+            tuple(fillings))
+    return table
+
+
+def _carries_tilings(families) -> bool:
+    """Whether any record of any fixture carries a tiling digest: where
+    none does, ``proven.py`` holds no tiling table, as before any did."""
+    return any(record.get("tiling") is not None for data in families.values()
+               for record in data.get("cases", []))
+
+
+_TILING_CLASS = '''class Tiling(NamedTuple):
+    """The layouts of one tiling the game has judged: copies of one unit
+    between a head and a tail, the same tiling text at every count."""
+
+    #: ``(count, layout digest)`` of each count of units the game judged,
+    #: sorted by count, fails included.
+    counts: tuple
+    #: ``(facing, mirrored, placed tiling digest)`` at each turn and hand
+    #: they were placed in, in FRAMES order: the tiling as it stood in the
+    #: game.
+    placed: tuple
+    #: The distinct unit fillings of the item class of its layouts that
+    #: passed, each a sorted tuple of item ids, sorted.
+    fillings: tuple
+'''
+
+
 def compose_proven(families, header) -> str:
     """``proven.py``'s text from every family fixture, ``{family: parsed}``,
     and the header they share (``game``, ``data_version``, ``features``,
     ``disabled``, ``bench``): ``VERDICTS`` aggregated as
     ``scenario.fixture_verdicts`` aggregates each fixture, one verdict a pin
     and frame in ``FRAMES`` order, fails included; ``PLAYED`` the union of
-    every passing case's play; and, after it, where any record carries a
-    class digest, ``CLASSES``, :func:`class_table`'s. Keys sorted and sets
-    written sorted, so the text is a function of the fixtures alone. Raises
-    :class:`NBTError` for one layout pinned at one frame by two families,
-    and for each of :func:`class_table`'s refusals, before anything is
-    composed."""
+    every passing case's play; after it, where any record carries a class
+    digest, ``CLASSES``, :func:`class_table`'s; and last, where any record
+    carries a tiling digest, ``TILINGS``, :func:`tiling_table`'s. Keys
+    sorted and sets written sorted, so the text is a function of the
+    fixtures alone, and fixtures whose records carry no tiling compose the
+    text they did before any did. Raises :class:`NBTError` for one layout
+    pinned at one frame by two families, and for each of
+    :func:`class_table`'s and :func:`tiling_table`'s refusals, before
+    anything is composed."""
     table = verdict_table(families)
     played = played_union(families)
     classes = class_table(families)
+    tilings = tiling_table(families)
     names = ", ".join(sorted(families)) or "none"
     written = textwrap.wrap(
         f"Written by tools/probe_machines.py from Minecraft {header['game']} "
@@ -4267,6 +4756,27 @@ def compose_proven(families, header) -> str:
             lines.append("        ),")
             lines.append("    ),")
         lines.append("}")
+    if _carries_tilings(families):
+        lines += ["", ""]
+        lines += _TILING_CLASS.splitlines()
+        lines += [
+            "",
+            "",
+            "#: Every tiling a vendored verdict's layout declares, by its tiling",
+            "#: digest (``Circuit.tiling_digest``): the layout of each count, its",
+            "#: placed tiling digest at each turn and hand, and the unit fillings",
+            "#: that passed.",
+            "TILINGS: dict = {",
+        ]
+        for digest, tiling in tilings.items():
+            lines.append(f"    {_literal(digest)}: Tiling(")
+            for field in Tiling._fields:
+                lines.append(f"        {field}=(")
+                lines += [f"            {_literal(entry)},"
+                          for entry in getattr(tiling, field)]
+                lines.append("        ),")
+            lines.append("    ),")
+        lines.append("}")
     return "\n".join(lines) + "\n"
 
 
@@ -4283,7 +4793,9 @@ def readback_faults(text: str, families) -> list:
     every fixture with the verdict its fixture aggregates to, its
     ``PLAYED`` must be the fixtures' union, its ``CLASSES`` -- there where
     any record carries a class digest -- the fixtures' classes
-    (:func:`class_table`), field for field, and its text must say none of
+    (:func:`class_table`), field for field, its ``TILINGS`` -- there where
+    any record carries a tiling digest -- the fixtures' tilings
+    (:func:`tiling_table`), field for field, and its text must say none of
     the words ``tests/test_machine_words.py`` bars -- its own scanner,
     imported -- nor any name it holds: a rule id, a family or a scenario
     name read with its dots and underscores as spaces, as the scan reads a
@@ -4328,6 +4840,24 @@ def readback_faults(text: str, families) -> list:
                     for digest, kind in wanted.items()}):
             faults.append("the composed proven.py's CLASSES is not the fixtures' "
                           "classes")
+    try:
+        wanted = tiling_table(families)
+    except NBTError as error:
+        faults.append(f"the fixtures' tilings do not compose: {error}")
+    else:
+        found = getattr(module, "TILINGS", None)
+        if found is None and _carries_tilings(families):
+            faults.append("the composed proven.py defines no TILINGS table, and the "
+                          "fixtures' records carry tiling digests")
+        elif found is not None and not isinstance(found, dict):
+            faults.append("the composed proven.py's TILINGS is no table")
+        elif found is not None and (
+                {digest: (tuple(tiling), getattr(tiling, "_fields", None))
+                 for digest, tiling in found.items()}
+                != {digest: (tuple(tiling), Tiling._fields)
+                    for digest, tiling in wanted.items()}):
+            faults.append("the composed proven.py's TILINGS is not the fixtures' "
+                          "tilings")
     from tests.test_machine_words import barred_words, scan_source, unexcused
     for finding in unexcused(scan_source(text, path=PROVEN_PATH)):
         faults.append(f"the composed proven.py says a barred word: {finding}")
@@ -4579,10 +5109,11 @@ def run_launches(cases, args, version_info, reach, *, launches, repeats, classes
             tests, plan = plans[launch - 1]
         for case in cases:
             planned[case.id] += sum(len(copies) for copies in plan["cases"][case.id].runs)
+        bound = launch_bound(plan)
         print(f"launch {launch}: {len(tests)} cases in {len(plan['batches'])} batches, "
-              f"{plan['chunks']} chunks, {plan['players']} players")
+              f"{plan['chunks']} chunks, {plan['players']} players, bound {bound:.0f} s")
         harness = game_harness.run(tests, args.version, repeat=repeats, keep=keep,
-                                   memory=_heap(args))
+                                   memory=_heap(args), timeout=bound)
         print(f"  {harness.seconds:.1f} s, server exit {harness.returncode}"
               + (f", work directory {harness.workdir}" if keep else ""))
         faults += harness.faults
@@ -4626,6 +5157,19 @@ def count_faults(judgment, planned: int, launches: int, repeats: int) -> list:
     return [f"{_what(judgment.case)}: {judgment.copies} copies came back judged over "
             f"{judgment.launches} launches of {judgment.repeats} repeats, and the plan "
             f"stood {planned} over {launches} of {repeats}"]
+
+
+def launch_bound(plan) -> float:
+    """The seconds one launch's server may run before the harness stops
+    it, from ``plan`` (a :func:`plan_launch` answer): the harness's own
+    :data:`game_harness.TIMEOUT`, which every small launch has always run
+    inside, and :data:`LAUNCH_SECONDS_PER_CHUNK` for every chunk it forces
+    and :data:`LAUNCH_SECONDS_PER_BATCH` for every batch, rounded up to a
+    whole second. It bounds a server that hangs; it never decides a
+    verdict, since a launch that finishes reads the same at any bound."""
+    seconds = (game_harness.TIMEOUT + LAUNCH_SECONDS_PER_CHUNK * plan["chunks"]
+               + LAUNCH_SECONDS_PER_BATCH * len(plan["batches"]))
+    return float(math.ceil(seconds))
 
 
 def _heap(args) -> str:
@@ -4813,6 +5357,10 @@ def conclude(outputs, faults, findings, *, vendor: bool) -> int:
     if not vendor:
         print("a development run: nothing written"
               + (f" ({len(changed)} files would change)" if changed else ""))
+        # What a vendoring run would write, and how big: a family fixture
+        # that grows past what its design expects shows here first.
+        for path, text in changed:
+            print(f"  would write {_shown(path)}: {len(text.encode('utf-8')):,} bytes")
         return 0
     if changed:
         write_files(changed)
@@ -4976,7 +5524,9 @@ def main(argv=None) -> int:
 
     if args.dry_run:
         for launch, (tests, plan) in enumerate(plans, 1):
-            print(f"launch {launch}: {len(tests)} cases, stride {plan['stride']}")
+            print(f"launch {launch}: {len(tests)} cases, stride {plan['stride']}, "
+                  f"{len(plan['batches'])} batches, {plan['chunks']} chunks, "
+                  f"bound {launch_bound(plan):.0f} s")
             for environment, ids in sorted(plan["batches"].items()):
                 planned = [plan["cases"][i] for i in ids]
                 print(f"  {environment}: {len(ids)} cases, "
@@ -5078,7 +5628,8 @@ def main(argv=None) -> int:
         ran_judgments = [judgments[c.id] for c in cases
                          if c.family == family and c.id in judgments]
         records = [case_record(j) for j in ran_judgments]
-        faults += same_case_faults(records, committed, game, replace)
+        faults += same_case_faults(records, committed, game, replace,
+                                   cases=[j.case for j in ran_judgments])
         try:
             text = compose_family(family, family_header, ran_judgments, kept)
         except NBTError as error:

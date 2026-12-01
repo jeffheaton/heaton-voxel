@@ -1504,19 +1504,22 @@ class UnsupportedTests(unittest.TestCase):
         self.assertEqual(found, {((0, 64, 9), "off its soil"),
                                  ((2, 64, 9), "off its soil")})
 
-    def test_a_bamboo_shoot_is_not_held_to_a_saplings_soil(self):
+    def test_a_bamboo_shoot_stands_on_the_bamboo_tag_not_a_saplings_soil(self):
         """A bamboo shoot is named like a sapling and is no
         ``VegetationBlock``: ``BambooSaplingBlock`` stands on
         ``supports_bamboo`` -- sand and gravel among it -- so one on sand
-        was reported off its soil the game keeps it on. Survey copies no
-        bamboo tag, so it leaves the shoot unjudged; a real sapling on sand
-        is still off its soil."""
+        was once reported off its soil the game keeps it on, and was then
+        left unjudged. It is judged by the bamboo tag now: on sand it
+        stays, on stone it goes; a real sapling on sand is still off its
+        soil."""
         self.put(2, 63, 12, "minecraft:sand")
         self.put(2, 64, 12, "minecraft:bamboo_sapling")
         self.put(4, 63, 12, "minecraft:sand")
         self.put(4, 64, 12, "minecraft:oak_sapling[stage=0]")
+        self.put(6, 64, 12, "minecraft:bamboo_sapling")      # on the stone
         found = {(cell, kind) for cell, kind in self.kinds() if cell[1] == 64}
-        self.assertEqual(found, {((4, 64, 12), "off its soil")})
+        self.assertEqual(found, {((4, 64, 12), "off its soil"),
+                                 ((6, 64, 12), "off its soil")})
 
     def test_iron_doors_are_sealed_one_way_or_fine(self):
         for x in range(0, 16):
@@ -1606,6 +1609,10 @@ FOOTING_TAGS = {
     "_DRY_SOIL": "supports_dry_vegetation",
     "_CANE_SOIL": "supports_sugar_cane",
     "_CANE_WATER": "supports_sugar_cane_adjacently",
+    "_CROP_SOIL": "supports_crops",
+    "_MELON_STEM_SOIL": "supports_melon_stem",
+    "_PUMPKIN_STEM_SOIL": "supports_pumpkin_stem",
+    "_BAMBOO_SOIL": "supports_bamboo",
 }
 #: Where a table departs from its tag, by table, each block with its
 #: reason. There are none: a departure would be named here, and fail as
@@ -1634,12 +1641,11 @@ spruce_sapling sunflower sweet_berry_bush tall_grass torchflower
 white_tulip wildflowers
 """.split())
 #: Blocks named like a plant on the soil that survey leaves unjudged, each
-#: with its reason; one that excuses nothing fails as stale.
-UNJUDGED = {
-    "bamboo_sapling": "BambooSaplingBlock is no VegetationBlock: it stands "
-                      "on supports_bamboo (sand and gravel, not farmland), "
-                      "which survey does not copy",
-}
+#: with its reason; one that excuses nothing -- held to a footing by
+#: ``_footing`` or by ``_farm_footing`` after all -- fails as stale. The
+#: bamboo shoot stood here until ``_farm_footing`` held it to
+#: ``supports_bamboo``.
+UNJUDGED: dict[str, str] = {}
 
 
 class ClimbTests(unittest.TestCase):
@@ -1783,12 +1789,416 @@ class FootingTagTests(unittest.TestCase):
             with self.subTest(unjudged=name):
                 self.assertTrue(why.strip())
                 self.assertIsNone(judged.get(name))
+                self.assertIsNone(self.survey._farm_footing(name),
+                                  "a choice that excuses nothing is stale")
                 self.assertTrue(name in self.bare and name.endswith(
                     self.survey._PLANT_SUFFIX),
                     "a choice that excuses nothing is stale")
         # A potted plant asks nothing of what it stands on.
         self.assertFalse([name for name, soil in judged.items()
                           if soil is not None and name.startswith("potted_")])
+
+
+#: The farm's footings in survey, each with the tag of the game's it copies.
+FARM_FOOTING_TAGS = {
+    "_CROP_SOIL": "supports_crops",
+    "_MELON_STEM_SOIL": "supports_melon_stem",
+    "_PUMPKIN_STEM_SOIL": "supports_pumpkin_stem",
+    "_BAMBOO_SOIL": "supports_bamboo",
+}
+#: Each farm block survey holds to a footing, and the table it reads.
+FARM_FOOTING_OF = {
+    "wheat": "_CROP_SOIL",                 # CropBlock.mayPlaceOn
+    "carrots": "_CROP_SOIL",
+    "potatoes": "_CROP_SOIL",
+    "beetroots": "_CROP_SOIL",
+    "torchflower_crop": "_CROP_SOIL",
+    "pitcher_crop": "_CROP_SOIL",          # PitcherCropBlock.mayPlaceOn
+    "melon_stem": "_MELON_STEM_SOIL",      # StemBlock, its field
+    "attached_melon_stem": "_MELON_STEM_SOIL",
+    "pumpkin_stem": "_PUMPKIN_STEM_SOIL",
+    "attached_pumpkin_stem": "_PUMPKIN_STEM_SOIL",
+    "bamboo": "_BAMBOO_SOIL",              # BambooStalkBlock.canSurvive
+    "bamboo_sapling": "_BAMBOO_SOIL",      # BambooSaplingBlock.canSurvive
+}
+#: The crops, whose ``canSurvive`` reads the light engine before its tag,
+#: so the generated footing is unmodeled and survey judges the tag alone.
+CROPS = ("wheat", "carrots", "potatoes", "beetroots", "torchflower_crop",
+         "pitcher_crop")
+STEMS = ("melon_stem", "attached_melon_stem", "pumpkin_stem",
+         "attached_pumpkin_stem")
+
+
+class FarmFootingTests(unittest.TestCase):
+    """A crop, a stem and bamboo, each on the copy of its game tag, and
+    farmland under what the game will not keep it under -- read by
+    ``unsupported`` alone, through tables ``_footing`` and ``_fragile``
+    never read, so ``scatter`` plants none of them, as before."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib
+
+        from fixtures import block_tags
+        from heaton_voxel.craft.block_registry import BLOCK_IDS
+
+        cls.survey = importlib.import_module("heaton_voxel.craft.survey")
+        cls.tags = block_tags()
+        cls.bare = sorted(name.removeprefix("minecraft:") for name in BLOCK_IDS)
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="farm-footing-tests-")
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        make_save(self.dir, [(0, 0)])
+        self.save = MinecraftSave.load(self.dir)
+        self.save.fill((0, 60, 0), (15, 63, 15), "minecraft:stone")
+
+    def put(self, x, y, z, block):
+        self.save.set_block(x, y, z, block)
+
+    def found(self, **kwargs):
+        return {(f.cell, f.kind) for f in self.survey.unsupported(
+            self.save, (0, 60, 0), (15, 70, 15), **kwargs)}
+
+    def tagged(self, tag):
+        return sorted(name.removeprefix("minecraft:")
+                      for name in self.tags[tag])
+
+    # The tables.
+
+    def test_each_farm_footing_table_is_its_tag(self):
+        for table, tag in FARM_FOOTING_TAGS.items():
+            with self.subTest(table=table, tag=tag):
+                self.assertEqual(sorted(getattr(self.survey, table)),
+                                 self.tagged(tag))
+
+    def test_what_keeps_farmland_is_maintains_farmland(self):
+        """Read the vendored ``maintains_farmland``, which run G-shapes
+        appends to the fixture: red until it has."""
+        self.assertEqual(sorted(self.survey._KEEPS_FARMLAND),
+                         self.tagged("maintains_farmland"))
+
+    def test_each_farm_block_is_held_to_its_own_tag_and_nothing_else_is(self):
+        """Every block of the game: the twelve farm blocks answer their
+        table, and nothing else answers one. A stem's and bamboo's table
+        is the tag the game's own ``canSurvive`` names, as the probe read
+        it (``block_facts.footing``); a crop's footing there is unmodeled,
+        since it reads the light engine first, which survey names as not
+        judged."""
+        from heaton_voxel.block_defaults import BLOCK_DEFAULTS
+        from heaton_voxel.craft.block_facts import footing
+
+        farm = self.survey._farm_footing
+        self.assertEqual(sorted(n for n in self.bare if farm(n) is not None),
+                         sorted(FARM_FOOTING_OF))
+        tag_of = {table: tag for table, tag in FARM_FOOTING_TAGS.items()}
+        for name, table in FARM_FOOTING_OF.items():
+            with self.subTest(name=name):
+                self.assertIs(farm(name), getattr(self.survey, table))
+                rule = footing(f"minecraft:{name}",
+                               dict(BLOCK_DEFAULTS.get(f"minecraft:{name}", {})))
+                if name in CROPS:
+                    self.assertTrue(isinstance(rule, str)
+                                    and rule.startswith("unmodeled:")
+                                    and "getLightEngine" in rule, rule)
+                else:
+                    self.assertEqual(rule, (("down", f"#{tag_of[table]}"),))
+        self.assertIn("not judged", self.survey._farm_footing.__doc__)
+        self.assertIn("light, which ``CropBlock.canSurvive`` reads off the "
+                      "light engine, is **not judged**",
+                      " ".join(self.survey.unsupported.__doc__.split()))
+
+    def test_footing_answers_none_and_scatter_refuses_each_as_before(self):
+        """``_footing`` and ``_fragile`` are scatter's, and neither moved:
+        each farm block is held to no footing there, and ``scatter``
+        refuses it before a column is read -- over ground not there."""
+        from heaton_voxel.craft import Builder
+
+        b = Builder(self.save)
+        nowhere = (500, 500, 505, 505)
+        for name in FARM_FOOTING_OF:
+            with self.subTest(name=name):
+                self.assertIsNone(self.survey._footing(name))
+                with self.assertRaises(NBTError) as caught:
+                    b.scatter(nowhere, f"minecraft:{name}")
+                self.assertIs(type(caught.exception), NBTError)
+        self.assertFalse(self.survey._plant("bamboo_sapling"),
+                         "the shoot is kept off a sapling's soil")
+
+    def test_a_melon_and_a_pumpkin_ask_nothing_of_what_is_under_them(self):
+        from heaton_voxel.craft.block_facts import footing
+
+        for name in ("melon", "pumpkin"):
+            with self.subTest(name=name):
+                self.assertEqual(footing(f"minecraft:{name}", {}), ())
+                self.assertIsNone(self.survey._farm_footing(name))
+                self.assertIsNone(self.survey._footing(name))
+        self.put(2, 66, 2, "minecraft:melon")              # over air
+        self.put(4, 64, 2, "minecraft:pumpkin")            # on stone
+        self.assertEqual(self.found(), set())
+
+    # What grows.
+
+    def test_each_crop_and_stem_stands_on_farmland_and_nothing_else(self):
+        for i, name in enumerate(CROPS + STEMS):
+            x = i
+            self.put(x, 63, 2, "minecraft:farmland[moisture=7]")
+            self.put(x, 64, 2, f"minecraft:{name}")
+            self.put(x, 63, 4, "minecraft:dirt")
+            self.put(x, 64, 4, f"minecraft:{name}")
+        found = self.found()
+        self.assertEqual(found, {((x, 64, 4), "off its soil")
+                                 for x in range(len(CROPS + STEMS))})
+
+    def test_cane_on_farmland_and_a_stem_on_dirt_are_off_their_soil(self):
+        self.put(2, 63, 2, "minecraft:farmland[moisture=7]")
+        self.put(3, 63, 2, "minecraft:water[level=0]")
+        self.put(2, 64, 2, "minecraft:sugar_cane[age=0]")
+        self.put(5, 63, 2, "minecraft:dirt")
+        self.put(5, 64, 2, "minecraft:pumpkin_stem[age=3]")
+        self.assertEqual(self.found(), {((2, 64, 2), "off its soil"),
+                                        ((5, 64, 2), "off its soil")})
+
+    def test_bamboo_stands_on_sand_gravel_dirt_or_bamboo_and_not_farmland(self):
+        footings = {"minecraft:sand": False, "minecraft:gravel": False,
+                    "minecraft:grass_block[snowy=false]": False,
+                    "minecraft:farmland[moisture=7]": True,
+                    "minecraft:stone": True,
+                    "minecraft:modded_xyz": True}
+        for i, (ground, off) in enumerate(footings.items()):
+            self.put(i * 2, 63, 6, ground)
+            self.put(i * 2, 64, 6, "minecraft:bamboo")
+            self.put(i * 2, 65, 6, "minecraft:bamboo")         # on bamboo
+        self.put(14, 64, 6, "minecraft:bamboo_sapling")        # over air
+        self.put(14, 63, 6, "minecraft:air")
+        # Bamboo is solid and no keeper of farmland: the farmland goes too.
+        self.assertEqual(self.found(),
+                         {((i * 2, 64, 6), "off its soil")
+                          for i, off in enumerate(footings.values()) if off}
+                         | {((14, 64, 6), "off its soil"),
+                            ((6, 63, 6), "covered farmland")})
+
+    def test_a_young_pitcher_crop_is_one_block_and_an_old_one_two(self):
+        """``PitcherCropBlock.isDouble``: age 3 or more. A pitcher crop
+        younger than that is its lower half alone and is kept so; an older
+        one with no upper half is a lone half, as any tall plant."""
+        for age in range(5):
+            self.put(age * 2, 63, 8, "minecraft:farmland[moisture=7]")
+            self.put(age * 2, 64, 8,
+                     f"minecraft:pitcher_crop[age={age},half=lower]")
+        self.put(8, 65, 8, "minecraft:pitcher_crop[age=4,half=upper]")
+        self.assertEqual(self.found(), {((6, 64, 8), "lone half")})
+
+    # Farmland.
+
+    def test_farmland_under_a_solid_block_it_is_not_kept_under_goes(self):
+        """``FarmlandBlock.canSurvive``: the block over it not solid, or in
+        ``maintains_farmland``. Stone, glass and a grown pumpkin are solid
+        and not in the tag; a stem, a crop, a moving piston and a fence
+        gate are in it; a torch, water and air are not solid; an id the
+        game lacks is the air it loads."""
+        over = {"minecraft:stone": True, "minecraft:glass": True,
+                "minecraft:pumpkin": True,
+                "minecraft:piston_head[facing=up,short=false,type=normal]": True,
+                "minecraft:melon_stem[age=7]": False,
+                "minecraft:attached_pumpkin_stem[facing=east]": False,
+                "minecraft:carrots[age=7]": False,
+                "minecraft:moving_piston[facing=up,type=normal]": False,
+                "minecraft:oak_fence_gate[facing=north,in_wall=false,"
+                "open=false,powered=false]": False,
+                "minecraft:torch": False,
+                "minecraft:water[level=0]": False,
+                "minecraft:air": False,
+                "minecraft:modded_xyz": False}
+        for i, (block, gone) in enumerate(over.items()):
+            x, z = i % 8 * 2, 10 + i // 8 * 2
+            self.put(x, 63, z, "minecraft:farmland[moisture=7]")
+            self.put(x, 64, z, block)
+        found = {(cell, kind) for cell, kind in self.found() if cell[1] == 63}
+        self.assertEqual(found, {
+            ((i % 8 * 2, 63, 10 + i // 8 * 2), "covered farmland")
+            for i, gone in enumerate(over.values()) if gone})
+
+    def test_a_plan_is_judged_by_the_farm_rules_at_its_own_cells(self):
+        """Both places ``unsupported`` picks what to look at: the plan's
+        own farmland under the world's stone and under its own, and the
+        plan's wheat on the world's dirt. A plan answers for the farmland
+        it lays and not for the world's it builds over: its stone over the
+        world's farmland raises nothing through the overlay, and is found
+        once it is written, read without one, as ``finish()`` reads it."""
+        self.put(2, 63, 2, "minecraft:farmland[moisture=7]")
+        self.put(4, 64, 2, "minecraft:stone")
+        self.put(6, 63, 2, "minecraft:dirt")
+        plan = {(2, 64, 2): "minecraft:stone",
+                (4, 63, 2): "minecraft:farmland[moisture=7]",
+                (6, 64, 2): "minecraft:wheat[age=0]",
+                (8, 63, 2): "minecraft:farmland[moisture=7]",
+                (8, 64, 2): "minecraft:stone"}
+        self.assertEqual(self.found(), set())
+        self.assertEqual(self.found(overlay=plan),
+                         {((4, 63, 2), "covered farmland"),
+                          ((6, 64, 2), "off its soil"),
+                          ((8, 63, 2), "covered farmland")})
+        # The world's farmland already covered is no plan's either, and an
+        # empty plan is a plan.
+        self.put(10, 63, 2, "minecraft:farmland[moisture=7]")
+        self.put(10, 64, 2, "minecraft:stone")
+        self.assertEqual(self.found(), {((10, 63, 2), "covered farmland")})
+        self.assertEqual(self.found(overlay={}), set())
+        # A plan that writes the farmland away leaves nothing to judge.
+        self.assertEqual(self.found(overlay={
+            (2, 64, 2): "minecraft:stone",
+            (2, 63, 2): "minecraft:dirt"}), set())
+        # Written, the stone over the world's farmland is found.
+        self.put(2, 64, 2, "minecraft:stone")
+        self.assertIn(((2, 63, 2), "covered farmland"), self.found())
+
+    def test_a_writer_builds_over_a_field_and_not_farmland_under_stone(self):
+        """Every writer audits its plan through an overlay, so a fill, a
+        pad or a battlement over the world's farmland is written, as it
+        was before farmland was judged, and ``finish()`` lists the
+        farmland it covered; a plan that lays farmland under stone is
+        still refused."""
+        from heaton_voxel.craft import Builder, Refused
+
+        self.save.fill((0, 60, 0), (15, 62, 15), "minecraft:dirt")
+        self.save.fill((0, 63, 0), (15, 63, 15),
+                       "minecraft:farmland[moisture=7]")
+        b = Builder(self.save)
+        b.grade((2, 2, 6, 6), 65, fill="minecraft:stone")
+        b.battlement([(9, 2), (13, 2)], 64, block="minecraft:stone_bricks")
+        listed = {(f.cell, f.kind) for f in b.finish().unsupported}
+        self.assertIn(((2, 63, 2), "covered farmland"), listed)
+        self.assertIn(((9, 63, 2), "covered farmland"), listed)
+        # A plan as a writer hands it to its audit: farmland laid under
+        # stone, the plan's own and the world's.
+        self.put(7, 65, 12, "minecraft:stone")
+        for plan in ((("set", (3, 64, 12), "minecraft:farmland[moisture=7]"),
+                      ("set", (3, 65, 12), "minecraft:stone")),
+                     (("set", (7, 64, 12),
+                       "minecraft:farmland[moisture=7]"),)):
+            with self.subTest(plan=plan):
+                with self.assertRaises(Refused) as caught:
+                    b._audit_plan(plan, what="a farm")
+                self.assertEqual([f.kind for f in caught.exception.faults],
+                                 ["covered farmland"])
+
+    # The game's own farms.
+
+    def test_the_fixtures_farms_raise_nothing_and_are_judged(self):
+        """The modern fixture's village farm -- 28 farmland, moist, 24
+        wheat and 4 carrots -- and the legacy fixture's 13 pumpkins raise
+        no finding; every farmland is near water by the game's test. Take
+        the farmland from under each crop and every crop goes: the rules
+        are run over these very cells."""
+        directory = tempfile.mkdtemp(prefix="farm-fixtures-")
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        names = {"farmland", "pumpkin", "melon", *FARM_FOOTING_OF}
+        counted = {}
+        for world in (make_world(directory), _modern_world(directory)):
+            save = MinecraftSave.load(world)
+            cells = {}
+            for x, y, z, state in _blocks_named(save, names):
+                cells[(x, y, z)] = state
+                bare = state.name.removeprefix("minecraft:")
+                counted[bare] = counted.get(bare, 0) + 1
+            self.assertTrue(cells, world)
+            low = tuple(min(c[i] for c in cells) - 1 for i in range(3))
+            high = tuple(max(c[i] for c in cells) + 1 for i in range(3))
+            faults = [f for f in self.survey.unsupported(save, low, high)
+                      if f.cell in cells]
+            self.assertEqual(faults, [], world)
+
+            def block_at(x, y, z):
+                return save.get_block(x, y, z)
+
+            for cell, state in cells.items():
+                if state.name == "minecraft:farmland":
+                    with self.subTest(cell=cell):
+                        self.assertTrue(self.survey.near_water(block_at, *cell))
+            crops = [c for c, s in cells.items()
+                     if self.survey._farm_footing(
+                         s.name.removeprefix("minecraft:")) is not None]
+            plan = {(x, y - 1, z): "minecraft:dirt" for x, y, z in crops}
+            found = {f.cell for f in self.survey.unsupported(
+                save, low, high, overlay=plan) if f.kind == "off its soil"}
+            self.assertEqual(found, set(crops))
+        self.assertEqual(counted, {"farmland": 28, "wheat": 24, "carrots": 4,
+                                   "pumpkin": 13})
+
+    # Near water.
+
+    def test_near_water_is_the_games_box_of_nine_by_two_by_nine(self):
+        """``FarmlandBlock.isNearWater``: four out on each side, at the
+        farmland's level or one above, any ``#water`` -- a flow, a
+        waterlogged block, a bare sea pickle -- and never lava, frosted
+        ice, or an id the game lacks, whatever it says it holds. A box
+        with a cell it could not read and no water in the rest is None,
+        never dry."""
+        from heaton_voxel.blocks import BlockState
+
+        near = self.survey.near_water
+        air = BlockState("minecraft:air", {})
+
+        def world(cell, block, elsewhere=air):
+            name, _, rest = block.partition("[")
+            props = dict(pair.split("=") for pair in rest.rstrip("]").split(",")
+                         if pair)
+            state = BlockState(name, props)
+            return lambda x, y, z: state if (x, y, z) == cell else elsewhere
+
+        water = "minecraft:water[level=0]"
+        for cell, wet in {(4, 0, 4): True, (-4, 1, -4): True, (0, 1, 0): True,
+                          (0, 0, 0): True, (5, 0, 0): False, (0, 0, -5): False,
+                          (0, 2, 0): False, (0, -1, 0): False}.items():
+            with self.subTest(cell=cell):
+                self.assertEqual(near(world(cell, water), 0, 0, 0), wet)
+        for block, wet in {"minecraft:water[level=3]": True,
+                           "minecraft:oak_slab[type=bottom,waterlogged=true]": True,
+                           "minecraft:sea_pickle": True,
+                           "minecraft:seagrass": True,
+                           "minecraft:oak_slab[type=bottom,waterlogged=false]": False,
+                           "minecraft:lava[level=0]": False,
+                           "minecraft:frosted_ice[age=0]": False,
+                           "minecraft:ice": False,
+                           "minecraft:modded_xyz[waterlogged=true]": False}.items():
+            with self.subTest(block=block):
+                self.assertEqual(near(world((1, 0, 2), block), 0, 0, 0), wet)
+        self.assertIs(near(lambda x, y, z: air, 0, 0, 0), False)
+        # Could not read is not dry: None, unless water was read anyway.
+        self.assertIsNone(near(lambda x, y, z: None, 0, 0, 0))
+        self.assertIsNone(near(world((3, 1, -2), "minecraft:stone", None),
+                               0, 0, 0))
+        self.assertIs(near(world((3, 1, -2), water, None), 0, 0, 0), True)
+        # A cell past the box that cannot be read is no matter.
+        self.assertIs(near(lambda x, y, z: air if abs(x) <= 4 and abs(z) <= 4
+                           and y in (0, 1) else None, 0, 0, 0), False)
+
+
+def _blocks_named(save, bare_names):
+    """Every block of ``save``'s overworld whose bare name is one of
+    ``bare_names``, as ``(x, y, z, state)``, by the section palettes."""
+    dim = save.dimension(OVERWORLD)
+    for region in dim:
+        for chunk in region:
+            chunk_x, chunk_z = int(chunk.data["xPos"]), int(chunk.data["zPos"])
+            accessor = dim.blocks(chunk_x, chunk_z)
+            if accessor is None:
+                continue
+            for section_y, section in accessor.sections.items():
+                container = section.blocks
+                if container is None:
+                    continue
+                wanted = {i for i, state in enumerate(container.palette)
+                          if state.name.removeprefix("minecraft:") in bare_names}
+                if not wanted:
+                    continue
+                for index, slot in enumerate(container.indices()):
+                    if slot in wanted:
+                        yield (chunk_x * 16 + (index & 15),
+                               section_y * 16 + (index >> 8),
+                               chunk_z * 16 + ((index >> 4) & 15),
+                               container.palette[slot])
 
 
 class RedstoneFootingTests(unittest.TestCase):

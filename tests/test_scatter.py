@@ -129,7 +129,13 @@ class FootingTests(ScatterBase):
         ``supports_dry_vegetation`` (no glazed terracotta), sugar cane on
         ``supports_sugar_cane`` (no farmland), a Tree on its sapling's
         soil, and a boulder on everything -- the game's own tags, vendored
-        from the jar, and the game keeps every one."""
+        from the jar, and the game keeps every one. What it does not keep
+        is the farmland under a Tree's trunk or a boulder: farmland under
+        a solid block ``maintains_farmland`` does not name turns to dirt
+        (``"covered farmland"``), as the game's own tree turns its soil to
+        dirt when it grows. Scatter writes the thing and not its soil, as
+        it always has, so the audit names that farmland and nothing
+        else."""
         tags = fixtures.block_tags()
         named = (tags["supports_dry_vegetation"] | tags["supports_azalea"]
                  | tags["supports_sugar_cane"])
@@ -169,7 +175,16 @@ class FootingTests(ScatterBase):
                 self.assertLessEqual(set(r.skipped), {"off its soil"})
                 for x, y, z in r.planted:
                     self.assertEqual(y, 64)
-                self.assertClean(save, (-16, 56, -16), (47, 75, 47))
+                covered = []
+                if isinstance(thing, Tree) or thing == BOULDER:
+                    covered = sorted(
+                        (x, y - 1, z) for x, y, z in r.planted
+                        if sites[(x, z)] == "minecraft:farmland")
+                    self.assertEqual(len(covered), 1)
+                found = unsupported(save, (-16, 56, -16), (47, 75, 47))
+                self.assertEqual(
+                    [(fault.kind, fault.cell) for fault in found],
+                    [("covered farmland", cell) for cell in covered])
 
     def test_sugar_cane_needs_water_beside_its_block(self):
         """Cane on sand: planted where water stands beside the sand on any

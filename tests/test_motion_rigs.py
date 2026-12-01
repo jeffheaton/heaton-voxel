@@ -12,11 +12,13 @@ with a rig of ``rigs.cases()``, and each scenario's poses are the
 snapshots it takes after a still.
 
 Every kind of part meets the game through a rig of this family or of
-``rigs.cases()`` but three: the observer and the daylight detector, which
+``rigs.cases()`` but four: the observer and the daylight detector, which
 meet it in the catalog slices built on them (``SLICE_MET``), since a rig
-would send the parts family's 146 cases to the game again, and the
-trapdoor, met the same way in ``HatchEntrance`` (core set, group 2), whose
-vendored ``entrances`` records ``tests/test_group2_runs.py`` holds it to.
+would send the parts family's 146 cases to the game again; the trapdoor,
+met the same way in ``HatchEntrance`` (core set, group 2), whose vendored
+``entrances`` records ``tests/test_group2_runs.py`` holds it to; and still
+water, met in ``CaneFarm`` and ``GourdFarm`` (core set, group 3), whose
+vendored ``canes`` and ``gourds`` records lay it in every layout.
 
 The tables are held to the rigs: ``MOTION_TRAVELS`` names every pose of
 every rig and only pistons; ``MOTION_HELD`` names a rig and its partner;
@@ -76,16 +78,19 @@ IDS = (
 #: The kinds of part no rig holds, each to the catalog rules whose cases
 #: put it to the game instead: the observer in the slice ``ObserverTap``
 #: (family ``sensors``), the daylight detector in ``NightLights``
-#: (``lights``) and ``DaylightClock`` (``clocks``); and the trapdoor in
-#: ``HatchEntrance`` (``entrances``, core set, group 2). A rig would make the
-#: parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
+#: (``lights``) and ``DaylightClock`` (``clocks``); the trapdoor in
+#: ``HatchEntrance`` (``entrances``, core set, group 2); and still water in
+#: ``CaneFarm`` (``canes``) and ``GourdFarm`` (``gourds``, core set, group
+#: 3), every layout of which lays one. A rig would make the parts family's
+#: 146 cases be vendored again. ``tests/test_machine_parts.py``
 #: reads it too, and each family's vendored fixture is held to it (group
 #: 1's segment S10 for its three; group 2's S9 for ``entrances``, whose
 #: ``TrapdoorSliceTests`` in ``tests/test_group2_runs.py`` holds the
 #: trapdoor to ``entrances.json``).
 SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
                               "detector": ("NightLights", "DaylightClock"),
-                              "trapdoor": ("HatchEntrance",)})
+                              "trapdoor": ("HatchEntrance",),
+                              "water": ("CaneFarm", "GourdFarm")})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -462,7 +467,8 @@ class MotionRigTests(unittest.TestCase):
         each through a rig of its own; with ``rigs.cases()`` every kind of
         part meets it, every kind but the plain block, whose rig is the
         lever's on east, through a rig -- but the observer, the daylight
-        detector and the trapdoor, which no rig of either family holds:
+        detector, the trapdoor and still water, which no rig of either
+        family holds:
         they are met in the catalog slices ``SLICE_MET`` names, and are the
         only kinds so met. A piston's every side and both of its kinds meet it
         in a rig that holds."""
@@ -472,12 +478,14 @@ class MotionRigTests(unittest.TestCase):
                          set(PART_KINDS) - {"found"} - sliced)
         self.assertEqual({case.part for case in every if case.outcome == "pass"},
                          set(PART_KINDS) - {"found", "block"} - sliced)
-        self.assertEqual(sliced, {"observer", "detector", "trapdoor"})
+        self.assertEqual(sliced, {"observer", "detector", "trapdoor",
+                                  "water"})
         self.assertLessEqual(sliced, set(PART_KINDS))
         self.assertEqual(dict(SLICE_MET),
                          {"observer": ("ObserverTap",),
                           "detector": ("NightLights", "DaylightClock"),
-                          "trapdoor": ("HatchEntrance",)})
+                          "trapdoor": ("HatchEntrance",),
+                          "water": ("CaneFarm", "GourdFarm")})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

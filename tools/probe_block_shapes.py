@@ -1902,6 +1902,11 @@ VENDORED_TAGS = {
     "supports_stem_crops": "the stems' footing, which both stem tags name",
     "supports_stem_fruit": "where a stem sets its fruit, which both fruit "
                            "tags name",
+    # Appended for the farms (core set, group 3).
+    "maintains_farmland": "what farmland keeps under it though it is solid "
+                          "(FarmlandBlock.shouldMaintainFarmland)",
+    "does_not_block_hoppers": "over a hopper, a full block it still picks "
+                              "items up through (HopperBlockEntity)",
 }
 #: The vendored tags a footing may be (:func:`read_footing`): each a block
 #: tag a plant's class asks of the block under it. A block is held to one

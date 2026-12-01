@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `clocks`, `doors`, `doors3`, `entrances`, `itemways`, `lights`, `locks`, `pistons`, `sensors` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks` or `--make-doors` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `canes`, `clocks`, `doors`, `doors3`, `entrances`, `gourds`, `itemways`, `lights`, `locks`, `pistons`, `sensors`, `smelters` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors` or `--make-farms` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -99,7 +99,8 @@ python tools/game_harness.py --version 26.3 --smoke
 
 runs the game's own `minecraft:always_pass` and says how long the server
 ran, start to exit (4.2 to 4.8 s on 2026-11-23, and 9.8 s that evening at a
-load average of about 30), the first thing to know on a new machine; it
+load average of about 30; 4.0 s on 2026-12-01, the first run of the driver
+with the `random_tick` op), the first thing to know on a new machine; it
 keeps its work directory and prints where it is. Exit 0 when the server
 exited 0 with a report, 1 otherwise.
 
@@ -119,7 +120,11 @@ Two protocol-1 ops at absolute cells read back a world this library wrote,
 and change none of the others: `put_abs` (`at`, `item`, `count`, `slot`),
 protocol 2's `put` there, recording `done` and, where it was not, `why`;
 and `entities_abs` (`from`, `to`), every entity in the box, as a copy's
-`_placed` snapshot records its own. `bench_machine.py --seeded` reads a
+`_placed` snapshot records its own. The core set's third group added a
+third, `random_tick_abs` (`from`, `to`, `ticks`, `until`), protocol 2's
+`random_tick` (below) at absolute cells, for growing a farm a session wrote
+where it stands; the run does not end while it runs.
+`bench_machine.py --seeded` reads a
 written machine back with them (below). They were first run on 2026-11-24,
 by a scratch script over a copy of `fixtures/modern/` padded the same way,
 holding a HopperRun and the frame-and-cart circuit each stamped by
@@ -227,18 +232,46 @@ for every item), or the item entities whose boxes meet a box hold one
 (`from`, `to`, `loose`), or a timeout past the last stimulus; `watch` the
 first tick each of two conditions holds; `use` a lever, `press` a button,
 `pulse` a redstone block for some ticks then what stood there put back,
-`drop` an item entity at rest, `time` the overworld clock, and `put` a
+`drop` an item entity at rest, `time` the overworld clock, `put` a
 player's put into a container, made as `Slot.set` makes one -- the
 container's `setItem`, then its `setChanged`, which tells a comparator
-beside it -- the stimuli, each copy's last stimulus the tick a window counts
+beside it -- and `random_tick`, below, the stimuli, each copy's last
+stimulus the tick a window counts
 from, and a use or press that finds no lever or button, a pulse at a block
 entity, or a put that finds no container or one that does not take the
 stack, recorded as not done (a put saying why), the machine's failure and
 never the harness's; `wait`; `sample` cells in the background; `loose`,
 the item entities in a box counted by item; and `still` (`timeout`), which
 holds until the box reads still twice running, or `timeout` ticks after the
-last stimulus. Items are counted by their ids, components aside. `spawn`,
-`player` and `random_tick` are reserved for the phases that bring them.
+last stimulus. Items are counted by their ids, components aside. `spawn`
+and `player` are reserved for the phases that bring them.
+
+**`random_tick`** (`from`, `to`, `ticks`, and `until`, `{at, block}`,
+optional; `scenario.Grow`, scenario format 4) gives a box the random ticks
+the bench's rules otherwise hold at none (`random_tick_speed` 0,
+`game_harness.BENCH_RULES`): from the call after the step's, once a game
+tick and before the samples, every cell of the box in `y, z, x` order whose
+state `isRandomlyTicking()` is handed `state.randomTick(level, pos,
+level.getRandom())` -- a block's own random tick, never a fluid's. Each
+copy's growth ends at the step's tick plus `ticks` (1 to 72000; `Grow`
+asks 2 or more, since 1 ticks nothing), as a `wait` of `ticks` ends, so the
+box takes `ticks - 1` random ticks; or sooner, in the tick its `until` cell
+holds that block (an id the game has, written whole), read after the box
+was ticked, which ends that copy's ticking alone. Its event is
+`random_tick` with the box, `ticks` and `until`, and an execution does not
+end while one runs. **When it runs**: in the driver's call, after the
+level's whole tick (`MinecraftServer.tickChildren` runs the test
+framework's tick last), while the game's own random ticks fall inside the
+level's tick, after its scheduled ticks and before its block events and
+block entities (`ServerLevel.tick`, javap 26.3). So a growth and a stroke
+inside one game tick are never shown in the game's own order, and a
+scenario waits ticks between a growth and what it reads. A windowed step
+after it is the execution's, not the copy's, as every step is: it ends
+when every copy has met it or run out its window, and the next step begins
+for all of them together, though each copy grows at its own pace. A case
+whose scenario holds one draws on the level's random, so it is judged on
+its assertions alone. Protocol 1's `random_tick_abs` is the same at
+absolute cells, for growing what a session wrote where it stands (above).
 
 **`still`** reads every copy's box, margin included, once in the call that
 performs the step and once each tick after, and counts a reading still
@@ -334,7 +367,18 @@ hopper written at the
 template's `TransferCooldown` of -1, which must fail its wake's
 block-entity comparison since the game rewrites it to 0 at its first tick
 (`bench.hopper_cooldown`), and one written at 0, which must pass
-(`bench.hopper_cooldown_rest`). `--family parts` is
+(`bench.hopper_cooldown_rest`); and the growth pair, facing south, which
+the core set's third group added: `bench.random_tick`, which must pass, a
+sugar cane on sand beside water grown 40 ticks by `random_tick` -- its
+column's third cell still air 30 ticks after the step and a cane at 31,
+never before and never after, so a driver that ticked the box twice a
+tick, late or seldom fails at `grown`, which nothing else would catch --
+then a pumpkin stem grown `until` it has attached, after which nothing in
+the box changes for 40 ticks, which shows the growth stopped in the tick
+the stem attached (a stop the vendoring run's ten copies witness, one copy
+of `--quick` perhaps not); and `bench.random_tick_twin`, the cane alone
+with the box grown beside it, which must fail at `grown`. That is 33 cases,
+the 31 vendored before the third group and these two. `--family parts` is
 `craft.build.machines.rigs`, the 146 rig cases, rigs and twins together, in
 the identity frame: the 54 of the parts that carry a signal and the 92 of
 those that hold or carry items. `--family motion` is the 50 piston rigs of
@@ -358,12 +402,13 @@ catalog rule's samples, all its cases in all eight turns and hands
 `--rule ObserverTap`, `--rule NightLights`, `--rule SwitchedLights`,
 `--rule RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`, and
 its second, `--rule HatchEntrance`, `--rule HiddenDoor`, `--rule
-PistonDoor3`, `--rule CombinationLock`), or every case whose rule id is
+PistonDoor3`, `--rule CombinationLock`, and its third, `--rule
+SmelterArray`, `--rule CaneFarm`, `--rule GourdFarm`), or every case whose rule id is
 NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
-`--family` of a catalog family runs that family (`amenities`, `clocks`,
-`doors`, `doors3`, `entrances`, `itemways`, `lights`, `locks`, `pistons`,
-`sensors`, `sorters`), vendoring
+`--family` of a catalog family runs that family (`amenities`, `canes`,
+`clocks`, `doors`, `doors3`, `entrances`, `gourds`, `itemways`, `lights`,
+`locks`, `pistons`, `sensors`, `smelters`, `sorters`), vendoring
 it alone where it is not a
 development run: it composes `proven.py` from every committed fixture with
 the family it ran, and gate 5 meets no committed record for a new family,
@@ -372,7 +417,17 @@ left the six before them byte for byte, and `--family sensors`, `--family
 lights` and `--family clocks`, in that order on 2026-11-30, theirs, leaving
 the eight before them byte for byte, and `--family entrances`, `--family
 doors3` and `--family locks`, in that order later that day, theirs,
-leaving the eleven before them byte for byte; `--all` runs every family once:
+leaving the eleven before them byte for byte, and on 2026-12-01, once
+`--all` had run the fourteen committed families again under the driver
+the third group's growth step changed, `--family smelters`, `--family
+canes` and `--family gourds`, theirs, and `--family sorters`, which added
+the sorter's tiling keys to `sorters.json` and moved no verdict, trace or
+measure of it, each leaving every other family byte for byte. **A driver
+change is vendored in that order**: `--family` cannot vendor until every
+other fixture names the driver it runs (`prelaunch_faults`), so after a
+change to `Bench.java` the committed families go first, together, by
+`--all`, and each new family after, by its own run, so a new family that
+fails costs its own run and nothing else; `--all` runs every family once:
 `bench`, `parts`, then `motion` and the catalog's families in name order.
 ItemSorter's cases are its sorters of one, two and three kinds,
 `item_sorter_1` to `item_sorter_3`, which must pass, and the one-kind
@@ -413,6 +468,28 @@ stroke, so its scenario takes no snapshot after a `Still` and gate 8
 replays nothing of it; the hidden door's two strokes it replays. A dry
 run plans the three in 8, 16 and 15 batches a launch.
 
+**The three families of the core set's third group**, smelter and farms,
+have no cross either, every sample on stone, each in all eight turns and
+hands and each a tiling at counts 1, 2 and 3: `smelters` is SmelterArray
+of one, two and three furnaces and its one-unit twin, asked `smelt`, 32
+cases, none positional, one copy an execution; `canes` is CaneFarm of one,
+two and three columns asked `harvest`, of two and three asked `staggered`,
+and its one-column twin asked `harvest`, 48 cases; and `gourds` is
+GourdFarm as a pumpkin and as a melon farm of one, two and three units and
+the one-unit pumpkin twin, each asked `harvest`, 56 cases. Every farm case
+grows its box by `random_tick`, so it is judged on its assertions alone,
+and gate 5 holds its verdict and not its trace. A failing record whose
+trace is chance keeps every group of copies it split into up to
+`CHANCE_GROUPS`, ten, and past that only the groups its listed failures
+were met in (`recorded_groups`), saying how many it split into
+(`groups_met`): the gourd farm's twin, whose stem fruits on a random tick,
+left 721 to 821 traces a frame of 2,720 copies in the committed run (673
+to 809 in the family's first), every one failing at
+`cut0_0`, and kept whole they made the first `gourds.json` 72.6 MB, 65.2
+MB of it traces that said only when a stem happened to fruit. Every
+committed record of that kind before it split into ten or fewer. A dry run
+plans the three in 4, 11 and 13 batches a launch.
+
 **Where the copies stand.** Each case is a token test whose copies the
 driver places at planned positions: a layout holding dust or a piston at
 each of the 256 interior hash classes -- sixteen rows of sixteen at an odd
@@ -451,7 +528,8 @@ dispenser; a dropper has more than one slot filled or put
 detector, which reads the sky only on a game tick that is a multiple of 20,
 so where that beat falls against the case's ticks is the launch's game time
 and a case holds its arithmetic by a `Delay` counted from the detector's
-own change -- varies when every copy held but
+own change; or its scenario grows the box (a `random_tick`), whose random
+ticks draw on the level's random -- varies when every copy held but
 traces that must be one split, and fails otherwise. The play table is
 every property a passing case changed after its wake, less the build's own
 (`scenario.NEVER_PLAY`).
@@ -486,9 +564,25 @@ every property a passing case changed after its wake, less the build's own
    first, under "findings";
 4. calibration: the bench's own calibration launches no longer supporting
    `PLAYER_REACH`;
-5. same game, same case: a committed case of the game being run whose
-   verdict or trace moved, unless `--replace RULE:FACING[:mirrored]:SCENARIO`
-   names it;
+5. same game, same case (`same_case_faults`): a committed case of the
+   game being run, at the same pin, frame, scenario and placed layout,
+   whose verdict moved, or whose trace moved where that is no chance,
+   unless `--replace RULE:FACING[:mirrored]:SCENARIO` names it. The verdict
+   is held always; the trace unless `trace_by_chance` is true of the case
+   that ran -- its layout holds a daylight detector, or its scenario a
+   `random_tick` -- since such a case records one trace where its copies
+   happened to agree and none where they did not (`verdict_of`), so its
+   trace moving is chance by the tool's own account: the NightLights twins'
+   `midnight` records were committed 4 with a trace and 12 without, as the
+   detector's beat fell. That is narrower than `deterministic_required`.
+   Of the 316 committed records whose case it judges on its assertions
+   alone (counted 2026-12-01), the 120 of a detector -- 80 in `lights`, 40
+   in `clocks`, 84 of them with a trace before `--all` ran them again
+   that day and 81 after -- have their trace free; the other
+   196, all of `locks` (144) and `parts`' frame and plate rigs (52), each
+   recorded one trace, have never moved, and are held, so a move there is
+   news, which `--replace` vendors where it is meant. Every farm case of
+   the core set's third group grows its box, and joins the 120;
 6. one game, one driver: every fixture composed naming one game, one
    DataVersion, one set of feature flags, one `Bench.java` digest and one
    protocol -- so a change to the driver is a rerun of every family, and of
@@ -542,7 +636,11 @@ brought in at another DataVersion than the running game's; a layout holding
 an entity no contents value reads, naming the phase that brings it; and
 outside the bench a layout whose hoppers act on one container in the order
 the game ticks block entities (`scenario.ticker_ordered`), which a world
-sets as it loads a chunk and no hash class covers, a tap (API.md) excepted -- and a plan no stand of
+sets as it loads a chunk and no hash class covers, a tap and a furnace fed
+on its three faces excepted (API.md: at most one hopper over it pushing
+down, one beside it pushing in and one under it pulling, each reaching
+slots no other does, so their order moves the tick an item moves on, by
+one, and never where it goes) -- and a plan no stand of
 players covers. A piston runs in any family: a layout holding one is
 positional, runs at the 256 classes and 16 seamed residues an execution,
 and must leave one trace, and gate 8 holds from the game's own snapshots
@@ -592,7 +690,15 @@ differ there in their scenario digest or any measure (`class <digest>:
 that they did the same thing, and the composer asks it before anything is
 written. `--heap SIZE` gives every launch's server that `-Xmx` -- a whole
 number and `M` or `G`, `SERVER_HEAP` (16G) by default -- and moves no
-verdict, so any value vendors. Exit 0 when written, or when a development
+verdict, so any value vendors. Each launch's server is stopped once it
+runs past the bound its plan gives it (`launch_bound`): the harness's own
+`game_harness.TIMEOUT`, 1,800 s, inside which every small launch has run,
+and 0.03 s a forced chunk and 5 s a batch more, which the launch line and
+the dry run print -- a bound against a server that hangs, never a measure,
+since a launch that finishes reads the same at any bound. Before it the
+harness's fixed 1,800 s stood for every launch, and the first `--all` of
+the core set's third group, 194 batches and 363,402 chunks a launch, was
+stopped at it in both launches with about half its cases back. Exit 0 when written, or when a development
 run met no fault, or every canned file a check captured stands as it is; 1
 when refused.
 
@@ -708,6 +814,40 @@ The width-2 hatch's, the hidden door's and the 3x3 door's 48 cases stand
 2,720 copies each, dust or a piston being in every one of them, against the
 width-1 hatches' and the lock's 10: 130,560 of the group's 132,320 copies.
 
+The core set's third group's runs, all on 2026-12-01, each through the
+game lock on the same machine, shared with other agents' work, at loads of
+2 to 14. The driver changed first (the `random_tick` op), so `--all` ran
+the fourteen committed families again before any new family was vendored,
+then each new family by its own run, in the order below; the dry runs,
+which start no game, planned 813 cases in 194 and 195 batches for `--all`
+and 32, 48 and 56 cases in 4, 11 and 13 batches a launch for the new
+families.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family bench --quick` | 25.9 s | one launch, 1 batch: 33 cases, 616 chunks; `bench.random_tick` passing, `grown` 31, and its twin failing at `grown` |
+| `--all`, first | 3,769.1 s | two calibration launches, every cluster ready, then two stopped at the harness's fixed 1,800 s (server exit -1), 194 and 195 batches, 363,402 and 364,341 chunks planned, about half the cases back: refused on 3,040 faults, nothing written. `launch_bound` came of it |
+| `--all` | 7,558.5 s | two calibration launches, then two of 3,480.4 s and 3,740.0 s under bounds of 13,673 s and 13,706 s, the same batches and chunks, no players, at the 16G heap with no fault: 813 cases; wrote all fourteen families and `proven.py`, which then held 749 verdicts over 273 layouts, ending `gate 8: 303 travels of 98 cases replayed, 7 still poses with none`. What moved was every header's `bench` digest, each positional record's `seams` and `seam_refs` and each failing one's `groups`, the bench's two new cases, `PLAYED`'s sugar cane `age`, and only in records whose trace is chance -- the detector cases of `lights` and `clocks` -- their `deterministic`, trace, groups and spread, four NightLights twins' `failed` words at `midnight` and five such twins' count of cells their wake changed |
+| `--family smelters --quick` | 14 s | one launch of 12.5 s, 1 batch: 32 cases, 122 chunks |
+| `--family canes --quick` | 75 s | one launch of 73.4 s, 1 batch: 48 cases, 2,087 chunks |
+| `--family gourds --quick` | 97 s | one launch of 94.3 s, 2 batches: 56 cases, 2,684 chunks |
+| `--family smelters --launches 2 --repeats 4` | 44 s | two launches of 21.0 s and 21.4 s, 3 batches each: 32 cases, 8 copies each, one trace a frame, `first` 210 in every frame and count; nothing written |
+| `--family smelters` | 54.6 s | two launches of 27.1 s and 26.3 s, 4 batches each, 341 and 238 chunks, no players: 32 cases, 320 copies; wrote `fixtures/machines/smelters.json` (469,496 bytes) and `proven.py`; the design had guessed 2 minutes |
+| `--family canes` | 1,136 s | two launches of 529.4 s and 563.3 s, 11 batches each, 51,483 and 51,703 chunks, no players: 48 cases, 130,560 copies; wrote `fixtures/machines/canes.json` (216,233 bytes) and `proven.py`, both written again below; the design had guessed about 20 minutes |
+| `--family gourds`, first | 1,753 s | two launches of 780.5 s and 848.5 s, 13 batches each, 67,199 and 67,241 chunks, no players: 56 cases, every one as expected; wrote `fixtures/machines/gourds.json` at 72.6 MB, which `CHANCE_GROUPS` then cut, and the family was run again |
+| `--family gourds` | 1,915 s | two launches of 864.5 s and 933.9 s, the same batches and chunks, no players: 56 cases, 152,320 copies, every verdict as the first run's; wrote `fixtures/machines/gourds.json` (340,087 bytes) and `proven.py`; the design had guessed about 25 minutes |
+| `--family sorters` | 1,185 s | two launches of 556.0 s and 575.9 s, 9 batches each, 33,876 and 34,063 chunks, no players: 32 cases, 87,040 copies, every verdict, trace and measure as committed; wrote `sorters.json` (918,567 bytes) with its tiling keys and `proven.py`, then 617,923 bytes: 869 verdicts over 288 layouts and five tilings; the design had guessed 38 minutes |
+| `--family canes`, again | 1,089 s | two launches of 537.4 s and 512.8 s, 11 batches each, 51,498 and 51,622 chunks, no players: 48 cases, 130,560 copies, every verdict as the first run's, each layout's `harvest` and `staggered` now at one set of sixteen seamed residues; wrote `canes.json` (216,405 bytes) and `proven.py` (620,355 bytes) |
+
+The `--family sorters` run came between the two gourd runs and its
+`proven.py` was composed again by the second; `--family canes` ran again
+last, after the planner was made to stand a second scenario's seamed
+copies at the first's residues, since the first run had stood the cane
+farm's `harvest` and `staggered` of two and three columns at disjoint
+residues and so left those verdicts none; each run composes every
+committed fixture as it stands. No run of the three new families writes a
+gate-8 line, since no case of theirs declares a stroke or takes a pose.
+
 ### `bench_machine.py`
 
 ```bash
@@ -718,7 +858,8 @@ python tools/bench_machine.py --schematic FILE
     [--version 26.3] [--quick] [--dry-run] [--keep]
 python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--put X Y Z ITEM COUNT [SLOT] ...]
-    [--then use X Y Z | --then wait N | --then read NAME | --then time N ...]
+    [--then use X Y Z | --then wait N | --then read NAME | --then time N
+     | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK] ...]
     [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--expect NAME X Y Z STATE ...]
     [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
@@ -727,6 +868,7 @@ python tools/bench_machine.py --make-slices DIR
 python tools/bench_machine.py --make-machines DIR
 python tools/bench_machine.py --make-clocks DIR
 python tools/bench_machine.py --make-doors DIR
+python tools/bench_machine.py --make-farms DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -934,7 +1076,15 @@ snapshot `<NAME>_<i>` and an entity read of every box, and `--then time N`
 sets the overworld clock to `N`, 0 to 24000 game ticks (protocol 1's
 `set_time`, the test helper's `setTime`, as a scenario's `SetTime` sets
 it), the bench's rules then holding it there, as they hold the noon every
-run starts at; then come `--wait` and the last reads. `--expect NAME X Y Z STATE` is a cell that must hold
+run starts at, and `--then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]`
+gives the box between the two corners random ticks (protocol 1's
+`random_tick_abs`, the `random_tick` op at absolute cells, above): from the
+next tick every cell of it that ticks at random is ticked once a game tick,
+the growth ending `TICKS` ticks after the step, 1 to 72000, as `--then wait
+TICKS` ends -- `TICKS - 1` random ticks in all -- or sooner, in the first
+tick the cell `X Y Z` holds `BLOCK`, a whole id the game has; a growth runs
+beside the steps after it, so they wait for what it grows; then come
+`--wait` and the last reads. `--expect NAME X Y Z STATE` is a cell that must hold
 that block in the read `NAME`, each property the text names as named, and
 `--same NAME NAME X0 Y0 Z0 X1 Y1 Z1` two reads of one box that must be
 equal cell for cell, block entities and entities with them; each that
@@ -951,7 +1101,8 @@ its steps and runs nothing.
 server drew for its own test, once nothing is found;
 `fixtures/machines/seeded/` is written so, and the suite judges it again
 (`SeededTests`, `SeededAwayTests`, `SeededSlicesTests`,
-`SeededMachinesTests`, `SeededClocksTests`, `SeededDoorsTests`): `hopper_run.json` was written on 2026-11-28 by
+`SeededMachinesTests`, `SeededClocksTests`, `SeededDoorsTests`,
+`SeededFarmsTests`): `hopper_run.json` was written on 2026-11-28 by
 `--seeded ... --vendor fixtures/machines/seeded/hopper_run.json`, over the
 run below; `away.json` and `slices.json` by the commands `--make-seeded
 --away` and `--make-slices` print, `away.json` on 2026-11-29 (one launch,
@@ -987,17 +1138,35 @@ it seeded and 24 steps after no puts -- 6 uses, 10 reads and 8 waits --
 every block, count and sameness asked holding; it wrote
 `fixtures/machines/seeded/doors.json`, 158,341 bytes: 63 events and 12
 reads of each of the 4 boxes, `first`, the ten its `--then` steps name
-and `last`. The making took 0.40 s. The
+and `last`. The making took 0.40 s. And `farms.json` by the command
+`--make-farms` prints, which `SeededFarmsTests` judges against the world
+`farms_world` makes and is red, by name, wherever the file is not there.
+Its cane is grown by `--then grow ... 40`, which gives the cane's box 39
+random ticks, as a wait of 40 ends. A development run of the command on
+2026-12-01, the smelter's chest read after every wait from 208 to 211 and
+622 to 626 ticks after the puts, found its first ingot from the read after
+209 and its ninth from the read after 625, so the run's reads at the
+vendored `first` and `all`, 210 and 626, each come a tick after the ingot
+it counts; and the development record, 55,877 bytes, came out byte for
+byte the same across three runs of two separately made worlds. The
+vendoring run, the command `--make-farms DIR` printed, on 2026-12-01 at a
+load of about 3, took one launch, the server 5.0 s, and wrote
+`fixtures/machines/seeded/farms.json`, 55,877 bytes, 40 events and eight
+reads of each of the 3 boxes (`first`, `smelter_first`, `smelter_all`,
+`cane_grown`, `cane_cut_1`, `cane_cut_2`, `gourd_cut` and `last`); the
+making took 0.40 s. The
 files name no game: once `probe_machines.py --all` has written a new game's
 table, each is the old game's answer still and the classes that judge them
 are red, and CLAUDE.md's "Verifying" section says how they are made again.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
-world and the run's come from one function each. All five build on the
+world and the run's come from one function each. All six build on the
 world `_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
 `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
-`MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests` and
-`SeededClocksTests` make their worlds through the same four functions. After a game update, once a
+`MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests`,
+`SeededClocksTests`, `DoorsWorldTests`, `SeededDoorsTests`,
+`FarmsWorldTests` and `SeededFarmsTests` make their worlds through the
+same functions. After a game update, once a
 world the new game saved is vendored, point `_MODERN` (and the region file
 name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
 fixture the lower tier round-trips -- before making any of them: a world the old game saved is `static` once the table names the new
@@ -1128,25 +1297,56 @@ comparator read a frame again, so the lamp would read lit with a wrong key
 too -- that the lock reads its key is `locks.json`'s. Where the world is
 made but its command cannot be composed, the world is left made and saved
 and the command is not printed, exit 2.
+`--make-farms DIR` (`farms_world(directory)`) makes a padded copy of
+`fixtures/modern/` into which the catalog's smelter array of three units,
+its cane farm of three columns and its pumpkin farm of one unit are each
+written by `Builder.machine` at the default `proof=`, unturned, at
+`FARMS_AT` -- floating over the fixture's ground, three cells of air or
+more between the boxes, the two farms at interior sites, classes 12 and 3,
+checked by `scenario.site_class` before anything is written -- then
+`finish()` run and saved. It is refused as the writer refuses, and so is a
+farm at a seamed site, a box that overlaps another or stands anywhere but
+in air the copy stores, a machine written at any level below `run`, and
+anything `finish()` finds but what each machine leaves to the game
+(`FARMS_LEFT`): nothing of the smelter array, and each farm's net, which
+an observer's pulse carries, and its pistons, which declare no stroke. It
+prints each box, the cells the run works by role and each site, and the
+`--seeded` command that feeds and grows the three in place
+(`farms_command`, `farms_steps`): the smelter array fed at its hoppers as
+its scenario feeds it, its chest read holding one ingot at its vendored
+`first` and nine at its `all`, and at the last read three of each ingot,
+every hopper and furnace empty and every furnace unlit; the cane grown by
+`--then grow` for its scenario's ticks, read three high at its vendored
+`grown`, then cut with its canes in the chest at the end of its scenario's
+window, twice, nothing replanted between; and the pumpkin's stem and
+farmland grown until the stem holds its attached stem, then read cut, the
+fruit's cell air, the farmland moist and the pumpkin in the chest -- the
+one `farms.json` is vendored by (`farms_measures` reads the measures off
+the new `smelters.json` and `canes.json`). When a stem fruits and where
+each cane's item goes are the level's random, so each harvest is read at
+the end of its scenario's window, never at a tick of its own. Where the
+world is made but its command cannot be composed, the world is left made
+and saved and the command is not printed, exit 2.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
-`--make-clocks` and `--make-doors` go with nothing else at all, a world
-argument included.
+`--make-clocks`, `--make-doors` and `--make-farms` go with nothing else at
+all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
-`--make-machines`, `--make-clocks` or `--make-doors`, the world made. 1: a case whose verdict is not a
+`--make-machines`, `--make-clocks`, `--make-doors` or `--make-farms`, the
+world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
 harness fault, which leaves nothing judged; or where `--record` refuses
 after the run, as above; `--make-seeded`, `--make-slices`,
-`--make-machines`, `--make-clocks` or `--make-doors`, a directory that is
-there and holds something, or a refusal while the world was made, the
-partial world named, and for `--make-machines`, `--make-clocks` and
-`--make-doors` a world made whose `--seeded` command could not be printed,
-as above.
+`--make-machines`, `--make-clocks`, `--make-doors` or `--make-farms`, a
+directory that is there and holds something, or a refusal while the world
+was made, the partial world named, and for `--make-machines`,
+`--make-clocks`, `--make-doors` and `--make-farms` a world made whose
+`--seeded` command could not be printed, as above.
 
 A rule in another casing earns `run` this way. Write the rule out as a
 schematic and its scenario as JSON
@@ -1448,7 +1648,11 @@ and 6.5 s, every answer agreeing, gate 4 printing the twelve committed
 sweeps as committed and the two new ones as new, 1,024 trapdoor updates
 not asked and the 64 stood-on circuits refused by the model and answered
 false by the game; the write took the file from 2,542,595 bytes to
-2,789,469, about 247 KB where the design had estimated 300. Phase 1's runs, over its five sweeps alone, took
+2,789,469, about 247 KB where the design had estimated 300. On 2026-12-01,
+after the core set's third group had vendored its families, `--check` took
+47.3 s at a load of 9 to 14, the game answering in 10.3 s over a grid
+level overriding 224 methods of `Level`, every one of the 66,481 cases of
+the fourteen sweeps as committed; nothing was written. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 
@@ -1589,6 +1793,8 @@ s, 3.4 to 4.3 of it the resolver's, and the model answers in about 3.5.
 | `--older 26.2 --check` | 40 s just after it, 36.5 s after the build's first review, 36.9 s after its second and 35.0 s over the model as phase 3 left it | the same answers each time, the server 10.8 to 12.8 s; 336,660 bytes composed, nothing written |
 | `--older 26.2 --check`, 2026-11-30 | 48.5 s | over `fixtures/redstone.json` as the sensor sweeps' write left it: the same answers, the server 15.7 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
 | `--older 26.2 --check`, later on 2026-11-30 | 36.0 s | over `fixtures/redstone.json` as the trapdoor sweeps' write left it: the same answers, the server 11.8 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
+| `--older 26.2`, 2026-12-01 | 39.9 s | once `Bench.java` had its `random_tick` op: the same answers, the server 13.3 s, gate L5 printing every sweep as committed, the 672 cases re-asked every one as committed; wrote `fixtures/level_stage.json`, 336,660 bytes, of which only the `drivers` line's `bench` digest moved |
+| `--older 26.2 --check`, later on 2026-12-01 | 42.7 s | after the four family runs of the third group: the same answers, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
 
 ## The item registry: `generate_item_registry.py`
 
@@ -1700,7 +1906,12 @@ bytes, naming `Bench.java`'s digest); the second wrote nothing, and
 `--check` exited 0. On 2026-11-29, over the code as phase 3 left it, with
 the entity cases read through `Bench.java` `685e694d4d15`, `--check` took
 10.9 s, printing "the games answered in 11 s" and "every committed answer
-as it stood"; nothing was written.
+as it stood"; nothing was written. On 2026-12-01, once the core set's
+third group had given `Bench.java` its `random_tick` op, the write took
+9.8 s, printing "the games answered in 9 s", "the driver's digest moved:
+685e694d4d15... to 5bcb6cdd1e74..." and "every committed answer as it
+stood": of `fixtures/contents.json` only its `bench` line moved, and of
+`contents_facts.py` only its `BENCH`.
 
 ## Reference builds
 

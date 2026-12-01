@@ -98,6 +98,8 @@ still         ``timeout``                                holds until the box rea
                                                          still twice running, or
                                                          ``timeout`` ticks after the
                                                          last stimulus
+random_tick   ``from``, ``to``, ``ticks``, ``until``     the box random-ticked once a
+              (``at``, ``block``), optional              tick, in the background
 ============  =========================================  ==============================
 
 A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
@@ -105,14 +107,31 @@ A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
 ``loose`` is the same of the item entities whose boxes meet the box from
 ``from`` to ``to``. Items are counted by their ids, components aside.
 
-``use``, ``press``, ``pulse``, ``drop``, ``time`` and ``put`` are stimuli:
-each copy's last stimulus becomes that tick, and a ``wait_until``,
-``watch`` or ``still`` counts its window from it. A use or press that
+``use``, ``press``, ``pulse``, ``drop``, ``time``, ``put`` and
+``random_tick`` are stimuli: each copy's last stimulus becomes that tick,
+and a ``wait_until``, ``watch`` or ``still`` counts its window from it. A use or press that
 finds no lever or button, a pulse at a block entity, or a put that finds
 no container or one that does not take the stack, is recorded as not done
 (a put saying why): the machine's failure, never the harness's. The ops in
 ``RESERVED_OPS`` arrive with the phase each names and are refused by name,
 as is any op not listed.
+
+A ``random_tick`` gives the box random ticks, which the bench's rules
+otherwise hold at none (``random_tick_speed`` 0): from the call after the
+step's, once a game tick and before the samples, every cell of the box in
+``y``, ``z``, ``x`` order whose state ``isRandomlyTicking()`` is handed
+``state.randomTick(level, pos, level.getRandom())`` -- a block's tick, never
+a fluid's. Each copy's growth ends at the step's tick plus ``ticks`` (1 to
+72000), as a ``wait`` of ``ticks`` ends, so the box takes ``ticks - 1``
+random ticks; or sooner, in the tick its ``until`` cell holds that block
+(an id the game has, written whole), read after the box was ticked. An
+execution does not end while one runs. It runs in the driver's call, after
+the level's whole tick, while the game's own random ticks fall between its
+scheduled ticks and its block events (``ServerLevel.tick``, javap 26.3), so
+a growth and a stroke inside one game tick are never shown in the game's own
+order. A windowed step after it is the execution's: it ends when every copy
+has met it or run out its window, and the next step begins for all of them
+together.
 
 A copy reads *still* when no cell of its box, margin included, holds a
 ``moving_piston`` and no block or fluid tick is scheduled in the box. A
@@ -163,19 +182,23 @@ Protocol 1's steps are phase 0's, and run as they ran then: ``snapshot``,
 ``wait`` and ``spawn_watch``, and, at absolute cells, ``await_ticking``
 (until the chunks under its box tick), ``read_abs``, ``pull_abs``,
 ``force_abs``, ``player_abs``, ``place_abs`` and ``snapshot_abs``. Phase 2
-adds two more at absolute cells, for reading back a world this library
-wrote, which ``run(seed=)`` loads; it changes none of the others:
+added two more at absolute cells, for reading back a world this library
+wrote, which ``run(seed=)`` loads, and the core set's third group one, for
+growing what stands there; none changes the others:
 
-============  =========================================  ==============================
-op            parameters                                 does
-============  =========================================  ==============================
-put_abs       ``at``, ``item``, ``count``, ``slot``      protocol 2's ``put`` there,
-                                                         recording ``done`` and, where
-                                                         it was not, ``why``
-entities_abs  ``from``, ``to``                           every entity in the box, as
-                                                         a copy's ``_placed`` snapshot
-                                                         records its own
-============  =========================================  ==============================
+===============  =========================================  ==============================
+op               parameters                                 does
+===============  =========================================  ==============================
+put_abs          ``at``, ``item``, ``count``, ``slot``      protocol 2's ``put`` there,
+                                                            recording ``done`` and, where
+                                                            it was not, ``why``
+entities_abs     ``from``, ``to``                           every entity in the box, as
+                                                            a copy's ``_placed`` snapshot
+                                                            records its own
+random_tick_abs  ``from``, ``to``, ``ticks``, ``until``     protocol 2's ``random_tick``
+                 (``at``, ``block``), optional              there; the run does not end
+                                                            while it runs
+===============  =========================================  ==============================
 
 Usage::
 
@@ -222,6 +245,16 @@ TOKEN_STRUCTURE = "minecraft:empty"
 #: own waits in seconds, since the server ticks without waiting and a
 #: region's chunks can take tens of thousands of ticks to come ready.
 TOKEN_MAX_TICKS = 1_000_000
+#: The seconds :func:`run` lets a server run before it stops it, where the
+#: caller names no ``timeout``: a bound against a server that hangs, never a
+#: measure of a launch. Every small launch fits it -- a family's own run, a
+#: calibration, a bench over a world -- but a launch's time grows with what
+#: it forces, so a caller that plans a large launch passes a bound worked
+#: out from its plan (``probe_machines.launch_bound``): at this bound
+#: ``--all`` over the fourteen committed families, 194 batches and 363,402
+#: chunks a launch, was stopped twice on 2026-12-01 with about half its
+#: cases back.
+TIMEOUT = 1800.0
 #: The JVM flag every server is started with: it ends the server at its first
 #: ``OutOfMemoryError``, with exit code 3. Without it a server whose heap ran
 #: out goes on with whatever threads the error met dead, and its exit code
@@ -238,10 +271,11 @@ OUT_OF_MEMORY = b"java.lang.OutOfMemoryError"
 _STAMP = re.compile(r"\[[^\]]*\](?: \[[^\]]*\])?")
 #: The steps protocol 2 performs, in the order the module docstring lists them.
 STEP_OPS = ("snapshot", "wake", "record", "wait_until", "watch", "use", "press",
-            "pulse", "drop", "time", "wait", "sample", "put", "loose", "still")
+            "pulse", "drop", "time", "wait", "sample", "put", "loose", "still",
+            "random_tick")
 #: The ops a later phase brings, each with that phase; the driver refuses
 #: them by name until then.
-RESERVED_OPS = {"spawn": "4", "player": "5", "random_tick": "MC"}
+RESERVED_OPS = {"spawn": "4", "player": "5"}
 #: The sweep kinds the driver answers, each with the keys of every answer it
 #: gives: one answer a case, in the order the cases were asked. ``entities``
 #: is the driver's own; ``asks`` is the level stage's
@@ -791,7 +825,7 @@ def log_faults(path: str, memory: str) -> list[str]:
 
 def run(cases, version: str = "26.3", *, tests: str | None = None,
         repeat: int = 1, seed: str | None = None, keep: bool = False,
-        timeout: float = 1800.0, memory: str = "4G",
+        timeout: float = TIMEOUT, memory: str = "4G",
         environments: dict | None = None) -> HarnessRun:
     """Launch the test server once over ``cases`` and read back what it did.
 
@@ -808,8 +842,10 @@ def run(cases, version: str = "26.3", *, tests: str | None = None,
     deletes and recreates the universe it is given), and is removed
     afterwards unless ``keep``. The server's heap is ``memory`` (its
     ``-Xmx``), and :data:`EXIT_ON_OUT_OF_MEMORY` ends it at the first
-    ``OutOfMemoryError``. The run's faults are, in order: a server that ran
-    past ``timeout`` seconds and was stopped; an ``OutOfMemoryError`` its
+    ``OutOfMemoryError``. ``timeout`` is the seconds the server may run
+    (:data:`TIMEOUT` by default) before it is stopped. The run's faults
+    are, in order: a server that ran past ``timeout`` seconds and was
+    stopped; an ``OutOfMemoryError`` its
     log shows (:func:`log_faults`); a server that stopped of itself with no
     report written, which it writes only once its tests have ended; a report
     or a result file that cannot be read; and :func:`check_run`'s over the

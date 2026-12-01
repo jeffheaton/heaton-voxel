@@ -27,11 +27,20 @@ turned round and the door with its lower west piston not sticky.
   with time, and the door's switch net, whose pistons travel -- in the
   words the static model gives. The twins are refused as failed in every
   frame at each of the five proof levels, with the game's own failure, and
-  nothing is written. A fourth kind is refused by the rule as it is made,
-  and so is a door of another size, in the rule's words; a sorter of
-  another kind or in another order, and either in another casing or the
+  nothing is written. A door of another size is refused by the rule as it
+  is made, in the rule's words; a sorter of another kind or in another
+  order with no tiling in the table, and either in another casing or the
   door with another leaf, are layouts the game never ran, refused at the
-  default proof in the proof's words, nothing written.
+  default proof in the proof's words, nothing written. And the sorter's
+  tiles: a fourth kind is no longer refused as the sorter is made, and
+  under the shipped verdicts and a tiling table made here from them -- the
+  table ``python tools/probe_machines.py --version 26.3 --family sorters``
+  records once its records carry their tiling -- a sorter of four kinds is
+  written at ``tiled`` and one of another kind or order at
+  ``equivalent``, left as written through ``finish()``; with no tiling in
+  the table the four kinds are refused as a layout the game never ran.
+  Every test that reaches the tiled path patches ``proven.TILINGS``, so
+  none moves when the shipped table gains the sorter's tiling.
 
 What a proof and a refusal say is this library's own text, pinned as
 written; the verdicts and the failures they quote are the game's.
@@ -42,6 +51,7 @@ from __future__ import annotations
 import functools
 import unittest
 from typing import NamedTuple
+from unittest import mock
 
 from heaton_voxel.craft.build import Builder
 from heaton_voxel.craft.build.machines import catalog, proven
@@ -49,7 +59,8 @@ from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.itemways import ItemSorter
 from heaton_voxel.craft.build.machines.pistons import PistonDoor
-from heaton_voxel.craft.build.machines.proof import PROOF_LEVELS, proof_of
+from heaton_voxel.craft.build.machines.proof import (PROOF_LEVELS, proof_of,
+                                                     unit_fillings)
 from heaton_voxel.craft.build.machines.scenario import FRAMES
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
@@ -416,18 +427,20 @@ class WriteTests(MachineSceneCase):
                         self.assertNothingWritten(directory, save, b, before=before,
                                                   drawn=drawn)
 
-    def test_a_fourth_kind_or_another_size_is_refused_in_the_rules_words(self):
-        """What no rule builds is refused as it is made, nothing read: the
-        sample of three kinds with the stray put after them, which would
-        make a fourth slice, refused naming the tiled proof that comes with
-        M3; and a door three wide or three high, naming M2's piston
-        doors."""
+    def test_a_fourth_kind_is_built_and_another_size_refused_in_the_rules_words(
+            self):
+        """The sample of three kinds with the stray put after them makes a
+        fourth slice, which the sorter builds now, its tiling the three
+        kinds' (the tiled path is the proof's, below); a door three wide or
+        three high is still refused as it is made, nothing read, naming
+        M2's piston doors."""
         stray = SORTERS[-1].stray
-        with self.assertRaises(NBTError) as caught:
-            ItemSorter(SORTERS[-1].items + (stray,), casing=STONE)
-        self.assertEqual(str(caught.exception),
-                         "ItemSorter sorts one to three kinds, not 4: a longer line "
-                         "is the tiled proof's, which comes with M3")
+        four = ItemSorter(SORTERS[-1].items + (stray,), casing=STONE)
+        self.assertEqual(four.items, SORTERS[-1].items + (stray,))
+        self.assertEqual(len(four.circuit().blocks), 18 * 4 + 4)
+        self.assertEqual(four.circuit().tiling_digest(),
+                         SORTERS[-1].circuit().tiling_digest())
+        self.assertEqual(four.circuit().tiles.count, 4)
         for width, height in ((3, 2), (2, 3)):
             with self.subTest(width=width, height=height):
                 with self.assertRaises(NBTError) as caught:
@@ -437,15 +450,19 @@ class WriteTests(MachineSceneCase):
                     f"PistonDoor is built 2 wide and 2 high: a doorway {width} wide "
                     f"and {height} high comes with the piston doors of M2")
 
+    @mock.patch.object(proven, "TILINGS", {}, create=True)
     def test_another_kind_order_casing_or_leaf_is_refused_in_the_proofs_words(self):
         """A layout the game never ran is refused at the default proof in
         the proof's own words, its one fault, nothing written, whatever the
         rule takes: a sorter sorting another kind (copper ingots for gold),
         the same kinds in another order, or on another casing (stone
         bricks), and the door on stone bricks or with stone brick leaves.
-        No casing class is open for either rule, so each is a layout
-        nothing here has run, and ``proof_of`` over the shipped tables says
-        so in the words the refusal quotes."""
+        No casing class is open for either rule, and the tiling table is
+        patched empty -- a sorter of another kind or order is
+        ``equivalent`` once the table holds the sorter's tiling, which the
+        test after this one holds -- so each is a layout nothing here has
+        run, and ``proof_of`` over the shipped tables says so in the words
+        the refusal quotes."""
         three = SORTERS[-1]
         others = (
             ItemSorter((three.items[0], "minecraft:copper_ingot"), casing=STONE),
@@ -480,6 +497,92 @@ class WriteTests(MachineSceneCase):
                     str(caught.exception))
                 self.assertNothingWritten(directory, save, b, before=before,
                                           drawn=drawn)
+
+
+    @staticmethod
+    def sorter_tilings() -> dict:
+        """The sorter's tiling as a run of its family records it, made here
+        from the shipped verdicts: each count's pin, each frame's placed
+        tiling digest, and the fillings of the three samples, one a kind."""
+        made = SORTERS[0].circuit()
+        placed = tuple((facing, mirrored, made.turned(Frame(
+            (0, 0, 0), facing, mirrored=mirrored)).placed_tiling_digest())
+            for facing, mirrored in FRAMES)
+        counts = tuple((len(sorter.items), sorter.circuit().layout_digest())
+                       for sorter in SORTERS)
+        fillings = tuple(sorted({filling for sorter in SORTERS
+                                 for filling in unit_fillings(sorter.circuit())}))
+        return {made.tiling_digest(): _Tiling(counts, placed, fillings)}
+
+    def test_more_kinds_are_tiled_and_other_kinds_equivalent_by_the_tiling(self):
+        """Under the shipped verdicts and the sorter's tiling table made
+        here: the samples' three kinds and copper ingots, a count the game
+        never ran, written at ``tiled`` in the frames of the sample of
+        three kinds, and copper for gold at two kinds, a count it ran,
+        written at ``equivalent``; each at an interior site, every cell as
+        planned, five block entities a slice and two more, left as written
+        through ``finish()``."""
+        three = SORTERS[-1]
+        cases = ((ItemSorter(three.items + ("minecraft:copper_ingot",),
+                             casing=STONE), "tiled"),
+                 (ItemSorter((three.items[0], "minecraft:copper_ingot"),
+                             casing=STONE), "equivalent"))
+        with mock.patch.object(proven, "TILINGS", self.sorter_tilings(),
+                               create=True):
+            for sorter, level in cases:
+                for facing, mirrored in SAMPLE_FRAMES[three]:
+                    with self.subTest(n=len(sorter.items), facing=facing,
+                                      mirrored=mirrored):
+                        _, save = self.scene()
+                        b = Builder(save)
+                        placed = sorter.turned(Frame(AT, facing,
+                                                     mirrored=mirrored))
+                        self.assertIsNotNone(sc.site_class(
+                            placed.corner(), cells_size(placed)))
+                        result = write(b, placed)
+                        self.assertEqual(result.proof.level, level,
+                                         str(result.proof))
+                        planned = placed.world_cells()
+                        self.assertEqual(
+                            (result.written + result.already, result.cleared,
+                             result.block_entities, result.entities),
+                            (len(planned), 0, 5 * len(sorter.items) + 2, 0))
+                        self.assertEqual(placed.verify(save, at_rest=True), [])
+                        report = b.finish()
+                        self.assertEqual(
+                            (report.machines, report.machines_not_at_rest,
+                             report.machines_checked), ([], [], 1))
+                        self.assertEqual(placed.verify(save, at_rest=True), [])
+
+    @mock.patch.object(proven, "TILINGS", {}, create=True)
+    def test_more_kinds_with_no_tiling_in_the_table_are_refused(self):
+        """With no tiling in the table, four kinds are a layout the game
+        never ran: ``static``, which the default proof refuses, nothing
+        written."""
+        three = SORTERS[-1]
+        four = ItemSorter(three.items + ("minecraft:copper_ingot",),
+                          casing=STONE)
+        directory, save = self.scene()
+        b = Builder(save)
+        placed = four.turned(Frame(AT, "south"))
+        save.save()
+        before = regions(directory)
+        drawn = b.rng.getstate()
+        with self.assertRaises(Refused) as caught:
+            write(b, placed)
+        self.assertIn("has not been run in the game as it would stand here",
+                      str(caught.exception))
+        self.assertNothingWritten(directory, save, b, before=before,
+                                  drawn=drawn)
+
+
+class _Tiling(NamedTuple):
+    """``proven.TILINGS``'s entry, as the tiled path reads it
+    (``proof.py``'s module docstring)."""
+
+    counts: tuple
+    placed: tuple
+    fillings: tuple
 
 
 if __name__ == "__main__":

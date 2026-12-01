@@ -405,6 +405,81 @@ public class Bench {
         }
     }
 
+    // The growth step of both protocols, random_tick (protocol 2) and
+    // random_tick_abs (protocol 1): random ticks for a box, as the game
+    // hands them out. ServerLevel.tickChunk gives a random tick to a state
+    // that isRandomlyTicking by calling its randomTick with the level's own
+    // random (javap 26.3); the bench's rules hold random_tick_speed at 0
+    // (game_harness.BENCH_RULES), so a test has none but these.
+    //
+    // When it runs: in the driver's own tick, which comes after every
+    // level's whole tick (MinecraftServer.tickChildren runs
+    // GameTestTicker.tick last), while the game's own random ticks fall
+    // inside the level's tick, after its scheduled ticks and before its
+    // block events and block entities (ServerLevel.tick: LevelTicks.tick,
+    // ServerChunkCache.tick, runBlockEvents, tickBlockEntities, in that
+    // order, javap 26.3). So a growth and a stroke inside one game tick are
+    // never shown in the game's own order, and a scenario waits ticks
+    // between a growth and what it reads.
+    //
+    // What it does: once a game tick, every cell of the box in y, z, x
+    // order whose state isRandomlyTicking is handed state.randomTick(level,
+    // pos, level.getRandom()) -- the block's own random tick, never a
+    // fluid's, so water and lava are not ticked. A growth begun at tick t
+    // ticks the box at every tick after t, before what the driver samples
+    // there, and ends at t + ticks, as a wait of ticks ends: ticks - 1
+    // random ticks in all. With an until, it ends sooner, in the first tick
+    // its until cell holds that block, read after the box was ticked.
+    record Growth(List<BlockPos> cells, long end, BlockPos until, String block) {
+        // The cells of an absolute box, in y, z, x order.
+        static List<BlockPos> box(BlockPos low, BlockPos high) {
+            List<BlockPos> cells = new ArrayList<>();
+            for (int y = low.getY(); y <= high.getY(); y++) {
+                for (int z = low.getZ(); z <= high.getZ(); z++) {
+                    for (int x = low.getX(); x <= high.getX(); x++) {
+                        cells.add(new BlockPos(x, y, z));
+                    }
+                }
+            }
+            return cells;
+        }
+
+        // The growth's tick at now: the box ticked once where it is still
+        // running. True where it is over, ended by its ticks or its until.
+        boolean tick(ServerLevel level, long now) {
+            if (end <= now) {
+                return true;
+            }
+            for (BlockPos pos : cells) {
+                BlockState state = level.getBlockState(pos);
+                if (state.isRandomlyTicking()) {
+                    state.randomTick(level, pos, level.getRandom());
+                }
+            }
+            return until != null
+                    && BuiltInRegistries.BLOCK.getKey(level.getBlockState(until).getBlock()).toString().equals(block);
+        }
+
+        // Every growth running, ticked once, in the order they began; the
+        // ones that are over taken out.
+        static void due(ServerLevel level, List<Growth> growths, long now) {
+            growths.removeIf(growth -> growth.tick(level, now));
+        }
+
+        // A block a growth's until names: one BuiltInRegistries.BLOCK holds,
+        // by its whole id, as the until compares it.
+        static String block(String name, String what) {
+            Identifier id = Identifier.tryParse(name);
+            if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
+                throw new IllegalArgumentException(what + ": the game has no block " + name);
+            }
+            if (!id.toString().equals(name)) {
+                throw new IllegalArgumentException(what + ": the block is " + name + ", not a whole id: write " + id);
+            }
+            return name;
+        }
+    }
+
     // One execution of one scenario, driven by a pump that runs once a tick.
     // Steps run in the order given; "wait" holds the rest for that many
     // ticks and "await_ticking" until the chunks under a box really tick.
@@ -423,6 +498,7 @@ public class Bench {
         final JsonArray events = new JsonArray();
         final JsonObject snapshots = new JsonObject();
         final List<Sampler> samplers = new ArrayList<>();
+        final List<Growth> growths = new ArrayList<>();
         final List<ServerPlayer> players = new ArrayList<>();
         int index;
         long resumeAt;
@@ -454,6 +530,7 @@ public class Bench {
             if (done) {
                 return;
             }
+            Growth.due(level, growths, tick);
             for (Sampler sampler : samplers) {
                 sampler.at(tick);
             }
@@ -499,7 +576,7 @@ public class Bench {
                     resumeAt = tick + 1;
                 }
             }
-            if (index >= steps.size() && tick >= resumeAt) {
+            if (index >= steps.size() && tick >= resumeAt && growths.isEmpty()) {
                 done = true;
                 finish();
             }
@@ -704,6 +781,35 @@ public class Bench {
                     events.add(event);
                 }
                 case "spawn_watch" -> spawnWatch(tick, step);
+                case "random_tick_abs" -> {
+                    // Protocol 2's random_tick at absolute cells, for a
+                    // world this library wrote (see Growth): from the next
+                    // tick, the box from "from" to "to" ticked once a tick,
+                    // before the samplers, for "ticks" (1 to 72000), or
+                    // until the cell "until" {at, block} holds that block.
+                    // The run does not end while it runs.
+                    BlockPos from = relative(step, "from");
+                    BlockPos to = relative(step, "to");
+                    if (from.getX() > to.getX() || from.getY() > to.getY() || from.getZ() > to.getZ()) {
+                        throw new IllegalArgumentException("random_tick_abs: the box from " + step.get("from")
+                                + " to " + step.get("to") + " runs backward");
+                    }
+                    long ticks = Execution.integer(step.get("ticks"), "ticks", 1, 72000);
+                    BlockPos until = null;
+                    String block = null;
+                    JsonObject event = event(tick, op);
+                    event.add("from", step.get("from"));
+                    event.add("to", step.get("to"));
+                    event.addProperty("ticks", ticks);
+                    if (step.has("until")) {
+                        JsonObject asked = Execution.object(step.get("until"), "until");
+                        until = relative(asked, "at");
+                        block = Growth.block(Execution.string(asked, "block"), "random_tick_abs");
+                        event.add("until", asked);
+                    }
+                    growths.add(new Growth(Growth.box(from, to), tick + ticks, until, block));
+                    events.add(event);
+                }
                 default -> throw new IllegalArgumentException("unknown step " + op);
             }
         }
@@ -1020,6 +1126,12 @@ public class Bench {
     //   still      {timeout}                     holds until the box reads still twice
     //                                            running, or until timeout ticks after
     //                                            the copy's last stimulus (see still())
+    //   random_tick {from, to, ticks, until: {at, block}}
+    //                                            the box random-ticked once a tick from
+    //                                            the next call, before the samples, for
+    //                                            ticks (1 to 72000), or until the until
+    //                                            cell holds that block, in the
+    //                                            background (see Growth)
     //
     // A condition names a cell, "at", and asks any of "props" (each property
     // at the value named), "block" (the block's id) and "holds": {"item",
@@ -1033,12 +1145,19 @@ public class Bench {
     // (see Contents.item), and a box's corners are cells of the structure's
     // box, from no higher than to on any axis.
     //
-    // use, press, pulse, drop, put and time are stimuli: each copy's last
-    // stimulus becomes that tick, and a wait_until, watch or still counts its
-    // window from it. A use or press that finds no lever or button, a pulse
-    // at a block entity, and a put a player could not make are recorded as
-    // not done: the machine's failure, never the harness's.
-    // spawn, player and random_tick are reserved for the phases that bring
+    // use, press, pulse, drop, put, time and random_tick are stimuli: each
+    // copy's last stimulus becomes that tick, and a wait_until, watch or
+    // still counts its window from it. A use or press that finds no lever or
+    // button, a pulse at a block entity, and a put a player could not make
+    // are recorded as not done: the machine's failure, never the harness's.
+    // A random_tick is each copy's own: its until is read in that copy, and
+    // ends that copy's ticking alone. It runs in the driver's call, after
+    // the level's whole tick, where the game's own random ticks fall between
+    // its scheduled ticks and its block events (see Growth), and an
+    // execution does not end while one runs. A windowed step after it is
+    // the execution's, as every step is: it ends when every copy has met it
+    // or run out its window, and the next step begins for all of them
+    // together. spawn and player are reserved for the phases that bring
     // them.
     //
     // The result, out/<id>#<run>.json, compact and written whole: a header
@@ -1067,6 +1186,8 @@ public class Bench {
     //   still       {since, satisfied, moving, pending}: the tick of the
     //               first of two still readings running, or null, and the
     //               moving pistons and scheduled ticks at the last reading
+    //   random_tick {from, to, ticks, until} as the step names them, until
+    //               where it names one
     //   _placed     "entities": [{id, pos, nbt}] where an entity but a player
     //               stands in the structure's box: pos from the layout's
     //               (0, 0, 0), nbt Entity.save as SNBT (see
@@ -1135,7 +1256,7 @@ public class Bench {
 
         // The ops a later phase brings, and the phase.
         static final Map<String, String> RESERVED = Map.of(
-                "spawn", "4", "player", "5", "random_tick", "MC");
+                "spawn", "4", "player", "5");
 
         static final Comparator<Long> CHUNK_ORDER = Comparator
                 .comparingInt((Long chunk) -> ChunkPos.getX(chunk))
@@ -1852,6 +1973,7 @@ public class Bench {
         final List<Long> boxChunks = new ArrayList<>();
         final List<Pulse> pulses = new ArrayList<>();
         final List<Sampler> samplers = new ArrayList<>();
+        final List<Growth> growths = new ArrayList<>();
         final JsonObject awaited = new JsonObject();
         boolean placed;
         long placedTime;
@@ -2000,6 +2122,21 @@ public class Bench {
                     integer(step, "slot", 0, 255, 0);
                 }
                 case "loose" -> box(step);
+                case "random_tick" -> {
+                    box(step);
+                    integer(step.get("ticks"), "ticks", 1, 72000);
+                    if (step.has("until")) {
+                        JsonObject until = object(step.get("until"), "until");
+                        for (String key : until.keySet()) {
+                            if (!key.equals("at") && !key.equals("block")) {
+                                throw new IllegalArgumentException("random_tick: an until names at and block, not "
+                                        + key);
+                            }
+                        }
+                        inside(until.get("at"));
+                        Growth.block(string(until, "block"), "random_tick");
+                    }
+                }
                 case "still" -> {
                     JsonElement timeout = step.get("timeout");
                     if (timeout == null || !timeout.isJsonPrimitive() || !timeout.getAsJsonPrimitive().isNumber()
@@ -2156,6 +2293,7 @@ public class Bench {
             long now = level.getGameTime() - placedTime;
             guard(now);
             endPulses(now);
+            Growth.due(level, growths, now);
             sampleDue(now);
             advance(now);
         }
@@ -2228,8 +2366,8 @@ public class Bench {
         }
 
         // Run the steps due: a held step first, then each in turn until one
-        // holds; with every step done and no pulse or sample running, the
-        // execution ends.
+        // holds; with every step done and no pulse, sample or growth
+        // running, the execution ends.
         void advance(long now) {
             if (hold != null) {
                 if (!hold.done(now)) {
@@ -2243,7 +2381,7 @@ public class Bench {
                     return;
                 }
             }
-            if (pulses.isEmpty() && samplers.isEmpty()) {
+            if (pulses.isEmpty() && samplers.isEmpty() && growths.isEmpty()) {
                 finish();
             }
         }
@@ -2282,6 +2420,7 @@ public class Bench {
                     return tick -> tick >= until;
                 }
                 case "sample" -> sample(step, now);
+                case "random_tick" -> randomTick(step, now);
                 default -> throw new IllegalStateException("op " + op);
             }
             return null;
@@ -2738,6 +2877,30 @@ public class Bench {
                 JsonObject event = event(now, "time");
                 label(event, step);
                 event.addProperty("set", time);
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // A growth, a stimulus: the box random-ticked in every copy from the
+        // next call, each copy's growth its own (see Growth). Its event
+        // names the box, the ticks and the until, as the step does.
+        void randomTick(JsonObject step, long now) {
+            long ticks = step.get("ticks").getAsLong();
+            JsonObject asked = step.has("until") ? step.getAsJsonObject("until") : null;
+            for (Copy copy : copies) {
+                BlockPos until = asked == null ? null : copy.world(asked.get("at"));
+                String block = asked == null ? null : asked.get("block").getAsString();
+                growths.add(new Growth(Growth.box(copy.world(step.get("from")), copy.world(step.get("to"))),
+                        now + ticks, until, block));
+                JsonObject event = event(now, "random_tick");
+                label(event, step);
+                event.add("from", step.get("from"));
+                event.add("to", step.get("to"));
+                event.addProperty("ticks", ticks);
+                if (asked != null) {
+                    event.add("until", asked);
+                }
                 copy.events.add(event);
                 copy.lastStimulus = now;
             }

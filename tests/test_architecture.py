@@ -287,10 +287,11 @@ class ExportTests(unittest.TestCase):
     #: Names held one by one, each by the module that defines it, as
     #: :class:`DownstreamApiTests` holds the app's: the contents values and
     #: the item refusal, the elevation picture, the item route, the kinds a
-    #: net carries, the six rules of the core set's lighting and clocks and
-    #: the rules of its doors and lock, each from the module the catalog
-    #: names for it. Only a list finds a name dropped from a package
-    #: whole, its import and its listing both.
+    #: net carries, the tiles a circuit declares, the six rules of the core
+    #: set's lighting and clocks, the rules of its doors and lock and those
+    #: of its smelter and farms, each from the module the catalog names for
+    #: it. Only a list finds a name
+    #: dropped from a package whole, its import and its listing both.
     NAMES = {
         "heaton_voxel.craft": {
             "Contents": "heaton_voxel.craft.contents",
@@ -303,8 +304,10 @@ class ExportTests(unittest.TestCase):
             "render_elevation": "heaton_voxel.craft.render",
         },
         "heaton_voxel.craft.build.machines": {
+            "CaneFarm": "heaton_voxel.craft.build.machines.canes",
             "CombinationLock": "heaton_voxel.craft.build.machines.locks",
             "DaylightClock": "heaton_voxel.craft.build.machines.timing",
+            "GourdFarm": "heaton_voxel.craft.build.machines.gourds",
             "HatchEntrance": "heaton_voxel.craft.build.machines.hatches",
             "HiddenDoor": "heaton_voxel.craft.build.machines.hidden",
             "HopperClock": "heaton_voxel.craft.build.machines.itemways",
@@ -315,8 +318,10 @@ class ExportTests(unittest.TestCase):
             "PistonDoor3": "heaton_voxel.craft.build.machines.door3",
             "RepeaterClock": "heaton_voxel.craft.build.machines.timing",
             "RetractableBridge": "heaton_voxel.craft.build.machines.pistons",
+            "SmelterArray": "heaton_voxel.craft.build.machines.smelters",
             "Stroke": "heaton_voxel.craft.build.machines.circuit",
             "SwitchedLights": "heaton_voxel.craft.build.machines.amenities",
+            "Tiles": "heaton_voxel.craft.build.machines.circuit",
         },
     }
 

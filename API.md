@@ -2305,7 +2305,10 @@ lawn at block light 11, frosted ice by daylight, a snow layer goes at 12
 boulder is held to: copper still weathers and a coral block dies out of
 water, and a block that carries a block entity is written as its state
 alone, as every Builder writer writes one. The tables are survey's, held
-there to the tags vendored from the jar.
+there to the tags vendored from the jar. Survey holds a crop, a stem and
+bamboo to their own tags too (below, under "Will the game keep it?"), in a
+table the survival audit alone reads: `scatter` plants none of them, as
+before.
 Anything else -- a cactus, bamboo or a bamboo shoot, a mushroom, a lily
 pad, a pitcher plant, dry grass, sand, a chest, a modded plant under
 `allow=` -- is an `NBTError` naming it, as is a `Tree` with `spacing`
@@ -4389,8 +4392,15 @@ them:
    moved block among them, and `MachineResult.strokes` says so, the rest
    check at 12 then judging the world's own fixed point (a piston out with
    its lever on stands; one out with nothing powering it would come back,
-   a fault); `rest` and `neither` go on cell by cell. Then each cell: each
-   holds its block already, which is left as
+   a fault); `rest` and `neither` go on cell by cell. Then each cell its
+   rule lets grow (`placed.world_grows()`, from the circuit as handed,
+   since no growth travels in a schematic) holding what grows there -- a
+   cane over a farm's first, a fruit in a stem's sweep, an attached stem
+   in its stem's cell -- is left as it stands, a void in the paste, and
+   counted in `MachineResult.grown`, asked before `dig=` and `overwrite=`
+   are: cane, a pumpkin and a melon are vegetation to `dig=`, and asked
+   the other way round a second write over a farm would take its harvest.
+   Then every other cell: each holds its block already, which is left as
    it stands -- a running machine's lit lamp and thrown lever stay as they
    are, compared modulo play -- or air. `dig=True` takes what an earthwork
    writer takes (natural ground, cover, a tree, an ore), and
@@ -4428,14 +4438,19 @@ them:
     of an items net by the hoppers' routes (`redstone.unreached_items`). One
     `Refused` holds every fault of the check, the surroundings' first. A
     cell or a net the model cannot judge is named in the result, and is a
-    fault unless the proof is `run` or `equivalent`;
+    fault unless the proof is `run`, `equivalent` or `tiled` -- at
+    `tiled` the game ran the rule's tiling at 1, 2 and 3 units, and judged
+    what the model does not: an observer's pulse, a furnace's faces;
 13. motion (`machines.standing.motion_check`, over the world with the
     writes laid): each piston, in `(y, z, x)` order of its world cell,
     judged from the rule's rest -- a stroke found `out` laid back at rest
     first, one found `moving` named as not judged -- by replaying its
     extension and its return with the motion model (`motion.replay`) and
     finding its faults (`motion.check`, claimed the circuit's `claim()`,
-    popping nothing): a travel the game does not make, one that writes a
+    popping only what grows: each cell of `world_grows()` holding a block
+    its rule lets grow there, which a farm's piston cuts as the rule's own
+    work, while a pop of anything else, or anywhere else, stays a fault):
+    a travel the game does not make, one that writes a
     cell the machine does not claim, and one that pops a block, each a fault
     opened `stroke '<name>': ` for a declared stroke. What its own cell
     holds is read first: nothing readable, or a moving piston, is named as
@@ -4451,7 +4466,8 @@ them:
     model cannot judge is named; two pistons whose cells meet are named
     once a pair, since the order strokes fire in is not judged. One
     `Refused` holds every fault; each entry not judged is named in the
-    result, and is a fault unless the proof is `run` or `equivalent`, as
+    result, and is a fault unless the proof is `run`, `equivalent` or
+    `tiled`, as
     check 12's are. A circuit with no piston judges nothing here;
 14. the walk from `doorstep` to the cell a player stands on to work each
     control worked by hand, and back, with the plan laid (`walk=False`
@@ -4486,7 +4502,11 @@ only where the game has run its exact layout at this turn and hand, over
 this site's hash class, in this game, or two layouts of its casing class
 there ("Proof: what the game was asked", below); a site whose footprint
 crosses a hash seam, at a residue the game did not run, is refused naming
-the shifts onto an interior one. Every refusal of a proof is
+the shifts onto an interior one. The core set's third group makes
+`tiled` as well: a rule that declares its tiles (`Circuit.tiles`), whose
+tiling the game ran at 1, 2 and 3 units, is written at any other count at
+`tiled`, which the default accepts ("The tiled path", under "Proof",
+below). Every refusal of a proof is
 `proof.refuse_proof`'s, in words chosen by the proof's reason. `python
 tools/probe_machines.py --version 26.3 --rule <Rule>` is how a catalog
 rule's layouts earn `run`, and `tools/bench_machine.py --record` how any
@@ -4581,9 +4601,10 @@ machine the session wrote again, and lists what a later write did to one.
 | `.kept` / `.unread` | machine blocks standing already, and left, whose block entity holds other contents than their rule's (`overwrite=True` writes the rule's); those whose block entity this library does not read at its chunk's DataVersion, so what it holds is not known -- neither counted among the rule's |
 | `.proof` | the `Proof` it was written at |
 | `.strokes` | how each declared stroke stood at the write, `((name, pose), ...)` in name order -- `"rest"`, or `"out"` for one found out and left as it stands -- and empty for a circuit declaring none |
+| `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
 | `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
-| `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
+| `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
 **`finish()`** checks the session's machines again as its last pass, in the
 order written, over the world as it then stands: written cells as written
@@ -4596,7 +4617,7 @@ write excused. Each fault goes in `BuildFinish.machines`
 put on a LampSwitch's line is `"machine '<name>': (<x>, <y>, <z>): a
 minecraft:item stands in the machine's claim, which its rule does not
 hold"` -- and `machines_checked` counts the machines;
-for a machine proven `run` or `equivalent`, each entry the signal check did
+for a machine proven `run`, `equivalent` or `tiled`, each entry the signal check did
 not judge goes in `machines_unjudged` (`"machine '<name>': not judged:
 <entry>"`), and below those levels each is a fault in `machines`, so nothing
 it did not judge goes unnamed. **A machine holding a piston is read by pose
@@ -4604,7 +4625,11 @@ first**: a stroke found `out` or `moving` is compared as `verify` compares
 it -- held conserved mid-stroke, never cell by cell against the rest -- and
 named once in **`BuildFinish.machines_not_at_rest`**, never a fault
 (`"machine '<name>': not at rest: stroke 'deck' stands with its arm out"`,
-or `... is mid-stroke, a moving piston at (x, y, z)`); then the motion
+or `... is mid-stroke, a moving piston at (x, y, z)`); **a machine found
+grown** likewise, each cell its rule lets grow holding what grows there
+one line (`"machine '<name>': not at rest: grown: (x, y, z) holds
+minecraft:sugar_cane[age=0]"`), never compared nor held empty, and its
+other cells held as in play; then the motion
 check over the world as it stands, its faults faults and its entries not
 judged treated as the signal check's are, so a later write that stands a
 block in the sweep, or an immovable one in the push line, is a fault of the
@@ -4839,7 +4864,45 @@ and the other three each with one. Their default `--name`s are
 doorstep and `then` -- the three doors' lines walking the passage each is
 laid for, the lock's saying how its frames stand -- under the default
 `--name`s `hatch-entrance`, `hidden-door`, `piston-door-3x3` and
-`combination-lock` ("Doors and lock", below).
+`combination-lock` ("Doors and lock", below). The three group-3 examples,
+`examples/smelter_array.py`, `examples/cane_farm.py` and
+`examples/gourd_farm.py`, import `lay` to lay a `SmelterArray`, a
+`CaneFarm` and a `GourdFarm`, each with a doorstep and `then`, under the
+default `--name`s `smelter-array`, `cane-farm` and `gourd-farm`, each
+designed facing south with its doorstep local `(across, up, out)`, the
+floor block one beyond where a player stands to take the harvest from the
+chest at the row's end, and each written at `tiled` past the 1, 2 and 3
+units the game ran: `examples/smelter_array.py <world> --at X Z [--count
+N] [--ore ID] [--casing ID]` (3 furnaces, 1 to 25; `minecraft:raw_iron`,
+`--ore` raw iron, raw gold or raw copper, which only says what to feed it,
+the blocks the same; `--casing` the block under each fuel hopper,
+`minecraft:stone`; `--at` the column of the first furnace; doorstep
+`(count, -1, 2)`); `examples/cane_farm.py <world> --at X Z [--count N]
+[--casing ID]` (3 columns, 1 or more; `minecraft:stone` in every casing
+cell; `--at` the column of the first column's hopper, under its mud and
+its first cane; doorstep `(2, -1, count + 1)`); and
+`examples/gourd_farm.py <world> --at X Z [--count N] [--gourd
+pumpkin|melon] [--casing ID]` (3 stems, 1 or more; `pumpkin`;
+`minecraft:stone` in every casing cell; `--at` the column of the first
+stem; doorstep `(3 count, -1, 2)`). None takes a proof.
+
+**A second session over a machine laid before names `--y`.** `--y` is by
+default the ground at `--at` (`Builder.ground`), and the column reader
+stands on whatever is highest there, a roof or a hill alike -- over a
+machine already laid, its top. So an example run again over its own
+machine with no `--y` plans a second machine standing on the first, and
+the writer refuses it. On the suite's 26.3 scene (`tests/machine_scene.py`)
+on 2026-12-01, each group-3 example written at `--at 8 8` on ground at
+y=63 and then run again there under another `--name`, a dry run with no
+`--y`, read the ground at 66, 69 and 68 -- the array, the cane farm and
+the gourd farm planned 3, 6 and 5 blocks up -- and each was refused, exit
+2 and nothing written, by the surroundings rule: a hopper or an observer
+of the first machine two blocks from the second's cells, a signal source
+or reader it does not own. With `--y 63` each found every cell already
+standing (16, 85 and 87), wrote none, and a farm's grown cane or fruit
+was left as it grew (`tests/test_group3_examples.py` writes the farms
+again so). The floor to name is one under the low corner of the box the
+first session's first line printed.
 
 **`--name` is the worksite's directory**, so it must be one plain directory
 directly under the world's `worksites` on every system the world is copied
@@ -4878,9 +4941,10 @@ it, as `run` is. `examples/hopper_run.py`, `examples/retractable_bridge.py`,
 `examples/night_lights.py`, `examples/switched_lights.py`,
 `examples/repeater_clock.py`, `examples/hopper_clock.py`,
 `examples/daylight_clock.py`, `examples/hatch_entrance.py`,
-`examples/hidden_door.py`, `examples/piston_door_3x3.py` and
-`examples/combination_lock.py` import it beside `lay`, so every machine
-example exits alike.
+`examples/hidden_door.py`, `examples/piston_door_3x3.py`,
+`examples/combination_lock.py`, `examples/smelter_array.py`,
+`examples/cane_farm.py` and `examples/gourd_farm.py` import it beside
+`lay`, so every machine example exits alike.
 
 On a scratch copy of FlatWorld on 2026-11-23, `--at 100 -100 --write`
 printed `hash class 237` and `proof: run, 26.3`, `finish()` checked the
@@ -5031,6 +5095,7 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.observer(at, *, watching)` | `minecraft:observer` facing `watching`, any of the six, `powered=false`: the game's `facing` is the side whose shape update it answers (`ObserverBlock.updateShape`), and its signal leaves by the side opposite (`getSignal`, `getDirectSignal`), the repeater's trap, so the argument is named for what it does. There is no `powered=`: one written into a chunk powered, with no tick scheduled, is never cleared -- only its own tick clears it, or `onPlace` when the game itself places one (javap 26.3), and an offline write runs neither -- so it is written unpowered, as a button is unpressed |
 | `Part.detector(at, *, inverted=False, power=0)` | `minecraft:daylight_detector`, inverted or not, at `power`, 0 to 15: what the sky and the clock give it where it stands, re-read every 20 game ticks (`DaylightDetectorBlock.tickEntity`), declared as a lamp's `lit` is. It holds the empty block entity its block keeps (`Contents.empty`), has no side to aim, and a circuit holding one needs the sky over it (`Circuit.needs`) |
 | `Part.trapdoor(at, block, *, against, top=True)` | the trapdoor `block`, always named, any whose own class is `TrapDoorBlock` -- iron, the woods and the four waxed coppers -- written shut, unpowered and dry (`open=false`, `powered=false`, `waterlogged=false`), its `facing` `OPPOSITE[against]`: `against`, one of the four sides, is the side of its cell its panel stands against once open, which is where a ladder under it hangs, since the open shape is `TrapDoorBlock.SHAPES.get(FACING)`, a panel on the side opposite `facing`, the shape a ladder of that `facing` has (javap 26.3) -- the repeater's trap again, so the argument is named for what it does and a raw `facing=` or `half=` is refused. `top` puts it flush with the top of its cell, `half=top`, and False at the bottom, `half=bottom`. There is no `open=` or `powered=`: the game sets both from the signal it reads (`TrapDoorBlock.neighborChanged`), so an open one is play. A copper trapdoor that is not waxed is refused by its own class, `WeatheringCopperTrapDoorBlock`, which is none the signal model judges and which turns each stage but the oxidized one into the next on a random tick, the refusal naming its waxed form |
+| `Part.water(at)` | still water, one source, `minecraft:water[level=0]` (`LiquidBlock.getFluidState` reads level 0 as a source; javap 26.3), in a cell of its own -- the water a cane stands beside, the water that keeps farmland moist. It has no side to aim and takes its cell alone, a raw property refused. A source flows out of its cell once the game ticks it wherever a side lets water in, so the writer holds a machine's water in by its one water check (`_contain_plan`, check 11), but into the cells `spill=` names and the volume kept for a `flow`, and refuses lava and flowing water among a machine's cells (check 2). No part writes a flow, lava or a waterlogged block |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5070,7 +5135,10 @@ piston, a travel in progress; a block a contents part writes, sent
 to that part by the block's own class (a hopper to `Part.hopper`, a smoker
 to `Part.furnace`); a trapped chest, whose part comes with M4; or any other,
 a block no part writes yet; a state that holds fluid, a waterlogged one
-included; a block a part here writes, named by the part to use -- a piston
+included -- still water, a source, sent to `Part.water`, and lava, flowing
+water (which runs, and is play) and every other wet state, a waterlogged
+block or a bubble column, refused, each naming `Part.water`, the one fluid a
+circuit holds; a block a part here writes, named by the part to use -- a piston
 or a sticky piston to `Part.piston`, one with its arm out told first that a
 part writes a piston retracted, slime and honey to their parts, and an observer and a daylight detector
 to `Part.observer` and `Part.detector`, and a trapdoor to `Part.trapdoor`,
@@ -5104,7 +5172,7 @@ that is not waxed, turned away by its own class before a part is looked up.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
-"honey", "observer", "detector", "trapdoor")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"honey", "observer", "detector", "trapdoor", "water")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5126,11 +5194,14 @@ and for the trapdoor, which no rig holds either and which meets the game in
 family the game ran on 2026-11-30, every trapdoor opening in the tick of
 the pull in every copy ("Doors and lock", below). What holds it there is
 its geometry, held to the generated block facts by test, and those runs:
-an iron and an oak trapdoor opened by a lever, nothing else.
+an iron and an oak trapdoor opened by a lever, nothing else. `Part.water`
+writes one state and aims nothing, so no rig holds it either: what holds
+its water where it is written is the writer's water check.
 
 ### `Circuit`
 
-`Circuit(parts, *, name, ports=(), nets=(), volume=None, strokes=())` gathers parts into a
+`Circuit(parts, *, name, ports=(), nets=(), volume=None, strokes=(),
+grows=None, tiles=None)` gathers parts into a
 machine in its own coordinates: local `(across, up, out)` as a `Frame`'s
 identity takes them, across +x, up +y and out +z, `up=0` the cell its feet
 stand in and `up=-1` its floor course. Beside its cells it declares its
@@ -5188,6 +5259,72 @@ refused by a join. `describe()` says, a stroke, `stroke deck: the sticky
 piston at (0, -3, 0) pushes up 1 block -- (0, -2, 0) -- and brings it back`,
 and, a piston with none, that it declares no stroke and what it moves is not
 judged.
+
+**Growth: what may stand in a cell besides what the rule lays.**
+`grows={local cell: (block id, ...)}` names, for a cell the circuit keeps
+clear or puts a block in, the blocks the game may set there in play, each
+by its id whatever its properties: a volume cell a plant grows into (the
+cane over a farm's first cane, the fruit beside a stem), or a part's cell
+whose block the game swaps (a stem for its attached stem). **Growth is
+intent**, as a stroke is: no layout, placed, class or tiling text reads it
+but the tiling's own `grows` lines (below), so no layout digest moves for
+it. `.grows` is the mapping read-only, in cell order, each cell's ids
+sorted and once each, empty where nothing grows; `.world_grows()` is the
+same of the placed circuit, `{world cell: ids}` in world cell order -- an
+id turns with no frame -- and an `NBTError` for a circuit not placed. As
+the circuit is made it refuses, an `NBTError` naming the circuit and the
+cell: a value that is no mapping; a cell that is neither one it puts a
+block in nor one it keeps clear -- an entity's cell among them -- or one
+named twice; no block named; a block named with its properties, since a
+growth is a block whatever they are; any of the game's airs, since a cell
+left empty is volume; a block that keeps a block entity, which no growth
+brings; **lava**, which grows nowhere and which the writer refuses; and
+**`minecraft:structure_void`**, a paste's mark for a cell it leaves alone,
+never a block that stands. An id the game lacks is the registry's
+`IllegalBlock`, naming the nearest real ones; a growth given as a bare
+string, or an id that is no string, a `TypeError`. `describe()` says it,
+`grows:` and a line a set of blocks, `sugar_cane at (0, 1, 0), (1, 1, 0)
+and (2, 1, 0)`.
+
+**Tiles: the copies of one unit a rule is made of.** `tiles=Tiles(count,
+step, unit, tail=(), items=())` declares a rule a row of `count` copies of
+one unit, 1 or more: `unit` the cells of copy 0 -- each a cell a part of
+it writes, an entity of it stands or hangs in, or it keeps clear -- copy
+`k` copy 0 moved `k * step`, `step` three whole numbers not all 0; `tail`
+the cells that move on with the count, past the last copy; and every other
+cell of the circuit the head, which stands once. `items` is a class of
+item ids (below). `Tiles` is a `NamedTuple` of cells and ids alone, and
+`.tiles` gives it back with its cells sorted and its items whole ids,
+sorted, or None where the circuit declares none. **Tiles are intent**, as
+growth is: no layout, placed or class text reads them, so a rule declaring
+tiles keeps every layout digest it had. **Held as made**: every copy `k`
+holds, cell for cell, what copy 0 holds -- each part's kind and its state
+as the part was given it, never as settled, since a dust's shape at a
+row's end is the end's; what its block entity holds; each entity's kind,
+type, side and what it holds; the volume kind; the growth -- so a refusal,
+an `NBTError` naming the circuit, names the first copy and cell that
+differs and what each holds. Also refused: a count that is no whole number
+of 1 or more; a step that moves nothing; no unit cell; a unit or tail cell
+named twice or holding nothing of the circuit's; a cell in both the unit
+and the tail; copies that overlap one another or the tail; an item the game
+lacks (`IllegalItem`); and a value that is no `Tiles`, or items given as a
+bare string, a `TypeError`. `describe()` says it, `tiles: 3 units of 3
+cells, step (1, 0, 0), a tail of 0 cells; gold_ingot and iron_ingot said as
+one class`, and the tiling digest beside the others.
+
+**The item class applies to the unit only.** A stack of an item in
+`items`, held by a block entity or an entity of the unit, is said as `~`
+and the item's stack size -- `{Items:[{Slot:0b,count:3,id:"~64"}]}` -- so
+two units holding different items of the class are one unit, and copy 0
+and copy `k` agree though one holds iron and the other gold. The head and
+the tail say every stack as itself, since what they hold is the same in
+every tiling of a rule: a head or a tail holding another item of the class
+is another tiling. A raw value (`Contents.read` or `Occupant.read` reading
+what it could not say) is said as it is. Which items of the class each
+unit holds is `proof.unit_fillings(circuit)`'s to say -- for copy `k`, the
+ids of the class its cells' block entities and entities hold, once each and
+sorted, the head's and the tail's in none -- and the tiled proof's to
+compare with the fillings that passed, never the tiling text's.
 
 **Casing roles.** `.roles` is `{local cell: role}` for each cell a part
 marked with a role (`Part.block(..., casing="line")`), in cell order, a
@@ -5276,22 +5413,29 @@ chain=None, name=None)` copies of a unit, copy `k` moved by `k * step`, its
 ports and nets named `name[k]`, each copy's out port met to the next's in
 port; and `.relabeled(*, ports=None, nets=None)` its ports and nets renamed.
 Each settles afresh, so dust and shapes at a seam join as the game would
-join them; a placed circuit refuses all five. How a circuit was made is its
-provenance, never part of its value: `Joined(members, connect)`,
+join them; a placed circuit refuses all five. Growth and tiles go with a
+circuit as its strokes do: `at`, `turned`, `mirrored` (the tiles stepping
+the other way across), `moved` and `relabeled` keep both, so the tiling
+text and its digest survive them; `joined` keeps each member's growth, a
+cell two members name growing what either names, and drops the tiles,
+since a join is no tiling of any one member; and `tiled()` carries each
+copy's growth and drops the tiles the unit declares, as a join does. How a
+circuit was made is its provenance, never part of its value: `Joined(members, connect)`,
 `Tiled(unit, count, step, chain)` -- what a joined or tiled layout is, not
 what its members ran -- or `Found(source, taken=())`, where it was read and
 what of a schematic's intent came with it.
 
 **In words and as text**, `.describe()` says a circuit one fact a line, no
 `minecraft:` namespace -- its size, its parts by kind, each part that is not
-a plain block or dust, its ports, nets and volume, each casing block a later
-earthwork takes without being told (natural ground, vegetation), how it was
-made and its digests -- and `.text(up=0, *, mode="kind", legend=False)` draws
+a plain block or dust, its ports, nets and volume, what grows in it where
+anything does, each casing block a later earthwork takes without being told
+(natural ground, vegetation), how it was made, its tiles where it declares
+some, and its digests, its tiling's among them where it has one -- and `.text(up=0, *, mode="kind", legend=False)` draws
 row `up` of it alone as `machine_text` draws a world (in world cells placed,
 in its own unplaced). `len(c)` is its cell count; `repr` counts blocks,
 ports and nets. Circuits are immutable and hashable, equal when their names,
-settled cells, casing, volume, ports, nets, block entities, occupants and
-frames are; a copy is the circuit itself, and a pickle rebuilds it through
+settled cells, casing, volume, ports, nets, strokes, block entities,
+occupants, frames, growth and tiles are; a copy is the circuit itself, and a pickle rebuilds it through
 its constructor. `describe()` says what each block holds and what stands in
 each cell, and a count of the block entities it holds.
 
@@ -5370,6 +5514,49 @@ format-1 digest ever moves.
 | `Circuit.placed_class_digest()` (`placed_class_text()`) | the class text of the cells as the frame lays them, each casing cell said as the class of its turned state: to `class_digest` what `placed_digest` is to `layout_digest`, and `class_digest()` unplaced. A casing state's class can change as it turns (a stair's sturdy faces follow its facing), so a class is compared as placed |
 | `scenario.schematic_digest(schematic)` | the cells of a schematic that are neither air nor void (`scenario.layout_cells`), and each block entity and entity as `Contents.read` and `Occupant.read` read it at the schematic's DataVersion, an entity anchored at the cell it is read to stand in: a case's layout on the schematic path. Refused, every fault named: a block entity or entity that reads raw, one stored at a DataVersion nothing was read from the game at, a block entity in a cell holding no block or of another kind than its block holds, and a block that keeps a block entity with none stored, which the game makes a fresh one as it places the layout -- but a moving piston, which it makes none |
 | `scenario.rendering_digest(schematic)` | what the game is handed of a schematic's block entities and entities: the sha256 of a line `{x} {y} {z} {snbt}` a block entity in `(y, z, x)` order, then a line `{snbt}` an entity in the schematic's order, its `UUID` left out; None for a schematic holding neither -- a family fixture's `rendered` |
+
+**A tiling** is the one text a digest is taken of that reads a circuit's
+volume and growth: a rule that declares `tiles` is pinned by its tiling as
+well as by each count's layout, and the tiling text is written so that it
+is one at every count. `Circuit.tiling_text()`, for a row of three chests on stone
+with cane growing over each, the iron and gold ingots one class:
+
+```
+heaton-voxel circuit tiling 1
+step 1 0 0
+head
+unit
+0 0 0 part block minecraft:stone
+0 1 0 part chest minecraft:chest[facing=south,type=single,waterlogged=false] minecraft:chest {Items:[{Slot:0b,count:3,id:"~64"}]}
+0 2 0 grows minecraft:sugar_cane
+0 2 0 volume clear
+tail
+```
+
+UTF-8, every line ending in one newline: the header (`heaton-voxel circuit
+tiling 1`), the line `step a u o`, then `head`, `unit` and `tail`, each
+followed by one line a thing each of its cells holds -- `x y z part <kind>
+<state as given>` and, where its block keeps one, the kind and canonical
+text of what its block entity holds; `x y z entity <kind> <type> <side>
+<held>`, `-` for a cart's side; `x y z volume <kind>`; `x y z grows
+<ids>`, comma-separated -- in `(y, z, x)` order and then by the line's text.
+Every cell is counted from the low corner of the head, the unit and the
+tail, and the tail is written less `(count - 1)` steps, so the text does not
+move with the count, nor when the circuit is moved. A part's state is the
+one it was given, never as settled. A stack of an item of `Tiles.items` is
+said as `~` and its stack size in the unit's lines alone, and as itself in
+the head's and the tail's (the item class, above). No layout text changes
+for any of it: every pin a circuit had stands. The text above digests to
+`230d1a0a...62ff2d2c`.
+
+| digest | of |
+| --- | --- |
+| `Circuit.tiling_digest()` (`tiling_text()`) | the tiling in the rule's own cells: the same at every count, wherever the circuit is moved; what a tiled verdict is pinned to. None for a circuit that declares no tiles |
+| `Circuit.placed_tiling_digest()` (`placed_tiling_text()`) | the tiling as placed: every cell and the step where the frame lays them, every state as it turns it and a frame's side by its heading -- to `tiling_digest` what `placed_digest` is to `layout_digest`, and `tiling_digest()` unplaced; None for a circuit that declares no tiles |
+
+A circuit keeps its tiles through `at`, `turned`, `mirrored` and `moved`
+(the last moving neither digest), so a placed rule answers both; `joined`
+and `tiled()` drop the tiles, and both digests are then None.
 
 `layout.state_text`, `cells_box`, `layout_text` and `layout_digest` are the
 module's functions over any `{(x, y, z): BlockState}`, with its block
@@ -5546,7 +5733,16 @@ and leaf `minecraft:bookshelf`, `("bookshelf door",)`;
 ("piston door 3×3",))`; and `RuleEntry("CombinationLock", "locks",
 "locks", ((("casing", "minecraft:stone"),),), "F", ("item-frame keys",
 "combination locks"))`, whose `cases()` are seventeen (dial, key) pairs and
-its twin ("Doors and lock", below). `rule_class(entry)` and
+its twin ("Doors and lock", below). The core set's third group adds three,
+on `minecraft:stone`, at depth `F (tiled)`, in three families of their
+own, each sampled at counts 1, 2 and 3: `RuleEntry("SmelterArray",
+"smelters", "smelters", ...)`, `("auto-smelters",)`;
+`RuleEntry("CaneFarm", "canes", "canes", ...)`, `("sugar cane,
+bamboo",)`; and `RuleEntry("GourdFarm", "gourds", "gourds", ...)`, its
+samples a pumpkin and a melon farm at each count, `("melon, pumpkin",)`
+("Smelter and farms", below). Each row names its class, so `ANSWERS`
+gains nothing; the plan's row writes `GourdFarm` at depth `F`, and the
+entry, which builds it tiled, says `F (tiled)`. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
@@ -5655,7 +5851,11 @@ samples sort, in stream order (`minecraft:iron_ingot`,
 what its scenario feeds it that it does not sort (`minecraft:coal`, and
 `minecraft:flint` where the items hold coal); and `FILTER`, the item a
 sorter's filter holds four of, one a slot and custom-named
-(`minecraft:stick`). The sorted kinds and the strays are five different
+(`minecraft:stick`); and `SMELTS`, what SmelterArray is fed and what
+comes out, `((ore, ingot), ...)` -- raw iron, raw gold and raw copper,
+each with its ingot, in that order, read off the jar's smelting recipes,
+each a furnace's with a `cookingtime` of 200 -- its first ore `SMELTABLE`
+and its first ingot `SMELTED`. The sorted kinds and the strays are five different
 items, none of them `FILTER`, each stacking to 64 in 26.2 and 26.3 and
 none sharing its id with a block, so a count of one in a chest is an item
 moved (`tests/test_machine_parts.py`'s `StockTests`). The module holds item
@@ -5671,11 +5871,12 @@ one); `to_json()` writes `[op, params]`, leaving out a parameter at its
 default, and `from_json` reads one back. **Format 2** is format 1's steps
 and three more, `Put`, `Holds` and `Lying`, and every item a step names is
 held by the item checks (`iteminfo.check_item`) and kept as the whole id
-they give back, a bare name being minecraft's; **format 3**
-(`SCENARIO_FORMAT`) adds `Still`, the step a moving machine is asked by. The
-ops
-`spawn` (phase 4), `player` (5) and `random_tick` (MC) are reserved,
-refused naming their phase; `put` is a step.
+they give back, a bare name being minecraft's; **format 3** adds `Still`,
+the step a moving machine is asked by; and **format 4** (`SCENARIO_FORMAT`)
+adds `Grow`, the step a farm is asked by, which hands a box the random
+ticks the bench otherwise holds at none ("Growth in the bench", below). The
+ops `spawn` (phase 4) and `player` (5) are reserved, refused naming their
+phase; `put` and `random_tick` are steps.
 
 | step | op | what the game is asked |
 | --- | --- | --- |
@@ -5696,8 +5897,11 @@ refused naming their phase; `put` is a step.
 | `Holds(at, item, count, *, within=0, name=None)` | `holds` | the container at `at` holds exactly `count` (0 to 100000) of `item` -- of every item together where `item` is None -- summed over its slots by id, components aside, now or by `within` ticks after the last stimulus; no container there is the case's failure; named, a measure |
 | `Lying(corner1, corner2, item, count, *, within=0, name=None)` | `lying` | the live item entities whose boxes meet the box of cells between the two corners hold exactly `count` of `item` together, as `Holds` asks of a container; the corners kept low and high, written as `from` and `to`; named, a measure |
 | `Still(*, timeout, name=None)` | `still` | hold the steps until the box is still -- no cell of it, its margin included, holds a moving piston and no block or fluid tick is pending in it, on two readings running -- or until `timeout` ticks (0 to 72000) after the last stimulus; the box not still by then is the case's failure. It names no cell, and is no stimulus. Named, a measure: the ticks from the last stimulus to the first of the two still readings |
+| `Grow(low, high, ticks, *, until=None)` | `random_tick` | from the game tick after the step's, once a game tick, every cell of the box between the two corners whose state the game says ticks at random (`isRandomlyTicking`) handed its own `randomTick` with the level's random, in `y, z, x` order -- a crop's, a stem's, a cane's growth, never a fluid's -- for `ticks` (2 to 72000; the driver takes 1, which ticks nothing), or until `until`, `(cell, block id)`: the first tick that cell holds that block, read after the box was ticked, the block one the game has (`blockinfo.check_state`). The box takes `ticks - 1` random ticks and ends where a `Wait(ticks)` ends; each copy grows on its own, its `until` ending that copy's ticking alone. A stimulus, held by nothing: the steps go on beside it, and the execution does not end while it runs. The corners kept low and high, as `Lying` keeps them; written `["random_tick", {"from", "to", "ticks", "until": {"at", "block"}}]`, `until` left out where there is none |
 
-`STIMULI` are `Use`, `Press`, `Pulse`, `Drop`, `SetTime` and `Put`. A timed
+`STIMULI` are `Use`, `Press`, `Pulse`, `Drop`, `SetTime`, `Put` and `Grow`;
+outside the bench a `Grow`, like any stimulus, comes after a `Wake` that
+changed nothing (`scenario._at_rest_rule`). A timed
 observation counts from the last stimulus before it, and one whose step
 began after that stimulus's tick and found its condition already holding
 shows only that it arose by then: its measure is unknown, an `Expect` read
@@ -5711,9 +5915,38 @@ measures of one name; it has `resolved(ports)`, `mapped(cell, props=None)`
 `b"heaton-voxel scenario 1\n"` and the canonical JSON of the object
 `{"steps": [...]}`, each step as `to_json()` writes it (keys sorted, no
 spaces, ASCII), so renaming a scenario reruns nothing while a step's name,
-which names an observation, is in it. Formats 2 and 3 only add steps, and
-the header stays `heaton-voxel scenario 1`, so no scenario written in
+which names an observation, is in it. Formats 2, 3 and 4 only add steps,
+and the header stays `heaton-voxel scenario 1`, so no scenario written in
 earlier steps digests otherwise.
+
+**Growth in the bench.** The bench's rules hold the game's own random ticks
+at none (`random_tick_speed` 0, `game_harness.BENCH_RULES`), so a case's
+only random ticks are its `Grow`s. The driver gives them in its own call,
+after the level's whole tick, while the game's own fall inside it, after
+its scheduled ticks and before its block events and block entities
+(`ServerLevel.tick`; `MinecraftServer.tickChildren` runs the test
+framework's tick last; javap, 26.3): a growth and a piston's stroke inside
+one game tick are never shown in the game's own order, so a scenario waits
+ticks between a growth and what it reads. **A windowed step after a `Grow`
+is the execution's, not the copy's**: each copy grows at its own pace, a
+stem fruiting on the level's random, while a step with a window ends only
+when every copy of the execution has met it or run out its window, and the
+next step begins for all of them together -- so a count on its way up
+cannot be asked of copies running at their own pace (a melon's slices in
+its chest, tried on 2026-12-01, held in about a fifth of the copies). A
+case whose scenario holds a `Grow` draws on the level's random, so it is
+judged on its assertions alone (`probe_machines.deterministic_required`),
+and gate 5 holds its verdict and not its trace (`trace_by_chance`, under
+"Setting the clock in a scenario", below). The bench holds the step itself
+by two self-tests, which make the `bench` family 33 cases, the 31 vendored
+before the core set's third group and these: `bench.random_tick`, facing south, a sugar
+cane on sand beside water grown 40 ticks -- its column still air in its
+third cell 30 ticks after the step and a cane there at 31, never before and
+never after, so a driver that ticked twice a tick, late or seldom fails at
+`grown` -- and then a pumpkin stem grown `until` it has attached, after
+which nothing in the box changes for 40 ticks, which shows the growth
+stopped in the tick the stem attached; and `bench.random_tick_twin`, the
+cane alone with the box grown beside it, which must fail at `grown`.
 
 **Why `Still` reads twice.** A block event the driver's stimulus queues --
 a piston's, which `checkIfExtend` queues at the neighbor update a lever
@@ -5855,8 +6088,46 @@ copies each, every copy's winner the hopper first in `(y, x, z)` order,
 four of them where `(y, z, x)` would have named the other -- so x sorting
 before z is the game's as run, while y before x rests on the bytecode
 alone, since no run has raced two hoppers at two heights. A hopper
-cart, a hopper's pickup of item entities and a block a hopper reaches with
-no block entity (a composter) are a later phase's to classify.
+cart and a block a hopper reaches with no block entity (a composter) are a
+later phase's to classify.
+
+A hopper's own **pickup** of item entities -- a hopper with no container
+over it takes what lies in the box over its cell
+(`HopperBlockEntity.suckInItems`) -- moves the tick an item enters a line
+of hoppers and never where it goes, wherever every hopper that can reach
+the item is in one line to one container: whichever takes it, the line
+hands it on to the same place. Both farms of the core set's third group
+rest on that, each item falling onto the line under it. Any other shape of
+pickup -- two lines that can reach one item, or a line and a hopper of
+another -- stays unclassified, since nothing here reads where an item will
+lie. A pickup was never a refusal, and `ticker_ordered` answers no layout
+otherwise for it.
+
+**A furnace is no race.** A container whose block entity is a furnace's, a
+smoker's or a blast furnace's gives each face its own slots
+(`AbstractFurnaceBlockEntity`, javap, 26.3): a hopper over it pushing down
+reaches slot 0 alone, what it smelts (`SLOTS_FOR_UP`); a hopper beside it
+pushing in reaches slot 1 alone, the fuel, which takes fuel or an empty
+bucket while it holds none (`SLOTS_FOR_SIDES`, `canPlaceItem`); and a
+hopper under it pulls from slots 2 and 1 (`SLOTS_FOR_DOWN`), taking
+through the bottom what came out of slot 2 and, of slot 1, only an empty
+or a water bucket (`canTakeItemThroughFace`, the item tag
+`furnace_fuel_bottom_takeable`). So where the hoppers acting on it are at
+most one over it pushing down, at most one beside it pushing in and at
+most one under it pulling, each reaches slots no other reaches, and for
+what it smelts and burns the order of their tickers and the furnace's own
+moves the tick an item moves on, by one, and never where it goes or how
+many are made; `ticker_ordered` passes over such a furnace. A bucket is
+the exception: a wet sponge finished while slot 1 holds an empty bucket
+fills it with water, so whether a water bucket is made can turn on that
+order, and the probe refuses, outside the bench, a case that puts, drops
+or stores a wet sponge where a hopper reaches a furnace's slot 1. A development run on 2026-12-01, in scratch, bore it
+out over the smelter array at one, two and three units fed so: the first
+ingot in its chest 210 ticks after the puts in every frame and count, all
+of them by 617 or 618 at two units by frame, and one trace in all 8 copies
+of every frame at `--launches 2 --repeats 4`. Two hoppers on one face --
+two beside it, each pushing fuel into one slot -- or any other shape keeps
+its sentence.
 
 **A tap is two hoppers on one that the order cannot divert.** A hopper S
 that two hoppers act on is no ticker-ordered container, and
@@ -5999,18 +6270,40 @@ ran, sorted, and `placed` its turned class digest at each frame, in
 members of a class disagree on a frame's turned class digest, or where two
 that both passed at a frame differ there in their scenario digest or any
 measure (`class <digest>: <pin> and <pin> both passed facing <frame> and
-did not do the same thing: <what>`). As the core set's second group ships
-it -- recomposed on 2026-11-30 by `python tools/probe_machines.py --version
-26.3 --family entrances`, then `--family doors3` and then `--family locks`,
-each run composing the family it ran with every committed fixture as it
-stood, 528,751 bytes -- it holds 747 verdicts over 271 layouts: the 523
+did not do the same thing: <what>`) -- and `TILINGS` (`{tiling digest:
+Tiling(counts, placed, fillings)}`, "The tiled path", below), written
+wherever a record carries a tiling. As the core set's third group ships
+it -- written on 2026-12-01 by `python tools/probe_machines.py --version
+26.3 --all`, which ran the fourteen committed families again under the
+driver its growth step changed, then recomposed by `--family smelters`,
+`--family canes`, `--family gourds`, `--family sorters` and `--family
+canes` again, in that order -- the last once the planner stood a second
+scenario's seamed copies at the first's residues, so that a cane farm's
+`harvest` and `staggered` share sixteen -- each run composing the family
+it ran with every committed fixture as it stood, 620,355 bytes -- it holds 869 verdicts over 288 layouts: the 747
+over 271 below, each as it was, and the bench's two growth self-tests, 2
+over 2; SmelterArray's 32 over 4, CaneFarm's 32 over 4 and GourdFarm's 56
+over 7, each rule's counts 1, 2 and 3 and its twin in all eight turns, the
+gourd farm's as a pumpkin and a melon farm. `PLAYED` holds seventeen
+entries, one of them new -- sugar cane's `age`, which `bench.random_tick`
+and the canes family's runs showed the game changing; `CLASSES` is as
+phase 3 left it, no rule of the group having a cross; and `TILINGS` holds
+five tilings, each at counts 1, 2 and 3 in all eight turns: the smelter
+array's, the cane farm's, the pumpkin and the melon farm's, and
+ItemSorter's, which `--family sorters` recorded without moving a verdict,
+a trace or a measure of its family, its three fillings the iron, gold and
+redstone slices. As the core set's second group shipped it -- recomposed on
+2026-11-30 by `python tools/probe_machines.py --version 26.3 --family
+entrances`, then `--family doors3` and then `--family locks`, each run
+composing the family it ran with every committed fixture as it stood,
+528,751 bytes -- it held 747 verdicts over 271 layouts: the 523
 over 243 below, each as it was; the entrances' 64 over 8, HatchEntrance's
 three samples (an iron trapdoor one and two wide, an oak one one wide) and
 HiddenDoor, each with its twin, in all eight turns; PistonDoor3's 16 over
 2, the door and its twin; and CombinationLock's 144 over 18, the lock at
-its seventeen (dial, key) pairs and its twin. `PLAYED` holds sixteen
+its seventeen (dial, key) pairs and its twin. `PLAYED` held sixteen
 entries, two of them new -- the iron and the oak trapdoor's `open` and
-`powered` -- and `CLASSES` is as phase 3 left it: no rule of the group has
+`powered` -- and `CLASSES` was as phase 3 left it: no rule of the group has
 a cross. As the core set's first group shipped it -- recomposed on
 2026-11-30 by `python tools/probe_machines.py --version 26.3 --family
 sensors`, then `--family lights` and then `--family clocks`, each run
@@ -6096,7 +6389,7 @@ first:
 | --- | --- |
 | `run` | this exact layout ran in the game's test server at this turn and hand, over this site's hash class or residue, and did what its rule says |
 | `equivalent` | layouts equal to it ran: casing swapped between blocks the generated facts cannot tell apart (phase 3, below), or an item for another of its class (phase M3, with its item sorter) |
-| `tiled` | every unit and unit pair of a tiled rule ran, at counts 1, 2 and 3; this count did not (phase M3) |
+| `tiled` | every unit and unit pair of a tiled rule ran, at counts 1, 2 and 3; this count did not (the core set's third group, "The tiled path", below) |
 | `model` | a world-routed line the planner agrees with the game on, over a sampled corpus of routes (phase M1) |
 | `static` | nothing ran: the static checks alone |
 
@@ -6104,10 +6397,12 @@ Phases 1 and 2 made only `run` and `static`; phase 3 makes `equivalent`
 for casing, by the class path below, so a rule laid in another casing than
 the one the game ran is `equivalent` where its casing class is open, and
 `static` otherwise unless one bench run records its own verdict
-(`tools/bench_machine.py --record`, `Builder(verdicts=)`). `proof_of(digest,
+(`tools/bench_machine.py --record`, `Builder(verdicts=)`); and the core
+set's third group makes `tiled`, by the tiled path below. `proof_of(digest,
 *, facing, mirrored, placed, reference, size, world_version,
 chunk_versions=None, verdicts=None, class_digest=None, placed_class=None,
-classes=None)` is world-free: `digest` is the unturned layout's
+classes=None, tiling=None, placed_tiling=None, tiles=None, tilings=None)`
+is world-free: `digest` is the unturned layout's
 (`layout_digest()`), `placed` the turned layout's about to be written
 (`placed_digest()`), `reference` and `size` its site (`corner()` and the
 cells' box), `world_version` the DataVersion `level.dat` names and
@@ -6117,7 +6412,15 @@ table with its verdict files merged in -- or None for the shipped table,
 read when called, `class_digest` and `placed_class` the layout's
 `class_digest()` and `placed_class_digest()`, and `classes` a table of
 `proven.CLASSES`' shape, or None for the shipped one, read when called (a
-table written before phase 3 has none, and then no class is open). The
+table written before phase 3 has none, and then no class is open);
+`tiling`, `placed_tiling` and `tiles`, given together or not at all, a
+tiled layout's tiling digests, unturned and as placed
+(`tiling_digest()`, `placed_tiling_digest()`), and `(count, fillings)`,
+its count of units and what each unit holds of its item class
+(`(placed.tiles.count, proof.unit_fillings(placed))`); and `tilings` a
+table of `proven.TILINGS`' shape, or None for the shipped one, read when
+called (a table written before the tiled rules has none, and tiles
+nothing). The
 exact answer is the first of these that applies, each naming its
 `Proof.reason`, one of `REASONS`:
 
@@ -6166,6 +6469,66 @@ of it; and they end with whether this casing itself ran: not at all, not
 at this turn and hand, or at it but not at this site. The class path's answer stands where it is
 `equivalent` or where the exact answer's reason is `unknown`; otherwise the
 exact answer does, and an exact pin wins over its class.
+
+**The tiled path, and `tiled`.** A rule made of copies of one unit
+(`Circuit.tiles`) is run by the game at counts 1, 2 and 3, and its tiling
+-- head, unit and tail, one text at every count (`Circuit.tiling_text`) --
+is pinned by its tiling digest in the generated tiling table,
+`proven.TILINGS`: `{tiling digest: Tiling(counts, placed, fillings)}`,
+`counts` each count's layout pin, `((count, layout digest), ...)`;
+`placed` `(facing, mirrored, placed tiling digest)` at each turn and hand
+the tiling stood in; and `fillings` the distinct unit fillings
+(`unit_fillings`) of the passes. The probe composes it wherever a family
+fixture's record carries a tiling (`tiling`, `placed_tiling`, `tiles` and
+`items`), as it composes `CLASSES` where one carries a class digest, so a
+composition of fixtures with none writes no `TILINGS`. It holds five
+tilings, each at counts 1, 2 and 3: `SmelterArray`'s, `CaneFarm`'s,
+`GourdFarm`'s pumpkin and melon farms, and `ItemSorter`'s, whose three
+fillings are its iron, gold and redstone slices. A twin declares no tiles:
+it is a rule's fault, not a tiling of another unit. Where the answer so
+far -- the exact one and the class path's -- is not `equivalent`, the exact
+answer is `static` for `unknown`, `frame` or `site`, and the layout's
+tiling is one the table holds, the counts the game ran of it are asked at
+this turn and hand, and the first of these answers:
+
+- t1. a count's verdict is no pass: `static`, `tiling`, `failed` left
+  None, since the game did not fail this layout;
+- t2. counts 1, 2 and 3 have not each passed: `static`, `tiling`, naming
+  the counts that have;
+- t3. the tiling as placed here is not the one the game ran at this turn
+  and hand: `static`, `turned`;
+- t4. the passes are positional and one of the three did not stand at all
+  256 hash classes, or this site is seamed: `static`, `site`, the second
+  naming the shifts onto an interior site -- a longer row is seamed more
+  often, `(W + 31H + 961D + 993) / 65536` of sites;
+- t5. steps 6 and 7, their sentences and reasons;
+- t6. its units hold items of the tiling's item class (`Tiles.items`)
+  that no passing unit held, and fewer than two distinct fillings holding
+  any of the class passed: `static`, `class` -- the item class opens on its
+  second filling, as a casing class opens on its second member;
+- t7. its count ran and passed here, at this site, so only which items of
+  the class its units hold differs: `equivalent`;
+- t8. otherwise `tiled`; for a cane farm of four columns facing south,
+  `tiled, 26.3: the game ran this tiling facing south at 1, 2 and 3
+  units, at all 256 hash classes (this site's is 3), and its scenarios
+  harvest and staggered came out as the rule says at each; this count, 4,
+  did not run`, and for a sorter of a fourth kind the item class said too
+  (`no unit that passed held minecraft:copper_ingot, which its units hold,
+  and 3 fillings of the item class passed`).
+
+The answer is the tiled path's where it is `tiled` or `equivalent`, or
+where the answer so far is the exact one and its reason `unknown`; the
+answer so far otherwise. A layout that declares no tiles is never asked
+it, so no answer of a layout before the tiled rules moved. `REASONS`
+gains `tiling` (a count of the tiling failed, or counts 1, 2 and 3 have
+not each passed, at this turn and hand), and `refuse_proof` its words; a
+tiling's item class not yet open is `class`, in words that name the item
+class and never a casing's. What `tiled` shows is that the game ran the
+unit alone, beside one other and between two, in every turn and hand,
+and that each did what its rule says; it does not show the fourth unit,
+and a rule's own limits stand -- `SmelterArray` lays 25 furnaces at most,
+since past that its line carries less than its furnaces make. A verdict
+file never grants `tiled`: `TILINGS` is the shipped table's alone.
 
 **What an open class shows, and what it does not.** A class's members are
 layouts that differ only in casing of one facts class (`casing_class`:
@@ -6281,6 +6644,17 @@ mode. A volume cell of a stroke found `out` or `moving` is not held empty.
 `progress` the previous tick's, 0.0 at the first moving reading, and a
 default state is stored as a bare string, which `BlockState.from_nbt`
 reads.)
+
+**A machine that grows is read by what grows.** A cell of
+`world_grows()` -- read off the circuit as it is given, since no growth
+travels in a schematic -- holding one of the blocks its rule lets grow
+there, where it would otherwise be a complaint (a volume cell a plant has
+grown into, a part's cell holding another block its rule lets stand
+there), is no complaint: with `at_rest=True` it is one line, `"grown:
+(x, y, z) holds minecraft:sugar_cane[age=0], which its rule lets grow
+there"`, as a stroke found out is one line, and with `at_rest=False`
+nothing. A cane's `age` is play (`proven.PLAYED`), so a first cane read at
+any age is the rule's.
 
 A piston with no stroke is compared cell by cell, its `extended` a property
 play moves. Complaints come in a total order: cells sorted, then each
@@ -6579,9 +6953,10 @@ placed = sorter.at(x, y, z)       # the first slice's plinth over the floor bloc
 A line of filter slices under a stream of hoppers, each slice sorting one
 item kind into its own chest and everything else passing on to an overflow
 chest at the end: the catalog's "item sorter, overflow, chained", the first
-rule that answers a request of items whole. `items` is one to three item
-ids in stream order (`KINDS`, the counts built: 1, 2 and 3), the first
-slice sorting the first; `casing` the one block every casing cell is, role
+rule that answers a request of items whole. `items` is one or more item
+ids in stream order, the first slice sorting the first -- any number of
+kinds builds, while `KINDS`, `(1, 2, 3)`, is the counts the catalog
+samples and the game ran; `casing` the one block every casing cell is, role
 `line`. `SAMPLE` is the three kinds the catalog's samples sort,
 `(stock.SORTED_FIRST, stock.SORTED_SECOND, stock.SORTED_THIRD)`, and
 `FILTER_NAME`, `"filter"`, the custom name its filter's sticks carry. Its
@@ -6607,9 +6982,15 @@ across `i` of `n`, a player standing north of the chests:
 
 `18 n + 4` cells in an `(n + 2) x 5 x 6` box, its `8 n + 2` casing cells
 marked `casing="line"`, built by a loop of parts: the ends are no unit, so
-it is no `Circuit.tiled`. Its volume keeps `(i, 2, -1)`, `(n, 4, 0)` and
-`(-1, 4, 0)` for `access` -- a chest opens only under no conductor, and the
-lead is put into from above -- and `(i, 2, 4)` `clear`, since a conductor
+it is no `Circuit.tiled`, but it declares its tiles (`Tiles`, above): the
+unit slice 0, its 18 parts' cells and the two its volume keeps, `(0, 2,
+-1)` and `(0, 2, 4)`, 20 cells; the step `STEP`, `(1, 0, 0)`; the head the
+lead, the casing under it and the cell over it; the tail three cells, the
+overflow chest, the casing under it and the cell over it; and `items` its
+kinds, so slices sorting different kinds are one unit and a sorter of any
+number of kinds has one tiling. The twin declares none. Its volume keeps
+`(i, 2, -1)`, `(n, 4, 0)` and `(-1, 4, 0)` for `access` -- a chest opens
+only under no conductor, and the lead is put into from above -- and `(i, 2, 4)` `clear`, since a conductor
 there cuts d2 from d3. One port, `in`, at the lead, met from above
 (`item_in`); one net, `items`, of kind `items`, from the lead to every
 chest and the overflow chest; no lever, so no signal net. Every hopper is
@@ -6658,11 +7039,20 @@ holds (the tap, above). `scenarios()` is one scenario, `sort`, in the
 unturned circuit's cells: a snapshot and a `Wake()` that must change
 nothing; five puts into the lead -- three of the `stray` (the first of
 `stock.STRAY`, `stock.STRAY_ELSE`, `stock.SORTED_FIRST` and
-`stock.SORTED_SECOND` not among the items), 64 of the first kind, 16 of the
-second, 8 of the first again and 16 of the third, a stray standing in for a
-kind the sorter lacks, so that from two kinds two neighbors' filters read
-3 at once; a `Holds` for each measure in its tick order; then each chest
-its feed alone, each filter 41 of its kind and 45 in all, each gate 1, the
+`stock.SORTED_SECOND` not among the items, four candidates, so one is
+always left for up to three kinds; for a sorter of four or more kinds that
+sorts all four, the first item the game has, in id order, that stacks to 64
+and is neither among its items nor `stock.FILTER`, and a sorter of every
+such item is refused, an `NBTError`, since nothing is left to feed it), 64
+of the first kind, 16 of the second, 8 of the first again and 16 of the
+third, a stray standing in for a kind the sorter lacks, so that from two
+kinds two neighbors' filters read 3 at once. The lead's five slots hold no
+more puts, so the scenario feeds the first three kinds only, and
+`measures()` has none for a kind past the third: a run of a sorter of four
+or more kinds would show its later slices passing strays and nothing more,
+and what shows them sorting is the tiling run at one, two and three kinds.
+Then a `Holds` for each measure in its tick order; then each chest its feed
+alone, each filter 41 of its kind and 45 in all, each gate 1, the
 stream hoppers and the lead empty, the overflow chest the strays alone,
 and every state as at rest. **The twin** is the same parts with every
 repeater turned round: every cell of it stands at rest, nothing ever
@@ -6685,11 +7075,15 @@ sorter of three kinds that `Builder.machine` wrote into a copy of
 filter, gate and stream hopper held the count asked
 (`tools/bench_machine.py --make-machines`). So a sorter of one, two or
 three of `SAMPLE`, in that order, on stone, at an interior site of a 26.3
-world or a seamed residue the run stood it at, is `run, 26.3`; another
-kind, order or casing is `static`, refused at the default `proof=` until
+world or a seamed residue the run stood it at, is `run, 26.3`. Its tiles
+name its kinds as their item class, so once the game has run its tiling at
+those counts (`proven.TILINGS`), a sorter of four or more kinds is `tiled`
+and one of up to three other kinds that stack to 64, or the same kinds in
+another order, `equivalent` (`proof_of`'s tiled path); until then each is
+`static`. Another casing is `static`, refused at the default `proof=` until
 `tools/bench_machine.py --record` runs it. The writer takes it only at
-`run`: `finish()` says in `machines_unjudged`, in the static model's words,
-what it does not judge of the items net -- one line for each chest and one
+`run`, `equivalent` or `tiled`: `finish()` says in `machines_unjudged`, in
+the static model's words, what it does not judge of the items net -- one line for each chest and one
 for each gate, whether that gate is locked at rest cannot be said, since
 what a comparator reads there changes with time -- and a `static` proof
 with an unjudged entry is refused.
@@ -6710,15 +7104,18 @@ the first slice's sticks, and that slice's gate sends one item of its kind
 into the chest for good, so the filter rests one lower; after 41 of them
 its kind is gone and that slice sorts everything into its chest. Both are
 read off the bytecode, not run. Single chests, 27 stacks a kind; a
-double chest is M4's part. It is run for stacks of 64 only. Two
+double chest is M4's part. It is run for stacks of 64 only, at one, two
+and three kinds: a sorter of more rests on its tiling, and no run has fed
+a slice past the third its own kind. Two
 neighboring filters reading 3 at once is asked only at the scenario's one
 boundary, and the vendored runs show one ticker order.
 
 Refused as it is made, with nothing read: `items` that are no list or tuple
 of ids -- a bare string, a set, a mapping or a generator (a `TypeError`);
-no items, or more than three (`NBTError`: a longer line is the tiled
-proof's, M3's); an item named twice; anything `iteminfo.check_item`
-refuses; an item whose stack is not 64; and `stock.FILTER`. For `casing`,
+no items (`NBTError`); an item named twice; anything `iteminfo.check_item`
+refuses; an item whose stack is not 64; and `stock.FILTER`. Any number of
+kinds past three builds: no count is refused, and what proves a longer
+line is the tiled proof (above). For `casing`,
 what the bridge refuses of its casing: `FROM_PALETTE`, `None`, a Mix, a
 Material or anything that is no block (a `TypeError`); text that does not
 parse; a block the game lacks (`IllegalBlock`); and, as an `NBTError`
@@ -7219,7 +7616,24 @@ case's ticks is the launch's game time, and a measure from the clock's
 change is a spread. Such a case holds its arithmetic exactly by a `Delay`
 counted from the detector's own change -- **one a scenario**, since a
 second `Delay` starts only when the first is over, by when what it counts
-from has passed -- and its record says `deterministic: false`.
+from has passed -- and its record says `deterministic: false`. **Gate 5
+holds its verdict and not its trace.** Rerun at the game that committed it,
+a case is held to its committed record by `probe_machines.same_case_faults`:
+its verdict always, and its trace unless `probe_machines.trace_by_chance`
+is true of the case -- its layout holds a daylight detector, or its
+scenario holds a `Grow` -- since such a case records one trace where its
+copies happened to agree and none where they did not, so its trace moving
+is chance by the probe's own account: the NightLights twins' `midnight`
+records were committed 4 with a trace and 12 without, as the beat fell.
+That is narrower than every case `deterministic_required` judges on its
+assertions alone. Of the 316 committed records so judged (counted
+2026-12-01), the 120 of a detector -- 80 in `lights` and 40 in `clocks`, 84
+of them with a trace before `--all` ran them again that day and 81 after
+-- have their trace free; the other 196, all of
+`locks` (144) and `parts`' frame and plate rigs (52), each recorded one
+trace, never moved, and are held as before, so a move there is news, which
+`--replace` vendors where it is meant. Every farm case of the third group
+grows its box, and joins the 120.
 
 #### `ObserverTap`
 
@@ -8029,6 +8443,320 @@ box as at first, and the lock's lamp and torch lit. The lock stands there
 as written: no seeded step makes a comparator read a frame again, so a
 wrong key would read lit as well, and that the lock reads its key is
 `locks.json`'s alone.
+
+### Smelter and farms: the core set's third group
+
+Three rules, three families, each vendored by its own run on 2026-12-01,
+after `--all` had run the fourteen committed families again under the
+driver the group's growth step changed: `SmelterArray`
+(`machines/smelters.py`, family `smelters`,
+`fixtures/machines/smelters.json`), the catalog's "auto-smelters";
+`CaneFarm` (`machines/canes.py`, family `canes`,
+`fixtures/machines/canes.json`), its "sugar cane, bamboo", for sugar cane;
+and `GourdFarm` (`machines/gourds.py`, family `gourds`,
+`fixtures/machines/gourds.json`), its "melon, pumpkin". Each is a value in
+`ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
+`at(x, y, z)`, `turned(frame)`, `describe()` and `measures()` -- the
+array's and the gourd farm's `describe(frame=None)` naming the compass
+side the chest stands at only when given the frame they are placed by, and
+the array's `measures(frame=None)` taking one too, since its hop is the
+frame's -- immutable and hashable, a copy the value
+itself and a pickle rebuilt through its constructor. Each is **built as a
+tiling**, a row of `count` copies of one unit between a head and a tail
+(`Tiles`, above): `UNITS`, `(1, 2, 3)`, are the counts the catalog samples
+and the game ran, any other count is accepted (the array's up to
+`SmelterArray.MOST`, 25), and a count the game did not run is `tiled` by
+the tiled path. Each is designed facing south, local `(across, up, out)`,
+`up=0` the feet cell, and **stands on the ground as it is**: none writes
+at `up=-1`, and each chest stands at feet level. The casing is always
+named -- an id, a `BlockState` or `(name, properties)`, kept as its
+canonical state less what a block update derives -- and a `Mix`, a
+`Material`, `FROM_PALETTE` or None for it is a `TypeError`; every sample
+is on `minecraft:stone`, and another casing is `static`, refused by the
+default `proof=` until `tools/bench_machine.py --record` runs it. The mud,
+the farmland, the water and the lamps are the mechanism's, class
+constants and never materials; a farm's `wall` is `minecraft:glass`
+unless named. None has a cross-run.
+
+```python
+from heaton_voxel.craft.build.machines import CaneFarm, GourdFarm, SmelterArray
+
+SmelterArray(3, casing="minecraft:stone")            # ore="minecraft:raw_iron"
+CaneFarm(3, casing="minecraft:stone")                # wall="minecraft:glass"
+GourdFarm(3, gourd="pumpkin", casing="minecraft:stone")
+GourdFarm(3, gourd="melon", casing="minecraft:stone")
+```
+
+**What the static checks judge, and what they do not.** None declares a
+net: the array's path from a hopper to its chest runs through a container
+whose slots go by face, where the static model's item routes stop, and
+each farm's signal is an observer's pulse, which the model does not
+follow. None declares a stroke: a farm's piston is given a 2-tick pulse,
+goes out and comes back, and leaves no still pose with its arm out, so
+check 13 names each farm piston not judged, as it does the 3x3 door's.
+So the two farms are written at `run`, `equivalent` or `tiled` only, and
+`proof="static"` refuses each, saying that with no declared net what
+reaches what is not judged. The array is otherwise: it holds no signal
+source and no `power_in` port, so it has no net to declare, and the
+static checks refuse nothing of it for that. In a casing the game did not
+run, it is refused by the default `proof=`, and written at
+`proof="static"`, its result naming among what it did not judge where
+items go outside its declared item nets -- the route from each furnace to
+the chest. The two farms hold dust and
+pistons, so their verdicts cover the 256 hash classes and 16 seamed
+residues they ran at, and a site at any other residue is `static`, the
+refusal naming the shifts onto an interior one; a longer row is seamed
+more often. The array holds neither: one copy an execution, and a verdict
+covers every site.
+
+**A farm draws on the level's random.** Each farm scenario grows its
+plants by `Grow`, so each farm case is judged on its assertions alone
+(`probe_machines.deterministic_required`), its copies' traces differing
+where the plants grew at their own pace: each passing record keeps a
+spread of when each step held, and no trace, and gate 5 holds its verdict and never
+its trace ("Setting the clock in a scenario", above). The gourd farm's
+twin is the one failing case so far whose copies left more traces than
+`probe_machines.CHANCE_GROUPS`, ten -- 721 to 821 a frame of 2,720 in
+the committed run (673 to 809 in the family's first),
+every one failing at `cut0_0` -- so its record keeps only the traces its
+listed failures were met in; kept whole, they made the first `gourds.json`
+72.6 MB, 65.2 MB of it traces that said only when a stem happened to
+fruit, and the family was run again (`tools/README.md`).
+
+**Growth, and a second write.** Each farm names what may grow in it
+(`Circuit.grows`): a cane over each column's first, a fruit in each stem's
+sweep, the attached stem in each stem's cell. The writer leaves each such
+cell holding what grows there as it stands, before `dig=` is asked, so a
+farm written again over itself -- `dig=True`, as every example passes --
+keeps its harvest; `verify` and `finish()` read the farm as in play, and
+check 13 lets its pistons cut what grows ("The checks", above). What a
+later earthwork does is another matter: mud is natural ground, and cane,
+a pumpkin and a melon are vegetation, so a later session's `grade` or
+`clear_vegetation` over a farm takes them without `overwrite=`, which
+each farm's `describe()` says -- and the casing too, wherever it is
+natural ground, as stone is, which the circuit's own `describe()` names.
+
+**The examples** are `examples/smelter_array.py`, `examples/cane_farm.py`
+and `examples/gourd_farm.py` ("The example", under the writer, above),
+each `lamp_switch.lay`'s with a `use()` line. Each `use()` says what is by
+hand and what is not: nothing is planted by hand, the harvest is taken
+from the chest, and the array is fed and fueled at each furnace's own two
+hoppers. `tests/test_group3_examples.py` holds each on the suite's scene:
+a dry run, a write read back from disk, a refusal in the writer's words,
+the `use()` line, each at four units ending `proof: tiled, 26.3`, and each
+farm written a second time over itself with a cane and a fruit grown in
+it first, both left standing.
+
+#### `SmelterArray`
+
+A row of furnaces, each fed at its own two hoppers, whose output one line
+of hoppers carries to a chest. `SmelterArray(count, *, casing,
+ore="minecraft:raw_iron")`: `count` 1 to 25; `casing` the block under each
+fuel hopper, role `course`; `ore` what the owner is told to feed it, one of
+`stock.SMELTS` -- raw iron, raw gold or raw copper, each smelted into its
+ingot by a recipe of the jar's with a `cookingtime` of 200 -- and anything
+else refused naming the three, since **a furnace takes any item into what
+it smelts, and one it cannot smelt stays there and stops it**, and the
+library holds no recipe table. `ore` is the value's and `describe()`'s,
+never the layout's: the array is the same blocks whatever it is fed. Unit
+`k` stands at across `k`, `n` the count:
+
+| cells | part |
+| --- | --- |
+| `(k, 0, 0)` | a hopper into east: the collecting line, pulling from the furnace over it |
+| `(k, 1, 0)` | a furnace, its front south, unlit and empty |
+| `(k, 2, 0)` | a hopper into down: what it smelts |
+| `(k, 1, -1)` | a hopper into south: its fuel, into the furnace's back |
+| `(k, 0, -1)` | casing under the fuel hopper (`course`) |
+| tail `(n, 0, 0)` | a chest, its front south, empty |
+
+`5n + 1` blocks, nothing held in any block entity. Volume, `access`, over
+the two hoppers each unit is fed at, before its furnace and collecting
+hopper, and over and before the chest; ports `ore[k]` and `fuel[k]`
+(`item_in`) and `out`, the chest, from `(n, -1, 1)`. Tiles: step `(1, 0,
+0)`, the tail the chest and the two cells it keeps clear. **A furnace is
+no race** (`scenario.ticker_ordered`, above): each of its three hoppers
+reaches slots no other does, so for the ore and the coal it is fed the
+order of their tickers moves the tick an item moves on, by one, and never
+where it goes. Its scenario, `smelt`:
+`Snapshot("rest")`, a `Wake()`, `Unchanged("rest")`; for each unit one
+`stock.FUEL` into its fuel hopper and three of the `k mod 3`-th ore of
+`stock.SMELTS` into its ore hopper, so three units hold all three recipes
+to the game; the chest holding one item (`first`) and then all `3n`
+(`all`); 1,700 ticks for the coal to burn out; then three of each ingot in
+the chest and nothing else, every hopper and furnace empty, and every
+state as at rest. **The twin** turns unit 0's ore hopper west, into
+nothing: no static check refuses it, and the game fails it. `cases()` is
+`smelter_array_<n>` and `smelter_array_1_twin`.
+
+`measures(frame)` is the bytecode's arithmetic: `first` 210 at every count
+and in every frame, and `all` `610 + h (n - 1)`, the hop `h` 7 where the
+turned line's next collecting hopper comes first in `(y, x, z)` order, the
+order a placed structure ticks its block entities in, and 8 where it comes
+last. The game answered on 2026-12-01 (`python tools/probe_machines.py
+--version 26.3 --family smelters`): every rule case 10 copies of 10, wake
+0, one trace a frame; `first` 210 in every frame and count, with raw iron,
+raw gold and raw copper smelted; `all` 610 at one unit, 617 or 618 at two
+and 624 or 626 at three, 618 and 626 facing south or west unmirrored and
+north or east mirrored, 617 and 624 in the other four, each as the
+arithmetic says; the twin failed in every copy. **What it is honest
+about**: each furnace is fed by hand at its own two hoppers, since hoppers
+do not split a stream and the usual splitter, a hopper cart on rails, is
+no part; one coal smelts eight, and a furnace left lit with nothing to
+smelt burns its fuel for nothing; the chest is single, 27 stacks, and
+once full the line backs up and the furnaces stop; the line carries one
+item every 8 ticks, 25 in the 200 a furnace takes, and every ingot crosses
+its last hopper, so the rule lays 25 furnaces at most -- past that a tick
+model of the line (a model, not a run) puts `all` later than the
+arithmetic from 26 units in the four frames of 8 and 28 in the four of 7.
+
+#### `CaneFarm`
+
+A row of sugar cane columns, each cut by its own piston as it grows three
+high, the harvest carried by hoppers to a chest. `CaneFarm(count, *,
+casing, wall="minecraft:glass")`: `count` 1 or more; `casing` every casing
+cell, a conductor whose collision closes every face, which plays `line`
+and `course` and raises no bubble column in the water over it (magma and
+soul sand refused, by the game's two bubble-column tags); `wall` the
+glass the columns are closed and capped with, which must not conduct.
+Each column's first cane stands on mud with a still water source beside
+the mud (`Part.water`), and the writer lays it: **nothing is planted by
+hand**. An observer watches the column's third cell; when a cane grows
+into it, its pulse runs through one dust into the block beside the
+piston at the second cell, which pushes its arm through the cane: the
+second breaks, the third follows a tick later, the first stays and grows
+again. The canes fall onto the mud, and the hopper under it, which picks
+up what lies over mud (14/16 high, no full collision), hands them along
+the row to the chest. Columns stand at out `k` for `k` in `-1 .. n`, the
+units `0 .. n-1` and two **buffers**, `-1` and `n`, empty columns of mud
+over a hopper with no cane and no piston, between end walls at `-2` and
+`n + 1`: `16n + 37` blocks, four across, six high. A cane popped in the
+arm's path is squeezed against the wall beyond it, and with an open cell
+beside it along the row it slips there and falls to the mud; with a wall
+on both sides its box can overlap that wall, it has no side to leave by,
+and it rises through the cap. The buffers give every cane cell an open
+cell on both sides. **A lamp**, glowstone, stands over each column's
+water and under its piston, giving each first cane cell block light 14:
+mud is a spawn floor, and with no light a monster spawns in any column by
+night and all day under a roof; `spawnable` lists no cell of the farm's
+claim with the lamps. Tiles: step `(0, 0, 1)`, the unit column 0, the
+tail the far buffer, the end wall and the chest. Positional.
+
+Two scenarios: `harvest`, at every count -- `Grow` over every unit's three
+cane cells for 40 ticks, column 0's third cell holding cane within 36
+(`grown`, read on column 0 alone, since a windowed step is one step a
+tick and a fourth column's reading would come after the cut), the chest
+holding `2n` (`first_harvest`), every second cell air and every first
+cell cane, then the same again to `4n` (`second_harvest`) with nothing
+replanted, nothing loose in the box grown by one at the end, and the chest
+holding `4n` and nothing else; and `staggered`, at two columns and three --
+column 0 grown 8 ticks ahead, so its harvest fires the row while the
+others stand two high, as random growth does nearly every time in play,
+and the chest holding `n + 1`. **The twin** turns every observer to watch
+west, away from its cane: nothing is cut. `cases()` is `cane_farm_<n>`
+and `cane_farm_1_twin`. The game answered on 2026-12-01 (`python
+tools/probe_machines.py --version 26.3 --family canes`): every rule case,
+`harvest` at 1, 2 and 3 and `staggered` at 2 and 3, 2,720 copies of 2,720
+in all eight turns, at every class and residue, wake 0, `grown` 31 in
+`harvest` and 24 in `staggered` in every copy, the first harvest in the
+chest 61 to 84 ticks after its `Grow` at one column, 76 to 103 at two and
+91 to 119 at three; the twin failed in every copy. **What it is honest
+about**: one cane a column; the dust behind the observers is one line, so
+a cane grown in one column fires every piston within 15 dust of it,
+cutting its neighbors at two high, and they yield one each; a row longer
+than three is `tiled`; bamboo is not built; the farm is six high and the
+cane shows through its wall; break a column's first cane or its mud and
+that column grows nothing until a cane is planted there by hand.
+
+#### `GourdFarm`
+
+A row of stems, each on moist farmland with one side open to its fruit,
+an observer on each stem and a piston beyond each fruit, over a line of
+hoppers into a chest. `GourdFarm(count, *, gourd, casing,
+wall="minecraft:glass")`: `count` 1 or more; `gourd` `"pumpkin"` or
+`"melon"`; `casing` every casing cell, a conductor whose collision is a
+whole block, which plays `line` and `course`; `wall` the glass beside each
+fruit and over the chest, which must not conduct or stop light. Unit `k`
+stands at across `3k`: a stem at `age` 7 on `farmland[moisture=7]` beside
+a still water source (`Part.water`), its one open side east over **mud**,
+a piston beyond the fruit cell pushing west, an observer over the stem
+watching down, a block over it powering two dust to the block over the
+piston, and three hoppers under the farmland, the mud and the piston's
+block, east into a chest at `3n`: `27n + 6` blocks, five high. On a random
+tick the stem sets its fruit on the mud and becomes the attached stem
+facing it; the observer sees that change, the piston breaks the fruit, and
+what it drops is pushed toward the stem's cell, the only side of the
+fruit cell that is no whole block, onto the mud or the farmland, a hopper
+under each (farmland is 15/16 high). The stem, its fruit gone, is the stem
+at `age` 7 again at its next update from that side, and grows again. **The
+observer watches the stem**, not the fruit: the arm passes through the
+fruit cell, and an observer there would see it come and go and fire
+without end (`ObserverBlock.updateShape`, read and not run); the stem's
+cell changes twice a fruit and never for the arm. **The fruit grows over
+mud, never farmland**: farmland under a solid block that the game's
+`maintains_farmland` does not name turns to dirt a tick later, and a
+pumpkin or a melon is no such block, while mud is in the fruit tag and no
+farmland. **The wiring stops at the next unit**: the block over the
+observer powers the dust east of it, and the second dust points into the
+next unit's block, which takes weak power and passes none on, so a fruit
+fires its own piston and its west neighbor's and no further. **Light**: a
+stem grows at raw brightness 9 or more (`getRawBrightness(pos, 0)`, the
+sky counting at night), which reaches it through the two glass cells
+beside its fruit, open above; **a lamp**, glowstone beside each stem,
+gives it 14 and its fruit cell 13 under a roof and keeps the farm free of
+spawns, mud being a spawn floor. One shell: no casing over the glass,
+which would shut the sky out. Tiles: step `(3, 0, 0)`, the tail the chest,
+the two blocks over it and the two cells before it that it keeps clear.
+Positional.
+
+Its scenario, `harvest`, two rounds; in each, for each unit in turn, a
+`Grow` over its farmland and stem for up to 600 ticks, **until** the stem
+holds its attached stem (`fruited<k>_<r>`), then the stem at `age` 7
+again within 640 (`cut<k>_<r>`); for pumpkin the chest holding `n (r +
+1)` (`collected_<r>`), and for melon a wait long enough for seven slices a
+fruit to reach the chest; then each fruit cell air and each farmland
+farmland at `moisture` 7. At the end every hopper is empty and nothing
+lies loose in the box grown by one, and a pumpkin farm's chest holds `2n`
+in all. **The growth stops when the stem has fruited**: ticked without a
+stop, a stem fruits again within ticks over what the last fruit dropped,
+which is then inside a whole block with no side to leave by and rises out
+of the farm; in play a stem fruits about once in half an hour and the
+hoppers are done in a second. **The twin** turns every observer to watch
+up: no fruit is ever cut, and every copy fails at `cut0_0`. `cases()` is
+`gourd_farm_<pumpkin|melon>_<n>` and `gourd_farm_pumpkin_1_twin`. The game
+answered on 2026-12-01 (`python tools/probe_machines.py --version 26.3
+--family gourds`): pumpkin and melon at 1, 2 and 3, 2,720 copies of 2,720
+in all eight turns, at every class and residue, wake 0, every stem
+fruiting within 401 ticks of its `Grow` and every pumpkin in its chest;
+the twin failed in every copy. **What a melon farm's verdict says**: each
+fruit grew and was cut, no item lies within a cell of the farm at the end
+and every hopper is empty, so what the fruit dropped is in the chest or
+left the farm by more than a cell, and in no pumpkin copy, where the count
+is exact, did one leave at all. The slices are not counted: a melon drops
+3 to 7, and a count on its way up cannot be asked of copies that grow at
+their own pace ("Growth in the bench", above). **What it is honest
+about**: a melon farm's slices are not counted; one fruit side a stem,
+three blocks a unit; a row longer than three is `tiled`; a broken stem is
+replanted by hand, and farmland a body lands on is dirt; at a very high
+`random_tick_speed` a stem can fruit again over an item not yet collected
+and lose it; a later earthwork takes the mud and the fruit. The vendored
+runs stood under open sky, so they do not tell a farm with the lamp from
+one without; two development runs of a farm shut off from the sky fruited
+in every copy with the lamp and in none with stone in its place, and the
+lamp is held by `simulate_block_light` over the rule.
+
+**Worked in place.** `tools/bench_machine.py --make-farms DIR` writes the
+array of three units, the cane farm of three columns and the pumpkin farm
+of one unit by `Builder.machine` into a copy of `fixtures/modern/`, the
+two farms at interior sites, and prints the `--seeded` command that feeds
+and grows them there in the game's test server. Its run on 2026-12-01
+(`fixtures/machines/seeded/farms.json`, eight reads of the three boxes)
+found the array's chest holding its first ingot at its vendored `first`
+and all nine at its `all`, three of each ingot, every hopper and furnace
+empty and every furnace unlit; the cane farm three high at its vendored
+`grown` and cut, its canes in the chest, twice, nothing replanted; and the
+pumpkin farm's stem grown until it attached, the fruit cut and in the
+chest, the farmland moist.
 
 ---
 
@@ -9179,11 +9907,36 @@ The questions a render never asks:
   azalea on `supports_azalea` (the soil and clay), a dead bush on
   `supports_dry_vegetation` (soil, sand and terracotta, never glazed) and
   sugar cane on `supports_sugar_cane` (soil and sand, never farmland), each
-  copied in `craft.survey` and held to the vendored tag; a bamboo shoot,
-  which stands on a tag not copied, is not judged -- and sugar cane with no
-  water beside its block, read as the game reads it: any water (`holds_water`,
+  copied in `craft.survey` and held to the vendored tag -- and sugar cane
+  with no water beside its block, read as the game reads it: any water (`holds_water`,
   so a flow, seagrass, kelp and a bubble column water it too, and an old
   chunk's waterlogged `chain` as the `iron_chain` it loads as) or frosted ice;
+- a farm's block off its soil (`"off its soil"` too): a crop -- wheat,
+  carrots, potatoes, beetroots, the torchflower crop, a pitcher crop's lower
+  half -- off `supports_crops` (farmland), a melon or pumpkin stem, attached
+  or not, off `supports_melon_stem` or `supports_pumpkin_stem` (farmland),
+  and bamboo or a bamboo shoot off `supports_bamboo` (the soil, sand and
+  gravel, and bamboo itself; never farmland), each copied in
+  `craft.survey`'s `_FARM_FOOTING` and held to the vendored tag. These are
+  read by this audit alone: `scatter` decides what it plants by tables that
+  name none of them, and refuses each as it always has. A crop's light,
+  which its `canSurvive` reads off the light engine before its tag, is
+  **not judged**: a crop in the dark passes here and is dropped by the game.
+  A melon and a pumpkin ask nothing of what is under them. A pitcher crop
+  under age 3 is one block and needs no upper half;
+- farmland under a solid block the game's `maintains_farmland` tag does not
+  name (`"covered farmland"`): it turns to dirt at its next update from
+  above, and what grows on it goes. The crops, the stems, a torchflower, a
+  moving piston and a fence gate keep it; a stone, a slab, glass, a piston's
+  arm or a solid block a piston leaves over it do not. Read with an
+  `overlay=`, it is reported only where the plan itself lays the farmland:
+  farmland the world holds that a plan covers -- a grade's fill, a pad, a
+  battlement, a Tree or a boulder `scatter` plants on it -- has already
+  lost what grew over it to the plan, so a writer's pre-write audit
+  (`Builder._audit_plan`) refuses none of it, while `finish()` and a read
+  with no overlay name it as the game will treat it. Dry bare farmland,
+  which the game turns to dirt on a random tick, is not reported --
+  `near_water`, below, says whether it keeps moist;
 - a chest -- any of the eleven, ender and copper chests included -- under a
   block that conducts power (`"blocked chest"`): the game will not open it
   (`ChestBlock.isBlockedChestByBlock` tests conduction, not opacity, so
@@ -9195,8 +9948,28 @@ The questions a render never asks:
 `overlay=` audits a plan before it is written. Every block, the plan's and
 the world's, is judged as the game loads it: a property a state leaves out
 takes its block's default, so a bare `minecraft:wall_torch` faces north and
-hangs on the block south of it, or on nothing. Sections with nothing fragile
-in their palettes are skipped unread, so a whole town takes under a second.
+hangs on the block south of it, or on nothing. Sections with nothing the
+audit judges in their palettes are skipped unread, so a whole town takes
+under a second.
+
+```python
+from heaton_voxel.craft.survey import near_water
+
+near_water(save.get_block, x, y, z)   # True, False, or None
+```
+
+`survey.near_water(block_at, x, y, z)` is the game's own
+`FarmlandBlock.isNearWater` for farmland at `(x, y, z)`: whether any cell of
+the box four blocks out on each side, at the farmland's level or one above
+-- 9 by 2 by 9, its own cell among it -- holds water by `holds_water`, a
+flow as much as a source and anything waterlogged; frosted ice and lava are
+no water. `block_at` reads blocks as the game loads them, as for
+`unsupported` (an omitted `waterlogged` at its default, a retired name as
+the block it became, an id the game never had as air). It answers `True`
+where a cell holds water, `False` only where every cell was read and none
+does, and `None` where none read holds water but `block_at` answered `None`
+for some cell: water may stand there, and could not read is never dry.
+It is not part of `unsupported`, which never reports dry farmland.
 `Builder.finish()` runs it over what it wrote and two blocks around it,
 and lists the result as `.unsupported`; `finish(strict=True)` refuses
 instead, except for one-way doors -- a blocked chest included.

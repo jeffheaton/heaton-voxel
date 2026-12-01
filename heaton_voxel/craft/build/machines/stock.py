@@ -33,12 +33,21 @@ a sample or an example imports these names and spells no item id itself.
   item that stacks to 64, so that up to 64 of it are one slot and a
   hopper holding them reads at most 3, and that no block shares its id
   with: an iron nugget.
+* :data:`SMELTS`, what SmelterArray is fed and what comes out: raw iron,
+  raw gold and raw copper, each with its ingot, in that order -- the jar's
+  ``iron_ingot_from_smelting_raw_iron``,
+  ``gold_ingot_from_smelting_raw_gold`` and
+  ``copper_ingot_from_smelting_raw_copper`` recipes, each a furnace's
+  smelting recipe with a ``cookingtime`` of 200 (read out of the
+  26.3 jar's ``data/minecraft/recipe/`` on 2026-12-01). Its first ore is
+  :data:`SMELTABLE` and its first ingot :data:`SMELTED`.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
 __all__ = ["CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
-           "HELD", "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
+           "HELD", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
+           "SORTED_SECOND",
            "SORTED_THIRD", "STRAY", "STRAY_ELSE"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
@@ -86,3 +95,10 @@ FILTER = "minecraft:stick"
 #: What HopperClock passes between its two hoppers: stacks to 64, and no
 #: block shares its id.
 COUNTER = "minecraft:iron_nugget"
+
+#: What SmelterArray is fed and what comes out, ``((ore, ingot), ...)``:
+#: raw iron, raw gold and raw copper, each smelted into its ingot by a
+#: recipe of the jar's with a cookingtime of 200, in this order.
+SMELTS = (("minecraft:raw_iron", "minecraft:iron_ingot"),
+          ("minecraft:raw_gold", "minecraft:gold_ingot"),
+          ("minecraft:raw_copper", "minecraft:copper_ingot"))

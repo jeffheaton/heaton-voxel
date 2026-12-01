@@ -15,7 +15,10 @@ rail, TNT, lava, flowing water, an observer, a door -- is read into a
 circuit as a found part, and a retracted piston as its part
 (``found_part``, a column read off a schematic), and the writer's branches
 no circuit can reach yet -- a need -- by patching ``Circuit`` for the one
-test. What a machine's blocks hold, the item frames and minecarts it
+test. A tiled layout's proof is ``TiledWriterTests``': ``tiled`` under
+verdicts for counts 1, 2 and 3 and a tiling table each test makes, and the
+static refusal it always met under none. What a machine's blocks hold, the
+item frames and minecarts it
 stands, and the world its items meet, are
 ``tests/test_machine_contents.py``'s; a cart refused in a world under the
 minecart experiment is ``FeatureTests``'.
@@ -54,6 +57,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from typing import NamedTuple
 from unittest import mock
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -80,6 +84,7 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     HAND,
     Net,
     Port,
+    Tiles,
 )
 from heaton_voxel.craft.build.machines.mixin import (  # noqa: E402
     _ASPECT,
@@ -107,6 +112,7 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
 from heaton_voxel.craft.build.machines.standing import (  # noqa: E402
     _PLAY_CHOICES,
     SignalCheck,
+    motion_check,
     played,
     signal_check,
     verify,
@@ -2073,16 +2079,20 @@ class WriterCase(MachineSceneCase):
     (``proven.CLASSES``, made where the shipped table has none yet), since
     stone and smooth stone are one class, and once the game has run a
     second layout of it a smooth-stone rule would be ``equivalent`` from
-    the shipped table."""
+    the shipped table; and its tilings (``proven.TILINGS``, made where the
+    shipped table has none yet) likewise, so a tiled layout is ``tiled``
+    only under a table its test makes."""
 
     def setUp(self):
         super().setUp()
         self.verdicts: dict = {}
         self.played: dict = {}
         self.classes: dict = {}
+        self.tilings: dict = {}
         for name, table in (("VERDICTS", self.verdicts),
                             ("PLAYED", self.played),
-                            ("CLASSES", self.classes)):
+                            ("CLASSES", self.classes),
+                            ("TILINGS", self.tilings)):
             patcher = mock.patch.object(proven, name, table, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -4190,6 +4200,342 @@ class SkyTests(WriterCase):
         self.assertEqual(_chunk_borders([(-1, 0, -17), (0, 0, 15)]),
                          [("x", 0), ("z", -16), ("z", 0)])
         self.assertEqual(_chunk_borders([(16, 0, 16), (31, 0, 31)]), [])
+
+
+CANE = "minecraft:sugar_cane"
+
+
+def cane_line(*, grows=True, own=False) -> Circuit:
+    """A cane on mud beside a water source walled in stone, a piston at
+    the height of the cell over the cane pushing east into it -- its
+    sweep -- and the cell over that kept clear, both of which the rule
+    lets cane grow into (``grows=False`` says nothing of them, and
+    ``own=True`` names cane at the first cane's own cell too): no stroke
+    declared, so check 13 names the piston not judged, and only a verdict
+    made for the test writes it."""
+    return Circuit(
+        [Part.block((0, 0, 0), "minecraft:mud"), Part.water((1, 0, 0)),
+         Part.block((2, 0, 0), STONE), Part.block((1, 0, 1), STONE),
+         Part.block((1, 0, -1), STONE), Part.block((0, 1, 0), CANE),
+         Part.piston((-1, 2, 0), pushing="east")],
+        name="cane", volume={(0, 2, 0): "sweep", (0, 3, 0): "clear"},
+        grows=({(0, 2, 0): (CANE,), (0, 3, 0): (CANE,),
+                **({(0, 1, 0): (CANE,)} if own else {})} if grows
+               else None))
+
+
+def stem_line() -> Circuit:
+    """A ripe pumpkin stem on farmland, which the game swaps for its
+    attached stem once its fruit grows into the sweep beside it, on dirt;
+    a piston pushing west into the sweep, declaring no stroke."""
+    return Circuit(
+        [Part.block((0, 0, 0), "minecraft:farmland[moisture=7]"),
+         Part.block((0, 1, 0), "minecraft:pumpkin_stem[age=7]"),
+         Part.block((1, 0, 0), "minecraft:dirt"),
+         Part.piston((2, 1, 0), pushing="west")],
+        name="stem", volume={(1, 1, 0): "sweep"},
+        grows={(0, 1, 0): ("minecraft:attached_pumpkin_stem",),
+               (1, 1, 0): ("minecraft:pumpkin",)})
+
+
+class GrowthTests(WriterCase):
+    """What a rule lets grow (``Circuit.grows``), in the writer's four
+    places: check 9 leaves it before ``dig=`` is asked, check 13 lets the
+    rule's own piston pop it, ``verify`` and ``finish()`` read a machine
+    found grown as grown and never as broken, and a write over it leaves a
+    void where it stands. The growth is the circuit's own as it is handed:
+    none of it travels in a schematic, so a circuit read back from one
+    says nothing grows."""
+
+    AT = (20, 63, 20)
+
+    def written(self, circuit):
+        """``(directory, save, b, placed, result)``: ``circuit`` written at
+        :attr:`AT` under a verdict made for it facing south."""
+        self.verdicts.update(switch_verdicts(circuit,
+                                             frames=(("south", False),)))
+        directory, save, b = self.session()
+        placed = circuit.at(*self.AT)
+        result = b.machine(placed, walk=False)
+        self.assertEqual((result.proof.level, result.grown), ("run", 0))
+        return directory, save, b, placed, result
+
+    def assertGrownAsRead(self, save, b, placed, grown):
+        """``finish()`` lists no fault for the machine and names each cell
+        of ``grown`` (``{cell: block}``) in ``machines_not_at_rest``;
+        ``verify`` is clean in play and says one ``grown`` line a cell at
+        rest; and a second write over it with ``dig=True`` is not refused,
+        leaves every cell as it stands and counts each grown."""
+        report = b.finish()
+        self.assertEqual(report.machines, [])
+        name = placed.name
+        self.assertEqual(report.machines_not_at_rest, [
+            f"machine {name!r}: not at rest: grown: {cell} holds {block}"
+            for cell, block in sorted(grown.items())])
+        self.assertEqual(placed.verify(save), [])
+        self.assertEqual(placed.verify(save, at_rest=True), [
+            f"grown: {cell} holds {block}, which its rule lets grow there"
+            for cell, block in sorted(grown.items())])
+        again = Builder(save).machine(placed, walk=False, dig=True)
+        self.assertEqual((again.written, again.grown, again.removed),
+                         (0, len(grown), {}))
+        self.assertIn(f"grown, left as they stand: {len(grown)} "
+                      f"{'cell' if len(grown) == 1 else 'cells'} holding what "
+                      f"its rule lets grow there", again.describe())
+        for cell, block in grown.items():
+            self.assertEqual(str(save.get_block(*cell)), block)
+
+    def test_a_cane_grown_into_the_sweep_is_the_rules(self):
+        directory, save, b, placed, result = self.written(cane_line())
+        sweep = placed.world_cell((0, 2, 0))
+        save.set_block(*sweep, CANE)
+        self.assertGrownAsRead(save, b, placed,
+                               {sweep: "minecraft:sugar_cane[age=0]"})
+
+    def test_an_attached_stem_and_its_fruit_are_the_rules(self):
+        directory, save, b, placed, result = self.written(stem_line())
+        stem = placed.world_cell((0, 1, 0))
+        sweep = placed.world_cell((1, 1, 0))
+        save.set_block(*stem, "minecraft:attached_pumpkin_stem[facing=east]")
+        save.set_block(*sweep, "minecraft:pumpkin")
+        self.assertGrownAsRead(save, b, placed, {
+            stem: "minecraft:attached_pumpkin_stem[facing=east]",
+            sweep: "minecraft:pumpkin"})
+
+    def test_a_grown_cell_is_a_void_in_the_paste(self):
+        """The piston gone and a cane grown in its sweep: a second write
+        writes the piston alone, the cane standing."""
+        directory, save, b, placed, result = self.written(cane_line())
+        sweep = placed.world_cell((0, 2, 0))
+        piston = placed.world_cell((-1, 2, 0))
+        save.set_block(*sweep, CANE)
+        save.set_block(*piston, "minecraft:air")
+        again = Builder(save).machine(placed, walk=False, dig=True)
+        self.assertEqual((again.written, again.grown), (1, 1))
+        self.assertEqual(save.get_block(*sweep).name, CANE)
+        self.assertEqual(save.get_block(*piston).name, "minecraft:piston")
+
+    def test_the_first_canes_age_is_play_by_the_table(self):
+        """The first cane's ``age`` moves as it grows: ``verify`` in play
+        reads it as the rule's where the play table says so, which the
+        runs teach and this test patches."""
+        directory, save, b, placed, result = self.written(cane_line())
+        first = placed.world_cell((0, 1, 0))
+        save.set_block(*first, "minecraft:sugar_cane[age=5]")
+        self.assertEqual(placed.verify(save), [
+            f"{first}: holds minecraft:sugar_cane[age=5], where the rule has "
+            f"minecraft:sugar_cane[age=0]"])
+        self.played[CANE] = frozenset({"age"})
+        self.assertEqual(placed.verify(save), [])
+
+    def test_what_grows_nowhere_or_elsewhere_still_faults_check_13(self):
+        """A pop is the rule's own work only of what grows where it lets
+        it: a cobweb in the sweep, or a cane where the rule names no
+        growth -- as in the same layout read back from a schematic, which
+        carries none -- is a fault of the motion check."""
+        directory, save, b, placed, result = self.written(cane_line())
+        sweep = placed.world_cell((0, 2, 0))
+        piston = placed.world_cell((-1, 2, 0))
+        save.set_block(*sweep, CANE)
+        self.assertEqual(motion_check(placed, save).faults, ())
+        read = Circuit.from_schematic(cane_line().to_schematic(5023),
+                                      name="cane")
+        self.assertEqual(read.layout_digest(), cane_line().layout_digest())
+        self.assertEqual((dict(read.grows), read.tiles), ({}, None))
+        for circuit, block in ((placed, "minecraft:cobweb"),
+                               (cane_line(grows=False).at(*self.AT), CANE),
+                               (read.at(*self.AT), CANE)):
+            with self.subTest(block=block, grows=dict(circuit.grows)):
+                save.set_block(*sweep, block)
+                faults = motion_check(circuit, save).faults
+                self.assertEqual(len(faults), 1, faults)
+                self.assertIn(f"the piston at {piston}", faults[0])
+                self.assertIn(f"pop {block}", faults[0])
+
+    def test_a_machine_found_grown_is_read_in_play_cell_by_cell(self):
+        """Grown in one cell, the machine is in play in the rest: the
+        first cane at ``age`` 5, which the play table says moves in play,
+        is the rule's, and ``finish()`` names the growth alone."""
+        self.played[CANE] = frozenset({"age"})
+        directory, save, b, placed, result = self.written(cane_line())
+        sweep = placed.world_cell((0, 2, 0))
+        first = placed.world_cell((0, 1, 0))
+        save.set_block(*sweep, CANE)
+        save.set_block(*first, "minecraft:sugar_cane[age=5]")
+        report = b.finish()
+        self.assertEqual(report.machines, [])
+        self.assertEqual(report.machines_not_at_rest, [
+            f"machine 'cane': not at rest: grown: {sweep} holds "
+            f"minecraft:sugar_cane[age=0]"])
+
+    def test_a_part_standing_as_written_is_not_grown(self):
+        """Where a rule names a part's own block among what grows in its
+        cell, the part standing as written is the part, never a growth:
+        finished untouched, nothing is named not at rest."""
+        directory, save, b, placed, result = self.written(
+            cane_line(own=True))
+        report = b.finish()
+        self.assertEqual((report.machines, report.machines_not_at_rest),
+                         ([], []))
+        self.assertEqual(placed.verify(save, at_rest=True), [])
+
+    def test_the_record_keeps_the_growth_of_the_circuit_handed(self):
+        directory, save, b, placed, result = self.written(cane_line())
+        self.assertIs(b._machines[0].placed, placed)
+        self.assertEqual(b._machines[0].placed.world_grows(),
+                         placed.world_grows())
+
+
+def button_row(count: int, *, piston=False) -> Circuit:
+    """A floor button at the head, ``count`` units of a dust on a stone
+    casing course, and a lamp at the tail, its net the button to the lamp:
+    tiled, one unit a dust, and, as :func:`button_line`, three entries of
+    it not judged, since no rest rule judges a button and no hand here
+    presses one. ``piston=True`` adds to the tail a piston past the lamp
+    pushing east into a cell kept clear, declaring no stroke, which check
+    13 names not judged."""
+    end = count + 1
+    tail = ((end, -1, 0), (end, 0, 0))
+    more: list = []
+    volume = None
+    if piston:
+        more = [Part.piston((end + 1, 0, 0), pushing="east")]
+        volume = {(end + 2, 0, 0): "sweep"}
+        tail += ((end + 1, 0, 0), (end + 2, 0, 0))
+    return Circuit(
+        [Part.block((a, -1, 0), STONE, casing=True) for a in range(end + 1)]
+        + [Part.button((0, 0, 0), on="down", block="minecraft:stone_button")]
+        + [Part.dust((1 + k, 0, 0)) for k in range(count)]
+        + [Part.lamp((end, 0, 0))] + more,
+        name=f"button row {count}",
+        nets=[Net("light", ((0, 0, 0),), ((end, 0, 0),))], volume=volume,
+        tiles=Tiles(count, (1, 0, 0), ((1, -1, 0), (1, 0, 0)), tail))
+
+
+class Tiling(NamedTuple):
+    """``proven.TILINGS``'s entry, as the tiled path reads it."""
+
+    counts: tuple
+    placed: tuple
+    fillings: tuple
+
+
+class TiledWriterTests(WriterCase):
+    """The writer hands a tiled layout's tiling digests, its count and its
+    units' fillings to the proof, all three together: a row of four units
+    the game never ran is written at ``tiled`` under verdicts for counts 1,
+    2 and 3 and a tiling table made for the test, what the static model
+    does not judge of it named and passed as at ``run``; and under no
+    tiling it is refused at ``static`` in the words it always was."""
+
+    AT = (20, 63, 30)
+
+    def tile(self, frames=(("south", False),), *, piston=False):
+        """Verdicts for counts 1, 2 and 3 of the row at ``frames``, and
+        its tiling, as the game's runs would table them."""
+        counts = []
+        for count in (1, 2, 3):
+            row = button_row(count, piston=piston)
+            self.verdicts.update(switch_verdicts(row, frames=frames))
+            counts.append((count, row.layout_digest()))
+        row = button_row(4, piston=piston)
+        placed = tuple(
+            (facing, mirrored, row.turned(Frame(
+                (0, 0, 0), facing, mirrored=mirrored)).placed_tiling_digest())
+            for facing, mirrored in frames)
+        self.tilings[row.tiling_digest()] = Tiling(tuple(counts), placed, ())
+
+    def test_a_row_of_four_is_written_tiled_its_unjudged_named(self):
+        self.tile()
+        directory, save, b = self.session()
+        result = b.machine(button_row(4).at(*self.AT), proof="tiled")
+        self.assertEqual((result.proof.level, result.proof.reason),
+                         ("tiled", ""))
+        self.assertIn("the game ran this tiling", result.proof.why)
+        self.assertIn("this count, 4, did not run", result.proof.why)
+        self.assertIn(f"tiled, {proven.GAME_VERSION}", repr(result))
+        self.assertEqual(len(result.unjudged), 4)
+        self.assertTrue(result.unjudged[0].startswith(
+            "(20, 64, 30) minecraft:stone_button"), result.unjudged)
+        self.assertEqual(result.unjudged[3], _ASPECT)
+        report = b.finish()
+        self.assertEqual(report.machines, [])
+        self.assertEqual(report.machines_unjudged, [
+            f"machine 'button row 4': not judged: {entry}"
+            for entry in result.unjudged[:3]])
+        # Above tiled, the same layout is refused, naming its level.
+        directory, save, b = self.session()
+        self.assertRefused(b, directory, save,
+                           lambda: b.machine(button_row(4).at(*self.AT),
+                                             proof="equivalent"),
+                           "tiled")
+
+    def test_what_its_pistons_move_unjudged_is_passed_at_tiled(self):
+        """A piston of the row declaring no stroke: check 13 does not
+        judge what it moves, which ``tiled`` passes as ``run`` does, and
+        the result and ``finish()`` still name."""
+        self.tile(piston=True)
+        directory, save, b = self.session()
+        result = b.machine(button_row(4, piston=True).at(*self.AT),
+                           proof="tiled")
+        self.assertEqual(result.proof.level, "tiled")
+        stroke = [entry for entry in result.unjudged
+                  if "declares no stroke" in entry]
+        self.assertEqual(len(stroke), 1, result.unjudged)
+        self.assertTrue(stroke[0].startswith("the piston at (26, 64, 30)"),
+                        stroke)
+        report = b.finish()
+        self.assertEqual(report.machines, [])
+        self.assertIn(f"machine 'button row 4': not judged: {stroke[0]}",
+                      report.machines_unjudged)
+
+    def test_the_writer_hands_the_proof_all_three_or_none(self):
+        """The proof is looked up with the tiling digests, as placed, the
+        count and the fillings; a circuit with no tiles hands none."""
+        self.tile()
+        seen = []
+
+        def spy(*args, **kwargs):
+            seen.append({key: kwargs.get(key) for key in
+                         ("tiling", "placed_tiling", "tiles")})
+            return proof_of(*args, **kwargs)
+
+        placed = button_row(4).at(*self.AT)
+        with mock.patch("heaton_voxel.craft.build.machines.mixin.proof_of",
+                        spy):
+            directory, save, b = self.session()
+            b.machine(placed, proof="tiled")
+            directory, save, b = self.session()
+            b.machine(button_line().at(*self.AT), proof="static")
+        want = dict(tiling=placed.tiling_digest(),
+                    placed_tiling=placed.placed_tiling_digest(),
+                    tiles=(4, ()))
+        self.assertTrue(seen)
+        self.assertEqual([s for s in seen if s["tiling"]], [want] * 2)
+        self.assertEqual([s for s in seen if not s["tiling"]],
+                         [dict(tiling=None, placed_tiling=None,
+                               tiles=None)] * 2)
+
+    def test_under_no_tiling_it_is_refused_static_as_before(self):
+        """With counts 1, 2 and 3 run but no tiling tabled, the row of
+        four is what it always was: a layout nothing here has run."""
+        for count in (1, 2, 3):
+            self.verdicts.update(switch_verdicts(
+                button_row(count), frames=(("south", False),)))
+        placed = button_row(4).at(*self.AT)
+        directory, save, b = self.session()
+        refused = self.assertRefused(
+            b, directory, save, lambda: b.machine(placed),
+            "nothing here has run this layout in the game (layout "
+            f"{placed.layout_digest()[:12]}...)")
+        self.assertIn("static", str(refused))
+        # Said out loud, static is no excuse for what is not judged.
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(placed, proof="static"),
+            "machine 'button row 4' would not be wired as its rule says -- "
+            "3 faults, first: not judged, and the game has not run this "
+            "layout: (20, 64, 30) minecraft:stone_button")
 
 
 class DefinedOnceTests(unittest.TestCase):

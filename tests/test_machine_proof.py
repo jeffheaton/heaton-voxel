@@ -15,6 +15,17 @@ layout's class digests, unturned and as placed: a cobblestone LampSwitch
 written through ``Builder.machine`` at the default ``proof=``, over verdict
 and class tables built here and patched in.
 
+``UnitFillingTests`` hold ``unit_fillings``, what each unit of a tiled
+circuit holds of its tiles' item class: the units alone, so a head or a tail
+holding another item of the class moves the tiling digest and no filling.
+``TiledTests`` hold the tiled path, t1 to t8, over hand-built verdict and
+tiling tables, each answer's words exact; that it is asked only after the
+exact answer and the class path, where the exact answer is ``static`` for
+``unknown``, ``frame`` or ``site``; that no answer of a layout given no
+tiling moves; and that a ``proven.py`` holding no ``TILINGS`` -- the shipped
+one, today -- tiles nothing and refuses nothing. ``TiledRefusalTests`` hold
+``refuse_proof``'s words for a tiling and for its item class.
+
 ``ShippedEquivalentTests`` alone read the shipped ``proven.py`` and the
 vendored fixtures, nothing patched: what the game's run of phase 3 made of
 the cross cases. LampSwitch and HopperRun are ``run`` on stone and on
@@ -51,8 +62,12 @@ from heaton_voxel.craft.build.machines.amenities import (  # noqa: E402
     LampSwitch)
 from heaton_voxel.craft.build.machines.itemways import HopperRun  # noqa: E402
 from heaton_voxel.craft.build.machines.mixin import MachineMixin  # noqa: E402
+from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
+    Circuit, Tiles)
+from heaton_voxel.craft.build.machines.parts import Part  # noqa: E402
 from heaton_voxel.craft.build.machines.proof import (  # noqa: E402
-    REASONS, Proof, proof_of, refuse_proof)
+    REASONS, Proof, proof_of, refuse_proof, unit_fillings)
+from heaton_voxel.craft.contents import Stack  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FRAMES, hash_class, nearest_interior, read_cases, verdict_for)
 from heaton_voxel.craft.errors import Refused  # noqa: E402
@@ -150,7 +165,7 @@ class ReasonTests(unittest.TestCase):
         self.assertEqual(REASONS, ("", "unknown", "frame", "turned",
                                    "failed", "site", "class", "newer_world",
                                    "older_world", "unversioned_world",
-                                   "chunk"))
+                                   "chunk", "tiling"))
 
     def test_a_proof_of_ten_fields_still_constructs_and_has_no_reason(self):
         proof = Proof("run", GAME, "south", False, DIGEST, 0, 0, (), None,
@@ -769,7 +784,7 @@ class RefusalTests(unittest.TestCase):
         """No reason falls through to words meant for another: the version
         and chunk reasons never name running the layout with the probe."""
         for reason in ("newer_world", "older_world", "unversioned_world",
-                       "chunk", "class"):
+                       "chunk", "class", "tiling"):
             with self.subTest(reason=reason):
                 message = str(self.refused(static(reason)))
                 self.assertNotIn("Run it with tools/probe_machines.py",
@@ -1139,6 +1154,679 @@ class ShippedEquivalentTests(MachineSceneCase):
                     rf"{turn}, at all 256 hash classes \(this site's is "
                     r"\d+\), and its scenario on_off came out as each rule "
                     r"says; this casing itself was not run$"))
+
+
+IRON = "minecraft:iron_ingot"
+GOLD = "minecraft:gold_ingot"
+REDSTONE = "minecraft:redstone"
+FLINT = "minecraft:flint"
+#: The item class of the rows below: three 64-stack items, as the item
+#: sorter's kinds are.
+ROW_CLASS = (GOLD, IRON, REDSTONE)
+
+
+def filled_row(kinds, *, head=None, tail=None, extra=None, frame=False,
+               items=ROW_CLASS) -> Circuit:
+    """A row of ``len(kinds)`` units one apart across: a hopper into east
+    holding five of its kind -- and four of ``extra`` beside them where
+    ``extra`` is given -- on smooth stone, with a frame holding its kind
+    north of it where ``frame`` is true; a head of a chest west of the row
+    holding seven of ``head`` (empty for None), and a tail of a chest east
+    of the last unit holding seven of ``tail``."""
+    parts = [Part.chest((-1, 0, 0), front="south",
+                        items=[Stack(head, 7)] if head else [])]
+    unit = [(0, -1, 0), (0, 0, 0)]
+    if frame:
+        unit.append((0, 0, -1))
+    for k, kind in enumerate(kinds):
+        stacks = [Stack(kind, 5)]
+        if extra is not None:
+            stacks.append(Stack(extra, 4))
+        parts += [Part.block((k, -1, 0), "minecraft:smooth_stone"),
+                  Part.hopper((k, 0, 0), into="east", items=stacks)]
+        if frame:
+            parts.append(Part.frame((k, 0, -1), on="south",
+                                    item=Stack(kind)))
+    end = len(kinds)
+    parts.append(Part.chest((end, 0, 0), front="south",
+                            items=[Stack(tail, 7)] if tail else []))
+    return Circuit(parts, name=f"filled row {len(kinds)}", tiles=Tiles(
+        len(kinds), (1, 0, 0), tuple(sorted(unit)), ((end, 0, 0),),
+        items))
+
+
+class UnitFillingTests(unittest.TestCase):
+    """``unit_fillings``: what each unit of a tiled circuit holds of its
+    tiles' item class, copy by copy, read off its units alone. The head and
+    the tail say a stack as itself in the tiling text, so another item of
+    the class there is another tiling digest and never another filling."""
+
+    def test_each_copy_is_its_own_filling(self):
+        self.assertEqual(unit_fillings(filled_row([IRON])), ((IRON,),))
+        self.assertEqual(unit_fillings(filled_row([IRON, GOLD, REDSTONE])),
+                         ((IRON,), (GOLD,), (REDSTONE,)))
+        self.assertEqual(unit_fillings(filled_row([GOLD, GOLD])),
+                         ((GOLD,), (GOLD,)))
+
+    def test_the_counts_of_one_tiling_share_its_digest_not_its_fillings(self):
+        rows = [filled_row(kinds) for kinds in
+                ([IRON], [IRON, GOLD], [IRON, GOLD, REDSTONE])]
+        self.assertEqual(len({c.tiling_digest() for c in rows}), 1)
+        self.assertEqual({filling for c in rows
+                          for filling in unit_fillings(c)},
+                         {(IRON,), (GOLD,), (REDSTONE,)})
+
+    def test_the_head_and_the_tail_are_no_filling(self):
+        bare = filled_row([IRON, GOLD])
+        for where in ("head", "tail"):
+            with self.subTest(where=where):
+                iron = filled_row([IRON, GOLD], **{where: IRON})
+                gold = filled_row([IRON, GOLD], **{where: GOLD})
+                for c in (iron, gold):
+                    self.assertEqual(unit_fillings(c), unit_fillings(bare),
+                                     f"the {where} is read for no filling")
+                self.assertNotEqual(iron.tiling_digest(),
+                                    gold.tiling_digest(),
+                                    f"another item of the class in the "
+                                    f"{where} is another tiling")
+                self.assertNotEqual(iron.tiling_digest(),
+                                    bare.tiling_digest())
+
+    def test_an_item_outside_the_class_is_no_part_of_a_filling(self):
+        c = filled_row([IRON, GOLD], extra=FLINT)
+        self.assertEqual(unit_fillings(c), ((IRON,), (GOLD,)))
+        self.assertNotEqual(c.tiling_digest(),
+                            filled_row([IRON, GOLD]).tiling_digest(),
+                            "the flint is said as itself")
+
+    def test_an_entity_in_a_unit_is_read(self):
+        c = filled_row([IRON, REDSTONE], frame=True,
+                       items=(GOLD, IRON, REDSTONE))
+        self.assertEqual(len(c.occupants), 2, "a frame in each unit")
+        self.assertEqual(unit_fillings(c), ((IRON,), (REDSTONE,)))
+
+    def test_no_tiles_or_no_class_is_no_filling(self):
+        tiled = filled_row([IRON, GOLD])
+        plain = Circuit(tiled.parts, name="plain")
+        self.assertIsNone(plain.tiles)
+        self.assertEqual(unit_fillings(plain), ())
+        self.assertEqual(unit_fillings(filled_row([IRON], items=())), ())
+
+    def test_one_answer_wherever_it_stands_and_however_it_is_turned(self):
+        c = filled_row([IRON, GOLD, REDSTONE])
+        want = unit_fillings(c)
+        self.assertEqual(unit_fillings(c.mirrored()), want)
+        for facing, mirrored in FRAMES:
+            frame = Frame((7, 64, -2), facing, mirrored=mirrored)
+            with self.subTest(facing=facing, mirrored=mirrored):
+                self.assertEqual(unit_fillings(c.turned(frame)), want)
+
+
+#: A tiling the game is taken to have run, unturned and as placed at every
+#: frame, and the layouts of its counts 1, 2 and 3, each its own pin.
+TILING = "1" * 64
+PLACED_TILING = "2" * 64
+ONE, TWO, THREE = "41" * 32, "42" * 32, "43" * 32
+COPPER = "minecraft:copper_ingot"
+#: Four units, one more than the game ran: the layout looked up.
+FOUR = (4, ((IRON,), (GOLD,), (REDSTONE,), (IRON,)))
+#: A pin for a fourth count, which the tilings of a test name only where it
+#: says so.
+FOUR_PIN = "4" * 64
+#: The scenarios each count ran, and the words for all of them.
+SCENARIOS = {1: ("sort",), 2: ("sort", "overflow"), 3: ("sort", "overflow")}
+
+
+class Tiling(NamedTuple):
+    """``proven.TILINGS``'s entry, as the tiled path reads it."""
+
+    counts: tuple
+    placed: tuple
+    fillings: tuple
+
+
+def tiling_entry(*, placed=PLACED_TILING, frames=FRAMES,
+                 fillings=((GOLD,), (IRON,), (REDSTONE,)),
+                 counts=((1, ONE), (2, TWO), (3, THREE))) -> Tiling:
+    """A tiling of counts 1, 2 and 3 that stood as ``placed`` at each of
+    ``frames``, with three fillings that passed unless told."""
+    return Tiling(counts, tuple((f, m, placed) for f, m in frames),
+                  fillings)
+
+
+def counts_table(**given) -> dict:
+    """Counts 1, 2 and 3 of the tiling, each passing at every frame unless
+    given its own verdicts by ``one=``, ``two=`` or ``three=``."""
+    table = {}
+    for word, count, pin in (("one", 1, ONE), ("two", 2, TWO),
+                             ("three", 3, THREE)):
+        every = tuple(verdict(f, m, rule="item_sorter", family="sorters",
+                              scenarios=SCENARIOS[count],
+                              scenario_digests=("e" * 64,) * len(
+                                  SCENARIOS[count]))
+                      for f, m in FRAMES)
+        table[pin] = given.get(word, every)
+    return table
+
+
+class TiledTests(unittest.TestCase):
+    """The tiled path over hand-built tables: one test a row of t1 to t8,
+    each ``why`` exact; the exact answer and the class path first; and the
+    tiling's arguments' refusals."""
+
+    def look(self, table, tilings, *, digest=DIGEST, tiles=FOUR,
+             facing="south", mirrored=False, reference=None,
+             world_version=DV, placed_tiling=PLACED_TILING,
+             **arguments) -> Proof:
+        return proof_of(digest, facing=facing, mirrored=mirrored,
+                        placed=PLACED,
+                        reference=(site_of(137) if reference is None
+                                   else reference),
+                        size=SIZE, world_version=world_version,
+                        verdicts=table, tiling=TILING,
+                        placed_tiling=placed_tiling, tiles=tiles,
+                        tilings=tilings, **arguments)
+
+    def tilings(self, **given):
+        return {TILING: tiling_entry(**given)}
+
+    def test_t8_a_count_the_game_did_not_run_is_tiled(self):
+        for facing, mirrored in FRAMES:
+            for index in (0, 137, 255):
+                with self.subTest(facing=facing, mirrored=mirrored,
+                                  index=index):
+                    proof = self.look(counts_table(), self.tilings(),
+                                      facing=facing, mirrored=mirrored,
+                                      reference=site_of(index))
+                    turn = (f"facing {facing} mirrored" if mirrored
+                            else f"facing {facing}")
+                    self.assertEqual(proof, Proof(
+                        "tiled", GAME, facing, mirrored, DIGEST, index, 256,
+                        ("sort", "overflow"), None,
+                        f"the game ran this tiling {turn} at 1, 2 and 3 "
+                        f"units, at all 256 hash classes (this site's is "
+                        f"{index}), and its scenarios sort and overflow came "
+                        f"out as the rule says at each; this count, 4, did "
+                        f"not run", ""))
+                    self.assertTrue(proof.at_least("tiled"))
+                    self.assertTrue(proof.at_least("model"))
+                    self.assertFalse(proof.at_least("equivalent"))
+
+    def test_t8_with_no_dust_or_piston_every_site_is_alike(self):
+        table = {pin: tuple(v._replace(positional=False,
+                                       classes=frozenset({0}))
+                            for v in entries)
+                 for pin, entries in counts_table().items()}
+        for reference in (site_of(137), SEAMED):
+            with self.subTest(reference=reference):
+                proof = self.look(table, self.tilings(), reference=reference)
+                self.assertEqual((proof.level, proof.reason), ("tiled", ""))
+                self.assertEqual(proof.why, (
+                    "the game ran this tiling facing south at 1, 2 and 3 "
+                    "units, at every site alike, since it holds no dust and "
+                    "no piston, whose updates go in an order a site's "
+                    "position fixes, and its scenarios sort and overflow "
+                    "came out as the rule says at each; this count, 4, did "
+                    "not run"))
+
+    def test_t1_a_count_that_failed_here_stands_nothing_on_it(self):
+        failing = tuple(
+            v._replace(outcome="fail", failed="sort: lost an item")
+            if (v.facing, v.mirrored) == ("south", False) else v
+            for v in counts_table()[TWO])
+        table = counts_table(two=failing)
+        proof = self.look(table, self.tilings())
+        self.assertEqual(proof, Proof(
+            "static", GAME, "south", False, DIGEST, 137, 0, (), None,
+            "the game ran this tiling facing south at 2 units, and it failed "
+            "sort: lost an item (item_sorter), so no other count of it "
+            "stands on its runs there", "tiling"))
+        self.assertEqual(self.look(table, self.tilings(),
+                                   facing="east").level, "tiled",
+                         "another frame stands on its own runs")
+        # A count past the three failing is a failure too.
+        four = "44" * 32
+        table = dict(counts_table(), **{four: (verdict(
+            outcome="fail", failed="sort: lost an item",
+            rule="item_sorter"),)})
+        proof = self.look(table, self.tilings(
+            counts=((1, ONE), (2, TWO), (3, THREE), (4, four))),
+            tiles=(5, FOUR[1] + ((GOLD,),)))
+        self.assertEqual((proof.level, proof.reason), ("static", "tiling"))
+        self.assertIn("at 4 units, and it failed", proof.why)
+
+    def test_t2_counts_1_2_and_3_must_each_have_passed_here(self):
+        east = tuple(v for v in counts_table()[THREE] if v.facing == "east")
+        for given, words, classes in (
+                (dict(three=east), "at 1 and 2 units", 256),
+                (dict(two=east, three=east), "at 1 unit", 256),
+                (dict(one=(), two=(), three=()), "at no count", 0)):
+            with self.subTest(words=words):
+                proof = self.look(counts_table(**given), self.tilings())
+                self.assertEqual((proof.level, proof.reason),
+                                 ("static", "tiling"))
+                self.assertEqual(proof.why, (
+                    f"the game has passed this tiling facing south {words}, "
+                    f"and a tiling stands past the counts it ran only once "
+                    f"counts 1, 2 and 3 have each passed there"))
+                self.assertEqual(proof.classes, classes)
+                self.assertIsNone(proof.failed)
+
+    def test_t3_a_tiling_that_stands_otherwise_turned(self):
+        proof = self.look(counts_table(), self.tilings(placed="9" * 64))
+        self.assertEqual((proof.level, proof.reason), ("static", "turned"))
+        self.assertEqual(proof.why, (
+            f"the game ran this tiling facing south as 999999999999..., and "
+            f"here it would stand as 222222222222...: craft's turn of a "
+            f"state has moved since, so those verdicts say nothing of this "
+            f"layout; to run it again: python tools/probe_machines.py "
+            f"--version {GAME} --rule item_sorter"))
+        # A tiling the table holds no placed digest for at this frame is no
+        # answer of the tiled path: the exact one stands.
+        east = self.look(counts_table(), self.tilings(
+            frames=[f for f in FRAMES if f != ("south", False)]))
+        self.assertEqual((east.level, east.reason), ("static", "unknown"))
+
+    def test_t4_a_seamed_site_names_the_shifts(self):
+        proof = self.look(counts_table(), self.tilings(), reference=SEAMED)
+        self.assertEqual((proof.level, proof.reason), ("static", "site"))
+        shifts = nearest_interior(SEAMED, SIZE)
+        moves = ", ".join(str(s) for s in shifts[:-1])
+        self.assertEqual(proof.why, (
+            f"this site is {hash_class(SEAMED, SIZE)}: its footprint crosses "
+            f"a hash seam, and a layout of this tiling the game did not run "
+            f"itself stands on the tiling's runs only at an interior site, "
+            f"each count holding dust or a piston having run facing south at "
+            f"all 256 hash classes; moved by {moves} or {shifts[-1]} it "
+            f"stands on an interior site"))
+        self.assertIsNone(proof.site_class)
+        # A count that ran, its own verdict covering this seamed residue,
+        # with only its items differing: still t4 before t7, and the words
+        # say this layout, not the count, is what the game did not run.
+        residue = hash_class(SEAMED, SIZE).residue
+        seamed = {pin: tuple(v._replace(seams=frozenset({residue}))
+                             for v in entries)
+                  for pin, entries in counts_table().items()}
+        ran = self.look(seamed, self.tilings(), reference=SEAMED,
+                        tiles=(3, ((REDSTONE,), (IRON,), (GOLD,))))
+        self.assertEqual((ran.level, ran.reason), ("static", "site"))
+        self.assertIn("a layout of this tiling the game did not run itself",
+                      ran.why)
+        self.assertNotIn("a count of a tiling the game did not run", ran.why)
+
+    def test_t4_a_short_pass_at_a_seamed_site_says_it_is_short(self):
+        """Seamed and short at once: the short count is the answer, and
+        nothing says every count ran at all 256 classes."""
+        short = tuple(v._replace(classes=frozenset({1, 2, 3}))
+                      for v in counts_table()[TWO])
+        proof = self.look(counts_table(two=short), self.tilings(),
+                          reference=SEAMED)
+        self.assertEqual((proof.level, proof.reason), ("static", "site"))
+        self.assertEqual(proof.why, (
+            "the game ran this tiling facing south at 2 units at 3 hash "
+            "classes, and a layout of it the game did not run stands on its "
+            "runs only where each of counts 1, 2 and 3 ran at all 256, since "
+            "a layout holding dust or a piston meets the game's updates in "
+            "an order a site's position fixes"))
+        self.assertNotIn("all 256 hash classes", proof.why)
+
+    def test_t4_a_pass_short_of_every_class(self):
+        short = tuple(v._replace(classes=frozenset({1, 137}))
+                      for v in counts_table()[TWO])
+        proof = self.look(counts_table(two=short), self.tilings())
+        self.assertEqual((proof.level, proof.reason), ("static", "site"))
+        self.assertEqual(proof.why, (
+            "the game ran this tiling facing south at 2 units at 2 hash "
+            "classes, and a layout of it the game did not run stands on its "
+            "runs only where each of counts 1, 2 and 3 ran at all 256, since "
+            "a layout holding dust or a piston meets the game's updates in "
+            "an order a site's position fixes"))
+
+    def test_t5_the_world_and_its_chunks_as_steps_6_and_7(self):
+        newer = self.look(counts_table(), self.tilings(),
+                          world_version=DV + 100)
+        self.assertEqual((newer.level, newer.reason),
+                         ("static", "newer_world"))
+        self.assertEqual(newer.why, (
+            f"the world was last saved by DataVersion {DV + 100}, and the "
+            f"game that ran this layout is {GAME} ({DV})"))
+        chunk = self.look(counts_table(), self.tilings(),
+                          chunk_versions={(0, 0): 4903})
+        self.assertEqual((chunk.level, chunk.reason), ("static", "chunk"))
+
+    def test_t6_an_item_no_passing_unit_held_wants_a_second_filling(self):
+        tiles = (4, ((IRON,), (COPPER,), (GOLD,), (IRON,)))
+        for fillings in (((IRON,),), ((), (IRON,))):
+            with self.subTest(fillings=fillings):
+                proof = self.look(counts_table(),
+                                  self.tilings(fillings=fillings),
+                                  tiles=tiles)
+                self.assertEqual((proof.level, proof.reason),
+                                 ("static", "class"))
+                self.assertEqual(proof.why, (
+                    "its units hold minecraft:copper_ingot and "
+                    "minecraft:gold_ingot, of this tiling's item class, "
+                    "which no unit of it that passed held, and an item class "
+                    "opens only once units of two fillings of it have "
+                    "passed; 1 filling of it passed"))
+        # Two fillings passed: the class is open, and the layout tiled.
+        proof = self.look(counts_table(),
+                          self.tilings(fillings=((IRON,), (REDSTONE,))),
+                          tiles=(4, ((IRON,), (COPPER,), (REDSTONE,),
+                                     (IRON,))))
+        self.assertEqual((proof.level, proof.reason), ("tiled", ""))
+        self.assertTrue(proof.why.endswith(
+            "this count, 4, did not run; no unit that passed held "
+            "minecraft:copper_ingot, which its units hold, and 2 fillings of "
+            "the item class passed"), proof.why)
+        # Only items the passing units held: no class to open.
+        same = self.look(counts_table(), self.tilings(fillings=((IRON,),)),
+                         tiles=(4, ((IRON,),) * 4))
+        self.assertEqual(same.level, "tiled")
+
+    def test_t7_a_count_that_ran_with_other_items_is_equivalent(self):
+        for count, tiles, unit in (
+                (3, ((REDSTONE,), (IRON,), (GOLD,)), "3 units"),
+                (1, ((REDSTONE,),), "1 unit")):
+            with self.subTest(count=count):
+                proof = self.look(counts_table(), self.tilings(),
+                                  tiles=(count, tiles))
+                names = SCENARIOS[count]
+                said = (f"its scenario {names[0]}" if len(names) == 1 else
+                        "its scenarios sort and overflow")
+                self.assertEqual(proof, Proof(
+                    "equivalent", GAME, "south", False, DIGEST, 137, 256,
+                    names, None,
+                    f"the game ran this tiling facing south at {unit}, at "
+                    f"all 256 hash classes (this site's is 137), and {said} "
+                    f"came out as the rule says; this layout differs from "
+                    f"that one only in which items of the tiling's item "
+                    f"class its units hold", ""))
+        proof = self.look(counts_table(), self.tilings(),
+                          tiles=(3, ((COPPER,), (IRON,), (GOLD,))))
+        self.assertEqual(proof.level, "equivalent")
+        self.assertTrue(proof.why.endswith(
+            "which items of the tiling's item class its units hold; no unit "
+            "that passed held minecraft:copper_ingot, which its units hold, "
+            "and 3 fillings of the item class passed"), proof.why)
+
+    def test_t7_a_count_beyond_3_that_ran_elsewhere_is_tiled(self):
+        """A count past 3 whose own verdict passed here, but not at this
+        site's class, is no ``equivalent``: the layout stands on the
+        tiling's runs, and the words say where its count ran."""
+        table = dict(counts_table(), **{FOUR_PIN: tuple(
+            verdict(f, m, rule="item_sorter", family="sorters",
+                    classes=frozenset({3}), scenarios=SCENARIOS[3],
+                    scenario_digests=("e" * 64,) * len(SCENARIOS[3]))
+            for f, m in FRAMES)})
+        tilings = self.tilings(counts=((1, ONE), (2, TWO), (3, THREE),
+                                       (4, FOUR_PIN)))
+        proof = self.look(table, tilings)
+        self.assertEqual((proof.level, proof.reason), ("tiled", ""))
+        self.assertTrue(proof.why.endswith(
+            "this count, 4, was run facing south, but not at this site's "
+            "hash class (137)"), proof.why)
+        # At the class it ran at, the count stands as itself.
+        there = self.look(table, tilings, reference=site_of(3))
+        self.assertEqual(there.level, "equivalent")
+        # Run at another turn alone: not run at this one.
+        east = tuple(v for v in table[FOUR_PIN] if v.facing == "east")
+        elsewhere = self.look(dict(table, **{FOUR_PIN: east}), tilings)
+        self.assertTrue(elsewhere.why.endswith(
+            "this count, 4, was not run facing south"), elsewhere.why)
+
+    def test_t8_this_layout_run_elsewhere_says_so(self):
+        """The exact answer ``site``: this very layout ran at this turn,
+        at another class, and the tiled answer says that, never that it
+        did not run."""
+        table = dict(counts_table(), **{DIGEST: (verdict(
+            "south", False, rule="item_sorter", family="sorters",
+            classes=frozenset({3}), scenarios=SCENARIOS[3],
+            scenario_digests=("e" * 64,) * len(SCENARIOS[3])),)})
+        proof = self.look(table, self.tilings())
+        self.assertEqual((proof.level, proof.reason), ("tiled", ""))
+        self.assertTrue(proof.why.endswith(
+            "this layout itself was run facing south, but not at this "
+            "site's hash class (137)"), proof.why)
+        self.assertNotIn("did not run", proof.why)
+        east = dict(counts_table(), **{DIGEST: (verdict(
+            "east", False, rule="item_sorter", family="sorters"),)})
+        frame = self.look(east, self.tilings())
+        self.assertTrue(frame.why.endswith(
+            "this layout itself was not run facing south"), frame.why)
+
+    def test_an_exact_pin_wins_over_its_tiling(self):
+        table = counts_table()
+        run = self.look(table, self.tilings(), digest=THREE,
+                        tiles=(3, ((GOLD,), (IRON,), (REDSTONE,))))
+        self.assertEqual((run.level, run.reason), ("run", ""))
+        self.assertTrue(run.why.startswith("the game ran this exact layout"))
+        failing = counts_table(three=(verdict(
+            outcome="fail", failed="sort: lost an item",
+            rule="item_sorter"),))
+        failed = self.look(failing, self.tilings(), digest=THREE,
+                           tiles=(3, ((GOLD,), (IRON,), (REDSTONE,))))
+        self.assertEqual((failed.reason, failed.failed),
+                         ("failed", "sort: lost an item"))
+        turned = self.look(counts_table(three=(verdict(
+            rule="item_sorter", placed="f" * 64),)), self.tilings(),
+            digest=THREE, tiles=(3, ((GOLD,), (IRON,), (REDSTONE,))))
+        self.assertEqual(turned.reason, "turned")
+        self.assertTrue(turned.why.startswith("the game ran this layout"))
+
+    def test_the_exact_frame_and_site_stand_over_a_static_tiling(self):
+        """Where the exact answer is ``frame`` or ``site`` and the tiled
+        path is static too, the exact answer stands, as it does over a
+        closed casing class."""
+        east = tuple(v for v in counts_table()[THREE] if v.facing == "east")
+        frame = self.look(counts_table(three=east), self.tilings(),
+                          digest=THREE,
+                          tiles=(3, ((GOLD,), (IRON,), (REDSTONE,))))
+        self.assertEqual((frame.level, frame.reason), ("static", "frame"))
+        short = tuple(v._replace(classes=frozenset({1, 2}))
+                      for v in counts_table()[THREE])
+        site = self.look(counts_table(three=short), self.tilings(),
+                         digest=THREE,
+                         tiles=(3, ((GOLD,), (IRON,), (REDSTONE,))))
+        self.assertEqual((site.level, site.reason), ("static", "site"))
+        self.assertTrue(site.why.startswith("the game ran this layout"))
+
+    def test_an_open_casing_class_wins_and_a_closed_one_gives_way(self):
+        table = dict(counts_table(), **members_table())
+        classed = self.look(table, self.tilings(), class_digest=KLASS,
+                            placed_class=TURNED,
+                            classes={KLASS: casing_class(STONE, ANDESITE)})
+        self.assertEqual(classed.level, "equivalent")
+        self.assertTrue(classed.why.startswith("the game ran 2 layouts "
+                                               "equal to this one"))
+        # One member alone: the class is not open, and the tiling is.
+        lone = self.look(table, self.tilings(), class_digest=KLASS,
+                         placed_class=TURNED,
+                         classes={KLASS: casing_class(STONE, GRANITE)})
+        self.assertEqual((lone.level, lone.reason), ("tiled", ""))
+        # Both static: the class path's words stand.
+        both = self.look(table, self.tilings(placed="9" * 64),
+                         class_digest=KLASS, placed_class=TURNED,
+                         classes={KLASS: casing_class(STONE, GRANITE)})
+        self.assertEqual((both.level, both.reason), ("static", "class"))
+
+    def test_no_tiling_or_one_the_table_lacks_moves_no_answer(self):
+        table = counts_table()
+        plain = proof_of(DIGEST, facing="south", mirrored=False,
+                         placed=PLACED, reference=site_of(137), size=SIZE,
+                         world_version=DV, verdicts=table,
+                         tilings=self.tilings())
+        self.assertEqual((plain.level, plain.reason), ("static", "unknown"))
+        self.assertEqual(self.look(table, {}), plain)
+        self.assertEqual(self.look(table, {"0" * 64: tiling_entry()}),
+                         plain)
+
+    def test_a_table_with_no_tilings_tiles_nothing(self):
+        """``proven.py`` as generated before the tiled rules holds no
+        ``TILINGS``: read as an empty table, with nothing refused."""
+        missing = object()
+        saved = proven.__dict__.get("TILINGS", missing)
+        try:
+            if saved is not missing:
+                del proven.TILINGS
+            self.assertFalse(hasattr(proven, "TILINGS"))
+            proof = self.look(counts_table(), None)
+        finally:
+            if saved is not missing:
+                proven.TILINGS = saved
+        self.assertEqual((proof.level, proof.reason), ("static", "unknown"))
+        with mock.patch.object(proven, "TILINGS", self.tilings(),
+                               create=True):
+            self.assertEqual(self.look(counts_table(), None).level, "tiled")
+
+    def test_the_shipped_tables_answer_as_before_with_a_tiling_given(self):
+        """Over the shipped ``proven.py``, a lookup handed tiling digests
+        answers as one handed none, for a layout the game ran, one of a
+        casing class it opened, and one it never ran."""
+        for casing in ("minecraft:stone", "minecraft:cobblestone",
+                       "minecraft:glass"):
+            for facing, mirrored in FRAMES[::3]:
+                with self.subTest(casing=casing, facing=facing,
+                                  mirrored=mirrored):
+                    placed = shipped_placed(LampSwitch(casing=casing),
+                                            facing, mirrored, site_of(137))
+                    before, size = shipped_look(placed)
+                    after = proof_of(
+                        placed.layout_digest(), facing=facing,
+                        mirrored=mirrored, placed=placed.placed_digest(),
+                        reference=placed.box(volume=False)[0], size=size,
+                        world_version=DV,
+                        class_digest=placed.class_digest(),
+                        placed_class=placed.placed_class_digest(),
+                        tiling=TILING, placed_tiling=PLACED_TILING,
+                        tiles=FOUR)
+                    self.assertEqual(after, before)
+
+    def test_the_tilings_arguments_are_refused_by_name(self):
+        def lookup(**given):
+            arguments = dict(tiling=TILING, placed_tiling=PLACED_TILING,
+                             tiles=FOUR, tilings=self.tilings())
+            arguments.update(given)
+            return proof_of(DIGEST, facing="south", mirrored=False,
+                            placed=PLACED, reference=site_of(137),
+                            size=SIZE, world_version=DV,
+                            verdicts=counts_table(), **arguments)
+
+        for given, words in (
+                (dict(tiles=None), "only tiling= and placed_tiling= came"),
+                (dict(tiling=None, placed_tiling=None), "only tiles= came"),
+                (dict(placed_tiling=None), "only tiling= and tiles= came"),
+                (dict(tiling=5), "tiling= is a tiling digest"),
+                (dict(placed_tiling=""), "placed_tiling= is a tiling digest"),
+                (dict(tilings=[]), "tilings= is a table of tilings"),
+                (dict(tiles="ab"), "tiles= is the layout's count"),
+                (dict(tiles=(0, ())), "tiles= is the layout's count"),
+                (dict(tiles=(True, ())), "tiles= is the layout's count"),
+                (dict(tiles=(2,)), "tiles= is the layout's count"),
+                (dict(tiles=(2, "ab")), "tiles= is the layout's count"),
+                (dict(tiles=(2, ("ab",))), "tiles= is the layout's count"),
+                (dict(tiles=(2, ((1,),))), "tiles= is the layout's count"),
+                (dict(tiles=(4, ((IRON,),))),
+                 "tiles= holds a filling for each of its 4 units"),
+                (dict(tiles=(2, ((IRON,), (GOLD,), (IRON,)))),
+                 "tiles= holds a filling for each of its 2 units"),
+                (dict(tilings={TILING: ((), (), ())}),
+                 "a Tiling(counts, placed, fillings) as proven.TILINGS"),
+                (dict(tilings={TILING: tiling_entry()._replace(placed=None)}),
+                 "a Tiling(counts, placed, fillings) as proven.TILINGS"),
+                (dict(tilings={TILING: tiling_entry()._replace(
+                    counts=((1, ONE), (2, 5)))}),
+                 "a Tiling(counts, placed, fillings) as proven.TILINGS"),
+                (dict(tilings={TILING: tiling_entry()._replace(
+                    counts=((0, ONE),))}),
+                 "a Tiling(counts, placed, fillings) as proven.TILINGS"),
+                (dict(tilings={TILING: tiling_entry()._replace(
+                    placed=(("south", "no", PLACED_TILING),))}),
+                 "a Tiling(counts, placed, fillings) as proven.TILINGS"),
+                (dict(tilings={TILING: tiling_entry()._replace(
+                    fillings=((IRON, 3),))}),
+                 "a Tiling(counts, placed, fillings) as proven.TILINGS")):
+            with self.subTest(given=given):
+                with self.assertRaises(NBTError) as caught:
+                    lookup(**given)
+                self.assertIn(words, str(caught.exception))
+        self.assertEqual(lookup(tiles=[4, [[IRON], [GOLD], [REDSTONE],
+                                           [IRON]]]).level, "tiled",
+                         "lists are taken as tuples")
+        self.assertEqual(lookup(tiles=(4, ())).level, "tiled",
+                         "a tiling with no item class holds no fillings")
+        counted = tiling_entry()._replace(
+            counts={1: ONE, 2: TWO, 3: THREE},
+            placed=[list(item) for item in tiling_entry().placed])
+        self.assertEqual(lookup(tilings={TILING: counted}).level, "tiled",
+                         "a mapping of counts and lists are taken")
+
+
+#: What ``refuse_proof`` says for a tiling short of its counts, and for an
+#: item class not yet open.
+TILING_HOW = ("A tiled rule stands past the counts the game ran only at a "
+              "turn and hand where the game has passed its counts 1, 2 and 3 "
+              "and failed none (tools/probe_machines.py runs the catalog's); "
+              "run this one with tools/bench_machine.py --record, its "
+              "verdict file handed to Builder(verdicts=), or pass "
+              "proof='static' to build it on the static checks alone")
+ITEM_HOW = ("An item class is open at a turn and hand only while the game "
+            "has passed units of the tiling holding two fillings of it there "
+            "(tools/probe_machines.py runs the catalog's); run this one with "
+            "tools/bench_machine.py --record, its verdict file handed to "
+            "Builder(verdicts=), or pass proof='static' to build it on the "
+            "static checks alone")
+
+
+class TiledRefusalTests(unittest.TestCase):
+    """``refuse_proof``'s words for the tiled path's static answers, exact;
+    and a ``tiled`` proof refused only below it."""
+
+    refused = RefusalTests.refused
+    below = RefusalTests.below
+
+    def tiled_look(self, **given) -> Proof:
+        arguments = dict(tiling=TILING, placed_tiling=PLACED_TILING,
+                         tiles=FOUR, tilings={TILING: tiling_entry()})
+        arguments.update(given)
+        return proof_of(DIGEST, facing="south", mirrored=False,
+                        placed=PLACED, reference=site_of(137), size=SIZE,
+                        world_version=DV, verdicts=counts_table(),
+                        **arguments)
+
+    def test_a_tiling_short_of_its_counts(self):
+        found = static("tiling")
+        self.assertEqual(str(self.refused(found)), self.below(found,
+                                                              TILING_HOW))
+        short = proof_of(DIGEST, facing="south", mirrored=False,
+                         placed=PLACED, reference=site_of(137), size=SIZE,
+                         world_version=DV,
+                         verdicts=counts_table(three=()), tiling=TILING,
+                         placed_tiling=PLACED_TILING, tiles=FOUR,
+                         tilings={TILING: tiling_entry()})
+        self.assertEqual(short.reason, "tiling")
+        self.assertEqual(str(self.refused(short)), self.below(short,
+                                                              TILING_HOW))
+
+    def test_an_item_class_not_yet_open(self):
+        found = self.tiled_look(
+            tiles=(4, ((COPPER,),) * 4),
+            tilings={TILING: tiling_entry(fillings=((IRON,),))})
+        self.assertEqual((found.level, found.reason), ("static", "class"))
+        self.assertEqual(str(self.refused(found)), self.below(found,
+                                                              ITEM_HOW))
+        self.assertNotIn("casing class", str(self.refused(found)))
+
+    def test_a_tiled_proof_is_refused_only_below_it(self):
+        found = self.tiled_look()
+        self.assertEqual(found.level, "tiled")
+        for level in ("tiled", "model", "static"):
+            with self.subTest(level=level):
+                self.assertIsNone(refuse_proof(found, level, WHAT))
+        for level in ("run", "equivalent"):
+            with self.subTest(level=level):
+                self.assertEqual(str(self.refused(found, level, table={})),
+                                 self.below(found, PROBE_HOW))
 
 
 if __name__ == "__main__":

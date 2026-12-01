@@ -102,6 +102,7 @@ __all__ = [
     "iron_door_opens",
     "unsupported",
     "Unsupported",
+    "near_water",
     "spawnable",
     "SpawnCell",
     "MONSTER_SPAWN_LIGHT",
@@ -1367,6 +1368,58 @@ _CANE_SOIL = (_SOIL - {"farmland"}) | _SAND
 #: ice, the ice a Frost Walker leaves on water, and never plain ice.
 _CANE_WATER = frozenset(("frosted_ice",))
 
+# The farm's footings, in tables of their own: what a crop, a stem and
+# bamboo stand on. They are read by unsupported alone, through
+# _farm_footing, never by _footing or _fragile, which scatter reads to
+# decide what it may plant -- and a crop, a stem or bamboo is nothing it
+# plants. Each is a copy of its tag, held to the vendored one by
+# tests/test_survey.py as the tables above are.
+
+#: ``supports_crops`` (``CropBlock.mayPlaceOn``, and the pitcher crop's
+#: own): farmland alone. What wheat, carrots, potatoes, beetroots, the
+#: torchflower crop and a pitcher crop's lower half stand on.
+_CROP_SOIL = frozenset(("farmland",))
+#: ``supports_melon_stem``, the tag the melon's ``StemBlock`` keeps in a
+#: field, and ``AttachedStemBlock`` the same: farmland.
+_MELON_STEM_SOIL = frozenset(("farmland",))
+#: ``supports_pumpkin_stem``, the pumpkin's: farmland.
+_PUMPKIN_STEM_SOIL = frozenset(("farmland",))
+#: ``supports_bamboo`` (``BambooStalkBlock`` and ``BambooSaplingBlock``,
+#: each in its ``canSurvive``): the soil but farmland, the ``sand`` tag,
+#: gravel, suspicious gravel, and bamboo and its shoot themselves.
+_BAMBOO_SOIL = ((_SOIL - {"farmland"}) | _SAND
+                | {"gravel", "suspicious_gravel", "bamboo", "bamboo_sapling"})
+#: Each farm block, bare, and its footing. A melon or a pumpkin is none of
+#: them: ``block_facts.footing`` asks nothing of the block under either.
+_FARM_FOOTING = {
+    "wheat": _CROP_SOIL,
+    "carrots": _CROP_SOIL,
+    "potatoes": _CROP_SOIL,
+    "beetroots": _CROP_SOIL,
+    "torchflower_crop": _CROP_SOIL,
+    "pitcher_crop": _CROP_SOIL,
+    "melon_stem": _MELON_STEM_SOIL,
+    "attached_melon_stem": _MELON_STEM_SOIL,
+    "pumpkin_stem": _PUMPKIN_STEM_SOIL,
+    "attached_pumpkin_stem": _PUMPKIN_STEM_SOIL,
+    "bamboo": _BAMBOO_SOIL,
+    "bamboo_sapling": _BAMBOO_SOIL,
+}
+#: ``maintains_farmland`` (``FarmlandBlock.shouldMaintainFarmland``): what
+#: farmland keeps under it though it is solid -- the crops, the stems, a
+#: torchflower, a moving piston and the ``fence_gates`` tag, spelled out.
+_KEEPS_FARMLAND = frozenset("""
+pumpkin_stem attached_pumpkin_stem melon_stem attached_melon_stem beetroots
+carrots potatoes torchflower_crop torchflower pitcher_crop wheat
+moving_piston acacia_fence_gate birch_fence_gate dark_oak_fence_gate
+pale_oak_fence_gate jungle_fence_gate oak_fence_gate spruce_fence_gate
+crimson_fence_gate warped_fence_gate mangrove_fence_gate bamboo_fence_gate
+cherry_fence_gate poplar_fence_gate
+""".split())
+#: A pitcher crop is one block, its lower half, until this age
+#: (``PitcherCropBlock.isDouble``: age 3 or more).
+_PITCHER_DOUBLE_AGE = 3
+
 #: Plants that die off their soil. Matched exactly or by whole suffix.
 _PLANTS = frozenset("""
 short_grass fern tall_grass large_fern dandelion golden_dandelion poppy
@@ -1386,8 +1439,8 @@ def _plant(bare: str) -> bool:
     which the game keeps on anything: ``FlowerPotBlock`` asks nothing of
     the block under it. Nor a bamboo shoot, whose suffix is a sapling's
     and whose block is not: ``BambooSaplingBlock`` stands on the
-    ``supports_bamboo`` tag (sand, gravel and bamboo, not farmland), which
-    nothing here copies, so a shoot is not judged rather than misjudged."""
+    ``supports_bamboo`` tag (sand, gravel and bamboo, not farmland), whose
+    copy :func:`_farm_footing` reads for :func:`unsupported` alone."""
     return bare in _PLANTS or (bare.endswith(_PLANT_SUFFIX)
                                and not bare.startswith("potted_")
                                and bare != "bamboo_sapling")
@@ -1397,8 +1450,11 @@ def _footing(bare: str) -> frozenset[str] | None:
     """What a thing that grows, named bare, must stand on: the copy of its
     game tag above, or None for a block this module does not hold to a
     footing -- one that asks nothing of the block under it, or asks
-    something not copied here (cactus, bamboo, a mushroom, a lily pad, a
-    crop). Of a tall plant, only the lower half stands on anything."""
+    something not copied here (cactus, a mushroom, a lily pad). A crop, a
+    stem and bamboo are None here too: their footings are copied, in
+    ``_FARM_FOOTING``, for :func:`unsupported` alone, since ``scatter``
+    plants what this answers and plants none of them. Of a tall plant,
+    only the lower half stands on anything."""
     if _plant(bare):
         return _SOIL
     if bare in _AZALEAS:
@@ -1408,6 +1464,46 @@ def _footing(bare: str) -> frozenset[str] | None:
     if bare == "sugar_cane":
         return _CANE_SOIL
     return None
+
+
+def _farm_footing(bare: str) -> frozenset[str] | None:
+    """What a crop, a stem or bamboo, named bare, must stand on: the copy
+    of its game tag in ``_FARM_FOOTING``, or None for any other block.
+    Of a pitcher crop, only the lower half stands on anything. A crop's
+    light, which ``CropBlock.canSurvive`` reads off the light engine before
+    its footing, is not judged. Read by :func:`unsupported` alone:
+    :func:`_footing` answers None for every one of these, so ``scatter``
+    refuses each as it always has."""
+    return _FARM_FOOTING.get(bare)
+
+
+def _farm_candidate(name: str) -> bool:
+    """Whether a block is one :func:`unsupported` judges by the farm's
+    rules -- a crop, a stem, bamboo or farmland -- which ``_fragile`` does
+    not name, and is not widened to name, since ``scatter`` and the
+    machine checks read it."""
+    bare = _bare(name)
+    return bare in _FARM_FOOTING or bare == "farmland"
+
+
+def _single_pitcher(bare: str, props) -> bool:
+    """Whether a state is a pitcher crop still one block tall: its lower
+    half below age 3 (``PitcherCropBlock.isDouble``), which has no upper
+    half and needs none -- ``PitcherCropBlock.updateShape`` asks only that
+    it survive until it is double. An age that is no whole number is read
+    as a double one, judged as any two-block plant."""
+    if bare != "pitcher_crop" or props.get("half", "lower") != "lower":
+        return False
+    try:
+        return int(props.get("age", "0")) < _PITCHER_DOUBLE_AGE
+    except (TypeError, ValueError):
+        return False
+
+
+def _candidate(name: str) -> bool:
+    """Whether :func:`unsupported` looks at a block at all: one
+    :func:`_fragile` names, or one of the farm's."""
+    return _fragile(name) or _farm_candidate(name)
 
 
 def _wet_beside(block_at, x: int, y: int, z: int) -> bool:
@@ -1434,6 +1530,38 @@ def _wet_beside(block_at, x: int, y: int, z: int) -> bool:
                 or _bare(name) in _CANE_WATER):
             return True
     return False
+
+
+def near_water(block_at, x: int, y: int, z: int) -> bool | None:
+    """Whether farmland at ``(x, y, z)`` is near water by the game's own
+    test, ``FarmlandBlock.isNearWater``: a cell of the box four blocks out
+    on each side, at its own level or one above -- 9 by 2 by 9, the
+    farmland's own cell among it -- whose fluid is ``#water``, a flow as
+    much as a source, and anything waterlogged
+    (:func:`~heaton_voxel.craft.block_facts.holds_water`). Frosted ice and
+    lava are no water. Farmland near water keeps moist; dry and bare, the
+    game turns it to dirt on a random tick, which :func:`unsupported` does
+    not report.
+
+    ``block_at`` reads blocks as the game loads them, as for
+    :func:`unsupported`: an omitted ``waterlogged`` at its default, a
+    retired name as the block it became; an id the game never had holds
+    no water, as the game loads it as air. ``True`` where a cell of the
+    box holds water; ``False`` where every cell was read and none does;
+    and ``None`` where none read holds water but ``block_at`` could not
+    read some cell of the box (it answered ``None``), since water may
+    stand there: could not read is never dry."""
+    unread = False
+    for dy in (0, 1):
+        for dz in range(-4, 5):
+            for dx in range(-4, 5):
+                found = block_at(x + dx, y + dy, z + dz)
+                if found is None:
+                    unread = True
+                    continue
+                if holds_water(_current(found.name), found.properties):
+                    return True
+    return None if unread else False
 
 #: What a falling block falls through: the game's ``replaceable`` block
 #: tag, which in 26.3 is exactly the blocks ``FallingBlock.isFree`` is
@@ -1527,8 +1655,9 @@ class Unsupported:
     """One block the game will not keep, or a door or a chest nobody can open.
 
     :attr:`kind` names what is wrong -- ``"lone half"``, ``"no footing"``,
-    ``"falls"``, ``"off its soil"``, ``"dry cane"``, ``"blocked chest"``,
-    ``"sealed door"`` or ``"one-way door"`` -- and only the last is ever
+    ``"falls"``, ``"off its soil"``, ``"dry cane"``, ``"covered
+    farmland"``, ``"blocked chest"``, ``"sealed door"`` or ``"one-way
+    door"`` -- and only the last is ever
     meant: an exit with a pressure plate on the inside only is a design,
     which is why :meth:`~heaton_voxel.craft.build.Builder.finish` lists it
     and never refuses it, ``strict`` or not. A writer's own pre-write audit
@@ -1611,7 +1740,8 @@ def _check(block_at, cell, state) -> list[Unsupported]:
                 or other.properties.get("part") != want):
             fault("lone half", f"a bed {props.get('part', 'foot')} with no {want} "
                                f"beside it breaks at the next block update")
-    elif BLOCK_DEFAULTS.get(name, {}).get("half") == "lower":
+    elif (BLOCK_DEFAULTS.get(name, {}).get("half") == "lower"
+          and not _single_pitcher(bare, props)):
         lower = props.get("half", "lower") == "lower"
         other = block_at(x, y + (1 if lower else -1), z)
         want = "upper" if lower else "lower"
@@ -1712,6 +1842,35 @@ def _check(block_at, cell, state) -> list[Unsupported]:
                 reason = f"it grows only on dirt, grass and their kin, not on {below}"
             fault("off its soil", reason)
 
+    # The farm: a crop, a stem or bamboo on its own tag's copy, the lower
+    # half of a pitcher crop only; a crop's light is not judged.
+    farm = _farm_footing(bare)
+    if farm is not None and props.get("half", "lower") == "lower":
+        below = block_at(x, y - 1, z)
+        if below is None or _bare(_current(below.name)) not in farm:
+            if farm is _BAMBOO_SOIL:
+                reason = (f"bamboo needs sand, gravel, dirt and its kin or "
+                          f"bamboo under it, not {below}")
+            elif bare.endswith("_stem"):
+                reason = f"a stem grows only on farmland, not on {below}"
+            else:
+                reason = f"a crop grows only on farmland, not on {below}"
+            fault("off its soil", reason)
+
+    # Farmland under a solid block the game's maintains_farmland does not
+    # name turns to dirt at its next update from above, and what grows on
+    # it goes. An id the game lacks is air to it.
+    if bare == "farmland":
+        above = block_at(x, y + 1, z)
+        if above is not None:
+            over = _current(above.name)
+            if (known(over) and facts(over, above.properties).solid
+                    and _bare(over) not in _KEEPS_FARMLAND):
+                fault("covered farmland",
+                      f"farmland under {above}, a solid block "
+                      f"maintains_farmland does not name, turns to dirt "
+                      f"at its next update from above")
+
     # Chests nothing can open: the game refuses to open one whose block
     # above conducts power -- the test is isRedstoneConductor, not
     # opacity, so glass, a slab or a carpet over a chest is fine and a
@@ -1764,6 +1923,22 @@ def unsupported(save, corner1, corner2, *, overlay=None,
       glazed terracotta are off it), and sugar cane with no water beside
       its block -- a flow, seagrass, kelp, a bubble column, anything
       waterlogged or frosted ice waters it, as the game reads it;
+    * a crop (wheat, carrots, potatoes, beetroots, the torchflower crop, a
+      pitcher crop's lower half) off ``supports_crops``, a melon or pumpkin
+      stem, attached or not, off its ``supports_*_stem`` tag, and bamboo or
+      its shoot off ``supports_bamboo`` -- each farmland but bamboo, which
+      takes sand, gravel and dirt and never farmland. A crop's light, which
+      ``CropBlock.canSurvive`` reads off the light engine, is **not
+      judged**: a crop in the dark is kept here and dropped by the game. A
+      melon and a pumpkin ask nothing of what is under them;
+    * farmland under a block that is solid (``isSolid``) and that the
+      game's ``maintains_farmland`` tag does not name -- the crops, the
+      stems, a torchflower, a moving piston and a fence gate keep it -- which
+      turns to dirt at its next update from above, and what grows on it
+      goes (``"covered farmland"``) -- with an ``overlay``, only farmland
+      the plan lays itself (below). Dry bare farmland, which the game
+      turns to dirt on a random tick, is not reported: :func:`near_water`
+      asks whether farmland keeps moist;
     * a chest -- any of the eleven, ender and copper chests included --
       under a block that conducts power, which the game will not open
       (``"blocked chest"``; a double chest blocked at either half opens at
@@ -1777,8 +1952,17 @@ def unsupported(save, corner1, corner2, *, overlay=None,
     it is written. Every block, the plan's and the world's, is judged as
     the game loads it: a property a state leaves out takes its block's
     default, so a bare ``wall_torch`` is one facing north, and hangs on the
-    block south of it or on nothing. Sections whose palettes hold nothing
-    fragile are skipped unread. Rails are :meth:`~heaton_voxel.craft.build.Railway.verify`'s
+    block south of it or on nothing. A plan answers for the farmland it
+    lays, and not for the world's farmland it builds over: with an
+    ``overlay``, ``"covered farmland"`` is reported only at a cell the
+    plan writes farmland into -- farmland it lays under a solid block, its
+    own or the world's -- while a plan's block set on the world's farmland,
+    a tree's trunk or a fill over a field, raises nothing, since a build
+    over a field is no fault of the build, and every writer's pre-write
+    audit reads through an overlay. Read without one, as ``finish()`` and
+    :func:`~heaton_voxel.craft.audit.audit` read the world once it is
+    built, every covered farmland is reported, the world's included.
+    Sections whose palettes hold nothing fragile are skipped unread. Rails are :meth:`~heaton_voxel.craft.build.Railway.verify`'s
     business, and are not looked at here.
     """
     plan = read_overlay(overlay)
@@ -1811,7 +1995,7 @@ def unsupported(save, corner1, corner2, *, overlay=None,
                 if container is None:
                     continue
                 wanted = {i for i, state in enumerate(container.palette)
-                          if _fragile(state.name)}
+                          if _candidate(state.name)}
                 if not wanted:
                     continue
                 indices = container.indices()
@@ -1825,7 +2009,7 @@ def unsupported(save, corner1, corner2, *, overlay=None,
                         candidates[(x, y, z)] = container.palette[slot]
     for cell, state in plan.items():
         if (x0 <= cell[0] <= x1 and y0 <= cell[1] <= y1 and z0 <= cell[2] <= z1):
-            if _fragile(state.name):
+            if _candidate(state.name):
                 candidates[cell] = state
             else:
                 candidates.pop(cell, None)
@@ -1834,7 +2018,12 @@ def unsupported(save, corner1, corner2, *, overlay=None,
     for cell in sorted(candidates):
         state = block_at(*cell)
         if state is not None:
-            faults.extend(_check(block_at, cell, state))
+            found = _check(block_at, cell, state)
+            if overlay is not None and cell not in plan:
+                # A plan answers for the farmland it lays alone.
+                found = [fault for fault in found
+                         if fault.kind != "covered farmland"]
+            faults.extend(found)
     return faults
 
 

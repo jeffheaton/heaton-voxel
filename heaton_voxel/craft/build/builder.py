@@ -369,16 +369,18 @@ class BuildFinish:
         self.machines = list(machines)
         #: How many machines it checked again.
         self.machines_checked = machines_checked
-        #: For a machine the game has run (proof ``run`` or ``equivalent``),
-        #: each entry its signal check did not judge, opened ``machine
-        #: '<name>': not judged: ``; below those levels each is a fault in
-        #: :attr:`machines` instead, so nothing it did not judge goes
-        #: unnamed.
+        #: For a machine the game has run (proof ``run``, ``equivalent`` or
+        #: ``tiled``), each entry its signal check did not judge, opened
+        #: ``machine '<name>': not judged: ``; below those levels each is a
+        #: fault in :attr:`machines` instead, so nothing it did not judge
+        #: goes unnamed.
         self.machines_unjudged = list(machines_unjudged)
         #: Each stroke of a machine found away from rest -- out, its arm
         #: out and its blocks moved, or mid-stroke, a moving piston in its
-        #: cells -- opened ``machine '<name>': not at rest: ``. Never a
-        #: fault: a machine somebody left out is named and passed.
+        #: cells -- and each cell its rule lets grow found holding what
+        #: grows there (``grown: <cell> holds <block>``), opened ``machine
+        #: '<name>': not at rest: ``. Never a fault: a machine somebody
+        #: left out, or a farm that has grown, is named and passed.
         self.machines_not_at_rest = list(machines_not_at_rest)
 
     def __repr__(self) -> str:
@@ -2500,12 +2502,14 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
           a signal or a block brought within its reach, is found. What its
           signal check did not judge is a fault there for a machine the
           game has not run, and is listed in ``machines_unjudged`` for one
-          it has. A stroke found away from rest -- out, or mid-stroke -- is
-          read by its pose, its motion judged from its rest, and named in
+          it has (proof ``run``, ``equivalent`` or ``tiled``). A stroke
+          found away from rest -- out, or mid-stroke -- is read by its pose,
+          its motion judged from its rest, and named in
           ``machines_not_at_rest``, never a fault, its blocks held
-          conserved mid-stroke. Only writes are settled: a session that
-          wrote no block -- its machines all stood already, or it spawned
-          entities alone,
+          conserved mid-stroke; so is a cell its rule lets grow found
+          holding what grows there, as ``grown: <cell> holds <block>``.
+          Only writes are settled: a session that wrote no block -- its
+          machines all stood already, or it spawned entities alone,
           a stamp of voids carrying them -- gets this pass alone, the
           others empty. A session that did neither has nothing to settle,
           an ``NBTError``.

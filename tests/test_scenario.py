@@ -43,11 +43,11 @@ from heaton_voxel.craft.build.machines import HopperRun, LampSwitch, proven, rig
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines.layout import layout_digest, layout_text
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, Case, Delay, Drop, Expect, Holds, Lying, Press, Pulse, Put,
+    FACINGS, FRAMES, Case, Delay, Drop, Expect, Grow, Holds, Lying, Press, Pulse, Put,
     Sample, Scenario, SetTime, Snapshot, Step, Still, Unchanged, Use, Wait, WaitUntil,
     Wake)
 from heaton_voxel.craft.contents import Contents, Occupant, Stack
-from heaton_voxel.craft.errors import IllegalItem
+from heaton_voxel.craft.errors import IllegalBlock, IllegalItem
 from heaton_voxel.craft.geometry import COMPASS, Frame
 from heaton_voxel.craft.noise import cell_hash
 from heaton_voxel.nbt import (NBTError, TagByte, TagCompound, TagFloat, TagInt,
@@ -85,12 +85,17 @@ def shipped(name: str):
 #: and their twins, which the core set's lighting and clocks added; and
 #: ``entrances.json``, HatchEntrance and HiddenDoor and their twins,
 #: ``doors3.json``, PistonDoor3 and its twin, and ``locks.json``,
-#: CombinationLock and its twin, which the core set's doors and lock added.
+#: CombinationLock and its twin, which the core set's doors and lock added;
+#: and ``smelters.json``, SmelterArray and its twin, ``canes.json``,
+#: CaneFarm and its twin, and ``gourds.json``, GourdFarm of pumpkins and of
+#: melons and the pumpkin farm's twin, which the core set's smelter and
+#: farms added.
 #: A phase that vendors a family adds it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "clocks.json", "doors.json",
-                "doors3.json", "entrances.json", "itemways.json", "lights.json",
-                "locks.json", "motion.json", "parts.json", "pistons.json",
-                "sensors.json", "sorters.json")
+FAMILY_FILES = ("amenities.json", "bench.json", "canes.json", "clocks.json",
+                "doors.json", "doors3.json", "entrances.json", "gourds.json",
+                "itemways.json", "lights.json", "locks.json", "motion.json",
+                "parts.json", "pistons.json", "sensors.json", "smelters.json",
+                "sorters.json")
 
 
 def shipped_names() -> list:
@@ -175,6 +180,8 @@ EVERY_STEP = (
     Holds("chest", "minecraft:stone", 64, within=640, name="all_in"),
     Lying((1, 0, -2), (6, 1, 2), "minecraft:stone", 1),
     Lying("spill", (6, 1, 2), None, 0, within=40, name="spilled"),
+    Grow((0, 2, 0), (0, 4, 2), 40),
+    Grow("bed", (2, 3, 0), 600, until=("stem", "minecraft:attached_pumpkin_stem")),
 )
 
 
@@ -331,8 +338,7 @@ class StepTests(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
 
     def test_reserved_ops_are_refused_naming_their_phase(self):
-        for op, phase in (("spawn", "phase 4"), ("player", "phase 5"),
-                          ("random_tick", "phase MC")):
+        for op, phase in (("spawn", "phase 4"), ("player", "phase 5")):
             with self.subTest(op=op):
                 with self.assertRaises(NBTError) as caught:
                     Step.from_json([op, {}])
@@ -384,7 +390,7 @@ class StepTests(unittest.TestCase):
 
     def test_the_stimuli_are_the_steps_that_work_a_machine(self):
         stimuli = {type(step) for step in EVERY_STEP if step.stimulus}
-        self.assertEqual(stimuli, {Use, Press, Pulse, Drop, SetTime, Put})
+        self.assertEqual(stimuli, {Use, Press, Pulse, Drop, SetTime, Put, Grow})
         self.assertEqual(set(sc.STIMULI), stimuli)
 
     def test_a_repr_reads_as_the_constructor(self):
@@ -1226,7 +1232,7 @@ class ItemStepTests(unittest.TestCase):
             (["lying", {"count": 0, "from": [0, 0, 0]}],
              "step 'lying' needs the parameter 'to'"),
             (["put", {"at": [0, 0, 0], "item": "minecraft:stone", "within": 2}],
-             "step 'put' has no parameter 'within' in scenario format 3"),
+             "step 'put' has no parameter 'within' in scenario format 4"),
             (["holds", {"at": [0, 0, 0], "count": 0, "slot": 1}], "no parameter 'slot'"),
             (["lying", {"at": [0, 0, 0], "count": 0, "from": [0, 0, 0],
                         "to": [0, 0, 0]}], "no parameter 'at'"),
@@ -1499,15 +1505,16 @@ class ItemStepTests(unittest.TestCase):
 
 class FormatTests(unittest.TestCase):
     """Format 2 is format 1's steps and three more, format 3 is format 2's
-    and :class:`Still`, and neither moves a digest: the header a scenario's
+    and :class:`Still`, format 4 is format 3's and :class:`Grow`, and none
+    moves a digest: the header a scenario's
     digest is taken after has said ``scenario 1`` since format 1. So the
     scenarios the game was given before it digest as they did -- to the
     digests the vendored fixtures hold, read here and never written -- and
     a later format's step moves the digest of a scenario it joins, as any
     step does."""
 
-    def test_the_format_is_three_and_its_digest_is_taken_after_format_ones_header(self):
-        self.assertEqual(sc.SCENARIO_FORMAT, 3)
+    def test_the_format_is_four_and_its_digest_is_taken_after_format_ones_header(self):
+        self.assertEqual(sc.SCENARIO_FORMAT, 4)
         scenario = Scenario("carry", [
             Snapshot("rest"), Wake(), Put((0, 0, 0), "minecraft:iron_ingot", 64),
             Holds((2, 0, 3), "minecraft:iron_ingot", 64, within=640, name="all_in_chest"),
@@ -1561,14 +1568,17 @@ class FormatTests(unittest.TestCase):
             Step.from_json(["put", {}])
         self.assertIn("step 'put' needs the parameter 'at'", str(caught.exception))
         self.assertNotIn("reserved", str(caught.exception))
-        for op, phase in (("spawn", "phase 4"), ("player", "phase 5"),
-                          ("random_tick", "phase MC")):
+        for op, phase in (("spawn", "phase 4"), ("player", "phase 5")):
             with self.subTest(op=op):
                 with self.assertRaises(NBTError) as caught:
                     Step.from_json([op, {}])
                 self.assertIn(f"the step {op!r} is reserved", str(caught.exception))
                 self.assertIn(phase, str(caught.exception))
-                self.assertIn("scenario format 3 has no such step", str(caught.exception))
+                self.assertIn("scenario format 4 has no such step", str(caught.exception))
+        self.assertNotIn("random_tick", sc._RESERVED)
+        self.assertEqual(Step.from_json(["random_tick", {"from": [0, 0, 0], "to": [0, 2, 0],
+                                                         "ticks": 40}]),
+                         Grow((0, 0, 0), (0, 2, 0), 40))
         with self.assertRaises(NBTError) as caught:
             Step.from_json(["sweep", {}])
         for op in ("'sweep'", "holds", "lying", "put", "use", "expect"):
@@ -1786,7 +1796,7 @@ class StillTests(unittest.TestCase):
         refusal(self, lambda: Step.from_json(["still", {}]),
                 "step 'still' needs the parameter 'timeout'")
         refusal(self, lambda: Step.from_json(["still", {"timeout": 2, "at": [0, 0, 0]}]),
-                "step 'still' has no parameter 'at' in scenario format 3")
+                "step 'still' has no parameter 'at' in scenario format 4")
 
     def test_its_refusals_name_its_field(self):
         for value in (72001, -1, True, 2.0, "20", None):
@@ -1817,7 +1827,7 @@ class StillTests(unittest.TestCase):
         self.assertIn("still", sc._OBSERVATION_OPS)
         self.assertNotIn("still", sc._STIMULUS_OPS)
         self.assertEqual(sc.TRAVELS, ("extend", "retract"))
-        self.assertEqual(sc.SCENARIO_FORMAT, 3)
+        self.assertEqual(sc.SCENARIO_FORMAT, 4)
 
     def test_a_format_two_scenarios_digest_is_what_it_was(self):
         on_off, = LampSwitch(casing="minecraft:stone").scenarios()
@@ -1850,6 +1860,136 @@ class StillTests(unittest.TestCase):
                         "scenario 's' names two observations 'out'")
         # Unnamed, two may stand in one scenario, as two unnamed Expects may.
         Scenario("s", [Still(timeout=1), Still(timeout=1)])
+
+
+class GrowTests(unittest.TestCase):
+    """:class:`Grow`, format 4's step: random ticks for a box, op
+    ``random_tick``, a stimulus. Its corners are kept low and high as
+    :class:`Lying` keeps them, its ``until`` is ``(cell, block id)``, and
+    it maps, resolves and writes as every step does."""
+
+    UNTIL = ((1, 1, 0), "minecraft:attached_pumpkin_stem")
+
+    def test_it_writes_its_json_and_reads_it_back(self):
+        plain = Grow((0, 4, 2), (0, 2, 0), 40)
+        self.assertEqual(plain.to_json(), ["random_tick", {"from": [0, 2, 0], "ticks": 40,
+                                                           "to": [0, 4, 2]}])
+        until = Grow((0, 1, 0), (2, 2, 0), 600, until=self.UNTIL)
+        self.assertEqual(until.to_json(), ["random_tick", {
+            "from": [0, 1, 0], "ticks": 600, "to": [2, 2, 0],
+            "until": {"at": [1, 1, 0], "block": "minecraft:attached_pumpkin_stem"}}])
+        for step in (plain, until, Grow("bed", "top", 2, until=("stem", "minecraft:stone"))):
+            with self.subTest(step=step):
+                data = json.loads(json.dumps(step.to_json()))
+                self.assertEqual(Step.from_json(data), step)
+                self.assertEqual(Grow.from_json(data), step)
+                self.assertEqual(list(data[1]), sorted(data[1]))
+                self.assertEqual(eval(repr(step), vars(sc)), step)
+                self.assertEqual(pickle.loads(pickle.dumps(step)), step)
+        self.assertEqual((until.low, until.high, until.ticks, until.until),
+                         ((0, 1, 0), (2, 2, 0), 600, self.UNTIL))
+        self.assertIsNone(plain.until)
+
+    def test_its_refusals_name_its_field(self):
+        # A growth of 1 ends in the tick after its step without ticking it.
+        for value in (0, 1, 72001, True, 2.0, None):
+            with self.subTest(ticks=value):
+                refusal(self, lambda: Grow((0, 0, 0), (0, 1, 0), value),
+                        f"Grow: ticks is a whole number from 2 to 72000, not {value!r}")
+        self.assertEqual(Grow((0, 0, 0), (0, 1, 0), 2).ticks, 2)
+        self.assertEqual(Grow((0, 0, 0), (0, 1, 0), 72000).ticks, 72000)
+        # An until block the game lacks is refused here, with the nearest
+        # spellings, not by the driver inside a launched game.
+        with self.assertRaises(IllegalBlock) as caught:
+            Grow((0, 0, 0), (0, 1, 0), 5, until=((0, 1, 0), "minecraft:pumkin"))
+        self.assertIn("Grow: until's block: minecraft:pumkin is not a block the game has",
+                      str(caught.exception))
+        self.assertEqual(caught.exception.suggestions[0], "minecraft:pumpkin")
+        refusal(self, lambda: Step.from_json(["random_tick", {
+            "from": [0, 0, 0], "to": [0, 0, 0], "ticks": 5,
+            "until": {"at": [0, 0, 0], "block": "minecraft:not_a_block"}}]),
+                "minecraft:not_a_block is not a block the game has")
+        refusal(self, lambda: Grow("Bed", (0, 1, 0), 1), "Grow: low")
+        refusal(self, lambda: Grow((0, 0, 0), (0, 1), 1), "Grow: high")
+        for until in ((0, 0, 0), "stem", ((0, 0, 0),), {"at": (0, 0, 0)}):
+            with self.subTest(until=until):
+                refusal(self, lambda: Grow((0, 0, 0), (0, 1, 0), 1, until=until),
+                        "Grow: until is (cell, block id)")
+        refusal(self, lambda: Grow((0, 0, 0), (0, 1, 0), 1, until=((0, 0, 0), "stone")),
+                "Grow: until's block is an id of the form namespace:path")
+        refusal(self, lambda: Grow((0, 0, 0), (0, 1, 0), 1, until=((0, 0), "minecraft:a")),
+                "Grow: until's cell")
+        refusal(self, lambda: Step.from_json(["random_tick", {"from": [0, 0, 0],
+                                                              "to": [0, 0, 0]}]),
+                "step 'random_tick' needs the parameter 'ticks'")
+        refusal(self, lambda: Step.from_json(["random_tick", {
+            "from": [0, 0, 0], "to": [0, 0, 0], "ticks": 1, "until": [[0, 0, 0], "a:b"]}]),
+                "its until is a JSON object of 'at' and 'block'")
+        refusal(self, lambda: Step.from_json(["random_tick", {
+            "from": [0, 0, 0], "to": [0, 0, 0], "ticks": 1, "every": 2}]),
+                "step 'random_tick' has no parameter 'every' in scenario format 4")
+
+    def test_it_is_a_stimulus_that_runs_beside_the_steps(self):
+        step = Grow((0, 1, 0), (1, 1, 2), 40)
+        self.assertTrue(step.stimulus)
+        self.assertIn(Grow, sc.STIMULI)
+        self.assertIn("random_tick", sc._STIMULUS_OPS)
+        self.assertNotIn(Grow, sc._OBSERVATIONS)
+        self.assertIsNone(step.measure)
+        self.assertEqual(step._span(), (0, 40))
+        self.assertEqual(Scenario("g", [Wake(), step, Wait(8)]).length(), 20 + 40)
+        self.assertEqual(Scenario("g", [Wake(), step, Wait(80)]).length(), 20 + 80)
+        # Held by the at-rest rule as any stimulus: after a Wake(changes=0).
+        layout = lamp_line()
+        refusal(self, lambda: sc.compile_cases("r", "parts", layout, [Scenario("g", [step])],
+                                               frames=(("south", False),)),
+                "is a stimulus before a Wake(changes=0)")
+        woken = sc.compile_cases("r", "parts", layout, [Scenario("g", [Wake(), step])],
+                                 frames=(("south", False),))
+        self.assertEqual(len(woken), 1)
+
+    def test_corners_are_kept_low_and_high_and_ports_resolve(self):
+        self.assertEqual(Grow((2, 0, 3), (0, 4, 1), 5), Grow((0, 0, 1), (2, 4, 3), 5))
+        ported = Grow((9, 9, 9), "spill", 5, until=("stem", "minecraft:stone"))
+        self.assertEqual((ported.low, ported.high), ((9, 9, 9), "spill"))
+        self.assertEqual(set(ported.cells()), {(9, 9, 9), "spill", "stem"})
+        resolved, = Scenario("g", [ported]).resolved(
+            {"spill": (0, 2, 0), "stem": (1, 1, 1)}).steps
+        self.assertEqual((resolved.low, resolved.high, resolved.until),
+                         ((0, 2, 0), (9, 9, 9), ((1, 1, 1), "minecraft:stone")))
+        self.assertEqual(Grow((0, 0, 0), (1, 1, 1), 2).cells(), ((0, 0, 0), (1, 1, 1)))
+
+    def test_it_turns_through_all_eight_frames(self):
+        """Compiled through each frame, a Grow's corners and its until cell
+        go where a Use at each of those cells goes, the corners taken low
+        and high again, its block and ticks as given, and the turned step
+        writes and reads back."""
+        low, high, until = (0, 1, 0), (5, 1, 2), (3, 1, 2)
+        scenario = Scenario("grow", [Wake(), Use(low), Use(high), Use(until),
+                                     Grow(high, low, 40, until=(until, "minecraft:pumpkin"))])
+        cases = sc.compile_cases("bench.grow", "bench", lamp_line(), [scenario])
+        self.assertEqual([(c.facing, c.mirrored) for c in cases], list(FRAMES))
+        for case in cases:
+            with self.subTest(frame=(case.facing, case.mirrored)):
+                _, a, b, c, grow = case.scenario.steps
+                self.assertEqual(grow.low, tuple(map(min, a.at, b.at)))
+                self.assertEqual(grow.high, tuple(map(max, a.at, b.at)))
+                self.assertEqual(grow.until, (c.at, "minecraft:pumpkin"))
+                self.assertEqual(grow.ticks, 40)
+                self.assertEqual(Step.from_json(json.loads(json.dumps(grow.to_json()))),
+                                 grow)
+                self.assertEqual(case.local.steps[4], scenario.steps[4])
+        self.assertEqual(len({case.scenario.steps[4] for case in cases}), 8)
+
+    def test_a_scenario_without_one_digests_as_it_did(self):
+        """Format 4 adds a step and moves no digest: a scenario written in
+        earlier formats' steps digests to what the fixtures hold (held for
+        every committed record by ``tests/test_probe_machines.py``), and a
+        Grow joined to one moves it, as any step does."""
+        on_off, = LampSwitch(casing="minecraft:stone").scenarios()
+        self.assertEqual(on_off.digest(), ON_OFF_DIGEST)
+        joined = Scenario("on_off", on_off.steps + (Grow((0, 0, 0), (0, 0, 0), 2),))
+        self.assertNotEqual(joined.digest(), ON_OFF_DIGEST)
 
 
 class PoseTests(unittest.TestCase):
@@ -2490,6 +2630,112 @@ ORDERED = {
         "two hoppers act on the minecraft:chest at (0, 0, 0) -- (1, 0, 0) pushes "
         "into it, (0, 1, 0) pushes into it -- " + TICKER_WHY),
 }
+
+
+#: A furnace of each kind, facing south.
+FURNACES = ("minecraft:furnace[facing=south,lit=false]",
+            "minecraft:smoker[facing=south,lit=false]",
+            "minecraft:blast_furnace[facing=south,lit=false]")
+
+
+class FurnaceTickerTests(unittest.TestCase):
+    """A furnace's three faces: a hopper over it reaches slot 0 alone, one
+    beside it slot 1 alone and one under it pulls slots 2 and 1
+    (``AbstractFurnaceBlockEntity``, javap 26.3), so one hopper on each is
+    no race, in every turn and hand, while two on one face are, and so is
+    the same three round a chest."""
+
+    @staticmethod
+    def fed(furnace, *, beside=("west",)) -> dict:
+        """A furnace at (1, 1, 1) with a hopper over it pushing down, one
+        under it pulling and pushing east into a chest, and one beside it on
+        each side of ``beside`` pushing in."""
+        cells = {(1, 1, 1): furnace, (1, 2, 1): HOPPER["down"],
+                 (1, 0, 1): HOPPER["east"], (2, 0, 1): CHEST}
+        for side in beside:
+            dx, dz = COMPASS[side]
+            toward = {"north": "south", "south": "north", "west": "east",
+                      "east": "west"}[side]
+            cells[(1 + dx, 1, 1 + dz)] = HOPPER[toward]
+        return cells
+
+    def test_one_hopper_on_each_face_is_no_race_in_every_frame(self):
+        for furnace in FURNACES:
+            for side in ("north", "south", "west", "east"):
+                layout = stood(self.fed(furnace, beside=(side,)))
+                for facing, mirrored in FRAMES:
+                    with self.subTest(furnace=furnace, side=side,
+                                      frame=(facing, mirrored)):
+                        self.assertIsNone(sc.ticker_ordered(turned(layout, facing,
+                                                                   mirrored)))
+        # Fewer faces fed is no race either.
+        only = {(1, 1, 1): FURNACES[0], (1, 2, 1): HOPPER["down"],
+                (1, 0, 1): HOPPER["east"], (2, 0, 1): CHEST}
+        self.assertIsNone(sc.ticker_ordered(stood(only)))
+
+    def test_two_hoppers_on_one_face_keep_their_sentence(self):
+        for furnace in FURNACES:
+            name = furnace.split("[")[0]
+            with self.subTest(furnace=furnace):
+                self.assertEqual(
+                    sc.ticker_ordered(stood(self.fed(furnace, beside=("west", "east")))),
+                    f"four hoppers act on the {name} at (1, 1, 1) -- (1, 0, 1) pulls from "
+                    f"it, (0, 1, 1) pushes into it, (2, 1, 1) pushes into it, (1, 2, 1) "
+                    f"pushes into it -- " + TICKER_WHY)
+                for facing, mirrored in FRAMES:
+                    turned_layout = turned(stood(self.fed(furnace, beside=("north", "south"))),
+                                           facing, mirrored)
+                    self.assertIsNotNone(sc.ticker_ordered(turned_layout))
+
+    def test_slot_one_reached_from_the_side_or_below_is_named(self):
+        """Slot 1 takes fuel, or an empty bucket while it holds none, and
+        lets an empty or a water bucket out through the bottom
+        (``canPlaceItem``, ``canTakeItemThroughFace``, javap 26.3), and a wet
+        sponge finished over an empty bucket fills it (``burn``): so
+        ``_furnace_slot_one`` names each furnace a hopper beside it pushing
+        in, or one under it, reaches, which the probe asks before a wet
+        sponge is brought to one; a hopper over it alone reaches no slot 1,
+        and the docstring bounds the furnace's exemption by it."""
+        for furnace in FURNACES:
+            for facing, mirrored in FRAMES:
+                with self.subTest(furnace=furnace, frame=(facing, mirrored)):
+                    layout = turned(stood(self.fed(furnace)), facing, mirrored)
+                    found = sc._furnace_slot_one(layout)
+                    self.assertEqual(len(found), 1)
+                    self.assertEqual(sc.layout_cells(layout)[found[0]].name,
+                                     furnace.split("[")[0])
+        over = {(1, 1, 1): FURNACES[0], (1, 2, 1): HOPPER["down"]}
+        self.assertEqual(sc._furnace_slot_one(stood(over)), [])
+        away = {(1, 1, 1): FURNACES[0], (0, 1, 1): HOPPER["west"]}
+        self.assertEqual(sc._furnace_slot_one(stood(away)), [])
+        under = {(1, 1, 1): FURNACES[0], (1, 0, 1): HOPPER["east"]}
+        self.assertEqual(sc._furnace_slot_one(stood(under)), [(1, 1, 1)])
+        side = {(1, 1, 1): FURNACES[0], (0, 1, 1): HOPPER["east"]}
+        self.assertEqual(sc._furnace_slot_one(stood(side)), [(1, 1, 1)])
+        self.assertEqual(sc._furnace_slot_one(stood(self.fed(CHEST))), [])
+        self.assertEqual(sc._SLOT_ONE_TURNER, "minecraft:wet_sponge")
+        words = " ".join(sc.ticker_ordered.__doc__.split())
+        self.assertIn("no race for what it smelts and burns", words)
+        self.assertIn("or an empty bucket while it holds none", words)
+        self.assertIn("only an empty bucket or a water bucket", words)
+
+    def test_the_same_faces_round_a_chest_race(self):
+        self.assertEqual(
+            sc.ticker_ordered(stood(self.fed(CHEST))),
+            "three hoppers act on the minecraft:chest at (1, 1, 1) -- (1, 0, 1) pulls "
+            "from it, (0, 1, 1) pushes into it, (1, 2, 1) pushes into it -- " + TICKER_WHY)
+
+    def test_a_smelter_array_is_no_race(self):
+        """Three furnaces in a row, each fed ore from above and fuel from
+        behind, their outputs pulled into a line of hoppers to one chest,
+        as the core set's smelter array stands."""
+        cells = {(3, 0, 1): CHEST}
+        for k in range(3):
+            cells.update({(k, 2, 1): HOPPER["down"], (k, 1, 1): FURNACES[0],
+                          (k, 1, 0): HOPPER["south"], (k, 0, 1): HOPPER["east"]})
+        for facing, mirrored in FRAMES:
+            with self.subTest(frame=(facing, mirrored)):
+                self.assertIsNone(sc.ticker_ordered(turned(stood(cells), facing, mirrored)))
 
 
 class TickerTests(unittest.TestCase):
@@ -3496,7 +3742,8 @@ class VerdictTests(unittest.TestCase):
         rigs, LampSwitch, HopperRun, RetractableBridge, PistonDoor(2, 2),
         ItemSorter, ObserverTap, SwitchedLights, NightLights, RepeaterClock,
         HopperClock, DaylightClock, HatchEntrance, HiddenDoor,
-        PistonDoor3 and CombinationLock -- so a fixture lost, or the whole
+        PistonDoor3, CombinationLock, SmelterArray, CaneFarm and GourdFarm
+        -- so a fixture lost, or the whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
         to the list."""
@@ -3562,7 +3809,11 @@ class VerdictTests(unittest.TestCase):
                     travels=None if case.get("travels") is None
                     else tuple((pose, tuple(((x, y, z), word) for x, y, z, word in seen))
                                for pose, seen in case["travels"]),
-                    klass=case.get("class"), placed_class=case.get("placed_class"))
+                    klass=case.get("class"), placed_class=case.get("placed_class"),
+                    tiling=case.get("tiling"), placed_tiling=case.get("placed_tiling"),
+                    tiles=case.get("tiles"),
+                    items=None if case.get("items") is None
+                    else tuple(tuple(filling) for filling in case["items"]))
                     for case in data["cases"]))
                 for pin, found in table.items():
                     self.assertEqual({verdict.family for verdict in found}, {data["family"]})
@@ -3614,6 +3865,13 @@ class VerdictTests(unittest.TestCase):
     #: judged them.
     PHASE_THREE_BENCH = ("bench.clear_order", "bench.ticker_race_2")
 
+    #: The bench's self-tests the core set's third group added -- a sugar
+    #: cane grown by the driver's growth step (``random_tick``) until it
+    #: stands three high, and its twin, the cane on stone, which grows
+    #: nothing -- which the run that vendored every family again on
+    #: 2026-12-01 wrote beside the ten.
+    GROUP_THREE_BENCH = ("bench.random_tick", "bench.random_tick_twin")
+
     def test_the_bench_fixture_holds_each_self_test_as_the_game_judged_it(self):
         """``bench.json``, the bench's own self-tests, through both loaders:
         ``bench.lamp_line`` passed in all eight frames, every copy
@@ -3621,17 +3879,31 @@ class VerdictTests(unittest.TestCase):
         wake changing nothing, the lamp lit 2 ticks and dark 6 after each
         use; its twin failed in every copy; the observer pair passed, the
         one at rest at a copy an execution, the one firing by its wake's
-        own change; and the race varied, every copy holding. It holds the
-        five phase 1 vendored, the three phase 2 added
-        (:data:`PHASE_TWO_BENCH`) and the two phase 3 added
-        (:data:`PHASE_THREE_BENCH`), and no rule but those: every family was
-        vendored again by phase 3's run, so none is missing."""
+        own change; and the race varied, every copy holding. The cane
+        grown by the growth step stood three high 31 ticks after it began
+        in all ten copies, its traces free to differ, since the level's
+        random picks which tick grows it, and the growth noted as play
+        (``proven.PLAYED``, sugar cane's ``age``); its twin grew nothing in
+        any copy. It holds the five phase 1 vendored, the three phase 2
+        added (:data:`PHASE_TWO_BENCH`), the two phase 3 added
+        (:data:`PHASE_THREE_BENCH`) and the two the third group added
+        (:data:`GROUP_THREE_BENCH`), and no rule but those: every family
+        was vendored again by the third group's run, so none is missing."""
         table, read = loaded("bench.json")
         records: dict = {}
         for record in read:
             records.setdefault(record.rule, []).append(record)
         self.assertEqual(sorted(records), sorted(self.PHASE_ONE_BENCH + self.PHASE_TWO_BENCH
-                                                 + self.PHASE_THREE_BENCH))
+                                                 + self.PHASE_THREE_BENCH
+                                                 + self.GROUP_THREE_BENCH))
+        grown, = records["bench.random_tick"]
+        self.assertEqual((grown.verdict, grown.deterministic, grown.held, grown.copies,
+                          grown.wake_changes, grown.measures, grown.game),
+                         ("pass", False, 10, 10, 0, {"grown": 31}, "26.3"))
+        ungrown, = records["bench.random_tick_twin"]
+        self.assertEqual((ungrown.verdict, ungrown.held, ungrown.copies,
+                          ungrown.measures), ("fail", 0, 10, {"grown": None}))
+        self.assertIn("age", proven.PLAYED["minecraft:sugar_cane"])
         lamp = records["bench.lamp_line"]
         self.assertEqual([(r.facing, r.mirrored) for r in lamp], list(FRAMES))
         for record in lamp:

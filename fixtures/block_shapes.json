@@ -47,7 +47,9 @@
   "supports_pumpkin_stem": ["minecraft:farmland"],
   "supports_pumpkin_stem_fruit": ["minecraft:coarse_dirt","minecraft:dirt","minecraft:farmland","minecraft:grass_block","minecraft:moss_block","minecraft:mud","minecraft:muddy_mangrove_roots","minecraft:mycelium","minecraft:pale_moss_block","minecraft:podzol","minecraft:rooted_dirt"],
   "supports_stem_crops": ["minecraft:farmland"],
-  "supports_stem_fruit": ["minecraft:coarse_dirt","minecraft:dirt","minecraft:farmland","minecraft:grass_block","minecraft:moss_block","minecraft:mud","minecraft:muddy_mangrove_roots","minecraft:mycelium","minecraft:pale_moss_block","minecraft:podzol","minecraft:rooted_dirt"]
+  "supports_stem_fruit": ["minecraft:coarse_dirt","minecraft:dirt","minecraft:farmland","minecraft:grass_block","minecraft:moss_block","minecraft:mud","minecraft:muddy_mangrove_roots","minecraft:mycelium","minecraft:pale_moss_block","minecraft:podzol","minecraft:rooted_dirt"],
+  "maintains_farmland": ["minecraft:acacia_fence_gate","minecraft:attached_melon_stem","minecraft:attached_pumpkin_stem","minecraft:bamboo_fence_gate","minecraft:beetroots","minecraft:birch_fence_gate","minecraft:carrots","minecraft:cherry_fence_gate","minecraft:crimson_fence_gate","minecraft:dark_oak_fence_gate","minecraft:jungle_fence_gate","minecraft:mangrove_fence_gate","minecraft:melon_stem","minecraft:moving_piston","minecraft:oak_fence_gate","minecraft:pale_oak_fence_gate","minecraft:pitcher_crop","minecraft:poplar_fence_gate","minecraft:potatoes","minecraft:pumpkin_stem","minecraft:spruce_fence_gate","minecraft:torchflower","minecraft:torchflower_crop","minecraft:warped_fence_gate","minecraft:wheat"],
+  "does_not_block_hoppers": ["minecraft:bee_nest","minecraft:beehive"]
  },
  "masks": [
   "0000000000000000000000000000000000000000000000000000000000000000",

@@ -7,7 +7,8 @@ The game's own test server is the oracle for whether a machine behaves:
 is that loop's vocabulary, with no game and no world in it:
 
 * **steps and scenarios** -- the stimuli (:class:`Use`, :class:`Press`,
-  :class:`Pulse`, :class:`Drop`, :class:`SetTime`, :class:`Put`), the holds
+  :class:`Pulse`, :class:`Drop`, :class:`SetTime`, :class:`Put`,
+  :class:`Grow`), the holds
   (:class:`Wait`, :class:`Wake`) and the observations (:class:`Snapshot`,
   :class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`, :class:`Delay`,
   :class:`Sample`, :class:`Holds`, :class:`Lying`, :class:`Still`), as
@@ -44,11 +45,11 @@ written, never changes. Format 2 is format 1's steps and three more:
 :class:`Put`, :class:`Holds` and :class:`Lying`; format 3 is format 2's and
 :class:`Still`, which holds until no piston of the box is moving, and whose
 snapshots taken at once after it are the scenario's poses
-(:meth:`Scenario.poses`). Every item a step names
+(:meth:`Scenario.poses`); format 4 is format 3's and :class:`Grow`, random
+ticks for a box. Every item a step names
 is held by the item checks (``craft.iteminfo``) and kept as the whole id
-they give back, a bare name being minecraft's. The ops ``spawn`` (phase 4),
-``player`` (5) and ``random_tick`` (MC) are reserved, and refused naming
-their phase.
+they give back, a bare name being minecraft's. The ops ``spawn`` (phase 4)
+and ``player`` (5) are reserved, and refused naming their phase.
 
 ===============  ============  ============================================
 step             op            what it does
@@ -97,14 +98,19 @@ step             op            what it does
                                it, two readings running, or ``timeout``
                                ticks after the last stimulus; an
                                assertion, and named, a measure
+``Grow``         random_tick   every cell of a box that ticks at random
+                               given a random tick once a game tick, for
+                               ``ticks`` or ``until`` a cell holds a
+                               block, in the background; a stimulus, and
+                               the case is judged on its expectations alone
 ===============  ============  ============================================
 
 **A scenario's digest** is the hex sha256 of ``b"heaton-voxel scenario
 1\\n"`` and the canonical JSON of ``{"steps": [...]}`` (keys sorted, no
 spaces, ASCII): the scenario's own name is not in it, so renaming one
 reruns nothing, while a step's name is, since it names an observation. The
-header has said ``scenario 1`` since format 1, and formats 2 and 3 only add
-steps, so no scenario written in an earlier format's steps digests
+header has said ``scenario 1`` since format 1, and formats 2, 3 and 4 only
+add steps, so no scenario written in an earlier format's steps digests
 otherwise.
 
 **Cases.** :func:`compile_cases` turns a layout schematic and its
@@ -182,9 +188,10 @@ from ....schem import (Schematic, directional_leftovers, properties_mirrored,
 from ....schem.structure import STRUCTURE_VOID
 from ....snbt import to_snbt
 from ...block_facts import MAX_PUSH_DEPTH, block_entity_of, classes_of
+from ...blockinfo import check_state
 from ...contents import (Contents, Occupant, entity_version_fault, kind_of, noun,
                          version_fault)
-from ...errors import IllegalItem
+from ...errors import IllegalBlock, IllegalItem
 from ...geometry import COMPASS, turn
 from ...iteminfo import check_item, stack_size
 from . import proven
@@ -194,7 +201,7 @@ __all__ = [
     "Case", "CaseRecord", "Delay", "Drop", "Expect", "FACINGS", "FIXTURE_FORMAT",
     "FOOTPRINT_LOW", "FRAMES", "HashClass", "Holds", "INTERIOR_CLASSES",
     "LOCAL_FAMILY", "Lying", "NEVER_PLAY", "POSITIONAL_BLOCKS", "Press", "Pulse",
-    "Put", "SCENARIO_FORMAT", "Sample", "Scenario", "SetTime", "Snapshot", "Step",
+    "Grow", "Put", "SCENARIO_FORMAT", "Sample", "Scenario", "SetTime", "Snapshot", "Step",
     "STIMULI", "Still", "TRAVELS", "Unchanged", "Use", "Wait", "WaitUntil", "Wake",
     "bucket", "compile_cases", "compile_rig_steps", "covers",
     "failed_text", "fixture_cases", "fixture_verdicts", "hash_class",
@@ -206,12 +213,12 @@ __all__ = [
 ]
 
 #: The scenario format this module writes and reads: format 1's steps,
-#: :class:`Put`, :class:`Holds` and :class:`Lying` (format 2), and
-#: :class:`Still` (format 3). A format that only adds steps or defaulted
-#: parameters moves no digest, since the digest's header stays format 1's;
-#: a change to what a step already means is a new format, and every verdict
-#: pinned to the old one reruns.
-SCENARIO_FORMAT = 3
+#: :class:`Put`, :class:`Holds` and :class:`Lying` (format 2),
+#: :class:`Still` (format 3), and :class:`Grow` (format 4). A format that
+#: only adds steps or defaulted parameters moves no digest, since the
+#: digest's header stays format 1's; a change to what a step already means
+#: is a new format, and every verdict pinned to the old one reruns.
+SCENARIO_FORMAT = 4
 
 #: The words a fixture record's ``travels`` gives each travel it saw: one
 #: extension or one retraction of the piston in a cell.
@@ -297,6 +304,24 @@ def _an_id(value, what: str) -> str:
     if not isinstance(value, str) or not _ID.match(value):
         raise NBTError(f"{what} is an id of the form namespace:path, "
                        f"not {value!r}")
+    return value
+
+
+def _a_block(value, what: str) -> str:
+    """``value`` as the whole id of a block the game has: an id of the form
+    namespace:path (:func:`_an_id`, an NBTError otherwise), held to the
+    generated registry by ``blockinfo.check_state`` -- an
+    :class:`~heaton_voxel.craft.errors.IllegalBlock` naming the step and
+    field first and the nearest real spellings, which the driver would
+    otherwise refuse only inside a launched game."""
+    value = _an_id(value, what)
+    try:
+        check_state(value)
+    except IllegalBlock as refused:
+        near = ", ".join(refused.suggestions)
+        raise IllegalBlock(f"{what}: {value} is not a block the game has"
+                           + (f"; nearest: {near}" if near else ""),
+                           suggestions=refused.suggestions) from None
     return value
 
 
@@ -1406,15 +1431,141 @@ class Still(Step):
         return (self._timeout + 1, 0)
 
 
+class Grow(Step):
+    """Random ticks, a stimulus: from the game tick after the step's, once
+    a game tick, every cell of the box between two corners whose state the
+    game says ticks at random (``isRandomlyTicking``) is handed its own
+    ``randomTick`` with the level's random -- a crop's, a stem's, a cane's
+    growth -- for ``ticks`` (2 to 72000), or until ``until``, ``(cell,
+    block id)``: the first tick that cell holds that block, read after the
+    box was ticked, the block one the game has (``blockinfo.check_state``,
+    refused here rather than by the driver inside a launched game). The bench's rules hold the game's own random ticks at
+    none (``random_tick_speed`` 0), so these are a case's only ones; a
+    fluid is never ticked. Each copy grows on its own: its ``until`` is read
+    in that copy and ends that copy's ticking alone.
+
+    The growth ends at the step's tick plus ``ticks``, as a
+    :class:`Wait` of ``ticks`` ends, so the box takes ``ticks - 1`` random
+    ticks, at the ticks between: a sugar cane on sand beside water, every
+    cell of its column ticked, is three high 31 ticks after the step. So a
+    ``Grow`` of 1 would tick nothing, and is refused; the driver takes 1
+    to 72000. A
+    ``Grow(low, high, 8)`` followed by a ``Wait(8)`` puts its box seven ticks
+    ahead of a growth begun after the wait. The steps go on beside it: it
+    holds nothing, and the execution does not end while it runs.
+
+    **The phase.** The driver gives these ticks in its own call, after the
+    level's whole tick, while the game's own random ticks fall inside it,
+    after its scheduled ticks and before its block events and block
+    entities (``ServerLevel.tick``; ``MinecraftServer.tickChildren`` runs
+    the test framework's tick last; javap, 26.3). So a growth and a piston's
+    stroke inside one game tick are never shown in the game's own order,
+    and a scenario waits ticks between a growth and what it reads.
+
+    **A windowed step after it is the execution's, not the copy's.** Each
+    copy grows at its own pace -- a stem fruits on the level's random --
+    while a step with a window ends only when every copy of the execution
+    has met it or run out its window, and the next step begins for all of
+    them together. So a count on its way up cannot be asked of copies that
+    run at their own pace: by the time the slowest copy has got there,
+    every other may be past it (a melon's slices in its chest, tried on
+    2026-12-01, held in about a fifth of the copies).
+
+    A case whose scenario holds one is judged on its assertions alone,
+    since it draws on the level's random. The corners are kept as the box's
+    ``low`` and ``high``, as :class:`Lying` keeps them; while either is a
+    port's name the two are kept as given. Written ``["random_tick",
+    {"from", "to", "ticks", "until": {"at", "block"}}]``, ``until`` left out
+    where there is none."""
+
+    __slots__ = ("_low", "_high", "_ticks", "_until")
+    op = "random_tick"
+    stimulus = True
+    _fields = ("low", "high", "ticks", "until")
+
+    def __init__(self, low, high, ticks, *, until=None):
+        low = _place(low, "Grow: low")
+        high = _place(high, "Grow: high")
+        if not isinstance(low, str) and not isinstance(high, str):
+            low, high = tuple(map(min, low, high)), tuple(map(max, low, high))
+        if until is not None:
+            if isinstance(until, (str, bytes, Mapping)):
+                pair = None
+            else:
+                try:
+                    pair = tuple(until)
+                except TypeError:
+                    pair = None
+            if pair is None or len(pair) != 2:
+                raise NBTError(f"Grow: until is (cell, block id), or None, "
+                               f"not {until!r}")
+            until = (_place(pair[0], "Grow: until's cell"),
+                     _a_block(pair[1], "Grow: until's block"))
+        self._set(low=low, high=high,
+                  ticks=_ranged(ticks, 2, _MAX_TICKS, "Grow: ticks"), until=until)
+
+    low = property(lambda self: self._low,
+                   doc="The box's low corner, or a port's name until resolved.")
+    high = property(lambda self: self._high,
+                    doc="The box's high corner, or a port's name until resolved.")
+    ticks = property(lambda self: self._ticks, doc="How long, 2 to 72000.")
+    until = property(lambda self: self._until,
+                     doc="``(cell, block id)`` that ends it, or None.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._low), repr(self._high), repr(self._ticks)]
+        if self._until is not None:
+            parts.append(f"until={self._until!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"from": _json_place(self._low), "to": _json_place(self._high),
+                        "ticks": self._ticks}
+        if self._until is not None:
+            params["until"] = {"at": _json_place(self._until[0]),
+                               "block": self._until[1]}
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("from", "ticks", "to", "until"),
+                         ("from", "ticks", "to"))
+        until = params.get("until")
+        if until is not None:
+            if not isinstance(until, Mapping) or set(until) != {"at", "block"}:
+                raise NBTError(f"step {cls.op!r}: its until is a JSON object of "
+                               f"'at' and 'block', not {until!r}")
+            until = (until["at"], until["block"])
+        return cls(params["from"], params["to"], params["ticks"], until=until)
+
+    def cells(self) -> tuple:
+        if self._until is None:
+            return (self._low, self._high)
+        return (self._low, self._high, self._until[0])
+
+    def _with(self, cell):
+        until = None if self._until is None else (cell(self._until[0]), self._until[1])
+        return Grow(cell(self._low), cell(self._high), self._ticks, until=until)
+
+    def _mapped(self, cell, props):
+        return self._with(cell)
+
+    def _resolved(self, lookup):
+        return self._with(lookup)
+
+    def _span(self):
+        return (0, self._ticks)
+
+
 #: The steps that work a machine. A window counts from the last of them.
-STIMULI = (Use, Press, Pulse, Drop, SetTime, Put)
+STIMULI = (Use, Press, Pulse, Drop, SetTime, Put, Grow)
 
 #: Ops later phases bring, refused by name until then.
-_RESERVED = {"spawn": "4", "player": "5", "random_tick": "MC"}
+_RESERVED = {"spawn": "4", "player": "5"}
 
 _BY_OP = {step.op: step for step in (Use, Press, Drop, Pulse, SetTime, Wait, Wake,
                                      Snapshot, WaitUntil, Delay, Sample, Put, Holds,
-                                     Lying, Still)}
+                                     Lying, Still, Grow)}
 
 #: The observations a step's name tells apart, so a scenario names each once.
 _OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying, Still)
@@ -1610,8 +1761,9 @@ class Scenario:
         :class:`Delay`'s, ``block`` None. A props mapping goes in as a new
         dict and must come back a mapping of str to str. A :class:`Put`'s
         and a :class:`Holds`' cell go through ``cell`` as every cell does,
-        and both corners of a :class:`Lying`, taken low and high again
-        after, so a turned box stays a box; none of the three has props.
+        and both corners of a :class:`Lying` or a :class:`Grow`, taken low
+        and high again after, so a turned box stays a box, with a
+        ``Grow``'s ``until`` cell; none of the four has props.
         Both of a case's compile paths turn their props here. Raises
         :class:`NBTError` for a scenario whose ports are not yet
         resolved."""
@@ -2857,6 +3009,70 @@ def _tap(cell, found, states, container, acting, pushes, layout) -> bool:
     return not drained or _has_room(stock)
 
 
+#: The block entities whose container gives each face its own slots, a
+#: furnace's, a smoker's and a blast furnace's
+#: (``AbstractFurnaceBlockEntity``, javap, 26.3).
+_FURNACES = frozenset({"minecraft:furnace", "minecraft:smoker",
+                       "minecraft:blast_furnace"})
+
+
+def _furnace_faces(cell, found, states) -> bool:
+    """Whether the hoppers ``found`` acting on the container at ``cell``
+    are a furnace's three faces (:func:`ticker_ordered` says why that is no
+    race for what it smelts and burns, and why a wet sponge over a bucket
+    is): its block entity a furnace's, a smoker's or a blast furnace's,
+    and the hoppers at most one over it pushing down, at most one beside it
+    pushing in and at most one under it pulling."""
+    kind = block_entity_of(states[cell].name)
+    if kind is None or kind[0] not in _FURNACES:
+        return False
+    faces = {"over": 0, "beside": 0, "under": 0}
+    for at, verb in found:
+        if verb == "pushes into it" and at == _beside(cell, "up"):
+            faces["over"] += 1
+        elif verb == "pushes into it" and at[1] == cell[1]:
+            faces["beside"] += 1
+        elif verb == "pulls from it" and at == _beside(cell, "down"):
+            faces["under"] += 1
+        else:
+            return False
+    return all(count <= 1 for count in faces.values())
+
+
+#: The one item whose smelting turns what slot 1 holds: a wet sponge
+#: finished over an empty bucket fills it with water
+#: (``AbstractFurnaceBlockEntity.burn``, javap, 26.3).
+_SLOT_ONE_TURNER = "minecraft:wet_sponge"
+
+
+def _furnace_slot_one(layout) -> list:
+    """The cells, in ``(y, z, x)`` order, of each furnace, smoker or blast
+    furnace of ``layout`` that a hopper reaches slot 1 of: one beside it
+    pushing in, or one under it, which pulls from it. Where a wet sponge is
+    smelted in one, whether a bucket is in slot 1 in the tick it finishes
+    can turn on the order the game ticks block entities in
+    (:func:`ticker_ordered` says how), so the probe refuses, outside the
+    bench, a case that brings a wet sponge to a layout naming one here.
+    ``layout`` as :func:`ticker_ordered` takes it."""
+    states = _states(layout)
+    found = []
+    for cell in sorted(states, key=_yzx):
+        kind = block_entity_of(states[cell].name)
+        if kind is None or kind[0] not in _FURNACES:
+            continue
+        under = states.get(_beside(cell, "down"))
+        reached = under is not None and under.name == _HOPPER
+        for face in ("north", "south", "east", "west"):
+            at = _beside(cell, face)
+            beside = states.get(at)
+            if (beside is not None and beside.name == _HOPPER
+                    and _beside(at, _taken(beside, "facing", _HOPPER_FACES)) == cell):
+                reached = True
+        if reached:
+            found.append(cell)
+    return found
+
+
 def ticker_ordered(layout):
     """Why ``layout`` behaves as the order the game ticks its block entities
     in decides, or None: a sentence the probe prefixes with the case, which
@@ -2882,7 +3098,7 @@ def ticker_ordered(layout):
     names the first container, in ``(y, z, x)`` order, that
 
     1. two or more hoppers act on, pushing into it or pulling from it, and
-       that is no tap (below); or
+       that is no tap and no furnace fed on its three faces (both below); or
     2. is a hopper whose own push into a container races another hopper
        pulling from it.
 
@@ -2890,9 +3106,54 @@ def ticker_ordered(layout):
     no race: ``tryMoveInItem`` sets an empty receiver's cooldown to ``8 -
     k``, ``k`` one where the receiver has ticked already this game tick
     (javap, 26.3), so its next push lands on one tick in either order, and
-    a line of hoppers handing on is None. What a hopper cart, a hopper's own
-    pickup of item entities, or a block a hopper reaches with no block
-    entity (a composter) does is a later phase's to classify.
+    a line of hoppers handing on is None. What a hopper cart, or a block a
+    hopper reaches with no block entity (a composter), does is a later
+    phase's to classify.
+
+    A hopper's own **pickup** of item entities -- a hopper with no
+    container over it takes what lies in the box over its cell
+    (``HopperBlockEntity.suckInItems``) -- moves the tick an item enters a
+    line of hoppers and never where it goes, wherever every hopper that can
+    reach the item is in one line to one container: whichever of them takes
+    it, the line hands it on to the same place. Both farms of the core
+    set's third group rest on that, each item falling onto the line under
+    it. Any other shape of pickup -- two lines that can reach one item, or
+    a line and a hopper of another -- stays unclassified: nothing here reads
+    where an item will lie, and None does not cover it. A pickup was never a
+    refusal, and this sentence changes no answer.
+
+    A **furnace** is no race for what it smelts and burns. A container
+    whose block entity is a furnace's, a smoker's or a blast furnace's
+    gives each face its own slots (``AbstractFurnaceBlockEntity``, javap,
+    26.3): a hopper over it pushing down reaches slot 0 alone, what it
+    smelts (``SLOTS_FOR_UP``); a hopper beside it pushing in reaches slot 1
+    alone (``SLOTS_FOR_SIDES``), which takes fuel, or an empty bucket while
+    it holds none (``canPlaceItem``); and a hopper under it pulls from
+    slots 2 and 1 (``SLOTS_FOR_DOWN``), taking through the bottom what came
+    out of slot 2 and, of slot 1, only an empty bucket or a water bucket
+    (``canTakeItemThroughFace`` and the item tag
+    ``furnace_fuel_bottom_takeable``). So where the hoppers acting on it
+    are at most one over it pushing down, at most one beside it pushing in
+    and at most one under it pulling, each reaches slots no other reaches,
+    and for what it smelts and burns the order of their tickers and the
+    furnace's own moves the tick an item moves on, by one, and never where
+    it goes or how many are made. A bucket in slot 1 is the exception: a
+    wet sponge finished while slot 1 holds an empty bucket fills it with
+    water (``burn``), so where a bucket enters slot 1 from the side -- or is
+    left there by a lava bucket burned (``consumeFuel``, its crafting
+    remainder) -- and leaves it through the bottom, whether the bucket is
+    there in the tick a sponge finishes, and so whether a water bucket is
+    made, can turn on that order. No rule or scenario here smelts a wet
+    sponge, and the probe refuses, outside the bench, a case that puts,
+    drops or stores one where a hopper reaches a furnace's slot 1
+    (:func:`_furnace_slot_one`). The
+    smelter array of that group bore it out on 2026-12-01, in scratch, a
+    furnace at each of one, two and three units fed so: the first ingot in
+    its chest 210 ticks after the puts in every frame and count, all of them
+    by 617 or 618 at two units by frame, and one trace in all 8 copies of
+    every frame at ``--launches 2 --repeats 4``. Two hoppers on one face --
+    two beside it, each pushing fuel into one slot -- or any other shape
+    keeps its sentence.
 
     A **tap** is a hopper S that two hoppers act on where the order decides
     when an item moves and never where it goes. It is read from what a
@@ -3016,6 +3277,8 @@ def ticker_ordered(layout):
         if len(found) >= 2:
             if _tap(key, found, states, container, acting, pushes, layout):
                 continue
+            if _furnace_faces(key, found, states):
+                continue
             listed = ", ".join(f"{cell} {verb}" for cell, verb in found)
             return (f"{_HOW_MANY.get(len(found), len(found))} hoppers act on "
                     f"{what} -- {listed} -- {_TICKER_WHY}")
@@ -3099,6 +3362,19 @@ class CaseRecord(NamedTuple):
     #: The same of the layout as placed at the record's frame (its
     #: ``placed_class``), or None.
     placed_class: str | None = None
+    #: The tiling digest of the rule's circuit (``Circuit.tiling_digest``,
+    #: the record's ``tiling``), or None where its circuit declares no
+    #: tiles.
+    tiling: str | None = None
+    #: The same of the tiling as placed at the record's frame (its
+    #: ``placed_tiling``), or None.
+    placed_tiling: str | None = None
+    #: How many units the layout holds (its ``tiles``), or None.
+    tiles: int | None = None
+    #: What each unit holds of the tiles' item class, one sorted tuple of
+    #: item ids a unit, or none where the tiles name no class (its
+    #: ``items``); None where the record holds no tiling.
+    items: tuple | None = None
 
 
 def verdicts(pin) -> tuple:
@@ -3230,6 +3506,7 @@ def _check_case(case, index: int, source) -> None:
     need((case.get("class") is None) == (case.get("placed_class") is None),
          "class and placed_class are written together, or neither is: a "
          "class is looked up by both")
+    _check_tiling(case, need)
     if case.get("travels") is not None:
         need(_travels_shaped(case["travels"]), f"travels is a list of [pose, "
              f"[[x, y, z, \"extend\" or \"retract\"], ...]], not "
@@ -3267,6 +3544,7 @@ def _check_case(case, index: int, source) -> None:
                                       <= set(g) for g in groups),
              "a case that varied names at least two groups, each with its "
              "classes and seams")
+    _check_groups_met(case, need)
     # What the counts say of the verdict. A copy holds where nothing it was
     # asked failed: a pass, and a case whose traces split, held in every
     # copy and name no failure; a failure is a copy that did not hold; and
@@ -3291,6 +3569,71 @@ def _check_case(case, index: int, source) -> None:
         need(held == 0, f"the case was expected to fail, and held in {held} of "
              f"its {copies} copies: a case expected to fail holds in none, and "
              f"the run that wrote this would have stopped on it")
+
+
+def _check_groups_met(case, need) -> None:
+    """A record's ``groups_met``, absent unless it keeps fewer groups than
+    its copies split into, which only a failing case whose trace is chance
+    does (``tools/probe_machines.py``, ``recorded_groups``): then a failure,
+    keeping at least one group and fewer than ``groups_met``, and those it
+    keeps standing for fewer copies than it ran, at least one copy for
+    each group it left out."""
+    met = case.get("groups_met")
+    if met is None:
+        return
+    need(_whole(met), f"groups_met is a whole number, or absent, not {met!r}")
+    need(case["verdict"] == "fail", f"the case is a {case['verdict']}, and names "
+         f"groups_met {met}: only a failure keeps fewer groups than it met")
+    groups = case["groups"]
+    need(isinstance(groups, list) and groups
+         and all(isinstance(g, Mapping) and _whole(g.get("copies")) for g in groups),
+         "a case that names groups_met keeps at least one group, each with its "
+         "count of copies")
+    need(len(groups) < met, f"the case keeps {len(groups)} groups and names "
+         f"groups_met {met}: groups_met is written only where it keeps fewer")
+    copies = case["runs"]["copies"]
+    kept = sum(g["copies"] for g in groups)
+    need(kept + met - len(groups) <= copies, f"the {len(groups)} groups it keeps "
+         f"stand for {kept} copies, and the {met - len(groups)} it left out for "
+         f"at least one each, which is more than its {copies} copies")
+
+
+#: The four keys a record of a tiled circuit's case carries, together or
+#: not at all: its tiling digest, the placed one, its count of units and
+#: what each unit holds of the tiles' item class.
+_TILING_FIELDS = ("tiling", "placed_tiling", "tiles", "items")
+
+
+def _check_tiling(case, need) -> None:
+    """A record's tiling keys (:data:`_TILING_FIELDS`), which a record of a
+    circuit that declares no tiles holds none of: all four or none;
+    ``tiling`` and ``placed_tiling`` digests; ``tiles`` a whole number of 1
+    or more; and ``items`` a list of fillings, one a unit or none where the
+    tiles name no item class, each a list of item ids sorted, each id
+    once."""
+    given = [field for field in _TILING_FIELDS if case.get(field) is not None]
+    need(len(given) in (0, len(_TILING_FIELDS)),
+         f"{', '.join(_TILING_FIELDS[:-1])} and {_TILING_FIELDS[-1]} are "
+         f"written together, or none is: a tiling is looked up by all four, "
+         f"and this case holds {', '.join(given)} alone")
+    if not given:
+        return
+    for field in ("tiling", "placed_tiling"):
+        need(_hex(case[field]), f"{field} is a digest, 64 hex digits, or "
+             f"absent, not {case[field]!r}")
+    count = case["tiles"]
+    need(_whole(count) and count >= 1, f"tiles is the count of units, a "
+         f"whole number of 1 or more, not {count!r}")
+    items = case["items"]
+    need(isinstance(items, list) and all(
+        isinstance(filling, list)
+        and all(isinstance(item, str) and item for item in filling)
+        and filling == sorted(set(filling)) for filling in items),
+        f"items is a list of fillings, each a list of item ids sorted and "
+        f"each id once, not {items!r}")
+    need(len(items) in (0, count), f"items holds {len(items)} fillings, and "
+         f"a tiling of {count} units holds one a unit, or none where its "
+         f"tiles name no item class")
 
 
 def _travels_shaped(value) -> bool:
@@ -3465,7 +3808,10 @@ def fixture_verdicts(data, *, source="a verdict fixture") -> dict:
     in every copy or that names a failure, a failure that held in every
     copy, a case expected to fail that held in any; for a ``class`` or a
     ``placed_class`` that is no digest, or one written without the other;
-    for a ``travels`` that is no list of ``[pose, [[x, y, z, word], ...]]``
+    for the four tiling keys -- ``tiling`` and ``placed_tiling``, digests,
+    ``tiles``, a count of 1 or more, and ``items``, a filling of sorted
+    item ids a unit or none -- written without the others or otherwise
+    shaped; for a ``travels`` that is no list of ``[pose, [[x, y, z, word], ...]]``
     with each word one of :data:`TRAVELS`, that names a pose twice, or that
     names a pose the trace it was read off (:func:`_check_poses`) holds no
     snapshot of; and for two rule ids pinning one layout at one frame."""
@@ -3526,7 +3872,10 @@ def fixture_cases(data, *, source="a verdict fixture") -> tuple:
         measures=dict(case["measures"] or {}), game=data["game"],
         rendered=case.get("rendered"), seam_refs=_refs(case.get("seam_refs")),
         travels=_travels(case.get("travels")), klass=case.get("class"),
-        placed_class=case.get("placed_class"))
+        placed_class=case.get("placed_class"), tiling=case.get("tiling"),
+        placed_tiling=case.get("placed_tiling"), tiles=case.get("tiles"),
+        items=(None if case.get("items") is None
+               else tuple(tuple(filling) for filling in case["items"])))
         for case in cases)
 
 
@@ -3579,7 +3928,8 @@ LOCAL_FAMILY = "local"
 
 #: The trace events that work a machine, and those that observe it: a pass
 #: says what a machine does only where an observation follows a stimulus.
-_STIMULUS_OPS = frozenset({"use", "press", "pulse", "drop", "time", "put"})
+_STIMULUS_OPS = frozenset({"use", "press", "pulse", "drop", "time", "put",
+                           "random_tick"})
 _OBSERVATION_OPS = frozenset({"record", "wait_until", "watch", "loose", "still"})
 
 

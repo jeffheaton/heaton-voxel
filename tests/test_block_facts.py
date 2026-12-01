@@ -428,7 +428,7 @@ class SupportTagTests(unittest.TestCase):
             "supports_dry_vegetation", "supports_sugar_cane",
             "supports_sugar_cane_adjacently"],
             "appended after the tags vendored before them")
-        self.assertEqual(vendored[footings + 5:], [
+        self.assertEqual(vendored[footings + 5:-2], [
             "unstable_bottom_center", "enables_bubble_column_push_up",
             "enables_bubble_column_drag_down", "supports_crops",
             "supports_bamboo", "supports_melon_stem",
@@ -436,6 +436,9 @@ class SupportTagTests(unittest.TestCase):
             "supports_pumpkin_stem_fruit", "supports_stem_crops",
             "supports_stem_fruit"],
             "and the machines' tags appended after those")
+        self.assertEqual(vendored[-2:], ["maintains_farmland",
+                                         "does_not_block_hoppers"],
+                         "and the farms' tags appended after those")
 
     def test_the_machines_tags_are_vendored_as_the_jar_defines_them(self):
         """The tags the machines' footings and bubble columns read, each
@@ -462,6 +465,27 @@ class SupportTagTests(unittest.TestCase):
                          tags["sand"] | tags["substrate_overworld"]
                          | {"minecraft:bamboo", "minecraft:bamboo_sapling",
                             "minecraft:gravel", "minecraft:suspicious_gravel"})
+
+    def test_the_farms_tags_are_vendored_as_the_jar_defines_them(self):
+        """``maintains_farmland``, what ``FarmlandBlock`` keeps under it
+        though it is solid: the four stems, the six crops and the
+        torchflower, the moving piston and ``#fence_gates``; and
+        ``does_not_block_hoppers``, ``#beehives``: the bee nest and the
+        beehive."""
+        tags = fixtures.block_tags()
+        gates = {name for name, _, _ in states()
+                 if name.endswith("_fence_gate")}
+        grown = {f"minecraft:{name}" for name in (
+            "melon_stem", "attached_melon_stem", "pumpkin_stem",
+            "attached_pumpkin_stem", "wheat", "carrots", "potatoes",
+            "beetroots", "torchflower_crop", "pitcher_crop", "torchflower",
+            "moving_piston")}
+        self.assertEqual(tags["maintains_farmland"], grown | gates)
+        self.assertEqual(len(tags["maintains_farmland"]), 25)
+        hives = {name for name, _, _ in states()
+                 if name in ("minecraft:bee_nest", "minecraft:beehive")}
+        self.assertEqual(len(hives), 2)
+        self.assertEqual(tags["does_not_block_hoppers"], hives)
 
     def test_frosted_ice_waters_sugar_cane_and_no_other_block_does(self):
         # Beside the footing, the game asks the fluid for water and the

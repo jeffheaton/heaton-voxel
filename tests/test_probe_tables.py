@@ -1373,5 +1373,67 @@ class GeneratedConstantsTests(unittest.TestCase):
         self.assertEqual(named, set(probe.SIGNAL_METHODS))
 
 
+class FarmTagsTests(unittest.TestCase):
+    """The farms' two tags are vendored after the rest, as the fixture's
+    contract asks, and the ``solid`` column survey's farmland rule reads
+    is the game's own ``isSolid``, by the probe's own account of it."""
+
+    #: Appended for the farms (core set, group 3), in this order.
+    FARM_TAGS = ["maintains_farmland", "does_not_block_hoppers"]
+
+    def test_the_farms_tags_are_appended_after_the_rest(self):
+        from fixtures import FIXTURE_BLOCK_SHAPES
+
+        names = list(probe.VENDORED_TAGS)
+        self.assertEqual(names[-len(self.FARM_TAGS):], self.FARM_TAGS)
+        with open(FIXTURE_BLOCK_SHAPES, encoding="utf-8") as handle:
+            vendored = list(json.load(handle)["tags"])
+        held = names[:len(vendored)]
+        self.assertEqual(vendored[:len(held)], held,
+                         "a tag is appended, never put among the vendored")
+
+    def test_the_fixture_vendors_every_tag_in_order(self):
+        """Red until run G-shapes appends the farms' two tags."""
+        from fixtures import FIXTURE_BLOCK_SHAPES
+
+        with open(FIXTURE_BLOCK_SHAPES, encoding="utf-8") as handle:
+            vendored = list(json.load(handle)["tags"])
+        self.assertEqual(vendored, list(probe.VENDORED_TAGS))
+
+    def test_solid_is_the_games_is_solid(self):
+        """The Java run sets ``solid`` from ``state.isSolid()`` -- what
+        ``FarmlandBlock.canSurvive`` asks of the block over it -- writes it
+        eighth on the line, and the reader takes the eighth field as
+        ``solid`` and nothing else from it."""
+        with open(probe.__file__, encoding="utf-8") as handle:
+            source = " ".join(handle.read().split())
+        self.assertEqual(source.count("boolean solid = state.isSolid();"), 1)
+        start = source.index("StringBuilder line = new StringBuilder(",
+                             source.index("boolean solid = state.isSolid();"))
+        body = source[start:source.index(");", start)]
+        body = body.removeprefix("StringBuilder line = new StringBuilder(")
+        fields = [field.strip() for field in body.split('+ "\\\\t" +')]
+        self.assertEqual(len(fields), 13, fields)
+        self.assertEqual(fields[7], "(solid ? 1 : 0)")
+
+        def read(line):
+            directory = tempfile.mkdtemp(prefix="probe-solid-")
+            self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+            path = os.path.join(directory, "shapes.tsv")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+            (_, _, found), = probe.read_states(path)
+            return found
+
+        fields = state_line().split("\t")
+        self.assertEqual(fields[7], "0")
+        plain = read("\t".join(fields))
+        fields[7] = "1"
+        solid = read("\t".join(fields))
+        self.assertFalse(plain.solid)
+        self.assertTrue(solid.solid)
+        self.assertEqual(solid._replace(solid=False), plain)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -40,7 +40,7 @@ ENTITY_VERSIONS: tuple = (
 )
 #: sha256 of ``tools/gametest/Bench.java`` as the entity answers were read
 #: through it; None until they are.
-BENCH = '685e694d4d150f5851f6cca55a1dc2114007d5e48e84ae094829c52e56b3890d'
+BENCH = '5bcb6cdd1e7400bca0aa7448b16dfa6d1cbb1e7210b4d2403f889e9d37a9c990'
 #: The block entity types a contents value writes, as read.
 KINDS: tuple = (
     'minecraft:barrel',

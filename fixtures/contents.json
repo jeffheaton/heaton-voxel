@@ -626,7 +626,7 @@
   }
  },
  "entities": {
-  "bench": "685e694d4d150f5851f6cca55a1dc2114007d5e48e84ae094829c52e56b3890d",
+  "bench": "5bcb6cdd1e7400bca0aa7448b16dfa6d1cbb1e7210b4d2403f889e9d37a9c990",
   "cases": {
    "cart.chest_empty": {
     "cell": [

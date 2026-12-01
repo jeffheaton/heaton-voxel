@@ -101,6 +101,44 @@ fourteen adjacent both ways, and the twin -- and its two frame readers are
 unjudged by the static model, so it is written only at ``run``; a pair
 outside the seventeen is ``static``.
 
+The core set's third group, the smelter and the farms, adds three entries
+in three families of its own, ``smelters``, ``canes`` and ``gourds``, each
+a module of the same name, every sample cased in stone, each at depth
+``"F (tiled)"``: the first rules built as tilings of one unit, run at
+counts 1, 2 and 3 (:attr:`UNITS` of each), whose proof at any other count
+is ``tiled`` (``proof.proof_of``'s tiled path). At the writer's default
+proof each is written only at ``run`` or ``tiled``, since nothing else of
+it has run and no casing class opens for any of them. The two farms are
+refused at ``proof="static"`` as well: they declare no net, the static
+checks leaving an observer's pulse unjudged, so nothing says what reaches
+what. The smelter is written there, its unjudged route from a furnace to
+the chest named in the result. ``SmelterArray`` answers "auto-smelters",
+which names it, at 1, 2 and 3 furnaces in a row, each fed at its own two
+hoppers and emptied into one line of hoppers to a chest, unit ``k`` of
+its scenario smelting the ``k mod 3``-th recipe of :data:`.stock.SMELTS`
+whatever ore the value names, so the three counts together smelt all
+three.
+``CaneFarm`` answers "sugar cane, bamboo", which names it, for sugar cane
+alone, at 1, 2 and 3 columns, its scenarios ``harvest`` at each count and
+``staggered`` at 2 and 3, the cane grown by the bench's growth step;
+bamboo is not built -- the row's "bamboo" is left to a rule of its own,
+which the program has not planned. ``GourdFarm`` answers "melon, pumpkin",
+which names it, for a pumpkin and for a melon each at 1, 2 and 3 units,
+the fruit grown by the same step until the stem has fruited; the row's
+depth is the plan's "F" and the entry's ``"F (tiled)"``, since the farm is
+built tiled and the row's text stays the plan's. Its pumpkin verdicts show
+the chest holding exactly one pumpkin a fruit; its melon verdicts show
+each fruit grown and cut, every hopper empty at the end and no item left
+within a cell of the farm, and not how many slices the chest holds, since
+a melon drops 3 to 7 and no step reads a count on its way up in copies
+that fruit at their own ticks. The twin of each is its count of one alone
+(the gourd farm's a pumpkin's): a twin declares no tiles.
+
+``ItemSorter`` declares its tiles too, its kinds their item class, so its
+three samples are the counts 1, 2 and 3 of one tiling: a sorter of four or
+more kinds is ``tiled`` and one of other kinds stacking to 64 at a count
+that ran ``equivalent``, once its family's run records the tiling.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -383,6 +421,20 @@ RULES = (
     RuleEntry("CombinationLock", "locks", "locks",
               ((("casing", "minecraft:stone"),),), "F",
               ("item-frame keys", "combination locks")),
+    RuleEntry("SmelterArray", "smelters", "smelters",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3)), "F (tiled)",
+              ("auto-smelters",)),
+    RuleEntry("CaneFarm", "canes", "canes",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3)), "F (tiled)",
+              ("sugar cane, bamboo",)),
+    RuleEntry("GourdFarm", "gourds", "gourds",
+              tuple((("count", count), ("gourd", gourd),
+                     ("casing", "minecraft:stone"))
+                    for gourd in ("pumpkin", "melon")
+                    for count in (1, 2, 3)), "F (tiled)",
+              ("melon, pumpkin",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

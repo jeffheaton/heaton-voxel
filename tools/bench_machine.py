@@ -109,9 +109,17 @@ beside them, the chunks awaited until they tick, a snapshot and an entity
 read of every box; each ``--put``; each ``--then`` step in the order given
 -- ``use X Y Z``, a lever there worked as a player works it, ``wait N``
 ticks, ``read NAME``, a snapshot ``NAME_<i>`` and an entity read of
-every box, and ``time N``, the overworld clock set to ``N`` (0 to 24000),
+every box, ``time N``, the overworld clock set to ``N`` (0 to 24000),
 as a scenario's ``SetTime`` sets it, the bench's rules then holding it
-there; ``--wait`` ticks; then a snapshot and an entity read again.
+there, and ``grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]``, the box, which
+lies inside one ``--box``, given random ticks as a scenario's ``Grow``
+gives them (``random_tick_abs``): every cell of it that ticks at random
+ticked once a game tick from the next tick, the growth ending ``TICKS``
+ticks after the step, as a wait of ``TICKS`` ends -- ``TICKS - 1``
+random ticks in all -- or sooner, in the first tick the cell ``X Y Z``
+holds ``BLOCK``, a whole id; it runs beside the steps after it, which
+wait for what it grows; ``--wait`` ticks; then a snapshot and an entity read
+again.
 :func:`seeded_faults` holds it: every cell of each box in the game's first
 snapshot, taken before any put or step, the state the world stores there;
 every stored block entity of each box typed-equal (``Contents.read``) to
@@ -119,6 +127,7 @@ that snapshot; every stored entity found by id in its cell with an equal
 ``Occupant.read`` in the first entity read and in the last, which follows
 every tick of the run, and none extra; every use finding a lever; each
 ``--holds`` count in the last snapshot, of a container there; each
+``--holds-at NAME X Y Z ITEM COUNT`` the same in the read ``NAME``; each
 ``--expect NAME X Y Z STATE``, the block the read ``NAME`` holds there
 with every property ``STATE`` names as named; and each ``--same NAME
 OTHER X0 Y0 Z0 X1 Y1 Z1``, the box, one of the ``--box`` boxes, the same
@@ -220,6 +229,31 @@ read a frame again, so a wrong key reads lit as well. That the lock reads
 its key is ``fixtures/machines/locks.json``'s, whose scenario wakes the
 box; the seeded run shows only that the game keeps it as written.
 
+**Making the farms' world** (``--make-farms DIR``, :func:`farms_world`):
+a padded copy of ``fixtures/modern/`` into which the catalog's smelter
+array of three units, its cane farm of three columns and its pumpkin farm
+of one unit are written by ``Builder.machine`` at the default ``proof=``,
+each at ``run`` -- the two farms at interior sites, chosen and checked by
+``scenario.site_class`` -- in air and apart, or refused as the writer
+refuses, then ``finish()``, made in a new directory; each box, the cells
+its run works and its site printed, with the ``--seeded`` command that
+feeds and grows them in place (:func:`farms_command`, :func:`farms_steps`):
+the smelter fed at its hoppers as its scenario feeds it and its chest read
+holding one ingot at its vendored ``first`` and all nine at its ``all``,
+and at the last read three of each ingot, every hopper and furnace empty
+and every furnace unlit, the last read taken once every coal has burned
+out; the cane grown by ``--then grow`` for its scenario's ticks, read
+three high at its vendored ``grown``, then cut with its canes in the chest
+at the end of its scenario's window, twice -- nothing replanted between;
+and the pumpkin's stem and farmland grown until the stem holds its
+attached stem, then read cut, the fruit's cell air, the farmland moist and
+the pumpkin in the chest: the one ``fixtures/machines/seeded/farms.json``
+is vendored by. When a stem fruits is the level's random, and so is where
+each cane's item goes, so the run reads each harvest at the end of its
+scenario's window, never at a tick of its own; a run of the world made
+again need not repeat the one vendored tick for tick, and is held only to
+what the command asks.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -230,8 +264,10 @@ Usage::
         [--version 26.3] [--quick] [--dry-run] [--keep]
     python tools/bench_machine.py <world> --seeded --box ... [--box ...]
         [--put X Y Z ITEM COUNT [SLOT] ...]
-        [--then use X Y Z | --then wait N | --then read NAME | --then time N ...]
+        [--then use X Y Z | --then wait N | --then read NAME | --then time N
+         | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK] ...]
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
+        [--holds-at NAME X Y Z ITEM COUNT ...]
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
         [--vendor PATH]
     python tools/bench_machine.py --make-seeded DIR [--away]
@@ -239,6 +275,7 @@ Usage::
     python tools/bench_machine.py --make-machines DIR
     python tools/bench_machine.py --make-clocks DIR
     python tools/bench_machine.py --make-doors DIR
+    python tools/bench_machine.py --make-farms DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -246,8 +283,8 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 ``--record`` could not write
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
-``--make-clocks``, ``--make-doors``: a directory that is there and holds something, or a
-refusal while the world was made).
+``--make-clocks``, ``--make-doors``, ``--make-farms``: a directory that is
+there and holds something, or a refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -280,7 +317,7 @@ from heaton_voxel import nbt  # noqa: E402
 from heaton_voxel.blocks import AIR_BLOCKS, BlockState  # noqa: E402
 from heaton_voxel.craft import Builder, contents_facts, iteminfo, redstone  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
-from heaton_voxel.craft.blockinfo import check_state  # noqa: E402
+from heaton_voxel.craft.blockinfo import check_state, is_block  # noqa: E402
 from heaton_voxel.craft.block_facts import classes_of  # noqa: E402
 from heaton_voxel.craft.build.machines import catalog, proven  # noqa: E402
 from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
@@ -291,7 +328,7 @@ from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # 
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
-    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, Snapshot,
+    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Grow, Holds, Put, Sample, Scenario, Snapshot,
     Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
 from heaton_voxel.craft.build.machines.timing import DaylightClock  # noqa: E402
 from heaton_voxel.craft.contents import (  # noqa: E402
@@ -1282,10 +1319,13 @@ def stand_of(boxes) -> tuple:
 
 #: The verbs of a seeded run's ``then`` steps, as :func:`seeded_steps` takes
 #: them and ``--then`` spells them.
-THEN_VERBS = ("use", "wait", "read", "time")
+THEN_VERBS = ("use", "wait", "read", "time", "grow")
 #: The clock a ``("time", clock)`` step may set, as a scenario's ``SetTime``
 #: may: 0 to 24000, a day's game ticks.
 TIME_RANGE = (0, 24000)
+#: The ticks a ``("grow", ...)`` step may run for, as ``Bench.java``'s
+#: ``random_tick_abs`` takes them: 1 to 72000.
+GROW_RANGE = (1, 72000)
 #: The reads every seeded run takes, before its puts and after its wait;
 #: a ``("read", name)`` step names another.
 SEEDED_READS = ("first", "last")
@@ -1312,11 +1352,20 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
     a lever worked there as a player works it (``pull_abs``), ``("wait",
     ticks)`` that many ticks (``wait``), ``("read", name)`` a snapshot
     ``<name>_<i>`` of each box and an entity read of each, as the first
-    reads are taken, and ``("time", clock)`` the overworld clock set to
+    reads are taken, ``("time", clock)`` the overworld clock set to
     ``clock`` (``set_time``, the protocol-1 step ``Bench.java`` performs as
     a scenario's ``SetTime`` is performed: the test helper's ``setTime``),
-    the bench's rules holding it there; ``wait`` ticks; then a snapshot
-    ``last_<i>`` and an entity read of each box again."""
+    the bench's rules holding it there, and ``("grow", (low, high, ticks,
+    until))`` the box ``low..high`` given random ticks (``random_tick_abs``,
+    protocol 2's growth step at absolute cells: from the next tick, every
+    cell of the box that ticks at random ticked once a game tick, the
+    growth ending ``ticks`` ticks after the step, 1 to 72000, as a wait of
+    ``ticks`` ends -- ``ticks - 1`` random ticks in all -- or sooner, in
+    the first tick ``until``, ``(cell, block)`` or None, holds that block,
+    a whole id) -- a growth runs beside the steps
+    after it, as a scenario's ``Grow`` does, so the steps after it wait for
+    what it grows; ``wait`` ticks; then a snapshot ``last_<i>`` and an
+    entity read of each box again."""
     boxes = [_box(low, high) for low, high in boxes]
     steps = [{"op": "force_abs", "from": list(low), "to": list(high)}
              for low, high in boxes]
@@ -1343,6 +1392,8 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
                                    and TIME_RANGE[0] <= value <= TIME_RANGE[1]):
             raise NBTError(f"a seeded run's time is a whole number of game ticks, "
                            f"{TIME_RANGE[0]} to {TIME_RANGE[1]}, not {value!r}")
+        if verb == "grow":
+            _grow_step(value)
     named = [value for verb, value in then if verb == "read"]
     for name in named:
         if not _read_name(str(name)) or name in SEEDED_READS or named.count(name) > 1:
@@ -1361,6 +1412,8 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
             steps += reads(value)
         elif verb == "time":
             steps.append({"op": "set_time", "time": value})
+        elif verb == "grow":
+            steps.append(_grow_step(value))
         else:
             raise NBTError(f"a seeded run's step is one of {', '.join(THEN_VERBS)}, "
                            f"not {verb!r}")
@@ -1370,21 +1423,61 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
     return steps
 
 
+def _whole_cell(value) -> bool:
+    return (isinstance(value, (tuple, list)) and len(value) == 3
+            and all(type(v) is int for v in value))
+
+
+def _grow_step(value) -> dict:
+    """The protocol-1 ``random_tick_abs`` step of a seeded run's ``("grow",
+    (low, high, ticks, until))``: ``low`` and ``high`` two cells, the box
+    between them, whichever way round; ``ticks`` a whole number of ticks,
+    :data:`GROW_RANGE`; ``until`` None, or ``(cell, block)``, ``block`` a
+    block the game has, by its whole id, as the driver compares it (an id
+    with no namespace, or with properties, is refused: the driver would
+    refuse it in the game, as a step it could not perform). Refused
+    (``NBTError``) otherwise, in words."""
+    if not (isinstance(value, (tuple, list)) and len(value) == 4):
+        raise NBTError(f"a seeded run's grow is (low, high, ticks, until), not "
+                       f"{value!r}")
+    low, high, ticks, until = value
+    if not (_whole_cell(low) and _whole_cell(high)):
+        raise NBTError(f"a seeded run's grow is over a box, two cells of three whole "
+                       f"numbers each, not {low!r} and {high!r}")
+    if not (type(ticks) is int and GROW_RANGE[0] <= ticks <= GROW_RANGE[1]):
+        raise NBTError(f"a seeded run's grow runs a whole number of ticks, "
+                       f"{GROW_RANGE[0]} to {GROW_RANGE[1]}, not {ticks!r}")
+    low, high = _box(low, high)
+    step = {"op": "random_tick_abs", "from": list(low), "to": list(high), "ticks": ticks}
+    if until is not None:
+        if not (isinstance(until, (tuple, list)) and len(until) == 2
+                and _whole_cell(until[0]) and isinstance(until[1], str)):
+            raise NBTError(f"a seeded run's grow stops at a cell holding a block, "
+                           f"(cell, block), not {until!r}")
+        cell, block = until
+        if ":" not in block or not is_block(block):
+            raise NBTError(f"a seeded run's grow stops at a block the game has, by its "
+                           f"whole id, as the driver compares it: not {block!r}")
+        step["until"] = {"at": list(cell), "block": block}
+    return step
+
+
 def seeded_case(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, dimension=None,
                 data_version=None) -> game_harness.Case:
     """The protocol-1 case of a seeded run: a token structure of air the
     test server places and fences wherever it draws, the bench's test
     environment, and :func:`seeded_steps`, its ticks bounded by every
-    await, every wait and two hundred more. It runs in ``dimension``, and
-    in the overworld where that is None, as the test server reads a test
-    that names none -- so a run names the dimension its boxes are read
-    in."""
+    await, every wait, every growth's ticks -- the run does not end while
+    one runs -- and two hundred more. It runs in ``dimension``, and in the
+    overworld where that is None, as the test server reads a test that
+    names none -- so a run names the dimension its boxes are read in."""
     version = proven.DATA_VERSION if data_version is None else data_version
     steps = seeded_steps(boxes, puts=puts, then=then, wait=wait)
     waited = sum(value for verb, value in then if verb == "wait")
+    grown = sum(value[2] for verb, value in then if verb == "grow")
     return game_harness.Case(
         SEEDED_ID, Schematic.new(*TOKEN, version), steps,
-        max_ticks=AWAIT_TICKS * len(boxes) + wait + waited + 200,
+        max_ticks=AWAIT_TICKS * len(boxes) + wait + waited + grown + 200,
         dimension=dimension, environment=SEEDED_ENVIRONMENT)
 
 
@@ -1479,7 +1572,7 @@ def _entities_version(standing) -> int:
 
 
 def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
-                  expects=(), same=()) -> list:
+                  expects=(), same=(), counts=()) -> list:
     """What a seeded run's protocol-1 ``result`` shows standing otherwise
     than ``save`` stores it, or otherwise than it was asked to, each in
     words; empty where nothing differs.
@@ -1490,7 +1583,9 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     :func:`seeded_steps` took them, which say what reads it took and in
     what order (:func:`read_names`); ``expects`` ``(name, cell, state)``
     triples, ``state`` a :class:`~heaton_voxel.blocks.BlockState`; ``same``
-    ``(name, other, box)`` triples, ``box`` one of ``boxes``. Each stored
+    ``(name, other, box)`` triples, ``box`` one of ``boxes``; ``counts``
+    ``(name, cell, item, count)``, a count as ``holds`` asks one, of the
+    read ``name`` in place of the last. Each stored
     thing is read at the DataVersion of the chunk that stores it, the
     running game's, which the run required.
 
@@ -1528,9 +1623,11 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     * where the result keeps the corner the test server drew for its own
       token test, a token that meets a box, since its fence would stand
       in the machine;
-    * each of ``expects`` and ``same`` naming a read the steps do not
-      take, which is judged no further: a name no step takes is counted
-      nowhere else, and an expectation nothing judged never passes;
+    * each of ``expects``, ``same`` and ``counts`` naming a read the steps
+      do not take, which is judged no further: a name no step takes is
+      counted nowhere else, and an expectation nothing judged never passes;
+    * each of ``counts``, as each of ``holds`` is, in the game's snapshot
+      of the read it names;
     * each of ``expects``: the cell in no box, and the block the read
       ``name`` holds there another than ``state`` names, or a property
       ``state`` names at another value -- what ``state`` leaves out is not
@@ -1711,23 +1808,50 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                           f"do not take: {taken}")
         if not unknown:
             faults += _same_faults(snapshots, entity_reads, boxes, name, other, box)
-    last_states = {}
-    for cell, item, count in holds:
+    asked_counts = [("last", cell, item, count) for cell, item, count in holds]
+    for name, cell, item, count in counts:
+        if name not in names:
+            faults.append(f"--holds-at asks the read {name!r}, which the run's steps "
+                          f"do not take: {taken}")
+        else:
+            asked_counts.append((name, cell, item, count))
+    faults += _count_faults(snapshots, boxes, asked_counts)
+    return faults
+
+
+def _box_index(boxes, cell):
+    """The index of the first of ``boxes`` that holds ``cell``, or None."""
+    return next((index for index, (low, high) in enumerate(boxes)
+                 if _inside(cell, low, high)), None)
+
+
+def _count_faults(snapshots, boxes, counts) -> list:
+    """Each of ``counts``, ``(name, cell, item, count)``, counted in the
+    game's snapshot of the read ``name`` of the box holding ``cell``: a
+    cell in no box; one holding no container there -- no block entity, or
+    one of a block that holds no container (``block_facts``' slots, one or
+    more, as ``probe_machines`` tells a container), so a comparator's or
+    any other block entity with no ``Items`` is never read as a container
+    holding nothing -- and a count other than the one asked, ``item`` None
+    for every item together. A snapshot the run did not take is found once,
+    where the run's reads are counted, and not again here."""
+    faults = []
+    read_states = {}
+    for name, cell, item, count in counts:
         cell = tuple(cell)
-        where = next((index for index, (low, high) in enumerate(boxes)
-                      if _inside(cell, low, high)), None)
+        where = _box_index(boxes, cell)
         if where is None:
             faults.append(f"{cell}: a count is asked of a cell in no box")
             continue
-        last = snapshots.get(f"last_{where}")
-        if last is None:
+        shot = snapshots.get(f"{name}_{where}")
+        if shot is None:
             continue
-        text = (last.get("block_entities") or {}).get(",".join(str(c) for c in cell))
+        text = (shot.get("block_entities") or {}).get(",".join(str(c) for c in cell))
         asked = f"{count} {'of any item' if item is None else item}"
         try:
-            if where not in last_states:
-                last_states[where] = _snapshot_cells(last)
-            state = BlockState.parse(last_states[where][cell])
+            if (name, where) not in read_states:
+                read_states[(name, where)] = _snapshot_cells(shot)
+            state = BlockState.parse(read_states[(name, where)][cell])
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
             faults.append(f"{cell}: what the game holds there does not read: {error}")
             continue
@@ -1735,7 +1859,7 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
         # as the probe tells one. Any other block entity -- a comparator's,
         # which keeps no Items -- is no container, never one holding nothing.
         if text is None or not pm._has_slots(state):
-            faults.append(f"{cell}: {asked} was asked, and the game's last "
+            faults.append(f"{cell}: {asked} was asked, and the game's {name} "
                           f"snapshot holds no container there")
             continue
         try:
@@ -1746,15 +1870,9 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
             faults.append(f"{cell}: what the game holds there does not read: {error}")
             continue
         if total != count:
-            faults.append(f"{cell}: {asked} was asked, and the game's last snapshot "
+            faults.append(f"{cell}: {asked} was asked, and the game's {name} snapshot "
                           f"holds {total}")
     return faults
-
-
-def _box_index(boxes, cell):
-    """The index of the first of ``boxes`` that holds ``cell``, or None."""
-    return next((index for index, (low, high) in enumerate(boxes)
-                 if _inside(cell, low, high)), None)
 
 
 def _expect_faults(snapshots, boxes, expects) -> list:
@@ -3147,6 +3265,56 @@ def _door_finding(line: str, machine) -> str | None:
     return None
 
 
+def _site_of(placed) -> tuple:
+    """``(positional, site)`` of a placed machine: whether it holds dust or
+    a piston (``scenario.POSITIONAL_BLOCKS``), and its site's hash class
+    (``scenario.site_class``), None at a seamed site."""
+    cells_low, cells_high = placed.box(volume=False)
+    size = tuple(top - bottom + 1 for bottom, top in zip(cells_low, cells_high))
+    return (any(state.name in sc.POSITIONAL_BLOCKS
+                for state in placed.world_cells().values()),
+            sc.site_class(placed.corner(), size))
+
+
+def _check_sites(save, planned, world: str) -> None:
+    """Refuse (``NBTError``), before any machine of ``world`` is written to
+    ``save``, each of ``planned``, ``(name, at, placed)`` in the order they
+    are written: one holding dust or a piston at a seamed site, naming the
+    shifts onto an interior one; one whose box overlaps an earlier one's;
+    and one whose box reaches a chunk the copy does not store or holds
+    anything but air there."""
+    boxes = []
+    for name, at, placed in planned:
+        positional, site = _site_of(placed)
+        if positional and site is None:
+            cells_low, cells_high = placed.box(volume=False)
+            size = tuple(top - bottom + 1 for bottom, top in zip(cells_low, cells_high))
+            shifts = ", ".join(str(shift) for shift in
+                               sc.nearest_interior(placed.corner(), size)[:3])
+            raise NBTError(f"the {name} machine holds dust or a piston and stands at "
+                           f"{at}, a seamed site, and every such machine of {world} "
+                           f"stands at an interior hash class: shift it by one of "
+                           f"{shifts}")
+        (low, high) = box = placed.box()
+        for other, (olow, ohigh) in boxes:
+            if all(low[k] <= ohigh[k] and olow[k] <= high[k] for k in range(3)):
+                raise NBTError(f"the {name} machine's box {low}..{high} overlaps the "
+                               f"{other} machine's, {olow}..{ohigh}")
+        for y in range(low[1], high[1] + 1):
+            for z in range(low[2], high[2] + 1):
+                for x in range(low[0], high[0] + 1):
+                    standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                    if standing is None:
+                        raise NBTError(f"the {name} machine's box {low}..{high} "
+                                       f"reaches {(x, y, z)}, in a chunk the copy "
+                                       f"does not store")
+                    if standing.name not in AIR_BLOCKS:
+                        raise NBTError(f"the {name} machine's box {low}..{high} holds "
+                                       f"{standing} at {(x, y, z)} in the copy, and "
+                                       f"every machine of {world} stands in air")
+        boxes.append((name, box))
+
+
 def doors_world(directory) -> dict:
     """The doors' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
@@ -3197,41 +3365,8 @@ def doors_world(directory) -> dict:
     save.save()
     save = MinecraftSave.load(directory)
     entries = {entry.rule: entry for entry in catalog.RULES}
-    planned = []
-    for name, at in DOORS_AT:
-        rule = _door_rule(entries[name])
-        placed = rule.at(*at)
-        cells_low, cells_high = placed.box(volume=False)
-        size = tuple(top - bottom + 1 for bottom, top in zip(cells_low, cells_high))
-        positional = any(state.name in sc.POSITIONAL_BLOCKS
-                         for state in placed.world_cells().values())
-        site = sc.site_class(placed.corner(), size)
-        if positional and site is None:
-            shifts = ", ".join(str(shift) for shift in
-                               sc.nearest_interior(placed.corner(), size)[:3])
-            raise NBTError(f"the {name} machine holds dust or a piston and stands at "
-                           f"{at}, a seamed site, and every such machine of the "
-                           f"doors' world stands at an interior hash class: shift it "
-                           f"by one of {shifts}")
-        (low, high) = box = placed.box()
-        for other, (olow, ohigh) in planned:
-            if all(low[k] <= ohigh[k] and olow[k] <= high[k] for k in range(3)):
-                raise NBTError(f"the {name} machine's box {low}..{high} overlaps the "
-                               f"{other} machine's, {olow}..{ohigh}")
-        for y in range(low[1], high[1] + 1):
-            for z in range(low[2], high[2] + 1):
-                for x in range(low[0], high[0] + 1):
-                    standing = save.get_block(x, y, z, dimension=OVERWORLD)
-                    if standing is None:
-                        raise NBTError(f"the {name} machine's box {low}..{high} "
-                                       f"reaches {(x, y, z)}, in a chunk the copy "
-                                       f"does not store")
-                    if standing.name not in AIR_BLOCKS:
-                        raise NBTError(f"the {name} machine's box {low}..{high} holds "
-                                       f"{standing} at {(x, y, z)} in the copy, and "
-                                       f"every machine of the doors' world stands "
-                                       f"in air")
-        planned.append((name, box))
+    _check_sites(save, [(name, at, _door_rule(entries[name]).at(*at))
+                        for name, at in DOORS_AT], "the doors' world")
     b = Builder(save, dimension=OVERWORLD)
     made = {}
     for name, at in DOORS_AT:
@@ -3362,6 +3497,405 @@ def doors_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The farms' world: the smelter array, the cane farm and the pumpkin farm as
+# the writer writes them, fed and grown in place by the game
+# --------------------------------------------------------------------------
+
+#: Each machine the farms' world holds, in the order it is written and
+#: worked, by its catalog name, with the floor block it stands on, unturned.
+#: Every one floats over the 26.3 fixture's two finished chunks of ground,
+#: (-31, 0) and (-30, 0), whose ground tops out at y=65, so every cell of a
+#: box the machine does not write is air and nothing stands over a farm to
+#: the world's top; each lies inside one chunk, far enough inside the two
+#: that what the writer reads round it lies in chunks the copy stores
+#: (:data:`SEEDED_PADDING`); three cells of air or more lie between the
+#: boxes; and each farm, which holds dust and pistons, stands at an interior
+#: hash class -- the cane farm's 12 and the pumpkin farm's 3 -- where its
+#: verdicts, run at all 256, cover it. The smelter array holds neither, so
+#: its verdicts cover every site.
+FARMS_AT = (("SmelterArray", (-474, 72, 3)),
+            ("CaneFarm", (-491, 72, 4)),
+            ("GourdFarm", (-485, 72, 3)))
+#: Which catalog sample of each the farms' world writes, by the attributes
+#: that tell its samples apart: the smelter array of three units, whose
+#: three furnaces smelt all three recipes of ``stock.SMELTS``; the cane farm
+#: of three columns, each with a neighbor; and the pumpkin farm of one unit.
+FARM_SAMPLES = {"SmelterArray": (("count", 3),), "CaneFarm": (("count", 3),),
+                "GourdFarm": (("count", 1), ("gourd", "pumpkin"))}
+#: The scenario each machine's run follows, and the measures of it the run
+#: waits by, each read off the family's vendored record: the smelter's
+#: first ingot and every ingot in its chest, and the cane's third cell
+#: grown. A gourd's fruit comes when the level's random lets it, so its
+#: farm measures nothing.
+FARM_MEASURES = {"SmelterArray": ("smelt", ("first", "all")),
+                 "CaneFarm": ("harvest", ("grown",)), "GourdFarm": ("harvest", ())}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_door_finding`): the smelter array nothing; each farm its saying
+#: it declares no net, an observer's pulse being what carries its signal,
+#: and each of its pistons, which declare no stroke.
+FARMS_LEFT = {"SmelterArray": (), "CaneFarm": ("nets", "piston"),
+              "GourdFarm": ("nets", "piston")}
+#: Where the farms' seeded run is vendored, from the repository's root.
+FARMS_VENDOR = "fixtures/machines/seeded/farms.json"
+
+
+def _farm_rule(entry):
+    """The catalog sample of a :data:`FARMS_AT` entry's rule the farms'
+    world writes (:data:`FARM_SAMPLES`)."""
+    found = catalog.samples(entry)
+    for attribute, value in FARM_SAMPLES.get(entry.rule, ()):
+        found = [rule for rule in found if getattr(rule, attribute) == value]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {entry.rule} the "
+                       f"farms' world could write, and it writes one")
+    return found[0]
+
+
+def _farm_cells(name: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the farms' world its seeded
+    run names, by role: the smelter array's ore and fuel hoppers, furnaces,
+    collecting line and chest; the cane farm's first, second and third cell
+    of each column and its chest; and the pumpkin farm's stems, fruit
+    cells, farmland, hoppers and chest. A role of several cells is a
+    tuple, in the rule's order."""
+    if name == "SmelterArray":
+        local = {"ore_hoppers": rule.ore_hoppers, "fuel_hoppers": rule.fuel_hoppers,
+                 "furnaces": rule.furnaces, "line": rule.line, "chest": rule.chest}
+    elif name == "CaneFarm":
+        local = {"canes": rule.canes,
+                 "seconds": tuple((across, up + 1, out) for across, up, out in rule.canes),
+                 "tops": tuple((across, up + 2, out) for across, up, out in rule.canes),
+                 "chest": rule.chest}
+    else:
+        local = {"stems": rule.stems, "fruits": rule.fruits, "soils": rule.soils,
+                 "hoppers": rule.hoppers, "chest": rule.chest}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def farms_world(directory) -> dict:
+    """The farms' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
+    smelter array of three units, the cane farm of three columns and the
+    pumpkin farm of one unit -- each its catalog sample (:func:`_farm_rule`)
+    -- written by ``Builder.machine`` at the default ``proof=`` on its floor
+    block of :data:`FARMS_AT`, unturned, its walk left out (the walk to a
+    chest or a hopper is the hand test's question); the session finished,
+    and saved.
+
+    Gives ``{name: machine}`` in :data:`FARMS_AT` order, each machine a
+    dict: ``rule`` the sample, ``placed`` the placed circuit, ``result``
+    the writer's result, ``box`` the placed circuit's box, volume and all,
+    ``cells`` the world cells its seeded run names (:func:`_farm_cells`),
+    ``positional`` whether it holds dust or a piston, ``site`` its site's
+    hash class, and ``unjudged`` what ``finish()`` left not judged of it,
+    each finding in words, of the kinds :data:`FARMS_LEFT` names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an
+    ``NBTError``, before any machine is written: one holding dust or a
+    piston at a seamed site, naming the shifts onto an interior one, and
+    one whose box overlaps another's, reaches a chunk the copy does not
+    store or holds anything but air there (:func:`_check_sites`); then a
+    machine written at a level below ``run``, since the run that works it
+    in place asks the game of what the game ran; and anything ``finish()``
+    found but what it leaves not judged of a kind :data:`FARMS_LEFT` names:
+    a block the game will not keep, a machine fault, one not at rest -- a
+    farm found grown among them -- and any other finding not judged. A
+    refusal leaves what was made before it in ``directory``, and no machine
+    saved."""
+    fault = _not_new(directory, "the farms' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*SEEDED_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    _check_sites(save, [(name, at, _farm_rule(entries[name]).at(*at))
+                        for name, at in FARMS_AT], "the farms' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for name, at in FARMS_AT:
+        rule = _farm_rule(entries[name])
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False)
+        if result.proof.level != "run":
+            raise NBTError(f"the {name} machine was written at {result.proof}, and the "
+                           f"farms' seeded run is asked only of a machine written at "
+                           f"run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entries[name].family})")
+        positional, site = _site_of(placed)
+        made[name] = {"rule": rule, "placed": placed, "result": result,
+                      "box": placed.box(), "cells": _farm_cells(name, placed, rule),
+                      "positional": positional, "site": site, "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((name for name, _ in FARMS_AT
+                      if _door_finding(line, made[name]) in FARMS_LEFT[name]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a farms' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def farms_measures(made) -> dict:
+    """``{name: {measure: ticks}}``: for each machine of the farms' world
+    (:func:`farms_world` gave ``made``), what the vendored record of its
+    layout, at the turn and hand it stands at, measured of the scenario
+    :data:`FARM_MEASURES` names -- the smelter's ``first`` and ``all``, the
+    cane's ``grown`` -- and ``{}`` for the pumpkin farm, which measures
+    nothing. Refused (``NBTError``) as :func:`machine_measures` refuses."""
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    found = {}
+    for name, _ in FARMS_AT:
+        machine = made[name]
+        scenario_name, wanted = FARM_MEASURES[name]
+        _, _, scenario = case_scenario(machine["rule"], scenario_name)
+        found[name] = (_vendored_measures(name, machine["placed"], scenario,
+                                          entries[name].family, wanted)
+                       if wanted else {})
+    return found
+
+
+def _asked(step) -> str:
+    """The ``--expect`` text of an ``Expect`` that names its block."""
+    return _expected(BlockState.parse(step.block), step.props or {})
+
+
+def _uncounted(holds, cell, item, count) -> None:
+    """``(cell, item, count)`` added to ``holds`` once."""
+    if (cell, item, count) not in holds:
+        holds.append((cell, item, count))
+
+
+def farms_steps(made, measures) -> tuple:
+    """``(puts, then, expects, counts, holds, wait)`` of the farms' run,
+    each machine worked through its own scenario (:data:`FARM_MEASURES`),
+    in the cells its circuit stands at, the forms the bench's readers give
+    (:func:`_puts`, :func:`_then`, :func:`_expects` less the state's parse,
+    :func:`_holds_at`, :func:`_holds`), and the run's last ``--wait``:
+
+    * the smelter array: its scenario's puts, one coal and three of an ore
+      into each unit's two hoppers; a read ``smelter_first`` at its vendored
+      ``first`` and ``smelter_all`` at its ``all``, each with the count its
+      scenario asks there of the chest; the counts its scenario asks once
+      every coal has burned out asked of the run's ``last`` read -- three
+      of each ingot in the chest and nothing else, every hopper and furnace
+      empty -- with every furnace unlit, the last read taken no sooner
+      than ``all`` and the scenario's burn-out wait after the puts. The
+      reads at the vendored measures hold with a tick to spare: a
+      development run over a fresh world of :func:`farms_world` on
+      2026-12-01, the chest read after every wait from 208 to 211 and
+      622 to 626, found its first ingot from the read after 209 and its
+      ninth from the read after 625, each a tick ahead of the read the run
+      makes at ``first`` (210 in every frame of the family's record) and
+      ``all`` (626 at the turn and hand the array stands at, as in three
+      other frames, the record's other four measuring 624), so neither
+      read lands on the tick an ingot arrives;
+    * the cane farm: its ``harvest``'s growth twice, each over every
+      column's three cells for the scenario's ticks (``--then grow``); after
+      the first, a read ``cane_grown`` at the vendored ``grown``, every
+      column's third cell cane -- the growth ticks every column alike, so
+      what the record measured of column 0 stands in each -- and after
+      each, a read ``cane_cut_<r>`` at the end of the scenario's window for
+      that harvest, counted from the growth as the probe counts it, with
+      the count the scenario asks there (``2 n`` cane, then ``4 n``) and
+      what it asks of each column once cut: the second cell air, the first
+      cane; and at ``last`` the chest holding the ``4 n`` canes and nothing
+      else;
+    * the pumpkin farm: its ``harvest``'s first round alone, each unit's
+      stem and farmland grown until the stem holds its attached stem
+      (``--then grow`` with a stop), the next unit's after the cut's window,
+      then a read ``gourd_cut`` at the end of the scenario's window for the
+      round's fruit, counted from the last growth, with the count it asks
+      there and what it asks of each unit once cut -- the stem at ``age`` 7,
+      the fruit cell air, the farmland at ``moisture`` 7 -- and at ``last``
+      the chest holding those ``n`` pumpkins and nothing else and every
+      hopper empty.
+
+    Refused (``NBTError``): a scenario not shaped so -- the steps named
+    here missing, or a measure that falls before ticks already waited."""
+    then, expects, counts, holds = [], [], [], []
+    # The smelter array.
+    smelter = made["SmelterArray"]
+    rule, placed = smelter["rule"], smelter["placed"]
+    _, _, scenario = case_scenario(rule, FARM_MEASURES["SmelterArray"][0])
+    steps = scenario.steps
+    puts = [(placed.world_cell(step.at), step.item, step.count, step.slot)
+            for step in steps if isinstance(step, Put)]
+    named = {step.name: index for index, step in enumerate(steps)
+             if isinstance(step, Holds) and step.name}
+    burn = next((step.ticks for step in steps[named.get("all", len(steps)):]
+                 if isinstance(step, Wait)), None)
+    if not puts or set(named) != {"first", "all"} or burn is None:
+        raise NBTError(f"the {rule!r} scenario {scenario.name} has no puts, no first "
+                       f"and all counts or no burn-out wait for the farms' run to ask")
+    first, every = (measures["SmelterArray"][word] for word in ("first", "all"))
+    if every < first:
+        raise NBTError(f"the {rule!r} scenario {scenario.name} measures all at {every}, "
+                       f"before its first at {first}")
+    then += [("wait", first), ("read", "smelter_first")]
+    if every > first:
+        then.append(("wait", every - first))
+    then.append(("read", "smelter_all"))
+    for word, read in (("first", "smelter_first"), ("all", "smelter_all")):
+        step = steps[named[word]]
+        counts.append((read, placed.world_cell(step.at), step.item, step.count))
+    after = next(index for index in range(named["all"], len(steps))
+                 if isinstance(steps[index], Wait))
+    for step in steps[after:]:
+        if isinstance(step, Holds):
+            _uncounted(holds, placed.world_cell(step.at), step.item, step.count)
+    expects += [("last", cell, "minecraft:furnace[lit=false]")
+                for cell in smelter["cells"]["furnaces"]]
+    elapsed = sum(value for verb, value in then if verb == "wait")
+    # The cane farm.
+    cane = made["CaneFarm"]
+    rule, placed = cane["rule"], cane["placed"]
+    _, _, scenario = case_scenario(rule, FARM_MEASURES["CaneFarm"][0])
+    steps = scenario.steps
+    grows = [index for index, step in enumerate(steps) if isinstance(step, Grow)]
+    harvests = [index for index, step in enumerate(steps)
+                if isinstance(step, Holds) and step.within]
+    grown = measures["CaneFarm"]["grown"]
+    if len(grows) != 2 or len(harvests) != 2:
+        raise NBTError(f"the {rule!r} scenario {scenario.name} grows {len(grows)} times "
+                       f"and counts {len(harvests)} harvests, and the farms' run grows "
+                       f"and reads two")
+    # What the scenario asks of each column once its first harvest is in,
+    # asked of each harvest here: the second cell air, the first cane.
+    cut = [(placed.world_cell(other.at), _asked(other))
+           for other in steps[harvests[0] + 1:grows[1]]
+           if isinstance(other, Expect) and not other.within and other.block]
+    for round_, (grow, held) in enumerate(zip(grows, harvests), 1):
+        step, harvest = steps[grow], steps[held]
+        then.append(("grow", (placed.world_cell(step.low), placed.world_cell(step.high),
+                              step.ticks, None)))
+        waited = 0
+        if round_ == 1:
+            then += [("wait", grown), ("read", "cane_grown")]
+            expects += [("cane_grown", cell, "minecraft:sugar_cane")
+                        for cell in cane["cells"]["tops"]]
+            waited = grown
+        if harvest.within <= waited:
+            raise NBTError(f"the {rule!r} scenario {scenario.name} counts its harvest "
+                           f"within {harvest.within} ticks of the growth, by when the "
+                           f"run has waited {waited}")
+        read = f"cane_cut_{round_}"
+        then += [("wait", harvest.within - waited), ("read", read)]
+        counts.append((read, placed.world_cell(harvest.at), harvest.item, harvest.count))
+        expects += [(read, cell, text) for cell, text in cut]
+    for step in steps[harvests[-1] + 1:]:
+        if isinstance(step, Holds):
+            _uncounted(holds, placed.world_cell(step.at), step.item, step.count)
+    last = steps[harvests[-1]]
+    _uncounted(holds, placed.world_cell(last.at), last.item, last.count)
+    # The pumpkin farm: the first round alone.
+    gourd = made["GourdFarm"]
+    rule, placed = gourd["rule"], gourd["placed"]
+    _, _, scenario = case_scenario(rule, FARM_MEASURES["GourdFarm"][0])
+    steps = scenario.steps
+    collected = next((index for index, step in enumerate(steps)
+                      if isinstance(step, Holds) and step.name == "collected_0"), None)
+    if collected is None:
+        raise NBTError(f"the {rule!r} scenario {scenario.name} counts no collected_0, "
+                       f"and the farms' run reads its first round's fruit")
+    grows = [steps[index] for index in range(collected) if isinstance(steps[index], Grow)]
+    cuts = [step for step in steps[:collected] if isinstance(step, Expect)
+            and (step.name or "").startswith("cut")]
+    if not grows or len(cuts) != len(grows) or any(step.until is None for step in grows):
+        raise NBTError(f"the {rule!r} scenario {scenario.name} has no growth until a "
+                       f"stem fruits, each cut, in its first round")
+    for order, step in enumerate(grows):
+        cell, block = step.until
+        then.append(("grow", (placed.world_cell(step.low), placed.world_cell(step.high),
+                              step.ticks, (placed.world_cell(cell), block))))
+        if order < len(grows) - 1:
+            then.append(("wait", cuts[order].within))
+    fruit = steps[collected]
+    then += [("wait", fruit.within), ("read", "gourd_cut")]
+    counts.append(("gourd_cut", placed.world_cell(fruit.at), fruit.item, fruit.count))
+    expects += [("gourd_cut", placed.world_cell(step.at), _asked(step)) for step in cuts]
+    end = next((index for index in range(collected + 1, len(steps))
+                if isinstance(steps[index], Grow)), len(steps))
+    expects += [("gourd_cut", placed.world_cell(step.at), _asked(step))
+                for step in steps[collected + 1:end]
+                if isinstance(step, Expect) and not step.within and step.block]
+    _uncounted(holds, placed.world_cell(fruit.at), fruit.item, fruit.count)
+    _uncounted(holds, placed.world_cell(fruit.at), None, fruit.count)
+    for cell in gourd["cells"]["hoppers"]:
+        _uncounted(holds, cell, None, 0)
+    elapsed = sum(value for verb, value in then if verb == "wait")
+    wait = max(SEEDED_WAIT, every + burn - elapsed)
+    return puts, then, expects, counts, holds, wait
+
+
+def _then_words(then) -> list:
+    """``--then`` words of ``then``, as :func:`_then` reads them back."""
+    words = []
+    for verb, value in then:
+        if verb == "use":
+            words += ["--then", verb, *value]
+        elif verb == "grow":
+            low, high, ticks, until = value
+            words += ["--then", verb, *low, *high, ticks]
+            if until is not None:
+                words += [*until[0], until[1]]
+        else:
+            words += ["--then", verb, value]
+    return words
+
+
+def farms_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the farms' run over the world in
+    ``directory`` (:func:`farms_world` gave ``made``; :func:`farms_measures`
+    ``measures``): every machine's box; the smelter's puts; the steps of
+    :func:`farms_steps` -- the smelter's chest read at its vendored
+    ``first`` and ``all``; the cane grown by ``--then grow``, read grown at
+    its vendored ``grown`` and cut with its canes in the chest, twice; the
+    pumpkin's stem grown until it holds its attached stem, read cut with
+    the pumpkin in the chest -- and their counts, expectations and last
+    wait; vendored at :data:`FARMS_VENDOR`."""
+    puts, then, expects, counts, holds, wait = farms_steps(made, measures)
+    words = []
+    for cell, item, count, slot in puts:
+        words += ["--put", *cell, item, count, slot]
+    words += _then_words(then)
+    words += ["--wait", wait]
+    for cell, item, count in holds:
+        words += ["--holds", *cell, "any" if item is None else item, count]
+    for name, cell, item, count in counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    words += ["--vendor", FARMS_VENDOR]
+    return _seeded_command(directory, [made[name]["box"] for name, _ in FARMS_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -3423,8 +3957,16 @@ def _parser() -> argparse.ArgumentParser:
                         metavar="STEP",
                         help="with --seeded: after the puts, in the order given: "
                              "'use X Y Z' (a lever pulled), 'wait N' (ticks), "
-                             "'read NAME' (a snapshot and an entity read of each box) "
-                             "or 'time N' (the overworld clock set)")
+                             "'read NAME' (a snapshot and an entity read of each box), "
+                             "'time N' (the overworld clock set) or 'grow X0 Y0 Z0 X1 "
+                             "Y1 Z1 TICKS [X Y Z BLOCK]' (the box random-ticked once a "
+                             "tick from the next one, ending TICKS ticks after the step "
+                             "as a wait of TICKS ends, TICKS - 1 random ticks, or once "
+                             "the cell holds BLOCK; beside the steps after it)")
+    parser.add_argument("--holds-at", nargs=6, action="append", default=[],
+                        metavar=("NAME", "X", "Y", "Z", "ITEM", "COUNT"),
+                        help="with --seeded: a container's count in the read NAME, "
+                             "ITEM 'any' for every item")
     parser.add_argument("--expect", nargs=5, action="append", default=[],
                         metavar=("NAME", "X", "Y", "Z", "STATE"),
                         help="with --seeded: the cell holds that block in the read "
@@ -3457,6 +3999,10 @@ def _parser() -> argparse.ArgumentParser:
                         help="make the doors' world in DIR, a new directory, and "
                              "print the --seeded command that puts the hatch, the "
                              "hidden door, the 3x3 door and the lock to work in place")
+    parser.add_argument("--make-farms", metavar="DIR",
+                        help="make the farms' world in DIR, a new directory, and "
+                             "print the --seeded command that puts the smelter array, "
+                             "the cane farm and the pumpkin farm to work in place")
     return parser
 
 
@@ -3591,9 +4137,40 @@ def _then(values, parser) -> list:
                 parser.error(f"--then time is {TIME_RANGE[0]} to {TIME_RANGE[1]} game "
                              f"ticks, not {clock}")
             found.append(("time", clock))
+        elif verb == "grow":
+            if len(rest) not in (7, 11):
+                parser.error(f"--then grow takes X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK], "
+                             f"the box, its ticks and the cell and block it stops at, "
+                             f"not {shown}")
+            try:
+                numbers = [int(v) for v in rest[:7] + rest[7:10]]
+            except ValueError:
+                parser.error(f"--then grow takes whole numbers for its box, its ticks "
+                             f"and the cell it stops at, not {shown}")
+            until = None if len(rest) == 7 else (tuple(numbers[7:10]), rest[10])
+            value = (tuple(numbers[:3]), tuple(numbers[3:6]), numbers[6], until)
+            try:
+                _grow_step(value)
+            except NBTError as error:
+                parser.error(f"--then grow: {error}")
+            found.append(("grow", (*_box(value[0], value[1]), value[2], until)))
         else:
-            parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME' or 'time N', "
-                         f"not {shown}")
+            parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME', 'time N' or "
+                         f"'grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', not {shown}")
+    return found
+
+
+def _holds_at(values, names, parser) -> list:
+    """``--holds-at`` quadruples ``(name, cell, item, count)``, ``item``
+    None for ``any``. A read the run does not take is a parser error; an
+    item the game does not have, or a count below 0, is refused."""
+    found = []
+    for name, *given in values:
+        if name not in names:
+            parser.error(f"--holds-at names the read {name!r}, which the run does not "
+                         f"take: its reads are {', '.join(names)}")
+        ((cell, item, count),) = _holds([given])
+        found.append((name, cell, item, count))
     return found
 
 
@@ -3931,6 +4508,71 @@ def run_make_doors(args, parser) -> int:
     return 0
 
 
+def run_make_farms(args, parser) -> int:
+    """``--make-farms DIR``: the farms' world made in ``DIR``
+    (:func:`farms_world`), each machine's box, the cells its run works,
+    its site and what ``finish()`` left to the game printed, and the
+    ``--seeded`` command that feeds and grows them in place
+    (:func:`farms_command`), from the repository's root, its ticks each
+    machine's own scenario's and the farms' vendored measures
+    (:func:`farms_measures`). It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_farms"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-farms makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_farms
+    fault = _not_new(directory, "the farms' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = farms_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = farms_measures(made)
+        command = farms_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the farms' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"{name} at {made[name]['result'].proof.level}"
+                       for name, _ in FARMS_AT)
+    unjudged = sum(len(made[name]["unjudged"]) for name, _ in FARMS_AT)
+    print(f"made the farms' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left "
+          f"{_count(unjudged, 'finding', 'findings')} not judged: a farm's nets, "
+          f"which an observer's pulse carries, and its pistons, which declare no "
+          f"stroke, all of which the seeded run asks of the game")
+    labels = {"SmelterArray": "the smelter array", "CaneFarm": "the cane farm",
+              "GourdFarm": "the pumpkin farm"}
+    for name, _ in FARMS_AT:
+        machine = made[name]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role.replace('_', ' ')} at {cell}" if isinstance(cell[0], int)
+            else f"its {role.replace('_', ' ')} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        site = (f"hash class {machine['site']}" if machine["positional"]
+                else "any site, holding no dust and no piston")
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures.get(name, {}).items())
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  {labels[name]}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; {site}" + (f"; measured {ticks} ticks" if ticks else "")
+              + f"; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -3960,14 +4602,29 @@ def run_seeded(args, parser) -> int:
         holds = _holds(args.holds)
         expects = _expects(args.expect, names, parser)
         same = _sames(args.same, names, parser)
+        counts = _holds_at(args.holds_at, names, parser)
     except (NBTError, Refused, ValueError) as error:
         return _refused([str(error)])
     for cell, *_ in puts:
         if not any(_inside(cell, low, high) for low, high in boxes):
             return _refused([f"--put at {cell}: the cell lies in no box"])
-    for verb, cell in then:
-        if verb == "use" and _box_index(boxes, cell) is None:
-            return _refused([f"--then use at {cell}: the cell lies in no box"])
+    for verb, value in then:
+        if verb == "use" and _box_index(boxes, value) is None:
+            return _refused([f"--then use at {value}: the cell lies in no box"])
+        if verb == "grow":
+            # A growth ticks every cell of its box, so the whole box is one
+            # the run reads: random ticks outside it would change what no
+            # read shows.
+            low, high, _, until = value
+            if not any(_inside(low, *box) and _inside(high, *box) for box in boxes):
+                return _refused([f"--then grow over {low}..{high}: the box lies inside "
+                                 f"no one --box"])
+            if until is not None and _box_index(boxes, until[0]) is None:
+                return _refused([f"--then grow until {until[1]} at {until[0]}: the "
+                                 f"cell lies in no box"])
+    for name, cell, _, _ in counts:
+        if _box_index(boxes, cell) is None:
+            return _refused([f"--holds-at {name} at {cell}: the cell lies in no box"])
     for name, cell, _ in expects:
         if _box_index(boxes, cell) is None:
             return _refused([f"--expect {name} at {cell}: the cell lies in no box"])
@@ -4030,7 +4687,7 @@ def run_seeded(args, parser) -> int:
     else:
         faults += seeded_faults(results[0], save, boxes, holds=holds,
                                 dimension=dimension, then=then, expects=expects,
-                                same=same)
+                                same=same, counts=counts)
     if faults:
         for fault in faults:
             print(f"  found: {fault}")
@@ -4057,9 +4714,9 @@ def _check_arguments(args, parser) -> None:
                      "own frame")
     if args.mirrored and not args.frame:
         parser.error("--mirrored goes with --frame")
-    for flag in ("put", "holds", "then", "expect", "same"):
+    for flag in ("put", "holds", "holds_at", "then", "expect", "same"):
         if getattr(args, flag):
-            parser.error(f"--{flag} goes with --seeded")
+            parser.error(f"--{flag.replace('_', '-')} goes with --seeded")
     if args.wait is not None or args.vendor:
         parser.error("--wait and --vendor go with --seeded")
     if args.away:
@@ -4145,6 +4802,8 @@ def main(argv=None) -> int:
         return run_make_clocks(args, parser)
     if args.make_doors is not None:
         return run_make_doors(args, parser)
+    if args.make_farms is not None:
+        return run_make_farms(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

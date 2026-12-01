@@ -10,10 +10,10 @@ level            what it says
                  this turn and hand, over the hash classes or at a site
                  like this one, and did what its rule says
 ``equivalent``   a layout equal to it ran: casing swapped between blocks
-                 the generated facts cannot tell apart, or an item for
-                 another of its class (phase M3, with its item sorter)
+                 the generated facts cannot tell apart, or a tiled rule's
+                 count that ran, an item of its item class for another
 ``tiled``        every unit and unit pair of a tiled rule ran, at counts
-                 1, 2 and 3; this count did not (phase M3)
+                 1, 2 and 3; this count did not (the tiled path, below)
 ``model``        a world-routed line the planner agrees with the game on,
                  over a sampled corpus of routes (phase M1)
 ``static``       nothing ran: the static checks alone
@@ -107,6 +107,52 @@ before phase 3 holds none, so then no class is open. A ``Mix`` is picked at
 the world cell, so a Mix-cased layout pins nothing and ``equivalent`` is
 the most it earns, where every pick is of one class the table holds open.
 
+**The tiled path.** A rule made of copies of one unit (``Circuit.tiles``)
+is run by the game at counts 1, 2 and 3, and its tiling -- head, unit and
+tail, the same text at every count (``Circuit.tiling_text``) -- is pinned
+by its tiling digest in the generated tiling table, ``proven.TILINGS``,
+read when called as the class table is: ``{tiling digest: Tiling(counts,
+placed, fillings)}``, where ``counts`` is ``((count, layout digest),
+...)``, each count's pin, sorted by count; ``placed`` is ``(facing,
+mirrored, placed tiling digest)`` at each turn and hand the tiling stood
+in, in FRAMES order; and ``fillings`` the distinct unit fillings
+(:func:`unit_fillings`) of the passes, each a sorted tuple of item ids,
+sorted. A table generated before the tiled rules holds no ``TILINGS``,
+and reads as an empty table. Where the answer so far -- the exact one and
+the class path's -- is not ``equivalent``, the exact answer is ``static``
+for ``unknown``, ``frame`` or ``site``, and the lookup was given the
+layout's tiling digests and tiles for a tiling the table holds, the counts
+the game ran of it are asked: each count's verdict at this turn and hand.
+The first of these answers:
+
+t1. a count's verdict is no pass: ``static``, ``tiling`` --
+    :attr:`Proof.failed` stays None, since the game did not fail this
+    layout;
+t2. counts 1, 2 and 3 have not each passed: ``static``, ``tiling``,
+    naming the counts that have;
+t3. the tiling as placed here is not the one the game ran at this turn and
+    hand (the table's ``placed``): ``static``, ``turned``;
+t4. the passes are positional and one of the three did not stand at all
+    256 hash classes, or this site is seamed: ``static``, ``site``, the
+    second naming the shifts onto an interior site
+    (``scenario.nearest_interior``) -- a count that did not run stood at no
+    residue, and a longer row is seamed more often;
+t5. steps 6 and 7, their sentences and reasons;
+t6. its units hold items of the tiling's item class (``Tiles.items``)
+    that no passing unit held, and fewer than two distinct fillings
+    holding any of the class passed: ``static``, ``class`` -- the item
+    class opens, as a casing class does, on its second filling;
+t7. its count ran and passed here, at this site, so only which items of
+    the class its units hold differs: ``equivalent``;
+t8. otherwise ``tiled``: the game ran this tiling at 1, 2 and 3 units, and
+    this count did not run -- or, where this layout or its count was run at
+    this turn and hand but not at this site, says so.
+
+The answer is the tiled path's where it is ``tiled`` or ``equivalent``, or
+where the answer so far is the exact one and its reason ``unknown``, and
+the answer so far otherwise. A layout that declares no tiles is never
+asked it, so no answer of a layout before the tiled rules moves.
+
 **Feature flags.** The verdicts ran with the test server's flags --
 every flag the game has but ``redstone_experiments`` and
 ``minecart_improvements`` (``GameTestServer.ENABLED_FEATURES``, javap,
@@ -168,8 +214,8 @@ from . import proven
 from .scenario import (FACINGS, FRAMES, LOCAL_FAMILY, covers, hash_class,
                        nearest_interior, read_local_verdicts, read_verdicts)
 
-__all__ = ["PROOF_LEVELS", "Proof", "REASONS", "merged_verdicts", "proof_of",
-           "refuse_proof"]
+__all__ = ["PROOF_LEVELS", "Proof", "REASONS", "TILED_COUNTS",
+           "merged_verdicts", "proof_of", "refuse_proof", "unit_fillings"]
 
 #: The proof levels, strongest first. A result is its weakest part.
 PROOF_LEVELS = ("run", "equivalent", "tiled", "model", "static")
@@ -181,10 +227,22 @@ PROOF_LEVELS = ("run", "equivalent", "tiled", "model", "static")
 #: covers the site), ``class`` (its casing class is closed, or not yet
 #: open), ``newer_world``, ``older_world`` and ``unversioned_world`` (a
 #: newer game saved the world, an older one did, or ``level.dat`` names no
-#: DataVersion), and ``chunk`` (a chunk it stands in is at another
-#: DataVersion).
+#: DataVersion), ``chunk`` (a chunk it stands in is at another
+#: DataVersion), and ``tiling`` (a count of its tiling failed, or counts 1,
+#: 2 and 3 have not each passed, at this turn and hand). A tiling's item
+#: class not yet open is ``class``, as a casing class's is.
 REASONS = ("", "unknown", "frame", "turned", "failed", "site", "class",
-           "newer_world", "older_world", "unversioned_world", "chunk")
+           "newer_world", "older_world", "unversioned_world", "chunk",
+           "tiling")
+
+#: The counts a tiling must have passed at a turn and hand before any other
+#: count of it is ``tiled`` there: every unit alone, beside one other, and
+#: between two.
+TILED_COUNTS = (1, 2, 3)
+
+#: What the words of a ``class`` proof the tiled path gives say, and a
+#: casing class's never do: how :func:`refuse_proof` tells the two apart.
+_ITEM_CLASS = "item class"
 
 
 def _rank(level, what: str) -> int:
@@ -202,8 +260,8 @@ class Proof(NamedTuple):
     the digest looked up, the site's hash class, why, and the reason a
     static proof is static."""
 
-    #: One of :data:`PROOF_LEVELS`; phase 3 makes ``"run"``,
-    #: ``"equivalent"`` and ``"static"``.
+    #: One of :data:`PROOF_LEVELS`; the lookup makes ``"run"``,
+    #: ``"equivalent"``, ``"tiled"`` and ``"static"``.
     level: str
     #: ``proven.GAME_VERSION``, at every level: the game whose verdicts
     #: were read.
@@ -219,10 +277,13 @@ class Proof(NamedTuple):
     site_class: int | None
     #: How many hash classes the verdict found at this turn and hand
     #: covers -- for an answer of the class path, the union of the passing
-    #: members' -- and 0 where none was found.
+    #: members', and of the tiled path, of the passing counts', or at a
+    #: count that ran, that count's own -- and 0 where none was found.
     classes: int
     #: That verdict's scenario names -- for an answer of the class path,
-    #: the first passing member's -- and () where none was found.
+    #: the first passing member's, and of the tiled path, every passing
+    #: count's, each once in count order, or at a count that ran, that
+    #: count's own -- and () where none was found.
     scenarios: tuple
     #: The game's failure, where the verdict at this turn and hand is a
     #: fail; None otherwise.
@@ -297,6 +358,89 @@ def _class_text(value, what: str) -> str | None:
                        f"sha256, or None where the layout marks no casing "
                        f"cell, not {value!r}")
     return value
+
+
+def _tiling_text(value, what: str) -> str | None:
+    """A tiling digest as given: the hex text of its sha256, or None."""
+    if value is not None and (not isinstance(value, str) or not value):
+        raise NBTError(f"{what} is a tiling digest, the hex text of its "
+                       f"sha256, or None where the layout declares no tiles, "
+                       f"not {value!r}")
+    return value
+
+
+def _tiles_given(value) -> tuple | None:
+    """``tiles=`` as given -- ``(count, fillings)``, the layout's count of
+    units and :func:`unit_fillings` of it -- with its fillings as tuples,
+    or None."""
+    if value is None:
+        return None
+    words = (f"tiles= is the layout's count of units and its unit fillings, "
+             f"(count, fillings) -- (circuit.tiles.count, "
+             f"unit_fillings(circuit)) -- not {value!r}")
+    if isinstance(value, (str, bytes, Mapping)):
+        raise NBTError(words)
+    try:
+        count, fillings = value
+    except (TypeError, ValueError):
+        raise NBTError(words) from None
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise NBTError(words)
+    if isinstance(fillings, (str, bytes, Mapping)) or not hasattr(
+            fillings, "__iter__"):
+        raise NBTError(words)
+    held = []
+    for filling in fillings:
+        if isinstance(filling, (str, bytes, Mapping)) or not hasattr(
+                filling, "__iter__"):
+            raise NBTError(words)
+        filling = tuple(filling)
+        if not all(isinstance(item, str) and item for item in filling):
+            raise NBTError(words)
+        held.append(filling)
+    if len(held) not in (0, count):
+        raise NBTError(f"tiles= holds a filling for each of its {count} "
+                       f"units, or none where its tiles name no item class "
+                       f"(unit_fillings), not {len(held)}")
+    return count, tuple(held)
+
+
+def _tiling_entry(entry, tiling: str):
+    """A ``proven.TILINGS`` entry as read: ``(counts, placed, fillings)``,
+    its counts a dict of count to layout digest, its placed tiling digests
+    ``(facing, mirrored, digest)`` triples and its fillings tuples of item
+    ids. ``NBTError`` naming the shape where it is not one."""
+    words = (f"tilings= holds, for the tiling {tiling[:12]}..., a "
+             f"Tiling(counts, placed, fillings) as proven.TILINGS does -- "
+             f"counts ((count, layout digest), ...), placed ((facing, "
+             f"mirrored, placed tiling digest), ...) and fillings ((item id, "
+             f"...), ...) -- not {entry!r}")
+    try:
+        counts, placed, fillings = (entry.counts, entry.placed,
+                                    entry.fillings)
+    except AttributeError:
+        raise NBTError(words) from None
+    try:
+        counts = dict(counts)
+        placed = tuple(tuple(item) for item in placed)
+        fillings = tuple(tuple(filling) for filling in fillings)
+    except (TypeError, ValueError):
+        raise NBTError(words) from None
+    if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 1
+               and isinstance(d, str) and d for n, d in counts.items()):
+        raise NBTError(words)
+    if not all(len(item) == 3 and isinstance(item[0], str)
+               and isinstance(item[1], bool) and isinstance(item[2], str)
+               for item in placed):
+        raise NBTError(words)
+    if not all(isinstance(item, str) and item
+               for filling in fillings for item in filling):
+        raise NBTError(words)
+    return counts, placed, fillings
+
+
+def _units(n: int) -> str:
+    return _count(n, "unit", "units")
 
 
 def _at_frame(entries, facing: str, mirrored: bool):
@@ -437,7 +581,9 @@ def _class_where(passes, covering, site) -> tuple:
 
 def proof_of(digest, *, facing, mirrored, placed, reference, size,
              world_version, chunk_versions=None, verdicts=None,
-             class_digest=None, placed_class=None, classes=None) -> Proof:
+             class_digest=None, placed_class=None, classes=None,
+             tiling=None, placed_tiling=None, tiles=None,
+             tilings=None) -> Proof:
     """The proof of the layout ``digest`` -- the unturned layout's,
     ``Circuit.layout_digest()``, which every verdict is pinned to -- as it
     would stand placed by a frame of ``facing`` and ``mirrored``.
@@ -462,16 +608,31 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
     ``getattr(proven, "CLASSES", {})``, read when this is called, so a
     table generated before phase 3, which holds none, opens no class.
 
+    ``tiling``, ``placed_tiling`` and ``tiles`` are a tiled layout's, given
+    together or not at all: its tiling digests, unturned and as placed
+    (``placed.tiling_digest()``, ``placed.placed_tiling_digest()``), and
+    ``(count, fillings)``, its count of units and what each unit holds of
+    the item class (``(placed.tiles.count, unit_fillings(placed))``).
+    ``tilings`` is a table of ``proven.TILINGS``'s shape, ``{tiling digest:
+    Tiling(counts, placed, fillings)}``, and where None ``getattr(proven,
+    "TILINGS", {})``, read when this is called, so a table generated before
+    the tiled rules, which holds none, tiles nothing.
+
     The first of the eight steps the module docstring lists that applies
-    gives the exact answer, and the class path is asked after it where the
-    module docstring says; ``game`` is ``proven.GAME_VERSION`` at every
-    level, and :attr:`Proof.reason` says why a static answer is static.
-    ``NBTError`` for a facing that is no compass word, a ``mirrored`` that
-    is no bool, a digest that is no text, a reference or a size that is no
-    cell (``scenario.hash_class``'s refusal), a ``world_version`` that is
-    neither a whole number nor None, a ``chunk_versions``, a ``verdicts``
-    or a ``classes`` that is no mapping, a class digest that is no text,
-    and one class digest given without the other."""
+    gives the exact answer, and the class path and the tiled path are asked
+    after it where the module docstring says; ``game`` is
+    ``proven.GAME_VERSION`` at every level, and :attr:`Proof.reason` says
+    why a static answer is static. ``NBTError`` for a facing that is no
+    compass word, a ``mirrored`` that is no bool, a digest that is no text,
+    a reference or a size that is no cell (``scenario.hash_class``'s
+    refusal), a ``world_version`` that is neither a whole number nor None,
+    a ``chunk_versions``, a ``verdicts``, a ``classes`` or a ``tilings``
+    that is no mapping, a class or a tiling digest that is no text, one
+    class digest given without the other, a ``tiles`` that is no count of
+    one or more and fillings of item ids, a filling for each unit or none,
+    the tiling's three given other than together, and an entry of
+    ``tilings`` asked that is no ``Tiling(counts, placed, fillings)`` of
+    that shape."""
     digest = _text(digest, "digest=")
     placed = _text(placed, "placed=")
     if not isinstance(facing, str) or facing not in FACINGS:
@@ -505,6 +666,22 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
         raise NBTError(f"classes= is a table of casing classes by class "
                        f"digest, as proven.CLASSES is, not "
                        f"{type(kinds).__name__}")
+    tiling = _tiling_text(tiling, "tiling=")
+    placed_tiling = _tiling_text(placed_tiling, "placed_tiling=")
+    tiles = _tiles_given(tiles)
+    given = [word for word, value in (("tiling=", tiling),
+                                      ("placed_tiling=", placed_tiling),
+                                      ("tiles=", tiles)) if value is not None]
+    if given and len(given) != 3:
+        raise NBTError(f"tiling=, placed_tiling= and tiles= are a tiled "
+                       f"layout's tiling digests, unturned and as placed, and "
+                       f"its count and unit fillings, given together: only "
+                       f"{_listed(given)} came")
+    tiled_table = (getattr(proven, "TILINGS", {}) if tilings is None
+                   else tilings)
+    if not hasattr(tiled_table, "get"):
+        raise NBTError(f"tilings= is a table of tilings by tiling digest, as "
+                       f"proven.TILINGS is, not {type(tiled_table).__name__}")
     game = proven.GAME_VERSION
     data_version = proven.DATA_VERSION
     turn = _turn(facing, mirrored)
@@ -634,20 +811,159 @@ def proof_of(digest, *, facing, mirrored, placed, reference, size,
         return proof("equivalent", why, "", ran=len(union),
                      scenarios=first)
 
+    def by_tiling(entry, pinned) -> Proof | None:
+        """The tiled path, t1 to t8, over the tiling ``entry`` holds; None
+        where it holds no placed tiling digest at this turn and hand, and
+        so does not hold this frame. ``pinned`` is the exact answer, which
+        says whether this layout itself ran, and where."""
+        counts, placed_tilings, entry_fillings = _tiling_entry(entry, tiling)
+        ran = {}
+        for count in sorted(counts):
+            found = _at_frame(tuple(table.get(counts[count]) or ()), facing,
+                              mirrored)
+            if found is not None:
+                ran[count] = found
+        failing = next((count for count in sorted(ran)
+                        if ran[count].outcome != "pass"), None)
+        if failing is not None:
+            closed = ran[failing]
+            failed = closed.failed or (f"the verdict says "
+                                       f"{closed.outcome!r} and names no "
+                                       f"observation")
+            return proof("static", (
+                f"the game ran this tiling {turn} at {_units(failing)}, and "
+                f"it failed {failed} ({closed.rule}), so no other count of it "
+                f"stands on its runs there"), "tiling")
+        passed = [count for count in TILED_COUNTS if count in ran]
+        if len(passed) < len(TILED_COUNTS):
+            which = (f"at {_listed([str(n) for n in passed])} "
+                     f"{'unit' if passed == [1] else 'units'}"
+                     if passed else "at no count")
+            return proof("static", (
+                f"the game has passed this tiling {turn} {which}, and a "
+                f"tiling stands past the counts it ran only once counts "
+                f"{_listed([str(n) for n in TILED_COUNTS])} have each passed "
+                f"there"), "tiling",
+                ran=len(frozenset().union(*(ran[n].classes for n in passed))),
+                scenarios=list(dict.fromkeys(
+                    name for n in passed for name in ran[n].scenarios)))
+        passes = [ran[count] for count in TILED_COUNTS]
+        union = frozenset().union(*(v.classes for v in passes))
+        names = list(dict.fromkeys(name for v in passes
+                                   for name in v.scenarios))
+        turned = next((item[2] for item in placed_tilings
+                       if (item[0], item[1]) == (facing, mirrored)), None)
+        if turned is None:
+            return None
+        if turned != placed_tiling:
+            return proof("static", (
+                f"the game ran this tiling {turn} as {turned[:12]}..., and "
+                f"here it would stand as {placed_tiling[:12]}...: craft's "
+                f"turn of a state has moved since, so those verdicts say "
+                f"nothing of this layout; to run it again: python "
+                f"tools/probe_machines.py --version {game} --rule "
+                f"{passes[0].rule}"), "turned", ran=len(union),
+                scenarios=names)
+        positional = any(v.positional for v in passes)
+        short = next((count for count, v in zip(TILED_COUNTS, passes)
+                      if v.positional
+                      and len(v.classes) < len(proven.ALL_CLASSES)), None)
+        if positional and short is not None:
+            few = _count(len(ran[short].classes), "hash class",
+                         "hash classes")
+            return proof("static", (
+                f"the game ran this tiling {turn} at {_units(short)} at "
+                f"{few}, and a layout of it the game did not run stands on "
+                f"its runs only where each of counts "
+                f"{_listed([str(n) for n in TILED_COUNTS])} ran at all "
+                f"{len(proven.ALL_CLASSES)}, since a layout holding dust or a "
+                f"piston meets the game's updates in an order a site's "
+                f"position fixes"), "site", ran=len(union), scenarios=names)
+        if positional and not site.interior:
+            shifts = nearest_interior(reference, size)
+            moves = (f"moved by {_shifts(shifts)} it stands on an interior "
+                     f"site" if shifts else
+                     "and no site of this size is interior")
+            return proof("static", (
+                f"this site is {site}: its footprint crosses a hash seam, and "
+                f"a layout of this tiling the game did not run itself stands "
+                f"on the tiling's runs only at an interior site, each count "
+                f"holding dust or a piston having run {turn} at all "
+                f"{len(proven.ALL_CLASSES)} hash classes; {moves}"), "site",
+                ran=len(union), scenarios=names)
+        stale = _versions(world_version, chunk_versions, game, data_version)
+        if stale is not None:
+            reason, why = stale
+            return proof("static", why, reason, ran=len(union),
+                         scenarios=names)
+        count, fillings = tiles
+        held = sorted(set().union(*map(set, fillings)))
+        known = {f for f in entry_fillings if f}
+        seen = set().union(*map(set, known))
+        new = [item for item in held if item not in seen]
+        if new and len(known) < 2:
+            filled = _count(len(known), "filling", "fillings")
+            return proof("static", (
+                f"its units hold {_listed(new)}, of this tiling's "
+                f"{_ITEM_CLASS}, which no unit of it that passed held, and "
+                f"an {_ITEM_CLASS} opens only once units of two fillings of "
+                f"it have passed; {filled} of it passed"), "class",
+                ran=len(union), scenarios=names)
+        extra = (f"; no unit that passed held {_listed(new)}, which its "
+                 f"units hold, and {len(known)} fillings of the "
+                 f"{_ITEM_CLASS} passed" if new else "")
+        where = _where(positional, proven.ALL_CLASSES, (), site)
+        said = _scenarios(names)
+        own = ran.get(count)
+        if own is not None and covers(own, reference, size):
+            there = _where(own.positional, own.classes, own.seams, site)
+            return proof("equivalent", (
+                f"the game ran this tiling {turn} at {_units(count)}, "
+                f"{there}, and {_scenarios(own.scenarios)} came out as the "
+                f"rule says; this layout differs from that one only in which "
+                f"items of the tiling's {_ITEM_CLASS} its units hold{extra}"),
+                "", own)
+        counted = _listed([str(n) for n in TILED_COUNTS])
+        if pinned.reason == "site":
+            itself = (f"this layout itself was run {turn}, but not at "
+                      f"{_spot(site)}")
+        elif own is not None:
+            itself = (f"this count, {count}, was run {turn}, but not at "
+                      f"{_spot(site)}")
+        elif pinned.reason == "frame":
+            itself = f"this layout itself was not run {turn}"
+        elif count in counts:
+            itself = f"this count, {count}, was not run {turn}"
+        else:
+            itself = f"this count, {count}, did not run"
+        return proof("tiled", (
+            f"the game ran this tiling {turn} at {counted} units, {where}, "
+            f"and {said} came out as the rule says at each; "
+            f"{itself}{extra}"), "", ran=len(union), scenarios=names)
+
     found = exact()
     if (found.level != "static" or found.reason not in ("unknown", "frame",
-                                                        "site")
-            or class_digest is None):
+                                                        "site")):
         return found
-    kind = kinds.get(class_digest)
-    if kind is None:
-        return found
-    classed = by_class(kind, found)
-    if classed is None:
-        return found
-    if classed.level == "equivalent" or found.reason == "unknown":
-        return classed
-    return found
+    answer = found
+    if class_digest is not None:
+        kind = kinds.get(class_digest)
+        classed = None if kind is None else by_class(kind, found)
+        if classed is not None and (classed.level == "equivalent"
+                                    or found.reason == "unknown"):
+            answer = classed
+    if tiling is None or answer.level == "equivalent":
+        return answer
+    entry = tiled_table.get(tiling)
+    if entry is None:
+        return answer
+    tiled = by_tiling(entry, found)
+    if tiled is None:
+        return answer
+    if tiled.level in ("tiled", "equivalent") or answer is found and \
+            found.reason == "unknown":
+        return tiled
+    return answer
 
 
 #: What :func:`refuse_proof` says to do, by :attr:`Proof.reason`, where the
@@ -682,6 +998,23 @@ _HOW = {
               "the static checks alone"),
 }
 _HOW["unversioned_world"] = _HOW["older_world"]
+_HOW["tiling"] = (
+    "A tiled rule stands past the counts the game ran only at a turn and "
+    "hand where the game has passed its counts 1, 2 and 3 and failed none "
+    "(tools/probe_machines.py runs the catalog's); run this one with "
+    "tools/bench_machine.py --record, its verdict file handed to "
+    "Builder(verdicts=), or pass proof='static' to build it on the static "
+    "checks alone")
+
+#: What :func:`refuse_proof` says to do for a tiling's item class not yet
+#: open, reason ``class`` as a casing class's is, told apart by its words.
+_ITEM_HOW = (
+    "An item class is open at a turn and hand only while the game has "
+    "passed units of the tiling holding two fillings of it there "
+    "(tools/probe_machines.py runs the catalog's); run this one with "
+    "tools/bench_machine.py --record, its verdict file handed to "
+    "Builder(verdicts=), or pass proof='static' to build it on the static "
+    "checks alone")
 
 
 def refuse_proof(found, level, what, table=None) -> None:
@@ -701,7 +1034,11 @@ def refuse_proof(found, level, what, table=None) -> None:
     class is open at a frame only while at least two layouts of it have
     passed there and none has failed -- true alike of a class one of whose
     layouts failed and of one with fewer than two passes, which share the
-    reason -- and the bench to run this one; for a world or a
+    reason -- and the bench to run this one; for a tiling's item class
+    not yet open (reason ``class``, its words naming the item class), that
+    it opens on its second filling, and the bench; for a tiling whose
+    counts 1, 2 and 3 have not all passed, or one of which failed, that a
+    tiled rule stands only on all three, and the bench; for a world or a
     chunk another game saved, ``proof='static'``, and for a newer game the
     steps after a game update in ``CLAUDE.md``. It never suggests opening a
     world in a newer game: that converts the player's chunks one way."""
@@ -717,7 +1054,9 @@ def refuse_proof(found, level, what, table=None) -> None:
     if found.at_least(level):
         return
     reason = getattr(found, "reason", "")
-    if reason in _HOW:
+    if reason == "class" and _ITEM_CLASS in found.why:
+        how = _ITEM_HOW
+    elif reason in _HOW:
         how = _HOW[reason].format(game=found.game, dv=proven.DATA_VERSION)
     elif bench:
         how = ("Run it with tools/bench_machine.py --record, its "
@@ -884,3 +1223,52 @@ def merged_verdicts(given, *, onto=None) -> dict | None:
     return {pin: tuple(sorted(entries, key=lambda v: order.get(
                 (v.facing, v.mirrored), len(order))))
             for pin, entries in sorted(merged.items())}
+
+
+# --------------------------------------------------------------------------
+# The item class of a tiling
+# --------------------------------------------------------------------------
+
+def unit_fillings(circuit) -> tuple:
+    """What each unit of a tiled circuit holds of its tiles' item class,
+    copy by copy: for copy ``k``, the ids of ``Tiles.items`` that the block
+    entities and entities in copy ``k``'s cells hold, each once and sorted
+    -- ``()`` for a copy that holds none of them. ``()`` for a circuit that
+    declares no tiles, or whose tiles name no items: with no class, every
+    stack is said as itself in its tiling text, and its digest is its one
+    filling.
+
+    Only the units are read. The tiling text says a stack of the class as
+    its class in the unit alone, and as itself in the head and the tail
+    (``Circuit.tiling_text``), so a head or a tail holding another item of
+    the class is another tiling digest, never another filling: the
+    ``items`` a family fixture records of a tiled case are the ids these
+    fillings hold, and a tiled proof compares a layout's fillings with the
+    fillings that passed, the head's and the tail's in neither. A value
+    stored raw is not read, since the tiling text says it as it is; nor is
+    a stack of an item outside the class, which the text says as itself.
+    The cells are the circuit's own, so the answer is one wherever it is
+    placed and however it is turned."""
+    tiles = circuit.tiles
+    if tiles is None or not tiles.items:
+        return ()
+    held = circuit.block_entities
+    standing = circuit.occupants
+    fillings = []
+    for k in range(tiles.count):
+        move = tuple(k * value for value in tiles.step)
+        found = set()
+        for cell in tiles.unit:
+            spot = tuple(a + b for a, b in zip(cell, move))
+            for value in (held.get(spot), standing.get(spot)):
+                if value is None or value.raw:
+                    continue
+                tag = value.intent()
+                stacks = list(tag.get("Items", ()))
+                if "Item" in tag:
+                    stacks.append(tag["Item"])
+                found.update(item for item in (str(stack["id"])
+                                               for stack in stacks)
+                             if item in tiles.items)
+        fillings.append(tuple(sorted(found)))
+    return tuple(fillings)

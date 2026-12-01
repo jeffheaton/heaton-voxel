@@ -67,6 +67,15 @@ side the side ``against`` names. No rig holds its behavior: it meets the
 game in ``HatchEntrance`` (``SLICE_MET``), so until the ``entrances``
 family is vendored nothing holds what it does to the game.
 
+Group 3's water -- one still source, ``minecraft:water[level=0]``, in a
+cell of its own -- is held the same way: its state written out here,
+every refusal in its words, turned by every frame, read back as its part
+where its state is a source and kept as found where it flows; and
+``Part.block`` refuses every fluid, naming it -- still water sent to
+``Part.water``, lava, a flow and every other wet state refused. No rig
+holds it: it meets the game in the group's farms, CaneFarm and GourdFarm
+(``SLICE_MET``).
+
 The rigs that put each part to the game (:mod:`.rigs`) are held here as far
 as they can be without it: 146 cases on 146 layouts, every constructor and
 every value that decides what the game does among them; each case compiling
@@ -115,6 +124,7 @@ from heaton_voxel.craft.block_facts import (  # noqa: E402
     family_of,
     footing,
     holds_fluid,
+    holds_water,
     mechanics,
     WIRE_SIDES,
     WORLD,
@@ -209,6 +219,22 @@ MOVING_PISTON_WORDS = ("a moving piston is a travel in progress, never a "
 TRAPPED_CHEST_WORDS = ("a trapped chest is a signal source while it is "
                        "open: a part for it comes with M4")
 NO_PART_WORDS = "it holds a block entity, and no part writes one for it yet"
+
+#: _plain's fourth reason, in its words, for every state that holds fluid
+#: and is not still water: lava, a flow, and water in any other block, each
+#: naming Part.water, the one part that writes water.
+LAVA_WORDS = ("lava, never: the one fluid a circuit holds is still water, "
+              "Part.water")
+FLOWING_WORDS = ("flowing water runs, which is play: a circuit holds still "
+                 "water, a source, with Part.water")
+
+
+def wet_words(name: str) -> str:
+    """Why a block holding water that is no water block is refused."""
+    return (f"{name.partition(':')[2]} holds water, and no part writes water "
+            f"in a block: still water is Part.water, a source in a cell of "
+            f"its own")
+
 
 #: The words a hopper never ticked since it was written is refused in
 #: when read back, written out: a part writes TransferCooldown 0.
@@ -457,6 +483,18 @@ def every_trapdoor_part(at=AT):
                        f"open=false,powered=false,waterlogged=false]")
 
 
+#: Still water, written out here: one source, its ``level`` 0, which the
+#: game reads as a source (``LiquidBlock.getFluidState``, javap 26.3).
+WATER = "minecraft:water[level=0]"
+WATER_STATE = BlockState("minecraft:water", {"level": "0"})
+
+
+def every_water_part(at=AT):
+    """The one part group 3's constructor makes, with the state the parts
+    module's docstring says it writes: still water, a source."""
+    yield Part.water(at), WATER
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -542,6 +580,16 @@ class ConstructorTests(unittest.TestCase):
                 self.assertIs(part.cells[AT].canonical(), part.cells[AT])
                 self.assertIsNone(part.contents)
                 self.assertIsNone(part.occupant)
+        for part, state in every_water_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+                self.assertEqual(dict(part.intent), {})
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
 
     def test_a_trapdoor_stands_against_its_side(self):
@@ -718,13 +766,16 @@ class ConstructorTests(unittest.TestCase):
             "comparator", "frame", "cart",
             "piston", "slime", "honey",
             "observer", "detector",
-            "trapdoor"))
-        self.assertEqual(PART_KINDS[-6:-3], ("piston", "slime", "honey"),
+            "trapdoor",
+            "water"))
+        self.assertEqual(PART_KINDS[-7:-4], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-3:-1], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-4:-2], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-1:], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-2:-1], ("trapdoor",),
                          "group 2's one, appended after those")
+        self.assertEqual(PART_KINDS[-1:], ("water",),
+                         "group 3's one, appended after that")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1179,7 +1230,8 @@ class RefusalTests(unittest.TestCase):
                          lambda c: Part.observer(c, watching="up"),
                          lambda c: Part.detector(c),
                          lambda c: Part.trapdoor(
-                             c, "minecraft:iron_trapdoor", against="north")):
+                             c, "minecraft:iron_trapdoor", against="north"),
+                         lambda c: Part.water(c)):
                 self.assertRefused(NBTError, lambda: make(at),
                                    "a part's cell must be three whole "
                                    "numbers, got")
@@ -1212,6 +1264,7 @@ class RefusalTests(unittest.TestCase):
             "detector": lambda **k: Part.detector(AT, **k),
             "trapdoor": lambda **k: Part.trapdoor(
                 AT, "minecraft:iron_trapdoor", against="north", **k),
+            "water": lambda **k: Part.water(AT, **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1222,7 +1275,7 @@ class RefusalTests(unittest.TestCase):
                   "cart": "kind=", "piston": "pushing=",
                   "slime": "its cell alone", "honey": "its cell alone",
                   "observer": "watching=", "detector": "inverted=",
-                  "trapdoor": "against="}
+                  "trapdoor": "against=", "water": "its cell alone"}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -1238,7 +1291,7 @@ class RefusalTests(unittest.TestCase):
             self.assertRefused(TypeError, lambda: call(delays=2),
                                f"Part.{kind} takes", "no delays=",
                                f"Part.{kind}'s one argument is its cell"
-                               if kind in ("slime", "honey")
+                               if kind in ("slime", "honey", "water")
                                else f"Part.{kind}'s arguments are")
 
     def test_a_repeaters_raw_facing_is_named_for_what_it_is(self):
@@ -1897,11 +1950,17 @@ class RefusalTests(unittest.TestCase):
             ("minecraft:structure_void",
              ("a circuit leaves no cell to the world",)),
             ("minecraft:chest", ("use Part.chest",)),
-            ("minecraft:water", ("water a circuit holds is captured from "
-                                 "the game (phase 5, M3); lava, never",)),
-            ("minecraft:lava", ("lava, never",)),
+            ("minecraft:water", ("use Part.water",)),
+            ("minecraft:water[level=0]", ("use Part.water",)),
+            ("minecraft:water[level=3]", (FLOWING_WORDS,)),
+            ("minecraft:water[level=8]", (FLOWING_WORDS,)),
+            ("minecraft:lava", (LAVA_WORDS,)),
+            ("minecraft:lava[level=4]", (LAVA_WORDS,)),
             ("minecraft:oak_stairs[waterlogged=true]",
-             ("captured from the game",)),
+             (wet_words("minecraft:oak_stairs"),)),
+            ("minecraft:bubble_column",
+             (wet_words("minecraft:bubble_column"),)),
+            ("minecraft:seagrass", (wet_words("minecraft:seagrass"),)),
             ("minecraft:repeater", ("use Part.repeater",)),
             ("minecraft:comparator", ("use Part.comparator",)),
             ("minecraft:moving_piston", (MOVING_PISTON_WORDS,)),
@@ -2106,7 +2165,15 @@ class PlainTests(unittest.TestCase):
                     wrong.append(f"{name}: {said!r} wants {want!r}")
                 continue
             elif holds_fluid(name):
-                want = "captured from the game"
+                if name == "minecraft:water":
+                    want = "use Part.water"
+                elif name == "minecraft:lava":
+                    want = LAVA_WORDS
+                else:
+                    want = wet_words(name)
+                if said != want:
+                    wrong.append(f"{name}: {said!r} wants {want!r}")
+                continue
             elif classes[0] == "WeatheringCopperTrapDoorBlock":
                 want = weathering_words(name)
             elif set(classes) & PART_CLASSES:
@@ -2152,8 +2219,11 @@ class PlainTests(unittest.TestCase):
         self.assertEqual(sorted(set(parts._PART_CLASSES.values())
                                 | set(parts._CONTENTS_CLASSES.values())),
                          sorted(set(PART_KINDS)
-                                - {"block", "found", "frame", "cart"}),
-                         "every part that writes a block is sent a block")
+                                - {"block", "found", "frame", "cart",
+                                   "water"}),
+                         "every part that writes a block is sent a block "
+                         "by its class: still water is sent to Part.water "
+                         "by its state, a source, which no class names")
 
     def test_a_contents_part_writes_exactly_the_blocks_sent_to_it(self):
         """Every block whose own class sends it to a contents part is a
@@ -2287,8 +2357,7 @@ class PlainTests(unittest.TestCase):
             self.assertEqual(len(states), 64)
             for state in states:
                 if state.properties["waterlogged"] == "true":
-                    want = ("water a circuit holds is captured from the game "
-                            "(phase 5, M3); lava, never")
+                    want = wet_words(name)
                 elif name in WEATHERING_TRAPDOORS:
                     want = weathering_words(name)
                 else:
@@ -2574,6 +2643,8 @@ def _commuting_parts():
     for part, _, _ in every_sensor_part():
         yield part
     for part, _ in every_trapdoor_part():
+        yield part
+    for part, _ in every_water_part():
         yield part
     for block in TURNING:
         for casing in FLAGS:
@@ -2946,7 +3017,94 @@ ONE_OF_EACH = (
      "Part.trapdoor((1, -1, 0), 'minecraft:oak_trapdoor', against='west', "
      "top=False)",
      "oak_trapdoor at (1, -1, 0) against west, bottom half"),
+    # Group 3's water: still, a source, taking its cell alone.
+    (lambda: Part.water((0, 1, 0)), "Part.water((0, 1, 0))",
+     "water source at (0, 1, 0)"),
 )
+
+
+class WaterTests(unittest.TestCase):
+    """Group 3's part: one still source, written out here, taking its cell
+    alone; placed by each frame as the lower tier's own turn of a
+    schematic places it, which turns nothing of it; read back as itself
+    from its state, and a flow kept as found; held to the generated facts
+    as water the game reads as a source; and ``Part.block`` sending still
+    water to it while refusing every other wet state, naming it."""
+
+    def test_it_writes_one_still_source(self):
+        part = Part.water(AT)
+        self.assertEqual((part.kind, part.at), ("water", AT))
+        self.assertEqual({cell: str(state) for cell, state
+                          in part.cells.items()}, {AT: WATER})
+        self.assertTrue(holds_water(WATER_STATE.name,
+                                    WATER_STATE.properties))
+        self.assertEqual(dict(part.intent), {})
+        self.assertIsNone(part.contents)
+        self.assertIsNone(part.occupant)
+        self.assertEqual(Part.water(list(AT)), part)
+        self.assertEqual(pickle.loads(pickle.dumps(part)), part)
+        self.assertIs(copy.deepcopy(part), part)
+
+    def test_it_takes_its_cell_alone(self):
+        for key in ("level", "falling", "waterlogged", "facing"):
+            with self.subTest(key=key):
+                with self.assertRaises(TypeError) as caught:
+                    Part.water(AT, **{key: 0})
+                self.assertIn(f"Part.water takes its cell alone, and no "
+                              f"{key}=", str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            Part.water((1, 2))
+        self.assertIn("a part's cell must be three whole numbers",
+                      str(caught.exception))
+
+    def test_it_turns_as_the_schematic_turns_its_state(self):
+        from heaton_voxel.schem.transforms import (properties_mirrored,
+                                                   properties_rotated_cw)
+        state = Part.water(AT).cells[AT]
+        for frame in FRAMES:
+            with self.subTest(frame=frame):
+                properties = dict(state.properties)
+                if frame.mirrored:
+                    properties = properties_mirrored(properties, "x",
+                                                     block=state.name)
+                for _ in range(frame.quarters):
+                    properties = properties_rotated_cw(properties)
+                placed = Circuit([Part.water(AT)], name="one").turned(frame)
+                (cell, written), = placed.world_cells().items()
+                self.assertEqual(written, BlockState(
+                    state.name, properties).canonical())
+                self.assertEqual(str(written), WATER)
+                self.assertEqual(_inferred(cell, written), Part.water(cell))
+
+    def test_it_is_read_back_from_a_source_and_a_flow_is_found(self):
+        for given in ("minecraft:water", WATER,
+                      BlockState("minecraft:water", {"level": "0"})):
+            self.assertEqual(_inferred(AT, given), Part.water(AT))
+        for level in range(1, 16):
+            found = _inferred(AT, f"minecraft:water[level={level}]")
+            self.assertEqual(found.kind, "found")
+            self.assertEqual(str(found.cells[AT]),
+                             f"minecraft:water[level={level}]")
+        self.assertEqual(_inferred(AT, "minecraft:lava").kind, "found")
+
+    def test_part_block_sends_still_water_to_it_and_names_it_always(self):
+        # A wet block that keeps a block entity -- a conduit -- is refused
+        # by the third reason first.
+        wet = sorted(name for name in BLOCK_IDS if holds_fluid(name)
+                     and block_entity_of(name) is None)
+        self.assertIn("minecraft:water", wet)
+        self.assertIn("minecraft:lava", wet)
+        for name in wet:
+            with self.subTest(name=name):
+                with self.assertRaises(NBTError) as caught:
+                    Part.block(AT, name)
+                self.assertIn("Part.water", str(caught.exception))
+        for level in range(16):
+            said = _plain(f"minecraft:lava[level={level}]")
+            self.assertEqual(said, LAVA_WORDS)
+            said = _plain(f"minecraft:water[level={level}]")
+            self.assertEqual(said, "use Part.water" if level == 0
+                             else FLOWING_WORDS)
 
 
 class ValueTests(unittest.TestCase):
@@ -3470,8 +3628,8 @@ class InferredTests(unittest.TestCase):
                  "a double chest: a part for one comes with M4"),
                 ("minecraft:chest[facing=north,type=single,waterlogged=true]",
                  "minecraft:chest",
-                 "a waterlogged chest: water a circuit holds is captured "
-                 "from the game (phase 5, M3)"),
+                 "a waterlogged chest: a part writes a chest dry, and still "
+                 "water is Part.water, a source in a cell of its own"),
                 ("minecraft:barrel[facing=up,open=true]", "minecraft:barrel",
                  "an open barrel: a barrel stands open while a player has it "
                  "open, and a part writes one closed")]
@@ -4516,13 +4674,14 @@ class RigTests(unittest.TestCase):
         # motion rigs, rigs.motion_cases(), family motion, which
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
-        # The observer, the daylight detector and the trapdoor have no rig
-        # at all: they meet the game in the catalog slices SLICE_MET names,
-        # so that no rig sends these 146 to the game again (core set,
-        # groups 1 and 2).
+        # The observer, the daylight detector, the trapdoor and still water
+        # have no rig at all: they meet the game in the catalog rules
+        # SLICE_MET names, so that no rig sends these 146 to the game again
+        # (core set, groups 1 to 3).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
-        self.assertEqual(sliced, {"observer", "detector", "trapdoor"})
+        self.assertEqual(sliced, {"observer", "detector", "trapdoor",
+                                  "water"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -4531,7 +4690,7 @@ class RigTests(unittest.TestCase):
                          - sliced,
                          "the plain block's rig is the lever's on east")
         self.assertFalse(sliced & {case.part for case in rigs.motion_cases()},
-                         "no motion rig holds either")
+                         "no motion rig holds any of them")
 
     def test_the_plain_blocks_twin_is_the_lever_rig_on_glass(self):
         rig = self.by_id["part_lever_on_east"].circuit.blocks
@@ -5339,8 +5498,8 @@ class StockTests(unittest.TestCase):
     file that imports nothing."""
 
     NAMES = ("CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
-             "HELD", "SMELTABLE", "SMELTED", "SORTED_FIRST", "SORTED_SECOND",
-             "SORTED_THIRD", "STRAY", "STRAY_ELSE")
+             "HELD", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
+             "SORTED_SECOND", "SORTED_THIRD", "STRAY", "STRAY_ELSE")
 
     def test_it_names_these_items_and_nothing_else(self):
         self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))
@@ -5349,17 +5508,30 @@ class StockTests(unittest.TestCase):
                          sorted(self.NAMES))
 
     def test_every_id_is_an_item_the_game_has_in_both_games(self):
+        # SMELTS is pairs, (ore, ingot); every other name one id. Each id of
+        # each pair is held to the registry as a lone id is.
         for name in self.NAMES:
             value = getattr(stock, name)
-            with self.subTest(name=name):
-                self.assertIsInstance(value, str)
-                self.assertTrue(value.startswith("minecraft:"))
-                self.assertIn(value, item_registry.ITEM_IDS)
-                self.assertEqual(check_item(value), value)
-                for version in item_registry.VERSIONS:
-                    self.assertEqual(check_item(value, data_version=version),
-                                     value)
-                self.assertEqual(Stack(value).item, value)
+            if name == "SMELTS":
+                self.assertIsInstance(value, tuple)
+                self.assertTrue(value)
+                for pair in value:
+                    self.assertIsInstance(pair, tuple)
+                    self.assertEqual(len(pair), 2, pair)
+                values = [item for pair in value for item in pair]
+            else:
+                values = [value]
+            for item in values:
+                with self.subTest(name=name, item=item):
+                    self.assertIsInstance(item, str)
+                    self.assertTrue(item.startswith("minecraft:"))
+                    self.assertIn(item, item_registry.ITEM_IDS)
+                    self.assertEqual(check_item(item), item)
+                    for version in item_registry.VERSIONS:
+                        self.assertEqual(check_item(item,
+                                                    data_version=version),
+                                         item)
+                    self.assertEqual(Stack(item).item, item)
 
     def test_what_each_item_is_for(self):
         for version in item_registry.VERSIONS:

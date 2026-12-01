@@ -1587,7 +1587,11 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
     way is met as the stroke would meet it. Its
     extension and its return are replayed (``motion.replay``) and the
     model's faults found (``motion.check``, claimed the circuit's
-    ``claim()``, popping nothing) -- once what stands in the piston's own
+    ``claim()``, popping only what grows: each cell of its
+    ``world_grows()`` that holds one of the blocks its rule lets grow
+    there -- the rule's own work, a cane cut or a fruit broken off -- the
+    growth read off the circuit as it was handed, since none of it travels
+    in a schematic) -- once what stands in the piston's own
     cell is read: nothing readable there, or a moving piston, is named as
     not judged, and any block but the rule's piston is a fault, the model
     asked nothing: a travel the game does not make, one
@@ -1615,8 +1619,8 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
       is not judged.
 
     ``faults`` and ``unjudged`` are strings in the order made; an unjudged
-    entry is a fault unless the proof is ``run`` or ``equivalent``, which
-    is the caller's to say. ``poses`` is :func:`stroke_poses` over the view,
+    entry is a fault unless the proof is ``run``, ``equivalent`` or
+    ``tiled``, which is the caller's to say. ``poses`` is :func:`stroke_poses` over the view,
     and ``swept`` every cell an extension judged enters. A circuit with no
     piston judges nothing. Nothing here has run it: see
     :data:`~heaton_voxel.craft.motion.D7`."""
@@ -1630,6 +1634,7 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
     poses = stroke_poses(placed, view)
     declared = {stroke.piston: stroke for stroke in placed.world_strokes()}
     claim = placed.claim()
+    grows = placed.world_grows()
     faults: list = []
     unjudged: list = []
     swept: set = set()
@@ -1682,7 +1687,12 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
                    _motion.Travel(piston, False))
         replayed = _motion.replay(laid, travels)
         pushed = replayed[0].result
-        for fault in _motion.check(laid, travels, claimed=claim, pops=()):
+        # What stands grown where the rule lets it grow is popped by the
+        # rule's own work; a pop of anything else, or anywhere else, stays
+        # a fault.
+        pops = [cell for cell, ids in grows.items()
+                if getattr(laid.state(cell), "name", None) in ids]
+        for fault in _motion.check(laid, travels, claimed=claim, pops=pops):
             if fault.travel and not isinstance(pushed, _motion.PushSet):
                 continue                    # no extension, nothing to return
             if fault.kind == "unjudged":
@@ -2094,6 +2104,14 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       compared cell by cell, its ``extended`` a property play moves;
     * each ``world_volume()`` cell is empty, but one of a stroke found out
       or moving, and each ``world_expects()`` cell holds what it expects;
+    * a cell of ``world_grows()`` -- read off ``circuit`` as it is given,
+      since no growth travels in a schematic -- holding one of the blocks
+      its rule lets grow there, where it would otherwise be a complaint (a
+      volume cell a plant has grown into, a part's cell holding another
+      block its rule lets stand there), is no complaint: with
+      ``at_rest=True`` it is one line, ``"grown: <cell> holds <block>,
+      which its rule lets grow there"``, in its place in the order, as a
+      stroke found out is one line, and with ``at_rest=False`` nothing;
     * each cell an entity of the rule stands or hangs in
       (``world_entities()``) holds no block, and exactly one entity of its
       id stands there, by the cell its ``Pos`` falls in -- an item frame
@@ -2127,9 +2145,20 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
     _flag(motion, "motion=")
     planned = circuit.world_cells()
     contents = circuit.world_block_entities()
+    grows = circuit.world_grows()
     view = PlanView.over(save, overlay=overlay, block_entities=block_entities,
                          entities=entities, dimension=dimension)
     complaints: list[str] = []
+
+    def grown(cell, found) -> bool:
+        """Whether ``found`` at ``cell`` is what the rule lets grow there,
+        said once with ``at_rest=True``."""
+        if found.name not in grows.get(cell, ()):
+            return False
+        if at_rest:
+            complaints.append(f"grown: {cell} holds {found}, which its rule "
+                              f"lets grow there")
+        return True
 
     def read(cell):
         """The block at ``cell``, or a complaint that there is nothing to
@@ -2174,8 +2203,9 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
             complaints.append(nothing)
         elif not (_same_crown(found, want) if at_rest
                   else _same_standing(found, want, played(want.name))):
-            complaints.append(f"{cell}: holds {found}, where the rule has "
-                              f"{want}")
+            if not grown(cell, found):
+                complaints.append(f"{cell}: holds {found}, where the rule "
+                                  f"has {want}")
         else:
             keeps = block_entity_of(want.name)
             if keeps is not None:
@@ -2197,7 +2227,7 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
         found, nothing = read(cell)
         if nothing is not None:
             complaints.append(nothing)
-        elif not _empty(found):
+        elif not _empty(found) and not grown(cell, found):
             complaints.append(f"{cell}: holds {found}, in the space the "
                               f"machine keeps clear ({kind})")
 

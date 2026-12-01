@@ -13,7 +13,13 @@ test (``tests/test_lamp_switch.py`` for ``LampSwitch``,
 ``tests/test_hopper_run.py`` for ``HopperRun``,
 ``tests/test_retractable_bridge.py`` for ``RetractableBridge``, the first
 entry that answers a request, ``tests/test_item_sorter.py`` for
-``ItemSorter`` and ``tests/test_piston_door.py`` for ``PistonDoor``). That
+``ItemSorter`` and ``tests/test_piston_door.py`` for ``PistonDoor``). The
+core set's third group, the smelter and the farms, is held here entry for
+entry -- three families of their own at depth ``"F (tiled)"``, each
+sample's cases, the tiles each declares and its twin does not, and what
+the module docstring says of them -- and its rules by their own tests
+(``tests/test_smelter_array.py``, ``test_cane_farm.py``,
+``test_gourd_farm.py``). That
 every entry's rule is exported from the machines package and has its row in
 the package's table of where each design came from is held here.
 
@@ -684,6 +690,157 @@ class RuleEntryTests(unittest.TestCase):
         self.assertEqual(len(cases), 18)
         self.assertEqual([expect for *_, expect in cases],
                          ["pass"] * 17 + ["fail"])
+
+    #: The core set's third group, the smelter and the farms: three entries
+    #: in three families, appended in this order after the second group's
+    #: four (its design, section 5), every sample on stone.
+    GROUP_3 = (
+        RuleEntry("SmelterArray", "smelters", "smelters",
+                  ((("count", 1), ("casing", "minecraft:stone")),
+                   (("count", 2), ("casing", "minecraft:stone")),
+                   (("count", 3), ("casing", "minecraft:stone"))),
+                  "F (tiled)", ("auto-smelters",)),
+        RuleEntry("CaneFarm", "canes", "canes",
+                  ((("count", 1), ("casing", "minecraft:stone")),
+                   (("count", 2), ("casing", "minecraft:stone")),
+                   (("count", 3), ("casing", "minecraft:stone"))),
+                  "F (tiled)", ("sugar cane, bamboo",)),
+        RuleEntry("GourdFarm", "gourds", "gourds",
+                  ((("count", 1), ("gourd", "pumpkin"),
+                    ("casing", "minecraft:stone")),
+                   (("count", 2), ("gourd", "pumpkin"),
+                    ("casing", "minecraft:stone")),
+                   (("count", 3), ("gourd", "pumpkin"),
+                    ("casing", "minecraft:stone")),
+                   (("count", 1), ("gourd", "melon"),
+                    ("casing", "minecraft:stone")),
+                   (("count", 2), ("gourd", "melon"),
+                    ("casing", "minecraft:stone")),
+                   (("count", 3), ("gourd", "melon"),
+                    ("casing", "minecraft:stone"))),
+                  "F (tiled)", ("melon, pumpkin",)),
+    )
+
+    def test_the_smelter_and_farm_entries(self):
+        """The three follow the lock, in the design's order, each in a
+        module and a family of its own that no earlier rule writes to, at
+        depth ``"F (tiled)"``, each answering the row that names it: the
+        smelter's and the cane farm's at that row's depth, the gourd
+        farm's row keeping the plan's "F" while the farm is built tiled.
+        Each sample builds its rule as its constructor does."""
+        from heaton_voxel.craft.build.machines.canes import CaneFarm
+        from heaton_voxel.craft.build.machines.gourds import GourdFarm
+        from heaton_voxel.craft.build.machines.smelters import SmelterArray
+
+        names = [entry.rule for entry in RULES]
+        start = names.index("CombinationLock") + 1
+        self.assertEqual(RULES[start:start + len(self.GROUP_3)], self.GROUP_3)
+        before = {entry.family for entry in RULES[:start]}
+        self.assertEqual(before & {"smelters", "canes", "gourds"}, set())
+        for entry in self.GROUP_3:
+            with self.subTest(rule=entry.rule):
+                self.assertEqual((entry.module, entry.family),
+                                 (entry.family, entry.family))
+                self.assertEqual([found.rule for found in RULES
+                                  if found.family == entry.family],
+                                 [entry.rule])
+                self.assertEqual(entry.requested,
+                                 (row(entry.rule).requested,))
+                self.assertIn(entry.rule, row(entry.rule).rules)
+                self.assertIs(rule_class(entry), getattr(machines, entry.rule))
+        self.assertEqual(row("SmelterArray").depth, "F (tiled)")
+        self.assertEqual(row("CaneFarm").depth, "F (tiled)")
+        self.assertEqual(row("GourdFarm").depth, "F")
+        self.assertNotIn("SmelterArray", ANSWERS)
+        self.assertNotIn("CaneFarm", ANSWERS)
+        self.assertNotIn("GourdFarm", ANSWERS)
+        stone = "minecraft:stone"
+        built = {
+            "SmelterArray": tuple(SmelterArray(n, casing=stone)
+                                  for n in (1, 2, 3)),
+            "CaneFarm": tuple(CaneFarm(n, casing=stone) for n in (1, 2, 3)),
+            "GourdFarm": tuple(GourdFarm(n, gourd=gourd, casing=stone)
+                               for gourd in ("pumpkin", "melon")
+                               for n in (1, 2, 3)),
+        }
+        for entry in self.GROUP_3:
+            with self.subTest(rule=entry.rule):
+                self.assertEqual(samples(entry), built[entry.rule])
+                self.assertEqual(tuple(rule.count for rule in built[entry.rule]
+                                       [:3]), rule_class(entry).UNITS)
+
+    def test_the_smelter_and_farm_cases_and_tiles(self):
+        """What the probe runs of the three: each sample its own case to
+        pass and the count of one its twin to fail -- the gourd farm's for
+        a pumpkin alone -- the cane farm asked ``harvest`` at every count
+        and ``staggered`` past one, so its family is 48 cases, the
+        smelter's 32 and the gourd farm's 56 in eight frames; every case's
+        circuit declares its tiles but a twin's, and each rule's three
+        samples share one tiling digest -- the gourd farm's pumpkins one
+        and its melons another."""
+        expected = {
+            "SmelterArray": [("smelter_array_1", "pass", ("smelt",)),
+                             ("smelter_array_1_twin", "fail", ("smelt",)),
+                             ("smelter_array_2", "pass", ("smelt",)),
+                             ("smelter_array_3", "pass", ("smelt",))],
+            "CaneFarm": [("cane_farm_1", "pass", ("harvest",)),
+                         ("cane_farm_1_twin", "fail", ("harvest",)),
+                         ("cane_farm_2", "pass", ("harvest", "staggered")),
+                         ("cane_farm_3", "pass", ("harvest", "staggered"))],
+            "GourdFarm": [("gourd_farm_pumpkin_1", "pass", ("harvest",)),
+                          ("gourd_farm_pumpkin_1_twin", "fail", ("harvest",)),
+                          ("gourd_farm_pumpkin_2", "pass", ("harvest",)),
+                          ("gourd_farm_pumpkin_3", "pass", ("harvest",)),
+                          ("gourd_farm_melon_1", "pass", ("harvest",)),
+                          ("gourd_farm_melon_2", "pass", ("harvest",)),
+                          ("gourd_farm_melon_3", "pass", ("harvest",))],
+        }
+        counts = {"SmelterArray": 32, "CaneFarm": 48, "GourdFarm": 56}
+        for entry in self.GROUP_3:
+            with self.subTest(rule=entry.rule):
+                cases = [case for sample in samples(entry)
+                         for case in sample.cases()]
+                self.assertEqual(
+                    [(case, expect, tuple(found.name for found in scenarios))
+                     for case, _, scenarios, expect in cases],
+                    expected[entry.rule])
+                self.assertEqual(8 * sum(len(scenarios)
+                                         for _, _, scenarios, _ in cases),
+                                 counts[entry.rule])
+                for case, made, _, expect in cases:
+                    if expect == "fail":
+                        self.assertIsNone(made.tiles, case)
+                    else:
+                        self.assertIsNotNone(made.tiles, case)
+                tilings = {}
+                for sample in samples(entry):
+                    tilings.setdefault(getattr(sample, "gourd", None),
+                                       set()).add(
+                        sample.circuit().tiling_digest())
+                for gourd, found in tilings.items():
+                    self.assertEqual(len(found), 1, gourd)
+                self.assertEqual(len(set().union(*tilings.values())),
+                                 len(tilings))
+
+    def test_the_module_docstring_says_what_the_third_group_answers(self):
+        """What each answers and at what proof it is written, what a melon
+        verdict shows, that bamboo is not built, and that the sorter
+        declares its tiles."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                '``SmelterArray`` answers "auto-smelters"',
+                '``CaneFarm`` answers "sugar cane, bamboo", which names it, '
+                'for sugar cane alone',
+                "bamboo is not built",
+                '``GourdFarm`` answers "melon, pumpkin"',
+                "At the writer's default proof each is written only at "
+                "``run`` or ``tiled``",
+                'The two farms are refused at ``proof="static"`` as well',
+                "its melon verdicts show each fruit grown and cut",
+                "and not how many slices the chest holds",
+                "``ItemSorter`` declares its tiles too"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
