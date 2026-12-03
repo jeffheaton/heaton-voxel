@@ -245,7 +245,8 @@ def checks(b, placed, site, report, dimension) -> list:
 def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         y: int | None = None, facing: str = "south", mirrored: bool = False,
         write: bool = False, name: str, dimension: str | None = None,
-        out=print, then=None, then_result=None) -> dict:
+        out=print, then=None, then_result=None,
+        allow_destruction: bool = False) -> dict:
     """One session laying a machine rule: worksite, machine, finish,
     checks, and a save only with ``write`` and nothing found.
 
@@ -272,7 +273,11 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     result. ``name`` is the worksite's and the machine's, held to
     :func:`worksite_directory`, whose refusal offers the label hyphenated
     as the plain name to give -- ``lamp-switch``, ``hopper-run`` -- which
-    is each example's default ``--name``.
+    is each example's default ``--name``. ``allow_destruction`` is handed
+    to ``Builder.machine`` as it is: a machine that moves itself or
+    destroys what it reaches -- a flying machine -- is written only with
+    it True, and only from a worksite's builder, which this session's is;
+    every other machine leaves it False.
 
     The first line, said before anything is opened, is where it stands,
     its casing where the rule has one (``rule.casing`` None, as night
@@ -380,7 +385,8 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
             site.protect(*corners, name=f"beside the {beside}, {side}")
         if doorstep is not None:
             doorstep = placed.world_cell(doorstep)
-        result = b.machine(placed, doorstep=doorstep, dig=True, name=name)
+        result = b.machine(placed, doorstep=doorstep, dig=True, name=name,
+                           allow_destruction=allow_destruction)
         out(result.describe())
         if then is not None:
             out(then(placed))

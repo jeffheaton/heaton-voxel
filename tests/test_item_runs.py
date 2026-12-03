@@ -237,7 +237,11 @@ STAYS_PRESSED = 20
 #: and every farm's twin its own, and no hopper of theirs is locked; their
 #: passing farm records keep no trace, a pass whose copies may differ by
 #: chance (``judged``), and what they played is in their records alone --
-#: the cane's ``age`` (``tests/test_group3_runs.py``).
+#: the cane's ``age`` (``tests/test_group3_runs.py``). The fourth group's,
+#: ``flyers`` and ``displays``, are walked too and show none of the three:
+#: they hold no hopper, dropper or button, and what their traces show
+#: played is a lever's ``powered`` and a lamp's ``lit``, which the table
+#: already held (``tests/test_group4_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

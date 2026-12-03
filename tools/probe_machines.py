@@ -156,8 +156,15 @@ never showed its machine at rest, so it teaches the table nothing.
    which a case whose scenario reads no pose fails, having shown none;
    and each travel ``rigs.MOTION_HELD`` says the game refused must be
    ``Blocked`` in the model where it is asked of the layout as placed, its
-   partner's not. A run that judged a case with a pose ends ``gate 8: {n}
-   travels of {m} cases replayed, {k} still poses with none``. What the gate
+   partner's not; and at a flight pose -- a pose named for a flight the
+   case's circuit declares, or for it and ``_`` and a number -- the
+   declared flight replayed by ``motion.flight`` over the pose before must
+   leave every cell the game moved, and every cell it wrote, as the game
+   did, and a case expected to pass must fly the declared cycles whole to
+   a stop, each declared flight shown at a pose of its own. A run that
+   judged a case with a pose ends ``gate 8: {n} travels of {m} cases
+   replayed, {k} still poses with none``, with ``{f} flights, `` before
+   the last count where it replayed one. What the gate
    does not hold: whether a piston should have moved, which is the rest
    rule's, and a travel the game refused anywhere ``MOTION_HELD`` does not
    name (nothing flipped, so nothing is replayed), which the level stage
@@ -590,6 +597,13 @@ _CASING: dict = {}
 #: (:func:`motion_faults`).
 _STROKES: dict = {}
 
+#: The flights each compiled case's circuit declares (``Circuit.flights``),
+#: by case id, each a ``Flight`` turned as the case runs: every cycle cell
+#: the layout cell its piston stands in and the step the layout's own --
+#: what gate 8 replays a flight pose with (:func:`_flight_faults`) and asks
+#: is shown (fault 8.9).
+_FLIGHTS: dict = {}
+
 #: Each compiled case's tiling, ``(tiling, placed_tiling, count,
 #: fillings)``, by case id, where its circuit declares tiles: the record
 #: keys ``tiling``, ``placed_tiling``, ``tiles`` and ``items``
@@ -609,23 +623,58 @@ def _declared_strokes(circuit) -> tuple:
     return tuple(found)
 
 
-def _keep_compiled(case, origin, casing=None, strokes=(), tiling=None) -> None:
+def _declared_flights(circuit) -> tuple:
+    """The flights ``circuit`` declares (``Circuit.flights``), in the order
+    its chains run, each a ``circuit.Flight`` -- a ``NamedTuple`` with a
+    ``name``, a ``cycle`` of ``(cell, travel)`` pairs, a ``step``,
+    ``cycles`` and ``carries``, which :func:`_turned_flights` turns by
+    ``_replace`` -- as ``Circuit`` and ``Circuit.from_schematic`` both give
+    them; ``()`` for a circuit that declares none or has no ``flights``."""
+    found = getattr(circuit, "flights", None)
+    if not found:
+        return ()
+    return tuple(found)
+
+
+def _turned_flights(flights, cell_map) -> tuple:
+    """``flights`` with every cycle cell and carried cell ``cell_map`` of
+    itself and each step ``cell_map`` of it less ``cell_map`` of ``(0, 0,
+    0)``: the flights in a turned layout's cells."""
+    zero = cell_map((0, 0, 0))
+    turned = []
+    for flight in flights:
+        moved = cell_map(tuple(flight.step))
+        turned.append(flight._replace(
+            cycle=tuple((tuple(cell_map(tuple(cell))), word)
+                        for cell, word in flight.cycle),
+            step=tuple(a - b for a, b in zip(moved, zero)),
+            carries=tuple(sorted(tuple(cell_map(tuple(cell)))
+                                 for cell in flight.carries))))
+    return tuple(turned)
+
+
+def _keep_compiled(case, origin, casing=None, strokes=(), tiling=None,
+                   flights=()) -> None:
     """What both compile paths keep of a case they made, by its id: where
     its local ``(0, 0, 0)`` stands, and its casing class digests, declared
-    strokes and tiling, or none of them. A case id names no casing, stroke
-    or tiling, so the last compile of an id, by either path, is the one
-    its entries are of: a layout compiled after a circuit of the same id
-    carries none of the circuit's."""
+    strokes, tiling and declared flights (turned as the case runs), or none
+    of them. A case id names no casing, stroke, tiling or flight, so the
+    last compile of an id, by either path, is the one its entries are of: a
+    layout compiled after a circuit of the same id carries none of the
+    circuit's."""
     _LOCAL_ORIGINS[case.id] = origin
     _CASING.pop(case.id, None)
     _STROKES.pop(case.id, None)
     _TILING.pop(case.id, None)
+    _FLIGHTS.pop(case.id, None)
     if casing is not None:
         _CASING[case.id] = casing
     if strokes:
         _STROKES[case.id] = tuple(strokes)
     if tiling is not None:
         _TILING[case.id] = tiling
+    if flights:
+        _FLIGHTS[case.id] = tuple(flights)
 
 
 def compile_layout_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
@@ -669,7 +718,8 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
     ``placed_digest()``. Duck-typed on those six methods; where the circuit
     marks any casing cell (its ``casing``), its ``class_digest()`` and each
     turn's ``placed_class_digest()`` are kept for the case's record, and
-    the strokes it declares (its ``strokes``) for gate 8; and where it
+    the strokes and flights it declares (its ``strokes`` and ``flights``,
+    each flight turned into the layout's cells) for gate 8; and where it
     declares tiles (its ``tiles``), its ``tiling_digest()``, each turn's
     ``placed_tiling_digest()``, its count of units and what each unit
     holds of the tiles' item class (``proof.unit_fillings``), for the
@@ -706,6 +756,7 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
     cased = bool(getattr(circuit, "casing", None))
     klass = circuit.class_digest() if cased else None
     strokes = _declared_strokes(circuit)
+    flights = _declared_flights(circuit)
     # A circuit declaring tiles carries its tiling into each record
     # (duck-typed: a circuit with no ``tiles`` declares none).
     tiles = getattr(circuit, "tiles", None)
@@ -730,6 +781,7 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
         turn = _turn_props(mirrored, _QUARTERS[facing])
         digest = placed.placed_digest()
         origin = cell_map((0, 0, 0))
+        turned = _turned_flights(flights, cell_map)
         for scenario in scenarios:
             if not isinstance(scenario, Scenario):
                 raise NBTError(f"rule {rule}: {scenario!r} is not a Scenario")
@@ -739,7 +791,8 @@ def compile_circuit_cases(rule, family, circuit, scenarios, *, expect,
                            (klass, placed.placed_class_digest()) if cased else None,
                            strokes,
                            None if tiling is None else
-                           (tiling[0], placed.placed_tiling_digest(), *tiling[1:]))
+                           (tiling[0], placed.placed_tiling_digest(), *tiling[1:]),
+                           turned)
             cases.append(case)
     return tuple(cases)
 
@@ -3751,6 +3804,99 @@ def _pair_faults(motion, case, what, previous, pose, travels, moved) -> list:
     return faults
 
 
+def _flight_of(flights, name):
+    """The flight of ``flights`` a pose named ``name`` shows -- one named
+    ``<flight>`` or ``<flight>_<digits>`` -- or None: a pose of that name
+    is a flight pose."""
+    for flight in flights:
+        if name == flight.name:
+            return flight
+    for flight in flights:
+        if re.fullmatch(re.escape(flight.name) + r"_\d+", name):
+            return flight
+    return None
+
+
+#: A declared flight's travel words as the motion model's ``(extending,
+#: dropping)``.
+_FLIGHT_TRAVELS = {"extend": (True, False), "drop": (False, True),
+                   "retract": (False, False)}
+
+
+#: A cell as the motion model's words write one, ``(x, y, z)``.
+_WORDS_CELL = re.compile(r"\((-?\d+), (-?\d+), (-?\d+)\)")
+
+
+def _local_words(case, words) -> str:
+    """The motion model's ``words`` with every cell in them -- each a cell
+    of the view it was asked over, the case's turned layout, written
+    ``(x, y, z)`` -- named in the cells the scenario was written in
+    (:func:`local_cell`), as every other gate-8 fault names a cell."""
+    return _WORDS_CELL.sub(
+        lambda found: _cell_text(local_cell(case, tuple(int(v) for v in found.groups()))),
+        words)
+
+
+def _flown_ending(case, flown) -> str:
+    """How a ``motion.Flown`` ended, said: stopped, torn or neither, the
+    model's words with their cells in the scenario's own
+    (:func:`_local_words`)."""
+    if flown.torn:
+        return f"then tears, {_local_words(case, flown.torn)}"
+    if flown.stop is not None:
+        return f"then stops: {_local_words(case, str(flown.stop))}"
+    return "and nothing stops it"
+
+
+def _flight_faults(motion, case, what, previous, pose, moved, flight) -> list:
+    """Fault 8.11 of one pair of poses whose later pose is a flight pose:
+    ``motion.flight`` over a ``PlanView`` of ``previous``, the declared
+    cycle and step, ``limit`` its cycles and one more. Compared, state for
+    state, are what 8.3 compares -- the cells whose block id differs
+    between the two poses (``moved``) and every cell the model's flight
+    wrote, less the scenario's ``Pulse`` cells -- and never the whole box,
+    where a lever just used and a lamp it lit differ by play; the first
+    that differs, in ``(y, z, x)`` order, is named with the game's state
+    and the model's. For a case expected to pass, the model not flying
+    exactly the declared cycles whole to a stop is 8.11 too; a twin's torn
+    flight is compared over the same cells and no more."""
+    name = pose.name
+    fly = getattr(motion, "flight", None)
+    if fly is None:
+        return [f"{what}, pose {name}: heaton_voxel.craft.motion has no flight yet, so "
+                f"flight {flight.name!r} is not replayed"]
+    view = PlanView.of(previous.cells, block_entities=previous.block_entities)
+    cycle = tuple((tuple(cell), *_FLIGHT_TRAVELS[word]) for cell, word in flight.cycle)
+    try:
+        flown = fly(view, cycle, tuple(flight.step), limit=flight.cycles + 1)
+    except NBTError as error:
+        return [f"{what}, pose {name}: the motion model refuses flight {flight.name!r}: "
+                f"{error}"]
+    written = set()
+    for done in flown.replayed:
+        written.update(tuple(cell) for cell in done.cells)
+    pulses = {tuple(step.at) for step in case.scenario.steps if isinstance(step, Pulse)}
+    compared = sorted((set(moved) | written) - pulses, key=_yzx)
+    model = flown.view
+    differ = [cell for cell in compared
+              if _model_text(model, cell) != _game_text(pose, cell)]
+    faults = []
+    if differ:
+        cell = differ[0]
+        faults.append(f"{what}, pose {name}: at {_cell_text(local_cell(case, cell))} the "
+                      f"game left {_game_text(pose, cell)} and the motion model "
+                      f"{_model_text(model, cell)}, after flight {flight.name!r}"
+                      + (f"; {len(differ)} cells differ in all" if len(differ) > 1 else ""))
+    if case.expect == "pass" and (flown.torn or flown.stop is None
+                                  or flown.cycles != flight.cycles):
+        cycles = f"{flight.cycles} {'cycle' if flight.cycles == 1 else 'cycles'}"
+        whole = f"{flown.cycles} whole {'cycle' if flown.cycles == 1 else 'cycles'}"
+        faults.append(f"{what}, pose {name}: flight {flight.name!r} is declared to fly "
+                      f"{cycles} to its stop, and the motion model flies {whole}, "
+                      f"{_flown_ending(case, flown)}")
+    return faults
+
+
 def _footprint_faults(case, what, trace, size) -> list:
     """Faults 8.5 and 8.6: in every named snapshot of ``trace``, the first
     block that is no air outside the case's footprint -- its blocks' box
@@ -3792,7 +3938,8 @@ def _declared_faults(case, what, travels, rigs) -> list:
     rig's poses, each exactly as ``rigs.MOTION_TRAVELS`` lists it, every
     pose among them; a catalog case expected to pass, each stroke its
     circuit declares shown going out at some pose and, where it returns,
-    coming back at a later one."""
+    coming back at a later one, and each flight it declares shown at a
+    flight pose of its own (:func:`_flight_of`)."""
     seen = dict(travels)
     faults = []
     if case.family == MOTION:
@@ -3831,6 +3978,12 @@ def _declared_faults(case, what, travels, rigs) -> list:
         if word is not None:
             faults.append(f"{what}: stroke {stroke.name!r} is declared and no pose shows "
                           f"the piston at {_cell_text(cell)} {word}")
+    flights = _FLIGHTS.get(case.id, ())
+    for flight in flights:
+        if not any(_flight_of(flights, pose) is flight for pose, _ in travels):
+            faults.append(f"{what}: flight {flight.name!r} is declared and no pose shows "
+                          f"it: read a pose named {flight.name!r}, or {flight.name!r} "
+                          f"and _ and a number, after the Still that ends it")
     return faults
 
 
@@ -3913,12 +4066,21 @@ def motion_faults(judgment, account=None) -> tuple:
       for a ``motion`` rig, a catalog case's declared strokes), asked of a
       case with no pose too, over no travels (:func:`_unposed_faults`);
     * 8.10 the travels the game refused (``rigs.MOTION_HELD``), and their
-      partners', asked of the layout as placed.
+      partners', asked of the layout as placed;
+    * 8.11 at a flight pose -- a pose named ``<flight>`` or
+      ``<flight>_<digits>`` of a flight the case's circuit declares, where
+      8.1 to 8.4 are not asked -- the declared flight replayed by
+      ``motion.flight`` over the pose before, a cell it moved or the model
+      wrote left otherwise by the game and the model, and for a case
+      expected to pass the model not flying the declared cycles whole to a
+      stop (:func:`_flight_faults`).
 
     Where the motion model lacks a name the gate asks it for, that is the
     fault, never silence. ``account``, a dict, is added to: ``cases``
     (each with a pose), and of each first trace ``poses`` read, ``pairs``
-    replayed, ``travels`` compared and ``none``, poses showing no travel.
+    replayed, ``travels`` compared and ``none``, poses showing no travel
+    and no flight, and ``flights``, flight poses replayed, only where there
+    is one.
     It imports ``heaton_voxel.craft.motion`` here, by name, at the call."""
     case = judgment.case
     if not case.scenario.poses():
@@ -3933,6 +4095,7 @@ def motion_faults(judgment, account=None) -> tuple:
     size = _structure_size(case)
     layout = case.layout
     start = _placed_pose(case, size, layout)
+    flights = _FLIGHTS.get(case.id, ())
     faults = []
     first = None
     by_trace = []
@@ -3947,8 +4110,14 @@ def motion_faults(judgment, account=None) -> tuple:
             faults.append(f"{what}, pose {pose.name}: its Still was satisfied at tick "
                           f"{pose.satisfied} and its snapshot taken at {pose.tick}: a "
                           f"pose is read one tick on, so nothing here was compared")
+        flown = []
         for previous, pose, travels, moved in pairs:
-            faults += _pair_faults(motion, case, what, previous, pose, travels, moved)
+            flight = _flight_of(flights, pose.name)
+            flown.append(flight is not None)
+            if flight is not None:
+                faults += _flight_faults(motion, case, what, previous, pose, moved, flight)
+            else:
+                faults += _pair_faults(motion, case, what, previous, pose, travels, moved)
         faults += _footprint_faults(case, what, trace, size)
         travels = tuple((pose.name, _local_travels(case, found))
                         for _, pose, found, _ in pairs)
@@ -3959,11 +4128,16 @@ def motion_faults(judgment, account=None) -> tuple:
                 account["cases"] = account.get("cases", 0) + 1
                 account["poses"] = account.get("poses", 0) + len(pairs) + len(off)
                 account["pairs"] = account.get("pairs", 0) + sum(
-                    1 for _, _, found, _ in pairs if found)
+                    1 for (_, _, found, _), at_flight in zip(pairs, flown)
+                    if found and not at_flight)
                 account["travels"] = account.get("travels", 0) + sum(
-                    len(found) for _, found in travels)
+                    len(found) for (_, found), at_flight in zip(travels, flown)
+                    if not at_flight)
                 account["none"] = account.get("none", 0) + sum(
-                    1 for _, found in travels if not found)
+                    1 for (_, found), at_flight in zip(travels, flown)
+                    if not found and not at_flight)
+                if any(flown):
+                    account["flights"] = account.get("flights", 0) + sum(flown)
     if first is not None:
         # Every trace is held, never the first alone: a pose one copy read
         # and another did not is a difference as much as two travels are,
@@ -3988,9 +4162,13 @@ def motion_faults(judgment, account=None) -> tuple:
 
 def account_line(account) -> str:
     """The line a run that judged a case with a pose ends with: what gate 8
-    compared, so a run that ends without it has not run the gate."""
+    compared, so a run that ends without it has not run the gate. The
+    flights it replayed are counted only where it judged one, so a run
+    with none prints the line it always has."""
+    flights = account.get("flights", 0)
+    flown = f"{flights} flights, " if flights else ""
     return (f"gate 8: {account.get('travels', 0)} travels of {account.get('cases', 0)} "
-            f"cases replayed, {account.get('none', 0)} still poses with none")
+            f"cases replayed, {flown}{account.get('none', 0)} still poses with none")
 
 
 # -- calibration -----------------------------------------------------------

@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `canes`, `clocks`, `doors`, `doors3`, `entrances`, `gourds`, `itemways`, `lights`, `locks`, `pistons`, `sensors`, `smelters` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors` or `--make-farms` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `entrances`, `flyers`, `gourds`, `itemways`, `lights`, `locks`, `pistons`, `sensors`, `smelters` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms` or `--make-flyers` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -403,12 +403,14 @@ catalog rule's samples, all its cases in all eight turns and hands
 `--rule RepeaterClock`, `--rule HopperClock`, `--rule DaylightClock`, and
 its second, `--rule HatchEntrance`, `--rule HiddenDoor`, `--rule
 PistonDoor3`, `--rule CombinationLock`, and its third, `--rule
-SmelterArray`, `--rule CaneFarm`, `--rule GourdFarm`), or every case whose rule id is
+SmelterArray`, `--rule CaneFarm`, `--rule GourdFarm`, and its fourth, `--rule
+FlyingMachine`, `--rule SevenSegment`), or every case whose rule id is
 NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
 `--family` of a catalog family runs that family (`amenities`, `canes`,
-`clocks`, `doors`, `doors3`, `entrances`, `gourds`, `itemways`, `lights`,
-`locks`, `pistons`, `sensors`, `smelters`, `sorters`), vendoring
+`clocks`, `displays`, `doors`, `doors3`, `entrances`, `flyers`, `gourds`,
+`itemways`, `lights`, `locks`, `pistons`, `sensors`, `smelters`,
+`sorters`), vendoring
 it alone where it is not a
 development run: it composes `proven.py` from every committed fixture with
 the family it ran, and gate 5 meets no committed record for a new family,
@@ -422,7 +424,10 @@ leaving the eleven before them byte for byte, and on 2026-12-01, once
 the third group's growth step changed, `--family smelters`, `--family
 canes` and `--family gourds`, theirs, and `--family sorters`, which added
 the sorter's tiling keys to `sorters.json` and moved no verdict, trace or
-measure of it, each leaving every other family byte for byte. **A driver
+measure of it, each leaving every other family byte for byte, and
+`--family flyers` on 2026-12-01 and `--family displays`, finishing on
+2026-12-02, theirs, leaving the seventeen before them byte for byte, since
+the fourth group added no driver step. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -489,6 +494,24 @@ to 809 in the family's first), every one failing at
 MB of it traces that said only when a stem happened to fruit. Every
 committed record of that kind before it split into ten or fewer. A dry run
 plans the three in 4, 11 and 13 batches a launch.
+
+**The two families of the core set's fourth group**, flying machine and
+display, have no cross either, each in all eight turns and hands, every
+case at all 256 hash classes and 16 seamed residues, since each holds a
+piston or dust: `flyers` is FlyingMachine of every heading -- level, up and
+down -- in slime and in honey at distances 1, 2 and 3, eighteen layouts,
+and the level slime machine's twin at distance 3, its lead half's piston
+plain, every case asked `trip`, 152 cases, the eighteen a tiling at counts
+1, 2 and 3 each heading and sticky block, six tilings; and `displays` is
+SevenSegment on stone and its twin, segment `g`'s output block of glass,
+asked `count`, 16 cases. Every step of either is one the bench had (`Use`,
+`Still`, `Snapshot`, `Expect`, `Unchanged`, `Wait`, `Wake`), so the driver
+did not change and neither family moved another. A flyer's `trip` takes
+`Snapshot("out_1")` and `Snapshot("back_1")` in the tick each `Still` is
+met, its **flight poses**, which gate 8 replays the declared flights
+between (8.11, above); a display's reads are its `Expect`s, each `SETTLE`
+ticks after a lever and never within a window. A dry run plans the two in
+37 and 38 batches and in 16 a launch.
 
 **Where the copies stand.** Each case is a token test whose copies the
 driver places at planned positions: a layout holding dust or a piston at
@@ -618,12 +641,30 @@ every property a passing case changed after its wake, less the build's own
    `rigs.MOTION_HELD` says the game refused must be a `Blocked` in the
    model, with its reason and cell, asked of the layout as placed, and its
    partner a `PushSet` (8.10) -- the only hold on `resolve`'s `Blocked`,
-   since a travel the game refused leaves nothing to replay. **It never
+   since a travel the game refused leaves nothing to replay; and at a
+   **flight pose** -- a pose named for a flight the case's circuit
+   declares, `<flight>` or `<flight>_<digits>` -- where no piston flips
+   between the poses, so 8.1 to 8.4 do not apply, the declared flight
+   replayed by `motion.flight` over a `PlanView` of the pose before, its
+   cycle and step, a limit of one cycle more than it declares, compared
+   with the game's pose over what 8.3 compares -- the cells whose block
+   changed and every cell the model's flight wrote, less the scenario's
+   `Pulse` cells, state for state, the first that differs named in `(y, z,
+   x)` order with both states, never the whole box, where the lever just
+   used and the lamp it lit differ by play -- and, for a case expected to
+   pass, the model flying exactly its declared cycles whole to a stop
+   (8.11); a twin's torn flight is compared over the same cells, and a
+   case expected to pass whose circuit declares a flight no pose shows is
+   8.9. The flights travel with a circuit read off a schematic, so the
+   bench holds them too. **It never
    passes by comparing nothing**: it counts the poses read, the pairs
    replayed and the travels compared, and a run that judged a case with a
    pose ends `gate 8: <n> travels of <m> cases replayed, <k> still poses
    with none` -- for the motion rigs as written, 79 travels of 50 cases and
-   7 still poses with none, and for the bridge 32 travels of 16 cases; a run
+   7 still poses with none, and for the bridge 32 travels of 16 cases --
+   with `<f> flights, ` before the last count where it replayed one: for
+   the flyers, `gate 8: 0 travels of 152 cases replayed, 304 flights, 0
+   still poses with none`, both flights of every case; a run
    that judged one and ends with no such line has not run the gate. What
    it does not hold: whether a piston should have moved, which is the rest
    rule's, and a travel the game refused anywhere `MOTION_HELD` does not
@@ -848,6 +889,33 @@ residues and so left those verdicts none; each run composes every
 committed fixture as it stands. No run of the three new families writes a
 gate-8 line, since no case of theirs declares a stroke or takes a pose.
 
+The core set's fourth group's runs, on 2026-12-01 into 2026-12-02, each
+through the game lock on the same machine, shared with other agents'
+work, none of them waiting for it. The driver did not change, so no
+committed family ran again: gate 8 was first run over the committed piston
+families as the group's changes left it, then each new family was vendored
+by its own run, in the order below; the dry runs, which start no game,
+planned 152 cases in 37 and 38 batches, 151,659 and 152,468 chunks, in 2.9
+s, and 16 cases in 16 batches a launch, 106,273 and 106,777 chunks, in 1.5
+s.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family motion --quick` | 66.4 s | one launch of 65.4 s, 1 batch: 50 cases, 1,793 chunks; every case as committed, ending `gate 8: 79 travels of 50 cases replayed, 7 still poses with none`, as before the group |
+| `--family pistons --quick` | 24.9 s | one launch of 24.1 s, 1 batch: 16 cases, 602 chunks; ending `gate 8: 32 travels of 16 cases replayed, 0 still poses with none` |
+| `--family doors --quick` | 28.1 s | one launch of 27.2 s, 1 batch: 16 cases, 749 chunks; ending `gate 8: 128 travels of 16 cases replayed, 0 still poses with none` |
+| `--family flyers --quick` | 201.7 s | one launch of 197.1 s, 4 batches: 152 cases, 6,386 chunks, every rule case 32 of 32 and the twin 0 of 32 in every frame, each leg at its arithmetic's tick; ending `gate 8: 0 travels of 152 cases replayed, 304 flights, 0 still poses with none` |
+| `--family displays --quick` | 70.4 s | one launch of 66.7 s, 1 batch: 16 cases, 3,045 chunks, the display 32 of 32 and its twin 0 of 32 in every frame |
+| `--family flyers` | 2,987.0 s | two launches of 1,472.8 s and 1,383.9 s under bounds of 6,535 s and 6,565 s, 37 and 38 batches, 151,659 and 152,468 chunks, no players: 152 cases, 413,440 copies, every rule case 2,720 of 2,720, the twin 0, failing at `out_1`; wrote `fixtures/machines/flyers.json` (3,068,517 bytes) and `proven.py`, ending `gate 8: 0 travels of 152 cases replayed, 304 flights, 0 still poses with none`; the design had guessed about 65 minutes |
+| `--family displays` | 3,088.7 s | two launches of 1,328.1 s and 1,662.1 s under bounds of 5,069 s and 5,084 s, 16 batches each, 106,273 and 106,777 chunks, no players: 16 cases, 43,520 copies, the display 2,720 of 2,720 in every frame and its twin 0, failing at the read at rest; wrote `fixtures/machines/displays.json` (4,190,530 bytes) and `proven.py`, then 751,982 bytes: 1,037 verdicts over 309 layouts and eleven tilings; no gate-8 line, since no display case takes a pose; the design had guessed about 45 minutes |
+
+The display's family took longer than the flyers' for a tenth of the
+cases: its 29 by 8 by 22 box stands 2,720 copies a case, about 1,330
+chunks a case and execution against a flyer's about 200, and its reads
+store that box whole, so `displays.json` is the larger file. Each run
+composes every committed fixture as it stands, so the displays run's
+`proven.py` holds the flyers' verdicts as the flyers run wrote them.
+
 ### `bench_machine.py`
 
 ```bash
@@ -869,6 +937,7 @@ python tools/bench_machine.py --make-machines DIR
 python tools/bench_machine.py --make-clocks DIR
 python tools/bench_machine.py --make-doors DIR
 python tools/bench_machine.py --make-farms DIR
+python tools/bench_machine.py --make-flyers DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -943,6 +1012,25 @@ list, an entry that is no scenario, and a scenario's name given a second
 time, in one file or another, since a case is told apart by its scenario's
 name. With none given it runs `idle`: at rest through its wake and two
 hundred ticks after, block entities and all.
+
+**A flight at a seamed site** is benched as it will be placed. A level
+flying machine heading north or south, 62 blocks long or more, is seamed
+wherever it stands, so no shipped verdict serves it (API.md, "A flight at a
+seamed site"). Its rule placed at the site in the frame it will fly in is
+written as a schematic by `Circuit.to_schematic`, which carries both its
+flights and both its ports turned with it; its `trip`, mapped through the
+same frame (`Scenario.mapped`, each cell to the read-back circuit's own and
+each state's properties turned as the frame turns them), is saved as the
+scenario file; and `--schematic FILE --scenario trip.json --site X Y Z
+--record OUT.json`, `--site` the frame origin the read-back circuit stands
+at, stands one more copy an execution at the site's residue, gate 8 holding
+the flight poses the file carries. The session then writes the circuit read
+back from that schematic, under `Builder(verdicts=OUT.json)` from a
+worksite's builder with `allow_destruction=True`, since the verdict is
+pinned to its digest and not the rule's. The route has been taken as far
+as a dry run only -- `tests/test_bench_machine.py`'s
+`FlyerSchematicTests`, a flyer of distance 70 placed facing west at a
+seamed site -- and never run in the game.
 
 **Running.** The cases compile as `probe_machines.py` compiles a catalog
 rule's, under the rule `--name` (`bench` unless named), family `"local"`,
@@ -1154,18 +1242,34 @@ load of about 3, took one launch, the server 5.0 s, and wrote
 `fixtures/machines/seeded/farms.json`, 55,877 bytes, 40 events and eight
 reads of each of the 3 boxes (`first`, `smelter_first`, `smelter_all`,
 `cane_grown`, `cane_cut_1`, `cane_cut_2`, `gourd_cut` and `last`); the
-making took 0.40 s. The
+making took 0.40 s. And `flyers.json` by the command `--make-flyers`
+prints, which `SeededFlyersTests` judges against the world `flyers_world`
+makes and is red, by name, wherever the file is not there. A development
+run of the command on 2026-12-02 took one launch, the server 4.7 s, and
+wrote 972,141 bytes. The vendoring run, the command `--make-flyers DIR`
+printed, run as printed through the game lock that night, took one
+launch, the server 4.4 s by the harness's clock and 4.86 s for the whole
+command, three boxes over the one region file it seeded and 54 steps
+after no puts -- 18 uses, 18 waits and 18 reads -- every block and
+sameness asked holding; it wrote `fixtures/machines/seeded/flyers.json`,
+972,141 bytes: 85 events and 20 reads of each of the 3 boxes, `first`,
+`level_1` to `level_4`, `upright_1` to `upright_4`, `display_1` to
+`display_10` and `last`, nearly all of it the display's box of 5,104 cells
+stored whole at each read (484,943 bytes of snapshots against the flyers'
+16,036 and 17,394), against the 150 KB its design estimated. The making
+took 1.02 s. The
 files name no game: once `probe_machines.py --all` has written a new game's
 table, each is the old game's answer still and the classes that judge them
 are red, and CLAUDE.md's "Verifying" section says how they are made again.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
-world and the run's come from one function each. All six build on the
+world and the run's come from one function each. All seven build on the
 world `_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
 `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
 `MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests`,
 `SeededClocksTests`, `DoorsWorldTests`, `SeededDoorsTests`,
-`FarmsWorldTests` and `SeededFarmsTests` make their worlds through the
+`FarmsWorldTests`, `SeededFarmsTests`, `FlyersWorldTests` and
+`SeededFlyersTests` make their worlds through the
 same functions. After a game update, once a
 world the new game saved is vendored, point `_MODERN` (and the region file
 name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
@@ -1327,10 +1431,48 @@ each cane's item goes are the level's random, so each harvest is read at
 the end of its scenario's window, never at a tick of its own. Where the
 world is made but its command cannot be composed, the world is left made
 and saved and the command is not printed, exit 2.
+`--make-flyers DIR` (`flyers_world(directory)`) makes a copy of
+`fixtures/modern/` padded wider than the others (`FLYERS_PADDING`, so the
+display stands 16 blocks inside the chunks the copy stores), opens a
+worksite over it (`FLYERS_WORKSITE`, `seeded-flyers`), and through that
+worksite's `site.builder()` writes the catalog's level flying machine of
+distance 3 in slime, its upright one of distance 3 in honey, resting low,
+and its seven-segment display on stone, each by `Builder.machine` at the
+default `proof=`, unturned, at `FLYERS_AT` -- floating over the fixture's
+ground, three cells of air or more between the boxes, each flyer inside
+one chunk so its flight crosses no chunk border, all three at interior
+sites, both flyers' class 4 and the display's 9, checked by
+`scenario.site_class` before anything is written -- the flyers with
+`allow_destruction=True`, since the writer refuses a flyer without it or
+from a Builder no worksite made; then `finish()`, the save, and the
+worksite accepted. Its snapshot stays under `worksites/`, which the seeded
+run does not seed: `seed_files` names region, entity and POI files alone.
+It is refused as the writer refuses, and so is a machine at a seamed site,
+a box that overlaps another or stands anywhere but in air the copy
+stores, a machine written at any level below `run`, and anything
+`finish()` finds but what each machine leaves to the game (`FLYERS_LEFT`):
+each flyer's saying it declares no net, an observer's pulse being what
+carries its signal, and nothing of the display. The vendoring run's making
+left those two findings. It prints each box, the cells the run works by
+role (a flyer's launch and recall levers, its engine's eight cells at rest
+and at its far dock; the display's four levers and seven lamps), each site
+and the `--seeded` command that works the three in place
+(`flyers_command`, `flyers_steps`): each flyer's own `trip`, its launch
+lever used and the engine read whole at its far dock at its vendored
+`out` measure, every rest cell air, its recall lever used -- the upright
+one's where it hangs, which has no stand -- and the engine read at rest at
+its `back` measure, twice, its box at the end as at `first`; and the
+display set to each code of `DISPLAY_CODES` in turn -- 1, 3, 2, 6, 7, 5, 4
+and 12 of its Gray path, every lever thrown on once, then 8 and 0 --
+(`display_scenario`), its seven lamps read `SETTLE` ticks after each lever,
+and its box back at 0 as at `first`: the one `flyers.json` is vendored by
+(`flyers_measures` reads each leg off the new `flyers.json`). Where the
+world is made but its command cannot be composed, the world is left made
+and saved and the command is not printed, exit 2.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
-`--make-clocks`, `--make-doors` and `--make-farms` go with nothing else at
-all, a world argument included.
+`--make-clocks`, `--make-doors`, `--make-farms` and `--make-flyers` go
+with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that

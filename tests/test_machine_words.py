@@ -105,7 +105,8 @@ WHOLE = ("heaton_voxel/craft/redstone.py", "heaton_voxel/craft/_plan.py",
          "examples/hatch_entrance.py", "examples/hidden_door.py",
          "examples/piston_door_3x3.py", "examples/combination_lock.py",
          "examples/smelter_array.py", "examples/cane_farm.py",
-         "examples/gourd_farm.py")
+         "examples/gourd_farm.py", "examples/flying_machine.py",
+         "examples/seven_segment.py")
 
 #: The program's text inside files it does not own: only these definitions
 #: are read, a method as ``Class.method`` and a module-level helper by its
@@ -414,7 +415,8 @@ class MachineWordTests(unittest.TestCase):
             "examples/hatch_entrance.py", "examples/hidden_door.py",
             "examples/piston_door_3x3.py", "examples/combination_lock.py",
             "examples/smelter_array.py", "examples/cane_farm.py",
-            "examples/gourd_farm.py"})
+            "examples/gourd_farm.py", "examples/flying_machine.py",
+            "examples/seven_segment.py"})
         self.assertEqual(SCOPED, {
             "heaton_voxel/craft/build/builder.py": (
                 "BuildFinish", "_verdict_source", "Builder.__init__",

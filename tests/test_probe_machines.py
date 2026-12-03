@@ -534,10 +534,15 @@ def shipped(*parts: str):
 #: samples and its twin, ``canes``, CaneFarm's three and its twin, and
 #: ``gourds``, GourdFarm's three of pumpkins and three of melons and the
 #: pumpkin farm's twin, which the core set's third group added on
-#: 2026-12-01. A phase that vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "canes", "clocks", "doors", "doors3", "entrances",
-            "gourds", "itemways", "lights", "locks", "motion", "parts", "pistons",
-            "sensors", "smelters", "sorters")
+#: 2026-12-01; and ``flyers``, FlyingMachine's eighteen samples -- level,
+#: up and down, in slime and in honey, at distances 1, 2 and 3 -- and the
+#: level slime machine's twin at 3, and ``displays``, SevenSegment on stone
+#: and its twin, which the core set's fourth group added, ``flyers`` on
+#: 2026-12-01 and ``displays`` on 2026-12-02. A phase that vendors a family
+#: adds it here.
+FAMILIES = ("amenities", "bench", "canes", "clocks", "displays", "doors", "doors3",
+            "entrances", "flyers", "gourds", "itemways", "lights", "locks", "motion",
+            "parts", "pistons", "sensors", "smelters", "sorters")
 
 #: The families the core set's first group vendored, and how many verdicts
 #: each added to the shipped table over how many layouts: ObserverTap's
@@ -584,8 +589,20 @@ GROUP3_FAMILIES = {"smelters": (32, 4), "canes": (32, 4), "gourds": (56, 7)}
 #: The shipped table's size once the third group's families were vendored
 #: (``--family smelters``, ``canes``, ``gourds`` and ``sorters``, the last
 #: adding no verdict): the 749 verdicts over 273 layouts before them, and
-#: their 120 over 15.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 869, 288
+#: their 120 over 15. What the fourth group's families found standing.
+BEFORE_GROUP4 = (869, 288)
+
+#: The families the core set's fourth group vendored, and how many verdicts
+#: each added to the shipped table over how many layouts, in eight frames
+#: each: FlyingMachine's eighteen samples and the level slime machine's
+#: twin at distance 3; and SevenSegment on stone and its twin.
+GROUP4_FAMILIES = {"flyers": (152, 19), "displays": (16, 2)}
+
+#: The shipped table's size once the fourth group's families were vendored
+#: (``--family flyers`` on 2026-12-01, then ``--family displays``, finishing
+#: on 2026-12-02): the 869 verdicts over 288 layouts before them, and their
+#: 168 over 21.
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 1037, 309
 
 
 def shipped_families() -> dict:
@@ -6906,6 +6923,322 @@ class MotionGateTests(unittest.TestCase):
         self.assertIsNone(travels)
 
 
+#: What the test flyer's flight from rest carries: its eight engine
+#: blocks, two halves of two slime blocks, a sticky piston and an observer.
+FLYER_CARRIES = ((1, 1, 0), (1, 1, 1), (2, 1, 0), (2, 1, 1), (3, 1, 0),
+                 (3, 1, 1), (4, 1, 0), (4, 1, 1))
+
+
+def flyer_circuit(d=2, *, back=True):
+    """A level flying machine laid out as group 4's design lays one, made
+    here from parts and no rule, at distance ``d``: obsidian at each end, a
+    lever hung on each, a lamp beside the near lever, the engine's eight
+    blocks and ``d`` slices of corridor kept for ``flight``; its flight
+    ``out`` along +x and, with ``back``, ``back`` after it."""
+    from heaton_voxel.craft.build.machines.circuit import HAND, Circuit, Flight, Port
+    from heaton_voxel.craft.build.machines.parts import Part
+    flights = [Flight("out", "launch",
+                      (((2, 1, 1), "extend"), ((2, 1, 1), "drop"),
+                       ((4, 1, 0), "extend"), ((4, 1, 0), "retract")),
+                      (1, 0, 0), d, carries=FLYER_CARRIES)]
+    if back:
+        flights.append(Flight("back", "recall",
+                              (((d + 3, 1, 0), "extend"), ((d + 3, 1, 0), "drop"),
+                               ((d + 1, 1, 1), "extend"), ((d + 1, 1, 1), "retract")),
+                              (-1, 0, 0), d, after="out"))
+    parts = [Part.block((0, 1, 0), "minecraft:obsidian"),
+             Part.lever((0, 1, 1), on="north"), Part.lamp((-1, 1, 1)),
+             Part.slime((1, 1, 0)), Part.slime((2, 1, 0)),
+             Part.observer((1, 1, 1), watching="west"),
+             Part.piston((2, 1, 1), pushing="east", sticky=True),
+             Part.piston((3, 1, 0), pushing="west", sticky=True),
+             Part.observer((4, 1, 0), watching="east"),
+             Part.slime((3, 1, 1)), Part.slime((4, 1, 1)),
+             Part.block((d + 5, 1, 1), "minecraft:obsidian"),
+             Part.lever((d + 5, 1, 0), on="south")]
+    return Circuit(parts, name="flyer",
+                   ports=[Port("launch", (0, 1, 1), "south", HAND, stand=(0, -1, 2)),
+                          Port("recall", (d + 5, 1, 0), "north", HAND, walked=False)],
+                   volume={(x, 1, z): "flight" for x in range(5, d + 5) for z in (0, 1)},
+                   flights=flights)
+
+
+class FlightGateTests(unittest.TestCase):
+    """Gate 8 at a flight pose (group 4's DESIGN G4): the test flyer at
+    distance 2, compiled by ``compile_circuit_cases``, its traces canned
+    here as the game would leave them -- each flight pose the circuit's own
+    ``world_flight_pose`` at the flight's last cycle, the lever just used
+    left on and the lamp beside the near lever lit, by play -- and replayed
+    by the real motion model, ``motion.flight``: what passes, what is fault
+    8.11 and what is 8.9, by this code's own words."""
+
+    D = 2
+
+    def compiled(self, steps, *, frame=FRAMES[0], back=True, expect="pass",
+                 circuit=None):
+        circuit = circuit or flyer_circuit(self.D, back=back)
+        case = pm.compile_circuit_cases("flyer", "flyers", circuit,
+                                        (Scenario("trip", steps),), expect=expect,
+                                        frames=(frame,))[0]
+        placed = circuit.turned(Frame((0, 0, 0), frame[0], mirrored=frame[1]))
+        low = placed.box()[0]
+
+        def cell(local):
+            world = placed.world_cell(local)
+            return tuple(w - b for w, b in zip(world, low))
+
+        rest = {tuple(w - b for w, b in zip(world, low)): state
+                for world, state in placed.world_cells().items()}
+
+        def pose(flight, k, played=()):
+            """The box's changes from rest at ``k`` cycles along
+            ``flight``, each local cell of ``played`` with its play
+            property set true."""
+            cells = {tuple(w - b for w, b in zip(world, low)): state
+                     for world, state in placed.world_flight_pose(flight, k).items()}
+            changes = {at: AIR for at in rest if at not in cells}
+            changes.update({at: pm.state_text(state) for at, state in cells.items()})
+            for local, key in played:
+                at = cell(local)
+                state = rest[at]
+                changes[at] = pm.state_text(BlockState(state.name,
+                                                       {**state.properties, key: "true"}))
+            return changes
+
+        return case, cell, pose
+
+    @staticmethod
+    def trip_steps(*names):
+        steps = [Wake(), Use((0, 1, 1))]
+        for index, name in enumerate(names):
+            if index:
+                steps.append(Use((7, 1, 0) if index % 2 else (0, 1, 1)))
+            steps += [Still(timeout=200, name=f"still{index}"), Snapshot(name)]
+        return tuple(steps)
+
+    @staticmethod
+    def trace(case, poses):
+        """One copy's trace: each pose ``(name, changes)`` a ``still`` event
+        satisfied 30 ticks after the last and a snapshot read one tick
+        on."""
+        events = [dict(WOKEN)]
+        snapshots = {}
+        tick = 20
+        for index, (name, changes) in enumerate(poses):
+            events.append({"tick": tick, "op": "still", "label": f"still{index}",
+                           "since": tick, "satisfied": tick + 30, "moving": 0,
+                           "pending": 0})
+            snapshots[name] = snapshot(box(case, changes), tick + 31)
+            tick += 32
+        return pm.normalize(driver_copy(case, interior_reference(case), events=events,
+                                        snapshots=snapshots))
+
+    @staticmethod
+    def gate(case, *traces, account=None):
+        judgment = SimpleNamespace(case=case, traces={pm.trace_digest(t): t for t in traces})
+        return pm.motion_faults(judgment, account)
+
+    LIT = (((0, 1, 1), "powered"), ((-1, 1, 1), "lit"))
+
+    def test_compiling_keeps_the_flights_in_the_layouts_cells(self):
+        """``compile_circuit_cases`` keeps each flight turned as the case
+        runs: every first-cycle travel's cell holds a sticky piston in the
+        turned layout, the step is the frame's, and a schematic the bench
+        reads keeps them too."""
+        circuit = flyer_circuit(self.D)
+        for frame in FRAMES:
+            with self.subTest(frame=frame):
+                case, cell, _ = self.compiled(self.trip_steps("out"), frame=frame,
+                                              circuit=circuit)
+                kept = pm._FLIGHTS[case.id]
+                self.assertEqual([flight.name for flight in kept], ["out", "back"])
+                out = kept[0]
+                self.assertEqual(out.cycle[0][0], cell((2, 1, 1)))
+                self.assertEqual(out.cycle[2][0], cell((4, 1, 0)))
+                self.assertEqual(case.layout.get_block(*out.cycle[0][0]).name,
+                                 "minecraft:sticky_piston")
+                self.assertEqual(out.step, tuple(a - b for a, b in
+                                                 zip(cell((1, 0, 0)), cell((0, 0, 0)))))
+                read = pm.compile_circuit_cases(
+                    "flyer", "flyers", type(circuit).from_schematic(
+                        circuit.to_schematic(DV)),
+                    (Scenario("trip", self.trip_steps("out")),), expect="pass",
+                    frames=(frame,))[0]
+                self.assertEqual(pm._FLIGHTS[read.id], kept)
+        bare = pm.compile_layout_cases("flyer", "flyers", case.layout,
+                                       (Scenario("trip", self.trip_steps("out")),),
+                                       expect="pass", frames=(FRAMES[0],))[0]
+        self.assertNotIn(bare.id, pm._FLIGHTS)
+
+    def test_a_flight_the_model_agrees_with_passes_and_is_counted(self):
+        """One flight pose, the lever on and the lamp lit by play: no fault,
+        no travel, and the account counting one flight and no still pose
+        with none."""
+        for frame in (FRAMES[0], ("west", True)):
+            with self.subTest(frame=frame):
+                case, _, pose = self.compiled(self.trip_steps("out"), frame=frame,
+                                              back=False)
+                account = {}
+                faults, travels = self.gate(
+                    case, self.trace(case, [("out", pose("out", self.D, self.LIT))]),
+                    account=account)
+                self.assertEqual(faults, [])
+                self.assertEqual(travels, (("out", ()),))
+                self.assertEqual(account, {"cases": 1, "poses": 1, "pairs": 0,
+                                           "travels": 0, "none": 0, "flights": 1})
+                self.assertEqual(pm.account_line(account),
+                                 "gate 8: 0 travels of 1 cases replayed, 1 flights, "
+                                 "0 still poses with none")
+
+    def test_a_round_trip_passes_with_a_numbered_pose(self):
+        """``back_1`` is a flight pose of ``back``: replayed from the pose
+        before, where ``out`` left the engine, and back to rest."""
+        case, _, pose = self.compiled(self.trip_steps("out", "back_1"))
+        account = {}
+        faults, travels = self.gate(case, self.trace(case, [
+            ("out", pose("out", self.D, self.LIT)),
+            ("back_1", pose("back", self.D, self.LIT + (((7, 1, 0), "powered"),)))]),
+            account=account)
+        self.assertEqual((faults, travels), ([], (("out", ()), ("back_1", ()))))
+        self.assertEqual(account["flights"], 2)
+
+    def test_8_11_one_cell_moved_in_its_pose(self):
+        case, cell, pose = self.compiled(self.trip_steps("out"), back=False)
+        changes = pose("out", self.D, self.LIT)
+        changes[cell((3, 1, 1))] = AIR
+        faults, _ = self.gate(case, self.trace(case, [("out", changes)]))
+        self.assertEqual(faults, [
+            "flyer (south), pose out: at (3, 1, 1) the game left minecraft:air and the "
+            "motion model minecraft:observer[facing=west,powered=false], after flight "
+            "'out'"])
+
+    def test_8_11_the_model_flying_one_cycle_short(self):
+        """Declared three cycles where the stop holds the engine after two:
+        the cells agree, and the count is the fault."""
+        case, cell, pose = self.compiled(self.trip_steps("out"), back=False)
+        out = pm._FLIGHTS[case.id][0]
+        trace = self.trace(case, [("out", pose("out", self.D, self.LIT))])
+        with mock.patch.dict(pm._FLIGHTS, {case.id: (out._replace(cycles=3),)}):
+            faults, _ = self.gate(case, trace)
+        # The model's own words, their cells the scenario's: the south
+        # layout is shifted from them, so a layout cell would read otherwise.
+        self.assertNotEqual(cell((4, 1, 1)), (4, 1, 1))
+        self.assertEqual(faults, [
+            "flyer (south), pose out: flight 'out' is declared to fly 3 cycles to its "
+            "stop, and the motion model flies 2 whole cycles, then stops: the line the "
+            "piston at (4, 1, 1) pushes meets minecraft:obsidian at (7, 1, 1): it is "
+            "IMMOVEABLE"])
+        # A twin is held to its cells alone, never to its count.
+        twin, _, pose = self.compiled(self.trip_steps("out"), back=False, expect="fail")
+        out = pm._FLIGHTS[twin.id][0]
+        trace = self.trace(twin, [("out", pose("out", self.D, self.LIT))])
+        with mock.patch.dict(pm._FLIGHTS, {twin.id: (out._replace(cycles=3),)}):
+            self.assertEqual(self.gate(twin, trace)[0], [])
+
+    def played(self, case, cell, *, gone=()):
+        """The box at rest with only play moved -- the lever on, the lamp
+        lit -- and each local cell of ``gone`` air: a game that never
+        flew."""
+        changes = {}
+        for local, key in self.LIT:
+            state = case.layout.get_block(*cell(local))
+            changes[cell(local)] = pm.state_text(BlockState(
+                state.name, {**state.properties, key: "true"}))
+        changes.update({cell(local): AIR for local in gone})
+        return changes
+
+    def test_8_11_compares_every_cell_the_model_wrote(self):
+        """A game that never flew moves no block id, so only the cells the
+        model's flight wrote can fault it: twelve, the first named in
+        ``(y, z, x)`` order. With the lamp gone too, thirteen, and still
+        the first of them so: in the scenario's ``(x, y, z)`` order the
+        lamp's cell, ``(-1, 1, 1)``, would come first."""
+        case, cell, _ = self.compiled(self.trip_steps("out"), back=False)
+        for gone, count in (((), 12), (((-1, 1, 1),), 13)):
+            with self.subTest(gone=gone):
+                faults, _ = self.gate(case, self.trace(case, [
+                    ("out", self.played(case, cell, gone=gone))]))
+                self.assertEqual(faults, [
+                    f"flyer (south), pose out: at (1, 1, 0) the game left "
+                    f"minecraft:slime_block and the motion model minecraft:air, after "
+                    f"flight 'out'; {count} cells differ in all"])
+
+    def test_8_11_leaves_out_a_pulses_cell(self):
+        """A cell the scenario pulses differs by play wherever it stands, so
+        a powered observer the flight carried into it is no fault; the same
+        pose with no pulse there is."""
+        observer = (4 + self.D, 1, 0)
+        pulsed = (Wake(), Use((0, 1, 1)), Pulse(observer, 2),
+                  Still(timeout=200, name="still0"), Snapshot("out"))
+        for steps, words in ((pulsed, []), (self.trip_steps("out"), [
+                "flyer (south), pose out: at (6, 1, 0) the game left "
+                "minecraft:observer[facing=east,powered=true] and the motion model "
+                "minecraft:observer[facing=east,powered=false], after flight 'out'"])):
+            with self.subTest(pulse=steps is pulsed):
+                case, cell, pose = self.compiled(steps, back=False)
+                changes = pose("out", self.D, self.LIT)
+                changes[cell(observer)] = changes[cell(observer)].replace(
+                    "powered=false", "powered=true")
+                faults, _ = self.gate(case, self.trace(case, [("out", changes)]))
+                self.assertEqual(faults, words)
+
+    def test_8_11_a_torn_flight_of_a_case_expected_to_pass(self):
+        """A cycle whose third travel names a cell with no piston tears in
+        the first cycle: for a case expected to pass that is 8.11 in the
+        model's words, their cells the scenario's; a twin is held to its
+        cells alone."""
+        for expect in ("pass", "fail"):
+            with self.subTest(expect=expect):
+                case, cell, pose = self.compiled(self.trip_steps("out"), back=False,
+                                                 expect=expect)
+                out = pm._FLIGHTS[case.id][0]
+                cycle = list(out.cycle)
+                cycle[2] = (cell((4, 1, 1)), cycle[2][1])
+                trace = self.trace(case, [("out", pose("out", self.D, self.LIT))])
+                with mock.patch.dict(pm._FLIGHTS,
+                                     {case.id: (out._replace(cycle=tuple(cycle)),)}):
+                    faults, _ = self.gate(case, trace)
+                self.assertEqual(faults[0],
+                                 "flyer (south), pose out: at (1, 1, 0) the game left "
+                                 "minecraft:air and the motion model minecraft:slime_block, "
+                                 "after flight 'out'; 11 cells differ in all")
+                self.assertEqual(faults[1:], [] if expect == "fail" else [
+                    "flyer (south), pose out: flight 'out' is declared to fly 2 cycles "
+                    "to its stop, and the motion model flies 0 whole cycles, then tears, "
+                    "cycle 1, travel 3: no piston stands at (4, 1, 1), where the cycle "
+                    "names one: it holds minecraft:slime_block"])
+
+    def test_8_9_a_flight_declared_and_never_posed(self):
+        case, _, pose = self.compiled(self.trip_steps("out"))
+        faults, _ = self.gate(case, self.trace(case, [("out", pose("out", self.D,
+                                                                     self.LIT))]))
+        self.assertEqual(faults, [
+            "flyer (south): flight 'back' is declared and no pose shows it: read a pose "
+            "named 'back', or 'back' and _ and a number, after the Still that ends it"])
+        # No pose at all: both are said, the motion model never imported.
+        bare, _, _ = self.compiled((Wake(), Use((0, 1, 1)), Wait(80), Snapshot("end")))
+        with mock.patch.object(pm.importlib, "import_module",
+                               side_effect=AssertionError("imported")):
+            faults, travels = self.gate(bare)
+        self.assertIsNone(travels)
+        self.assertEqual([fault.split(":")[1].strip() for fault in faults],
+                         ["flight 'out' is declared and no pose shows it",
+                          "flight 'back' is declared and no pose shows it"])
+        # A twin is not asked.
+        twin, _, _ = self.compiled(self.trip_steps("out"), expect="fail")
+        self.assertEqual(self.gate(twin, self.trace(twin, [
+            ("out", pose("out", self.D, self.LIT))]))[0], [])
+
+    def test_a_pose_named_for_no_declared_flight_is_an_ordinary_pose(self):
+        """``outward`` is no flight pose of ``out``: 8.1 is asked of it."""
+        case, _, pose = self.compiled(self.trip_steps("outward"), back=False)
+        faults, _ = self.gate(case, self.trace(case, [("outward", pose("out", self.D))]))
+        self.assertTrue(faults[0].startswith(
+            "flyer (south), pose outward: 12 cells changed block with no piston seen"),
+            faults)
+        self.assertIn("flight 'out' is declared and no pose shows it", faults[-1])
+
+
 class TwinFailureTests(unittest.TestCase):
     """Gate 3's clause for the motion twins: each copy's first failure is
     the step, cell and finding ``rigs.MOTION_TWIN_FAILS`` names, or the twin
@@ -8035,9 +8368,9 @@ class PinTests(unittest.TestCase):
         5023. So each family adds the verdicts and layouts
         :data:`GROUP1_FAMILIES` counts, and the shipped table held 523
         verdicts over 243 layouts after it: the 339 over 220 before the
-        group, and its 184 over 23 -- which the second group's families
-        and the third group's bench self-tests and families leave as they
-        were
+        group, and its 184 over 23 -- which the second group's families,
+        the third group's bench self-tests and families and the fourth
+        group's families leave as they were
         (:data:`BEFORE_GROUP2`), and the whole table now
         :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`. A case no
         verdict pins fails naming the command that runs it."""
@@ -8072,7 +8405,7 @@ class PinTests(unittest.TestCase):
                          & set(GROUP1_FAMILIES), set(GROUP1_FAMILIES))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
-                   & (set(GROUP2_FAMILIES) | set(GROUP3_FAMILIES))
+                   & (set(GROUP2_FAMILIES) | set(GROUP3_FAMILIES) | set(GROUP4_FAMILIES))
                    and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP2)
@@ -8098,9 +8431,10 @@ class PinTests(unittest.TestCase):
         and the shipped table holds :data:`SHIPPED_VERDICTS` verdicts over
         :data:`SHIPPED_LAYOUTS` layouts: the 523 over 243 before the group,
         its 224 over 28, and the third group's two bench self-tests,
-        :data:`GROUP3_BENCH` -- :data:`BEFORE_GROUP3` -- and the third
-        group's families, :data:`GROUP3_FAMILIES`. A case no verdict pins
-        fails naming the command that runs it."""
+        :data:`GROUP3_BENCH` -- :data:`BEFORE_GROUP3` -- the third
+        group's families, :data:`GROUP3_FAMILIES`, and the fourth group's,
+        :data:`GROUP4_FAMILIES`. A case no verdict pins fails naming the
+        command that runs it."""
         found = {family: 0 for family in GROUP2_FAMILIES}
         pins = {family: set() for family in GROUP2_FAMILIES}
         positional = {family: set() for family in GROUP2_FAMILIES}
@@ -8145,12 +8479,16 @@ class PinTests(unittest.TestCase):
              BEFORE_GROUP2[1] + sum(n for _, n in GROUP2_FAMILIES.values())
              + GROUP3_BENCH[1]))
         self.assertEqual(
-            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            BEFORE_GROUP4,
             (BEFORE_GROUP3[0] + sum(n for n, _ in GROUP3_FAMILIES.values()),
              BEFORE_GROUP3[1] + sum(n for _, n in GROUP3_FAMILIES.values())))
+        self.assertEqual(
+            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            (BEFORE_GROUP4[0] + sum(n for n, _ in GROUP4_FAMILIES.values()),
+             BEFORE_GROUP4[1] + sum(n for _, n in GROUP4_FAMILIES.values())))
         self.assertEqual({v.rule for vs in proven.VERDICTS.values() for v in vs
                           if v.rule in GROUP3_BENCH_RULES}, set(GROUP3_BENCH_RULES))
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (869, 288))
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1037, 309))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
 
     def test_the_shipped_table_names_the_third_groups_three_rules_at_26_3(self):
@@ -8240,6 +8578,74 @@ class PinTests(unittest.TestCase):
             with self.subTest(family=family):
                 self.assertEqual({v.family for pin in family_pins
                                   for v in sc.verdicts(pin)}, {family})
+        earlier = {pin: found for pin, found in proven.VERDICTS.items()
+                   if not {v.family for v in found} & set(GROUP4_FAMILIES)}
+        self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
+                         BEFORE_GROUP4)
+        self.assertEqual(
+            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
+        self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
+
+    def test_the_shipped_table_names_the_fourth_groups_two_rules_at_26_3(self):
+        """Every case the fourth group's catalog samples compile, in each of
+        the eight frames -- FlyingMachine's eighteen, level, up and down in
+        slime and in honey at distances 1, 2 and 3, and the level slime
+        machine's twin at 3 (``flyers``), and SevenSegment on stone and its
+        twin (``displays``) -- finds, by its pin and frame, the shipped
+        verdict of its rule and family, its turned layout placed and its one
+        scenario, ``trip`` or ``count``, with that scenario's digest; a pass
+        for a rule and a fail for a twin; positional at every class and
+        sixteen seamed residues, since every layout of both holds a piston
+        or dust; two launches of five repeats, run in 26.3 at DataVersion
+        5023. So each family adds the verdicts and layouts
+        :data:`GROUP4_FAMILIES` counts, no layout of the group's shares a
+        pin with one before it, and the shipped table holds
+        :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`: the
+        :data:`BEFORE_GROUP4` before the group and its 168 over 21. A case
+        no verdict pins fails naming the command that runs it."""
+        found = {family: 0 for family in GROUP4_FAMILIES}
+        pins = {family: set() for family in GROUP4_FAMILIES}
+        positional = {family: set() for family in GROUP4_FAMILIES}
+        for key, case in sorted(compiled_cases().items()):
+            if case.family not in GROUP4_FAMILIES:
+                continue
+            with self.subTest(rule=case.rule, frame=(case.facing, case.mirrored),
+                              scenario=case.local.name):
+                verdict = sc.verdict_for(case.pin, case.facing, case.mirrored)
+                self.assertIsNotNone(verdict, sc.pin_message(case))
+                self.assertEqual(
+                    (verdict.rule, verdict.family, verdict.placed, verdict.scenarios,
+                     verdict.scenario_digests, verdict.outcome, verdict.positional,
+                     verdict.classes, len(verdict.seams), verdict.launches,
+                     verdict.repeats, verdict.game, verdict.data_version),
+                    (case.rule, case.family, case.placed, (case.local.name,),
+                     (case.local.digest(),), case.expect, case.positional,
+                     proven.ALL_CLASSES, pm.SEAMS if case.positional else 0,
+                     pm.LAUNCHES, pm.REPEATS, "26.3", 5023),
+                    sc.pin_message(case))
+                found[case.family] += 1
+                pins[case.family].add(case.pin)
+                if case.positional:
+                    positional[case.family].add(case.rule)
+        self.assertEqual(found, {"flyers": 152, "displays": 16})
+        self.assertEqual(positional, {
+            "flyers": {f"flying_machine_{heading}_{sticky}_{d}"
+                       for heading in ("level", "up", "down")
+                       for sticky in ("slime", "honey") for d in (1, 2, 3)}
+            | {"flying_machine_level_slime_3_twin"},
+            "displays": {"seven_segment", "seven_segment_twin"}})
+        counted = {family: (sum(len(sc.verdicts(pin)) for pin in pins[family]),
+                            len(pins[family])) for family in GROUP4_FAMILIES}
+        self.assertEqual(counted, GROUP4_FAMILIES)
+        for family, family_pins in pins.items():
+            with self.subTest(family=family):
+                self.assertEqual({v.family for pin in family_pins
+                                  for v in sc.verdicts(pin)}, {family})
+        self.assertEqual(
+            (SHIPPED_VERDICTS, SHIPPED_LAYOUTS),
+            (BEFORE_GROUP4[0] + sum(n for n, _ in GROUP4_FAMILIES.values()),
+             BEFORE_GROUP4[1] + sum(n for _, n in GROUP4_FAMILIES.values())))
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
             (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
@@ -8344,9 +8750,10 @@ class PinTests(unittest.TestCase):
         today, LampSwitch, HopperRun, their cross-runs and twins,
         RetractableBridge, PistonDoor and ItemSorter and their twins each
         carrying both, of the first group's rules every one but
-        NightLights and ObserverTap watching up, which mark none, and every
-        one of the second group's. A class
-        digest
+        NightLights and ObserverTap watching up, which mark none, every
+        one of the second group's and the third's, and of the fourth's
+        SevenSegment and its twin, while no flying machine marks one. A
+        class digest
         is what opens a casing class to ``equivalent`` (``proven.CLASSES``),
         so a record whose class is not its circuit's would open a class to
         a layout the game never ran."""
@@ -8382,8 +8789,12 @@ class PinTests(unittest.TestCase):
         # its casing -- and 325 that mark no casing cell: the 229 of the
         # bench and the rigs (the third group's two bench self-tests among
         # them), and the first group's 96, NightLights' 80 and ObserverTap's
-        # watching up, 16, whose lever stands on the observer.
-        self.assertEqual((carried[True], carried[False]), (624, 325))
+        # watching up, 16, whose lever stands on the observer. The fourth
+        # group adds 16 cased -- every record of ``displays``, SevenSegment
+        # and its twin naming the role ``line`` of its casing -- and 152
+        # that mark none: every record of ``flyers``, whose docks are
+        # obsidian, fixed, and whose rule has no casing.
+        self.assertEqual((carried[True], carried[False]), (640, 477))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
@@ -8397,7 +8808,12 @@ class PinTests(unittest.TestCase):
         cells its scenario names; and a record whose scenario reads no pose
         holds none. 79 travels over the 50 piston rigs, 32 over the
         bridge's 16 cases, 128 over the door's 16 and 64 over the hidden
-        door's 16 in ``entrances``, as each run's gate 8 counted them."""
+        door's 16 in ``entrances``, as each run's gate 8 counted them. The
+        flying machine's 152 cases in ``flyers`` read two poses each,
+        ``out_1`` and ``back_1``, and hold ``travels`` with none: those are
+        flight poses, which gate 8 replays as flights (304 of them, two a
+        case), never as travels, so the family counts 0, as its run's gate
+        8 did."""
         compiled = compiled_cases()
         counted: dict = {}
         for family, data in sorted(shipped_families().items()):
@@ -8420,8 +8836,8 @@ class PinTests(unittest.TestCase):
                          for pose, seen in shown], said)
                     counted[family] = counted.get(family, 0) + sum(
                         len(seen) for _, seen in shown)
-        self.assertEqual(counted, {"doors": 128, "entrances": 64, "motion": 79,
-                                   "pistons": 32})
+        self.assertEqual(counted, {"doors": 128, "entrances": 64, "flyers": 0,
+                                   "motion": 79, "pistons": 32})
 
     def test_a_record_that_keeps_no_trace_is_refused_by_name(self):
         """A pass that may differ by chance and left several traces keeps

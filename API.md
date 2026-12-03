@@ -4328,8 +4328,10 @@ them:
    something of where it stands, but the sky over a daylight detector,
    which check 5 judges -- one `Refused` naming each. A piston is
    written, and its strokes judged at check 13; a machine that destroys what it
-   reaches, an `NBTError` without `allow_destruction=True` and refused from
-   a Builder no worksite made; and lava or flowing water among its cells,
+   reaches -- a circuit `destructive`, as one declaring a flight is (a
+   flying machine moves itself, and with its far dock broken would fly on
+   through the world) -- an `NBTError` without `allow_destruction=True` and
+   refused from a Builder no worksite made; and lava or flowing water among its cells,
    an `NBTError`. A block entity and an entity are written ("What a
    machine holds, and what stands on it", below);
 3. the proof (`proof_of`, below): the layout looked up by its digest, turn,
@@ -4416,7 +4418,23 @@ them:
    an entity, and what it would do to the machine is not judged -- move
    it, or move the machine"`, `(<x>, <y>, <z>)` being the item's `Pos`;
    and one that comes into the claim after the write is listed by
-   `finish()`;
+   `finish()`. **A flying machine's engine** -- a circuit declaring flights
+   -- is read first by the whole pose it stands in over its claim
+   (`standing.flight_poses`): at rest, whole `k` cycles along a flight, a
+   moving piston among its cells, or none. Found whole in a pose of a
+   flight -- a lever left on and a lamp left lit are the pose still -- every
+   cell its rule lays at rest and every cell of its volume that pose fills
+   is left as it stands and counted `already`, and `MachineResult.flights`
+   says where; found moving, it is refused (`its engine is mid-flight -- a
+   moving piston at (x, y, z) -- and nothing here settles a flight`); found
+   in no pose with a block of its engine in a cell its rule leaves empty at
+   rest, it is refused naming the first such cell, or, where the engine
+   stands whole in a pose of a flight, the first cell that pose fails -- a
+   stranger in its corridor or a dock gone -- since half an engine is no
+   machine to write round. In no pose with none of its engine out of
+   place, a site it has never stood on, it is written at rest, cell by
+   cell. A block left in its corridor is refused so, and
+   `FlyingMachine.describe()` says why (below);
 10. what the plan would leave that the game will not keep (`_audit_plan`);
 11. water the plan would let out (`_contain_plan`), but into the cells
     `spill=` names and the volume the circuit keeps for a `flow`;
@@ -4468,10 +4486,46 @@ them:
     `Refused` holds every fault; each entry not judged is named in the
     result, and is a fault unless the proof is `run`, `equivalent` or
     `tiled`, as
-    check 12's are. A circuit with no piston judges nothing here;
+    check 12's are. **A flying machine is judged by its flights instead**,
+    and each piston a flight's cycle names by its flight alone, never as a
+    piston declaring no stroke: its engine, laid back at rest first where
+    it was found whole in a pose of a flight (one found moving is named as
+    not judged), then each flight in the order its chains run, from rest or
+    from where the flight it starts `after` ends, replayed by
+    `motion.flight` over the world with the plan laid -- its cycle's
+    travels, `"extend"`, `"drop"` and `"retract"`, its step, and a limit of
+    one cycle more than it declares. Each a fault whatever the proof,
+    opened `flight '<name>'`: it is torn -- a later travel blocked, a travel
+    the model cannot judge, no piston where the cycle names one; it stops
+    before its cycles, naming the block and the cell that stop it; nothing
+    stops it after its cycles; the block that stops it is no block of the
+    machine, so its stop is the world's; a travel pushes a block it does
+    not carry, pops anything or writes a cell outside the claim; after
+    cycle `k` a cell of the claim does not hold what
+    `world_flight_pose(name, k)` has there, as it may stand in play; and a
+    chain out and back whose steps sum to nothing that does not end at
+    rest. A flight starting where one that faulted ends is named as not
+    judged. Whatever the proof, a flying machine's result also names as
+    not judged what starts each travel -- an observer's pulse as the half
+    it watches from lands -- and that a pulse of 2 ticks leaves the pushed
+    half where its extension put it, which the motion model replays as the
+    rule declares it; each chunk border the box of its cells and flight
+    volume crosses, opened as a clock's border entry is (`it crosses the
+    chunk border x=<16k> in its flight: ...`), since the test server
+    force-loads chunks and a half pushed into a chunk the game has not
+    loaded is not judged; and an entity in its flight's way and a player
+    riding it. Each is a fault below `run`, `equivalent` or `tiled`, so
+    `proof="static"` never writes a flyer. `MotionCheck.swept` holds every
+    cell a flight's travels write. A circuit with no piston and no flight
+    judges nothing here;
 14. the walk from `doorstep` to the cell a player stands on to work each
     control worked by hand, and back, with the plan laid (`walk=False`
-    skips it, and says so in `unjudged`);
+    skips it, and says so in `unjudged`). **A hand port nobody walks to**
+    (`Port.walked` false, which has no stand: a flying machine's top
+    lever, hanging in the air) is left out of the walk and of its box and
+    named in `unjudged` whatever the proof -- `the walk to port 'recall' at
+    (x, y, z): its rule gives it no stand` -- and `doorstep` is asked for
+    only where a hand port is walked to;
 15. the write: one paste a chunk, at that chunk's own DataVersion, its box
     tight to the cells it writes and a `structure_void` in every other cell
     of the box, so nothing else in it is touched, each block entity it
@@ -4601,8 +4655,9 @@ machine the session wrote again, and lists what a later write did to one.
 | `.kept` / `.unread` | machine blocks standing already, and left, whose block entity holds other contents than their rule's (`overwrite=True` writes the rule's); those whose block entity this library does not read at its chunk's DataVersion, so what it holds is not known -- neither counted among the rule's |
 | `.proof` | the `Proof` it was written at |
 | `.strokes` | how each declared stroke stood at the write, `((name, pose), ...)` in name order -- `"rest"`, or `"out"` for one found out and left as it stands -- and empty for a circuit declaring none |
+| `.flights` | where a flying machine's engine stood at the write (`standing.flight_poses`): `("rest", 0)`, or `(flight name, k)` for an engine found `k` cycles along a flight and left as it stands -- told apart by `k`, 0 only at rest, since a flight may be named `"rest"` -- and empty for a circuit declaring no flight; `describe()` says `flights: at rest` or `flights: the engine stands <k> blocks out along '<name>', left as it stands` |
 | `.grown` | how many cells it found holding what its rule lets grow there (`Circuit.grows`) and left as they stand: a cane over a farm's first, a fruit in a stem's sweep, an attached stem in its stem's cell; counted nowhere else, and 0 for a circuit that grows nothing |
-| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
+| `.unjudged` | `"<cell or aspect>: <why>"` for everything the static checks read and did not judge -- never empty: what a control powers inside the machine beyond its declared nets is not judged until phase 4; where it holds a hopper, a dropper or a dispenser, where items go outside its declared item nets and when a hopper moves them; where it holds an entity, what its entities do once the game loads them; where it holds a piston, what a stroke does to whatever stands in its way that is no block -- a player, a mob, a cart, an item -- and the order strokes fire in; where it holds a daylight detector, the detector's cell -- its power is the sky's -- and what the sky and the clock give it, rain and thunder reading as dusk; where it is a clock -- a loop the model finds among its cells, or a daylight detector -- each chunk border the box of its cells crosses (`it crosses the chunk border x=<16k>: ...`); where it flies, what starts each travel, each chunk border its cells and flight volume cross, and entities and a rider (check 13); each hand port nobody walks to (check 14); and `declared nets: none` only for a circuit holding a signal source or a `power_in` port that declares no net, since one with nothing to drive a net has none to declare |
 | `.reach` / `.pasted` | the walk to its controls and back (None where nothing was walked); the lower tier's result of each paste, in the order written |
 | `.describe()` | the result one fact a line: what was written, left and cleared, what was taken, what its blocks hold and what stands in it (`block entities written: N; entities written: M (K already standing)`, where it holds either, and a `kept as they stood: ...` line for each of `kept` and `unread` that counts any), for a circuit holding a piston how its strokes stood (`strokes: deck at rest`, `deck out, left as it stands`, or `none declared`), where it left any grown cell `grown, left as they stand: N cells holding what its rule lets grow there`, the proof and, where the Builder was handed any, the verdict files read for it (`verdicts: the shipped table and <file>`), and, for each chunk the machine's block entities stand in at another DataVersion than the verdicts' game, whether the newest game's own chunk fixer turned every case of their kinds read there into its own (`contents_facts.carried`), which says nothing of the chunk's blocks and leaves the proof as it is, the checks made, that the proof line says whether the game has run the machine, and what was not judged |
 
@@ -4629,7 +4684,11 @@ or `... is mid-stroke, a moving piston at (x, y, z)`); **a machine found
 grown** likewise, each cell its rule lets grow holding what grows there
 one line (`"machine '<name>': not at rest: grown: (x, y, z) holds
 minecraft:sugar_cane[age=0]"`), never compared nor held empty, and its
-other cells held as in play; then the motion
+other cells held as in play; **a flying machine away from its rest dock**
+likewise, by the whole pose its engine stands in, one line, `"machine
+'<name>': not at rest: flight 'out': the engine stands 3 blocks out along
+'out'"`, or `its engine is mid-flight, a moving piston at (x, y, z)`, its
+cells and volume not compared with the rest; then the motion
 check over the world as it stands, its faults faults and its entries not
 judged treated as the signal check's are, so a later write that stands a
 block in the sweep, or an immovable one in the push line, is a fault of the
@@ -4795,6 +4854,60 @@ grants `tiled` or `model`. `PLAYED` takes nothing from a file: a
 property a recorded run changed that the shipped table lacks stays a
 complaint of `verify(at_rest=False)` until a vendored run adds it.
 
+**A flight at a seamed site.** A flying machine
+(`machines.flying.FlyingMachine`) holds dust and pistons, so its verdicts
+are positional, and its class is taken of its layout dock to dock, so a
+long flight is seamed at a share of sites that grows with its distance, `(W
++ 31 H + 961 D + 993) / 65536` of them. A level flight heading north or
+south is seamed at 15% of sites at distance 3, 34% at 16, 57% at 32, 99.9%
+at 61 and at every site from 62; heading east or west, under 5% at each of
+those distances. At a seamed residue no verdict ran at, the default
+`proof=` refuses it (reason `site`), and `proof="static"` does not write a
+flyer either, since it declares no net, and what is not judged of it --
+what its observers start among it -- is a fault below `run`, `equivalent`
+or `tiled`; so a level flight of 62 blocks or more heading north or south
+cannot be written from the shipped table at all. The way past it is a
+verdict recorded at the site, of the circuit as it will stand there:
+
+1. Place the rule at the site, its frame origin `at`, in the frame it will
+   fly in, and write that placed circuit as a schematic: `rule =
+   FlyingMachine(70)`, `placed = rule.turned(Frame(at, facing="west"))`,
+   then `placed.to_schematic(proven.DATA_VERSION).save("flyer.schem")`. Its
+   intent carries both flights and both ports turned with it, so the bench
+   reads, in the schematic's own frame (facing south), a circuit whose
+   flights run along z, its `layout_digest()` the placed circuit's
+   `placed_digest()`, which stood at `Frame(at)` holds the placed circuit's
+   world cells cell for cell.
+2. Map the rule's `trip` through the same frame: `trip.mapped(cell,
+   props)`, `cell` taking a cell of the rule to the read-back circuit's own
+   -- `placed.world_cell(c)` less the read-back circuit's `world_cell((0,
+   0, 0))` stood at `Frame(at)` -- and `props` turning each state's
+   properties as the frame turns them (`properties_rotated_cw` once for
+   facing west), saved as a scenario file (`Scenario.to_json`).
+3. `python tools/bench_machine.py --schematic flyer.schem --scenario
+   trip.json --site X Y Z --record flyer.json`, `--site` the frame origin
+   `at`, at the default `--frames identity`: the planner stands one more
+   copy an execution at the site's seamed residue, and gate 8 holds the
+   flight poses, the flights having come with the file.
+4. Write the circuit read back from that schematic, never the rule, from a
+   worksite's builder with the file handed to it: `b = site.builder();
+   b.verdicts = "flyer.json"`, then
+   `b.machine(Circuit.from_schematic(Schematic.load("flyer.schem")).turned(Frame(at)),
+   doorstep=placed.world_cell(rule.doorstep), allow_destruction=True)`,
+   `rule` and `placed` those of step 1. The verdict is pinned to the
+   read-back circuit's digest, which the rule placed west does not carry.
+
+This route has been run without the game only:
+`tests/test_bench_machine.py`'s `FlyerSchematicTests` places a level flyer
+of distance 70 facing west at (100, 64, 100), a seamed site, and holds that
+its schematic reads back with both flights stepping south and both ports,
+that the read-back circuit stands where the placed one does and the motion
+model replays it with no fault, that the mapped trip loads against it and
+compiles to a case the protocol runs, and that `--dry-run` at the site
+plans the copy at the site's own residue. No run has taken it into the
+game, so no bench file of a flyer exists: whether the trip passes at a
+seamed residue is the game's to say.
+
 **The example** is `python examples/lamp_switch.py <world> --at X Z [--y Y]
 [--facing F] [--mirrored] [--casing ID] [--name N] [--write]`: a LampSwitch
 laid the guarded way, its lever at column `X Z` on the floor block `--y`
@@ -4824,7 +4937,7 @@ snapshot directory it made, its manifest first, and `worksites/` if it made
 that, and nothing else. The session is one public function of the example,
 `lay(world, rule, x, z, *, label, doorstep=None, y=None, facing="south",
 mirrored=False, write=False, name, dimension=None, out=print, then=None,
-then_result=None)`
+then_result=None, allow_destruction=False)`
 -- `rule` a rule with `turned(frame)` and `casing`, or a function making
 one once the world and the name are checked; `label` its name in the first
 line, whose last word names the strips of the protected ring (`beside the
@@ -4834,7 +4947,26 @@ placed circuit giving one more line, said right after the result; and
 `then_result` the same of the placed circuit and the writer's
 `MachineResult`, for a line that says what the result names -- given with
 `then` it is a `TypeError`, since a session says one line after its
-result. The first line, said before anything is opened, is where the
+result. `allow_destruction` is handed to `Builder.machine` as it is: a
+machine that moves itself or destroys what it reaches -- a flying machine
+-- is written only with it True, and only from a worksite's builder, which
+the session's is; `examples/flying_machine.py` passes True, and every other
+example leaves it False. The session writes with `dig=True`, so natural
+ground and cover -- what an earthwork writer takes: stone, dirt, short
+grass, a tree, an ore -- standing in the machine's cells or in the space it
+keeps clear, a flyer's corridor and the cells kept clear beside and over
+its flight among them, is taken out of its way, written over or written
+air, and listed in the result's `taken out of its way` line; only what
+somebody built there is refused, naming the cell and the space it stands
+in, with nothing written. In a development run on the suite's 26.3 scene
+on 2026-12-02, `examples/flying_machine.py --at 8 8 --distance 3 --write`
+with stone in a clear cell beside its corridor, (14, 65, 7), and again with
+short grass in the corridor, (14, 65, 8), on a grass block, wrote the
+machine and exited 0, saying `1 cleared` each time, and `taken out of
+its way: 1 minecraft:stone` and `1 minecraft:short_grass`; with cobblestone in the
+clear cell over the corridor, (14, 66, 8), it was refused, exit 2,
+nothing written (`tests/test_group4_examples.py` holds a block in the
+corridor so). The first line, said before anything is opened, is where the
 machine stands, which way it faces, its casing (`, on minecraft:stone`)
 where the rule has one -- a rule whose `casing` is None, as `NightLights`'
 is, is said with none, every other line as it was -- and the site's hash
@@ -4977,7 +5109,8 @@ lives in is part of the contract: the names a session types most are on the
 package -- `Circuit`, `Found`, `HAND`, `HopperRun`, `ItemSorter`,
 `Joined`, `LAYOUT_FORMAT`, `LampSwitch`, `NET_KINDS`, `Net`, `PART_KINDS`,
 `PORT_KINDS`, `PROOF_LEVELS`, `Part`, `PistonDoor`, `Port`, `Proof`,
-`RetractableBridge`, `Stroke`, `Tiled`, `VOLUMES`, `casing_class`,
+`RetractableBridge`, `Stroke`, `Flight`, `FlyingMachine`, `SevenSegment`,
+`Tiled`, `VOLUMES`, `casing_class`,
 `casing_members`, `catalog`, `played`, `proof_of` -- and
 `Circuit`, `Part`, `Port`, `Net` and `MachineResult` on `craft.build` and
 `craft` as well; everything else is imported from its module. What a block
@@ -4990,7 +5123,7 @@ on `craft` too.
 | `layout` | the layout text every verdict is pinned to, and its digest |
 | `parts` | `Part`, one cell named by what it does, and `PART_KINDS` |
 | `casing` | the roles a casing plays, and whether a block fits one: the one home of a casing's fitness |
-| `circuit` | `Circuit` and its `Port`, `Net` (`NET_KINDS`), `Stroke` and provenance values; `casing_class`, `casing_members` |
+| `circuit` | `Circuit` and its `Port`, `Net` (`NET_KINDS`), `Stroke`, `Flight` and provenance values; `casing_class`, `casing_members` |
 | `stock` | the item ids the rules and rigs carry: the one hand-written machine file that names them |
 | `analog` | the comparator's arithmetic as a machine is built on it |
 | `catalog` | every machine the plan was asked for, and each written rule's entry |
@@ -5201,15 +5334,21 @@ its water where it is written is the writer's water check.
 ### `Circuit`
 
 `Circuit(parts, *, name, ports=(), nets=(), volume=None, strokes=(),
-grows=None, tiles=None)` gathers parts into a
+grows=None, tiles=None, flights=())` gathers parts into a
 machine in its own coordinates: local `(across, up, out)` as a `Frame`'s
 identity takes them, across +x, up +y and out +z, `up=0` the cell its feet
 stand in and `up=-1` its floor course. Beside its cells it declares its
-**ports** -- `Port(name, cell, face, kind, stand=None)`, where a player or
+**ports** -- `Port(name, cell, face, kind, stand=None, walked=True)`, where a player or
 another machine meets it: a cell of it, the face of that cell the outside
 meets, one of `PORT_KINDS` (`power_in`, `power_out`, `item_in`, `item_out`,
 `entity_in`, `entity_out`, `hand`), and for a port worked by hand (`HAND`)
-the floor block a player stands on to work it -- its **nets** -- `Net(name,
+the floor block a player stands on to work it, or, with `walked=False` and
+no stand, word that nobody walks to it -- a lever hanging in the air, as a
+flying machine's top lever does, which the writer's walk leaves out and
+names (check 14); a hand port with no stand that does not say so, a
+`walked` that is no bool, and `walked=False` on a port that is no hand
+port or names a stand are each an `NBTError`, and `describe()` says "not
+walked to" -- its **nets** -- `Net(name,
 sources, sinks, level=None, kind="signal")`, cells only, `kind` one of
 `NET_KINDS` (`"signal"`, `"items"`): for a signal net where its signal
 starts (a signal source, or the cell of an in port), the cells it must reach
@@ -5220,7 +5359,7 @@ dispenser or a dropper, the containers a hopper's route runs through
 containers they must come to, and no level -- and its **volume**, `{local
 cell: kind}`, the cells it keeps clear, each for one of `VOLUMES` (`sweep`,
 `drop`, `flight`, `flow`, `access`, `spawn`, `clear`) -- and its
-**strokes**, below.
+**strokes** and **flights**, below.
 
 **Strokes: what a piston of it moves.** `Stroke(name, piston, moves=(),
 returns=True)` declares one piston's work: `piston` a local cell of the
@@ -5259,6 +5398,53 @@ refused by a join. `describe()` says, a stroke, `stroke deck: the sticky
 piston at (0, -3, 0) pushes up 1 block -- (0, -2, 0) -- and brings it back`,
 and, a piston with none, that it declares no stroke and what it moves is not
 judged.
+
+**Flights: a machine that moves itself.** `Flight(name, port, cycle,
+step, cycles, carries=(), after=None)` declares one flight of a flying
+machine's engine: `port` the hand port whose use starts it; `cycle` the
+travels of one cycle in order, `((piston cell, travel), ...)`, each travel
+one of `"extend"`, `"drop"` -- the piston's return while its own extension
+is still under way, which takes its arm and leaves what it pushed
+(`motion.Travel(..., dropping=True)`) -- or `"retract"`, its ordinary
+return, each cell where that piston stands when its travel is made in the
+flight's first cycle; `step` a unit step, one block along one axis, where
+one cycle leaves every block it carries; `cycles`, 1 or more, how many
+cycles until its stop holds it; and `carries` the cells of the blocks it
+carries, at its start, for a flight from rest, while one started
+`after` another declared before it carries what that one carried, from
+where it ends. **A flight is intent**, as a stroke is: no layout, placed or
+class text reads one, so no digest moves for it. As the circuit is made it
+refuses, an `NBTError` naming the circuit: a name that is no non-empty line
+of text, one taken, or one of `"rest"`, `"moving"` and `"neither"`, the
+words the engine's other poses are named by; a port the circuit lacks, or
+no hand port; a step that is no unit step; cycles that are no whole number
+of 1 or more; an empty cycle, or a travel that is no pair of a cell and
+one of the three; `after` naming no flight before it; a flight from rest
+that carries nothing, a single cell for its carries, a carried cell that
+is no block of the circuit or named twice, and carries beside `after`;
+and the **geometry**: every cell carried, `k` steps on for `k` 1 to its
+cycles, a carried cell at rest or a volume cell kept for `flight`; every
+travel made by a carried piston, where the cycle has moved it; a `"drop"`
+or a `"retract"` after an `"extend"` of the same piston, no piston
+extending twice without one between, and none left out when the cycle
+ends, since a cycle repeats -- a value that is no `Flight` being a
+`TypeError`. Whether the game flies it is not asked here: that is the
+writer's check 13, against the motion model, and the game's runs.
+`.flights` is the flights in the order their chains run, each one's
+carries sorted; `.flight(name)` one of them; **`.flight_pose(name, k)`**
+`{local cell: state}`, its blocks with what flight `name` carries `k`
+cycles along it, after the flights before it in its chain, `k` 0 to its
+cycles -- geometry, never the model; and placed, `.world_flights()` and
+`.world_flight_pose(name, k)` the same in world cells, turned by the frame
+and canonical, `world_flight_pose(name, 0)` of a flight from rest its
+`world_cells()`. **`.destructive`** is true of a circuit that declares a
+flight, and the writer writes one only with `allow_destruction=True` from
+a worksite's builder (check 2). `turned`, `mirrored`, `moved` and
+`relabeled` (a flight's port by its new name) carry flights; `joined` and
+`tiled` refuse a circuit that declares one, since its own corridor is its
+tiles. `describe()` says, a flight, `flight out: from port 'launch', 4
+travels a cycle, 8 cycles of (1, 0, 0), carrying 8 blocks`, and `flight
+back: ..., after 'out', carrying what it carried`.
 
 **Growth: what may stand in a cell besides what the rule lays.**
 `grows={local cell: (block id, ...)}` names, for a cell the circuit keeps
@@ -5581,10 +5767,20 @@ anchor="origin")` lay what `self.at(*at)` places. Its metadata, under
 its name, the digest of the layout the schematic holds, the schematic's size
 and offset, and the casing, volume, ports and nets in the schematic's own
 terms, each net's kind where it is no signal net; `Roles` beside `Casing`
-(`{Pos, Role}` a cell) only where a cell names a role, and `Strokes` (`{Name,
-Piston, Moves, Returns}` a stroke) only where the circuit declares one, so
-the schematic of a circuit with neither is the NBT it always was -- two
-payload digests in `tests/test_circuit.py` hold it so. **What it holds**: each
+(`{Pos, Role}` a cell) only where a cell names a role, `Strokes` (`{Name,
+Piston, Moves, Returns}` a stroke) only where the circuit declares one,
+`Flights` (`{Name, Port, Cycle, Step, Cycles, Carries}` a flight, each
+travel of its cycle `{Piston, Travel}`, `After` only where it starts after
+another, its step a direction laid with no origin) only where it declares
+one, and a port's `Walked` (`0b`) only where nobody walks to it, so the
+schematic of a circuit with none of them is the NBT it always was --
+payload digests in `tests/test_circuit.py` hold it so, each a sha256 of
+the uncompressed NBT, since the gzip around it moves with the Python
+version that wrote it. **A flying machine keeps its flights through a
+file**, and with them `destructive` and check 13: left out, a flyer sent
+through `to_schematic` and `from_schematic` would keep its layout digest,
+and so its `run` verdict, and be written by any Builder with no flag. What
+a file cannot keep is said under `FlyingMachine`, below. **What it holds**: each
 block that keeps a block entity carries its contents as the game stores
 them at `data_version` (`Contents.nbt`), and each entity is its occupant as
 the game stores it there (`Occupant.nbt`), positioned in the schematic's
@@ -5612,7 +5808,7 @@ that writes it holding that, and each entity by `Occupant.read`, as the
 entity part it is, anchored in the cell it is read to stand or hang in -- a
 frame's `block_pos`, otherwise the floor of its `Pos`. **A schematic's
 metadata does not turn with it**, so with `intent` the metadata
-is taken -- name, casing, roles, volume kinds, ports, nets, strokes -- only once the cells,
+is taken -- name, casing, roles, volume kinds, ports, nets, strokes, flights -- only once the cells,
 size and offset are checked to be the ones written: a schematic turned or
 edited since is refused naming both layouts, and metadata that is malformed
 or says what its cells do not hold is refused, each ending "pass
@@ -5620,7 +5816,7 @@ intent=False to read its cells alone", which reads a schematic another tool
 wrote, or a structure file, the same way. (A layout symmetric under a turn
 about its own origin keeps its digest and offset, and then its ports' faces
 are the ones before the turn.) `Found.taken` lists what of the intent came
-(`"roles"` after `"casing"`, and `"strokes"`), and `describe` says it; a
+(`"roles"` after `"casing"`, `"strokes"` and `"flights"`), and `describe` says it; a
 role cell that is no casing cell and a role outside `casing.ROLES` are
 refused.
 
@@ -5742,7 +5938,17 @@ bamboo",)`; and `RuleEntry("GourdFarm", "gourds", "gourds", ...)`, its
 samples a pumpkin and a melon farm at each count, `("melon, pumpkin",)`
 ("Smelter and farms", below). Each row names its class, so `ANSWERS`
 gains nothing; the plan's row writes `GourdFarm` at depth `F`, and the
-entry, which builds it tiled, says `F (tiled)`. `rule_class(entry)` and
+entry, which builds it tiled, says `F (tiled)`. The core set's fourth
+group adds two, in two families of their own: `RuleEntry("FlyingMachine",
+"flying", "flyers", ...)`, its samples every `heading` (`"level"`, `"up"`,
+`"down"`) by both `sticky` blocks (`"slime"`, `"honey"`) by `distance` 1, 2
+and 3, eighteen layouts, at depth `F (tiled)`, `("slime and honey flying
+machines",)`; and `RuleEntry("SevenSegment", "displays", "displays",
+((("casing", "minecraft:stone"),),), "F", ("7-segment displays",))`, one
+digit, where the plan's row writes `F (tiled)` ("Flying machine and
+display", below). Both rows name their classes, so `ANSWERS` gains
+nothing, and `SevenSegment` gets no `read`, though `READ_RULES`, the
+plan's text, lists one. `RULES` holds twenty entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
@@ -6645,6 +6851,25 @@ mode. A volume cell of a stroke found `out` or `moving` is not held empty.
 default state is stored as a bare string, which `BlockState.from_nbt`
 reads.)
 
+**A flying machine is read by its engine's whole pose**
+(`standing.flight_poses(placed, view)`, `(pose, at)`): `("moving", cell)`
+where a cell of its claim holds a moving piston; else `("rest", 0)` where
+every cell holds what the rule lays there, as it may stand in play, and
+every other cell is empty; else `(name, k)` for the first flight, in the
+order its chains run, and the least `k` whose `world_flight_pose(name, k)`
+every cell holds the same way; else `("neither", cell)`, the first cell
+that does not hold the rest. Which of the four it is is read off `at` --
+a cell, 0, or `k` of 1 or more -- never off the name, since a flight may be
+named as a pose is. In a pose of a flight its cells and volume are not
+compared with the rest: no complaint with `at_rest=False`, and with
+`at_rest=True` one, `flight 'out': not at rest -- the engine stands 2
+blocks out along 'out'`. Moving, or in no pose, one line says so before
+every other complaint -- `its flights: mid-flight, a moving piston at (x,
+y, z); its cells against its rest follow`, or `its flights: in no pose --
+(x, y, z) holds ..., which is neither its rest nor any pose of its
+flights; ...` -- and its cells are compared with the rest as every cell
+is. `motion=True` asks check 13 of its flights.
+
 **A machine that grows is read by what grows.** A cell of
 `world_grows()` -- read off the circuit as it is given, since no growth
 travels in a schematic -- holding one of the blocks its rule lets grow
@@ -6660,7 +6885,9 @@ A piston with no stroke is compared cell by cell, its `extended` a property
 play moves. Complaints come in a total order: cells sorted, then each
 stroke found out or moving, by name, volume, expects, the blocks in the
 entities' cells, the entities standing in them, the entities the rule does
-not hold, signals and motion. Entity storage it
+not hold, signals and motion, a flying machine's line where it is moving
+or in no pose coming first and its line in a pose of a flight after the
+strokes. Entity storage it
 must read and cannot raises its `NBTError`, never reads as nobody there. An empty list says the cells stand as the rule
 says, and nothing of what the machine does when a control is used: that is
 the game's to answer, in the proof. An unplaced circuit is an `NBTError`.
@@ -8759,6 +8986,354 @@ pumpkin farm's stem grown until it attached, the fruit cut and in the
 chest, the farmland moist.
 
 ---
+
+### Flying machine and display: the core set's fourth group
+
+Two rules, two families, each vendored by its own run: `FlyingMachine`
+(`machines/flying.py`, family `flyers`, `fixtures/machines/flyers.json`),
+the catalog's "slime and honey flying machines", by `python
+tools/probe_machines.py --version 26.3 --family flyers` on 2026-12-01; and
+`SevenSegment` (`machines/displays.py`, family `displays`,
+`fixtures/machines/displays.json`), its "7-segment displays", by `--family
+displays`, which finished on 2026-12-02. No driver step was added, so
+neither run wrote any family before them: both left the seventeen
+committed families byte for byte. Each is a value in `ItemSorter`'s mold
+-- `circuit()`, `twin()`, `scenarios()`, `cases()`, `at(x, y, z)`,
+`turned(frame)` and `describe()` -- immutable and hashable, a copy the
+value itself and a pickle rebuilt through its constructor; the flying
+machine's `describe(frame=None)` names the compass heading only when given
+the frame it is placed by, and its `measures()` is `{"trip":
+arithmetic()}`.
+
+```python
+from heaton_voxel.craft.build.machines import FlyingMachine, SevenSegment
+
+FlyingMachine(8)                                   # heading="level", sticky="slime"
+FlyingMachine(6, heading="up", sticky="honey")     # rests low, flies up
+FlyingMachine(6, heading="down")                   # the same layout resting high
+SevenSegment(casing="minecraft:stone")
+```
+
+**The flying machine moves itself, so it is destructive.** It declares
+flights (`Circuit.flights`, above), and a circuit that declares a flight
+is `destructive`: `Builder.machine` refuses it without
+`allow_destruction=True` and refuses it from a Builder no worksite made
+(check 2). `examples/flying_machine.py` passes the flag through
+`lamp_switch.lay`, whose session is a worksite's. Nothing rides it and
+nothing is hung on it: it carries its own eight blocks.
+
+**What the static checks judge, and what they do not.** The flying
+machine declares no net: what carries its signal is an observer's pulse as
+each half lands, which the static model does not follow. So it is written
+at `run` or `tiled` only, and `proof="static"` refuses it -- besides its
+net, what starts each travel is always named not judged (check 13), a
+fault below `run`, `equivalent` or `tiled`. Its motion the writer judges
+whatever the proof: each flight replayed by `motion.flight` out and back
+from rest over the plan laid on the world (check 13, above). The display
+holds nothing the static model does not judge -- levers, dust, torches,
+repeaters at delay 1, lamps and casing -- so its truth table is held with
+no game, and in a casing the game did not run it is `static` and written
+at `proof="static"`, since the static checks judge every cell of it; on
+stone it is written at `run`. Both hold dust or pistons, so their verdicts
+cover the 256 hash classes and 16 seamed residues they ran at, and a site
+at any other residue is `static`, the refusal naming the shifts onto an
+interior one.
+
+**The examples** are `examples/flying_machine.py` and
+`examples/seven_segment.py` ("The example", under the writer, above),
+each `lamp_switch.lay`'s with a `use()` line. `flying_machine.py <world>
+--at X Z [--y Y] [--distance N] [--heading level|up|down] [--sticky
+slime|honey] [--facing F] [--mirrored] [--name NAME] [--write]` lays a
+flyer of distance 8 by default, name `flying-machine`, its first line
+saying the compass heading it flies, its `use()` line which lever starts
+it and which sends it back, by their world cells, that an upright
+machine's top lever has no stand and is reached from the air or by the
+owner's own way up, clear of the cells the machine keeps -- resting high,
+that lever is the launch lever -- and to keep its corridor empty, with what
+a block left there does; then each chunk border its flight crosses. At
+distance 8 it ends `proof: tiled, 26.3`. `seven_segment.py <world> --at
+X Z [--y Y] [--casing BLOCK] [--facing F] [--mirrored] [--name NAME]
+[--write]`, name `seven-segment`, says where each lever is and the value
+it stands for, where the lamps are, that codes 10 to 15 show 2 to 7, and
+that a segment may blink for a fraction of a second while a lever changes.
+`tests/test_group4_examples.py` holds each on the suite's 26.3 scene: a
+dry run, a write read back from disk, a refusal in the writer's words (a
+block in the flyer's corridor; a seamed site), the `use()` lines, and the
+flying machine at distance 3 (`run`) and 8 (`tiled`), level and up.
+
+**In place.** `fixtures/machines/seeded/flyers.json` is the game's own
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/modern/`
+holding the level flyer of distance 3 in slime, the upright one of
+distance 3 in honey and the display on stone, written through a worksite's
+`site.builder()` with `allow_destruction=True` for the flyers
+(`tools/bench_machine.py --make-flyers`), each flyer sent out and back
+twice by its own levers -- the upright one's top lever used where it
+hangs -- and read whole at its far dock and at rest at its vendored
+measures, and the display set to codes 1, 3, 2, 6, 7, 5, 4, 12, 8 and 0,
+its lamps read 20 ticks after each lever, every box at the end as at the
+first read (vendored on 2026-12-02; `tests/test_bench_machine.py`'s
+`SeededFlyersTests`).
+
+#### `FlyingMachine`
+
+An engine of eight blocks that flies itself `distance` blocks between two
+docks of obsidian, a lever at each dock sending it to the other.
+`FlyingMachine(distance, *, heading="level", sticky="slime")`:
+`distance` the whole blocks flown, 1 or more (`DISTANCES`, `(1, 2, 3)`,
+are what the game ran; any other is `tiled`); `heading` one of `HEADINGS`
+-- `"level"`, flying out along local east, so its eight frames are the four
+compass headings in both hands; `"up"`, resting at the bottom dock and
+flying up; `"down"`, the same layout resting at the top dock -- and
+`sticky` one of `STICKIES`, `"slime"` or `"honey"`, all four sticky blocks
+the same. It has no casing (`casing` is None): the docks are obsidian,
+fixed. A `distance` that is no whole number, a bool among them, is a
+`TypeError`, one under 1 an `NBTError`; a `heading` or `sticky` that is no
+string a `TypeError`, and one not among its choices an `NBTError`.
+`upright`, `step` (the local step of its flight `out`), `doorstep`, `rest`
+(where the engine rests, `distance` resting high and 0 otherwise) and
+`engine(k)` (the local cells of the engine `k` blocks from its bottom or
+near dock) say the rest.
+
+**The mechanism** -- the standard two-way engine of observers and sticky
+pistons that the Minecraft Wiki's "Tutorial:Flying machines" describes, no
+grid of it consulted or copied; ours, from the parts' own code: two
+halves, each two sticky blocks in line, a sticky piston beside one and an
+observer beside the other, **directly behind that piston**, the halves one
+another turned half round so each piston's face lies on the other half's
+sticky block. The launch observer sees its lever and pulses into the
+trailing half's piston, which pushes the lead half one block and, its
+pulse of 2 ticks over before the stroke is, leaves it there. The lead
+half's observer lands, pulses into its own piston, which reaches back into
+the gap and, its arm having pushed nothing, pulls the trailing half up.
+That half's observer lands and the cycle repeats: 10 game ticks a block.
+At a stop the lead half's line meets obsidian, the push fails whole, and
+the engine stands retracted and whole. The other lever starts the same
+cycle the other way; each flip of either lever, on or off, is one leg, and
+a lever flipped while the engine stands at the other dock does nothing.
+**No sticky block is ever powered**: each observer gives its signal only
+to the piston it sits behind.
+
+Level, at rest, local `(across, up, out)` designed facing south, `d` the
+distance and `S` the sticky block:
+
+| cell | part |
+| --- | --- |
+| `(0, 1, 0)` | obsidian, the near stop |
+| `(0, 1, 1)` | a lever on the block to its north; port `launch`, stood at `(0, -1, 2)` |
+| `(1, 1, 0)`, `(2, 1, 0)` | `S`, `S`: the trailing half |
+| `(1, 1, 1)` | an observer watching west |
+| `(2, 1, 1)` | a sticky piston pushing east |
+| `(3, 1, 0)` | a sticky piston pushing west |
+| `(4, 1, 0)` | an observer watching east |
+| `(3, 1, 1)`, `(4, 1, 1)` | `S`, `S`: the lead half |
+| `(d + 5, 1, 1)` | obsidian, the far stop |
+| `(d + 5, 1, 0)` | a lever on the block to its south; port `recall`, stood at `(d + 5, -1, -1)` |
+
+Volume: `flight` at `(x, 1, 0)` and `(x, 1, 1)` for `x` in 5 to `d + 4`,
+and `clear` at `(x, 0, 0)`, `(x, 0, 1)`, `(x, 2, 0)`, `(x, 2, 1)`, `(x, 1,
+-1)` and `(x, 1, 2)` for `x` in 0 to `d + 5`: every cell a sticky block
+passes beside, since a sticky block drags what stands beside it. The
+engine flies one clear cell over the floor and writes nothing at `up=0` or
+below; its doorstep is `(0, -1, 3)`. Upright, resting low, all at `out=0`:
+obsidian at `(0, 0, 0)`, the bottom stop on the floor; a lever on the
+block to its west at `(1, 0, 0)`, port `launch`, stood at `(1, -1, 1)`;
+`S` at `(0, 1, 0)` and `(0, 2, 0)`, an observer watching down at `(1, 1,
+0)`, a sticky piston pushing up at `(1, 2, 0)`, a sticky piston pushing
+down at `(0, 3, 0)`, an observer watching up at `(0, 4, 0)`, `S` at `(1,
+3, 0)` and `(1, 4, 0)`; obsidian at `(1, d + 5, 0)`, the top stop; **a
+redstone lamp at `(0, d + 5, 0)`**, in the cell the top observer watches;
+obsidian at `(1, d + 6, 0)`; and a lever on the block to its east, over
+the lamp, at `(0, d + 6, 0)`, port `recall`. The volume is the level one
+stood on end, the doorstep `(1, -1, 2)`. `heading="down"` is the same
+cells with the eight engine blocks `d` higher, its `flight` cells `y` in 1
+to `d`, and the ports' names exchanged: `launch` is the top lever.
+
+**The top lever has no stand.** It hangs `d + 6` up with nothing to stand
+on, so its port is not walked to (`Port(..., walked=False)`): the writer's
+walk leaves it out and its result says so (check 14), and `describe()` and
+the example's `use()` line say to reach it from the air or by your own way
+up. Resting low it is `recall`; resting high it is `launch`. **Why a
+lamp**: a piston reads what would power the cell above it too, so a lever
+in the cell the top observer watches would power the piston under that
+observer while it is on, and the engine, coming down, would stall: the top
+lever lights the lamp, and the observer watches the lamp. A lamp lights at
+once and goes dark on a tick scheduled 4 on, so the leg started by pushing
+the top lever back is 4 ticks longer.
+
+**Flights**, each cell where its piston stands when its travel is made in
+the flight's first cycle: level, `Flight("out", "launch", (((2, 1, 1),
+"extend"), ((2, 1, 1), "drop"), ((4, 1, 0), "extend"), ((4, 1, 0),
+"retract")), (1, 0, 0), d, carries=<the eight>)` and `Flight("back",
+"recall", (((d + 3, 1, 0), "extend"), ((d + 3, 1, 0), "drop"), ((d + 1,
+1, 1), "extend"), ((d + 1, 1, 1), "retract")), (-1, 0, 0), d,
+after="out")`; upright the same with `(1, 2, 0)` and `(0, 4, 0)`, step
+`(0, 1, 0)`, and coming down `(0, d + 3, 0)` and `(1, d + 1, 0)`, step
+`(0, -1, 0)`; resting high, `out` is the way down. No strokes and no
+nets. **Tiles**: step `(1, 0, 0)` level and `(0, 1, 0)` upright whichever
+way it rests, `count` the distance, the unit one slice of corridor -- its
+two `flight` cells and six `clear` cells, level at `x = 5`, upright at
+`y = 5`, resting high at `y = 1` -- and the tail everything past the last
+slice: the far dock, and resting high the engine and the top dock too. No
+block entities, at rest or in a pose.
+
+**Its scenario, `trip`**: `Snapshot("rest")`, a `Wake()` and
+`Unchanged("rest")`; then two round trips, each out leg a `Use` of the
+`launch` lever's cell and a `Still` named `out_1` or `out_2` (within `40 +
+12 d` ticks, `60 + 12 d` upright), then eight `Expect`s of the engine's
+blocks whole at the far dock and an `Expect` of air in each rest cell the
+far pose leaves; each back leg a `Use` of the `recall` lever's cell, a
+`Still` named `back_1` or `back_2`, and eight `Expect`s of the engine at
+rest; the first round takes `Snapshot("out_1")` and `Snapshot("back_1")`
+at once after its `Still`s, the flight poses gate 8 replays the motion
+model between (`tools/README.md`); and `Unchanged("rest",
+name="restored")`, both levers back off. Each `Still`'s measure is
+`arithmetic()`: a leg is still `4 + 10 d` ticks after its lever -- 2 to the
+first pulse, 10 a block, 2 for the last pulse against the stop -- and 4
+more for the leg the top lever's push back starts, `back_2` resting low
+and `out_2` resting high. **The twin** is the same layout with the piston
+whose return pulls the trailing half plain -- asked of the level slime
+machine at distance 3, the piston at `(3, 1, 0)` -- so the lead half goes
+one block and the trailing half is never pulled; `motion.flight` replays
+one whole cycle of it and is torn at the first travel of cycle 2, where no
+piston stands, so check 13 refuses it. `cases()` is
+`flying_machine_<heading>_<sticky>_<distance>` and, for that one sample,
+`flying_machine_level_slime_3_twin`.
+
+**The game answered** on 2026-12-01 (`python tools/probe_machines.py
+--version 26.3 --family flyers`): the catalog's eighteen samples -- every
+heading in both sticky blocks at distances 1, 2 and 3 -- and the twin, in
+all eight turns and hands, 152 cases at all 256 hash classes and 16 seamed
+residues, 2,720 copies a case. Every rule case held in every copy, wake 0,
+one trace a case, each `Still` at its arithmetic's tick in every copy (14,
+24 and 34 ticks a leg, and 18, 28 and 38 for the leg the top lever's push
+back starts); the twin held in none, every copy failing at `out_1`, the
+lead half's piston standing where a sticky block should, at tick 31. Gate
+8 replayed both flights of every case at its flight poses, `gate 8: 0
+travels of 152 cases replayed, 304 flights, 0 still poses with none`.
+Every case left one trace across its classes and residues: so far the
+engine's behavior does not depend on its site at all.
+
+**What it is honest about.** *Its corridor is kept empty.* A block left in
+it is not simply pushed along: in a development run of the design's review
+on 2026-12-01 (`--quick`, nothing written), a cobblestone left ahead of the
+sticky row, the row the far stop stands in, was pushed to the stop and
+stranded the engine one block short of the dock, where neither lever
+reaches it, and one left ahead of the observer row was pushed into the far
+lever's cell and popped the lever off, 32 of 32 copies in all eight frames
+each; the motion model gives the same two answers (`tests/test_motion.py`).
+A block beside the corridor, against the slime, is dragged along or stops
+it. With a block in its corridor the circuit cannot declare its flight, so
+no such case was vendored, and the writer refuses one at check 9. The way
+back is the mechanism's answer and was never run: break the block; if the
+engine is stranded, place any block in the cell its leading observer
+faces, and it goes home; if the lever was popped, breaking the block where
+it hung sends the engine home, and the lever goes back on the obsidian.
+*Not shown by any run*: an immovable block met short of the dock (the
+model says the engine stops there), a movable block pushed further than
+one cell or more than one of them, a flight across a chunk the game has
+not loaded -- the test server keeps every chunk loaded, so the writer names
+each chunk border its flight crosses as not judged -- anything riding it,
+and any distance past 3, which is `tiled`. *A long flight along z cannot
+always be written*: its class is taken of its whole layout, dock to dock,
+so a level flight heading north or south is seamed at a share of sites
+that grows with its distance, and from 62 blocks at every site; `proof=
+"static"` does not write a flyer, so no shipped verdict serves one ("A
+flight at a seamed site", under "Verdict files", above, says the way past
+it, which no run has taken). *What a file cannot keep*: its flights travel in
+its schematic, and with them `destructive` and check 13, but a circuit of
+a flyer's cells that declares no flight -- read off a world by
+`Circuit.read`, or built from parts -- is found `run` by its cells and
+written with no flag, its pistons named not judged, as any piston machine
+read off a world is (read from the code, not run). `describe(frame=None)`
+says the rest in words.
+
+#### `SevenSegment`
+
+One digit: four floor levers, `d`, `c`, `b` and `a`, standing for 8, 4, 2
+and 1, and seven redstone lamps flat on the floor in the 3 by 5 pattern,
+decoded by a fixed network of twenty redstone torches -- four inverters,
+nine terms and seven outputs, each torch a NOR of the block it stands or
+hangs on. `SevenSegment(*, casing="minecraft:stone")`: `casing` every
+casing cell, role `line` -- what the dust lies on, the torches stand and
+hang on, and the term and output blocks the torches read -- which must
+conduct, a plain block; `FROM_PALETTE`, None, a `Mix`, a `Material` or
+anything that is no block a `TypeError`, a block the game lacks
+`check_state`'s `IllegalBlock`, and one that cannot play `line`, is no
+plain block or does not conduct -- glass -- an `NBTError`. Stone, smooth
+stone, stone bricks and planks carry it.
+
+**The netlist** (`displays.TERMS`, `OUTPUTS`): eight rails -- each lever's
+line, and its inverse through one torch -- nine terms, each a block read by
+two to four rails with a torch on it, and seven outputs, each a block read
+by one to three terms (and, for `e`, the rail `A`) with a torch on it,
+whose line lights the segment's lamp. `displays.signals(code)` is every
+signal of it at a code, worked as boolean logic. **`TABLE`**, the lit
+segments by code: 0 `abcdef`, 1 `bc`, 2 `abdeg`, 3 `abcdg`, 4 `bcfg`, 5
+`acdfg`, 6 `acdefg`, 7 `abc`, 8 `abcdefg`, 9 `abcdfg`, and **10 to 15 as 2
+to 7**, since the decoder does not test the 8 lever where the 4 or the 2
+is set. At rest every lever is off and it shows 0.
+
+**The layout** is a literal table in the module (`_DECKS`), which the
+rule builds its circuit from: the term field a three-by-three grid of term
+blocks found by a search, the nets from the terms to the output blocks by
+a negotiated-congestion router over two decks, both scratch tools of the
+build; what is committed is the layout they found. The levers stand at
+`(0, 0, 0)`, `(2, 0, 0)`, `(4, 0, 0)` and `(6, 0, 0)` (`LEVERS`), each
+pulled from the floor block south of it (`STANDS`), the doorstep
+`DOORSTEP`, `(3, -1, 2)`; the lamps lie west of them (`LAMPS`), the top
+lamp away from the player; the logic stands north. In all 1,165 blocks --
+591 casing, 518 dust, 25 repeaters at delay 1, 20 torches, 4 levers and 7
+lamps -- in a box 29 across, 8 up and 22 out: past the design's soft
+limits of 700 blocks and 24 by 8 by 24, since the term field alone is 13
+by 13. Ports `d`, `c`, `b` and `a`, hand; nets `a`, `b`, `c` and `d`, each
+a lever and the lamps it alone changes from 0 (`NETS`: `a` the lamps `a`,
+`d`, `e` and `f`; `b` `c`, `f` and `g`; `c` `a`, `d`, `e` and `g`; `d`
+`g`). No volume, no block entities, no needs. No cross-run and no tiling:
+a second digit is the same circuit laid again with its own levers, and
+nothing joins them. It gets no `read`.
+
+**What holds the layout before any game** (`tests/test_seven_segment.py`):
+for each of the sixteen codes, `redstone.settle` over the circuit alone
+with those levers thrown gives the seven lamps as `TABLE` says, nothing
+`Unknown` and nothing unjudged; `rest_state` over the circuit as written
+is a fixed point, for the rule and its twin; `unreached` over the four nets
+is empty; the walk reaches every lever's stand from the doorstep and back;
+and it is written at `proof="static"` in all eight frames.
+
+**It may blink.** Segment `f` is dark before and after the flips 1 to 3,
+3 to 7 and 11 to 15, and can show lit for a fraction of a second between
+them: a term that goes off is 2 ticks ahead of one that comes on through
+an inverted rail, and which of two torch ticks due in one game tick runs
+first is the order they were scheduled in, the layout's and the site's.
+That was found by a timing model of the netlist, every order tried, never
+by a run. It is no fault, and no read falls inside it: its scenario,
+`count`, waits **`SETTLE`** ticks after each lever -- the layout's longest
+path from a lever to a lamp (`LONGEST`, 14 ticks: three torches and four
+repeaters), 2 more for a glitch pulse and 4 for a lamp going dark, and
+never under 20, so 20 -- and reads all seven lamps at that tick, not
+within a window, so a lamp that only passes through its state does not
+pass. `count`: `Snapshot("rest")`, a `Wake()`, `Unchanged("rest")`, seven
+`Expect`s of code 0; then the sixteen flips of the cyclic Gray path
+(`GRAY`), 0, 1, 3, 2, 6, 7, 5, 4, 12, 13, 15, 14, 10, 11, 9, 8, 0, each a
+`Use` of the one lever that changes, `Wait(SETTLE)` and seven `Expect`s of
+the new code; then `Unchanged("rest", name="restored")`: seventeen reads.
+A torch thrown off 8 times in 60 game ticks burns out for 160, and one
+flip every 20 ticks turns no torch off more than once a flip, far under
+it. **The twin** (`TWIN_BLOCK`) makes segment `g`'s output block glass: its
+torch never goes out and `g` is lit at rest, so `unreached` names `g` on
+nets `b`, `c` and `d` and check 12 refuses it. `cases()` is
+`seven_segment` and `seven_segment_twin`.
+
+**The game answered** in the run of `--family displays` that finished on
+2026-12-02 (`python tools/probe_machines.py --version 26.3 --family
+displays`): the display on stone and its twin in all eight turns and
+hands, 16 cases at all 256 hash classes and 16 seamed residues, 2,720
+copies a case. The display held in every copy, wake 0, code 0 at rest and
+all sixteen flips read as `TABLE` says, one trace a case; the twin held in
+none, failing in every copy at the read at rest, code 0, lamp `g` found lit
+at tick 20. **What it is honest about**: codes 10 to 15 show 2 to 7; a
+segment may blink while a lever changes; and `describe()` asks a player to
+throw one lever at a time and wait a second between throws.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
@@ -11024,8 +11599,8 @@ lower tier's blocks and NBT, `_plan`, the generated facts and registry,
 the level stage holds to the game's own answers (below). `resolve(view,
 piston, *, extending)` is what `triggerEvent` and `moveBlocks` do with its
 answer -- one **travel**, one extension or one retraction of one piston
-(`Travel(piston, extending)`; a rule declares strokes, and a stroke is one
-travel, or two). An extension is the structure's: a `PushSet` where it
+(`Travel(piston, extending, dropping=False)`; a rule declares strokes, and
+a stroke is one travel, or two). An extension is the structure's: a `PushSet` where it
 resolves, a `Blocked` where it does not, and a `Blocked` for a piston
 already out. A return is never blocked by what stands before the piston,
 since its arm goes whatever the resolver says (`moveBlocks` clears it
@@ -11036,7 +11611,22 @@ the piston's own facing (`isPushable`, so a `PUSH` block is never pulled)
 and is pushed both ways or is a piston, by the resolver over the view with
 the arm read as air, and otherwise pulls nothing -- among them a pull that
 does not resolve, whose `false` `triggerEvent` drops -- `PushSet.unpulled`
-saying why. A `Blocked` for a piston already in. An `Unknown` where a cell
+saying why. **A dropped return** (`resolve(view, piston, *, extending,
+dropping=False)`, `dropping=True`) is a return whose power ended while the
+piston's own extension was still under way, which the game makes where the
+block it pushed is still a moving piston two before it, extending the
+same way, and under half way, or already ticked this game tick, or the
+level mid-tick (`checkIfExtend`'s event 2, 97-208, javap, 26.3; at half
+way or more, not yet ticked this game tick and outside the level's tick,
+the return is event 1, an ordinary one): `triggerEvent` ends that block's travel
+where it is and pulls nothing (360-420), so a sticky piston's dropped
+return takes its arm and pulls nothing, `unpulled` saying the block was
+left where its extension put it, whatever stands two before it, which is
+not read; a plain piston's is its ordinary return. The model keeps no
+tick, so whether a pulse was short is **the caller's word**, never the
+model's -- a flying machine's `"drop"` -- and the game's runs of the rule
+that declares it are what hold it (gate 8, `tools/README.md`);
+`dropping=True` with `extending=True` is an `NBTError`. A `Blocked` for a piston already in. An `Unknown` where a cell
 it reads was not read, where a moving piston stands at the arm's cell or
 two before a sticky piston's return (a travel in progress), and where an
 extended piston has a block other than its arm before it, which its return
@@ -11068,8 +11658,8 @@ refuses (`NBTError`) a view that does not hold the piston it was resolved
 for, in the pose the travel leaves, and the blocks it carries.
 
 **`replay(view, travels)`** resolves each travel over the view the last one
-left, in the order given -- `Travel` values or `(piston, extending)` pairs
--- into a list of `Traveled`: a `PushSet` applied and the next travel
+left, in the order given -- `Travel` values, `(piston, extending)` pairs or
+`(piston, extending, dropping)` triples -- into a list of `Traveled`: a `PushSet` applied and the next travel
 reading the view with its cells laid over it, a `Blocked` leaving the view
 as it was and the replay going on, as the game would, and after an
 `Unknown` every later travel an `Unknown` naming the first.
@@ -11083,12 +11673,44 @@ is an `Unknown` (at the piston, with its reason), each swept cell outside
 `claimed` and each popped cell outside `pops`; a piston's own cell is never
 swept. That the replay ends in a declared pose, and that a stroke comes
 back to rest, is the writer's to hold (`machines.standing.motion_check`).
+
+**`flight(view, cycle, step, *, limit)`** is a flying machine's engine
+replayed: `cycle` (travels as `replay` takes them, each piston cell where
+that piston stands when its travel is made in the first cycle) again and
+again, cycle `n` (from 1) `(n - 1) * step` further on, over the view the
+last travel left, into a **`Flown(cycles, replayed, view, stop, torn)`**:
+`cycles` the whole cycles replayed, `replayed` every `Traveled`, `view`
+the view its last travel left. It ends at the first of: a cycle whose
+**first** travel is `Blocked` by the resolver (`stop`, in a jammed
+piston's words: a dock, or a block in the engine's way); a travel blocked
+later in a cycle, one that cannot be judged, a cell that holds no piston
+where the cycle names one, or a piston asked to go where it is already
+(`torn`, in words naming the cycle and the travel, each counted from 1 --
+never an `NBTError`, since a twin whose engine falls apart ends so); or
+`limit` whole cycles, with neither. Which travels a signal starts, and
+when, is the caller's to say, as each `dropping` is. `NBTError` for an
+empty cycle, a malformed step and a `limit` that is no whole number of 1
+or more. The writer's check 13 asks it with `limit` one more than a
+flight declares, and gate 8 at each flight pose the game left (8.11).
+`tests/test_motion.py` holds the design's hand vectors: the level engine
+at distances 1, 3 and 8 in slime and 3 in honey and the upright one at 1,
+3 and 8, `d` cycles out to
+the far stop and `d` back to rest; the twin, one whole cycle and torn at
+the first travel of cycle 2; a cobblestone ahead of the slime row pushed
+to the far stop, the flight stopped after `d - 1` cycles, and one ahead of
+the observer row pushed into the far lever's cell, the lever among the
+last cycle's `to_destroy`; and a chest in the corridor stopping it short.
+
 `describe(replayed)` says a replay one travel a line -- the piston extends
 or retracts, moving and popping how many blocks, or pulls nothing and why,
 or the `Blocked`'s or the `Unknown`'s words -- then a line for each carried
 block the game updates as it arrives and `apply` does not (a signal source,
 a block that reads a signal, one a comparator reads, one on a footing), and
-last `D7`, which every motion report ends with.
+last `D7`, which every motion report ends with. A `Flown` is said as a
+flight: a first line saying how many whole cycles it replayed and how it
+ended -- stopped and by what, torn and where, or at its limit -- naming the
+ending travel's number in the lines below it, which count travels from 0
+across the whole flight, as a replay's do; then its travels, and `D7`.
 
 Every answer is a value or an `Unknown` naming why, read where and in the
 order the game reads it, so an `Unknown` stands only where the game would
@@ -11100,8 +11722,10 @@ A malformed cell or side, and a flag that is no `bool`, is an `NBTError`.
 cells (a `HashMap`, `moveBlocks` -- what a site's hash class fixes, which
 only the game's run covers, "Hash classes, and what a verdict covers"
 above); entities, and what a travel does to whatever stands in its way that
-is no block; a block's own updates on arrival; `TRIGGER_DROP` and any
-travel in progress; a signal that comes or goes while a block event waits
+is no block; a block's own updates on arrival; deciding `TRIGGER_DROP` --
+whether a return drops is the caller's word -- and any travel in progress;
+which travels a signal starts, and when -- a flight's cycle is the
+caller's, as a stroke is; a signal that comes or goes while a block event waits
 (`triggerEvent` asks it again); the experimental update order; anything in
 a chunk not read. Two travels are replayed in the order given, and which
 order the game fires them in is not judged.

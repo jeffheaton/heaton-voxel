@@ -120,6 +120,7 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     casing_class,
     casing_members,
     Circuit,
+    Flight,
     Found,
     HAND,
     Joined,
@@ -136,6 +137,8 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
 from heaton_voxel.craft.build.machines import (  # noqa: E402
     HopperRun,
     LampSwitch,
+    PistonDoor,
+    RetractableBridge,
 )
 from heaton_voxel.craft.build.machines import casing as casing_roles  # noqa: E402
 from heaton_voxel.craft.build.machines.layout import (  # noqa: E402
@@ -812,8 +815,10 @@ class ConstructionTests(unittest.TestCase):
                                    "access", "spawn", "clear"))
         self.assertEqual(LAYOUT_FORMAT, 1)
         self.assertEqual(Port._fields, ("name", "cell", "face", "kind",
-                                        "stand"))
+                                        "stand", "walked"))
         self.assertIsNone(Port("p", (0, 0, 0), "up", "power_in").stand)
+        self.assertIs(Port("p", (0, 0, 0), "up", "power_in").walked, True,
+                      "a port declared with no word on it is walked to")
         self.assertEqual(Net._fields, ("name", "sources", "sinks", "level",
                                        "kind"))
         self.assertIsNone(Net("n", ((0, 0, 0),), ((1, 0, 0),)).level)
@@ -8037,6 +8042,857 @@ class TilesTests(unittest.TestCase):
         self.assertFalse(any("tiling" in line or line.startswith("tiles")
                              for line in row(3, tiles=False).describe()
                              .splitlines()))
+
+
+
+# --------------------------------------------------------------------------
+# Flights, and a port nobody walks to
+# --------------------------------------------------------------------------
+
+#: What the level flyer's flight from rest carries: its eight engine
+#: blocks, two halves of two slime blocks, a sticky piston and an observer.
+FLYER_CARRIES = ((1, 1, 0), (1, 1, 1), (2, 1, 0), (2, 1, 1), (3, 1, 0),
+                 (3, 1, 1), (4, 1, 0), (4, 1, 1))
+
+
+def flyer_flights(d: int = 2) -> list:
+    """The level flyer's two flights at distance ``d``, as group 4's design
+    writes them: ``out`` from rest along +across, the trailing half's
+    piston pushing and dropping, then the lead half's reaching back and
+    pulling; ``back`` after it, the other way."""
+    return [Flight("out", "launch",
+                   (((2, 1, 1), "extend"), ((2, 1, 1), "drop"),
+                    ((4, 1, 0), "extend"), ((4, 1, 0), "retract")),
+                   (1, 0, 0), d, carries=FLYER_CARRIES),
+            Flight("back", "recall",
+                   (((d + 3, 1, 0), "extend"), ((d + 3, 1, 0), "drop"),
+                    ((d + 1, 1, 1), "extend"), ((d + 1, 1, 1), "retract")),
+                   (-1, 0, 0), d, after="out")]
+
+
+def flyer(d: int = 2, *, sticky: str = "slime", **changes) -> Circuit:
+    """A level flying machine laid out as group 4's design lays one, made
+    here from parts and no rule: obsidian at each end, a lever hung on
+    each -- the near one stood at, the far one not walked to, as a test
+    of the port -- the engine's eight blocks and ``d`` slices of
+    corridor kept for ``flight``."""
+    block = getattr(Part, sticky)
+    parts = [Part.block((0, 1, 0), "minecraft:obsidian"),
+             Part.lever((0, 1, 1), on="north"),
+             block((1, 1, 0)), block((2, 1, 0)),
+             Part.observer((1, 1, 1), watching="west"),
+             Part.piston((2, 1, 1), pushing="east", sticky=True),
+             Part.piston((3, 1, 0), pushing="west", sticky=True),
+             Part.observer((4, 1, 0), watching="east"),
+             block((3, 1, 1)), block((4, 1, 1)),
+             Part.block((d + 5, 1, 1), "minecraft:obsidian"),
+             Part.lever((d + 5, 1, 0), on="south")]
+    arguments = dict(
+        name="flyer",
+        ports=[Port("launch", (0, 1, 1), "south", HAND, stand=(0, -1, 2)),
+               Port("recall", (d + 5, 1, 0), "north", HAND, walked=False)],
+        volume={(x, 1, z): "flight" for x in range(5, d + 5)
+                for z in (0, 1)},
+        flights=flyer_flights(d))
+    arguments.update(changes)
+    return Circuit(parts, **arguments)
+
+
+def upright(d: int = 2) -> Circuit:
+    """The upright flyer of group 4's design, resting low, at distance
+    ``d``: its flights step up and down, which no frame turns."""
+    parts = [Part.block((0, 0, 0), "minecraft:obsidian"),
+             Part.lever((1, 0, 0), on="west"),
+             Part.slime((0, 1, 0)), Part.slime((0, 2, 0)),
+             Part.observer((1, 1, 0), watching="down"),
+             Part.piston((1, 2, 0), pushing="up", sticky=True),
+             Part.piston((0, 3, 0), pushing="down", sticky=True),
+             Part.observer((0, 4, 0), watching="up"),
+             Part.slime((1, 3, 0)), Part.slime((1, 4, 0)),
+             Part.block((1, d + 5, 0), "minecraft:obsidian"),
+             Part.lamp((0, d + 5, 0)),
+             Part.block((1, d + 6, 0), "minecraft:obsidian"),
+             Part.lever((0, d + 6, 0), on="east")]
+    carries = ((0, 1, 0), (0, 2, 0), (1, 1, 0), (1, 2, 0), (0, 3, 0),
+               (0, 4, 0), (1, 3, 0), (1, 4, 0))
+    return Circuit(
+        parts, name="upright",
+        ports=[Port("launch", (1, 0, 0), "south", HAND, stand=(1, -1, 1)),
+               Port("recall", (0, d + 6, 0), "north", HAND, walked=False)],
+        volume={(a, y, 0): "flight" for y in range(5, d + 5)
+                for a in (0, 1)},
+        flights=[Flight("out", "launch",
+                        (((1, 2, 0), "extend"), ((1, 2, 0), "drop"),
+                         ((0, 4, 0), "extend"), ((0, 4, 0), "retract")),
+                        (0, 1, 0), d, carries=carries),
+                 Flight("back", "recall",
+                        (((0, d + 3, 0), "extend"), ((0, d + 3, 0), "drop"),
+                         ((1, d + 1, 0), "extend"),
+                         ((1, d + 1, 0), "retract")),
+                        (0, -1, 0), d, after="out")])
+
+
+def pose_of(cells: dict, name: str) -> Circuit:
+    """``cells`` as a circuit of their own, each the part its state is:
+    a pose, which the schematic route can turn as it turns any circuit."""
+    return Circuit([_inferred(cell, state) for cell, state in cells.items()],
+                   name=name)
+
+
+#: The sha256 of each sample's ``.schem`` as ``Schematic.save`` writes
+#: it, taken of the uncompressed NBT inside the gzip -- whose header and
+#: deflate stream move with the Python version and platform -- unplaced,
+#: then placed at (20, 70, -4) by each of the eight frames, at DataVersion
+#: 5023, and of each shipped rule's on stone, read off the tree at
+#: ``9e12c8a``, before flights and unwalked ports: a circuit declaring
+#: neither writes the payload it wrote then.
+SCHEMATIC_BYTES = {
+    "lamp line": "4ce4bfff5ab40bfc9bf2b4cbe269d8eb"
+                 "94575dd5fbd074c0332c70097d50720f",
+    "dust shapes": "691ff539243590c5594f1590ce99cba1"
+                   "07d07a08f9c2c6b0c6f1ff097b5bb757",
+    "garden corner": "d7f16ebc0bfdaa9d58300ca4f5e0f4e8"
+                     "78ac9c1c7477c2494b37d7526f952ceb",
+    "torch inverter": "9282b467dfd92e20bedba679d23a2d95"
+                      "6ba9886cc182394787cd0609c6abb215",
+    "repeater chain": "a1061a1e13ac3d47c3e01f3fa9e70586"
+                      "5657f03fc87ab364e9a987c4b5383ac3",
+    "switch and lamp": "0026de0d28387af1fbdbdacc9bbd0442"
+                       "31db3e5bb0f461b3bd52849176dadf14",
+    "containers": "4a8b46ad65f4d473032afd9b221c0f38"
+                  "e74d575e3bafba6c830490534f1f5987",
+    "frame and cart": "de1acf65f8136e4520c724f3f90ac9e5"
+                      "b674db8775da08ecd41130010c62a9c0",
+    "LampSwitch": "949245438c818a90873a1d4d25682f22"
+                  "f1332f1e256cba0dcfb39d4de28f0338",
+    "HopperRun": "e3e1ca5d65aca87e9d0de26664547b44"
+                 "fcfa197474611243d629de0e2bf820d9",
+    "RetractableBridge": "5b482db23881b5252a03cf8a36809c90"
+                         "1c4907c907dbf9336d64faed5afc747b",
+    "PistonDoor": "9ebe45886b00cbd2f61d51349f14ac23"
+                  "50b6358e24590b48f7558244ef73e19b",
+}
+
+
+class FlightTests(unittest.TestCase):
+    """A flight: what a flying machine declares of its engine, held to the
+    circuit's own cells as it is made, the geometry of its poses turned by
+    the eight frames as the schematic route turns the cells, carried
+    through every composition that keeps a machine whole and refused by
+    the two that would not, through a schematic file, and part of the
+    value and of whether the circuit is destructive, but of no digest. The
+    refusals' words are this library's own."""
+
+    def refused(self, error, call, words=None, *fragments):
+        with self.assertRaises(error) as caught:
+            call()
+        if words is not None:
+            self.assertEqual(str(caught.exception), words)
+        for fragment in fragments:
+            self.assertIn(fragment, str(caught.exception))
+        return caught.exception
+
+    def made(self, flights=None, *, ports=None, volume=None):
+        """The flyer's parts with ``flights``, ``ports`` or ``volume``
+        changed."""
+        base = flyer()
+        return Circuit(list(base.parts), name="flyer",
+                       ports=(list(base.ports.values()) if ports is None
+                              else ports),
+                       volume=dict(base.volume) if volume is None else volume,
+                       flights=flyer_flights() if flights is None
+                       else flights)
+
+    # -- as it is made -------------------------------------------------------
+
+    def test_a_flight_is_held_to_the_circuit_as_it_is_made(self):
+        c = flyer()
+        out, back = flyer_flights()
+        self.assertEqual(Flight._fields, ("name", "port", "cycle", "step",
+                                          "cycles", "carries", "after"))
+        self.assertEqual(c.flights, (out, back), "the order given, which is "
+                         "the order the chain runs")
+        self.assertEqual(c.flight("back"), back)
+        self.assertIn("Flight", circuit_module.__all__)
+        given = Flight("out", "launch", [[[2, 1, 1], "extend"],
+                                         [[2, 1, 1], "drop"]], [1, 0, 0], 2,
+                       carries=list(reversed(FLYER_CARRIES)))
+        (whole,) = self.made([given]).flights
+        self.assertEqual(whole, Flight(
+            "out", "launch", (((2, 1, 1), "extend"), ((2, 1, 1), "drop")),
+            (1, 0, 0), 2, FLYER_CARRIES, None))
+        self.assertIsInstance(whole.cycle[0][0], tuple)
+        self.assertEqual(flyer(flights=()).flights, ())
+        self.assertEqual(upright().flight("out").step, (0, 1, 0))
+
+    def test_every_refusal_of_a_flight_in_its_words(self):
+        out, back = flyer_flights()
+        glow = Port("glow", (4, 1, 0), "north", "power_out")
+        cases = [
+            ([("out",)], TypeError,
+             "the flights of circuit 'flyer' are Flight values, "
+             "Flight(name, port, cycle, step, cycles, carries=, after=), "
+             "and ('out',) is not one"),
+            ([out._replace(name="")], NBTError,
+             "a flight of circuit 'flyer' is named by a non-empty string "
+             "with no newline in it, not ''"),
+            ([out._replace(name="rest")], NBTError,
+             "circuit 'flyer' names a flight 'rest', one of 'rest', "
+             "'moving' and 'neither': those name the engine's other poses, "
+             "and no flight takes one"),
+            ([out._replace(name="moving")], NBTError,
+             "circuit 'flyer' names a flight 'moving', one of 'rest', "
+             "'moving' and 'neither': those name the engine's other poses, "
+             "and no flight takes one"),
+            ([out, back._replace(name="neither")], NBTError,
+             "circuit 'flyer' names a flight 'neither', one of 'rest', "
+             "'moving' and 'neither': those name the engine's other poses, "
+             "and no flight takes one"),
+            ([out, out], NBTError,
+             "circuit 'flyer' names flight 'out' twice"),
+            ([out._replace(port="nope")], NBTError,
+             "circuit 'flyer' starts flight 'out' from port 'nope', which "
+             "it does not have"),
+            ([out._replace(step=(2, 0, 0))], NBTError,
+             "circuit 'flyer' gives flight 'out' the step (2, 0, 0), which "
+             "is no unit step: one block along one axis, such as "
+             "(1, 0, 0)"),
+            ([out._replace(step=(1, 1, 0))], NBTError,
+             "circuit 'flyer' gives flight 'out' the step (1, 1, 0), which "
+             "is no unit step: one block along one axis, such as "
+             "(1, 0, 0)"),
+            ([out._replace(cycles=0)], NBTError,
+             "circuit 'flyer' flies flight 'out' a whole number of cycles, "
+             "1 or more, not 0"),
+            ([out._replace(cycles=True)], NBTError,
+             "circuit 'flyer' flies flight 'out' a whole number of cycles, "
+             "1 or more, not True"),
+            ([out._replace(cycle=None)], TypeError,
+             "the travels of the cycle of flight 'out' are given as a list "
+             "or another iterable, not None"),
+            ([out._replace(cycle=())], NBTError,
+             "circuit 'flyer' gives flight 'out' no travel: its cycle is "
+             "the travels its pistons make, in order"),
+            ([out._replace(cycle=((2, 1, 1),))], NBTError,
+             "a travel of flight 'out' is a pair, (piston cell, one of "
+             "extend, drop, retract), not (2, 1, 1)"),
+            ([out._replace(cycle=(((2, 1, 1), "push"),))], NBTError,
+             "circuit 'flyer' gives flight 'out' the travel 'push' at "
+             "(2, 1, 1), which is none of extend, drop and retract"),
+            ([back, out], NBTError,
+             "circuit 'flyer' starts flight 'back' after 'out', which is no "
+             "flight declared before it"),
+            ([out, back._replace(after="back")], NBTError,
+             "circuit 'flyer' starts flight 'back' after 'back', which is "
+             "no flight declared before it"),
+            ([out, back._replace(carries=((1, 1, 0),))], NBTError,
+             "circuit 'flyer' gives flight 'back' carries and starts it "
+             "after 'out': it carries what 'out' carried, from where that "
+             "flight ends"),
+            ([out._replace(carries=())], NBTError,
+             "circuit 'flyer' gives flight 'out' nothing to carry: name the "
+             "cells of the blocks it carries, carries=(...)"),
+            ([out._replace(carries=(1, 1, 0))], NBTError,
+             "the carries of flight 'out' are a tuple of cells, and "
+             "(1, 1, 0) is one cell: pass ((1, 1, 0),)"),
+            ([out._replace(carries=((5, 1, 0),))], NBTError,
+             "circuit 'flyer' has flight 'out' carry (5, 1, 0), which is no "
+             "block of the circuit: a flight carries the machine's own "
+             "blocks"),
+            ([out._replace(carries=((1, 1, 0), (1, 1, 0)))], NBTError,
+             "circuit 'flyer' has flight 'out' carry (1, 1, 0) twice"),
+            ([out._replace(cycles=3)], NBTError,
+             "circuit 'flyer' flies flight 'out' into (7, 1, 0), 3 cycles "
+             "along, which holds minecraft:lever[face=wall,facing=north,"
+             "powered=false] of the circuit and is none of what it "
+             "carries"),
+            ([out._replace(cycle=(((4, 1, 0), "extend"),))], NBTError,
+             "circuit 'flyer' names (4, 1, 0) in travel 1 of flight 'out', "
+             "where no piston it carries stands at the flight's start: a "
+             "cycle names each piston where its travel finds it"),
+            ([out._replace(cycle=(((2, 1, 1), "extend"),
+                                  ((5, 1, 1), "extend")))], NBTError,
+             "circuit 'flyer' names (5, 1, 1) in travel 2 of flight 'out', "
+             "where no piston it carries stands at the flight's start or a "
+             "step on from it: a cycle names each piston where its travel "
+             "finds it"),
+            ([out._replace(cycle=(((2, 1, 1), "drop"),))], NBTError,
+             "travel 1 of flight 'out' of circuit 'flyer' is a drop of the "
+             "piston at (2, 1, 1), and no extend of it comes before: a drop "
+             "or a retract follows an extend of the same piston"),
+            ([out._replace(cycle=(((2, 1, 1), "extend"), ((2, 1, 1), "drop"),
+                                  ((2, 1, 1), "retract")))], NBTError,
+             "travel 3 of flight 'out' of circuit 'flyer' is a retract of "
+             "the piston at (2, 1, 1), and no extend of it comes before: a "
+             "drop or a retract follows an extend of the same piston"),
+            ([out._replace(cycle=(((2, 1, 1), "extend"),
+                                  ((3, 1, 1), "retract")))], NBTError,
+             "travel 2 of flight 'out' of circuit 'flyer' is a retract of "
+             "the piston at (3, 1, 1), and no extend of it comes before: a "
+             "drop or a retract follows an extend of the same piston"),
+            ([out._replace(cycle=(((2, 1, 1), "extend"),
+                                  ((2, 1, 1), "extend")))], NBTError,
+             "travel 2 of flight 'out' of circuit 'flyer' extends the "
+             "piston at (2, 1, 1) again, before a drop or a retract of it: "
+             "a piston out cannot go out"),
+            ([out._replace(cycle=(((2, 1, 1), "extend"),))], NBTError,
+             "flight 'out' of circuit 'flyer' ends its cycle with the "
+             "piston at (2, 1, 1) still out: a cycle that repeats brings "
+             "back every piston it extends, by a drop or a retract"),
+        ]
+        for flights, error, words in cases:
+            with self.subTest(words=words):
+                self.refused(error, lambda: self.made(flights), words)
+        self.refused(NBTError, lambda: self.made(
+            [out._replace(port="glow")],
+            ports=list(flyer().ports.values()) + [glow]),
+            "circuit 'flyer' starts flight 'out' from port 'glow', a "
+            "power_out port: a flight is started by hand")
+        clear = dict(flyer().volume)
+        clear[(6, 1, 1)] = "clear"
+        self.refused(NBTError, lambda: self.made([out], volume=clear),
+                     "circuit 'flyer' flies flight 'out' into (6, 1, 1), 2 "
+                     "cycles along, which it keeps clear for clear: make it "
+                     "'flight' in the volume")
+        del clear[(6, 1, 1)]
+        self.refused(NBTError, lambda: self.made([out], volume=clear),
+                     "circuit 'flyer' flies flight 'out' into (6, 1, 1), 2 "
+                     "cycles along, which it neither carries nor keeps "
+                     "clear: add it to the volume as 'flight'")
+
+    def test_nothing_here_asks_whether_the_game_would_fly_it(self):
+        """Geometry alone: a flight whose cycle the game would never run
+        -- one travel, its lead piston never moving -- is taken, and a
+        flyer in honey is the same flights as one in slime."""
+        out = flyer_flights()[0]
+        lone = self.made([out._replace(cycle=(((2, 1, 1), "extend"),
+                                              ((2, 1, 1), "retract")))])
+        self.assertEqual(len(lone.flight("out").cycle), 2)
+        self.assertEqual(flyer(sticky="honey").flights, flyer().flights)
+
+    # -- its poses -----------------------------------------------------------
+
+    def test_the_poses(self):
+        """``flight_pose(name, 0)`` of a flight from rest is the blocks as
+        laid; at its last cycle the eight carried blocks stand two cells on,
+        each in its state, and nothing stands in the two rest columns they
+        left; ``back`` starts where ``out`` ends and ends at rest."""
+        c = flyer()
+        rest = dict(c.blocks)
+        self.assertEqual(c.flight_pose("out", 0), rest)
+        far = c.flight_pose("out", 2)
+        self.assertEqual(list(far), sorted(far))
+        slime = BlockState("minecraft:slime_block")
+        want = {cell: state for cell, state in rest.items()
+                if cell not in FLYER_CARRIES}
+        want.update({
+            (3, 1, 0): slime, (4, 1, 0): slime,
+            (3, 1, 1): BlockState.parse(
+                "minecraft:observer[facing=west,powered=false]"),
+            (4, 1, 1): BlockState.parse(
+                "minecraft:sticky_piston[extended=false,facing=east]"),
+            (5, 1, 0): BlockState.parse(
+                "minecraft:sticky_piston[extended=false,facing=west]"),
+            (6, 1, 0): BlockState.parse(
+                "minecraft:observer[facing=east,powered=false]"),
+            (5, 1, 1): slime, (6, 1, 1): slime})
+        self.assertEqual(far, want)
+        for cell in ((1, 1, 0), (1, 1, 1), (2, 1, 0), (2, 1, 1)):
+            self.assertNotIn(cell, far)
+        one = c.flight_pose("out", 1)
+        self.assertEqual(one[(5, 1, 1)], slime)
+        self.assertNotIn((1, 1, 0), one)
+        self.assertEqual(c.flight_pose("back", 0), far)
+        self.assertEqual(c.flight_pose("back", 1), one)
+        self.assertEqual(c.flight_pose("back", 2), rest)
+        self.assertNotEqual(c.flight_pose("out", 1), rest)
+        self.assertEqual(c.pose(), rest, "a pose of no stroke is still the "
+                         "blocks as laid")
+        top = upright().flight_pose("out", 2)
+        self.assertEqual(top[(0, 6, 0)], BlockState.parse(
+            "minecraft:observer[facing=up,powered=false]"))
+        self.assertNotIn((0, 1, 0), top)
+
+    def test_a_pose_is_of_a_flight_it_has_and_a_cycle_it_flies(self):
+        c = flyer()
+        for k in (-1, 3, True, 1.0):
+            with self.subTest(k=k):
+                self.refused(NBTError, lambda: c.flight_pose("out", k),
+                             f"flight 'out' of circuit 'flyer' flies 2 "
+                             f"cycles, and a pose of it is 0 to 2 cycles "
+                             f"along, not {k!r}")
+        self.refused(NBTError, lambda: c.flight_pose("x", 0),
+                     "circuit 'flyer' has no flight 'x': its flights are "
+                     "'out' and 'back'")
+        self.refused(NBTError, lambda: c.flight("x"),
+                     "circuit 'flyer' has no flight 'x': its flights are "
+                     "'out' and 'back'")
+        self.refused(NBTError, lambda: flyer(flights=()).flight("out"),
+                     "circuit 'flyer' has no flight 'out': its flights are "
+                     "none")
+        self.refused(NBTError, lambda: c.world_flight_pose("out", 1), None,
+                     "is not placed yet")
+        self.refused(NBTError, lambda: c.world_flights(), None,
+                     "is not placed yet")
+
+    def test_the_poses_turn_as_the_schematic_route_turns_the_cells(self):
+        """In each of the eight frames, each pose of each flight laid by
+        the frame is the pose's own cells, made a circuit, written as a
+        schematic and flipped and rotated by the schematic route -- states
+        and all -- and the flights' cells and steps are where the frame
+        lays them."""
+        for c in (flyer(), upright()):
+            for facing, mirrored in FRAMES:
+                frame = Frame((10, 64, -7), facing, mirrored=mirrored)
+                placed = c.turned(frame)
+                origin = frame.origin
+                for flight in c.flights:
+                    for k in range(flight.cycles + 1):
+                        with self.subTest(circuit=c.name, frame=frame,
+                                          flight=flight.name, k=k):
+                            pose = c.flight_pose(flight.name, k)
+                            route = turned_route(pose_of(
+                                pose, f"{flight.name} {k}").to_schematic(
+                                    5023), frame)
+                            want = {
+                                tuple(o + s + v for o, s, v
+                                      in zip(origin, route.offset, cell)):
+                                    state.canonical()
+                                for cell, state in cells_of(route).items()
+                                if state != VOID}
+                            found = placed.world_flight_pose(flight.name, k)
+                            self.assertEqual(found, want)
+                            self.assertEqual(list(found), sorted(found))
+                            self.assertEqual(found, {
+                                placed.world_cell(cell):
+                                    frame.state(state).canonical()
+                                for cell, state in pose.items()})
+                self.assertEqual(placed.world_flight_pose("out", 0),
+                                 placed.world_cells())
+                zero = placed.world_cell((0, 0, 0))
+                for local, world in zip(c.flights, placed.world_flights()):
+                    with self.subTest(circuit=c.name, frame=frame,
+                                      flight=local.name):
+                        self.assertEqual(world.step, tuple(
+                            a - b for a, b
+                            in zip(placed.world_cell(local.step), zero)))
+                        self.assertEqual(world.cycle, tuple(
+                            (placed.world_cell(cell), travel)
+                            for cell, travel in local.cycle))
+                        self.assertEqual(world.carries, tuple(sorted(
+                            map(placed.world_cell, local.carries))))
+                        self.assertEqual(
+                            (world.name, world.port, world.cycles,
+                             world.after),
+                            (local.name, local.port, local.cycles,
+                             local.after))
+                        if c.name == "upright":
+                            self.assertEqual(abs(world.step[1]), 1,
+                                             "up and down no frame turns")
+        # The comparison is one that can fail: a quarter turn more lays
+        # the far pose elsewhere.
+        frame = Frame((10, 64, -7), "south")
+        route = turned_route(pose_of(flyer().flight_pose("out", 2), "far")
+                             .to_schematic(5023), frame).rotated(90)
+        more = {tuple(o + s + v for o, s, v in zip(frame.origin, route.offset,
+                                                    cell)): state.canonical()
+                for cell, state in cells_of(route).items() if state != VOID}
+        self.assertNotEqual(flyer().turned(frame).world_flight_pose("out", 2),
+                            more)
+
+    # -- what it makes of a circuit ------------------------------------------
+
+    def test_a_circuit_with_a_flight_is_destructive(self):
+        self.assertIs(flyer().destructive, True)
+        self.assertIs(upright().destructive, True)
+        self.assertIs(flyer(flights=()).destructive, False)
+        self.assertIs(bridge().destructive, False)
+        frame = Frame((3, 64, 3), "west", mirrored=True)
+        self.assertIs(flyer().turned(frame).destructive, True)
+
+    def test_it_is_said_in_words(self):
+        said = flyer().describe().splitlines()
+        self.assertIn("flight out: from port 'launch', 4 travels a cycle, 2 "
+                      "cycles of (1, 0, 0), carrying 8 blocks", said)
+        self.assertIn("flight back: from port 'recall', 4 travels a cycle, 2 "
+                      "cycles of (-1, 0, 0), after 'out', carrying what it "
+                      "carried", said)
+        self.assertLess(said.index("flight out: from port 'launch', 4 "
+                                   "travels a cycle, 2 cycles of (1, 0, 0), "
+                                   "carrying 8 blocks"),
+                        said.index("flight back: from port 'recall', 4 "
+                                   "travels a cycle, 2 cycles of (-1, 0, 0), "
+                                   "after 'out', carrying what it carried"))
+        self.assertFalse(any("declares no stroke" in line for line in said),
+                         "a piston a flight carries is the flight's to say")
+        bare = flyer(flights=()).describe().splitlines()
+        self.assertFalse(any(line.startswith("flight") for line in bare))
+        self.assertIn("the sticky piston at (2, 1, 1) declares no stroke: "
+                      "what it moves is not judged", bare)
+        self.assertEqual(barred_words(flyer().describe()), [])
+
+    # -- composed ------------------------------------------------------------
+
+    def test_turned_mirrored_moved_and_relabeled_carry_flights(self):
+        c = flyer()
+        frame = Frame((4, 70, 4), "east")
+        self.assertEqual(c.turned(frame).flights, c.flights)
+        self.assertEqual(c.turned(frame).unplaced(), c)
+        mirrored = c.mirrored()
+        out = mirrored.flight("out")
+        self.assertEqual(out.step, (-1, 0, 0))
+        self.assertEqual(out.cycle[0], ((-2, 1, 1), "extend"))
+        self.assertEqual(out.carries, tuple(sorted(
+            (-a, u, o) for a, u, o in FLYER_CARRIES)))
+        self.assertEqual(mirrored.flight("back").after, "out")
+        self.assertEqual(mirrored.mirrored(), c)
+        for (a, u, o), state in c.flight_pose("out", 2).items():
+            self.assertEqual(mirrored.flight_pose("out", 2)[(-a, u, o)].name,
+                             state.name)
+        moved = c.moved(3, -2, 5)
+        self.assertEqual(moved.flight("out").cycle[0],
+                         ((5, -1, 6), "extend"))
+        self.assertEqual(moved.flight("out").step, (1, 0, 0))
+        self.assertEqual(moved.flight("out").carries, tuple(
+            (a + 3, u - 2, o + 5) for a, u, o in FLYER_CARRIES))
+        self.assertEqual(moved.flight("back"), c.flight("back")._replace(
+            cycle=tuple(((a + 3, u - 2, o + 5), travel)
+                        for (a, u, o), travel in c.flight("back").cycle)))
+        self.assertEqual(moved.layout_digest(), c.layout_digest())
+        renamed = c.relabeled(ports={"launch": "go", "recall": "home"})
+        self.assertEqual([flight.port for flight in renamed.flights],
+                         ["go", "home"])
+        self.assertEqual(renamed.flight("out").cycle, c.flight("out").cycle)
+        self.assertEqual(c.relabeled(), c)
+
+    def test_joined_and_tiled_refuse_a_flying_machine(self):
+        words = ("circuit 'flyer' declares flights, 'out' and 'back', and a "
+                 "flying machine is neither joined nor tiled: lay it alone, "
+                 "and fly it further by a longer corridor")
+        other = Circuit([stone((0, 9, 0))], name="other")
+        self.refused(NBTError, lambda: flyer().joined(other), words)
+        self.refused(NBTError, lambda: other.joined(flyer()), words)
+        self.refused(NBTError, lambda: flyer().tiled(2, (0, 0, 5)), words)
+        one = flyer(flights=flyer_flights()[:1])
+        self.refused(NBTError, lambda: one.tiled(2, (0, 0, 5)),
+                     "circuit 'flyer' declares a flight, 'out', and a flying "
+                     "machine is neither joined nor tiled: lay it alone, and "
+                     "fly it further by a longer corridor")
+        self.assertEqual(flyer(flights=()).joined(other).flights, ())
+
+    # -- a value -------------------------------------------------------------
+
+    def test_a_flight_is_part_of_the_value_and_of_no_digest(self):
+        with_flights, without = flyer(), flyer(flights=())
+        self.assertNotEqual(with_flights, without)
+        self.assertNotEqual(hash(with_flights), hash(without))
+        self.assertEqual(with_flights, flyer())
+        self.assertEqual(hash(with_flights), hash(flyer()))
+        self.assertNotEqual(with_flights, flyer(flights=[
+            flyer_flights()[0]._replace(cycles=1)]))
+        frame = Frame((4, 70, 4), "north", mirrored=True)
+        for a, b in ((with_flights, without),
+                     (with_flights.turned(frame), without.turned(frame))):
+            self.assertEqual(a.layout_text(), b.layout_text())
+            self.assertEqual(a.layout_digest(), b.layout_digest())
+            self.assertEqual(a.class_digest(), b.class_digest())
+            if a.frame is not None:
+                self.assertEqual(a.placed_digest(), b.placed_digest())
+                self.assertEqual(a.placed_class_digest(),
+                                 b.placed_class_digest())
+
+    def test_it_pickles_with_its_flights(self):
+        frame = Frame((4, 70, 4), "east", mirrored=True)
+        for value in (flyer(), flyer().turned(frame), upright()):
+            for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+                with self.subTest(value=value.name, protocol=protocol):
+                    back = pickle.loads(pickle.dumps(value, protocol))
+                    self.assertEqual(back, value)
+                    self.assertEqual(back.flights, value.flights)
+        c = flyer(flights=())
+        made = _rebuilt_circuit(c.parts, c.name, tuple(c.ports.values()),
+                                c.nets, dict(c.volume), None, None, (), None,
+                                None)
+        self.assertEqual(made, c, "a pickle made before flights rebuilds "
+                         "with none")
+
+    # -- through a schematic -------------------------------------------------
+
+    def test_a_flight_survives_a_schematic_file(self):
+        """Flights go into the schematic's metadata, under ``Flights`` --
+        each ``{Name, Port, Cycle, Step, Cycles, Carries}`` and ``After``
+        where one is started after another, this library's own form -- and
+        come back through ``from_schematic`` from a saved file, unplaced and
+        placed, in the schematic's own terms, so the circuit read back is
+        destructive still."""
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        path = os.path.join(directory, "flyer.schem")
+        for c in (flyer(), upright(), flyer(3, sticky="honey")):
+            with self.subTest(circuit=c.name):
+                s = c.to_schematic(5023)
+                out, back = s.metadata["HeatonVoxel"]["Flights"]
+                self.assertEqual(list(out), ["Name", "Port", "Cycle", "Step",
+                                             "Cycles", "Carries"])
+                self.assertEqual(list(back), ["Name", "Port", "Cycle", "Step",
+                                              "Cycles", "Carries", "After"])
+                flight = c.flight("out")
+                self.assertEqual(str(out["Port"]), "launch")
+                self.assertEqual([(tuple(entry["Piston"]),
+                                   str(entry["Travel"]))
+                                  for entry in out["Cycle"]],
+                                 list(flight.cycle))
+                self.assertEqual(tuple(out["Step"]), flight.step)
+                self.assertIsInstance(out["Cycles"], TagInt)
+                self.assertEqual(int(out["Cycles"]), flight.cycles)
+                self.assertEqual([tuple(cell) for cell in out["Carries"]],
+                                 list(flight.carries))
+                self.assertEqual(len(back["Carries"]), 0)
+                self.assertEqual(str(back["After"]), "out")
+                s.save(path)
+                read = Circuit.from_schematic(Schematic.load(path))
+                self.assertEqual(read.flights, c.flights)
+                self.assertEqual(read, c)
+                self.assertIs(read.destructive, True)
+                self.assertEqual(read.provenance.taken,
+                                 ("name", "volume", "ports", "flights"))
+        for c in (flyer(), upright(), flyer().moved(1, 0, 2)):
+            for facing, mirrored in FRAMES:
+                frame = Frame((20, 70, -4), facing, mirrored=mirrored)
+                with self.subTest(circuit=c.name, facing=facing,
+                                  mirrored=mirrored):
+                    placed = c.turned(frame)
+                    read = Circuit.from_schematic(placed.to_schematic(5023))
+                    lifted = (frame.origin[0], frame.origin[1] + 1,
+                              frame.origin[2])
+
+                    def less(cell):
+                        return tuple(a - b for a, b in zip(cell, lifted))
+
+                    self.assertEqual(read.flights, tuple(
+                        world._replace(
+                            cycle=tuple((less(cell), travel)
+                                        for cell, travel in world.cycle),
+                            carries=tuple(map(less, world.carries)))
+                        for world in placed.world_flights()))
+                    self.assertIs(read.destructive, True)
+                    for flight in c.flights:
+                        self.assertEqual(
+                            read.flight_pose(flight.name, flight.cycles),
+                            {less(cell): state for cell, state in
+                             placed.world_flight_pose(
+                                 flight.name, flight.cycles).items()})
+
+    def test_a_circuit_with_no_flight_writes_no_flights_key(self):
+        for c in (flyer(flights=()), bridge(), SAMPLES["frame and cart"]):
+            with self.subTest(circuit=c.name):
+                s = c.to_schematic(5023)
+                self.assertNotIn("Flights", s.metadata["HeatonVoxel"])
+                back = Circuit.from_schematic(s)
+                self.assertEqual(back.flights, ())
+                self.assertIs(back.destructive, False)
+                self.assertNotIn("flights", back.provenance.taken)
+
+    def test_a_schematic_with_neither_keeps_its_bytes(self):
+        """A circuit declaring no flight and no port nobody walks to writes
+        the ``.schem`` it wrote before either was: each sample and each
+        shipped rule on stone, unplaced and in each of the eight frames,
+        held to the digest of the NBT the tree before them saved."""
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        path = os.path.join(directory, "c.schem")
+        circuits_by_name = dict(SAMPLES)
+        circuits_by_name.update({
+            "LampSwitch": LampSwitch(casing=SWITCH_STONE).circuit(),
+            "HopperRun": HopperRun(casing=RUN_STONE).circuit(),
+            "RetractableBridge": RetractableBridge(
+                casing="minecraft:stone", deck="minecraft:stone").circuit(),
+            "PistonDoor": PistonDoor(2, 2, casing="minecraft:stone",
+                                     leaf="minecraft:stone").circuit()})
+        self.assertEqual(set(circuits_by_name), set(SCHEMATIC_BYTES))
+        for name, c in circuits_by_name.items():
+            with self.subTest(name=name):
+                digest = hashlib.sha256()
+                for placed in [c] + [
+                        c.turned(Frame((20, 70, -4), facing,
+                                       mirrored=mirrored))
+                        for facing, mirrored in FRAMES]:
+                    placed.to_schematic(5023).save(path)
+                    with open(path, "rb") as handle:
+                        digest.update(gzip.decompress(handle.read()))
+                self.assertEqual(digest.hexdigest(), SCHEMATIC_BYTES[name])
+
+    def test_a_malformed_flight_in_the_metadata_is_refused(self):
+        def refused(edit, words, which=0):
+            s = flyer().to_schematic(5023)
+            edit(s.metadata["HeatonVoxel"]["Flights"][which])
+            with self.assertRaises(Refused) as caught:
+                Circuit.from_schematic(s)
+            self.assertEqual(caught.exception.faults, [words])
+
+        def cycles(entry):
+            entry["Cycles"] = TagByte(2)
+
+        def step(entry):
+            del entry["Step"]
+
+        def cycle(entry):
+            del entry["Cycle"]
+
+        def travel(entry):
+            entry["Cycle"][0]["Travel"] = TagString("push")
+
+        def after(entry):
+            entry["After"] = TagInt(1)
+
+        def port(entry):
+            entry["Port"] = TagString("nope")
+
+        def carries(entry):
+            entry["Carries"] = TagList([], TAG_END)
+
+        refused(cycles, "gives flight 'out' Cycles that are no number")
+        refused(step, "holds flight 'out''s step that is no three numbers")
+        refused(cycle, "gives flight 'out' no Cycle list")
+        refused(travel, "makes no circuit of its cells: circuit 'flyer' "
+                        "gives flight 'out' the travel 'push' at (2, 1, 1), "
+                        "which is none of extend, drop and retract")
+        refused(after, "gives flight 'back' an After that is no text", 1)
+        refused(port, "makes no circuit of its cells: circuit 'flyer' "
+                      "starts flight 'out' from port 'nope', which it does "
+                      "not have")
+        refused(carries, "makes no circuit of its cells: circuit 'flyer' "
+                         "gives flight 'out' nothing to carry: name the "
+                         "cells of the blocks it carries, carries=(...)")
+        self.assertEqual(Circuit.from_schematic(flyer().to_schematic(5023),
+                                                intent=False).flights, ())
+
+
+class WalkedPortTests(unittest.TestCase):
+    """A hand port nobody walks to: taken only of a hand port with no
+    stand, refused otherwise in its words, said in words, and carried by
+    every turn and composition and through a schematic file, which says it
+    only where it is so."""
+
+    def refused(self, call, words):
+        with self.assertRaises(NBTError) as caught:
+            call()
+        self.assertEqual(str(caught.exception), words)
+
+    def test_a_hand_port_with_no_stand_may_say_nobody_walks_to_it(self):
+        c = flyer()
+        self.assertEqual(c.ports["recall"], Port("recall", (7, 1, 0), "north",
+                                                 HAND, None, False))
+        self.assertIs(c.ports["launch"].walked, True)
+        self.assertEqual(c.ports["launch"], Port(
+            "launch", (0, 1, 1), "south", HAND, (0, -1, 2)))
+
+    def test_every_refusal_in_its_words(self):
+        recall = flyer().ports["recall"]
+        launch = flyer().ports["launch"]
+
+        def with_ports(*ports):
+            return lambda: flyer(ports=list(ports))
+
+        self.refused(with_ports(launch, recall._replace(walked=True)),
+                     "hand port 'recall' has no stand: name the floor block "
+                     "a player stands on to work it, stand=(a, u, o), or "
+                     "say nobody walks to it, walked=False")
+        self.refused(with_ports(launch, recall._replace(stand=(7, -1, -1))),
+                     "hand port 'recall' names a stand and says "
+                     "walked=False: a port nobody walks to has no stand, "
+                     "stand=None")
+        self.refused(with_ports(launch, recall._replace(walked=0)),
+                     "port 'recall' says whether a player walks to it with "
+                     "walked=True or walked=False, not 0")
+        self.refused(lambda: flyer(flights=(), ports=[
+            launch, Port("glow", (4, 1, 0), "north", "power_out",
+                         walked=False)]),
+                     "port 'glow' is a power_out port and says walked=False: "
+                     "only a hand port is walked to, so only a hand port "
+                     "says nobody is")
+        self.refused(lambda: lamp_line(ports=[PULL._replace(stand=None)]),
+                     "hand port 'pull' has no stand: name the floor block a "
+                     "player stands on to work it, stand=(a, u, o), or say "
+                     "nobody walks to it, walked=False")
+
+    def test_it_is_said_in_words(self):
+        said = flyer().describe().splitlines()
+        self.assertIn("  recall: hand at (7, 1, 0), face north, not walked "
+                      "to", said)
+        self.assertIn("  launch: hand at (0, 1, 1), face south, stood at "
+                      "(0, -1, 2)", said)
+
+    def test_turns_and_compositions_carry_it(self):
+        c = flyer(flights=())
+        for facing, mirrored in FRAMES:
+            frame = Frame((10, 64, -7), facing, mirrored=mirrored)
+            with self.subTest(facing=facing, mirrored=mirrored):
+                ports = c.turned(frame).world_ports()
+                self.assertIs(ports["recall"].walked, False)
+                self.assertIsNone(ports["recall"].stand)
+                self.assertIs(ports["launch"].walked, True)
+        self.assertIs(c.mirrored().ports["recall"].walked, False)
+        self.assertEqual(c.mirrored().mirrored(), c)
+        self.assertIs(c.moved(1, 2, 3).ports["recall"].walked, False)
+        self.assertIs(c.relabeled(ports={"recall": "home"})
+                      .ports["home"].walked, False)
+        other = Circuit([stone((0, 9, 0))], name="other")
+        self.assertIs(c.joined(other).ports["recall"].walked, False)
+        tiled = c.tiled(2, (0, 0, 5))
+        self.assertIs(tiled.ports["recall[1]"].walked, False)
+        self.assertIs(tiled.ports["launch[1]"].walked, True)
+        self.assertNotEqual(c, flyer(flights=(), ports=[
+            c.ports["launch"], c.ports["recall"]._replace(
+                walked=True, stand=(7, -1, -1))]))
+
+    def test_it_survives_a_schematic_file_said_only_where_so(self):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        path = os.path.join(directory, "flyer.schem")
+        for c in (flyer(), flyer(flights=())):
+            with self.subTest(flights=bool(c.flights)):
+                s = c.to_schematic(5023)
+                entries = {str(entry["Name"]): entry for entry
+                           in s.metadata["HeatonVoxel"]["Ports"]}
+                self.assertNotIn("Walked", entries["launch"])
+                self.assertIsInstance(entries["recall"]["Walked"], TagByte)
+                self.assertEqual(int(entries["recall"]["Walked"]), 0)
+                self.assertNotIn("Stand", entries["recall"])
+                s.save(path)
+                read = Circuit.from_schematic(Schematic.load(path))
+                self.assertEqual(read.ports, c.ports)
+                self.assertIs(read.ports["recall"].walked, False)
+            for facing, mirrored in FRAMES:
+                frame = Frame((20, 70, -4), facing, mirrored=mirrored)
+                with self.subTest(flights=bool(c.flights), facing=facing,
+                                  mirrored=mirrored):
+                    read = Circuit.from_schematic(
+                        c.turned(frame).to_schematic(5023))
+                    self.assertIs(read.ports["recall"].walked, False)
+                    self.assertIs(read.ports["launch"].walked, True)
+        for entry in bridge().to_schematic(5023).metadata[
+                "HeatonVoxel"]["Ports"]:
+            self.assertNotIn("Walked", entry)
+
+    def test_a_malformed_walked_in_the_metadata_is_refused(self):
+        def refused(value, words):
+            s = flyer().to_schematic(5023)
+            for entry in s.metadata["HeatonVoxel"]["Ports"]:
+                if str(entry["Name"]) == "recall":
+                    entry["Walked"] = value
+            with self.assertRaises(Refused) as caught:
+                Circuit.from_schematic(s)
+            self.assertEqual(caught.exception.faults, [words])
+
+        refused(TagInt(0), "gives port 'recall' a Walked that is no byte, 0 "
+                           "or 1")
+        refused(TagByte(2), "gives port 'recall' a Walked that is no byte, 0 "
+                            "or 1")
+        refused(TagByte(1), "makes no circuit of its cells: hand port "
+                            "'recall' has no stand: name the floor block a "
+                            "player stands on to work it, stand=(a, u, o), or "
+                            "say nobody walks to it, walked=False")
 
 
 if __name__ == "__main__":

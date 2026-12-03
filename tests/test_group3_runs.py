@@ -37,9 +37,9 @@ and ``proven.py`` are read, never written.
   copy, its stem left attached.
 * ``PlayTests``: the shipped play table's one new entry, sugar cane's
   ``age``, taught by the bench's grown cane and the cane farm.
-* ``TilingTests``: ``proven.TILINGS`` holding five tilings -- the sorter's,
-  the smelter's, the cane farm's, the pumpkin farm's and the melon farm's
-  -- each at counts 1, 2 and 3, each count the sample the catalog runs,
+* ``TilingTests``: ``proven.TILINGS`` holding five tilings among its own
+  -- the sorter's, the smelter's, the cane farm's, the pumpkin farm's and
+  the melon farm's -- each at counts 1, 2 and 3, each count the sample the catalog runs,
   each frame the turned tiling the code makes, and no twin among them;
   every record of the four families carrying the tiling keys of its
   circuit, and every twin's none.
@@ -534,15 +534,19 @@ class TilingTests(unittest.TestCase):
     every record it was composed from."""
 
     def test_the_shipped_table_holds_five_tilings_each_at_counts_1_2_and_3(self):
-        """Five tilings, one each for the sorter, the smelter, the cane
-        farm, the pumpkin farm and the melon farm: each keyed by its
-        samples' tiling digest, which counts 1, 2 and 3 share; each count
-        the layout of the sample the catalog runs at it; each frame the
-        turned tiling the code makes; the sorter's fillings its three kinds,
-        one a unit, and the rest none. No twin is among them: a twin
-        declares no tiles, and no twin's layout is a count of any."""
+        """Five tilings among the shipped table's, one each for the sorter,
+        the smelter, the cane farm, the pumpkin farm and the melon farm:
+        each keyed by its samples' tiling digest, which counts 1, 2 and 3
+        share, the five keys distinct; each count the layout of the sample
+        the catalog runs at it; each frame the turned tiling the code makes;
+        the sorter's fillings its three kinds, one a unit, and the rest
+        none. No twin of the four rules is among the five: a twin declares
+        no tiles, and no twin's layout is a count of any of them. The table
+        may hold the tilings of rules vendored after these
+        (``tests/test_group4_runs.py`` holds the flying machine's six and
+        the whole table's count), so this holds its own five among them and
+        no more."""
         samples = tiled_samples()
-        self.assertEqual(len(proven.TILINGS), 5)
         keys = set()
         for name, (made, fillings) in samples.items():
             with self.subTest(tiling=name):
@@ -560,11 +564,13 @@ class TilingTests(unittest.TestCase):
                      .placed_tiling_digest()) for facing, mirrored in FRAMES))
                 self.assertEqual(tiling.fillings, fillings)
                 keys.add(digest)
-        self.assertEqual(keys, set(proven.TILINGS))
+        self.assertEqual(len(keys), 5)
+        self.assertLessEqual(keys, set(proven.TILINGS))
         self.assertEqual(samples["sorter"][1], (("minecraft:gold_ingot",),
                                                 ("minecraft:iron_ingot",),
                                                 ("minecraft:redstone",)))
-        counted = {pin for tiling in proven.TILINGS.values() for _, pin in tiling.counts}
+        counted = {pin for digest in keys for _, pin in proven.TILINGS[digest].counts}
+        self.assertEqual(len(counted), 15)
         twins = [circuit for made in cases_by_rule().values()
                  for _, case_id, circuit, _, expect in made if expect == "fail"]
         twins += [circuit for sorter in _samples("ItemSorter")

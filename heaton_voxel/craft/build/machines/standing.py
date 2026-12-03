@@ -113,11 +113,14 @@ return replayed by the motion model (``motion.replay``, ``motion.check``),
 held to the stroke its rule declares -- what it pushes, where it leaves it
 and whether it brings it back -- and a piston that declares none named as
 not judged. :func:`stroke_poses` says how each declared stroke stands:
-at rest, out, moving or neither.
+at rest, out, moving or neither. A flying machine's engine is judged by
+its flights instead (``motion.flight``), each chain from rest, and
+:func:`flight_poses` says which whole pose the engine stands in: at rest,
+a number of cycles along a flight, moving or in none.
 
 :func:`verify` is ``Circuit.verify``'s body: every reason a placed
 circuit does not stand as its rule says, as complaints -- each stroke by
-its pose, each of its
+its pose, a flying machine by its engine's whole pose, each of its
 entities standing in its cell, one of its id and an item frame facing its
 way, and with ``at_rest=True`` each block entity's contents and each
 entity's among them, read as this library reads a stored block entity at
@@ -157,8 +160,8 @@ from .._common import (_empty, _same_crown, _same_standing, _spill,
                        _state_matches)
 from . import proven
 
-__all__ = ["MotionCheck", "SignalCheck", "motion_check", "played",
-           "signal_check", "stroke_poses", "verify"]
+__all__ = ["MotionCheck", "SignalCheck", "flight_poses", "motion_check",
+           "played", "signal_check", "stroke_poses", "verify"]
 
 #: (block id, property) -> why: properties the game changes in play that
 #: no vendored scenario has changed yet. A test fails an entry once
@@ -1460,7 +1463,8 @@ class MotionCheck(NamedTuple):
     #: ``"out"``, ``"moving"`` or ``"neither"`` (:func:`stroke_poses`).
     poses: tuple
     #: Every world cell an extension it judged enters
-    #: (``PushSet.swept``).
+    #: (``PushSet.swept``), and every cell a travel of a flight it judged
+    #: writes.
     swept: frozenset
 
 
@@ -1558,6 +1562,235 @@ def stroke_poses(placed, view) -> dict:
     return poses
 
 
+#: A flight's travel words (``circuit.TRAVELS``) as the motion model's
+#: ``(extending, dropping)``.
+_TRAVELS = {"extend": (True, False), "drop": (False, True),
+            "retract": (False, False)}
+
+
+def flight_poses(placed, view) -> tuple:
+    """``(pose, at)``: the whole pose the placed circuit ``placed``, which
+    declares flights, stands in over ``view``, read over every cell of its
+    claim (``claim()``):
+
+    * ``("moving", cell)`` where a cell holds a moving piston, the first
+      such cell in cell order -- a travel in progress;
+    * else ``("rest", 0)`` where every cell holds what the rule lays there
+      (``world_cells()``), as it may stand in play (``_same_standing``
+      with :func:`played`: a lever left on, a lamp left lit), and every
+      other cell is empty;
+    * else ``(name, k)`` for the first flight, in the order its chains run,
+      and the least ``k``, 1 to its cycles, whose pose
+      (``world_flight_pose(name, k)``) every cell holds the same way -- the
+      engine whole, ``k`` cycles along flight ``name``;
+    * else ``("neither", cell)``, the first cell that does not hold the
+      rest.
+
+    Which of the four it is is read off ``at``, never off ``pose``, since a
+    flight may be named ``"rest"``, ``"moving"`` or ``"neither"``: a cell
+    for moving and neither, 0 at rest and ``k``, 1 or more, in a pose of a
+    flight (:func:`_flight_kind`). A cell that cannot be read holds
+    nothing. Geometry against the rule, never the game: what a flight does
+    is :func:`motion_check`'s."""
+    claim = sorted(placed.claim())
+    found = {cell: view.state(cell) for cell in claim}
+    moving = next((cell for cell in claim if found[cell] is not None
+                   and _MOVING in classes_of(found[cell].name)), None)
+    if moving is not None:
+        return ("moving", moving)
+    rest = placed.world_cells()
+    astray = [cell for cell in claim
+              if not _held_as(found[cell], rest.get(cell))]
+    if not astray:
+        return ("rest", 0)
+    for flight in placed.world_flights():
+        for k in range(1, flight.cycles + 1):
+            pose = placed.world_flight_pose(flight.name, k)
+            if all(_held_as(found[cell], pose.get(cell)) for cell in claim):
+                return (flight.name, k)
+    return ("neither", astray[0])
+
+
+def _flight_kind(pose) -> str:
+    """``"rest"``, ``"flight"``, ``"moving"`` or ``"neither"``: which of
+    :func:`flight_poses`' four ``pose`` is, read off its second element --
+    a cell for moving and neither, 0 at rest, ``k`` of 1 or more in a pose
+    of a flight -- so a flight named ``"rest"``, ``"moving"`` or
+    ``"neither"`` is read as the flight it is."""
+    head, at = pose
+    if isinstance(at, tuple):
+        return head
+    return "rest" if at == 0 else "flight"
+
+
+def _laid_at_rest(placed, view, pose):
+    """``view`` with the placed circuit's flights brought back to rest
+    where ``pose`` (:func:`flight_poses`) is a whole pose of a flight: every
+    cell of that pose and of the rest laid as the rule lays it at rest, so
+    a block of the world's standing in the corridor is met as the engine
+    would meet it. ``view`` itself at rest or in no pose."""
+    if _flight_kind(pose) != "flight":
+        return view
+    planned = placed.world_cells()
+    cells = set(planned) | set(placed.world_flight_pose(*pose))
+    return view.with_cells({cell: planned.get(cell, _AIR) for cell in cells})
+
+
+def _flight_named(placed) -> set:
+    """The world cells, at rest, of the pistons a flight names in its cycle
+    -- each travel's cell, or a step back from it, where that is a cell its
+    chain carries: judged by its flight, never as a piston declaring no
+    stroke. A flight started after another names its cells where that one
+    ends (``Flight.cycle``), so each is taken back to rest by the steps of
+    every flight before it in its chain, and held to what its chain's
+    flight from rest carries; a carried cell is named only where a piston
+    stands in it at rest."""
+    planned = placed.world_cells()
+    named = set()
+    carried_at: dict = {}
+    shift_at: dict = {}
+    for flight in placed.world_flights():
+        if flight.after is None:
+            carried, shift = set(flight.carries), (0, 0, 0)
+        else:
+            carried = carried_at.get(flight.after, set())
+            shift = shift_at.get(flight.after, (0, 0, 0))
+        carried_at[flight.name] = carried
+        shift_at[flight.name] = tuple(s + flight.cycles * v for s, v
+                                      in zip(shift, flight.step))
+        home = tuple(-value for value in shift)
+        back = tuple(-value for value in flight.step)
+        for cell, _ in flight.cycle:
+            cell = _plus(cell, home)
+            for at in (cell, _plus(cell, back)):
+                if at in carried and _PISTON in classes_of(planned[at].name):
+                    named.add(at)
+    return named
+
+
+def _flights_judged(placed, view, pose, claim) -> tuple:
+    """``(faults, unjudged, swept, judged)``: each flight chain of the
+    placed circuit ``placed`` from rest, by the motion model
+    (``motion.flight``) over ``view`` brought back to rest from ``pose``
+    (:func:`_laid_at_rest`) -- :func:`motion_check`'s half for a flying
+    machine, whose docstring says what is a fault."""
+    faults: list = []
+    unjudged: list = []
+    swept: set = set()
+    if _flight_kind(pose) == "moving":
+        unjudged.append(f"its flights: mid-flight, a moving piston at "
+                        f"{pose[1]}: what they move is judged once its "
+                        f"engine has come to rest")
+        return faults, unjudged, swept, False
+    planned = placed.world_cells()
+    start = _laid_at_rest(placed, view, pose)
+    flights = placed.world_flights()
+    ends: dict = {}
+    carried_at: dict = {}
+    shifts: dict = {}
+    for flight in flights:
+        label = f"flight {flight.name!r}"
+        if flight.after is None:
+            begin, carried, shift = start, set(flight.carries), (0, 0, 0)
+        else:
+            begin = ends.get(flight.after)
+            if begin is None:
+                unjudged.append(f"{label}: it starts where flight "
+                                f"{flight.after!r} ends, which does not fly "
+                                f"as its rule declares, so it is not judged")
+                ends[flight.name] = None
+                continue
+            carried = set(carried_at[flight.after])
+            shift = shifts[flight.after]
+        travels = [_motion.Travel(cell, *_TRAVELS[kind])
+                   for cell, kind in flight.cycle]
+        flown = _motion.flight(begin, travels, flight.step,
+                               limit=flight.cycles + 1)
+        said: list = []
+        before = begin
+        per = len(travels)
+        after_cycle: dict = {}
+        for index, done in enumerate(flown.replayed):
+            result = done.result
+            if not isinstance(result, _motion.PushSet):
+                break
+            swept.update(result.swept())
+            strangers = [cell for cell in result.to_push
+                         if cell not in carried]
+            if strangers:
+                cell = strangers[0]
+                said.append(f"{label} would move {before.state(cell)} at "
+                            f"{cell}, which is none of the blocks it carries")
+            if result.to_destroy:
+                cell = result.to_destroy[0]
+                said.append(f"{label} would pop {before.state(cell)} at "
+                            f"{cell}")
+            outside = [cell for cell in result.swept() if cell not in claim]
+            if outside:
+                said.append(f"{label} would sweep {outside[0]}, a cell the "
+                            f"machine does not claim")
+            moved = [(source, into) for source, into in result.moved()
+                     if source in carried]
+            carried -= {source for source, _ in moved}
+            carried |= {into for _, into in moved}
+            before = done.view
+            if (index + 1) % per == 0:
+                after_cycle[(index + 1) // per] = done.view
+        # How it ended first, then what its travels did on the way.
+        cycles = flight.cycles
+        stop = flown.stop
+        if flown.torn:
+            said.insert(0, f"{label} is torn: {flown.torn}")
+        elif stop is None:
+            said.insert(0, f"{label}: nothing stops it after its "
+                           f"{_count(cycles, 'cycle')}: the motion model "
+                           f"flies it on into a cycle more")
+        elif flown.cycles < cycles:
+            said.insert(0, f"{label} stops after {flown.cycles} of its "
+                           f"{_count(cycles, 'cycle')}: {stop.block} at "
+                           f"{stop.at} stops it -- {stop}")
+        elif stop.at not in planned:
+            said.insert(0, f"{label} is stopped by {stop.block} at "
+                           f"{stop.at}, which is no block of the machine: "
+                           f"its stop is the world's, not its rule's")
+        for k in range(1, min(flown.cycles, cycles) + 1):
+            pose_of = placed.world_flight_pose(flight.name, k)
+            seen = after_cycle[k]
+            wrong = next((cell for cell in sorted(claim) if not _held_as(
+                seen.state(cell), pose_of.get(cell))), None)
+            if wrong is None:
+                continue
+            # Where its chain's steps sum to nothing, the pose is the rest
+            # (flight_pose moves each carried block by those steps), and
+            # the fault is a chain that does not come home.
+            home = all(s + k * v == 0 for s, v in zip(shift, flight.step))
+            if home:
+                said.append(f"{label}: after cycle {k} its chain's steps "
+                            f"sum to nothing, and it is not at rest: "
+                            f"{wrong} holds "
+                            f"{_found_words(seen.state(wrong))}, where its "
+                            f"rest has {_want_words(planned.get(wrong))}")
+            else:
+                said.append(f"{label}: after cycle {k}, {wrong} holds "
+                            f"{_found_words(seen.state(wrong))}, where its "
+                            f"rule's pose has "
+                            f"{_want_words(pose_of.get(wrong))}")
+            break
+        faults += said
+        if said:
+            ends[flight.name] = None
+            continue
+        ends[flight.name] = flown.view
+        carried_at[flight.name] = carried
+        shifts[flight.name] = tuple(s + cycles * v for s, v
+                                    in zip(shift, flight.step))
+    return faults, unjudged, swept, True
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def _motion_view(placed, save, overlay, block_entities, entities, dimension):
     """The view check 13 reads: ``save`` with ``overlay`` laid as
     :func:`signal_check` reads it, or with no save the plan alone in empty
@@ -1618,16 +1851,44 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
       writes -- meet: named, once a pair, since the order strokes fire in
       is not judged.
 
+    A flying machine -- a circuit declaring flights -- is judged by them,
+    and each piston a flight's cycle names (each travel's cell, or a step
+    back from it, that its chain carries, a flight started after another
+    taken back to rest by the steps before it) by its flight alone, never
+    as a piston declaring no stroke. Its engine is read by its whole pose
+    (:func:`flight_poses`): found moving, it is named as not judged and
+    judged no further; found in a pose of a flight, every cell of that pose
+    and of the rest is laid as the rule lays it at rest first, as a stroke
+    found out is. Then each flight, in the order its chains run, from rest
+    or from where the flight it starts after ends: ``motion.flight`` over
+    the view with its cycle's travels -- ``"extend"``, ``"drop"`` (a
+    return whose pulse was short, the rule's word) and ``"retract"`` -- its
+    step and a limit of one cycle more than it declares. Each a fault,
+    whatever the proof, opened ``flight '<name>'``: it is torn (a later
+    travel blocked, a travel the model cannot judge, no piston where the
+    cycle names one); it stops before its cycles, naming the block and the
+    cell that stop it; nothing stops it after its cycles; the block that
+    stops it is no block of the machine; a travel pushes a block that is
+    none of those it carries, pops anything or writes a cell outside the
+    claim; after cycle ``k`` a cell of the claim does not hold what
+    ``world_flight_pose(name, k)`` has there, as it may stand in play --
+    after a cycle where its chain's steps sum to nothing that pose is the
+    rest, and the fault says the chain does not come home to it. A flight
+    starting where one that faulted ends is named as not judged.
+
     ``faults`` and ``unjudged`` are strings in the order made; an unjudged
     entry is a fault unless the proof is ``run``, ``equivalent`` or
-    ``tiled``, which is the caller's to say. ``poses`` is :func:`stroke_poses` over the view,
-    and ``swept`` every cell an extension judged enters. A circuit with no
-    piston judges nothing. Nothing here has run it: see
-    :data:`~heaton_voxel.craft.motion.D7`."""
+    ``tiled``, which is the caller's to say. ``poses`` is
+    :func:`stroke_poses` over the view, and ``swept`` every cell an
+    extension judged enters and every cell a flight's travels write. A
+    circuit with no piston and no flight judges nothing. Nothing here has
+    run it: see :data:`~heaton_voxel.craft.motion.D7`."""
     planned = placed.world_cells()
+    named = _flight_named(placed)
     pistons = sorted((cell for cell, state in planned.items()
-                      if _PISTON in classes_of(state.name)), key=_yzx)
-    if not pistons:
+                      if _PISTON in classes_of(state.name)
+                      and cell not in named), key=_yzx)
+    if not pistons and not placed.flights:
         return MotionCheck((), (), (), (), frozenset())
     view = _motion_view(placed, save, overlay, block_entities, entities,
                         dimension)
@@ -1640,6 +1901,16 @@ def motion_check(placed, save=None, *, overlay=None, block_entities=None,
     swept: set = set()
     touched: list = []
     judged = False
+    if placed.flights:
+        # A flying machine's engine is judged by its flights, from rest:
+        # found in a whole pose of one, it is laid back to rest first, as a
+        # stroke found out is.
+        flown = _flights_judged(placed, view, flight_poses(placed, view),
+                                claim)
+        faults += flown[0]
+        unjudged += flown[1]
+        swept.update(flown[2])
+        judged = flown[3]
     for piston in pistons:
         stroke = declared.get(piston)
         base = planned[piston]
@@ -2102,8 +2373,17 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       block entity saying what it carries, and with ``at_rest=True`` one
       saying it is mid-stroke where they are. A piston with no stroke is
       compared cell by cell, its ``extended`` a property play moves;
+    * a flying machine -- a circuit declaring flights -- is read by the
+      whole pose its engine stands in (:func:`flight_poses`): in a pose of
+      a flight, its cells and its volume are not compared with the rest,
+      and with ``at_rest=True`` it is one complaint, ``"flight '<name>':
+      not at rest -- the engine stands <k> blocks out along '<name>'"``;
+      moving, or in no pose, one line says so before every other
+      complaint, and its cells are compared with the rest as every cell
+      is;
     * each ``world_volume()`` cell is empty, but one of a stroke found out
-      or moving, and each ``world_expects()`` cell holds what it expects;
+      or moving, or of an engine in a pose of a flight, and each
+      ``world_expects()`` cell holds what it expects;
     * a cell of ``world_grows()`` -- read off ``circuit`` as it is given,
       since no growth travels in a schematic -- holding one of the blocks
       its rule lets grow there, where it would otherwise be a complaint (a
@@ -2131,8 +2411,10 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
       world and ``overlay``, then each entry it did not judge, the same
       way.
 
-    In a total order: cells sorted, each cell's complaints together, then
-    each stroke found out or moving, by name, the volume, the expects, the
+    In a total order: a flying machine's line where it is moving or in no
+    pose, the cells sorted, each cell's complaints together, then each
+    stroke found out or moving, by name, and an engine in a pose of a
+    flight, the volume, the expects, the
     entities' cells sorted, the entities the rule does not hold, the
     signals and the motion. An unplaced circuit, and a flag
     that is no bool, are an ``NBTError``; entity storage in the claim's box
@@ -2193,6 +2475,28 @@ def verify(circuit, save, *, overlay=None, block_entities=None, entities=(),
         if at_rest and not said:
             posed.append(f"stroke {stroke.name!r}: not at rest -- "
                          f"mid-stroke, a moving piston at {at}")
+
+    # A flying machine by the whole pose its engine stands in: one found in
+    # a pose of a flight is no complaint, and its cells are not compared
+    # with the rest; one found moving or in no pose has its cells compared
+    # with the rest, after a line saying so.
+    if circuit.flights:
+        flown, at = flight_poses(circuit, view)
+        kind = _flight_kind((flown, at))
+        if kind == "moving":
+            complaints.append(f"its flights: mid-flight, a moving piston at "
+                              f"{at}; its cells against its rest follow")
+        elif kind == "neither":
+            complaints.append(f"its flights: in no pose -- {at} holds "
+                              f"{_found_words(view.state(at))}, which is "
+                              f"neither its rest nor any pose of its "
+                              f"flights; its cells against its rest follow")
+        elif kind == "flight":
+            moved.update(planned)
+            moved.update(circuit.world_volume())
+            if at_rest:
+                posed.append(f"flight {flown!r}: not at rest -- the engine "
+                             f"stands {_blocks(at)} out along {flown!r}")
 
     for cell in sorted(planned):
         if cell in moved:

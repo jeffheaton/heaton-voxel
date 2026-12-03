@@ -26,6 +26,9 @@ declares:
 * its **strokes** (:class:`Stroke`): for a piston of it, the cells whose
   blocks its extension pushes one cell on, and whether its retraction
   brings them back;
+* its **flights** (:class:`Flight`): for a flying machine, the travels of
+  one cycle of its engine, the step each cycle carries its blocks on, how
+  many cycles to its stop, and the hand port that starts it;
 * its **growth** (``grows``): for a cell it keeps clear or one of its own
   blocks, the blocks that may stand there besides what the rule lays, by
   block id whatever their properties -- the cane that grows into a farm's
@@ -58,6 +61,26 @@ piston with no stroke is allowed, and said: a circuit read off a world or
 a file cannot know its strokes. :meth:`Circuit.pose` is the geometry of a
 stroke out -- the base extended, its arm before it and each block it moves
 one cell on -- and no model of the game's.
+
+**A flight is intent** too, as a stroke is: no layout text and no digest
+reads one. A circuit holds each flight, as it is made, to its own cells
+alone: what a flight from rest carries is blocks of the circuit, and one
+started ``after`` another carries what that one carried from where it
+ends; every carried cell ``k`` steps on, ``k`` 1 to its cycles, is a
+carried cell or a volume cell kept for ``flight``; every travel of its
+cycle is made by a carried piston, where the cycle has moved it -- the
+first before anything has moved, each later one at its start cell or a
+step on from it; a ``"drop"`` or a ``"retract"`` follows an ``"extend"``
+of the same piston; and its port is a hand port. Nothing here asks
+whether the game flies it: that is the writer's check, against the motion
+model, and the game's runs. :meth:`Circuit.flight_pose` is the geometry
+of a flight ``k`` cycles along, and a circuit declaring a flight is
+:attr:`~Circuit.destructive`.
+
+**A port nobody walks to.** A hand port names the floor block a player
+stands on to work it, or says nobody walks to it, ``walked=False``, with
+no stand: a lever left hanging in the air at a flying machine's top dock.
+The writer's walk leaves such a port out and says so.
 
 **What its blocks hold, and what stands in it.** A part whose block keeps
 a block entity carries its contents -- what a hopper, a chest or a furnace
@@ -130,7 +153,7 @@ its contents store at the schematic's DataVersion, and each entity what
 its occupant stores at its cell there, under a placeholder ``UUID`` that a
 paste replaces with a fresh one. Its offset lays it as the circuit places
 it, and its metadata carries its intent -- name, casing and the role each
-casing cell names, volume, ports, nets and strokes -- which
+casing cell names, volume, ports, nets, strokes and flights -- which
 :meth:`~Circuit.from_schematic` takes back while the cells and offset are
 the ones written. :meth:`~Circuit.read` takes the machine
 standing in a world box as its circuit, and refuses one whose dust does
@@ -171,10 +194,9 @@ each shows, or what would change at its next update.
 
 Immutable and hashable, as every rule value in craft is: two circuits are
 equal when their names, settled cells, casing, roles, volume, ports, nets,
-strokes, block entities, occupants and frames are, and how one was made --
-joined,
-tiled, read -- is history, not value. A copy is the circuit itself, and a
-pickle rebuilds it through its constructor.
+strokes, flights, block entities, occupants and frames are, and how one
+was made -- joined, tiled, read -- is history, not value. A copy is the
+circuit itself, and a pickle rebuilds it through its constructor.
 
 Part of :mod:`heaton_voxel.craft.build.machines`.
 """
@@ -218,9 +240,9 @@ from .layout import (CONTENTS_FORMAT, LAYOUT_FORMAT, layout_digest,
 from .parts import (_bare, _cell, _CONTENTS_CLASSES, _entity_part, _inferred,
                     _keeper, _rebuilt_part, Part, PART_KINDS)
 
-__all__ = ["Circuit", "Found", "HAND", "Joined", "LAYOUT_FORMAT", "Net",
-           "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled", "Tiles",
-           "VOLUMES", "casing_class", "casing_members"]
+__all__ = ["Circuit", "Flight", "Found", "HAND", "Joined", "LAYOUT_FORMAT",
+           "Net", "NET_KINDS", "Port", "PORT_KINDS", "Stroke", "Tiled",
+           "Tiles", "VOLUMES", "casing_class", "casing_members"]
 
 #: What goes through a port: power in or out, items in or out, entities in
 #: or out, or a player's hand.
@@ -237,6 +259,11 @@ HAND = "hand"
 #: in, ``spawn`` a mob spawns in, and ``clear`` kept empty for a reason not
 #: said (what an air cell of a schematic is read as).
 VOLUMES = ("sweep", "drop", "flight", "flow", "access", "spawn", "clear")
+
+#: What a travel of a flight's cycle is: a piston's ``extend``; a ``drop``,
+#: its return while its own extension is still under way, which takes its
+#: arm and leaves what it pushed; or a ``retract``, its ordinary return.
+TRAVELS = ("extend", "drop", "retract")
 
 #: What a net carries: ``signal``, the power its sources give, which must
 #: reach its sinks while one of them is on; or ``items``, which must reach
@@ -358,6 +385,9 @@ class Port(NamedTuple):
     #: For a hand port, the floor block a player stands on to work it;
     #: None for none.
     stand: tuple | None = None
+    #: Whether a player walks to it: False only for a hand port with no
+    #: stand, which the writer's walk leaves out and names.
+    walked: bool = True
 
 
 class Net(NamedTuple):
@@ -397,6 +427,35 @@ class Stroke(NamedTuple):
     #: Whether its retraction brings every one of them back, as only a
     #: sticky piston pulls.
     returns: bool = True
+
+
+class Flight(NamedTuple):
+    """What a circuit declares of a flying machine's flight: the travels of
+    one cycle of its engine, in order, the step each cycle carries its
+    blocks on, how many cycles until its stop holds it, and the hand port
+    whose use starts it. Intent alone: no layout text and no digest reads
+    one. Cells only, so a flight can be read as plain tuples."""
+
+    #: Its name, unique among its circuit's flights: ``"out"``, ``"back"``.
+    name: str
+    #: The hand port whose use starts it.
+    port: str
+    #: ``((piston cell, travel), ...)``: each travel of one cycle in order,
+    #: one of :data:`TRAVELS`, each cell where that piston stands when its
+    #: travel is made in the flight's first cycle.
+    cycle: tuple
+    #: A unit step, one block along one axis: where one cycle leaves every
+    #: block it carries.
+    step: tuple
+    #: How many cycles until the stop holds it, 1 or more.
+    cycles: int
+    #: The cells of the blocks it carries, at its start: block cells of the
+    #: circuit for a flight from rest; ``()`` for one started ``after``
+    #: another, which carries what that one carried.
+    carries: tuple = ()
+    #: The flight declared before it that it starts from the end of; None
+    #: for a flight from rest.
+    after: str | None = None
 
 
 class Tiles(NamedTuple):
@@ -455,8 +514,8 @@ class Found(NamedTuple):
     source: str
     #: What a schematic's metadata gave the circuit, in this order: its
     #: ``"name"`` (where no ``name=`` was given), and its ``"casing"``,
-    #: ``"roles"``, ``"volume"``, ``"ports"``, ``"nets"`` and
-    #: ``"strokes"``, each where it holds one;
+    #: ``"roles"``, ``"volume"``, ``"ports"``, ``"nets"``, ``"strokes"``
+    #: and ``"flights"``, each where it holds one;
     #: ``()`` where nothing came, as from a world, a structure file or a
     #: schematic read for its cells alone.
     taken: tuple = ()
@@ -1006,7 +1065,10 @@ def _ports(ports, cells: dict, occupants, name: str):
     that is no non-empty string, or one taken; a kind or a face outside the
     vocabulary; a cell that holds nothing of the circuit -- neither a block
     of it nor an entity of it (``occupants``) -- or whose face looks into
-    another cell of it; a hand port with no stand."""
+    another cell of it; a hand port with no stand that does not say nobody
+    walks to it, ``walked=False``; ``walked`` other than True or False; and
+    ``walked=False`` on a port that is no hand port, or one with a
+    stand."""
     found: dict = {}
     for port in _iterated(ports, f"the ports of circuit {name!r}"):
         if not isinstance(port, Port):
@@ -1036,15 +1098,31 @@ def _ports(ports, cells: dict, occupants, name: str):
         if across in cells or across in occupants:
             raise NBTError(f"port {label!r} faces {port.face} into {across}, "
                            f"which the circuit holds: a port faces out of it")
+        walked = port.walked
+        if not isinstance(walked, bool):
+            raise NBTError(f"port {label!r} says whether a player walks to it "
+                           f"with walked=True or walked=False, not "
+                           f"{walked!r}")
         stand = port.stand
+        if not walked:
+            if port.kind != HAND:
+                raise NBTError(f"port {label!r} is a {port.kind} port and "
+                               f"says walked=False: only a hand port is "
+                               f"walked to, so only a hand port says nobody "
+                               f"is")
+            if stand is not None:
+                raise NBTError(f"hand port {label!r} names a stand and says "
+                               f"walked=False: a port nobody walks to has no "
+                               f"stand, stand=None")
         if stand is None:
-            if port.kind == HAND:
+            if port.kind == HAND and walked:
                 raise NBTError(f"hand port {label!r} has no stand: name the "
                                f"floor block a player stands on to work it, "
-                               f"stand=(a, u, o)")
+                               f"stand=(a, u, o), or say nobody walks to it, "
+                               f"walked=False")
         else:
             stand = _cell(stand, f"the stand of port {label!r}")
-        found[label] = Port(label, cell, port.face, port.kind, stand)
+        found[label] = Port(label, cell, port.face, port.kind, stand, walked)
     return MappingProxyType(dict(sorted(found.items())))
 
 
@@ -1282,6 +1360,238 @@ def _stroke_cells(stroke: Stroke, blocks) -> tuple:
     return tuple(sorted(cells))
 
 
+#: Each unit step, a flight's ``step`` one block along one axis.
+_UNIT_STEPS = frozenset(_STEP.values())
+
+#: The words the writer and ``verify`` name a flying machine's other poses
+#: by (``standing.flight_poses``), which no flight is named.
+_POSE_WORDS = ("rest", "moving", "neither")
+
+
+def _flight_start(found: dict, flight: Flight) -> tuple:
+    """``(carries, shift)``: the rest cells of what ``flight`` carries --
+    its own for a flight from rest, the first in its chain's otherwise --
+    and how far from them it starts, the steps of every cycle of each
+    flight before it in its chain, summed. ``found`` holds every flight
+    its chain names, by name."""
+    shift = (0, 0, 0)
+    while flight.after is not None:
+        flight = found[flight.after]
+        shift = _plus(shift, tuple(flight.cycles * value
+                                   for value in flight.step))
+    return flight.carries, shift
+
+
+def _flights(flights, blocks: dict, space, ports, name: str) -> tuple:
+    """``flights`` as a tuple of :class:`Flight` in the order given, each
+    cell a tuple of three whole numbers, each cycle a tuple of ``(cell,
+    travel)`` pairs and each flight's carries sorted. Refused: a value that
+    is no Flight (a ``TypeError``); a name that is no non-empty line of
+    text, one of :data:`_POSE_WORDS` -- ``"rest"``, ``"moving"`` and
+    ``"neither"``, the words the engine's other poses are named by -- or
+    one taken; a port that is no port of the circuit, or no hand
+    port; a step that is no unit step, one block along one axis; cycles
+    that are no whole number, 1 or more; an empty cycle, a travel that is
+    no pair of a cell and one of :data:`TRAVELS`; ``after`` that names no
+    flight declared before it; a flight from rest that carries nothing, a
+    single cell given for its carries, a carried cell that is no block of
+    the circuit or one named twice, and carries given beside ``after``;
+    and the geometry: every cell carried, ``k`` steps on for ``k`` 1 to
+    its cycles, is a carried cell at rest or a volume cell kept for
+    ``flight``; every travel is made by a piston it carries, where the
+    cycle has moved it -- the first at its start cell, each later one at
+    its start cell or a step on -- a ``"drop"`` or a ``"retract"``
+    follows an ``"extend"`` of the same piston, no piston extends twice
+    without one between, and none is left out when the cycle ends, since a
+    cycle repeats. Nothing here asks whether
+    the game flies it: that is the writer's check, against the motion
+    model, and the game's runs."""
+    found: dict = {}
+    for flight in _iterated(flights, f"the flights of circuit {name!r}"):
+        if not isinstance(flight, Flight):
+            raise TypeError(f"the flights of circuit {name!r} are Flight "
+                            f"values, Flight(name, port, cycle, step, "
+                            f"cycles, carries=, after=), and {flight!r} is "
+                            f"not one")
+        label = flight.name
+        if not isinstance(label, str) or not label or "\n" in label:
+            raise NBTError(f"a flight of circuit {name!r} is named by a "
+                           f"non-empty string with no newline in it, not "
+                           f"{label!r}")
+        if label in _POSE_WORDS:
+            words = _listed(repr(word) for word in _POSE_WORDS)
+            raise NBTError(f"circuit {name!r} names a flight {label!r}, one "
+                           f"of {words}: those name the engine's other "
+                           f"poses, and no flight takes one")
+        if label in found:
+            raise NBTError(f"circuit {name!r} names flight {label!r} twice")
+        port = ports.get(flight.port) if isinstance(flight.port, str) else None
+        if port is None:
+            raise NBTError(f"circuit {name!r} starts flight {label!r} from "
+                           f"port {flight.port!r}, which it does not have")
+        if port.kind != HAND:
+            raise NBTError(f"circuit {name!r} starts flight {label!r} from "
+                           f"port {port.name!r}, a {port.kind} port: a "
+                           f"flight is started by hand")
+        step = _cell(flight.step, f"the step of flight {label!r}")
+        if step not in _UNIT_STEPS:
+            raise NBTError(f"circuit {name!r} gives flight {label!r} the step "
+                           f"{step}, which is no unit step: one block along "
+                           f"one axis, such as (1, 0, 0)")
+        cycles = flight.cycles
+        if (isinstance(cycles, bool) or not isinstance(cycles, int)
+                or cycles < 1):
+            raise NBTError(f"circuit {name!r} flies flight {label!r} a whole "
+                           f"number of cycles, 1 or more, not {cycles!r}")
+        cycle = []
+        for entry in _iterated(flight.cycle, f"the travels of the cycle "
+                                             f"of flight {label!r}"):
+            try:
+                at, travel = entry
+            except (TypeError, ValueError):
+                raise NBTError(f"a travel of flight {label!r} is a pair, "
+                               f"(piston cell, one of {', '.join(TRAVELS)}), "
+                               f"not {entry!r}") from None
+            at = _cell(at, f"the piston of a travel of flight {label!r}")
+            if not isinstance(travel, str) or travel not in TRAVELS:
+                raise NBTError(f"circuit {name!r} gives flight {label!r} the "
+                               f"travel {travel!r} at {at}, which is none of "
+                               f"{_listed(TRAVELS)}")
+            cycle.append((at, travel))
+        if not cycle:
+            raise NBTError(f"circuit {name!r} gives flight {label!r} no "
+                           f"travel: its cycle is the travels its pistons "
+                           f"make, in order")
+        after = flight.after
+        values = flight.carries
+        if after is not None:
+            if not isinstance(after, str) or after not in found:
+                raise NBTError(f"circuit {name!r} starts flight {label!r} "
+                               f"after {after!r}, which is no flight "
+                               f"declared before it")
+            if isinstance(values, (tuple, list)) and not values:
+                carries: tuple = ()
+            else:
+                raise NBTError(f"circuit {name!r} gives flight {label!r} "
+                               f"carries and starts it after {after!r}: it "
+                               f"carries what {after!r} carried, from where "
+                               f"that flight ends")
+        else:
+            if (isinstance(values, (tuple, list)) and len(values) == 3
+                    and all(isinstance(v, int) and not isinstance(v, bool)
+                            for v in values)):
+                raise NBTError(f"the carries of flight {label!r} are a tuple "
+                               f"of cells, and {tuple(values)!r} is one "
+                               f"cell: pass ({tuple(values)!r},)")
+            held = []
+            for value in _iterated(values,
+                                   f"the carries of flight {label!r}"):
+                cell = _cell(value, f"a cell flight {label!r} carries")
+                if cell not in blocks:
+                    raise NBTError(f"circuit {name!r} has flight {label!r} "
+                                   f"carry {cell}, which is no block of the "
+                                   f"circuit: a flight carries the machine's "
+                                   f"own blocks")
+                if cell in held:
+                    raise NBTError(f"circuit {name!r} has flight {label!r} "
+                                   f"carry {cell} twice")
+                held.append(cell)
+            if not held:
+                raise NBTError(f"circuit {name!r} gives flight {label!r} "
+                               f"nothing to carry: name the cells of the "
+                               f"blocks it carries, carries=(...)")
+            carries = tuple(sorted(held))
+        made = Flight(label, port.name, tuple(cycle), step, cycles, carries,
+                      after)
+        root, shift = _flight_start(found, made)
+        rest = set(root)
+        start = {_plus(cell, shift): cell for cell in root}
+        for k in range(1, cycles + 1):
+            for cell in sorted(start):
+                into = _plus(cell, tuple(k * value for value in step))
+                if into in rest:
+                    continue
+                kind = space.get(into)
+                if kind == "flight":
+                    continue
+                said = (f"circuit {name!r} flies flight {label!r} into "
+                        f"{into}, {k} {'cycle' if k == 1 else 'cycles'} "
+                        f"along")
+                if into in blocks:
+                    raise NBTError(f"{said}, which holds {blocks[into]} of "
+                                   f"the circuit and is none of what it "
+                                   f"carries")
+                if kind is not None:
+                    raise NBTError(f"{said}, which it keeps clear for "
+                                   f"{kind}: make it 'flight' in the volume")
+                raise NBTError(f"{said}, which it neither carries nor keeps "
+                               f"clear: add it to the volume as 'flight'")
+        last: dict = {}
+        for index, (at, travel) in enumerate(cycle, 1):
+            reach = [at] if index == 1 else [at, _plus(at, tuple(
+                -value for value in step))]
+            if not any(cell in start
+                       and _PISTON_BASE in classes_of(
+                           blocks[start[cell]].name)
+                       for cell in reach):
+                where = ("at the flight's start" if index == 1 else
+                         "at the flight's start or a step on from it")
+                raise NBTError(f"circuit {name!r} names {at} in travel "
+                               f"{index} of flight {label!r}, where no "
+                               f"piston it carries stands {where}: a cycle "
+                               f"names each piston where its travel finds "
+                               f"it")
+            if travel != "extend" and last.get(at) != "extend":
+                raise NBTError(f"travel {index} of flight {label!r} of "
+                               f"circuit {name!r} is a {travel} of the "
+                               f"piston at {at}, and no extend of it comes "
+                               f"before: a drop or a retract follows an "
+                               f"extend of the same piston")
+            if travel == "extend" and last.get(at) == "extend":
+                raise NBTError(f"travel {index} of flight {label!r} of "
+                               f"circuit {name!r} extends the piston at "
+                               f"{at} again, before a drop or a retract of "
+                               f"it: a piston out cannot go out")
+            last[at] = travel
+        still_out = sorted(at for at, travel in last.items()
+                           if travel == "extend")
+        if still_out:
+            raise NBTError(f"flight {label!r} of circuit {name!r} ends its "
+                           f"cycle with the "
+                           f"{'piston' if len(still_out) == 1 else 'pistons'}"
+                           f" at {_listed(str(at) for at in still_out)} "
+                           f"still out: a cycle that repeats brings back "
+                           f"every piston it extends, by a drop or a "
+                           f"retract")
+        found[label] = made
+    return tuple(found.values())
+
+
+def _flight_pose(flights, blocks, name: str, label: str, k) -> dict:
+    """The cells with what flight ``label`` carries ``k`` cycles along it,
+    after the flights before it in its chain: :meth:`Circuit.flight_pose`,
+    its refusals among it."""
+    found = {flight.name: flight for flight in flights}
+    flight = found.get(label)
+    if flight is None:
+        names = _listed(repr(flight.name) for flight in flights)
+        raise NBTError(f"circuit {name!r} has no flight {label!r}: its "
+                       f"flights are {names or 'none'}")
+    if (isinstance(k, bool) or not isinstance(k, int)
+            or not 0 <= k <= flight.cycles):
+        raise NBTError(f"flight {label!r} of circuit {name!r} flies "
+                       f"{_count(flight.cycles, 'cycle')}, and a pose of it "
+                       f"is 0 to {flight.cycles} cycles along, not {k!r}")
+    root, shift = _flight_start(found, flight)
+    shift = _plus(shift, tuple(k * value for value in flight.step))
+    posed = dict(blocks)
+    for cell in root:
+        del posed[cell]
+    for cell in root:
+        posed[_plus(cell, shift)] = blocks[cell]
+    return dict(sorted(posed.items()))
+
+
 def _span(cells) -> tuple:
     """``((x0, y0, z0), (x1, y1, z1))``: the bounding box of ``cells``."""
     cells = list(cells)
@@ -1351,15 +1661,17 @@ def _moved_part(part: Part, shift) -> Part:
 def _shifted(circuit: "Circuit", shift, *, name: str,
              suffix: str = "", tiles: bool = False) -> "Circuit":
     """``circuit`` with every cell, stand, net cell, volume cell, stroke
-    cell and growth cell moved by ``shift``, each port's, net's and
-    stroke's name given ``suffix``, and named ``name``: made again through
+    cell, flight cell and growth cell moved by ``shift``, each port's,
+    net's, stroke's and flight's name given ``suffix`` (a flight's port and
+    the flight it starts after too), and named ``name``: made again through
     the constructor, so settled afresh. Its tiles move with it where
     ``tiles`` says so, and are left out otherwise."""
     return Circuit(
         [_moved_part(part, shift) for part in circuit._parts], name=name,
         ports=[Port(port.name + suffix, _plus(port.cell, shift), port.face,
                     port.kind,
-                    None if port.stand is None else _plus(port.stand, shift))
+                    None if port.stand is None else _plus(port.stand, shift),
+                    port.walked)
                for port in circuit._ports.values()],
         nets=[net._replace(
                   name=net.name + suffix,
@@ -1373,6 +1685,15 @@ def _shifted(circuit: "Circuit", shift, *, name: str,
                      piston=_plus(stroke.piston, shift),
                      moves=tuple(_plus(cell, shift) for cell in stroke.moves))
                  for stroke in circuit._strokes],
+        flights=[flight._replace(
+                     name=flight.name + suffix, port=flight.port + suffix,
+                     cycle=tuple((_plus(cell, shift), travel)
+                                 for cell, travel in flight.cycle),
+                     carries=tuple(_plus(cell, shift)
+                                   for cell in flight.carries),
+                     after=(None if flight.after is None
+                            else flight.after + suffix))
+                 for flight in circuit._flights],
         grows={_plus(cell, shift): grown
                for cell, grown in circuit._grows.items()},
         tiles=(_moved_tiles(circuit._tiles,
@@ -1899,7 +2220,7 @@ def _told(meta: TagCompound) -> dict:
             "casing": [_told_cell(tag, "a casing cell")
                        for tag in _told_list(meta, "Casing", "the circuit")],
             "roles": {}, "volume": {}, "ports": [], "nets": [],
-            "strokes": []}
+            "strokes": [], "flights": []}
     # Roles are written only where a cell names one, so their absence is
     # no fault: none was named.
     if meta.get("Roles") is not None:
@@ -1926,12 +2247,20 @@ def _told(meta: TagCompound) -> dict:
         entry = _told_compound(tag, "a port")
         label = _told_text(entry, "Name", "a port")
         stand = entry.get("Stand")
+        # A port is written with no Walked where a player walks to it, as
+        # every port was before ports said it; nobody walking to it is 0.
+        walked = entry.get("Walked")
+        if walked is not None and (not isinstance(walked, TagByte)
+                                   or int(walked) not in (0, 1)):
+            _refuse_intent(f"gives port {label!r} a Walked that is no byte, "
+                           f"0 or 1")
         told["ports"].append(Port(
             label, _told_cell(entry.get("Pos"), f"port {label!r}'s cell"),
             _told_text(entry, "Face", f"port {label!r}"),
             _told_text(entry, "Kind", f"port {label!r}"),
             None if stand is None
-            else _told_cell(stand, f"port {label!r}'s stand")))
+            else _told_cell(stand, f"port {label!r}'s stand"),
+            walked is None or bool(int(walked))))
     for tag in _told_list(meta, "Nets", "the circuit"):
         entry = _told_compound(tag, "a net")
         label = _told_text(entry, "Name", "a net")
@@ -1967,6 +2296,38 @@ def _told(meta: TagCompound) -> dict:
                       for cell in _told_list(entry, "Moves",
                                              f"stroke {label!r}")),
                 bool(int(returns))))
+    # Flights are written only where a circuit declares one, so their
+    # absence is no fault: none was declared.
+    if meta.get("Flights") is not None:
+        for tag in _told_list(meta, "Flights", "the circuit"):
+            entry = _told_compound(tag, "a flight")
+            label = _told_text(entry, "Name", "a flight")
+            cycles = entry.get("Cycles")
+            if not isinstance(cycles, TagInt):
+                _refuse_intent(f"gives flight {label!r} Cycles that are no "
+                               f"number")
+            after = entry.get("After")
+            if after is not None and not isinstance(after, TagString):
+                _refuse_intent(f"gives flight {label!r} an After that is no "
+                               f"text")
+            cycle = []
+            for travel in _told_list(entry, "Cycle", f"flight {label!r}"):
+                travel = _told_compound(travel,
+                                        f"a travel of flight {label!r}")
+                cycle.append((
+                    _told_cell(travel.get("Piston"),
+                               f"a travel of flight {label!r}'s piston"),
+                    _told_text(travel, "Travel",
+                               f"a travel of flight {label!r}")))
+            told["flights"].append(Flight(
+                label, _told_text(entry, "Port", f"flight {label!r}"),
+                tuple(cycle),
+                _told_cell(entry.get("Step"), f"flight {label!r}'s step"),
+                int(cycles),
+                tuple(_told_cell(cell, f"a cell flight {label!r} carries")
+                      for cell in _told_list(entry, "Carries",
+                                             f"flight {label!r}")),
+                None if after is None else str(after)))
     return told
 
 
@@ -2374,11 +2735,14 @@ class Circuit:
     mapping of local cells to what each is kept clear for, one of
     :data:`VOLUMES`, or None for none; ``strokes`` an iterable of
     :class:`Stroke`, none for a circuit whose pistons declare none;
-    ``grows`` a mapping of local cells -- each one it puts a block in or
-    keeps clear -- to the block ids that may stand there besides what the
-    rule lays, or None for none (:func:`_growth` has its refusals); and
-    ``tiles`` a :class:`Tiles`, or None for a circuit that declares none,
-    every copy held to copy 0 as it is made (:func:`_tiling`).
+    ``flights`` an iterable of :class:`Flight`, in the order its chains run
+    (:func:`_flights` has its refusals), none for a circuit that flies
+    nowhere; ``grows`` a mapping of local cells -- each one it puts a
+    block in or keeps clear -- to the block ids that may stand there
+    besides what the rule lays, or None for none (:func:`_growth` has its
+    refusals); and ``tiles`` a :class:`Tiles`, or None for a circuit that
+    declares none, every copy held to copy 0 as it is made
+    (:func:`_tiling`).
 
     Two parts in one cell merge when they write the same state holding the
     same contents, the cell casing only if every one of them says casing,
@@ -2406,18 +2770,18 @@ class Circuit:
     alone is held to nothing.
 
     Immutable and hashable: equal to another when the names, settled
-    cells, casing, roles, volume, ports, nets, strokes, block entities,
-    occupants and frames are. A copy is the circuit itself, and a pickle
-    rebuilds it through its constructor.
+    cells, casing, roles, volume, ports, nets, strokes, flights, block
+    entities, occupants and frames are. A copy is the circuit itself, and
+    a pickle rebuilds it through its constructor.
     """
 
     __slots__ = ("_name", "_parts", "_blocks", "_casing", "_roles", "_ports",
                  "_nets", "_volume", "_strokes", "_contents", "_occupants",
                  "_frame", "_provenance", "_wire", "_memo", "_grows",
-                 "_tiles")
+                 "_tiles", "_flights")
 
     def __init__(self, parts, *, name: str, ports=(), nets=(), volume=None,
-                 strokes=(), grows=None, tiles=None):
+                 strokes=(), grows=None, tiles=None, flights=()):
         name = _named(name)
         given = _given_parts(parts, name)
         cells, casing, roles, kept, contents, hung = _collect(given, name)
@@ -2433,6 +2797,7 @@ class Circuit:
         found = _ports(ports, blocks, occupants, name)
         declared = _nets(nets, blocks, occupants, found, name)
         stated = _strokes(strokes, blocks, space, name)
+        flown = _flights(flights, blocks, space, found, name)
         grown = _growth(grows, blocks, space, name)
         tiled = _tiling(tiles, owners, hung, space, grown, name)
         set_ = object.__setattr__
@@ -2454,6 +2819,7 @@ class Circuit:
         set_(self, "_memo", {})
         set_(self, "_grows", grown)
         set_(self, "_tiles", tiled)
+        set_(self, "_flights", flown)
 
     def __setattr__(self, name, value):
         raise AttributeError("a Circuit is immutable")
@@ -2475,7 +2841,8 @@ class Circuit:
                                   tuple(self._ports.values()), self._nets,
                                   dict(self._volume), self._frame,
                                   self._provenance, self._strokes,
-                                  dict(self._grows), self._tiles)
+                                  dict(self._grows), self._tiles,
+                                  self._flights)
 
     def _copy(self, *, frame=_KEEP, provenance=_KEEP) -> "Circuit":
         """This circuit with its frame or its provenance replaced. A frame
@@ -2667,6 +3034,37 @@ class Circuit:
         return dict(sorted(posed.items()))
 
     @property
+    def flights(self) -> tuple:
+        """Its :class:`Flight` values in the order its chains run, local,
+        each one's carries sorted: ``()`` where it flies nowhere."""
+        return self._flights
+
+    def flight(self, name: str) -> Flight:
+        """Its flight named ``name``; an ``NBTError`` for a name it lacks,
+        saying which it has."""
+        for flight in self._flights:
+            if flight.name == name:
+                return flight
+        names = _listed(repr(flight.name) for flight in self._flights)
+        raise NBTError(f"circuit {self._name!r} has no flight {name!r}: its "
+                       f"flights are {names or 'none'}")
+
+    def flight_pose(self, name: str, k: int) -> dict:
+        """``{local cell: BlockState}`` in cell order: its blocks with what
+        flight ``name`` carries ``k`` cycles along it, ``k`` 0 to its
+        cycles, after every flight before it in its chain -- each carried
+        block's state as the rule lays it, at its rest cell moved by the
+        steps of those cycles, and no block in a rest cell nothing lands
+        in. Geometry, not the game: what the motion model and the game say
+        a flight does is the writer's and the run's. ``flight_pose(name,
+        0)`` of a flight from rest is ``dict(blocks)``, and of one started
+        after another that one's last pose.
+
+        Refused (``NBTError``): a name it has no flight of, and ``k`` that
+        is no whole number from 0 to the flight's cycles."""
+        return _flight_pose(self._flights, self._blocks, self._name, name, k)
+
+    @property
     def grows(self):
         """``{local cell: (block id, ...)}`` in cell order: for each cell it
         keeps clear or puts a block in, the blocks that may stand there
@@ -2735,8 +3133,11 @@ class Circuit:
 
     @property
     def destructive(self) -> bool:
-        """Whether running it destroys what it reaches: no part yet does."""
-        return False
+        """Whether running it destroys what it reaches: a circuit that
+        declares a flight is, since what a flying machine carries goes
+        where nobody stands to stop it (PLAN.md's decision 1); no part
+        yet is."""
+        return bool(self._flights)
 
     def __len__(self) -> int:
         return len(self._blocks)
@@ -2749,7 +3150,8 @@ class Circuit:
                 tuple(self._volume.items()),
                 tuple(self._ports.items()), self._nets, self._strokes,
                 tuple(self._contents.items()), tuple(self._occupants.items()),
-                self._frame, tuple(self._grows.items()), self._tiles)
+                self._frame, tuple(self._grows.items()), self._tiles,
+                self._flights)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Circuit):
@@ -2873,7 +3275,7 @@ class Circuit:
         return {name: Port(name, self._lay(port.cell),
                            frame.heading(port.face), port.kind,
                            None if port.stand is None
-                           else self._lay(port.stand))
+                           else self._lay(port.stand), port.walked)
                 for name, port in self._ports.items()}
 
     def world_nets(self) -> tuple:
@@ -2911,6 +3313,30 @@ class Circuit:
         frame = self._placed()
         return dict(sorted((self._lay(cell), frame.state(state).canonical())
                            for cell, state in self.pose(*out).items()))
+
+    def world_flights(self) -> tuple:
+        """Its :class:`Flight` values in the order its chains run, each
+        travel's piston and each carried cell the world cell the frame
+        puts it at, the carries sorted, and the step the world step the
+        frame turns it to."""
+        self._placed()
+        zero = self._lay((0, 0, 0))
+        return tuple(flight._replace(
+            cycle=tuple((self._lay(cell), travel)
+                        for cell, travel in flight.cycle),
+            step=tuple(a - b for a, b in zip(self._lay(flight.step), zero)),
+            carries=tuple(sorted(map(self._lay, flight.carries))))
+            for flight in self._flights)
+
+    def world_flight_pose(self, name: str, k: int) -> dict:
+        """``{world cell: BlockState}`` in cell order: :meth:`flight_pose`
+        laid by the frame, each cell where the frame puts it and each state
+        turned by it and made canonical. ``world_flight_pose(name, 0)`` of
+        a flight from rest is :meth:`world_cells`."""
+        frame = self._placed()
+        return dict(sorted((self._lay(cell), frame.state(state).canonical())
+                           for cell, state
+                           in self.flight_pose(name, k).items()))
 
     def claim(self) -> frozenset:
         """Every world cell the placed circuit takes: its cells, its volume
@@ -2961,6 +3387,16 @@ class Circuit:
             raise NBTError(f"compose before placing: circuit {self._name!r} "
                            f"is placed by {self._frame!r}")
 
+    def _grounded(self) -> None:
+        """Refuse to join or tile a circuit that declares a flight."""
+        if self._flights:
+            names = _listed(repr(flight.name) for flight in self._flights)
+            which = "a flight" if len(self._flights) == 1 else "flights"
+            raise NBTError(f"circuit {self._name!r} declares {which}, "
+                           f"{names}, and a flying machine is neither "
+                           f"joined nor tiled: lay it alone, and fly it "
+                           f"further by a longer corridor")
+
     def mirrored(self) -> "Circuit":
         """This circuit in the other hand: every cell ``(-a, u, o)``, every
         part the part its state is once a mirror along across has turned it
@@ -2969,7 +3405,8 @@ class Circuit:
         holding what it held, each entity in its cell mirrored -- a frame
         hung on the side the mirror heads its ``on`` to, what it holds and
         how far that is turned kept -- port faces east and west swapped,
-        stands, net cells, volume and stroke cells mirrored -- settled
+        stands, net cells, volume, stroke and flight cells mirrored, a
+        flight's step with them -- settled
         afresh, which for a rule the game keeps symmetric is the settled
         circuit mirrored.
         ``c.mirrored().turned(F)`` places what ``c`` placed by ``F`` with
@@ -2982,7 +3419,8 @@ class Circuit:
             [_mirrored_part(part) for part in self._parts], name=self._name,
             ports=[Port(port.name, _flipped(port.cell),
                         _MIRROR.heading(port.face), port.kind,
-                        None if port.stand is None else _flipped(port.stand))
+                        None if port.stand is None else _flipped(port.stand),
+                        port.walked)
                    for port in self._ports.values()],
             nets=[net._replace(sources=tuple(map(_flipped, net.sources)),
                                sinks=tuple(map(_flipped, net.sinks)))
@@ -2992,6 +3430,12 @@ class Circuit:
             strokes=[stroke._replace(piston=_flipped(stroke.piston),
                                      moves=tuple(map(_flipped, stroke.moves)))
                      for stroke in self._strokes],
+            flights=[flight._replace(
+                         cycle=tuple((_flipped(cell), travel)
+                                     for cell, travel in flight.cycle),
+                         step=_flipped(flight.step),
+                         carries=tuple(map(_flipped, flight.carries)))
+                     for flight in self._flights],
             grows={_flipped(cell): grown
                    for cell, grown in self._grows.items()},
             tiles=_moved_tiles(self._tiles, _flipped,
@@ -3001,10 +3445,10 @@ class Circuit:
 
     def moved(self, across: int = 0, up: int = 0, out: int = 0) -> "Circuit":
         """This circuit with every cell, stand, net cell, volume cell,
-        stroke cell, growth cell and tile cell moved by ``(across, up,
-        out)``, three whole numbers; how it was made kept. Its digests do
-        not move: a layout's lines count from its own corner, and so do a
-        tiling's."""
+        stroke cell, flight cell, growth cell and tile cell moved by
+        ``(across, up, out)``, three whole numbers; how it was made kept.
+        Its digests do not move: a layout's lines count from its own
+        corner, and so do a tiling's."""
         self._composable()
         shift = _cell((across, up, out),
                       f"how far circuit {self._name!r} moves")
@@ -3026,9 +3470,11 @@ class Circuit:
         level either sets. Their strokes together, each as its member
         declared it, and their growth, a cell two name growing what either
         names. Their tiles are left out: a join is no tiling of any one of
-        them. Named ``" + "`` and the members' names unless
-        ``name`` is given; made by :class:`Joined`, which says it is a
-        layout of its own: its members' verdicts are not its own.
+        them. A circuit that declares a flight is joined with nothing: what
+        it carries flies past whatever stands beside it. Named ``" + "``
+        and the members' names unless ``name`` is given; made by
+        :class:`Joined`, which says it is a layout of its own: its members'
+        verdicts are not its own.
 
         Refused (``NBTError``, each naming the members): two members putting
         different things in one cell -- two states, one state holding two
@@ -3039,8 +3485,9 @@ class Circuit:
         member has, pairing kinds that do not meet, ports not face to face in
         adjacent cells, or one in port met twice; nets that cannot be told
         apart at a meeting; and a net starting at an in port whose out port is
-        on no net, which nothing declared would feed. A member that is no
-        Circuit is a ``TypeError``."""
+        on no net, which nothing declared would feed; and a member that
+        declares a flight. A member that is no Circuit is a
+        ``TypeError``."""
         self._composable()
         members = (self,) + others
         for member in others:
@@ -3048,6 +3495,8 @@ class Circuit:
                 raise TypeError(f"a circuit is joined with other Circuit "
                                 f"values, and {member!r} is not one")
             member._composable()
+        for member in members:
+            member._grounded()
         name = _named(" + ".join(member._name for member in members)
                       if name is None else name)
         held: dict = {}
@@ -3169,8 +3618,11 @@ class Circuit:
         ``count`` is a whole number, 1 or more; ``step`` three whole
         numbers, not all 0; ``chain`` names ports of this circuit. Copies
         that overlap with different things are refused by the join, as is
-        a chain whose ports do not meet face to face."""
+        a chain whose ports do not meet face to face, and a circuit that
+        declares a flight is tiled by nothing: its own corridor is its
+        tiles."""
         self._composable()
+        self._grounded()
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
             raise NBTError(f"circuit {self._name!r} is tiled a whole number "
                            f"of times, 1 or more, not {count!r}")
@@ -3207,9 +3659,10 @@ class Circuit:
                   strokes=None) -> "Circuit":
         """This circuit with its ports, nets and strokes renamed, each by
         ``{old: new}``; a net holds cells, so a port's new name changes no
-        net. Refused: an old name the circuit does not have, two old names
-        renamed to one, and a new name another port, net or stroke keeps
-        (two names may swap)."""
+        net, and a flight started from a renamed port is started from it by
+        its new name. Refused: an old name the circuit does not have, two
+        old names renamed to one, and a new name another port, net or
+        stroke keeps (two names may swap)."""
         self._composable()
         port_names = _renames(ports, self._ports, "port", self._name)
         net_names = _renames(nets, {net.name: net for net in self._nets},
@@ -3227,6 +3680,9 @@ class Circuit:
             strokes=[stroke._replace(
                          name=stroke_names.get(stroke.name, stroke.name))
                      for stroke in self._strokes],
+            flights=[flight._replace(
+                         port=port_names.get(flight.port, flight.port))
+                     for flight in self._flights],
             grows=dict(self._grows), tiles=self._tiles)
         return made._copy(provenance=self._provenance)
 
@@ -3268,9 +3724,11 @@ class Circuit:
         ``HeatonVoxel``: kind ``circuit``, the layout format, its name, the
         digest of the layout the schematic holds, the schematic's size and
         offset, and the casing, volume, ports and nets -- each net's kind
-        where it is no signal net, each casing cell's role, under
-        ``Roles``, where any names one, and its strokes, under ``Strokes``,
-        where it declares one -- in the schematic's own terms -- a
+        where it is no signal net, a port's ``Walked`` where nobody walks
+        to it, each casing cell's role, under ``Roles``, where any names
+        one, its strokes, under ``Strokes``, where it declares one, and its
+        flights, under ``Flights``, where it declares one -- in the
+        schematic's own terms -- a
         schematic cell ``(x, y, z)`` is local ``(offset_x + x, offset_y + y
         - 1, offset_z + z)`` -- which :meth:`from_schematic` reads back
         while the cells and offset are still the ones written.
@@ -3396,8 +3854,8 @@ class Circuit:
 
     def _intent_tag(self, size, offset, origin) -> TagCompound:
         """The ``HeatonVoxel`` compound of this circuit's schematic: its
-        casing, volume, ports, nets and strokes in the schematic's own
-        terms, the
+        casing, volume, ports, nets, strokes and flights in the schematic's
+        own terms, the
         world's less ``origin`` and one row (a circuit not placed is in its
         own terms already)."""
         frame = self._frame
@@ -3419,6 +3877,10 @@ class Circuit:
                                  "Kind": TagString(port.kind)})
             if port.stand is not None:
                 entry["Stand"] = TagIntArray(list(put(port.stand)))
+            # Said only where nobody walks to it, so a schematic of ports
+            # all walked to keeps the bytes it had before ports said it.
+            if not port.walked:
+                entry["Walked"] = TagByte(0)
             ports.append(entry)
         nets = []
         for net in self._nets:
@@ -3472,6 +3934,29 @@ class Circuit:
                     "Moves": _cell_list(sorted(map(put, stroke.moves))),
                     "Returns": TagByte(1 if stroke.returns else 0)})
                 for stroke in self._strokes)
+        # Flights likewise: said only where the circuit declares one, so a
+        # flying machine sent through a file keeps them -- and with them
+        # destructive and the motion check -- and every other schematic
+        # keeps its bytes. A step is a direction, laid with no origin.
+        if self._flights:
+            zero = put((0, 0, 0))
+            flights = []
+            for flight in self._flights:
+                entry = TagCompound({
+                    "Name": TagString(flight.name),
+                    "Port": TagString(flight.port),
+                    "Cycle": _compounds(
+                        TagCompound({"Piston": TagIntArray(list(put(cell))),
+                                     "Travel": TagString(travel)})
+                        for cell, travel in flight.cycle),
+                    "Step": TagIntArray([a - b for a, b in
+                                         zip(put(flight.step), zero)]),
+                    "Cycles": TagInt(flight.cycles),
+                    "Carries": _cell_list(sorted(map(put, flight.carries)))})
+                if flight.after is not None:
+                    entry["After"] = TagString(flight.after)
+                flights.append(entry)
+            tag["Flights"] = _compounds(flights)
         return tag
 
     @classmethod
@@ -3497,7 +3982,8 @@ class Circuit:
 
         With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
         gives its intent back -- name, casing and each casing cell's role,
-        volume kinds, ports, nets and strokes -- once its cells, size and
+        volume kinds, ports, nets, strokes and flights -- once its cells,
+        size and
         offset are checked to be the ones written: a schematic turned or edited
         since keeps metadata that no longer says it, and is refused naming both
         layouts. (A schematic symmetric under a turn about its own origin keeps
@@ -3529,7 +4015,8 @@ class Circuit:
         metadata whose layout, format, size or offset is not the
         schematic's, or that is malformed or says something its cells do
         not hold -- a name, a volume kind, a port, a net or a stroke no
-        circuit of those cells takes among it, a role that is none of
+        circuit of those cells takes among it -- or a flight -- a role that
+        is none of
         :data:`~.casing.ROLES` or names no casing cell, or one its cell's
         block cannot play. A block the game lacks is an
         :class:`~heaton_voxel.craft.errors.IllegalBlock`; a ``name`` that
@@ -3616,13 +4103,14 @@ class Circuit:
                                    f"holds as air")
             # The cells made a circuit above and the caller's name is one,
             # so what this refuses is the metadata's: its name, a volume
-            # kind, a port, a net or a stroke.
+            # kind, a port, a net, a stroke or a flight.
             try:
                 made = Circuit(parts,
                                name=told["name"] if name is None else name,
                                ports=told["ports"], nets=told["nets"],
                                volume=told["volume"],
-                               strokes=told["strokes"])
+                               strokes=told["strokes"],
+                               flights=told["flights"])
             except Refused:
                 raise
             except NBTError as error:
@@ -3631,7 +4119,8 @@ class Circuit:
                 ("name", name is None), ("casing", told["casing"]),
                 ("roles", told["roles"]), ("volume", told["volume"]),
                 ("ports", told["ports"]), ("nets", told["nets"]),
-                ("strokes", told["strokes"])) if came)
+                ("strokes", told["strokes"]),
+                ("flights", told["flights"])) if came)
         _replay(made, found,
                 lambda cell: (cell[0] - ox, cell[1] - oy + 1, cell[2] - oz),
                 lambda state: state, source)
@@ -4125,7 +4614,8 @@ class Circuit:
         that declares none, in cell order: ``stroke deck: the sticky piston
         at (0, -3, 0) pushes up 1 block -- (0, -2, 0) -- and brings it
         back``, and ``the piston at (0, 0, 0) declares no stroke: what it
-        moves is not judged``. A circuit with no piston says nothing."""
+        moves is not judged``, but for a piston a flight carries. A circuit
+        with no piston says nothing."""
         def piston(cell) -> str:
             sticky = _ARM_TYPES[self._blocks[cell].name] == "sticky"
             return f"the {'sticky piston' if sticky else 'piston'} at {cell}"
@@ -4145,13 +4635,33 @@ class Circuit:
                 text += (f"{facing} {_count(n, 'block')} -- {cells} -- and "
                          f"{after}")
             lines.append(text)
-        declared = {stroke.piston for stroke in self._strokes}
+        # A piston a flight carries is the flight's to say, not a stroke's.
+        declared = ({stroke.piston for stroke in self._strokes}
+                    | {cell for flight in self._flights
+                       for cell in flight.carries})
         for cell, state in sorted(self._blocks.items(),
                                   key=lambda item: _yzx(item[0])):
             if (_PISTON_BASE in classes_of(state.name)
                     and cell not in declared):
                 lines.append(f"{piston(cell)} declares no stroke: what it "
                              f"moves is not judged")
+        return lines
+
+    def _flight_lines(self) -> list:
+        """Its flights in words, one a line in the order its chains run:
+        ``flight out: from port 'launch', 4 travels a cycle, 3 cycles of
+        (1, 0, 0), carrying 8 blocks``, and for one started after another
+        ``... , after 'out', carrying what it carried``."""
+        lines = []
+        for flight in self._flights:
+            text = (f"flight {flight.name}: from port {flight.port!r}, "
+                    f"{_count(len(flight.cycle), 'travel')} a cycle, "
+                    f"{_count(flight.cycles, 'cycle')} of {flight.step}")
+            if flight.after is None:
+                text += f", carrying {_count(len(flight.carries), 'block')}"
+            else:
+                text += f", after {flight.after!r}, carrying what it carried"
+            lines.append(text)
         return lines
 
     def describe(self) -> str:
@@ -4161,10 +4671,10 @@ class Circuit:
         part after the rest, with what it holds -- how many block entities
         and entities it holds, where it holds any, its ports, nets and
         volume, what grows in it where anything does, its strokes and each
-        piston declaring none, each casing block a later earthwork takes
-        without being told, how it was made, its tiles where it declares
-        some, and its digests, its tiling's among them where it has
-        one."""
+        piston declaring none, its flights, each casing block a later
+        earthwork takes without being told, how it was made, its tiles
+        where it declares some, and its digests, its tiling's among them
+        where it has one."""
         (a0, u0, o0), (a1, u1, o1) = self.bounds(volume=False)
         head = (f"{self._name}: {_count(len(self._blocks), 'block')}, "
                 f"{a1 - a0 + 1} across by {u1 - u0 + 1} up by {o1 - o0 + 1} "
@@ -4190,6 +4700,8 @@ class Circuit:
                         f"{port.face}")
                 if port.stand is not None:
                     text += f", stood at {port.stand}"
+                if not port.walked:
+                    text += ", not walked to"
                 lines.append(text)
         if not self._nets:
             lines.append("nets: none")
@@ -4222,6 +4734,7 @@ class Circuit:
                 lines.append(f"  {' or '.join(map(_bare, grown))} at "
                              f"{_listed(str(cell) for cell in cells)}")
         lines.extend(self._stroke_lines())
+        lines.extend(self._flight_lines())
         ground: list = []
         for part in self._parts:
             for cell in part.cells:
@@ -4361,9 +4874,18 @@ class Circuit:
         the blocks it moves -- a complaint in either mode where they are
         not, and with ``at_rest=True`` one that it is mid-stroke where they
         are. A piston with no stroke is compared cell by cell, its
-        ``extended`` a property play moves. Every :meth:`world_volume` cell
-        must be empty, but one of a stroke found out or moving, and every
-        :meth:`world_expects` cell hold what it expects.
+        ``extended`` a property play moves. A flying machine -- a circuit
+        declaring :attr:`flights` -- is read by the whole pose its engine
+        stands in (``standing.flight_poses``): in a pose of a flight, its
+        cells and its volume are not compared with the rest, which with
+        ``at_rest=False`` is no complaint, and with ``at_rest=True`` it is
+        one complaint, that the engine stands that
+        many blocks out along that flight; moving, or in no pose, one line
+        says so before every other complaint, and its cells are compared
+        as every cell is. Every :meth:`world_volume` cell must be empty,
+        but one of a stroke found out or moving, or of an engine in a pose
+        of a flight, and every :meth:`world_expects` cell hold what it
+        expects.
 
         Each cell an entity of the rule stands or hangs in
         (:meth:`world_entities`) must hold no block, and exactly one entity
@@ -4385,9 +4907,10 @@ class Circuit:
         ``overlay``) is one, and every piston or stroke it did not judge is
         one too, the same way.
 
-        Complaints come in a total order: cells sorted, each cell's
-        complaints together; each stroke found out or moving, by name; the
-        volume; the expects; the blocks in the entities' cells, sorted; the
+        Complaints come in a total order: a flying machine's line where
+        its engine is moving or in no pose; cells sorted, each cell's
+        complaints together; each stroke found out or moving, by name, and
+        an engine in a pose of a flight; the volume; the expects; the blocks in the entities' cells, sorted; the
         entities standing in them, by cell; the entities the rule does not
         hold, by the cell each stands in; the signals; and the motion. An
         empty list says that what the mode compares stands as the rule
@@ -4410,11 +4933,14 @@ class Circuit:
 
 
 def _rebuilt_circuit(parts, name, ports, nets, volume, frame, provenance,
-                     strokes=(), grows=None, tiles=None) -> Circuit:
+                     strokes=(), grows=None, tiles=None,
+                     flights=()) -> Circuit:
     """A circuit rebuilt through its constructor, then placed by its frame
     and given its provenance, which is how one unpickles; a pickle made
     before circuits had strokes holds seven arguments, and rebuilds with
-    none, and one made before growth and tiles rebuilds with neither."""
+    none, one made before growth and tiles rebuilds with neither, and one
+    made before flights with none."""
     made = Circuit(parts, name=name, ports=ports, nets=nets, volume=volume,
-                   strokes=strokes, grows=grows, tiles=tiles)
+                   strokes=strokes, grows=grows, tiles=tiles,
+                   flights=flights)
     return made._copy(frame=frame, provenance=provenance)

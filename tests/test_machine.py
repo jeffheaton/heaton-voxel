@@ -75,12 +75,13 @@ from heaton_voxel.craft.build._common import (  # noqa: E402
     _same_crown,
     _same_standing,
 )
-from heaton_voxel.craft.build.machines import proven  # noqa: E402
+from heaton_voxel.craft.build.machines import proven, standing  # noqa: E402
 from heaton_voxel.craft.build.machines.amenities import (  # noqa: E402
     LampSwitch,
 )
 from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
     Circuit,
+    Flight,
     HAND,
     Net,
     Port,
@@ -89,7 +90,10 @@ from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
 from heaton_voxel.craft.build.machines.mixin import (  # noqa: E402
     _ASPECT,
     _BORDER_ASPECT,
+    _FLIGHT_ASPECT,
+    _FLIGHT_BORDER_ASPECT,
     _PLAY,
+    _RIDER_ASPECT,
     _SKY_ASPECT,
     MachineMixin,
     MachineResult,
@@ -112,6 +116,7 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
 from heaton_voxel.craft.build.machines.standing import (  # noqa: E402
     _PLAY_CHOICES,
     SignalCheck,
+    flight_poses,
     motion_check,
     played,
     signal_check,
@@ -120,7 +125,8 @@ from heaton_voxel.craft.build.machines.standing import (  # noqa: E402
 from heaton_voxel.craft.errors import IllegalBlock, Refused  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
 from heaton_voxel.craft.redstone import Finding, RestFault  # noqa: E402
-from heaton_voxel.craft.survey import Leak, ReachMap, Unsupported  # noqa: E402
+from heaton_voxel.craft.survey import (  # noqa: E402
+    Leak, ReachMap, Unsupported, reachable)
 from heaton_voxel.craft.worksite import Worksite  # noqa: E402
 from heaton_voxel.nbt import (  # noqa: E402
     TAG_COMPOUND,
@@ -3376,6 +3382,57 @@ class WalkTests(WriterCase):
         self.assertEqual(result.unjudged,
                          ("the walk to its controls: walk=False", _ASPECT))
 
+    #: A hand port on the lamp line's lamp that nobody walks to.
+    TOP = Port("top", (4, 0, 0), "up", HAND, walked=False)
+
+    #: What the result says of it with the line at (4, 63, 4).
+    NO_STAND = ("the walk to port 'top' at (8, 64, 4): its rule gives it no "
+                "stand")
+
+    def unwalked_line(self, *, pull: bool = True):
+        """The lamp line at (4, 63, 4) with the port ``top`` beside its
+        lever's, or in its place where ``pull`` is false."""
+        made = lamp_line()
+        ports = ([*made.ports.values(), self.TOP] if pull else [self.TOP])
+        return Circuit(list(made.parts), name="lamp line", ports=ports,
+                       nets=list(made.nets)).at(4, 63, 4)
+
+    def test_a_port_nobody_walks_to_is_left_out_and_named(self):
+        """The walk reaches the lever's stand and leaves the lamp's port,
+        which has no stand, out of its points and its box; the result names
+        it, at static as at any proof."""
+        directory, save, b = self.session()
+        placed = self.unwalked_line()
+        self.assertEqual(placed.world_ports()["top"].cell, (8, 64, 4))
+        with mock.patch("heaton_voxel.craft.build.machines.mixin.reachable",
+                        wraps=reachable) as walk:
+            result = b.machine(placed, doorstep=DOOR, proof="static",
+                               dig=True)
+        (space, start, low, high), _ = walk.call_args
+        self.assertEqual(start, DOOR)
+        self.assertEqual((low, high), ((2, 62, -1), (10, 67, 6)))
+        self.assertIsInstance(result.reach, ReachMap)
+        self.assertIn((4, 63, 3), result.reach.reached)
+        self.assertIn(self.NO_STAND, result.unjudged)
+        self.assertNotIn("the walk to its controls: walk=False",
+                         result.unjudged)
+
+    def test_no_doorstep_is_asked_where_no_port_is_walked_to(self):
+        directory, save, b = self.session()
+        result = b.machine(self.unwalked_line(pull=False), proof="static",
+                           dig=True)
+        self.assertIsNone(result.reach)
+        self.assertIn(self.NO_STAND, result.unjudged)
+
+    def test_a_doorstep_is_asked_for_by_the_walked_port_alone(self):
+        directory, save, b = self.session()
+        self.assertRefused(
+            b, directory, save,
+            lambda: b.machine(self.unwalked_line(), proof="static",
+                              dig=True),
+            "has a control a player uses by hand (port 'pull', stood at "
+            "(4, 63, 3)): name the doorstep=", kind=NBTError)
+
 
 class WriteTests(WriterCase):
     """Check 15: one paste a chunk, at that chunk's DataVersion, tight to
@@ -3729,6 +3786,49 @@ class AfterWriteTests(WriterCase):
             self.assertTrue(str(strict.exception).startswith(
                 f"a machine fault: machine 'buggy': {fault}. The build is in "
                 f"memory and unsaved"))
+
+    def test_one_write_asks_the_signal_check_once_and_finish_again(self):
+        """The read-back takes check 12's signal check, made over the
+        world with the plan laid, which is the world as written; finish()
+        asks the world again."""
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        mixin = sys.modules[MachineMixin.__module__]
+        with mock.patch.object(mixin, "signal_check",
+                               wraps=mixin.signal_check) as asked:
+            b.machine(placed, doorstep=DOOR, proof="static")
+            self.assertEqual(asked.call_count, 1)
+            self.assertIsNotNone(asked.call_args.kwargs["overlay"])
+            self.assertEqual(b.finish().machines, [])
+            self.assertEqual(asked.call_count, 2)
+            self.assertNotIn("overlay", asked.call_args.kwargs)
+
+    def test_the_read_back_takes_the_check_given_only_where_all_reads_back(self):
+        """Given a check, a read-back that finds everything written as
+        planned reports what that check says, and the same as the world
+        asked again would; one that finds a written cell otherwise asks the
+        world again."""
+        directory, save, b = self.session()
+        placed = SWITCH.at(*AT)
+        b.machine(placed, doorstep=DOOR, proof="static")
+        (record,) = b._machines
+        fresh = b._machine_faults(record, exact=True)
+        self.assertEqual(fresh, ([], [], []))
+        clean = standing.signal_check(placed, save, spill=record.spill)
+        self.assertEqual(
+            b._machine_faults(record, exact=True, signals=clean), fresh)
+        marked = SignalCheck(("a fault only the check given holds",), (),
+                             ("surroundings",))
+        faults, _, _ = b._machine_faults(record, exact=True, signals=marked)
+        self.assertEqual(faults, ["a fault only the check given holds"])
+        cell = min(record.written, key=lambda each: (each[1], each[2],
+                                                     each[0]))
+        save.set_block(*cell, GOLD)
+        faults, _, _ = b._machine_faults(record, exact=True, signals=marked)
+        self.assertTrue(faults)
+        self.assertTrue(faults[0].startswith(f"{cell} holds {GOLD}"),
+                        faults[0])
+        self.assertNotIn("a fault only the check given holds", faults)
 
 
 class ResultTests(WriterCase):
@@ -4536,6 +4636,521 @@ class TiledWriterTests(WriterCase):
             "machine 'button row 4' would not be wired as its rule says -- "
             "3 faults, first: not judged, and the game has not run this "
             "layout: (20, 64, 30) minecraft:stone_button")
+
+
+# --------------------------------------------------------------------------
+# Flights: a flying machine through the writer, check 13 and verify
+# --------------------------------------------------------------------------
+
+OBSIDIAN = "minecraft:obsidian"
+
+#: What play moves in a flyer, as the game's runs of the piston and sensor
+#: families show it: a lever thrown, an observer's pulse, a piston's arm.
+FLY_PLAY = {
+    "minecraft:lever": frozenset({"powered"}),
+    "minecraft:observer": frozenset({"powered"}),
+    "minecraft:sticky_piston": frozenset({"extended"}),
+    "minecraft:piston": frozenset({"extended"}),
+}
+
+#: The engine's eight blocks at rest, local: two halves of two slime blocks,
+#: a sticky piston and an observer each (group 4's design, 4.1).
+ENGINE = ((1, 1, 0), (1, 1, 1), (2, 1, 0), (2, 1, 1), (3, 1, 0), (3, 1, 1),
+          (4, 1, 0), (4, 1, 1))
+
+#: Where the flyer stands in these tests, facing south, at distance 3: its
+#: near stop at (20, 65, 20), its engine from x=21 to 24, its corridor x=25
+#: to 27 and its far stop at (28, 65, 21); the near lever's stand (20, 63,
+#: 22) and the doorstep a block south of it.
+FLY_AT = (20, 63, 20)
+FLY_DOOR = (20, 63, 23)
+
+
+def level_flyer(d: int = 3, *, clear: bool = False, far_stop: bool = True,
+                twin: bool = False, names=("out", "back")) -> Circuit:
+    """The level flying machine of group 4's design (4.1) at distance
+    ``d``, made here from parts and no rule: obsidian at each end with a
+    lever hung on it, the engine's eight blocks, the corridor kept for
+    ``flight`` and, with ``clear``, the ring of cells beside it kept clear;
+    its flights ``out`` from rest along local east and ``back`` after it.
+    ``far_stop=False`` leaves the far dock out, and with it the far lever
+    and the flight back; ``twin`` makes the lead half's piston plain, the
+    design's twin; ``names`` names the two flights."""
+    out, back = names
+    parts = [Part.block((0, 1, 0), OBSIDIAN),
+             Part.lever((0, 1, 1), on="north"),
+             Part.slime((1, 1, 0)), Part.slime((2, 1, 0)),
+             Part.observer((1, 1, 1), watching="west"),
+             Part.piston((2, 1, 1), pushing="east", sticky=True),
+             Part.piston((3, 1, 0), pushing="west", sticky=not twin),
+             Part.observer((4, 1, 0), watching="east"),
+             Part.slime((3, 1, 1)), Part.slime((4, 1, 1))]
+    ports = [Port("launch", (0, 1, 1), "south", HAND, stand=(0, -1, 2))]
+    flights = [Flight(out, "launch",
+                      (((2, 1, 1), "extend"), ((2, 1, 1), "drop"),
+                       ((4, 1, 0), "extend"), ((4, 1, 0), "retract")),
+                      (1, 0, 0), d, carries=ENGINE)]
+    if far_stop:
+        parts += [Part.block((d + 5, 1, 1), OBSIDIAN),
+                  Part.lever((d + 5, 1, 0), on="south")]
+        ports.append(Port("recall", (d + 5, 1, 0), "north", HAND,
+                          stand=(d + 5, -1, -1)))
+        flights.append(Flight(back, "recall",
+                              (((d + 3, 1, 0), "extend"),
+                               ((d + 3, 1, 0), "drop"),
+                               ((d + 1, 1, 1), "extend"),
+                               ((d + 1, 1, 1), "retract")),
+                              (-1, 0, 0), d, after=out))
+    volume = {(x, 1, z): "flight" for x in range(5, d + 5) for z in (0, 1)}
+    if clear:
+        for x in range(0, d + 6):
+            for cell in ((x, 0, 0), (x, 0, 1), (x, 2, 0), (x, 2, 1),
+                         (x, 1, -1), (x, 1, 2)):
+                volume[cell] = "clear"
+    return Circuit(parts, name="flyer", ports=ports, volume=volume,
+                   flights=flights)
+
+
+def lay_pose(save, placed, name: str, k: int, *, powered=()) -> None:
+    """The placed flyer laid into ``save`` as its pose ``k`` cycles along
+    flight ``name``, with no update: every cell of its claim the pose's
+    block or air, and each lever at a cell of ``powered`` thrown."""
+    pose = placed.world_flight_pose(name, k)
+    for cell in sorted(placed.claim()):
+        state = pose.get(cell, BlockState("minecraft:air"))
+        if cell in powered:
+            state = BlockState(state.name, {**state.properties,
+                                            "powered": "true"})
+        if not save.set_block(*cell, state):
+            raise AssertionError(f"{cell} could not be set to {state}")
+
+
+class FlightTests(WriterCase):
+    """A flying machine (group 4's design, G3), made here from parts --
+    the flying rule is its own segment's -- under a verdict table made for
+    the test and a worksite opened over each scene, every write through its
+    ``site.builder()``: check 9 by the engine's whole pose, check 13 by the
+    flights, what is always named as not judged, ``verify`` by pose and
+    ``finish()`` naming a machine away from its rest dock."""
+
+    def setUp(self):
+        super().setUp()
+        self.played.update(FLY_PLAY)
+
+    def site(self, circuit=None, *, setup=None):
+        """``(directory, site, b, placed)``: a fresh scene, ``setup(save)``
+        run over it, a worksite opened over it, its builder, the flyer --
+        ``circuit``, or :func:`level_flyer` -- placed at :data:`FLY_AT`,
+        and a pass for it at every turn in the verdict table."""
+        circuit = level_flyer() if circuit is None else circuit
+        self.verdicts.update(switch_verdicts(circuit))
+        directory, save = self.scene()
+        if setup is not None:
+            setup(save)
+            save.save()
+        site = Worksite.open(directory, (0, 0), (40, 40), name="flight")
+        return directory, site, site.builder(), circuit.at(*FLY_AT)
+
+    @staticmethod
+    def write(b, placed, **given):
+        given.setdefault("doorstep", FLY_DOOR)
+        given.setdefault("allow_destruction", True)
+        return b.machine(placed, **given)
+
+    def refused(self, *pieces, circuit=None, setup=None, kind=Refused,
+                builder=None, **given):
+        directory, site, b, placed = self.site(circuit, setup=setup)
+        if builder is not None:
+            b = builder(site.save)
+        return self.assertRefused(b, directory, site.save,
+                                  lambda: self.write(b, placed, **given),
+                                  *pieces, kind=kind)
+
+    def test_written_at_rest_with_what_it_is_not_judged_by(self):
+        directory, site, b, placed = self.site()
+        result = self.write(b, placed)
+        self.assertEqual((result.written, result.already, result.cleared),
+                         (12, 0, 0))
+        self.assertEqual(result.flights, ("rest", 0))
+        said = result.describe().splitlines()
+        self.assertIn("flights: at rest", said)
+        self.assertFalse(any(line.startswith("strokes:") for line in said))
+        self.assertIn(_FLIGHT_ASPECT, result.unjudged)
+        self.assertIn(_RIDER_ASPECT, result.unjudged)
+        self.assertFalse(any(entry.startswith("it crosses the chunk border")
+                             for entry in result.unjudged))
+        # Neither piston is named as declaring no stroke: the flights judge
+        # them.
+        self.assertFalse(any("declares no stroke" in entry
+                             for entry in result.unjudged))
+        for cell, state in placed.world_cells().items():
+            self.assertEqual(site.save.get_block(*cell).canonical(),
+                             state.canonical(), cell)
+        self.assertEqual(placed.verify(site.save, at_rest=True, motion=True),
+                         [])
+        report = b.finish()
+        self.assertEqual((report.machines, report.machines_not_at_rest),
+                         ([], []))
+
+    def test_a_block_left_in_the_corridor_is_refused_at_check_9(self):
+        self.refused(
+            "machine 'flyer' cannot be written: (26, 65, 21) holds "
+            "minecraft:cobblestone, in the space the machine keeps clear "
+            "(flight). Nothing was written",
+            setup=lambda save: save.set_block(26, 65, 21,
+                                              "minecraft:cobblestone"),
+            dig=True)
+
+    def test_dirt_beside_the_corridor_is_carried_and_refused(self):
+        refusal = self.refused(
+            "machine 'flyer' cannot be written: its pistons would not move "
+            "as its rule says",
+            "flight 'out' would move minecraft:dirt at (25, 65, 22), which "
+            "is none of the blocks it carries",
+            setup=lambda save: save.set_block(25, 65, 22, "minecraft:dirt"))
+        self.assertIn("flight 'out' would sweep (25, 65, 22), a cell the "
+                      "machine does not claim", refusal.faults)
+        # Beside a corridor whose ring is kept clear, the same dirt is a
+        # cell taken at check 9.
+        self.refused(
+            "(25, 65, 22) holds minecraft:dirt, in the space the machine "
+            "keeps clear (clear)", circuit=level_flyer(clear=True),
+            setup=lambda save: save.set_block(25, 65, 22, "minecraft:dirt"))
+
+    def test_with_the_far_stop_gone_nothing_stops_it(self):
+        refusal = self.refused(
+            "first: flight 'out': nothing stops it after its 3 cycles: the "
+            "motion model flies it on into a cycle more",
+            circuit=level_flyer(far_stop=False))
+        self.assertIn("flight 'out' would sweep (28, 65, 20), a cell the "
+                      "machine does not claim", refusal.faults)
+
+    def test_it_asks_for_allow_destruction_and_a_worksites_builder(self):
+        self.refused("would destroy what it reaches -- its rule says it does "
+                     "-- so it is written only with allow_destruction=True",
+                     allow_destruction=False, kind=NBTError)
+        self.refused("a destructive machine is built only from a worksite's "
+                     "site.builder(), so restore() can take it back",
+                     builder=Builder)
+
+    def test_below_run_it_is_refused(self):
+        directory, site, b, placed = self.site()
+        self.verdicts.clear()
+        self.assertRefused(
+            b, directory, site.save,
+            lambda: self.write(b, placed, proof="static"),
+            "not judged, and the game has not run this layout")
+
+    def test_its_engine_moving_or_astray_is_refused(self):
+        self.refused(
+            "its engine is mid-flight -- a moving piston at (26, 65, 21) -- "
+            "and nothing here settles a flight",
+            setup=lambda save: save.set_block(
+                26, 65, 21, "minecraft:moving_piston[facing=east,"
+                            "type=sticky]"))
+        self.refused(
+            "its engine stands in no pose of its rule's -- (26, 65, 21) "
+            "holds minecraft:slime_block, a block of its engine, away from "
+            "its rest and from every pose of its flights",
+            setup=lambda save: save.set_block(26, 65, 21,
+                                              "minecraft:slime_block"))
+
+    def test_a_stranger_beside_an_engine_whole_in_a_pose_is_named(self):
+        def setup(save):
+            lay_pose(save, level_flyer().at(*FLY_AT), "out", 2)
+            save.set_block(21, 65, 20, STONE)
+
+        self.refused(
+            "its engine stands in no pose of its rule's -- it stands whole 2 "
+            "cycles along flight 'out', but (21, 65, 20) holds "
+            "minecraft:stone, where that pose has nothing -- and nothing "
+            "here settles a flight", setup=setup)
+
+    def test_the_flight_aspects_go_through_check_13s_refusal(self):
+        # Below run, equivalent or tiled each is a fault: check 13's own
+        # refusal is handed them, not the result.
+        handed = []
+        refuse = MachineMixin._motion_refused
+
+        def spy(moves, found, what):
+            handed.append(moves.unjudged)
+            return refuse(moves, found, what)
+
+        directory, site, b, placed = self.site()
+        with mock.patch.object(MachineMixin, "_motion_refused",
+                               staticmethod(spy)):
+            self.write(b, placed)
+        self.assertIn(_FLIGHT_ASPECT, handed[0])
+        self.assertIn(_RIDER_ASPECT, handed[0])
+        moves = motion_check(placed)._replace(unjudged=(_FLIGHT_ASPECT,))
+        for level, refused in (("static", True), ("run", False),
+                               ("equivalent", False), ("tiled", False)):
+            found = mock.Mock(level=level)
+            if refused:
+                with self.assertRaises(Refused) as caught:
+                    refuse(moves, found, "machine 'flyer'")
+                self.assertIn("not judged, and the game has not run this "
+                              "layout: " + _FLIGHT_ASPECT,
+                              str(caught.exception))
+            else:
+                self.assertEqual(refuse(moves, found, "machine 'flyer'"),
+                                 [_FLIGHT_ASPECT])
+
+    def test_a_flight_named_as_a_pose_never_reaches_the_writer(self):
+        # "rest", "moving" and "neither" name the engine's other poses, so
+        # the circuit refuses a flight so named, and the writer, verify and
+        # finish() never read a pose that could be taken for a flight.
+        for word in ("rest", "moving", "neither"):
+            for names in ((word, "back"), ("out", word)):
+                with self.subTest(names=names):
+                    with self.assertRaises(NBTError) as caught:
+                        level_flyer(names=names)
+                    self.assertIn(f"names a flight {word!r}, one of 'rest', "
+                                  f"'moving' and 'neither'",
+                                  str(caught.exception))
+
+    def test_flights_named_otherwise_are_read_by_their_names(self):
+        # A pose is read off its count of cycles, never off a name's place.
+        for names in (("away", "home"), ("home", "away")):
+            circuit = level_flyer(names=names)
+            placed = circuit.at(*FLY_AT)
+            directory, site, b, _ = self.site(circuit)
+            self.write(b, placed)
+            lay_pose(site.save, placed, names[0], 2)
+            view = PlanView.over(site.save)
+            self.assertEqual(flight_poses(placed, view), (names[0], 2))
+            self.assertEqual(placed.verify(site.save, at_rest=True), [
+                f"flight {names[0]!r}: not at rest -- the engine stands 2 "
+                f"blocks out along {names[0]!r}"], names)
+            site.save.save()
+            before = regions(directory)
+            again = site.builder()
+            result = self.write(again, placed)
+            self.assertEqual((result.written, result.already,
+                              result.cleared), (0, 16, 0), names)
+            self.assertEqual(result.flights, (names[0], 2))
+            self.assertIn(f"flights: the engine stands 2 blocks out along "
+                          f"{names[0]!r}, left as it stands",
+                          result.describe().splitlines())
+            site.save.save()
+            self.assertEqual(regions(directory), before, names)
+            self.assertEqual(again.finish().machines_not_at_rest, [
+                f"machine 'flyer': not at rest: flight {names[0]!r}: the "
+                f"engine stands 2 blocks out along {names[0]!r}"], names)
+
+    def test_a_flyer_the_model_calls_a_clock_names_each_border_once(self):
+        circuit = level_flyer()
+        self.verdicts.update(switch_verdicts(circuit))
+        directory, save = self.scene()
+        site = Worksite.open(directory, (-16, -16), (47, 47), name="clock")
+        looped = mock.Mock(return_value=mock.Mock(loops=(("loop",),)))
+        with mock.patch(
+                "heaton_voxel.craft.build.machines.mixin.settle", looped):
+            result = site.builder().machine(circuit.at(12, 63, 20),
+                                            doorstep=(12, 63, 23),
+                                            allow_destruction=True)
+        crossed = [entry for entry in result.unjudged
+                   if entry.startswith("it crosses the chunk border ")]
+        self.assertEqual(crossed, [_FLIGHT_BORDER_ASPECT.format(axis="x",
+                                                                at=16)])
+
+    def test_verify_by_the_engines_pose(self):
+        placed = level_flyer().at(*FLY_AT)
+        directory, save = self.scene()
+        lay_pose(save, placed, "out", 2)
+        self.assertEqual(placed.verify(save), [])
+        self.assertEqual(placed.verify(save, at_rest=True), [
+            "flight 'out': not at rest -- the engine stands 2 blocks out "
+            "along 'out'"])
+        # Docked at the far stop, the lever that sent it there still on.
+        lay_pose(save, placed, "out", 3, powered=[(28, 65, 20)])
+        self.assertEqual(save.get_block(28, 65, 20).properties["powered"],
+                         "true")
+        self.assertEqual(placed.verify(save), [])
+        self.assertEqual(placed.verify(save, motion=True), [])
+        self.assertEqual(placed.verify(save, at_rest=True), [
+            "flight 'out': not at rest -- the engine stands 3 blocks out "
+            "along 'out'"])
+        # In no pose: a line saying so, then its cells against its rest.
+        save.set_block(25, 65, 20, "minecraft:air")
+        said = placed.verify(save)
+        self.assertEqual(said[0], (
+            "its flights: in no pose -- (21, 65, 20) holds minecraft:air, "
+            "which is neither its rest nor any pose of its flights; its "
+            "cells against its rest follow"))
+        self.assertIn("(21, 65, 20): holds minecraft:air, where the rule has "
+                      "minecraft:slime_block", said)
+
+    def test_written_again_over_itself_away_from_rest_every_cell_left(self):
+        directory, site, b, placed = self.site()
+        self.write(b, placed)
+        lay_pose(site.save, placed, "out", 2)
+        site.save.save()
+        before = regions(directory)
+        again = site.builder()
+        result = self.write(again, placed)
+        self.assertEqual((result.written, result.already, result.cleared),
+                         (0, 16, 0))
+        self.assertEqual(result.flights, ("out", 2))
+        self.assertIn("flights: the engine stands 2 blocks out along 'out', "
+                      "left as it stands", result.describe().splitlines())
+        site.save.save()
+        after = regions(directory)
+        self.assertEqual(sorted(after), sorted(before))
+        for name in after:
+            self.assertTrue(after[name] == before[name], f"{name} differs")
+        report = again.finish()
+        self.assertEqual(report.machines, [])
+        self.assertEqual(report.machines_not_at_rest, [
+            "machine 'flyer': not at rest: flight 'out': the engine stands "
+            "2 blocks out along 'out'"])
+
+    def test_a_flight_across_a_chunk_border_says_so_in_the_clocks_words(self):
+        circuit = level_flyer()
+        self.verdicts.update(switch_verdicts(circuit))
+        directory, save = self.scene()
+        site = Worksite.open(directory, (-16, -16), (47, 47), name="border")
+        result = site.builder().machine(circuit.at(12, 63, 20),
+                                        doorstep=(12, 63, 23),
+                                        allow_destruction=True)
+        crossed = [entry for entry in result.unjudged
+                   if entry.startswith("it crosses the chunk border ")]
+        self.assertEqual(crossed, [_FLIGHT_BORDER_ASPECT.format(axis="x",
+                                                                at=16)])
+
+
+class FlightCheckTests(MachineSceneCase):
+    """Check 13 for a flight (``standing.motion_check``) and
+    ``standing.flight_poses``, over the flyer alone or laid in a scene."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(proven, "PLAYED", FLY_PLAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_flyer_flies_as_declared(self):
+        placed = level_flyer().at(*FLY_AT)
+        check = motion_check(placed)
+        self.assertEqual((check.faults, check.unjudged, check.judged),
+                         ((), (), ("motion",)))
+        corridor = {(x, 65, z) for x in range(25, 28) for z in (20, 21)}
+        self.assertLessEqual(corridor, check.swept)
+
+    def test_the_twin_is_torn(self):
+        check = motion_check(level_flyer(twin=True).at(*FLY_AT))
+        self.assertTrue(check.faults[0].startswith(
+            "flight 'out' is torn: cycle 2, travel 1: no piston stands at "
+            "(23, 65, 21)"), check.faults)
+        self.assertTrue(any("flight 'out': after cycle 1" in fault
+                            for fault in check.faults), check.faults)
+        self.assertIn("flight 'back': it starts where flight 'out' ends, "
+                      "which does not fly as its rule declares, so it is not "
+                      "judged", check.unjudged)
+
+    def test_obsidian_in_the_corridor_stops_it_short(self):
+        placed = level_flyer().at(*FLY_AT)
+        directory, save = self.scene()
+        save.set_block(26, 65, 21, OBSIDIAN)
+        check = motion_check(placed, save, overlay=placed.world_cells())
+        self.assertTrue(check.faults[0].startswith(
+            "flight 'out' stops after 1 of its 3 cycles: minecraft:obsidian "
+            "at (26, 65, 21) stops it -- "), check.faults)
+
+    def test_a_block_it_would_pop_is_named(self):
+        placed = level_flyer().at(*FLY_AT)
+        directory, save = self.scene()
+        save.set_block(26, 65, 21, "minecraft:torch")
+        check = motion_check(placed, save, overlay=placed.world_cells())
+        self.assertIn("flight 'out' would pop minecraft:torch at (26, 65, "
+                      "21)", check.faults)
+
+    def test_a_chain_that_does_not_come_home_is_named(self):
+        # The chain out and back sums to nothing, so after the last cycle
+        # back its pose is the rest; an engine the model leaves short of it
+        # is named so.
+        real = standing._motion.flight
+        cell = (21, 65, 20)
+
+        def short(view, cycle, step, *, limit):
+            flown = real(view, cycle, step, limit=limit)
+            if step != (-1, 0, 0):
+                return flown
+            done = list(flown.replayed)
+            last = 4 * 3 - 1
+            done[last] = done[last]._replace(
+                view=done[last].view.with_cells({cell: BlockState(STONE)}))
+            return flown._replace(replayed=tuple(done))
+
+        placed = level_flyer().at(*FLY_AT)
+        with mock.patch.object(standing._motion, "flight", short):
+            check = motion_check(placed)
+        self.assertEqual(check.faults, (
+            "flight 'back': after cycle 3 its chain's steps sum to nothing, "
+            "and it is not at rest: (21, 65, 20) holds minecraft:stone, "
+            "where its rest has minecraft:slime_block",))
+
+    def test_pistons_a_later_flight_alone_names_are_its_flights(self):
+        # A flight started after another names its pistons where that one
+        # ends; taken back to rest, they are its chain's, never pistons
+        # declaring no stroke.
+        placed = level_flyer().at(*FLY_AT)
+        out, back = placed.world_flights()
+        self.assertEqual(standing._flight_named(placed),
+                         {(22, 65, 21), (23, 65, 20)})
+        # The flight out making only its first piston's travels, the
+        # second is named by the flight back alone.
+        out = out._replace(cycle=out.cycle[:2])
+        for flights, named in (((out,), {(22, 65, 21)}),
+                               ((out, back), {(22, 65, 21), (23, 65, 20)})):
+            with mock.patch.object(type(placed), "world_flights",
+                                   lambda self, flights=flights: flights):
+                self.assertEqual(standing._flight_named(placed), named)
+
+    def test_a_stop_of_the_worlds_is_no_stop_of_its_rule(self):
+        placed = level_flyer(far_stop=False).at(*FLY_AT)
+        directory, save = self.scene()
+        save.set_block(28, 65, 21, OBSIDIAN)
+        check = motion_check(placed, save, overlay=placed.world_cells())
+        self.assertEqual(check.faults, (
+            "flight 'out' is stopped by minecraft:obsidian at (28, 65, 21), "
+            "which is no block of the machine: its stop is the world's, not "
+            "its rule's",))
+
+    def test_found_in_a_pose_it_is_judged_from_rest(self):
+        placed = level_flyer().at(*FLY_AT)
+        directory, save = self.scene()
+        lay_pose(save, placed, "out", 2)
+        self.assertEqual(motion_check(placed, save).faults, ())
+        # A block of the world's in the corridor is met as the engine
+        # would meet it.
+        save.set_block(26, 65, 22, "minecraft:dirt")
+        lay_pose(save, placed, "out", 1)
+        self.assertIn("flight 'out' would move minecraft:dirt at (26, 65, "
+                      "22), which is none of the blocks it carries",
+                      motion_check(placed, save).faults)
+
+    def test_poses(self):
+        placed = level_flyer().at(*FLY_AT)
+        directory, save = self.scene()
+        lay(save, placed)
+        self.assertEqual(flight_poses(placed, PlanView.over(save)),
+                         ("rest", 0))
+        lay_pose(save, placed, "out", 2, powered=[(20, 65, 21)])
+        self.assertEqual(flight_poses(placed, PlanView.over(save)),
+                         ("out", 2))
+        # One cycle back is two out: the first flight in its chain's order
+        # whose pose it is names it.
+        lay_pose(save, placed, "back", 1)
+        self.assertEqual(flight_poses(placed, PlanView.over(save)),
+                         ("out", 2))
+        save.set_block(25, 65, 20, "minecraft:moving_piston[facing=west,"
+                                   "type=sticky]")
+        self.assertEqual(flight_poses(placed, PlanView.over(save)),
+                         ("moving", (25, 65, 20)))
+        save.set_block(25, 65, 20, STONE)
+        self.assertEqual(flight_poses(placed, PlanView.over(save))[0],
+                         "neither")
 
 
 class DefinedOnceTests(unittest.TestCase):

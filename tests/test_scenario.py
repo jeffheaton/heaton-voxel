@@ -89,13 +89,15 @@ def shipped(name: str):
 #: and ``smelters.json``, SmelterArray and its twin, ``canes.json``,
 #: CaneFarm and its twin, and ``gourds.json``, GourdFarm of pumpkins and of
 #: melons and the pumpkin farm's twin, which the core set's smelter and
-#: farms added.
+#: farms added; and ``flyers.json``, FlyingMachine and its twin, and
+#: ``displays.json``, SevenSegment and its twin, which the core set's
+#: flying machine and display added.
 #: A phase that vendors a family adds it here.
 FAMILY_FILES = ("amenities.json", "bench.json", "canes.json", "clocks.json",
-                "doors.json", "doors3.json", "entrances.json", "gourds.json",
-                "itemways.json", "lights.json", "locks.json", "motion.json",
-                "parts.json", "pistons.json", "sensors.json", "smelters.json",
-                "sorters.json")
+                "displays.json", "doors.json", "doors3.json", "entrances.json",
+                "flyers.json", "gourds.json", "itemways.json", "lights.json",
+                "locks.json", "motion.json", "parts.json", "pistons.json",
+                "sensors.json", "smelters.json", "sorters.json")
 
 
 def shipped_names() -> list:

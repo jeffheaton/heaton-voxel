@@ -18,7 +18,11 @@ force-loads the chunks it runs a machine in. A piston it writes retracted,
 at rest, and asks the motion model first what each one's extension and
 return would move (check
 13, :func:`~.standing.motion_check`); a stroke it finds out already is left
-as it stands, and one it finds moving is refused.
+as it stands, and one it finds moving is refused. A flying machine's engine
+it judges by its flights, each from rest (``motion.flight``); found whole
+in a pose of one it is left as it stands, and found moving, or half out of
+place, it is refused. A hand port nobody walks to (``Port.walked`` false)
+is left out of the walk and named in the result.
 
 It writes one paste a chunk, at that chunk's own DataVersion, through
 :meth:`~heaton_voxel.craft.build.Builder._paste_of` and
@@ -92,9 +96,9 @@ from .circuit import _PLACEHOLDER, HAND, Circuit, _meets_frame, _shapes
 from .parts import _cell, _flag
 from .proof import PROOF_LEVELS, proof_of, refuse_proof, unit_fillings
 from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
-                       _conserved, _entity_word, _hung_in, _occupants_said,
-                       _rests, motion_check, played, signal_check,
-                       stroke_poses)
+                       _conserved, _entity_word, _flight_kind, _held_as,
+                       _hung_in, _occupants_said, _rests, flight_poses,
+                       motion_check, played, signal_check, stroke_poses)
 
 __all__ = ["MachineMixin", "MachineResult"]
 
@@ -274,6 +278,83 @@ _SKY_ASPECT = ("what the sky and the clock give its daylight detector -- "
 _BORDER_ASPECT = ("it crosses the chunk border {axis}={at}: the game's test "
                   "server force-loads chunks, so a clock half in a chunk "
                   "that has stopped ticking is not run")
+
+
+#: What a machine result names as not judged of a flying machine, whatever
+#: its proof, and a fault below run, equivalent or tiled: the motion model
+#: replays the travels a flight declares, and what starts each one, and
+#: when, is the game's (``motion.flight``'s "Not promised").
+_FLIGHT_ASPECT = ("what starts each travel of its flights -- an observer's "
+                  "pulse as the half it watches from lands -- and that a "
+                  "pulse of 2 ticks, shorter than a stroke, leaves the "
+                  "pushed half where its extension put it: the motion model "
+                  "replays the travels its rule declares, and the proof "
+                  "line says whether the game has run it")
+
+#: What a machine result names, once a border, where the box of a flying
+#: machine's cells and flight volume crosses a chunk border, opened as a
+#: clock's border entry is (:data:`_BORDER_ASPECT`).
+_FLIGHT_BORDER_ASPECT = ("it crosses the chunk border {axis}={at} in its "
+                         "flight: the game's test server force-loads "
+                         "chunks, so a half pushed into a chunk the game "
+                         "has not loaded is not judged")
+
+#: What a machine result names as not judged of a flying machine, whatever
+#: its proof, and a fault below run, equivalent or tiled.
+_RIDER_ASPECT = ("an entity in its flight's way, and a player riding it: "
+                 "not judged; the proof line says whether the game has run "
+                 "it")
+
+
+def _astray(placed, view):
+    """``(cell, state)``: the first cell, in cell order, of the placed
+    circuit's claim that its rule leaves empty at rest and that holds a
+    block of its engine -- an id one of its flights from rest carries --
+    over ``view``; None where there is none."""
+    planned = placed.world_cells()
+    engine = {planned[cell].name for flight in placed.world_flights()
+              if flight.after is None for cell in flight.carries}
+    for cell in sorted(placed.claim()):
+        if cell in planned:
+            continue
+        state = view.state(cell)
+        if state is not None and state.name in engine:
+            return cell, state
+    return None
+
+
+def _nearest_pose(placed, view, astray) -> str:
+    """What check 9 says of a flying machine's engine in no pose, a block
+    of it astray (:func:`_astray`, ``(cell, state)``). Where the engine
+    stands whole in a pose of a flight -- every cell that pose gives a
+    block of its engine holding it -- the first such pose in the order its
+    chains run, and the first cell of the claim failing it, holding what:
+    the block that keeps the engine from being read in that pose, a
+    stranger in its corridor or a dock gone. Otherwise the engine's block
+    astray, away from its rest and from every pose."""
+    planned = placed.world_cells()
+    engine = {planned[cell].name for flight in placed.world_flights()
+              if flight.after is None for cell in flight.carries}
+    claim = sorted(placed.claim())
+    found = {cell: view.state(cell) for cell in claim}
+    for flight in placed.world_flights():
+        for k in range(1, flight.cycles + 1):
+            pose = placed.world_flight_pose(flight.name, k)
+            if not all(_held_as(found.get(cell), state)
+                       for cell, state in pose.items()
+                       if state.name in engine):
+                continue
+            cell = next(cell for cell in claim
+                        if not _held_as(found[cell], pose.get(cell)))
+            held = found[cell] if found[cell] is not None else "nothing"
+            want = pose.get(cell)
+            return (f"it stands whole {_count(k, 'cycle', 'cycles')}"
+                    f" along flight {flight.name!r}, but {cell} holds "
+                    f"{held}, where that pose has "
+                    f"{want if want is not None else 'nothing'}")
+    cell, state = astray
+    return (f"{cell} holds {state}, a block of its engine, away from its "
+            f"rest and from every pose of its flights")
 
 
 def _sky_need(need) -> bool:
@@ -523,7 +604,18 @@ class MachineResult:
     declared stroke stood at the write, ``((name, pose), ...)`` in name
     order as :attr:`~.standing.MotionCheck.poses` gives it -- ``"rest"``,
     or ``"out"`` for one found out and left as it stands -- and empty for a
-    circuit declaring none.
+    circuit declaring none. ``flights`` is the whole pose a flying
+    machine's engine stood in at the write (:func:`~.standing.
+    flight_poses`): ``("rest", 0)``, or ``(flight name, k)`` for an engine
+    found ``k`` cycles along a flight and left as it stands -- told apart
+    by ``k``, 0 only at rest, since a flight may be named ``"rest"``;
+    empty for a circuit declaring no flight. For a flying machine ``unjudged`` names,
+    whatever the proof, that observers start each travel and a pulse of 2
+    ticks leaves the pushed half, each chunk border the box of its cells
+    and flight volume crosses -- opened as a clock's border entry is -- and
+    entities and a rider, each a fault below ``run``, ``equivalent`` or
+    ``tiled``; and for every circuit each hand port nobody walks to, which
+    the walk leaves out.
 
     :meth:`describe` says it one fact a line -- for a circuit holding a
     piston, how its strokes stood, after what its blocks hold -- the
@@ -542,14 +634,14 @@ class MachineResult:
                  "written", "already", "cleared", "removed", "proof",
                  "unjudged", "reach", "pasted", "block_entities", "entities",
                  "entities_already", "kept", "unread", "strokes", "grown",
-                 "_checks",
+                 "flights", "_checks",
                  "_verdict_files", "_carried")
 
     def __init__(self, name, circuit, *, written=0, already=0, cleared=0,
                  removed=None, proof=None, unjudged=(), reach=None,
                  pasted=(), block_entities=0, entities=0, entities_already=0,
                  kept=0, unread=0, checks=(), verdict_files=(), carried=(),
-                 strokes=(), grown=0):
+                 strokes=(), grown=0, flights=()):
         self.name = name
         self.circuit = circuit
         self.frame = circuit.frame
@@ -571,6 +663,7 @@ class MachineResult:
         self.unread = unread
         self.strokes = tuple(strokes)
         self.grown = grown
+        self.flights = tuple(flights)
         # The names of the checks made, in the order made, for describe().
         self._checks = tuple(checks)
         # The verdict files the Builder merged into the table the proof
@@ -616,10 +709,17 @@ class MachineResult:
                          f"entities written: {self.entities} "
                          f"({self.entities_already} already standing)")
         if any(_PISTON in classes_of(state.name)
-               for state in circuit.world_cells().values()):
+               for state in circuit.world_cells().values()) and (
+                   self.strokes or not circuit.flights):
             said = ", ".join(f"{name} {_POSE_WORDS.get(pose, pose)}"
                              for name, pose in self.strokes)
             lines.append(f"strokes: {said or 'none declared'}")
+        if circuit.flights and self.flights:
+            pose, k = self.flights
+            out = _count(k, "block", "blocks")
+            lines.append("flights: at rest" if k == 0 else
+                         f"flights: the engine stands {out} out along "
+                         f"{pose!r}, left as it stands")
         if self.kept:
             blocks = _count(self.kept, "machine block", "machine blocks")
             lines.append(f"kept as they stood: {blocks} holding other "
@@ -750,6 +850,19 @@ class MachineMixin:
            ``MachineResult.strokes`` says so, the rest check at 12 then
            judging the world's own fixed point (a piston out with its lever
            on stands; one out with nothing powering it would come back).
+           A flying machine's engine is read the same way, by the whole
+           pose it stands in over its claim (:func:`~.standing.
+           flight_poses`): found whole in a pose of a flight -- a lever
+           left on and a lamp left lit are the pose still -- every cell its
+           rule lays at rest and every cell of its volume the pose fills is
+           left as it stands and counted already, and
+           ``MachineResult.flights`` says where; found moving, or in no
+           pose with a block of its engine in a cell its rule leaves empty
+           at rest, it is refused, naming the first such cell, or the
+           first cell failing the pose of a flight its engine stands whole
+           in -- a stranger in its corridor. In no pose
+           with none of its engine out of place -- a site it has never
+           stood on -- it is written at rest, cell by cell.
            Then each cell its rule lets grow (``placed.world_grows()``,
            from the circuit as handed: no growth travels in a schematic)
            holding what grows there -- a cane over its first, a fruit in a
@@ -826,11 +939,24 @@ class MachineMixin:
             fault; and what the model cannot judge -- a piston that declares
             no stroke, two whose cells meet, a travel it cannot follow --
             named in the result, a fault unless the game has run the layout
-            (``run``, ``equivalent`` or ``tiled``), as check 12's are. One
-            refusal names every fault;
+            (``run``, ``equivalent`` or ``tiled``), as check 12's are. A
+            flying machine is judged by its flights instead, each chain
+            from rest by ``motion.flight`` -- torn, stopped short, never
+            stopped, stopped by a block of the world's, a block pushed that
+            it does not carry, a pop, a cell swept outside its claim, a
+            cycle that leaves its claim off its declared pose, and a chain
+            out and back that does not end at rest, each a fault whatever
+            the proof -- and names, as not judged whatever the proof and so
+            a fault below ``run``, ``equivalent`` or ``tiled``, what starts
+            each travel, each chunk border its flight crosses and entities
+            and a rider. One refusal names every fault;
         14. the walk from ``doorstep`` to the cell a player stands on to
             work each control it is worked by hand, and back, with the plan
-            laid (``walk=False`` skips it, and says so);
+            laid (``walk=False`` skips it, and says so); a hand port nobody
+            walks to (``Port.walked`` false, which has no stand) is left out
+            of the walk and of its box and named in the result whatever the
+            proof, and ``doorstep`` is asked for only where a hand port is
+            walked to;
         15. the write: one paste a chunk at that chunk's DataVersion, its
             box tight to the cells it writes and a structure void in every
             other cell, so nothing else in the box is touched, each block
@@ -847,7 +973,9 @@ class MachineMixin:
         and its signals read back -- a cell that does not stand as planned
         there is a fault in this writer, never a judgment of the machine --
         its motion check, over the world as written, among what is read
-        back --
+        back, and its signals check 12's own where everything it wrote
+        reads back as planned, since the world with the plan laid is then
+        the world as written (:meth:`_machine_faults`' ``signals``) --
         so it raises an ``NBTError`` saying not to save, and ``finish()``
         lists the same faults -- and, with ``name``, a reservation over its
         columns, which :meth:`road`, :meth:`railway` and :meth:`approach`
@@ -896,8 +1024,12 @@ class MachineMixin:
             kind = "pad" if name in self._pads else "reservation"
             raise NBTError(f"{name!r} is already a {kind}; give the machine a "
                            f"name of its own")
-        hands = [port for port in placed.world_ports().values()
+        # A hand port nobody walks to (``walked=False``) has no stand: the
+        # walk leaves it out, and the result names it (check 14).
+        ports = [port for port in placed.world_ports().values()
                  if port.kind == HAND]
+        hands = [port for port in ports if port.walked]
+        unwalked = [port for port in ports if not port.walked]
         if walk and hands and doorstep is None:
             controls = (f"{len(hands)} controls" if len(hands) > 1
                         else "a control")
@@ -1034,7 +1166,7 @@ class MachineMixin:
 
         # 9. What stands in its cells: each declared stroke by its pose
         # first, one found moving refused and one found out left whole.
-        left = self._posed(placed, view, what)
+        left, flown = self._posed(placed, view, what)
         occupied = self._occupancy(cells, volume, expects, contents, stood,
                                    what, dig=dig, overwrite=overwrite,
                                    occupants=occupants, presence=presence,
@@ -1078,6 +1210,11 @@ class MachineMixin:
         moves = motion_check(placed, self.save, overlay=writes or None,
                              block_entities=rendered or None,
                              entities=planned, dimension=self.dimension)
+        # What a flying machine is not judged by, always said, and a fault
+        # below run, equivalent or tiled as 13's own entries are.
+        flying = self._flight_aspects(placed, cells)
+        if flying:
+            moves = moves._replace(unjudged=moves.unjudged + tuple(flying))
         unjudged += self._motion_refused(moves, found, what)
         checks += list(moves.judged)
 
@@ -1087,13 +1224,16 @@ class MachineMixin:
                                       block_entities=rendered or None,
                                       entities=planned)
 
-        # 14. The walk.
+        # 14. The walk, to the hand ports a player walks to; one nobody
+        # walks to is named whatever the proof.
         reach = None
         if not walk:
             unjudged.append("the walk to its controls: walk=False")
         elif hands:
             reach = self._machine_walk(placed, hands, doorstep, writes, what)
             checks.append("walk")
+        unjudged += [f"the walk to port {port.name!r} at {port.cell}: its "
+                     f"rule gives it no stand" for port in unwalked]
 
         # 15. The write: its blocks a paste a chunk, then its entities a
         # paste an entity chunk, in one commit.
@@ -1119,7 +1259,8 @@ class MachineMixin:
         for cell in claim:
             self._machined[cell] = label
         self._machines.append(record)
-        faults, _, _ = self._machine_faults(record, exact=True)
+        faults, _, _ = self._machine_faults(record, exact=True,
+                                            signals=check)
         if faults:
             raise NBTError(
                 f"{what} was written but does not stand as planned -- "
@@ -1153,7 +1294,7 @@ class MachineMixin:
             kept=len(occupied.kept), unread=len(occupied.unread),
             checks=checks, verdict_files=self._verdict_files,
             carried=_carried(contents, versions), strokes=moves.poses,
-            grown=len(occupied.grown))
+            grown=len(occupied.grown), flights=flown)
 
     # -- the checks -----------------------------------------------------------
 
@@ -1232,7 +1373,7 @@ class MachineMixin:
         check reads it), or it holds a daylight detector. None for a
         machine in one chunk, or no clock. Reads only."""
         borders = _chunk_borders(cells)
-        if not borders:
+        if not borders or placed.flights:
             return []
         if not any(_sky_need(need) for need in placed.world_needs()):
             view = PlanView.over(self.save, overlay=overlay,
@@ -1242,6 +1383,27 @@ class MachineMixin:
                 return []
         return [_BORDER_ASPECT.format(axis=axis, at=at)
                 for axis, at in borders]
+
+    @staticmethod
+    def _flight_aspects(placed, cells: dict) -> list:
+        """What :meth:`machine` always names as not judged of a flying
+        machine -- a circuit declaring flights -- whatever its proof, and a
+        fault below ``run``, ``equivalent`` or ``tiled`` as check 13's own
+        entries are: that observers start each travel and that a pulse of
+        2 ticks leaves the pushed half (:data:`_FLIGHT_ASPECT`), each chunk
+        border the box of its cells and its flight volume crosses
+        (:data:`_FLIGHT_BORDER_ASPECT`, opened as a clock's border entry is,
+        so ``examples/lamp_switch.crossings`` reads it), and entities and a
+        rider (:data:`_RIDER_ASPECT`). Empty for a circuit declaring no
+        flight. Reads only the circuit."""
+        if not placed.flights:
+            return []
+        flying = [cell for cell, kind in placed.world_volume().items()
+                  if kind == "flight"]
+        return ([_FLIGHT_ASPECT]
+                + [_FLIGHT_BORDER_ASPECT.format(axis=axis, at=at)
+                   for axis, at in _chunk_borders([*cells, *flying])]
+                + [_RIDER_ASPECT])
 
     #: Refuse a proof (:meth:`machine`'s checks 3 and 7): a layout the game
     #: failed whatever the level asked says, and one below it, each saying
@@ -1640,31 +1802,71 @@ class MachineMixin:
         return list(check.unjudged)
 
     @staticmethod
-    def _posed(placed, view, what: str) -> frozenset:
-        """Each declared stroke of ``placed`` by the pose it stands in over
-        ``view``, the world as it stands (:meth:`machine`'s check 9, before
-        its cells): one found moving -- a moving piston in its cells, a
-        travel in progress -- refused, every one so found in one
+    def _posed(placed, view, what: str) -> tuple:
+        """``(left, flown)``: each declared stroke of ``placed`` by the
+        pose it stands in over ``view``, the world as it stands, and its
+        engine by the whole pose it stands in where it declares flights
+        (:meth:`machine`'s check 9, before its cells).
+
+        A stroke found moving -- a moving piston in its cells, a travel in
+        progress -- is refused, every one so found in one
         :class:`~heaton_voxel.craft.errors.Refused`, since nothing here
-        settles a stroke; and the cells of each found out returned, to be
-        left as they stand. A stroke at rest, or in neither pose, is judged
-        cell by cell, as is a piston declaring none."""
-        if not placed.strokes:
-            return frozenset()
+        settles a stroke; the cells of each found out are returned in
+        ``left``, to be left as they stand. A stroke at rest, or in neither
+        pose, is judged cell by cell, as is a piston declaring none.
+
+        A flying machine's engine (:func:`~.standing.flight_poses`) found
+        moving is refused the same way, and so is one found in no pose
+        where a block of its engine -- an id one of its flights from rest
+        carries -- stands in a cell of its claim that its rule leaves empty
+        at rest, named with the first such cell, or, where the engine stands
+        whole in a pose of a flight, with the first cell that pose fails
+        (:func:`_nearest_pose`): half an engine is no machine to
+        write round. Found whole in a pose of a flight, every
+        cell its rule lays at rest and every cell of its volume that pose
+        fills is in ``left``. ``flown`` is the pose, ``("rest", 0)`` or
+        ``(flight name, k)`` -- ``("rest", 0)`` too for a site in no pose
+        with none of its engine astray, which is written at rest -- and
+        ``()`` for a circuit declaring no flight."""
         left: set = set()
         moving = []
-        for name, (pose, at) in stroke_poses(placed, view).items():
-            if pose == "moving":
-                moving.append(f"stroke {name!r} is mid-stroke -- a moving "
-                              f"piston at {at} -- and nothing here settles a "
-                              f"stroke: it is written once its pistons have "
+        flown: tuple = ()
+        if placed.strokes:
+            for name, (pose, at) in stroke_poses(placed, view).items():
+                if pose == "moving":
+                    moving.append(f"stroke {name!r} is mid-stroke -- a "
+                                  f"moving piston at {at} -- and nothing "
+                                  f"here settles a stroke: it is written "
+                                  f"once its pistons have come to rest")
+                elif pose == "out":
+                    left.update(placed.world_stroke_cells(name))
+        if placed.flights:
+            pose, at = flight_poses(placed, view)
+            kind = _flight_kind((pose, at))
+            astray = (_astray(placed, view) if kind == "neither" else None)
+            if kind == "moving":
+                moving.append(f"its engine is mid-flight -- a moving piston "
+                              f"at {at} -- and nothing here settles a "
+                              f"flight: it is written once its pistons have "
                               f"come to rest")
-            elif pose == "out":
-                left.update(placed.world_stroke_cells(name))
+            elif astray is not None:
+                moving.append(f"its engine stands in no pose of its rule's "
+                              f"-- {_nearest_pose(placed, view, astray)} -- "
+                              f"and nothing here settles a flight: it is "
+                              f"written at rest, or left whole in a pose")
+            elif kind != "flight":
+                flown = ("rest", 0)
+            else:
+                flown = (pose, at)
+                volume = placed.world_volume()
+                left.update(placed.world_cells())
+                left.update(cell for cell in placed.world_flight_pose(pose,
+                                                                      at)
+                            if cell in volume)
         if moving:
             raise Refused(f"{what} cannot be written: {_first(moving)}. "
                           f"Nothing was written", faults=moving)
-        return frozenset(left)
+        return frozenset(left), flown
 
     @staticmethod
     def _motion_refused(moves, found, what: str) -> list:
@@ -1694,7 +1896,9 @@ class MachineMixin:
     def _machine_walk(self, placed, hands, doorstep, writes: dict, what: str):
         """The walk from ``doorstep`` to every hand port's stand and back,
         with the plan laid (:meth:`machine`'s check 14), or a refusal
-        naming every control nobody can come to and leave. Returns the
+        naming every control nobody can come to and leave. ``hands`` are
+        the walked hand ports alone: one with ``walked=False`` has no
+        stand, and is neither walked to nor in the walk's box. Returns the
         walk."""
         space = StepSpace(self.save, overlay=writes or None,
                           dimension=self.dimension)
@@ -1710,6 +1914,7 @@ class MachineMixin:
             raise Refused(f"{what} cannot be written: {fault}. Nothing was "
                           f"written", faults=[fault])
         corner1, corner2 = placed.box()
+        hands = [port for port in hands if port.walked]
         points = [corner1, corner2, doorstep] + [port.stand for port in hands]
         low = (min(p[0] for p in points) - 2, min(p[1] for p in points) - 1,
                min(p[2] for p in points) - 2)
@@ -1892,7 +2097,8 @@ class MachineMixin:
 
     # -- what finish() asks ---------------------------------------------------
 
-    def _machine_faults(self, record: _MachineRecord, *, exact: bool):
+    def _machine_faults(self, record: _MachineRecord, *, exact: bool,
+                        signals=None):
         """Every way the machine ``record`` holds does not stand as it was
         written, over the world as it stands, what of it was not judged,
         and how it stands away from rest: ``(faults, unjudged,
@@ -1929,6 +2135,16 @@ class MachineMixin:
         and is neither compared nor held empty; a machine found grown is in
         play, as one found with a stroke out is, and its other cells are
         held so.
+
+        A flying machine's engine is read by the whole pose it stands in
+        (:func:`~.standing.flight_poses`): in a pose of a flight, away from
+        its rest dock, one ``not_at_rest`` entry, ``"flight '<name>': the
+        engine stands <k> blocks out along '<name>'"``; moving, one too,
+        ``"its engine is mid-flight, a moving piston at <cell>"``, and what
+        the signal check says of its claim's cells left out as for a stroke
+        found moving. Either way its cells and volume are not compared with
+        the rest, and the machine is in play. In no pose, its cells are
+        compared with the rest.
 
         Written cells are held to the states written -- exactly, with
         ``exact`` (right after the write, which nothing has touched), and
@@ -1973,7 +2189,19 @@ class MachineMixin:
         claim's box or round its frames, raises its ``NBTError``, as does a
         world border that cannot be read, holds a figure that is no number
         or holds a center the game's own reading refuses, round a machine
-        with a frame."""
+        with a frame.
+
+        ``signals`` is a ``SignalCheck`` already made over the world with
+        this record's write laid on it -- :meth:`machine`'s check 12, made
+        over its plan as an overlay with the same ``spill`` -- which the
+        read-back right after the write takes in place of a second
+        ``signal_check`` over the world, the slowest part of a write: only
+        where nothing before it found a fault and no cell the record wrote,
+        cleared or wrote a block entity or an entity in was passed over as
+        in a pose or grown, since every such cell then reads back as the
+        plan laid it, and every other cell is the world's both times. Where
+        either fails, the world is asked again. None, as ``finish()``
+        passes it, always asks."""
         placed = record.placed
         faults = []
         cells = placed.world_cells()
@@ -1996,6 +2224,24 @@ class MachineMixin:
             else:
                 continue
             posed.update(placed.world_stroke_cells(stroke.name))
+        # A flying machine by the whole pose its engine stands in: away
+        # from rest in a pose of a flight, or moving, never a fault, and its
+        # cells and volume not compared with the rest.
+        flying = False
+        if placed.flights:
+            pose, at = flight_poses(placed, view)
+            kind = _flight_kind((pose, at))
+            if kind == "moving":
+                not_at_rest.append(f"its engine is mid-flight, a moving "
+                                   f"piston at {at}")
+                flying = True
+            elif kind == "flight":
+                out = _count(at, "block", "blocks")
+                not_at_rest.append(f"flight {pose!r}: the engine stands "
+                                   f"{out} out along {pose!r}")
+            if kind in ("moving", "flight"):
+                posed.update(cells)
+                posed.update(placed.world_volume())
         grown: set = set()
         for cell, ids in placed.world_grows().items():
             if cell in posed:
@@ -2079,14 +2325,22 @@ class MachineMixin:
                                   self.dimension, held=held, strangers=True,
                                   rule="the machine")
         notes = []
+        touched = (record.written | record.cleared | record.contents_written
+                   | record.occupants_written)
         try:
-            check = signal_check(placed, self.save, dimension=self.dimension,
-                                 spill=record.spill)
+            if (signals is not None and not faults
+                    and not touched & (posed | grown)):
+                check = signals
+            else:
+                check = signal_check(placed, self.save,
+                                     dimension=self.dimension,
+                                     spill=record.spill)
         except Refused as refused:
             faults.append(f"its signals cannot be judged: {refused}")
             return faults, [], not_at_rest
-        travel = frozenset(cell for name in moving
-                           for cell in placed.world_stroke_cells(name))
+        travel = frozenset([cell for name in moving
+                            for cell in placed.world_stroke_cells(name)]
+                           + (sorted(placed.claim()) if flying else []))
         said_faults, said_notes = _off_travel(check, travel, placed)
         faults += said_faults
         notes += said_notes
@@ -2094,6 +2348,8 @@ class MachineMixin:
         faults += list(moves.faults)
         said = tuple(f"stroke {name!r}: mid-stroke, a moving piston at "
                      for name in moving)
+        if flying:
+            said += ("its flights: mid-flight, a moving piston at ",)
         notes += [entry for entry in moves.unjudged
                   if not (said and entry.startswith(said))]
         if record.proof.level in _TRUSTED:

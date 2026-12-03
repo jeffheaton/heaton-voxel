@@ -8,7 +8,8 @@ runs it to the depth its rule states. This package holds the values, the
 scenarios the game is asked, what it answered, and the rules.
 
 The values a session names -- :class:`Part`, :class:`Circuit` with its
-ports, nets and strokes (:class:`Stroke`), the tiles it declares
+ports, nets, strokes (:class:`Stroke`) and flights (:class:`Flight`), the
+tiles it declares
 (:class:`Tiles`) and the kinds a net carries (``NET_KINDS``), the rules
 (:class:`LampSwitch`, :class:`HopperRun`, :class:`ItemSorter`,
 :class:`RetractableBridge`, :class:`PistonDoor`, and the lighting and
@@ -17,8 +18,10 @@ clocks of the core set's first group,
 :class:`RepeaterClock`, :class:`HopperClock` and :class:`DaylightClock`,
 the doors and lock of its second group, :class:`HatchEntrance`,
 :class:`HiddenDoor`, :class:`PistonDoor3` and :class:`CombinationLock`,
-and the smelter and farms of its third group, :class:`SmelterArray`,
-:class:`CaneFarm` and :class:`GourdFarm`) and the proof levels -- are
+the smelter and farms of its third group, :class:`SmelterArray`,
+:class:`CaneFarm` and :class:`GourdFarm`, and the flying machine and the
+display of its fourth, :class:`FlyingMachine` and :class:`SevenSegment`)
+and the proof levels -- are
 exported from here; the rest is imported from its module:
 
 * ``layout`` -- the layout text every verdict is pinned to, and its
@@ -57,6 +60,8 @@ exported from here; the rest is imported from its module:
 * ``canes`` -- the farms of a plant that grows up out of its own block:
   ``CaneFarm``.
 * ``gourds`` -- the gourd farm: ``GourdFarm``.
+* ``flying`` -- the machines that move themselves: ``FlyingMachine``.
+* ``displays`` -- the machines that show a number: ``SevenSegment``.
 
 Where each design came from
 ---------------------------
@@ -286,15 +291,51 @@ Where each design came from
 |                        | and the tiling; fixture                            |
 |                        | ``fixtures/machines/gourds.json``                  |
 +------------------------+----------------------------------------------------+
+| ``FlyingMachine``      | two halves, each two slime or two honey blocks in  |
+|                        | line, a sticky piston beside one and an observer   |
+|                        | behind that piston, each piston's face on the      |
+|                        | other half's sticky block, so each observer that   |
+|                        | lands pulses its piston, which pushes the lead     |
+|                        | half and, its pulse shorter than a stroke, leaves  |
+|                        | it, or reaches back and pulls the trailing half    |
+|                        | up, until a push meets obsidian and fails whole:   |
+|                        | the standard two-way engine of observers and       |
+|                        | sticky pistons (the game's ``ObserverBlock``,      |
+|                        | ``PistonBaseBlock``, ``PistonStructureResolver``,  |
+|                        | ``SlimeBlock``, ``HoneyBlock``; Minecraft Wiki,    |
+|                        | "Tutorial:Flying machines"), no grid of it         |
+|                        | consulted or copied; ours: the flat eight-block    |
+|                        | engine with each observer behind its own piston,   |
+|                        | so no sticky block is ever powered, the obsidian   |
+|                        | docks and a lever at each, the lamp the top        |
+|                        | observer of an upright machine watches, and the    |
+|                        | tiling; fixture ``fixtures/machines/flyers.json``  |
++------------------------+----------------------------------------------------+
+| ``SevenSegment``       | a decoder of redstone torches, each a NOR of the   |
+|                        | block it stands or hangs on (the game's            |
+|                        | ``RedstoneTorchBlock``,                            |
+|                        | ``RedstoneWallTorchBlock``,                        |
+|                        | ``RedstoneWireBlock``, ``RedstoneLampBlock``,      |
+|                        | ``LeverBlock``); a seven-segment decoder of        |
+|                        | inverters, terms and outputs is textbook logic;    |
+|                        | ours: the netlist of twenty torches, four          |
+|                        | inverters, nine terms and seven outputs, checked   |
+|                        | as boolean logic, and the layout, found by scratch |
+|                        | search and routing tools of the build and          |
+|                        | committed as a table; fixture                      |
+|                        | ``fixtures/machines/displays.json``                |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
-                      VOLUMES, Circuit, Found, Joined, Net, Port, Stroke,
-                      Tiled, Tiles, casing_class, casing_members)
+                      VOLUMES, Circuit, Flight, Found, Joined, Net, Port,
+                      Stroke, Tiled, Tiles, casing_class, casing_members)
+from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
+from .flying import FlyingMachine  # noqa: F401
 from .gourds import GourdFarm  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
@@ -309,11 +350,12 @@ from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
 __all__ = ["CaneFarm", "Circuit", "CombinationLock", "DaylightClock",
-           "Found", "GourdFarm", "HAND", "HatchEntrance", "HiddenDoor",
-           "HopperClock", "HopperRun", "ItemSorter", "Joined",
-           "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS", "Net", "NightLights",
-           "ObserverTap", "PART_KINDS", "PORT_KINDS", "PROOF_LEVELS", "Part",
-           "PistonDoor", "PistonDoor3", "Port", "Proof", "RepeaterClock",
-           "RetractableBridge", "SmelterArray", "Stroke", "SwitchedLights",
-           "Tiled", "Tiles", "VOLUMES", "casing_class", "casing_members",
-           "catalog", "played", "proof_of"]
+           "Flight", "FlyingMachine", "Found", "GourdFarm", "HAND",
+           "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
+           "ItemSorter", "Joined", "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS",
+           "Net", "NightLights", "ObserverTap", "PART_KINDS", "PORT_KINDS",
+           "PROOF_LEVELS", "Part", "PistonDoor", "PistonDoor3", "Port",
+           "Proof", "RepeaterClock", "RetractableBridge", "SevenSegment",
+           "SmelterArray", "Stroke", "SwitchedLights", "Tiled", "Tiles",
+           "VOLUMES", "casing_class", "casing_members", "catalog", "played",
+           "proof_of"]

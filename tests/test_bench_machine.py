@@ -58,7 +58,9 @@ from heaton_voxel.craft.build.machines.amenities import (LampSwitch, NightLights
                                                          SwitchedLights)
 from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
+from heaton_voxel.craft.build.machines.displays import SevenSegment
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
+from heaton_voxel.craft.build.machines.flying import FlyingMachine
 from heaton_voxel.craft.build.machines.gourds import GourdFarm
 from heaton_voxel.craft.build.machines.hatches import HatchEntrance
 from heaton_voxel.craft.build.machines.hidden import HiddenDoor
@@ -69,6 +71,7 @@ from heaton_voxel.craft.build.machines.parts import Part
 from heaton_voxel.craft.build.machines.pistons import PistonDoor
 from heaton_voxel.craft.build.machines.proof import proof_of
 from heaton_voxel.craft.build.machines.smelters import SmelterArray
+from heaton_voxel.craft.build.machines.standing import motion_check
 from heaton_voxel.craft.build.machines.scenario import (
     FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, SetTime, Snapshot,
     Still, Unchanged, Use, Wait, Wake, hash_class, position_hash, read_local_verdicts,
@@ -77,10 +80,11 @@ from heaton_voxel.craft.build.machines.timing import DaylightClock, RepeaterCloc
 from heaton_voxel.craft.contents import Occupant, Stack, kind_of
 from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.geometry import Frame
+from heaton_voxel.craft.worksite import list_worksites
 from heaton_voxel.nbt import (NBT, TAG_DOUBLE, TAG_FLOAT, TAG_INT, TAG_STRING, NBTError,
                               TagByte, TagCompound, TagDouble, TagFloat, TagInt, TagList,
                               TagLong, TagString)
-from heaton_voxel.schem import Schematic
+from heaton_voxel.schem import Schematic, properties_rotated_cw
 from heaton_voxel.schem.structure import STRUCTURE_VOID
 from heaton_voxel.snbt import parse_snbt, to_snbt
 from heaton_voxel.world import NETHER, OVERWORLD, MinecraftSave
@@ -3038,12 +3042,14 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: :class:`SeededMachinesTests`, ``clocks.json``, the run of the world
 #: ``bm.clocks_world`` makes, by :class:`SeededClocksTests`, and
 #: ``doors.json``, the run of the world ``bm.doors_world`` makes, by
-#: :class:`SeededDoorsTests`, and ``farms.json``, the run of the world
-#: ``bm.farms_world`` makes, by :class:`SeededFarmsTests`.
+#: :class:`SeededDoorsTests`, ``farms.json``, the run of the world
+#: ``bm.farms_world`` makes, by :class:`SeededFarmsTests`, and
+#: ``flyers.json``, the run of the world ``bm.flyers_world`` makes, by
+#: :class:`SeededFlyersTests`.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
-                os.path.basename(bm.FARMS_VENDOR))
+                os.path.basename(bm.FARMS_VENDOR), os.path.basename(bm.FLYERS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -7790,6 +7796,896 @@ class SeededFarmsTests(unittest.TestCase):
                 self.assertEqual(self.held("GourdFarm", word, cell), {}, cell)
         for name in ("SmelterArray", "CaneFarm"):
             self.assertEqual(self.cells(name, "gourd_cut"), self.cells(name, "last"))
+
+
+
+# --------------------------------------------------------------------------
+# The flyers' world
+# --------------------------------------------------------------------------
+
+#: The catalog samples the flyers' world writes, by the label each is written
+#: under, each named here rather than read through the code under test.
+FLYER_RULES = {
+    "level flyer": FlyingMachine(3, heading="level", sticky="slime"),
+    "upright flyer": FlyingMachine(3, heading="up", sticky="honey"),
+    "seven-segment display": SevenSegment(casing="minecraft:stone")}
+#: The codes the display is set to, in order, named here: the Gray path's
+#: first eight after 0, then 8 and back at 0.
+DISPLAY_CODES = (0, 1, 3, 2, 6, 7, 5, 4, 12, 8, 0)
+#: Each lever of the display by the value it stands for.
+DISPLAY_LEVERS = {8: "d", 4: "c", 2: "b", 1: "a"}
+#: Where the flyers' seeded run is vendored.
+FLYERS_RESULT = os.path.join(_ROOT, *bm.FLYERS_VENDOR.split("/"))
+#: The flyers' world ``bm.flyers_world`` makes under the shipped tables, once
+#: a process: ``(listing, given)``.
+_FLYERS: dict = {}
+_AIR = BlockState.parse("minecraft:air")
+#: The blocks of the flyers' world's machines no ground of the fixture holds:
+#: a cell holding one is a machine written.
+_FLYER_BLOCKS = ("minecraft:obsidian", "minecraft:slime_block", "minecraft:honey_block",
+                 "minecraft:observer", "minecraft:sticky_piston", "minecraft:lever",
+                 "minecraft:redstone_lamp", "minecraft:redstone_wire",
+                 "minecraft:redstone_torch", "minecraft:redstone_wall_torch",
+                 "minecraft:repeater")
+
+
+def _flyers_made() -> tuple:
+    """``(listing, given)``, made once a process, with ``_FLYERS["calls"]``
+    what each ``Builder.machine`` call of the making was handed: whether
+    its Builder has a worksite's guard, and its ``name=``,
+    ``allow_destruction=`` and ``walk=``."""
+    if not _FLYERS:
+        made = tempfile.mkdtemp(prefix="bench-flyers-made-")
+        calls = []
+        real = Builder.machine
+
+        def recorded(builder, placed, **kwargs):
+            calls.append((builder.guard is not None, kwargs.get("name"),
+                          kwargs.get("allow_destruction"), kwargs.get("walk")))
+            return real(builder, placed, **kwargs)
+
+        try:
+            world = os.path.join(made, "world")
+            with mock.patch.object(Builder, "machine", recorded):
+                given = bm.flyers_world(world)
+            _FLYERS["made"] = (_listing(world), given)
+            _FLYERS["calls"] = tuple(calls)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _FLYERS["made"]
+
+
+def flyers_copy(directory) -> dict:
+    """The flyers' world, as ``bm.flyers_world`` makes it under the shipped
+    tables, worksite and all, written into ``directory``, and what that call
+    gave; made once a process and written out afresh for every caller."""
+    (folders, files), given = _flyers_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+def _flyer_legs(rule) -> tuple:
+    """``(lever, Still name)`` of each leg of a flyer's ``trip``, in order."""
+    return (("launch", "out_1"), ("recall", "back_1"), ("launch", "out_2"),
+            ("recall", "back_2"))
+
+
+def _far(rule) -> int:
+    """Where a flyer's engine stands at its other dock, as ``engine``
+    counts."""
+    return rule.distance - rule.rest
+
+
+class FlyersWorldTests(unittest.TestCase):
+    """``flyers_world`` and ``--make-flyers``, under the shipped tables, which
+    hold the flyers' and the displays' verdicts: the level flyer of distance
+    3 in slime, the upright one of distance 3 in honey and the seven-segment
+    display on stone written at ``run`` through a worksite's builder -- each
+    flyer with ``allow_destruction=True`` -- at interior sites, in air and
+    apart, the worksite accepted; ``finish()`` leaving every machine cell as
+    written, each verifying clean as its rule; the ``--seeded`` command
+    printed -- each flyer out and back twice, read at its far dock and at
+    rest at its vendored measures, the display set along the Gray path and
+    back at 0 -- taken by the bench's own readers of each argument, and its
+    dry form planned with no game; and refused as the writer refuses, or in
+    this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-flyers-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_three_are_written_at_run_through_a_worksites_builder(self):
+        """Each machine is written by ``Builder.machine`` from the builder of
+        a worksite over the copy -- a Builder with a guard -- under its
+        label, the flyers with ``allow_destruction=True`` and the display
+        without it, each at ``run`` at an interior hash class; the boxes
+        three cells apart or more, each flyer inside one chunk; what
+        ``finish()`` left of each kept by machine; and the worksite accepted,
+        its snapshot under ``worksites/``, which no seeded file is."""
+        world = os.path.join(self.directory, "world")
+        given = flyers_copy(world)
+        self.assertEqual(_FLYERS["calls"], ((True, "level flyer", True, False),
+                                            (True, "upright flyer", True, False),
+                                            (True, "seven-segment display", False, False)))
+        self.assertEqual(list(given), list(FLYER_RULES))
+        self.assertEqual(list(given), [label for label, _ in bm.FLYERS_AT])
+        left = {"level flyer": ["nets"], "upright flyer": ["nets"],
+                "seven-segment display": []}
+        for label, at in bm.FLYERS_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                self.assertEqual(made["label"], label)
+                self.assertEqual(made["rule"], FLYER_RULES[label])
+                entry = next(e for e in catalog.RULES
+                             if e.rule == type(FLYER_RULES[label]).__name__)
+                self.assertIn(made["rule"], catalog.samples(entry))
+                self.assertEqual(made["family"], entry.family)
+                self.assertEqual(made["placed"], FLYER_RULES[label].at(*at))
+                self.assertEqual(made["placed"].destructive, label != "seven-segment display")
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                self.assertTrue(made["positional"])
+                self.assertTrue(site.interior)
+                self.assertEqual(made["site"], site.index)
+                prefix = f"machine {label!r}: not judged: "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._door_finding(line, made)
+                                        for line in made["unjudged"]), left[label])
+                if label != "seven-segment display":
+                    (x0, _, z0), (x1, _, z1) = made["box"]
+                    self.assertEqual(len({(x0 >> 4, z0 >> 4), (x1 >> 4, z1 >> 4)}), 1)
+                    self.assertTrue(made["placed"].flights)
+        boxes = [given[label]["box"] for label, _ in bm.FLYERS_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        (summary,) = list_worksites(world)
+        self.assertEqual(summary.name, bm.FLYERS_WORKSITE)
+        self.assertIsNone(summary.problem)
+        self.assertTrue(summary.accepted)
+        save = MinecraftSave.load(world)
+        self.assertEqual(bm.seed_files(save, boxes, OVERWORLD),
+                         [os.path.join("dimensions", "minecraft", "overworld", "region",
+                                       "r.-1.0.mca")])
+        level = given["level flyer"]
+        rule, placed = level["rule"], level["placed"]
+        ports = rule.circuit().ports
+        self.assertEqual(level["cells"], {
+            "launch": placed.world_cell(ports["launch"].cell),
+            "recall": placed.world_cell(ports["recall"].cell),
+            "rest": tuple(placed.world_cell(cell) for cell in rule.engine(0)),
+            "far": tuple(placed.world_cell(cell) for cell in rule.engine(3))})
+        display = given["seven-segment display"]
+        rule, placed = display["rule"], display["placed"]
+        self.assertEqual(display["cells"], {
+            "levers": tuple(placed.world_cell(rule.LEVERS[n]) for n in "dcba"),
+            "lamps": tuple(placed.world_cell(rule.LAMPS[s]) for s in "abcdefg")})
+
+    def test_each_stands_as_written_and_verifies_clean(self):
+        """Read back from what was saved, every cell of each box is the state
+        the circuit settled, air where it writes none; no block entity and
+        no entity in any box; a bench read of each box in the machine's
+        frame pins the rule's own layout; and each verifies clean as its
+        rule, at rest, as it stands and with its motion asked."""
+        given = flyers_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for label, _ in bm.FLYERS_AT:
+            placed = given[label]["placed"]
+            low, high = given[label]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=label):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), _AIR).canonical(),
+                                             (x, y, z))
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual((len(found), unplaced), (0, []))
+                self.assertEqual(save.entities_in(low, high, dimension=OVERWORLD).entities,
+                                 [])
+                read = bm.read_box(save, low, high, frame=placed.frame, dimension=OVERWORLD)
+                self.assertEqual(read.layout_digest(), placed.layout_digest())
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True,
+                                               motion=True), [])
+
+    def test_the_display_is_set_along_the_gray_path_and_back_at_0(self):
+        """``display_scenario``: the display's own ``count`` up to code 12,
+        step for step, then the four lever thrown back to 8 and the eight
+        lever to 0, each a ``Wait`` of ``SETTLE`` and seven reads of its
+        code, then the box held to rest; refused where a step is no one
+        lever's throw."""
+        rule = FLYER_RULES["seven-segment display"]
+        self.assertEqual(bm.DISPLAY_CODES, DISPLAY_CODES)
+        scenario = bm.display_scenario(rule)
+        (count,) = rule.scenarios()
+        self.assertEqual(scenario.steps[:10 + 8 * 9], count.steps[:10 + 8 * 9])
+        rest = scenario.steps[10 + 8 * 9:]
+        self.assertEqual(len(rest), 2 * 9 + 1)
+        for k, (code, lever) in enumerate(((8, "c"), (0, "d"))):
+            steps = rest[9 * k:9 * (k + 1)]
+            self.assertEqual(steps[:2], (Use(rule.LEVERS[lever]), Wait(rule.SETTLE)))
+            self.assertEqual(steps[2:], tuple(
+                Expect(rule.LAMPS[seg], {"lit": "true" if seg in rule.TABLE[code]
+                                         else "false"}) for seg in "abcdefg"))
+        self.assertEqual(rest[-1], Unchanged("rest", name="restored"))
+        with mock.patch.object(bm, "DISPLAY_CODES", (0, 3)), \
+                self.assertRaises(NBTError) as caught:
+            bm.display_scenario(rule)
+        self.assertEqual(str(caught.exception), "the display's seeded codes go from 0 to "
+                                                "3, which is no one lever's throw")
+
+    def test_the_measures_are_the_vendored_records_or_refused(self):
+        """Each flyer's four legs are the flyers fixture's record of its layout
+        facing south, each its rule's own arithmetic -- 34 ticks a leg, the
+        upright one's ``back_2`` 38, started by pushing its top lever back;
+        the display measures nothing; refused, in this code's words, where
+        the family is not vendored."""
+        given = flyers_copy(self.directory)
+        measures = bm.flyers_measures(given)
+        legs = {"out_1": 34, "back_1": 34, "out_2": 34}
+        self.assertEqual(measures, {"level flyer": {**legs, "back_2": 34},
+                                    "upright flyer": {**legs, "back_2": 38},
+                                    "seven-segment display": {}})
+        for label in ("level flyer", "upright flyer"):
+            rule = FLYER_RULES[label]
+            pin = rule.circuit().layout_digest()
+            (record,) = [record for record in sc.read_cases(
+                os.path.join(_ROOT, "fixtures", "machines", "flyers.json"))
+                if record.pin == pin and record.scenario_name == "trip"
+                and (record.facing, record.mirrored) == ("south", False)]
+            self.assertEqual(measures[label], record.measures)
+            self.assertEqual(measures[label], dict(rule.arithmetic()))
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.flyers_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/flyers.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family flyers)"))
+
+    def make_flyers(self, *more):
+        # The world is made before ``flyers_world`` is patched, or the mock's
+        # ``flyers_copy`` would call the mock again from ``_flyers_made``.
+        _flyers_made()
+        with quiet() as out, \
+                mock.patch.object(bm, "flyers_world", side_effect=flyers_copy) as made:
+            code = bm.main(["--make-flyers", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the flyers' world written to a
+        directory, and the command ``--make-flyers`` printed for it, read by
+        the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_flyers(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = flyers_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.flyers_command(world, given, bm.flyers_measures(given)))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_flyers_flies_each_twice_and_sets_the_display(self):
+        """The printed command: the three boxes; each flyer's launch lever
+        used and the flyer read at its ``out`` measure, its recall lever used
+        and read at its ``back``, twice -- the upright one's top lever used
+        where it hangs; the display's lever for each step of the codes used
+        and read ``SETTLE`` ticks on; every read it expects named: each
+        flyer's engine whole at its far dock with the rest cells it left air
+        after each launch, and at rest after each recall; the display's seven
+        lamps at rest at ``first`` and as its table shows each code; each
+        box at its last read as at ``first``, and every box at ``last`` as
+        at ``first``; vendored at ``flyers.json``; no put, count or growth.
+        Every argument is taken by the bench's own reader of it, and every
+        use and expectation lies in its own machine's box."""
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor),
+                         (world, True, bm.FLYERS_VENDOR))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/flyers.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "flyers.json")))
+        self.assertEqual(boxes, [given[label]["box"] for label, _ in bm.FLYERS_AT])
+        self.assertEqual((args.put, args.holds, args.holds_at, args.wait),
+                         ([], [], [], bm.SEEDED_WAIT))
+        want_then, want_expects, want_same = [], [], []
+        for label, prefix in (("level flyer", "level"), ("upright flyer", "upright")):
+            rule = FLYER_RULES[label]
+            placed = given[label]["placed"]
+            ports = rule.circuit().ports
+            arithmetic = rule.arithmetic()
+            far, home = (rule.circuit().flight_pose(name, 3) for name in ("out", "back"))
+            for k, (lever, leg) in enumerate(_flyer_legs(rule), 1):
+                read = f"{prefix}_{k}"
+                want_then += [("use", placed.world_cell(ports[lever].cell)),
+                              ("wait", arithmetic[leg]), ("read", read)]
+                if lever == "launch":
+                    cells = rule.engine(_far(rule))
+                    want_expects += [(read, placed.world_cell(cell), far[cell].canonical())
+                                     for cell in cells]
+                    want_expects += [(read, placed.world_cell(cell), _AIR)
+                                     for cell in rule.engine(rule.rest) if cell not in cells]
+                else:
+                    want_expects += [(read, placed.world_cell(cell), home[cell].canonical())
+                                     for cell in rule.engine(rule.rest)]
+            want_same.append(("first", f"{prefix}_4", given[label]["box"]))
+        rule = FLYER_RULES["seven-segment display"]
+        placed = given["seven-segment display"]["placed"]
+
+        def lamps(read, code):
+            return [(read, placed.world_cell(rule.LAMPS[seg]), BlockState.parse(
+                f"minecraft:redstone_lamp[lit={'true' if seg in rule.TABLE[code] else 'false'}]"))
+                for seg in "abcdefg"]
+
+        want_expects += lamps("first", 0)
+        for k, (before, after) in enumerate(zip(DISPLAY_CODES, DISPLAY_CODES[1:]), 1):
+            lever = DISPLAY_LEVERS[before ^ after]
+            want_then += [("use", placed.world_cell(rule.LEVERS[lever])),
+                          ("wait", rule.SETTLE), ("read", f"display_{k}")]
+            want_expects += lamps(f"display_{k}", after)
+        want_same.append(("first", "display_10", given["seven-segment display"]["box"]))
+        want_same += [("first", "last", box) for box in boxes]
+        self.assertEqual(then, want_then)
+        self.assertEqual(rule.SETTLE, 20)
+        self.assertEqual(names, ("first", *(f"level_{k}" for k in range(1, 5)),
+                                 *(f"upright_{k}" for k in range(1, 5)),
+                                 *(f"display_{k}" for k in range(1, 11)), "last"))
+        expects = [(name, cell, state.canonical())
+                   for name, cell, state in bm._expects(args.expect, names, parser)]
+        self.assertEqual(expects, [(name, cell, state.canonical())
+                                   for name, cell, state in want_expects])
+        self.assertEqual(bm._sames(args.same, names, parser), want_same)
+        # Each use and expectation lies in its own machine's box.
+        index = {"level": 0, "upright": 1, "display": 2, "first": 2}
+        for verb, value in then:
+            if verb == "use":
+                self.assertIn(bm._box_index(boxes, value), (0, 1, 2))
+        for name, cell, _ in expects:
+            self.assertEqual(bm._box_index(boxes, cell), index[name.split("_")[0]])
+        self.assertIn(f"through worksite {bm.FLYERS_WORKSITE!r}, accepted: the level flyer "
+                      f"at run, the upright flyer at run, the seven-segment display at "
+                      f"run; finish() found nothing it refuses, and left 2 findings not "
+                      f"judged", out)
+        self.assertIn(f"hash class {given['level flyer']['site']}; measured out_1 34, "
+                      f"back_1 34, out_2 34, back_2 34 ticks; 1 finding not judged", out)
+        self.assertIn(f"hash class {given['upright flyer']['site']}; measured out_1 34, "
+                      f"back_1 34, out_2 34, back_2 38 ticks; 1 finding not judged", out)
+        self.assertIn(f"hash class {given['seven-segment display']['site']}; 0 findings "
+                      f"not judged", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed and nothing launched, one region file
+        seeded -- not the worksite's snapshot -- and nothing written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.flyers_command(world, given, bm.flyers_measures(given))
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait))
+        self.assertEqual(len([step for step in printed if step["op"] == "pull_abs"]), 18)
+        self.assertIn(f"seeded: 3 boxes in {OVERWORLD}, 1 file seeded, 0 puts, "
+                      f"{len(then)} steps after them, a wait of {args.wait} ticks",
+                      out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_a_flyer_from_a_builder_no_worksite_made_is_refused(self):
+        """What the worksite is for: written as the farms' world writes, by
+        a plain Builder over the copy, the level flyer is refused by the
+        writer, and nothing is written."""
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(bm.Worksite, "builder",
+                               lambda site: Builder(site.save, dimension=OVERWORLD)), \
+                self.assertRaises(Refused) as caught:
+            bm.flyers_world(world)
+        self.assertIn("a destructive machine is built only from a worksite's "
+                      "site.builder(), so restore() can take it back", str(caught.exception))
+        save = MinecraftSave.load(world)
+        for label, at in bm.FLYERS_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in FLYER_RULES[label].at(*at).world_cells()), label)
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="tiled")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.flyers_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the level flyer machine was written at tiled, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the flyers' seeded run is asked only of a machine written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family flyers)"))
+
+    def test_a_site_that_is_seamed_taken_or_not_in_air_is_refused_before_a_write(self):
+        """Before any machine is written: the display at a seamed site,
+        naming the shifts onto an interior one; the upright flyer's box over
+        the level flyer's; and a flyer dug into the fixture's ground. Nothing
+        of any machine is written, and the worksite is not accepted."""
+        at = dict(bm.FLYERS_AT)
+        seamed = (-476, 60, 0)
+        corner, size = self._corner_size("seven-segment display", seamed)
+        self.assertIsNone(sc.site_class(corner, size))
+        shifts = ", ".join(str(shift) for shift in sc.nearest_interior(corner, size)[:3])
+        cases = (
+            ({"seven-segment display": seamed},
+             (f"the seven-segment display machine holds dust or a piston and stands at "
+              f"{seamed}, a seamed site, and every such machine of the flyers' world "
+              f"stands at an interior hash class: shift it by one of {shifts}",)),
+            ({"upright flyer": (-487, 72, 40)},
+             ("the upright flyer machine's box", "overlaps the level flyer machine's")),
+            ({"level flyer": (-490, 58, 8)},
+             ("the level flyer machine's box", "holds minecraft:",
+              "in the copy, and every machine of the flyers' world stands in air")))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((label, moved.get(label, at[label])) for label, _ in bm.FLYERS_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with mock.patch.object(bm, "FLYERS_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.flyers_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for label, site in bm.FLYERS_AT:
+                    for cell in FLYER_RULES[label].at(*site).world_cells():
+                        standing = save.get_block(*cell, dimension=OVERWORLD)
+                        self.assertNotIn(None if standing is None else standing.name,
+                                         _FLYER_BLOCKS, (label, cell))
+                (summary,) = list_worksites(world)
+                self.assertFalse(summary.accepted)
+
+    @staticmethod
+    def _corner_size(label, at) -> tuple:
+        placed = FLYER_RULES[label].at(*at)
+        low, high = placed.box(volume=False)
+        return placed.corner(), tuple(b - a + 1 for a, b in zip(low, high))
+
+    def test_what_finish_finds_is_refused_nothing_is_saved_or_accepted(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a flyer away from its rest dock, a finding not judged
+        of no machine's, and one of a machine's of a kind it may not leave
+        (a net of the flyer's) -- is refused in this code's words, what each
+        may leave to the game left out of it; nothing is saved and the
+        worksite is not accepted. The level flyer alone is written, which
+        is all the refusal needs."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'level flyer': not judged: net out: elsewhere")
+            found.machines_not_at_rest.append("machine 'level flyer': 3 blocks out")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                mock.patch.object(bm, "FLYERS_AT", bm.FLYERS_AT[:1]), \
+                self.assertRaises(NBTError) as caught:
+            bm.flyers_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a flyers' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: machine 'level "
+            "flyer': 3 blocks out; not judged: a cell nobody judged; not judged: machine "
+            "'level flyer': not judged: net out: elsewhere"))
+        save = MinecraftSave.load(world)
+        for label, at in bm.FLYERS_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in FLYER_RULES[label].at(*at).world_cells()), label)
+        (summary,) = list_worksites(world)
+        self.assertFalse(summary.accepted)
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_flyers(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"flyers' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--away"], ["--wait", "100"], [self.directory],
+                     ["--make-farms", os.path.join(self.directory, "other")],
+                     ["--then", "use", "1", "2", "3"]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-flyers", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+            self.assertFalse(os.path.exists(new))
+
+
+class FlyerSchematicTests(unittest.TestCase):
+    """The route group 4's design (G5) names past a seamed site, as far as it
+    goes without the game: a level flyer of distance 70, which no catalog
+    sample is, written as a schematic by ``Circuit.to_schematic``, read by
+    the bench's schematic reader with both its flights and both its ports,
+    its rule's ``trip`` read from a scenario file, and compiled by
+    ``bench_cases`` into one case a frame whose circuit declares both
+    flights, turned with the frame; its dry run at a site planned with no
+    game."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.mkdtemp(prefix="bench-flyer-schematic-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.rule = FlyingMachine(70)
+        cls.circuit = cls.rule.circuit()
+        cls.schem = os.path.join(cls.directory, "flyer70.schem")
+        cls.circuit.to_schematic(proven.DATA_VERSION).save(cls.schem)
+        (cls.trip,) = cls.rule.scenarios()
+        cls.path = scenario_file(cls.directory, "trip.json", (cls.trip,))
+
+    def test_the_schematic_reads_back_with_both_flights_and_both_ports(self):
+        read = bm.read_schematic(self.schem)
+        self.assertEqual(read.layout_digest(), self.circuit.layout_digest())
+        self.assertEqual(read.flights, self.circuit.flights)
+        self.assertEqual([(flight.name, flight.port, flight.cycles, flight.after)
+                          for flight in read.flights],
+                         [("out", "launch", 70, None), ("back", "recall", 70, "out")])
+        self.assertEqual(read.ports, self.circuit.ports)
+        self.assertEqual(sorted(read.ports), ["launch", "recall"])
+        self.assertTrue(read.destructive)
+        (scenario,) = bm.load_scenarios([self.path], read)
+        self.assertEqual(scenario, self.trip)
+
+    def test_bench_cases_compile_a_case_a_frame_declaring_both_flights(self):
+        """At every frame one case, its scenario the trip, runnable by the
+        protocol; the flights gate 8 is handed for it (``_FLIGHTS``) both of
+        the circuit's, each cycle cell the layout cell its piston stands in
+        as that frame turns the circuit, and each step the frame's turn of
+        the rule's."""
+        read = bm.read_schematic(self.schem)
+        scenarios = bm.load_scenarios([self.path], read)
+        cases = bm.bench_cases(read, scenarios, name=bm.DEFAULT_NAME, frames=FRAMES)
+        self.assertEqual([(case.facing, case.mirrored) for case in cases], list(FRAMES))
+        for case in cases:
+            with self.subTest(facing=case.facing, mirrored=case.mirrored):
+                self.assertEqual(case.local, self.trip)
+                self.assertEqual(case.pin, self.circuit.layout_digest())
+                self.assertTrue(case.positional)
+                self.assertEqual(pm.runnable_faults(case, proven.DATA_VERSION), [])
+                placed = bm.at_layout(read, case.facing, case.mirrored)
+                zero = placed.world_cell((0, 0, 0))
+                flights = pm._FLIGHTS[case.id]
+                self.assertEqual([flight.name for flight in flights], ["out", "back"])
+                for flight, declared in zip(flights, self.circuit.flights):
+                    self.assertEqual((flight.port, flight.cycles, flight.after),
+                                     (declared.port, declared.cycles, declared.after))
+                    self.assertEqual(flight.cycle, tuple(
+                        (placed.world_cell(cell), word) for cell, word in declared.cycle))
+                    self.assertEqual(flight.step, tuple(
+                        a - b for a, b in zip(placed.world_cell(declared.step), zero)))
+                    self.assertEqual(sorted(flight.carries), sorted(
+                        placed.world_cell(cell) for cell in declared.carries))
+
+    def test_a_dry_run_at_a_site_plans_without_a_game(self):
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        at = (100, 64, 100)
+        placed = self.circuit.turned(Frame(at))
+        low, high = placed.box(volume=False)
+        site = hash_class(low, tuple(b - a + 1 for a, b in zip(low, high)))
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(pm, "bench_digest", return_value=proven.BENCH), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(["--schematic", self.schem, "--scenario", self.path, "--site",
+                            *(str(v) for v in at), "--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn(f"the layout: {self.circuit.layout_digest()}", out.getvalue())
+        self.assertIn(f"the site: the frame origin {at}, {site}", out.getvalue())
+        self.assertIn("bench (south) trip: ", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+
+    def test_a_flight_along_z_at_a_seamed_site_is_benched_as_placed(self):
+        """The route past a seamed site for a flight the schematic's own
+        frame does not fly: the rule placed at the site in the frame it will
+        fly in, west, so it flies south, and that placed circuit written as a
+        schematic. The bench reads it, in its own frame, as a circuit whose
+        flights run along z, its layout digest the placed circuit's own, and
+        standing at the site it is the rule placed west cell for cell, which
+        the motion model replays clean. The trip mapped through the same
+        frame (``Scenario.mapped``, props a quarter turn) loads against it,
+        and the dry run at the site plans the copy at the site's own seamed
+        residue. Nothing in the tool is widened for it: whether the trip
+        passes there is the game's to say, and the session then writes the
+        circuit read back, whose digest the verdict is pinned to."""
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        at = (100, 64, 100)
+        placed = self.circuit.turned(Frame(at, facing="west"))
+        low, high = placed.box(volume=False)
+        site = hash_class(low, tuple(b - a + 1 for a, b in zip(low, high)))
+        self.assertFalse(site.interior, site)
+        schem = os.path.join(self.directory, "flyer70_west.schem")
+        placed.to_schematic(proven.DATA_VERSION).save(schem)
+        read = bm.read_schematic(schem)
+        self.assertEqual(read.layout_digest(), placed.placed_digest())
+        self.assertEqual([(flight.name, flight.port, flight.cycles, flight.step)
+                          for flight in read.flights],
+                         [("out", "launch", 70, (0, 0, 1)),
+                          ("back", "recall", 70, (0, 0, -1))])
+        self.assertEqual(sorted(read.ports), ["launch", "recall"])
+        self.assertTrue(read.destructive)
+        standing = read.turned(Frame(at))
+        self.assertEqual(standing.world_cells(), placed.world_cells())
+        self.assertEqual(motion_check(standing).faults, ())
+
+        origin = standing.world_cell((0, 0, 0))
+
+        def cell(local):
+            return tuple(a - b for a, b in zip(placed.world_cell(local), origin))
+
+        trip = self.trip.mapped(cell, lambda props, block: properties_rotated_cw(props))
+        path = scenario_file(self.directory, "trip_west.json", (trip,))
+        (loaded,) = bm.load_scenarios([path], read)
+        self.assertEqual(loaded, trip)
+        (case,) = bm.bench_cases(read, [loaded], name=bm.DEFAULT_NAME,
+                                 frames=(("south", False),))
+        self.assertEqual(pm.runnable_faults(case, proven.DATA_VERSION), [])
+        self.assertEqual([tuple(flight.step) for flight in pm._FLIGHTS[case.id]],
+                         [(0, 0, 1), (0, 0, -1)])
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(pm, "bench_digest", return_value=proven.BENCH), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(["--schematic", schem, "--scenario", path, "--site",
+                            *(str(v) for v in at), "--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn(f"the layout: {placed.placed_digest()}", out.getvalue())
+        self.assertIn(f"the site: the frame origin {at}, {site}, a residue every "
+                      f"execution stands one more copy at", out.getvalue())
+        self.assertIn("bench (south) trip: ", out.getvalue())
+
+
+class SeededFlyersTests(unittest.TestCase):
+    """The flyers' seeded run the game made, judged again. The world
+    ``bm.flyers_world`` makes -- a padded copy of the 26.3 fixture into
+    which, through the builder of a worksite opened over it,
+    ``Builder.machine`` wrote the level flyer of distance 3 in slime, the
+    upright flyer of distance 3 in honey and the seven-segment display at
+    the default ``proof=``, ``finish()`` run and the worksite accepted --
+    was seeded into the game's test server by the command ``--make-flyers``
+    printed and worked in place: its three boxes read (``first``); each
+    flyer out and back twice, read at each of its vendored measures; the
+    display set to each code of its path and read ``SETTLE`` ticks on; and
+    a last read (``last``). The result, less its timings, is
+    ``fixtures/machines/seeded/flyers.json``, which the steward's run
+    G-seeded vendors.
+
+    The oracle is that file alone: wherever it is not there every test here
+    is red, by name, naming the command that makes it. The world is made
+    again here by the function the run's world was made by
+    (:func:`flyers_copy`), and the run's arguments are those
+    ``bm.flyers_command`` prints for it, read by the bench's own readers."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = None
+        if os.path.exists(FLYERS_RESULT):
+            with open(FLYERS_RESULT, encoding="utf-8") as handle:
+                cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-flyers-seeded-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.given = flyers_copy(cls.directory)
+        cls.save = MinecraftSave.load(cls.directory)
+        cls.measures = bm.flyers_measures(cls.given)
+        parser = bm._parser()
+        command = bm.flyers_command(cls.directory, cls.given, cls.measures)
+        cls.args = parser.parse_args(shlex.split(command)[2:])
+        cls.then = bm._then(cls.args.then, parser)
+        cls.names = bm.read_names(cls.then)
+        cls.boxes = [bm._box(box[:3], box[3:]) for box in cls.args.box]
+        cls.expects = bm._expects(cls.args.expect, cls.names, parser)
+        cls.sames = bm._sames(cls.args.same, cls.names, parser)
+        cls.index = {label: index for index, (label, _) in enumerate(bm.FLYERS_AT)}
+
+    def setUp(self):
+        if self.text is None:
+            self.fail(f"{bm.FLYERS_VENDOR} is not there: the flyers' seeded run has not "
+                      f"been vendored (python tools/bench_machine.py --make-flyers DIR, "
+                      f"then the --seeded command it prints)")
+        self.result = json.loads(self.text)
+
+    def cells(self, label, word) -> dict:
+        return bm._snapshot_cells(self.result["snapshots"][f"{word}_{self.index[label]}"])
+
+    def state(self, label, word, cell) -> BlockState:
+        return BlockState.parse(self.cells(label, word)[cell]).canonical()
+
+    def faults(self, **changed) -> list:
+        asked = {"then": self.then, "expects": self.expects, "same": self.sames,
+                 **changed}
+        return bm.seeded_faults(self.result, self.save, self.boxes,
+                                dimension=OVERWORLD, **asked)
+
+    def test_the_vendored_result_is_the_seeded_run_the_command_names(self):
+        """The result is what the bench vendors of the seeded run of the
+        printed command: a file ``seeded/`` may hold; its id and dimension,
+        no timing kept; each event the step the bench handed the driver, in
+        order -- each box's chunks forced, each lever used, every lever
+        found -- a snapshot of each box at each read, the whole box, no
+        block entity in any; and no entity in any box in any read."""
+        self.assertIn(os.path.basename(FLYERS_RESULT), SEEDED_FILES)
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        self.assertEqual(self.boxes, [self.given[label]["box"] for label, _ in bm.FLYERS_AT])
+        steps = [step for step in bm.seeded_steps(self.boxes, then=self.then,
+                                                  wait=self.args.wait)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for order, (event, step) in enumerate(zip(events, steps)):
+            with self.subTest(event=order, op=event["op"]):
+                for key in sorted(set(event) & set(step)):
+                    self.assertEqual(event[key], step[key], key)
+        uses = [value for verb, value in self.then if verb == "use"]
+        self.assertEqual(len(uses), 18)
+        self.assertEqual(sorted(self.result["snapshots"]),
+                         sorted(f"{word}_{index}" for index in range(len(self.boxes))
+                                for word in self.names))
+        for word in self.names:
+            for index, (low, high) in enumerate(self.boxes):
+                shot = self.result["snapshots"][f"{word}_{index}"]
+                self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+                self.assertEqual(len(shot["cells"]), (high[0] - low[0] + 1)
+                                 * (high[1] - low[1] + 1) * (high[2] - low[2] + 1))
+                self.assertEqual(shot["block_entities"], {})
+        reads = [event for event in events if event["op"] == "entities_abs"]
+        self.assertEqual(len(reads), len(self.names) * len(self.boxes))
+        self.assertEqual([event["entities"] for event in reads], [[]] * len(reads))
+
+    def test_seeded_faults_finds_nothing_again_and_finds_what_is_asked_otherwise(self):
+        """The judge the run was held by finds nothing in the game's result
+        over the world made again: every ``--expect`` and ``--same`` holds.
+        Asked otherwise, it finds what the game held, in this code's words:
+        the level flyer's engine at rest after its first launch, and its box
+        the same after that launch as at ``first``."""
+        self.assertEqual(self.faults(), [])
+        level = self.given["level flyer"]
+        cell = level["cells"]["rest"][0]
+        slime = BlockState.parse("minecraft:slime_block")
+        held = BlockState.parse(self.cells("level flyer", "level_1")[cell])
+        self.assertEqual(self.faults(expects=[("level_1", cell, slime)]), [
+            f"{cell}: --expect asked {slime} in the read level_1, and the game held "
+            f"{held} there"])
+        found = self.faults(same=[("first", "level_1", level["box"])])
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("first", found[0])
+        self.assertIn("level_1", found[0])
+
+    def test_the_first_read_is_byte_for_byte_what_the_writer_stored(self):
+        """Before any lever, the game held each box as the writer stored it,
+        byte for byte: every cell's state the game's own text of the state
+        stored there, and that state the one the circuit settled, air where
+        it writes none -- the display's lamps and torches as code 0 leaves
+        them."""
+        compared = 0
+        for label, _ in bm.FLYERS_AT:
+            written = self.given[label]["placed"].world_cells()
+            with self.subTest(machine=label):
+                for cell, text in self.cells(label, "first").items():
+                    stored = self.save.get_block(*cell, dimension=OVERWORLD)
+                    self.assertEqual(str(stored.canonical()), text, cell)
+                    self.assertEqual(stored.canonical(), written.get(cell, _AIR).canonical(),
+                                     cell)
+                    compared += 1
+        self.assertEqual(compared, sum(
+            len(self.result["snapshots"][f"first_{index}"]["cells"])
+            for index in range(len(self.boxes))))
+
+    def test_each_flyer_docks_far_at_each_launch_and_home_at_each_recall(self):
+        """After each launch every cell of a flyer's engine at its far dock
+        holds its flight pose's state and the rest cells it left are air;
+        after each recall the engine stands at rest as written; its levers
+        as they were last thrown; its box at its last read as at ``first``;
+        and while one machine is worked, the other boxes stand as at
+        ``first``."""
+        for label, prefix in (("level flyer", "level"), ("upright flyer", "upright")):
+            rule = FLYER_RULES[label]
+            placed = self.given[label]["placed"]
+            cells = self.given[label]["cells"]
+            far = rule.circuit().flight_pose("out", rule.distance)
+            local_far = rule.engine(_far(rule))
+            levers = {"launch": False, "recall": False}
+            for k, (lever, _) in enumerate(_flyer_legs(rule), 1):
+                read = f"{prefix}_{k}"
+                levers[lever] = not levers[lever]
+                with self.subTest(machine=label, read=read):
+                    if lever == "launch":
+                        for cell in local_far:
+                            self.assertEqual(self.state(label, read, placed.world_cell(cell)),
+                                             far[cell].canonical(), cell)
+                        for cell in rule.engine(rule.rest):
+                            if cell not in local_far:
+                                self.assertEqual(self.state(label, read,
+                                                            placed.world_cell(cell)), _AIR)
+                    else:
+                        for cell in cells["rest"]:
+                            self.assertEqual(self.state(label, read, cell),
+                                             self.state(label, "first", cell))
+                    for name, on in levers.items():
+                        self.assertEqual(self.state(label, read, cells[name])
+                                         .properties["powered"], str(on).lower())
+                    for other, _ in bm.FLYERS_AT:
+                        if other != label:
+                            self.assertEqual(self.cells(other, read),
+                                             self.cells(other, "first"))
+            self.assertEqual(self.cells(label, f"{prefix}_4"), self.cells(label, "first"))
+            self.assertEqual(self.cells(label, "last"), self.cells(label, "first"))
+
+    def test_the_display_shows_each_code_as_its_table_says(self):
+        """At ``first`` and at each read the display's seven lamps are lit as
+        its table shows the code its levers set, and its levers stand as
+        that code's bits; at its last read, code 0 again, and at ``last``
+        its box is as at ``first``; the flyers stand as at ``first``
+        throughout."""
+        label = "seven-segment display"
+        rule = FLYER_RULES[label]
+        cells = self.given[label]["cells"]
+        reads = ("first", *(f"display_{k}" for k in range(1, 11)))
+        for read, code in zip(reads, DISPLAY_CODES):
+            with self.subTest(read=read, code=code):
+                lit = [self.state(label, read, cell).properties["lit"]
+                       for cell in cells["lamps"]]
+                self.assertEqual(lit, ["true" if seg in rule.TABLE[code] else "false"
+                                       for seg in "abcdefg"])
+                powered = [self.state(label, read, cell).properties["powered"]
+                           for cell in cells["levers"]]
+                self.assertEqual(powered, [str(bool(code & value)).lower()
+                                           for value in (8, 4, 2, 1)])
+                for other in ("level flyer", "upright flyer"):
+                    self.assertEqual(self.cells(other, read), self.cells(other, "first"))
+        self.assertEqual(self.cells(label, "display_10"), self.cells(label, "first"))
+        self.assertEqual(self.cells(label, "last"), self.cells(label, "first"))
 
 
 if __name__ == "__main__":

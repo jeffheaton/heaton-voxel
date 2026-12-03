@@ -254,6 +254,32 @@ scenario's window, never at a tick of its own; a run of the world made
 again need not repeat the one vendored tick for tick, and is held only to
 what the command asks.
 
+**Making the flyers' world** (``--make-flyers DIR``, :func:`flyers_world`):
+a copy of ``fixtures/modern/`` padded wider than the others
+(:data:`FLYERS_PADDING`), a worksite opened over it, and through that
+worksite's ``site.builder()`` the catalog's level flying machine of
+distance 3 in slime, its upright one of distance 3 in honey, resting low,
+and its seven-segment display on stone written by ``Builder.machine`` at the
+default ``proof=``, each at ``run`` at an interior site, chosen and checked
+by ``scenario.site_class``, in air and apart -- the flyers with
+``allow_destruction=True``, since a flyer is destructive and the writer
+refuses one from a Builder no worksite made -- or refused as the writer
+refuses, then ``finish()``, the save and the worksite accepted, made in a
+new directory. The worksite's snapshot stays under ``worksites/``, which
+the seeded run does not seed: :func:`seed_files` names region, entity and
+POI files alone. Each box, the cells its run works and its site are
+printed, with the ``--seeded`` command that works them in place
+(:func:`flyers_command`, :func:`flyers_steps`), the verbs every seeded run
+uses and no other: each flyer's own ``trip``, its launch lever used and the
+engine read whole at its far dock at its vendored ``out`` measure, its
+recall lever used -- the upright flyer's where it hangs, which has no stand
+-- and the engine read at rest at its ``back`` measure, twice, its box at
+the end as at ``first``; the display set to each code of
+:data:`DISPLAY_CODES` in turn, the Gray path's first eight and back at 0
+by 8 (:func:`display_scenario`), its seven lamps read ``SETTLE`` ticks
+after each lever, and its box back at 0 as at ``first``: the one
+``fixtures/machines/seeded/flyers.json`` is vendored by.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -276,6 +302,7 @@ Usage::
     python tools/bench_machine.py --make-clocks DIR
     python tools/bench_machine.py --make-doors DIR
     python tools/bench_machine.py --make-farms DIR
+    python tools/bench_machine.py --make-flyers DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -283,8 +310,9 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 ``--record`` could not write
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
-``--make-clocks``, ``--make-doors``, ``--make-farms``: a directory that is
-there and holds something, or a refusal while the world was made).
+``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``: a
+directory that is there and holds something, or a refusal while the world
+was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -330,11 +358,13 @@ from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FACINGS, FRAMES, LOCAL_FAMILY, Expect, Grow, Holds, Put, Sample, Scenario, Snapshot,
     Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
+from heaton_voxel.craft.build.machines.displays import GRAY, LEVER_VALUES  # noqa: E402
 from heaton_voxel.craft.build.machines.timing import DaylightClock  # noqa: E402
 from heaton_voxel.craft.contents import (  # noqa: E402
     MINECART_KINDS, Contents, Occupant, kind_of)
 from heaton_voxel.craft.errors import Refused  # noqa: E402
 from heaton_voxel.craft.geometry import Frame  # noqa: E402
+from heaton_voxel.craft.worksite import Worksite  # noqa: E402
 from heaton_voxel.nbt import (  # noqa: E402
     TAG_DOUBLE, TAG_FLOAT, NBTError, TagByte, TagCompound, TagDouble, TagFloat, TagList,
     TagString)
@@ -3248,8 +3278,10 @@ def _door_finding(line: str, machine) -> str | None:
     it is ``machine``'s own and of a kind :data:`DOORS_LEFT` names: ``net``,
     a net of it; ``piston``, a piston of it that declares no stroke, or two
     that move through one cell; ``reader``, a comparator of its reading an
-    item frame; ``nets``, its saying it declares none. None otherwise."""
-    prefix = f"machine {machine['placed'].name!r}: not judged: "
+    item frame; ``nets``, its saying it declares none. None otherwise. A
+    machine written under a ``name=`` of its own carries it as ``label``,
+    which its findings name it by."""
+    prefix = f"machine {machine.get('label') or machine['placed'].name!r}: not judged: "
     if not line.startswith(prefix):
         return None
     rest = line[len(prefix):]
@@ -3896,6 +3928,316 @@ def farms_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The flyers' world: two flying machines and the seven-segment display as
+# the writer writes them through a worksite's builder, worked in place
+# --------------------------------------------------------------------------
+
+#: Each machine the flyers' world holds, in the order it is written and
+#: worked, by the label it is written under (``Builder.machine(name=)``),
+#: with the floor block it stands on, unturned. The two flyers are one rule
+#: whose circuits share a name, so each is written under a label of its own,
+#: which ``finish()`` names it by. Every one floats in air, over the 26.3
+#: fixture's two chunks of ground, whose ground tops out at y=65, or over
+#: the padding round them (:data:`FLYERS_PADDING`); each stands 16 blocks
+#: or more inside the chunks the copy stores, since the writer reads that
+#: far round a machine whose lever a calibrated sculk sensor could hear;
+#: each flyer inside one chunk, so its flight crosses no chunk border;
+#: three cells of air or more lie between the boxes; and each, holding dust
+#: or a piston, stands at an interior hash class -- both flyers' 4 and the
+#: display's 9 -- where its verdicts, run at all 256, cover it.
+FLYERS_AT = (("level flyer", (-490, 72, 40)),
+             ("upright flyer", (-475, 72, 40)),
+             ("seven-segment display", (-476, 72, 22)))
+#: The catalog sample each label writes: its rule, and the attributes that
+#: tell its samples apart. Both flyers at distance 3, the longest the game
+#: ran; the level one in slime and the upright one, resting low, in honey,
+#: so each sticky block is worked in place; the display its one sample, on
+#: stone.
+FLYER_SAMPLES = {
+    "level flyer": ("FlyingMachine", (("distance", 3), ("heading", "level"),
+                                      ("sticky", "slime"))),
+    "upright flyer": ("FlyingMachine", (("distance", 3), ("heading", "up"),
+                                        ("sticky", "honey"))),
+    "seven-segment display": ("SevenSegment", ())}
+#: The prefix of the reads each machine's steps take (:func:`clock_steps`),
+#: by label.
+FLYERS_PREFIXES = {"level flyer": "level", "upright flyer": "upright",
+                   "seven-segment display": "display"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_door_finding`): each flyer its saying it declares no net, an
+#: observer's pulse being what carries its signal; the display, whose four
+#: nets the static checks judge, nothing.
+FLYERS_LEFT = {"level flyer": ("nets",), "upright flyer": ("nets",),
+               "seven-segment display": ()}
+#: The corners of the finished air chunks the flyers' world pads the
+#: fixture with: wider than :data:`SEEDED_PADDING`, so the display, 29 by
+#: 22, stands 16 blocks inside them: its box starts at z=1, so its reach
+#: ends at z=-15, and one row of chunks north of z=0 is all it needs.
+#: Every chunk lies in the regions ``r.-1.-1`` and ``r.-1.0``; the
+#: worksite is opened over all of it.
+FLYERS_PADDING = ((-512, 0, -16), (-449, 0, 63))
+#: The worksite the flyers' world is written under. A flyer is destructive,
+#: and the writer refuses a destructive circuit from a Builder no worksite
+#: made; its snapshot sits under ``worksites/``, which a seeded run does
+#: not seed (:func:`seed_files` names region, entity and POI files alone).
+FLYERS_WORKSITE = "seeded-flyers"
+#: The codes the display is set to in the seeded run, in order, one lever a
+#: step: the first eight of the Gray path after 0, the scenario's own --
+#: 1, 3, 2, 6, 7, 5, 4 and 12, every lever thrown on once -- then 8, the
+#: four lever thrown back, and 0, the path's own last step: every lamp lit
+#: at 8, and the box back at rest.
+DISPLAY_CODES = (*GRAY[:9], 8, 0)
+#: Where the flyers' seeded run is vendored, from the repository's root.
+FLYERS_VENDOR = "fixtures/machines/seeded/flyers.json"
+
+
+def _flyer_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry and the sample of it the label
+    ``label`` of :data:`FLYERS_AT` writes (:data:`FLYER_SAMPLES`)."""
+    rule_name, attributes = FLYER_SAMPLES[label]
+    entry = next(entry for entry in catalog.RULES if entry.rule == rule_name)
+    found = catalog.samples(entry)
+    for attribute, value in attributes:
+        found = [rule for rule in found if getattr(rule, attribute) == value]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {rule_name} the "
+                       f"flyers' world could write as the {label}, and it writes one")
+    return entry, found[0]
+
+
+def _flyer_cells(placed, rule) -> dict:
+    """The world cells of a placed machine of the flyers' world its seeded
+    run names, by role: a flyer's ``launch`` and ``recall`` levers, the
+    eight cells of its engine at rest (``rest``) and at its other dock
+    (``far``); the display's four ``levers``, ``d`` to ``a``, and seven
+    ``lamps``, ``a`` to ``g``. A role of several cells is a tuple, in that
+    order."""
+    if type(rule).__name__ == "FlyingMachine":
+        ports = rule.circuit().ports
+        far = rule.distance - rule.rest
+        local = {"launch": ports["launch"].cell, "recall": ports["recall"].cell,
+                 "rest": rule.engine(rule.rest), "far": rule.engine(far)}
+    else:
+        local = {"levers": tuple(rule.LEVERS[name] for name in "dcba"),
+                 "lamps": tuple(rule.LAMPS[segment] for segment in "abcdefg")}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def flyers_world(directory) -> dict:
+    """The flyers' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`FLYERS_PADDING`) and saved; then a worksite,
+    :data:`FLYERS_WORKSITE`, opened over the padding, and through its
+    ``site.builder()`` the level flyer of distance 3 in slime, the upright
+    flyer of distance 3 in honey, resting low, and the seven-segment display
+    on stone -- each its catalog sample (:func:`_flyer_rule`) -- written by
+    ``Builder.machine`` at the default ``proof=`` on its floor block of
+    :data:`FLYERS_AT`, unturned, under its label (``name=``), each flyer
+    with ``allow_destruction=True``, since a flyer is destructive and the
+    writer refuses one without it or from a Builder no worksite made; its
+    walk left out (the walk to a lever is the hand test's question, and the
+    upright flyer's top lever has no stand); the session finished, saved,
+    and the worksite accepted. The worksite's snapshot stays under
+    ``worksites/``, which the seeded run does not seed.
+
+    Gives ``{label: machine}`` in :data:`FLYERS_AT` order, each machine a
+    dict: ``label``, ``rule`` the sample, ``family`` its catalog family,
+    ``placed`` the placed circuit, ``result`` the writer's result, ``box``
+    the placed circuit's box, volume and all, ``cells`` the world cells its
+    seeded run names (:func:`_flyer_cells`), ``positional`` whether it holds
+    dust or a piston, ``site`` its site's hash class, and ``unjudged`` what
+    ``finish()`` left not judged of it, each finding in words, of the kinds
+    :data:`FLYERS_LEFT` names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and as the worksite's
+    ``open`` refuses; and, as an ``NBTError``, before any machine is
+    written: one holding dust or a piston at a seamed site, naming the
+    shifts onto an interior one, and one whose box overlaps another's,
+    reaches a chunk the copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at a level below
+    ``run``, since the run that works it in place asks the game of what the
+    game ran; and anything ``finish()`` found but what it leaves not judged
+    of a kind :data:`FLYERS_LEFT` names: a block the game will not keep, a
+    machine fault, one not at rest -- a flyer away from its rest dock among
+    them -- and any other finding not judged. A refusal leaves what was made
+    before it in ``directory`` -- the padded world, and the worksite's
+    snapshot once it is opened -- no machine saved, and the worksite not
+    accepted."""
+    fault = _not_new(directory, "the flyers' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*FLYERS_PADDING, dimension=OVERWORLD)
+    save.save()
+    (x0, _, z0), (x1, _, z1) = FLYERS_PADDING
+    worksite = Worksite.open(directory, (x0, z0), (x1, z1), name=FLYERS_WORKSITE,
+                             dimension=OVERWORLD)
+    save = worksite.save
+    chosen = {label: _flyer_rule(label) for label, _ in FLYERS_AT}
+    _check_sites(save, [(label, at, chosen[label][1].at(*at)) for label, at in FLYERS_AT],
+                 "the flyers' world")
+    b = worksite.builder()
+    made = {}
+    for label, at in FLYERS_AT:
+        entry, rule = chosen[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label,
+                           allow_destruction=placed.destructive)
+        if result.proof.level != "run":
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"flyers' seeded run is asked only of a machine written at "
+                           f"run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _flyer_cells(placed, rule), "positional": positional,
+                       "site": site, "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in FLYERS_AT
+                      if _door_finding(line, made[label]) in FLYERS_LEFT[label]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a flyers' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    worksite.accept()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def flyers_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for each flyer of the flyers' world
+    (:func:`flyers_world` gave ``made``), what the vendored record of its
+    layout, at the turn and hand it stands at, measured of each leg of its
+    ``trip`` -- ``out_1``, ``back_1``, ``out_2`` and ``back_2``, its rule's
+    ``arithmetic()`` -- and ``{}`` for the display, whose reads each wait
+    its rule's ``SETTLE`` and measure nothing. Refused (``NBTError``) as
+    :func:`machine_measures` refuses."""
+    found = {}
+    for label, _ in FLYERS_AT:
+        machine = made[label]
+        rule = machine["rule"]
+        if FLYER_SAMPLES[label][0] != "FlyingMachine":
+            found[label] = {}
+            continue
+        _, _, scenario = case_scenario(rule, "trip")
+        found[label] = _vendored_measures(label, machine["placed"], scenario,
+                                          machine["family"], tuple(rule.arithmetic()))
+    return found
+
+
+def display_scenario(rule) -> Scenario:
+    """The display's steps in the flyers' seeded run, as a scenario of the
+    unturned display ``rule`` (a ``SevenSegment``), named ``seeded``: its
+    own scenario's opening -- ``Snapshot("rest")``, ``Wake()``,
+    ``Unchanged("rest")`` and its seven lamps as code 0 shows them -- then,
+    for each step of :data:`DISPLAY_CODES`, a ``Use`` of the one lever that
+    changes, ``Wait(rule.SETTLE)`` and the seven lamps as ``rule.TABLE``
+    shows the new code, read at that tick; then ``Unchanged("rest",
+    name="restored")``. Its steps up to code 12 are the rule's own
+    ``count``'s. Refused (``NBTError``): a step of :data:`DISPLAY_CODES`
+    that changes no lever or more than one."""
+    def reads(code: int) -> list:
+        lit = rule.TABLE[code]
+        return [Expect(rule.LAMPS[segment],
+                       {"lit": "true" if segment in lit else "false"})
+                for segment in "abcdefg"]
+
+    steps = [Snapshot("rest"), Wake(), Unchanged("rest"), *reads(DISPLAY_CODES[0])]
+    for before, after in zip(DISPLAY_CODES, DISPLAY_CODES[1:]):
+        lever = next((name for name, value in LEVER_VALUES.items()
+                      if value == before ^ after), None)
+        if lever is None:
+            raise NBTError(f"the display's seeded codes go from {before} to {after}, "
+                           f"which is no one lever's throw")
+        steps += [Use(rule.LEVERS[lever]), Wait(rule.SETTLE), *reads(after)]
+    steps.append(Unchanged("rest", name="restored"))
+    return Scenario("seeded", tuple(steps))
+
+
+def flyers_steps(made, measures) -> tuple:
+    """``(then, expects, same)`` of the flyers' run, in the forms the
+    bench's readers give (:func:`_then`, :func:`_expects` less the state's
+    parse, :func:`_sames`): each machine of :data:`FLYERS_AT` worked in turn
+    through its steps (:func:`clock_steps`, its reads prefixed by
+    :data:`FLYERS_PREFIXES`) -- each flyer through its rule's ``trip``, each
+    ``Still`` a wait to its vendored measure (:func:`flyers_measures`): its
+    launch lever used and the engine read whole at its far dock, the rest
+    cells it left air; its recall lever used and the engine read at rest;
+    the same again; and its box at the end as at ``first`` -- and the
+    display through :func:`display_scenario`, each read its rule's
+    ``SETTLE`` ticks after its lever, its box at the last code, 0, as at
+    ``first``; then every box held to ``first`` at ``last``. Refused
+    (``NBTError``) as :func:`clock_steps` refuses, and a scenario that
+    counts what a container holds, which none of these machines has."""
+    then, expects, same = [], [], []
+    for label, _ in FLYERS_AT:
+        machine = made[label]
+        rule, placed = machine["rule"], machine["placed"]
+        if FLYER_SAMPLES[label][0] == "FlyingMachine":
+            _, _, scenario = case_scenario(rule, "trip")
+        else:
+            scenario = display_scenario(rule)
+        steps = clock_steps(FLYERS_PREFIXES[label], placed, scenario,
+                            measures=measures.get(label), run="flyers'")
+        if steps[3]:
+            raise NBTError(f"the {label} scenario {scenario.name} counts what a "
+                           f"container holds, which the flyers' run does not ask")
+        then += steps[0]
+        expects += steps[1]
+        same += steps[2]
+    same += [("first", "last", _box(*made[label]["box"])) for label, _ in FLYERS_AT]
+    return then, expects, same
+
+
+def flyers_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the flyers' run over the world in
+    ``directory`` (:func:`flyers_world` gave ``made``;
+    :func:`flyers_measures` ``measures``): every machine's box; the steps of
+    :func:`flyers_steps` -- the level flyer out and back twice, read whole
+    at its far dock at each ``out`` measure and at rest at each ``back``,
+    its box at the end as at ``first``; the upright flyer the same, its top
+    lever used where it hangs, which has no stand; the display set to each
+    code of :data:`DISPLAY_CODES` in turn, its seven lamps read
+    ``SETTLE`` ticks after each lever, and its box back at 0 as at
+    ``first`` -- with their expectations; a wait of :data:`SEEDED_WAIT` and
+    every box at ``last`` as at ``first``; vendored at
+    :data:`FLYERS_VENDOR`. It uses the verbs every seeded run uses:
+    ``use``, ``wait`` and ``read``, ``--expect`` and ``--same``."""
+    then, expects, same = flyers_steps(made, measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", FLYERS_VENDOR]
+    return _seeded_command(directory, [made[label]["box"] for label, _ in FLYERS_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -4003,6 +4345,11 @@ def _parser() -> argparse.ArgumentParser:
                         help="make the farms' world in DIR, a new directory, and "
                              "print the --seeded command that puts the smelter array, "
                              "the cane farm and the pumpkin farm to work in place")
+    parser.add_argument("--make-flyers", metavar="DIR",
+                        help="make the flyers' world in DIR, a new directory, through "
+                             "a worksite's builder, and print the --seeded command "
+                             "that flies the two flying machines and sets the "
+                             "seven-segment display in place")
     return parser
 
 
@@ -4573,6 +4920,69 @@ def run_make_farms(args, parser) -> int:
     print(f"  {command}")
     return 0
 
+def run_make_flyers(args, parser) -> int:
+    """``--make-flyers DIR``: the flyers' world made in ``DIR``
+    (:func:`flyers_world`), through a worksite's builder, each machine's
+    box, the cells its run works, its site and what ``finish()`` left to
+    the game printed, and the ``--seeded`` command that works them in place
+    (:func:`flyers_command`), from the repository's root, its ticks each
+    flyer's vendored measures (:func:`flyers_measures`) and the display's
+    ``SETTLE``. It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_flyers"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-flyers makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_flyers
+    fault = _not_new(directory, "the flyers' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = flyers_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = flyers_measures(made)
+        command = flyers_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the flyers' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in FLYERS_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in FLYERS_AT)
+    print(f"made the flyers' world in {directory} through worksite "
+          f"{FLYERS_WORKSITE!r}, accepted: {levels}; finish() found nothing it "
+          f"refuses, and left {_count(unjudged, 'finding', 'findings')} not judged: "
+          f"a flyer's nets, which an observer's pulse carries, which the seeded "
+          f"run asks of the game; the worksite's snapshot is not seeded")
+    for label, _ in FLYERS_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures.get(label, {}).items())
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; hash class {machine['site']}"
+              + (f"; measured {ticks} ticks" if ticks else "")
+              + f"; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -4804,6 +5214,8 @@ def main(argv=None) -> int:
         return run_make_doors(args, parser)
     if args.make_farms is not None:
         return run_make_farms(args, parser)
+    if args.make_flyers is not None:
+        return run_make_flyers(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

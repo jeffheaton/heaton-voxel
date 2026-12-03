@@ -1138,6 +1138,66 @@ class ResolveTests(unittest.TestCase):
             self.assertNotIn(why, source)
 
 
+    def test_a_dropped_sticky_return_takes_its_arm_and_pulls_nothing(self):
+        """``checkIfExtend``'s event 2 (97-201) and ``triggerEvent``
+        360-420 (javap, 26.3): a sticky piston whose power ends while what
+        it pushed is still moving ends that block's travel where it is and
+        pulls nothing. The same pose without ``dropping`` pulls."""
+        cells = {O: STICKY_OUT, at(1): ARM_EAST, at(2): STONE}
+        view = view_of(cells)
+        self.assertEqual(motion.resolve(view, O, extending=False),
+                         motion.PushSet(O, "east", False, (at(2),), (), True))
+        found = motion.resolve(view, O, extending=False, dropping=True)
+        self.assertEqual((found.piston, found.facing, found.extending, found.to_push,
+                          found.to_destroy, found.sticky),
+                         (O, "east", False, (), (), True))
+        self.assertTrue(found.unpulled.startswith(
+            "left where its extension put it: a dropped return"), found.unpulled)
+        self.assertEqual(found.swept(), (at(1),))
+        after = view.with_cells(motion.apply(view, found))
+        self.assertEqual((after.state(O), after.state(at(1)).name,
+                          after.state(at(2)).name), (state(STICKY_IN), AIR, STONE))
+        # Whatever stands two before it is not read: obsidian, a moving
+        # piston, air, a cell not read.
+        for ahead in (OBSIDIAN, MOVING_EAST, AIR):
+            with self.subTest(ahead=ahead):
+                dropped = motion.resolve(view_of({O: STICKY_OUT, at(1): ARM_EAST,
+                                                  at(2): ahead}), O,
+                                         extending=False, dropping=True)
+                self.assertEqual(dropped.to_push, ())
+                self.assertTrue(dropped.unpulled.startswith("left where"))
+        view = view_of({O: STICKY_OUT, at(1): ARM_EAST}, elsewhere=None)
+        self.assertIsInstance(motion.resolve(view, O, extending=False), Unknown)
+        self.assertTrue(motion.resolve(view, O, extending=False, dropping=True)
+                        .unpulled.startswith("left where"))
+
+    def test_a_dropped_return_is_otherwise_a_return(self):
+        """A plain piston's dropped return is its ordinary return; a
+        retracted piston is retracted already; the arm is read as before."""
+        for arm in (PLAIN_ARM, AIR):
+            with self.subTest(arm=arm):
+                cells = {O: PISTON_OUT, at(1): arm, at(2): STONE}
+                self.assertEqual(
+                    motion.resolve(view_of(cells), O, extending=False, dropping=True),
+                    motion.resolve(view_of(cells), O, extending=False))
+        found = travel_of({}, extending=False, piston_state=STICKY_IN)
+        self.assertEqual(motion.resolve(view_of({O: STICKY_IN}), O, extending=False,
+                                        dropping=True), found)
+        self.assertEqual(found.reason, "retracted")
+        view = view_of({O: STICKY_OUT, at(1): MOVING_EAST})
+        self.assertIsInstance(motion.resolve(view, O, extending=False, dropping=True),
+                              Unknown)
+
+    def test_only_a_return_drops(self):
+        view = view_of({O: STICKY_IN})
+        with self.assertRaises(NBTError):
+            motion.resolve(view, O, extending=True, dropping=True)
+        for dropping in (1, "yes", None):
+            with self.subTest(dropping=dropping):
+                with self.assertRaises(NBTError):
+                    motion.resolve(view, O, extending=False, dropping=dropping)
+
+
 class PushSetTests(unittest.TestCase):
     """What a push set says of its cells, each worked out by hand from
     ``moveBlocks`` (javap, 26.3)."""
@@ -1429,6 +1489,36 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(len(motion.replay(view, iter([(O, True)]))), 1)
 
 
+    def test_a_travel_has_a_third_field_that_defaults_to_no_drop(self):
+        self.assertEqual(motion.Travel._fields, ("piston", "extending", "dropping"))
+        self.assertEqual(motion.Travel(O, True), (O, True, False))
+
+    def test_a_triple_or_a_travel_drops_and_a_pair_reads_as_before(self):
+        cells = {O: STICKY_IN, at(1): STONE}
+        view = view_of(cells)
+        pairs = motion.replay(view, ((O, True), (O, False)))
+        self.assertEqual(pairs[1].travel, motion.Travel(O, False, False))
+        self.assertEqual(pairs[1].result.to_push, (at(2),))
+        for travels in (((O, True), (O, False, True)),
+                        (motion.Travel(O, True), motion.Travel(O, False, True))):
+            with self.subTest(travels=travels):
+                done = motion.replay(view, travels)
+                self.assertEqual(done[1].travel, motion.Travel(O, False, True))
+                self.assertEqual(done[1].result.to_push, ())
+                self.assertEqual(done[1].view.state(at(2)).name, STONE)
+                self.assertEqual(done[1].view.state(O), state(STICKY_IN))
+        self.assertEqual(motion.check(view, ((O, True), (O, False, True)),
+                                      claimed={at(1), at(2)}), [])
+
+    def test_an_extension_that_drops_and_a_fourth_field_are_refused(self):
+        view = view_of({O: STICKY_IN})
+        for travels in ([(O, True, True)], [motion.Travel(O, True, True)],
+                        [(O, False, "yes")], [(O, False, False, False)]):
+            with self.subTest(travels=travels):
+                with self.assertRaises(NBTError):
+                    motion.replay(view, travels)
+
+
 class VolumeTests(unittest.TestCase):
     """``working_volume``: every cell the travels write but the pistons'."""
 
@@ -1518,6 +1608,245 @@ class CheckTests(unittest.TestCase):
             motion.check(view, ((O, True),), claimed=(), pops=[(1, 2)])
 
 
+LEVER_SOUTH = "minecraft:lever[face=wall,facing=south,powered=false]"
+LEVER_NORTH = "minecraft:lever[face=wall,facing=north,powered=false]"
+LEVER_EAST = "minecraft:lever[face=wall,facing=east,powered=false]"
+LEVER_WEST = "minecraft:lever[face=wall,facing=west,powered=false]"
+COBBLE = "minecraft:cobblestone"
+
+
+def _engine(k, sticky=SLIME, *, plain=False):
+    """The level engine of the flying machine (DESIGN 4.1, core set group
+    4), its trailing slime at ``x = k + 1``: as the game left it docked at
+    every offset in ``proto/fly.py``'s runs (2026-12-01)."""
+    lead = "minecraft:piston" if plain else "minecraft:sticky_piston"
+    return {at(k + 1, 1, 0): sticky, at(k + 2, 1, 0): sticky,
+            at(k + 1, 1, 1): "minecraft:observer[facing=west,powered=false]",
+            at(k + 2, 1, 1): "minecraft:sticky_piston[extended=false,facing=east]",
+            at(k + 3, 1, 0): f"{lead}[extended=false,facing=west]",
+            at(k + 4, 1, 0): "minecraft:observer[facing=east,powered=false]",
+            at(k + 3, 1, 1): sticky, at(k + 4, 1, 1): sticky}
+
+
+def _level(d, sticky=SLIME, *, plain=False, extra=None):
+    """The level layout at rest: obsidian and a lever at each dock, the
+    corridor ``x`` 5 to ``d + 4`` empty."""
+    cells = {at(0, 1, 0): OBSIDIAN, at(0, 1, 1): LEVER_SOUTH,
+             at(d + 5, 1, 1): OBSIDIAN, at(d + 5, 1, 0): LEVER_NORTH,
+             **_engine(0, sticky, plain=plain)}
+    cells.update(extra or {})
+    return cells
+
+
+def _upright_engine(k, sticky=SLIME):
+    return {at(0, k + 1): sticky, at(0, k + 2): sticky,
+            at(1, k + 1): "minecraft:observer[facing=down,powered=false]",
+            at(1, k + 2): "minecraft:sticky_piston[extended=false,facing=up]",
+            at(0, k + 3): "minecraft:sticky_piston[extended=false,facing=down]",
+            at(0, k + 4): "minecraft:observer[facing=up,powered=false]",
+            at(1, k + 3): sticky, at(1, k + 4): sticky}
+
+
+def _upright(d, sticky=SLIME):
+    """The upright layout resting low: obsidian on the floor and its lever,
+    the top stop, the lamp the top observer watches, and the top lever."""
+    return {at(0, 0): OBSIDIAN, at(1, 0): LEVER_EAST,
+            at(1, d + 5): OBSIDIAN, at(0, d + 5): "minecraft:redstone_lamp[lit=false]",
+            at(1, d + 6): OBSIDIAN, at(0, d + 6): LEVER_WEST,
+            **_upright_engine(0, sticky)}
+
+
+#: Each cycle: the trailing half's piston pushes the lead half and drops
+#: its return; the lead half's piston reaches back and pulls the trailing
+#: half up (DESIGN 4.1's flights, the cells as each travel finds its
+#: piston in the first cycle).
+LEVEL_OUT = (((2, 1, 1), True), ((2, 1, 1), False, True),
+             ((4, 1, 0), True), ((4, 1, 0), False))
+UPRIGHT_UP = (((1, 2, 0), True), ((1, 2, 0), False, True),
+              ((0, 4, 0), True), ((0, 4, 0), False))
+
+
+def _level_back(d):
+    return (((d + 3, 1, 0), True), ((d + 3, 1, 0), False, True),
+            ((d + 1, 1, 1), True), ((d + 1, 1, 1), False))
+
+
+def _upright_down(d):
+    return (((0, d + 3, 0), True), ((0, d + 3, 0), False, True),
+            ((1, d + 1, 0), True), ((1, d + 1, 0), False))
+
+
+class FlightTests(unittest.TestCase):
+    """``flight``: the flying machine's engine replayed cycle by cycle
+    until a stop holds it, the vectors of the group's ``proto/model_fly.py``
+    and ``review/mv.py`` (the scratch flight, no game), each the pose the
+    game left in ``proto/fly.py``, ``fly2.py`` and ``review/rv.py``."""
+
+    def holds(self, view, cells, box):
+        """Every cell of ``box`` holds what ``cells`` lays, and air else."""
+        want = view_of(cells)
+        wrong = [cell for cell in box if view.state(cell) != want.state(cell)]
+        self.assertEqual(wrong, [])
+
+    def jammed(self, flown, piston, at_cell):
+        """The stop is the resolver's, in a jammed piston's words over the
+        view the flight stopped over."""
+        stop = flown.stop
+        self.assertIsInstance(stop, motion.Blocked)
+        self.assertEqual((stop.piston, stop.reason, stop.at), (piston, "blocked", at_cell))
+        facing = redstone._properties(flown.view.state(piston))["facing"]
+        self.assertEqual(str(stop), redstone._blocked_words(
+            flown.view, piston, facing, True, "blocked", at_cell))
+        self.assertEqual(str(stop), f"the line the piston at {piston} pushes meets "
+                                    f"minecraft:obsidian at {at_cell}: it is IMMOVEABLE")
+        self.assertEqual(flown.torn, "")
+
+    def test_the_level_engine_flies_to_the_far_stop_and_back(self):
+        for d, sticky in ((1, SLIME), (3, SLIME), (8, SLIME), (3, HONEY)):
+            with self.subTest(d=d, sticky=sticky):
+                cells = _level(d, sticky)
+                box = [at(x, y, z) for x in range(-1, d + 8) for y in range(0, 3)
+                       for z in range(-1, 3)]
+                out = motion.flight(view_of(cells), LEVEL_OUT, (1, 0, 0), limit=d + 4)
+                self.assertEqual(out.cycles, d)
+                self.jammed(out, at(d + 2, 1, 1), at(d + 5, 1, 1))
+                self.assertEqual(len(out.replayed), 4 * d + 1)
+                self.assertIsInstance(out.replayed[-1].result, motion.Blocked)
+                docked = {**{c: b for c, b in cells.items()
+                             if c not in _engine(0, sticky)}, **_engine(d, sticky)}
+                self.holds(out.view, docked, box)
+                back = motion.flight(out.view, _level_back(d), (-1, 0, 0),
+                                     limit=d + 4)
+                self.assertEqual(back.cycles, d)
+                self.jammed(back, at(3, 1, 0), at(0, 1, 0))
+                self.holds(back.view, cells, box)
+
+    def test_the_upright_engine_flies_to_the_top_and_back(self):
+        for d in (1, 3, 8):
+            with self.subTest(d=d):
+                cells = _upright(d)
+                box = [at(x, y, z) for x in range(-1, 3) for y in range(-1, d + 8)
+                       for z in range(-1, 2)]
+                up = motion.flight(view_of(cells), UPRIGHT_UP, (0, 1, 0), limit=d + 4)
+                self.assertEqual(up.cycles, d)
+                self.jammed(up, at(1, d + 2), at(1, d + 5))
+                docked = {**{c: b for c, b in cells.items()
+                             if c not in _upright_engine(0)}, **_upright_engine(d)}
+                self.holds(up.view, docked, box)
+                down = motion.flight(up.view, _upright_down(d), (0, -1, 0),
+                                     limit=d + 4)
+                self.assertEqual(down.cycles, d)
+                self.jammed(down, at(0, 3), at(0, 0))
+                self.holds(down.view, cells, box)
+
+    def test_the_twin_flies_one_whole_cycle_and_tears(self):
+        """The lead half's piston plain: it reaches back and pulls nothing,
+        so the trailing half is left behind and cycle 2 finds no piston."""
+        flown = motion.flight(view_of(_level(3, plain=True)), LEVEL_OUT, (1, 0, 0),
+                              limit=8)
+        self.assertEqual((flown.cycles, flown.stop), (1, None))
+        self.assertEqual(flown.torn, "cycle 2, travel 1: no piston stands at "
+                                     "(3, 1, 1), where the cycle names one: it holds "
+                                     "minecraft:air")
+        self.assertEqual(len(flown.replayed), 4)
+        self.assertEqual(flown.replayed[-1].result.unpulled, "")
+        self.assertEqual(flown.view.state(at(2, 1, 1)).name, "minecraft:sticky_piston")
+
+    def test_a_block_ahead_of_the_slime_row_strands_the_engine_short(self):
+        """Pushed to the far stop, the cobblestone holds the engine one
+        block short of its dock: ``d - 1`` cycles."""
+        d = 3
+        flown = motion.flight(view_of(_level(d, extra={at(6, 1, 1): COBBLE})),
+                              LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(flown.cycles, d - 1)
+        self.jammed(flown, at(d + 1, 1, 1), at(d + 5, 1, 1))
+        self.assertEqual(flown.view.state(at(7, 1, 1)).name, COBBLE)
+        self.assertEqual(flown.view.state(at(8, 1, 0)), state(LEVER_NORTH))
+        for cell, block in _engine(d - 1).items():
+            self.assertEqual(flown.view.state(cell), state(block), cell)
+
+    def test_a_block_ahead_of_the_observer_row_pops_the_far_lever(self):
+        d = 3
+        flown = motion.flight(view_of(_level(d, extra={at(6, 1, 0): COBBLE})),
+                              LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(flown.cycles, d)
+        self.jammed(flown, at(d + 2, 1, 1), at(d + 5, 1, 1))
+        self.assertEqual(flown.view.state(at(8, 1, 0)).name, COBBLE)
+        last = flown.replayed[4 * (d - 1):4 * d]
+        self.assertEqual([done.result.to_destroy for done in last],
+                         [(at(8, 1, 0),), (), (), ()])
+        earlier = [done.result.to_destroy for done in flown.replayed[:4 * (d - 1)]]
+        self.assertEqual(earlier, [()] * (4 * (d - 1)))
+
+    def test_a_chest_in_the_corridor_stops_it_short(self):
+        flown = motion.flight(view_of(_level(3, extra={at(6, 1, 1): CHEST})),
+                              LEVEL_OUT, (1, 0, 0), limit=8)
+        self.assertEqual(flown.cycles, 1)
+        self.assertEqual((flown.stop.piston, flown.stop.reason, flown.stop.at),
+                         (at(3, 1, 1), "blocked", at(6, 1, 1)))
+        self.assertEqual(str(flown.stop),
+                         f"the line the piston at (3, 1, 1) pushes meets {state(CHEST)} "
+                         f"at (6, 1, 1): it holds a block entity")
+        self.assertEqual(flown.view.state(at(6, 1, 1)), state(CHEST))
+
+    def test_the_limit_ends_an_unstopped_flight(self):
+        flown = motion.flight(view_of(_level(8)), LEVEL_OUT, (1, 0, 0), limit=3)
+        self.assertEqual((flown.cycles, flown.stop, flown.torn), (3, None, ""))
+        self.assertEqual(len(flown.replayed), 12)
+        for cell, block in _engine(3).items():
+            self.assertEqual(flown.view.state(cell), state(block), cell)
+
+    def test_what_tears_it_is_said_and_never_refused(self):
+        # A travel that cannot be judged: the cells beside the slime unread.
+        flown = motion.flight(view_of(_level(3), elsewhere=None), LEVEL_OUT,
+                              (1, 0, 0), limit=8)
+        self.assertEqual((flown.cycles, flown.stop), (0, None))
+        self.assertTrue(flown.torn.startswith(
+            "cycle 1, travel 1: what it moves cannot be judged: "), flown.torn)
+        self.assertIsInstance(flown.replayed[-1].result, Unknown)
+        # A piston already where its first travel would take it tears it:
+        # the cycle does not fit the engine; no dock stopped it.
+        flown = motion.flight(view_of(_level(3)), (((2, 1, 1), False),), (1, 0, 0),
+                              limit=8)
+        self.assertEqual((flown.cycles, flown.stop), (0, None))
+        self.assertEqual(flown.torn, "cycle 1, travel 1: the piston at (2, 1, 1) is "
+                                     "retracted already: there is nothing to retract")
+        # A later travel blocked: the lead piston asked to retract first.
+        flown = motion.flight(view_of(_level(3)),
+                              (((2, 1, 1), True), ((4, 1, 0), False)), (1, 0, 0),
+                              limit=8)
+        self.assertEqual(flown.torn, "cycle 1, travel 2: the piston at (4, 1, 0) is "
+                                     "retracted already: there is nothing to retract")
+        self.assertEqual(flown.view.state(at(2, 1, 1)).name, "minecraft:sticky_piston")
+        self.assertEqual(flown.view.state(at(3, 1, 1)), state(ARM_EAST))
+        # A later travel blocked by the resolver itself tears it too: only a
+        # cycle's first travel stops on a block in the way.
+        flown = motion.flight(view_of({O: "minecraft:sticky_piston[extended=false,"
+                                          "facing=east]",
+                                       at(0, 0, 1): PISTON, at(1, 0, 1): OBSIDIAN}),
+                              ((O, True), ((0, 0, 1), True)), (1, 0, 0), limit=3)
+        self.assertEqual((flown.cycles, flown.stop), (0, None))
+        self.assertEqual(flown.torn, "cycle 1, travel 2: the piston at (0, 0, 1) cannot "
+                                     "push minecraft:obsidian at (1, 0, 1): it is "
+                                     "IMMOVEABLE")
+        self.assertEqual(flown.replayed[-1].result.reason, "start")
+
+    def test_what_it_is_given_is_checked(self):
+        view = view_of(_level(3))
+        for cycle, step, limit in (((), (1, 0, 0), 3), ("ab", (1, 0, 0), 3),
+                                   (LEVEL_OUT, (1, 0), 3), (LEVEL_OUT, (1, 0, 0), 0),
+                                   (LEVEL_OUT, (1, 0, 0), True),
+                                   (LEVEL_OUT, (1, 0, 0), 2.0),
+                                   ([((2, 1, 1), True, True)], (1, 0, 0), 3),
+                                   # refused before anything replays, though the
+                                   # first travel would tear the flight
+                                   ([((9, 9, 9), True), ((2, 1, 1), True, True)],
+                                    (1, 0, 0), 3)):
+            with self.subTest(cycle=cycle, step=step, limit=limit):
+                with self.assertRaises(NBTError):
+                    motion.flight(view, cycle, step, limit=limit)
+
+
 class DescribeTests(unittest.TestCase):
     """``describe``: a replay in words, ending with ``D7``."""
 
@@ -1573,6 +1902,51 @@ class DescribeTests(unittest.TestCase):
         text = motion.describe(motion.replay(
             view_of({O: STICKY_OUT, at(1): ARM_EAST}), ((O, False),)))
         self.assertIn("retracts and pulls nothing: nothing stands two before it", text)
+
+    def test_a_dropped_return_says_what_it_left(self):
+        view = view_of({O: STICKY_OUT, at(1): ARM_EAST, at(2): STONE})
+        text = motion.describe(motion.replay(view, ((O, False, True),)))
+        self.assertIn("travel 0: the piston at (0, 0, 0) retracts and pulls nothing: "
+                      "left where its extension put it", text)
+        self.assertTrue(text.endswith(motion.D7))
+
+    def test_a_flight_says_how_it_ended(self):
+        flown = motion.flight(view_of(_level(1)), LEVEL_OUT, (1, 0, 0), limit=4)
+        lines = motion.describe(flown).splitlines()
+        self.assertEqual(lines[0],
+                         "a flight of 1 whole cycle, then stopped: the first travel of "
+                         "cycle 2 (travel 4 below) does not go: the line the piston at (3, 1, 1) pushes "
+                         "meets minecraft:obsidian at (6, 1, 1): it is IMMOVEABLE")
+        self.assertEqual(lines[1], "travel 0: the piston at (2, 1, 1) extends, moving "
+                                   "4 blocks and popping 0 blocks")
+        self.assertTrue(any(line.startswith("travel 4: the piston at (3, 1, 1) does "
+                                            "not extend: the line") for line in lines))
+        self.assertEqual(lines[-1], motion.D7)
+        twin = motion.flight(view_of(_level(3, plain=True)), LEVEL_OUT, (1, 0, 0),
+                             limit=4)
+        self.assertEqual(motion.describe(twin).splitlines()[0],
+                         "a flight of 1 whole cycle, then torn at cycle 2, travel 1: no "
+                         "piston stands at (3, 1, 1), where the cycle names one: it "
+                         "holds minecraft:air")
+        far = motion.flight(view_of(_level(8)), LEVEL_OUT, (1, 0, 0), limit=2)
+        self.assertEqual(motion.describe(far).splitlines()[0],
+                         "a flight of 2 whole cycles, then not stopped within the limit "
+                         "of cycles asked")
+        later = motion.flight(view_of(_level(3)),
+                              (((2, 1, 1), True), ((4, 1, 0), False)), (1, 0, 0),
+                              limit=8)
+        lines = motion.describe(later).splitlines()
+        self.assertEqual(lines[0], "a flight of 0 whole cycles, then torn at cycle 1, "
+                                   "travel 2 (travel 1 below): the piston at (4, 1, 0) "
+                                   "is retracted already: there is nothing to retract")
+        self.assertEqual([line for line in lines if line.startswith("travel ")][-1],
+                         "travel 1: the piston at (4, 1, 0) does not retract: the "
+                         "piston at (4, 1, 0) is retracted already: there is nothing "
+                         "to retract")
+        torn = motion.flight(view_of(_level(3)), (((3, 1, 1), True),), (1, 0, 0),
+                             limit=2)
+        self.assertEqual(motion.describe(torn).splitlines()[1:],
+                         ["no travels", motion.D7])
 
     def test_what_is_no_replay_is_refused(self):
         for given in ("text", 5, [1]):

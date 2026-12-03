@@ -139,6 +139,55 @@ three samples are the counts 1, 2 and 3 of one tiling: a sorter of four or
 more kinds is ``tiled`` and one of other kinds stacking to 64 at a count
 that ran ``equivalent``, once its family's run records the tiling.
 
+The core set's fourth group, the flying machine and the display, adds two
+entries in two families of their own. ``FlyingMachine``, in the module
+``flying`` and the family ``flyers``, answers "slime and honey flying
+machines", which names it: an engine of eight blocks -- two observers, two
+sticky pistons and four slime or four honey -- that flies between two
+docks of obsidian, the lever at each dock sending it to the other. Its
+samples are every heading, ``level``, ``up`` and ``down``, by both sticky
+blocks, by distances 1, 2 and 3, eighteen layouts; its twin is the level
+slime machine at distance 3 alone, its lead piston plain. It is built as a
+tiling of one block of corridor, so its entry's depth is ``"F (tiled)"``
+where the row keeps the plan's "F", and a flight of any other distance is
+``tiled`` at an interior site. It declares no net, an observer's pulse
+being play, so it is written only at ``run`` or ``tiled``, and it is
+destructive: written only with ``allow_destruction=True``, from a
+worksite's builder. It is honest about three things. The top lever of an
+upright machine hangs ``distance + 6`` up with nothing to stand on: its
+port is not walked to, the writer's walk leaves it out and its result says
+so, and resting high that lever is the launch lever, reached from the air
+or the owner's own way up. Its corridor is kept empty: a movable block
+left in it strands the engine one block short of the far dock, where
+neither lever reaches it, or is pushed into the far lever and pops it, so
+the writer refuses one. And its hash class is taken of the whole layout,
+dock to dock, so the longer a flight along z the more of its sites are
+seamed: a level flight of 62 blocks or more heading north or south is
+seamed wherever it stands, and is refused by the default proof, and
+``proof="static"`` is no way past it, since a flyer's starts are never
+judged. The one way is a verdict recorded at the site
+(``tools/bench_machine.py --schematic ... --site ... --record``), open
+because a flyer's schematic carries its flights; no run has taken that
+route.
+
+``SevenSegment``, in the module ``displays`` and the family ``displays``,
+answers "7-segment displays", which names it, as one digit on stone: four
+floor levers, 8, 4, 2 and 1, and seven redstone lamps, decoded by a fixed
+network of twenty torches. Its entry's depth is ``"F"`` where the row keeps
+the plan's "F (tiled)": one digit is built, and a second is the same
+circuit laid again with its own levers, nothing joining them. Every cell is
+one the static model judges, so its truth table is held with no game and
+it is written at ``proof="static"`` in another casing; the game runs all
+sixteen codes on stone along a Gray path, each read once its lamps have
+settled, and its twin, segment ``g``'s output block of glass, fails at the
+read at rest. It is honest about two things: codes 10 to 15 show 2 to 7,
+since the decoder does not test the 8 lever where the 4 or the 2 is set;
+and a segment may blink for a fraction of a second while a lever changes
+-- ``f`` between 1 and 3, 3 and 7, or 11 and 15 -- a static hazard of the
+netlist, which no read falls inside and which is no fault. It gets no
+``read``, though :data:`READ_RULES`, the plan's text, lists it. And
+:data:`ANSWERS` gains nothing for either: both rows name their classes.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -435,6 +484,16 @@ RULES = (
                     for gourd in ("pumpkin", "melon")
                     for count in (1, 2, 3)), "F (tiled)",
               ("melon, pumpkin",)),
+    RuleEntry("FlyingMachine", "flying", "flyers",
+              tuple((("heading", heading), ("sticky", sticky),
+                     ("distance", distance))
+                    for heading in ("level", "up", "down")
+                    for sticky in ("slime", "honey")
+                    for distance in (1, 2, 3)), "F (tiled)",
+              ("slime and honey flying machines",)),
+    RuleEntry("SevenSegment", "displays", "displays",
+              ((("casing", "minecraft:stone"),),), "F",
+              ("7-segment displays",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

@@ -19,7 +19,12 @@ entry -- three families of their own at depth ``"F (tiled)"``, each
 sample's cases, the tiles each declares and its twin does not, and what
 the module docstring says of them -- and its rules by their own tests
 (``tests/test_smelter_array.py``, ``test_cane_farm.py``,
-``test_gourd_farm.py``). That
+``test_gourd_farm.py``). So is the fourth, the flying machine and the
+display -- two families of their own, the flyer at ``"F (tiled)"`` and the
+display at ``"F"``, each sample's cases, the flyer's tiles, the counts the
+probe compiles them to, and what the module docstring says each is honest
+about -- and its rules by theirs (``tests/test_flying_machine.py``,
+``test_seven_segment.py``). That
 every entry's rule is exported from the machines package and has its row in
 the package's table of where each design came from is held here.
 
@@ -842,6 +847,142 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
 
+    #: The core set's fourth group, the flying machine and the display: two
+    #: entries in two families, appended in this order after the third
+    #: group's three (its design, section 5). The flyer's samples are every
+    #: heading by sticky block by distance, eighteen layouts; the display's
+    #: one digit on stone.
+    GROUP_4 = (
+        RuleEntry("FlyingMachine", "flying", "flyers",
+                  tuple((("heading", heading), ("sticky", sticky),
+                         ("distance", distance))
+                        for heading in ("level", "up", "down")
+                        for sticky in ("slime", "honey")
+                        for distance in (1, 2, 3)),
+                  "F (tiled)", ("slime and honey flying machines",)),
+        RuleEntry("SevenSegment", "displays", "displays",
+                  ((("casing", "minecraft:stone"),),), "F",
+                  ("7-segment displays",)),
+    )
+
+    def test_the_flying_machine_and_display_entries(self):
+        """The two follow the gourd farm, in the design's order, each in a
+        family of its own that no earlier rule writes to, answering the row
+        that names it, so :data:`ANSWERS` gains nothing for either. The
+        flyer's entry is ``"F (tiled)"`` where its row keeps the plan's
+        "F", and the display's ``"F"`` where its row keeps the plan's "F
+        (tiled)": one digit is built, and a second is the circuit laid
+        again. Each sample builds its rule as its constructor does, and
+        the display, though the plan gives it a ``read``, gets none, the
+        plan's list unmoved."""
+        from heaton_voxel.craft.build.machines.displays import SevenSegment
+        from heaton_voxel.craft.build.machines.flying import FlyingMachine
+
+        names = [entry.rule for entry in RULES]
+        start = names.index("GourdFarm") + 1
+        self.assertEqual(RULES[start:start + len(self.GROUP_4)], self.GROUP_4)
+        before = {entry.family for entry in RULES[:start]}
+        self.assertEqual(before & {"flyers", "displays"}, set())
+        for entry in self.GROUP_4:
+            with self.subTest(rule=entry.rule):
+                self.assertEqual([found.rule for found in RULES
+                                  if found.family == entry.family],
+                                 [entry.rule])
+                self.assertEqual(entry.requested,
+                                 (row(entry.rule).requested,))
+                self.assertIn(entry.rule, row(entry.rule).rules)
+                self.assertNotIn(entry.rule, ANSWERS)
+                self.assertIs(rule_class(entry), getattr(machines, entry.rule))
+        self.assertEqual(row("FlyingMachine").depth, "F")
+        self.assertEqual(row("SevenSegment").depth, "F (tiled)")
+        self.assertIn("SevenSegment", READ_RULES)
+        self.assertFalse(hasattr(SevenSegment, "read"))
+        self.assertIs(machines.FlyingMachine, FlyingMachine)
+        self.assertIs(machines.SevenSegment, SevenSegment)
+        self.assertEqual(samples(self.GROUP_4[0]), tuple(
+            FlyingMachine(distance, heading=heading, sticky=sticky)
+            for heading in FlyingMachine.HEADINGS
+            for sticky in FlyingMachine.STICKIES
+            for distance in FlyingMachine.DISTANCES))
+        self.assertEqual(samples(self.GROUP_4[1]),
+                         (SevenSegment(casing="minecraft:stone"),))
+
+    def test_the_flying_machine_and_display_cases_and_tiles(self):
+        """What the probe runs of the two: each flyer sample its own case
+        to pass, asked ``trip``, and the level slime machine at distance 3
+        its twin beside it to fail, so the family is 152 cases in eight
+        frames; every flyer case's circuit declares its tiles but the
+        twin's, and each heading and sticky block's three distances share
+        one tiling digest, six tilings in all. The display is its digit to
+        pass and its twin to fail, asked ``count``: 16 cases, no tiles."""
+        entries = {entry.rule: entry for entry in RULES}
+        flying = entries["FlyingMachine"]
+        flyers, display = (
+            [case for sample in samples(entries[rule])
+             for case in sample.cases()]
+            for rule in ("FlyingMachine", "SevenSegment"))
+        expected = []
+        for heading in ("level", "up", "down"):
+            for sticky in ("slime", "honey"):
+                for distance in (1, 2, 3):
+                    case = f"flying_machine_{heading}_{sticky}_{distance}"
+                    expected.append((case, "pass", ("trip",)))
+                    if (heading, sticky, distance) == ("level", "slime", 3):
+                        expected.append((f"{case}_twin", "fail", ("trip",)))
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in flyers], expected)
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in display],
+            [("seven_segment", "pass", ("count",)),
+             ("seven_segment_twin", "fail", ("count",))])
+        for cases, count in ((flyers, 152), (display, 16)):
+            self.assertEqual(8 * sum(len(scenarios)
+                                     for _, _, scenarios, _ in cases), count)
+        for case, made, _, expect in flyers:
+            with self.subTest(case=case):
+                self.assertEqual(made.tiles is None, expect == "fail")
+        for case, made, _, _ in display:
+            self.assertIsNone(made.tiles, case)
+        tilings = {}
+        for sample in samples(flying):
+            tilings.setdefault((sample.heading, sample.sticky), set()).add(
+                sample.circuit().tiling_digest())
+        self.assertEqual(len(tilings), 6)
+        for key, found in tilings.items():
+            self.assertEqual(len(found), 1, key)
+        self.assertEqual(len(set().union(*tilings.values())), 6)
+
+    def test_the_module_docstring_says_what_the_fourth_group_answers(self):
+        """What each answers, at what proof each is written, and what each
+        is honest about: the flyer's top lever no stand reaches, its
+        corridor kept empty and the limit a long flight meets at a seamed
+        site; the display's codes 10 to 15 and its blink."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                '``FlyingMachine``, in the module ``flying`` and the family '
+                '``flyers``, answers "slime and honey flying machines"',
+                "it is written only at ``run`` or ``tiled``",
+                "``allow_destruction=True``",
+                "nothing to stand on",
+                "its port is not walked to",
+                "resting high that lever is the launch lever",
+                "strands the engine one block short of the far dock",
+                "pushed into the far lever and pops it",
+                "62 blocks or more heading north or south",
+                '``proof="static"`` is no way past it',
+                "no run has taken that route",
+                '``SevenSegment``, in the module ``displays`` and the family '
+                '``displays``, answers "7-segment displays"',
+                "codes 10 to 15 show 2 to 7",
+                "a segment may blink for a fraction of a second while a "
+                "lever changes",
+                "It gets no ``read``",
+                "both rows name their classes"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
         naming that rule, by an expression or the name one starts with, or
@@ -961,13 +1102,13 @@ class RuleEntryTests(unittest.TestCase):
         """Each entry's rule is a name the machines package exports, the
         class its entry reaches, and has a row of its own in the package's
         table "Where each design came from", which names its family's
-        fixture. Not held of nothing: fifteen rules."""
+        fixture. Not held of nothing: twenty rules."""
         doc = machines.__doc__
         table = doc[doc.index("Where each design came from"):]
         named = re.findall(r"^\| ``([A-Za-z0-9]+)``", table, re.MULTILINE)
         self.assertEqual(len(named), len(set(named)))
         self.assertEqual(set(named), {entry.rule for entry in RULES})
-        self.assertGreaterEqual(len(RULES), 15)
+        self.assertGreaterEqual(len(RULES), 20)
         rows_of = re.split(r"^\+[-=+]+\+$", table, flags=re.MULTILINE)
         for entry in RULES:
             with self.subTest(rule=entry.rule):
@@ -1320,6 +1461,23 @@ class CatalogScenarioTests(unittest.TestCase):
             with self.subTest(family=family):
                 self.assertEqual(families[family], count)
                 self.assertEqual(clocked[family], alone)
+
+    def test_the_fourth_group_compiles_to_its_dry_run_counts(self):
+        """The probe compiles the fourth group's two families to what
+        their dry runs count (its design, section 5): ``flyers`` 152 cases,
+        eighteen layouts and the twin in eight frames, and ``displays``
+        16, every case of each family its own entry's."""
+        cases = _compiled()
+        families = Counter(case.family for case in cases)
+        for family, count in (("flyers", 152), ("displays", 16)):
+            with self.subTest(family=family):
+                self.assertEqual(families[family], count)
+        self.assertEqual(
+            {(case.family, case.rule.rsplit("_twin", 1)[0].startswith(
+                {"flyers": "flying_machine_",
+                 "displays": "seven_segment"}[case.family]))
+             for case in cases if case.family in ("flyers", "displays")},
+            {("flyers", True), ("displays", True)})
 
     def test_a_key_compiled_twice_is_found(self):
         """Not held of nothing: an entry compiled twice shares every key it
