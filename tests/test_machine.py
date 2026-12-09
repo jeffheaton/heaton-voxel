@@ -2278,18 +2278,16 @@ class DeferredTests(WriterCase):
 
     def test_a_block_no_part_writes_is_refused_by_the_parts(self):
         """``Part.block`` takes a plain block, and names why each block that
-        keeps a block entity no part writes is none: a jukebox and a
-        lectern, which no part writes yet; a trapped chest, a signal source
-        while it is open, whose part comes later; and a moving piston, a
-        travel in progress, which no circuit holds -- named as the travel
-        it is, never as a block entity. A block a part does write is named
-        by the part to use."""
+        keeps a block entity no part writes is none: a jukebox, which no
+        part writes yet; a trapped chest, a signal source while it is open,
+        whose part comes later; and a moving piston, a travel in progress,
+        which no circuit holds -- named as the travel it is, never as a
+        block entity. A block a part does write is named by the part to
+        use: a chest, and a lectern, which ``Part.lectern`` writes."""
         plain = ("Part.block takes a plain block -- casing, a carrier, a "
                  "floor, glass -- and ")
         cases = (
             ("minecraft:jukebox", "minecraft:jukebox is not one: it holds a "
-             "block entity, and no part writes one for it yet"),
-            ("minecraft:lectern", "minecraft:lectern is not one: it holds a "
              "block entity, and no part writes one for it yet"),
             ("minecraft:trapped_chest", "minecraft:trapped_chest is not one: "
              "a trapped chest is a signal source while it is open: a part "
@@ -2298,6 +2296,8 @@ class DeferredTests(WriterCase):
              "a moving piston is a travel in progress, never a block a "
              "circuit holds"),
             ("minecraft:chest", "minecraft:chest is not one: use Part.chest"),
+            ("minecraft:lectern", "minecraft:lectern is not one: use "
+             "Part.lectern"),
         )
         for block, words in cases:
             with self.subTest(block=block):
@@ -4848,12 +4848,35 @@ class FlightTests(WriterCase):
             setup=lambda save: save.set_block(
                 26, 65, 21, "minecraft:moving_piston[facing=east,"
                             "type=sticky]"))
+
+        def torn(save):
+            # The engine two cycles out, one of its slime blocks gone:
+            # half an engine where its flight puts it, in no pose.
+            lay_pose(save, level_flyer().at(*FLY_AT), "out", 2)
+            save.set_block(23, 65, 20, "minecraft:air")
+
         self.refused(
-            "its engine stands in no pose of its rule's -- (26, 65, 21) "
-            "holds minecraft:slime_block, a block of its engine, away from "
-            "its rest and from every pose of its flights",
-            setup=lambda save: save.set_block(26, 65, 21,
-                                              "minecraft:slime_block"))
+            "its engine stands in no pose of its rule's -- (25, 65, 20) "
+            "holds minecraft:sticky_piston[extended=false,facing=west], a "
+            "block of its engine, away from its rest and from every pose of its flights",
+            setup=torn)
+
+    def test_a_stranger_of_an_engines_kind_is_met_as_in_its_way(self):
+        # Slime alone in the corridor of a fresh site, or beside an engine
+        # whole at rest, is somebody else's: no pose puts another block of
+        # the engine beside it, so check 9 meets it as any block in the way.
+        stranger = "(26, 65, 21) holds minecraft:slime_block, in the space " \
+                   "the machine keeps clear (flight)"
+        self.refused(stranger,
+                     setup=lambda save: save.set_block(
+                         26, 65, 21, "minecraft:slime_block"))
+
+        def beside(save):
+            lay_pose(save, level_flyer().at(*FLY_AT), "out", 0)
+            save.set_block(26, 65, 21, "minecraft:slime_block")
+
+        refusal = self.refused(stranger, setup=beside)
+        self.assertNotIn("a block of its engine", str(refusal))
 
     def test_a_stranger_beside_an_engine_whole_in_a_pose_is_named(self):
         def setup(save):

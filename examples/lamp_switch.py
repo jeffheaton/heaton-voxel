@@ -246,7 +246,7 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         y: int | None = None, facing: str = "south", mirrored: bool = False,
         write: bool = False, name: str, dimension: str | None = None,
         out=print, then=None, then_result=None,
-        allow_destruction: bool = False) -> dict:
+        allow_destruction: bool = False, proof: str | None = None) -> dict:
     """One session laying a machine rule: worksite, machine, finish,
     checks, and a save only with ``write`` and nothing found.
 
@@ -277,7 +277,12 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
     to ``Builder.machine`` as it is: a machine that moves itself or
     destroys what it reaches -- a flying machine -- is written only with
     it True, and only from a worksite's builder, which this session's is;
-    every other machine leaves it False.
+    every other machine leaves it False. ``proof``, where given, is handed
+    to ``Builder.machine`` as its ``proof=`` -- ``"static"`` for a layout
+    the game has not run, which the example calling ``lay`` says in its
+    own first line -- and None, the default, leaves the writer's own
+    default, so every example that names none is written as it always
+    was.
 
     The first line, said before anything is opened, is where it stands,
     its casing where the rule has one (``rule.casing`` None, as night
@@ -386,7 +391,8 @@ def lay(world, rule, x: int, z: int, *, label: str, doorstep=None,
         if doorstep is not None:
             doorstep = placed.world_cell(doorstep)
         result = b.machine(placed, doorstep=doorstep, dig=True, name=name,
-                           allow_destruction=allow_destruction)
+                           allow_destruction=allow_destruction,
+                           **({} if proof is None else {"proof": proof}))
         out(result.describe())
         if then is not None:
             out(then(placed))

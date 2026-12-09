@@ -83,16 +83,18 @@ from ..._plan import (BORDER_CENTER_REACH, PlanView, _walls_said,
                       border_walls, read_flags)
 from ...block_facts import (block_entity_of, classes_of, holds_fluid,
                             holds_water)
-from ...contents import (FACINGS, MINECART_KINDS, Contents, Occupant,
-                         entity_version_fault, noun, version_fault)
+from ...contents import (FACINGS, MINECART_KINDS, PAINTING_VARIANTS,
+                         Contents, Occupant, entity_version_fault, noun,
+                         version_fault)
 from ...errors import Refused
-from ...redstone import settle
+from ...redstone import OPPOSITE, settle
 from ...survey import StepSpace, reachable
 from .._common import (AIR, HEAD_ROOM, _derived, _empty, _fluid_unlaid,
                        _same_crown, _same_standing, _spill, _state_matches,
                        _takes)
 from . import proven
-from .circuit import _PLACEHOLDER, HAND, Circuit, _meets_frame, _shapes
+from .circuit import (_PLACEHOLDER, HAND, Circuit, _holds_frame, _meets_frame,
+                      _shapes)
 from .parts import _cell, _flag
 from .proof import PROOF_LEVELS, proof_of, refuse_proof, unit_fillings
 from .standing import (_FRAMES, _as_ruled, _at, _beings, _called,
@@ -247,6 +249,12 @@ _POP_BACK = 0.46875
 _POP_DEPTH = 0.0625
 _POP_WIDTH = 0.75
 
+#: A painting's box one block square, which is its pop box
+#: (``HangingEntity.getPopBox``): centered where a frame's is, a sixteenth
+#: deep along the way it faces and a whole block across it
+#: (``Painting.calculateBoundingBox``, ``AABB.ofSize``; javap 26.3).
+_PAINTING_WIDTH = 1.0
+
 #: The one dimension whose sky a daylight detector's need is judged in.
 #: What a detector does is its dimension type's to say: its block entity
 #: ticks only where the type has sky light (``DaylightDetectorBlock.
@@ -310,15 +318,42 @@ def _astray(placed, view):
     """``(cell, state)``: the first cell, in cell order, of the placed
     circuit's claim that its rule leaves empty at rest and that holds a
     block of its engine -- an id one of its flights from rest carries --
-    over ``view``; None where there is none."""
+    over ``view``, where that block is its engine's own: some pose of a
+    flight (``world_flight_pose``) puts that very block there, and puts
+    another block of its engine in another cell of the claim that holds it
+    and does not hold what the rule lays there at rest. None where there is
+    none.
+
+    So a block of an engine's kind left alone in the corridor -- slime by
+    a fresh site, or beside an engine standing whole at rest -- is no part
+    of this engine: it is somebody else's, and check 9 meets it as any
+    block in the machine's way. Half an engine moved and half not is."""
     planned = placed.world_cells()
     engine = {planned[cell].name for flight in placed.world_flights()
               if flight.after is None for cell in flight.carries}
-    for cell in sorted(placed.claim()):
+    claim = sorted(placed.claim())
+    found = {cell: view.state(cell) for cell in claim}
+    poses = [placed.world_flight_pose(flight.name, k)
+             for flight in placed.world_flights()
+             for k in range(1, flight.cycles + 1)]
+
+    def posed(cell, pose) -> bool:
+        want = pose.get(cell)
+        return (want is not None and want.name in engine
+                and _held_as(found[cell], want))
+
+    moved = [cell for cell in claim
+             if not _held_as(found[cell], planned.get(cell))]
+    for cell in claim:
         if cell in planned:
             continue
-        state = view.state(cell)
-        if state is not None and state.name in engine:
+        state = found[cell]
+        if state is None or state.name not in engine:
+            continue
+        if any(posed(cell, pose)
+               and any(other != cell and posed(other, pose)
+                       for other in moved)
+               for pose in poses):
             return cell, state
     return None
 
@@ -1552,12 +1587,14 @@ class MachineMixin:
         (``occupants``, ``{cell: Occupant}``) holds no block once written:
         air there is left, what ``dig=True`` or ``overwrite=True`` takes is
         written air and counted cleared, and water, lava and anything else
-        are refused. An item frame the game would drop is refused: one
-        whose cell a fence, wall or shut gate under it rises into and
-        meets, as it stands or as the next block update beside it leaves
-        it, read through ``view`` with the writes laid over it
-        (:func:`_frames_met`); one a painting or a frame of the world's
-        hung beside the claim would meet, the game dropping whichever fails
+        are refused. An item frame or a painting the game would drop is
+        refused: one whose cell a fence, wall or shut gate under it rises
+        into and meets, as it stands or as the next block update beside it
+        leaves it, read through ``view`` with the writes laid over it
+        (:func:`_frames_met`); a painting whose block behind it is neither
+        solid nor a repeater or a comparator, read the same way
+        (:func:`_unhung`); one a painting or a frame of the world's hung
+        beside the claim would meet, the game dropping whichever fails
         first (:func:`_crowded`); and one the world border's collision would
         meet, where it stands or where it moves (:meth:`_border_met`). What
         stands in the claim (``beings``,
@@ -1686,6 +1723,8 @@ class MachineMixin:
             laid = view.with_cells(writes) if writes else view
             faults += [f"{fault} -- move it, or move the machine"
                        for fault in _frames_met(occupants, laid)]
+            faults += [f"{fault} -- move it, or move the machine"
+                       for fault in _unhung(occupants, laid)]
             faults += _crowded(occupants, claim, view)
         faults += self._border_met(occupants)
         for cell in sorted(beings or {}):
@@ -1719,9 +1758,9 @@ class MachineMixin:
         the world border of the dimension this Builder writes, as the lower
         tier reads it (``save.world_border``: the dimension's own file, what
         ``level.dat`` keeps of one in an older save, and the game's default
-        border where neither holds one), read only where one of them is an
-        item frame. A figure of the border the judgment needs that is no
-        number -- its center, its size, and where it moves the size it
+        border where neither holds one), read only where one of them hangs,
+        an item frame or a painting. A figure of the border the judgment
+        needs that is no number -- its center, its size, and where it moves the size it
         moves to -- is an ``NBTError`` naming it, since where its walls
         stand cannot be said; so is a center the game's own reading refuses,
         one past ``_plan.BORDER_CENTER_REACH`` either way or infinite, since
@@ -1731,8 +1770,12 @@ class MachineMixin:
         and so is a border the lower tier cannot read. The figures are
         asked in the order the game's codec reads them, and the first that
         fails is named."""
-        if not any(occupant.hangs for occupant in occupants.values()):
+        hanging = [occupant for occupant in occupants.values()
+                   if occupant.hangs]
+        if not hanging:
             return []
+        hung = " or ".join(sorted({_dropped(occupant)
+                                   for occupant in hanging}))
         name = self.save.dimension(self.dimension).name
         border = self.save.world_border(name)
         centers = {"center_x": border.center_x, "center_z": border.center_z}
@@ -1745,8 +1788,8 @@ class MachineMixin:
                 raise NBTError(
                     f"the world border of {name} holds {figure} {value}, "
                     f"which is no number, so where its walls stand -- and "
-                    f"whether its collision meets an item frame of the "
-                    f"machine -- cannot be said")
+                    f"whether its collision meets {hung} of the machine -- "
+                    f"cannot be said")
             if figure in centers and not -reach <= value <= reach:
                 raise NBTError(
                     f"the world border of {name} holds {figure} {value}, "
@@ -1754,8 +1797,7 @@ class MachineMixin:
                     f"center only from -{reach} to {reach} "
                     f"(WorldBorder.Settings.CODEC) -- so the game does not "
                     f"stand this border, and whether a border's collision "
-                    f"meets an item frame of the machine cannot be said "
-                    f"from it")
+                    f"meets {hung} of the machine cannot be said from it")
         return _bordered(occupants, border)
 
     @staticmethod
@@ -1819,10 +1861,13 @@ class MachineMixin:
         moving is refused the same way, and so is one found in no pose
         where a block of its engine -- an id one of its flights from rest
         carries -- stands in a cell of its claim that its rule leaves empty
-        at rest, named with the first such cell, or, where the engine stands
-        whole in a pose of a flight, with the first cell that pose fails
+        at rest, where a pose of a flight puts it, with another block of the
+        engine moved where that pose puts it (:func:`_astray`), named with
+        the first such cell, or, where the engine stands whole in a pose of
+        a flight, with the first cell that pose fails
         (:func:`_nearest_pose`): half an engine is no machine to
-        write round. Found whole in a pose of a flight, every
+        write round. A block of an engine's kind alone in its claim is
+        somebody else's, and is met as any block in its way. Found whole in a pose of a flight, every
         cell its rule lays at rest and every cell of its volume that pose
         fills is in ``left``. ``flown`` is the pose, ``("rest", 0)`` or
         ``(flight name, k)`` -- ``("rest", 0)`` too for a site in no pose
@@ -2164,10 +2209,12 @@ class MachineMixin:
         rendering at the DataVersion of the entity chunk storing it, and
         otherwise ``Occupant.read`` of it equal to the rule's occupant, a
         frame's ``Rotation`` and a cart's play state read as the game
-        rewrites them; nothing the game would drop an item frame of it for:
-        no block under the frame rising into its cell to meet it, as it
-        stands or as the next block update beside it leaves it
-        (:func:`_frames_met`), no painting or frame of the world's hung
+        rewrites them; nothing the game would drop an item frame or a
+        painting of it for: no block under it rising into its cell to meet
+        it, as it stands or as the next block update beside it leaves it
+        (:func:`_frames_met`), a painting's block behind it solid or a
+        repeater or a comparator (:func:`_unhung`), no painting or frame of
+        the world's hung
         beside the claim meeting it, the game dropping whichever fails first
         (:func:`_crowded`), and no world border whose collision meets it
         (:meth:`_border_met`); the sky over each daylight detector, as
@@ -2317,6 +2364,7 @@ class MachineMixin:
             elif not _empty(found):
                 faults.append(f"{cell} holds {found}, where {stands}")
         faults += _frames_met(occupants, view)
+        faults += _unhung(occupants, view)
         faults += _crowded(occupants, placed.claim(), view)
         faults += self._border_met(occupants)
         held = dict.fromkeys(record.occupants_written,
@@ -2436,10 +2484,24 @@ def _settled(view, cell):
     return _shapes(near)[cell]
 
 
+def _dropped(occupant) -> str:
+    """What the game drops, in a complaint: ``a painting`` for a painting,
+    ``an item frame`` for a frame of either kind, as the game's
+    ``ItemFrame.survives`` names neither apart."""
+    if occupant.kind in _PAINTINGS:
+        return "a painting"
+    return "an item frame"
+
+
 def _frames_met(occupants: dict, view) -> list:
-    """The faults, in cell order, of each item frame of ``occupants``
-    (``{cell: Occupant}``) whose cell under it holds a block that rises
-    half a block into the frame's cell and meets the frame where it lies:
+    """The faults, in cell order, of each item frame or painting of
+    ``occupants`` (``{cell: Occupant}``) whose cell under it holds a block
+    that rises half a block into its cell and meets it where it lies -- a
+    painting one block square, whose box (``Painting.calculateBoundingBox``)
+    is a sixteenth deep against the side it hangs on and the whole face of
+    its cell across it, and which ``HangingEntity.survives`` asks the same
+    of (``getPopBox`` is the box itself, javap 26.3), where a frame's is
+    three quarters of a block across -- that is, for either:
     a fence or a wall with an arm toward the side the frame hangs on, or a
     fence gate shut across it (``circuit._meets_frame``), read through
     ``view`` -- the plan laid over the world -- as the game loads it.
@@ -2475,7 +2537,7 @@ def _frames_met(occupants: dict, view) -> list:
             continue
         meets = (f"whose collision rises half a block into {cell} and meets "
                  f"the machine's {_entity_word(occupant)} hung there: the "
-                 f"game drops an item frame a block's collision meets")
+                 f"game drops {_dropped(occupant)} a block's collision meets")
         if _meets_frame(state, occupant.on):
             faults.append(f"{under} holds {state}, {meets}")
             continue
@@ -2486,6 +2548,47 @@ def _frames_met(occupants: dict, view) -> list:
             faults.append(f"{under} holds {state}, which the next block "
                           f"update beside it -- finish()'s connect pass "
                           f"makes one -- turns to {settled}, {meets}")
+    return faults
+
+
+def _unhung(occupants: dict, view) -> list:
+    """The faults, in cell order, of each painting of ``occupants``
+    (``{cell: Occupant}``) whose block behind it -- the cell one step
+    toward the side it hangs on, read through ``view``, the plan laid over
+    the world, as the game loads it -- does not bear it. A painting one
+    block square is borne by its one support cell: ``HangingEntity.survives``
+    asks every block of ``calculateSupportBox`` -- the painting's box moved
+    half a block toward that side and drawn in by 1.0E-7, which for a
+    painting one block square is that one cell -- to be ``isSolid`` or a
+    diode, a repeater or a comparator (``isSupportingBlock``, javap 26.3),
+    as ``circuit._holds_frame`` reads either. A support cell with nothing to
+    read is a fault too, since could not read is never borne.
+
+    Its own cell, which the box lies in, holds no block whose collision
+    meets the box: every cell an entity of a machine stands or hangs in
+    holds one of the game's airs, which the writer and ``verify`` each ask
+    of it apart, and what rises into it from below is
+    :func:`_frames_met`'s."""
+    faults = []
+    for cell in sorted(occupants):
+        occupant = occupants[cell]
+        if occupant.kind not in _PAINTINGS:
+            continue
+        step = _TOWARD[occupant.on]
+        behind = tuple(a + b for a, b in zip(cell, step))
+        state = view.state(behind)
+        hangs = (f"the machine's {_entity_word(occupant)} hung in {cell} "
+                 f"hangs on it")
+        if state is None:
+            faults.append(f"{behind}: nothing to read there, where {hangs}: "
+                          f"the game drops a painting whose block behind it "
+                          f"is not solid, a repeater or a comparator "
+                          f"(HangingEntity.survives)")
+        elif not _holds_frame(state, occupant.on):
+            faults.append(f"{behind} holds {state}, and {hangs}: the game "
+                          f"drops a painting whose block behind it is not "
+                          f"solid, a repeater or a comparator "
+                          f"(HangingEntity.survives)")
     return faults
 
 
@@ -2500,6 +2603,20 @@ def _hangs_by(tag, stands) -> tuple:
             < _BLOCK_POS_REACH ** 2:
         return named
     return stands
+
+
+def _one_square(ident: str, tag) -> bool:
+    """Whether a stored hanging entity is a painting one block square: one
+    whose ``variant`` names one of
+    :data:`~heaton_voxel.craft.contents.PAINTING_VARIANTS`, the game's
+    1x1 variants, whose box covers the cell it hangs by and no other
+    (``Painting.calculateBoundingBox``, javap 26.3). A variant stored
+    inline, one of another size, or none, is not known to be one, and
+    :func:`_crowded` gives it the whole :data:`_PAINTING_SPAN`."""
+    if ident not in _PAINTINGS:
+        return False
+    found = tag.get("variant") if hasattr(tag, "get") else None
+    return isinstance(found, str) and str(found) in PAINTING_VARIANTS
 
 
 def _hanging_faces(ident: str, tag) -> str:
@@ -2549,7 +2666,7 @@ def _crowded(occupants: dict, claim, view) -> list:
     facing one way meet, either way, where the painting covers the frame's
     cell, and two frames facing one way where they hang in one cell
     (``AABB.intersects`` is strict); facing other ways, neither counts the
-    other.
+    other -- but for a painting of the machine's, below.
 
     One standing in the machine's ``claim``, by the cell its ``Pos`` falls
     in, is what stands in its cells, judged there; the world's beside it
@@ -2559,11 +2676,29 @@ def _crowded(occupants: dict, claim, view) -> list:
     ``Painting`` and ``ItemFrame``, ``GlowItemFrame`` among it, javap
     26.3), hung where the game hangs it (:func:`_hangs_by`) and facing as
     it reads it (:func:`_hanging_faces`). A painting's box is as large as
-    its variant, which nothing here reads: one facing the frame's way
+    its variant, which nothing here sizes past one block square: one facing the frame's way
     against the face the frame hangs on meets it where it hangs by the
     frame's own cell, and may reach it from as far as
     :data:`_PAINTING_SPAN` -- refused too, since what it does there is not
-    known. Entity storage that cannot be read raises its ``NBTError``."""
+    known -- but for one stored showing a variant of
+    :data:`~heaton_voxel.craft.contents.PAINTING_VARIANTS`, one block
+    square, whose box covers its own cell alone (:func:`_one_square`).
+    Entity storage that cannot be read raises its ``NBTError``.
+
+    A painting of the machine's, one block square, asks the same
+    ``canCoexist(false)`` over its own box, which counts any other painting
+    whichever way it faces, and any hanging entity facing its way (javap
+    26.3). So a frame of the world's meets it as it meets a frame of the
+    machine's, facing its way and hung in its cell; and a painting of the
+    world's meets it facing its way as above, or facing across it -- a
+    quarter turn from it -- where that painting's box, a sixteenth deep
+    against a side of the machine's cell, covers that cell, the corner of
+    the two boxes overlapping: hung by the machine's cell, or by a cell
+    beside it in that side's plane within :data:`_PAINTING_SPAN`, refused
+    too for a variant nothing here sizes, since it may reach the cell; one
+    block square, hung by a cell beside it, only touches the cell. One
+    facing it, against the other side of the cell, only touches its box,
+    and ``AABB.intersects`` is strict."""
     frames = sorted(cell for cell, occupant in occupants.items()
                     if occupant.hangs)
     if not frames:
@@ -2580,45 +2715,68 @@ def _crowded(occupants: dict, claim, view) -> list:
         if stands in claim:
             continue
         hanging.append((ident, (x, y, z), _hangs_by(tag, stands),
-                        _hanging_faces(ident, tag)))
+                        _hanging_faces(ident, tag), _one_square(ident, tag)))
     faults = []
     for cell in frames:
         occupant = occupants[cell]
         facing = occupant.facing
+        painting = occupant.kind in _PAINTINGS
         puts = f"where the machine puts its {occupant.describe()}"
-        for ident, where, anchor, faces in hanging:
-            if faces != facing:
-                continue
+        for ident, where, anchor, faces, square in hanging:
             if ident not in _PAINTINGS:
-                if anchor != cell:
+                if faces != facing or anchor != cell:
                     continue
                 over = f"hung in {cell}, {puts}"
-                drops = ("the game drops an item frame another hanging "
-                         "entity facing its way meets (ItemFrame.survives)")
+                if painting:
+                    drops = ("where the two meet the game drops whichever "
+                             "asks first, the item frame or the machine's "
+                             "painting, each for another hanging entity "
+                             "facing its way (ItemFrame.survives, "
+                             "HangingEntity.survives)")
+                else:
+                    drops = ("the game drops an item frame another hanging "
+                             "entity facing its way meets "
+                             "(ItemFrame.survives)")
             else:
-                axis = 0 if facing in ("east", "west") else 2
+                if faces != facing and not (painting
+                                            and faces != OPPOSITE[facing]):
+                    continue
+                axis = 0 if faces in ("east", "west") else 2
                 if anchor[axis] != cell[axis]:
                     continue
                 across = sum((c - a) * step for c, a, step
-                             in zip(cell, anchor, _CCW_STEP[facing]))
+                             in zip(cell, anchor, _CCW_STEP[faces]))
                 up = cell[1] - anchor[1]
                 low_span, high_span = _PAINTING_SPAN
+                if faces != facing:
+                    face = (f"against the {OPPOSITE[faces]} side of "
+                            f"{cell}, a quarter turn from the face the "
+                            f"machine's {_entity_word(occupant)} there hangs "
+                            f"on")
+                else:
+                    face = (f"against the face the machine's "
+                            f"{_entity_word(occupant)} in {cell} hangs on")
                 if across == 0 and up == 0:
-                    over = f"hung by {cell}, {puts}"
-                elif (low_span <= across <= high_span
+                    over = (f"hung by {cell}, {puts}" if faces == facing
+                            else f"hung by {cell} {face}, {puts}")
+                elif (not square and low_span <= across <= high_span
                       and low_span <= up <= high_span):
-                    over = (f"hung by {anchor} against the face the "
-                            f"machine's {_entity_word(occupant)} in {cell} "
-                            f"hangs on, and may reach over it -- a painting "
-                            f"is as large as its variant, up to 16 blocks a "
-                            f"side, which nothing here reads")
+                    over = (f"hung by {anchor} {face}, and may reach over "
+                            f"it -- a painting is as large as its variant, "
+                            f"up to 16 blocks a side, which nothing here "
+                            f"reads")
                 else:
                     continue
-                drops = (f"where the two meet the game drops whichever "
-                         f"asks first, the painting or the machine's "
-                         f"{_entity_word(occupant)}, each for another "
-                         f"hanging entity facing its way "
-                         f"(HangingEntity.survives, ItemFrame.survives)")
+                if painting:
+                    drops = ("where the two meet the game drops whichever "
+                             "asks first, each painting for another "
+                             "painting meeting it (HangingEntity.survives)")
+                else:
+                    drops = (f"where the two meet the game drops whichever "
+                             f"asks first, the painting or the machine's "
+                             f"{_entity_word(occupant)}, each for another "
+                             f"hanging entity facing its way "
+                             f"(HangingEntity.survives, ItemFrame.survives)")
             faults.append(f"{_called(ident)} hangs at {_at(*where)}, facing "
                           f"{faces}, {over}: {drops}, and nothing here "
                           f"removes an entity -- move it, or move the "
@@ -2669,7 +2827,17 @@ def _bordered(occupants: dict, border) -> list:
     comes over its cell. Whether the game asks the frame while the two
     meet is a matter of timing, so a frame the moving border would meet is
     refused. A machine's frame is never fixed -- a part refuses one --
-    which the game would keep anywhere."""
+    which the game would keep anywhere.
+
+    A painting of the machine's, one block square, is judged the same way
+    over its own box, which is its pop box (``HangingEntity.getPopBox``):
+    centered as a frame's is, a sixteenth deep, and a whole block across
+    (:data:`_PAINTING_WIDTH`, ``Painting.calculateBoundingBox``, javap
+    26.3), so its margin is a block as a frame's is. The width is the
+    game's, and changes no answer: a frame's box and a painting's lie
+    within the one cell across and both edges are judged against whole
+    blocks, so either is past a wall just where its cell is, and the
+    margin is a block for both."""
     frames = sorted(cell for cell, occupant in occupants.items()
                     if occupant.hangs)
     if not frames:
@@ -2698,7 +2866,9 @@ def _bordered(occupants: dict, border) -> list:
         step = _TOWARD[occupant.facing]
         center = tuple(axis + 0.5 + toward * -_POP_BACK
                        for axis, toward in zip(cell, step))
-        span = tuple(_POP_DEPTH if toward else _POP_WIDTH for toward in step)
+        width = (_PAINTING_WIDTH if occupant.kind in _PAINTINGS
+                 else _POP_WIDTH)
+        span = tuple(_POP_DEPTH if toward else width for toward in step)
         low = tuple(mid - side / 2 for mid, side in zip(center, span))
         high = tuple(mid + side / 2 for mid, side in zip(center, span))
         x, z = center[0], center[2]
@@ -2715,8 +2885,9 @@ def _bordered(occupants: dict, border) -> list:
                           f"hung in {cell} lies within a block past it, "
                           f"where the game asks an entity of the border's "
                           f"collision (WorldBorder.isInsideCloseToBorder): "
-                          f"the game drops an item frame that collision "
-                          f"meets (HangingEntity.hasLevelCollision){then}")
+                          f"the game drops {_dropped(occupant)} that "
+                          f"collision meets (HangingEntity.hasLevelCollision)"
+                          f"{then}")
     return faults
 
 

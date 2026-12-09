@@ -513,6 +513,15 @@ class SevenSegment:
     one game tick runs first is the layout's and the site's. No read is
     taken before :data:`SETTLE` ticks after a lever.
 
+    **Mirrored, it reads backwards.** A mirrored frame keeps each lamp's
+    segment and moves it to the other side, so ``f`` and ``b``, and ``e``
+    and ``c``, trade places and every digit shows as in a mirror -- 2 in
+    the shape of a 5 -- and its levers are ``a``, ``b``, ``c`` and ``d``,
+    1, 2, 4 and 8, from the left. The game runs the mirrored frames and
+    passes them, since the scenario reads each lamp by its segment, not
+    the picture they make; :meth:`describe` says so, and a digit meant to
+    be read is laid unmirrored, facing any way.
+
     **The twin** (:meth:`twin`) is the same parts with segment ``g``'s
     output block, :data:`TWIN_BLOCK`, glass: its torch never goes out and
     ``g`` is lit at rest, so the static check finds ``g`` unreached on the
@@ -698,7 +707,11 @@ class SevenSegment:
             "a torch thrown off eight times in three seconds burns out "
             "for eight seconds.",
             "A second digit is the same circuit laid again with its own "
-            "four levers; nothing joins them."))
+            "four levers; nothing joins them.",
+            "Laid mirrored, the other hand, it shows every digit as a "
+            "mirror does -- f and b, and e and c, trade sides -- and its "
+            "levers are 1, 2, 4 and 8 from the left: lay it unmirrored, "
+            "facing any way, for digits that read."))
 
     # -- placing it ----------------------------------------------------------
 

@@ -241,7 +241,16 @@ STAYS_PRESSED = 20
 #: ``flyers`` and ``displays``, are walked too and show none of the three:
 #: they hold no hopper, dropper or button, and what their traces show
 #: played is a lever's ``powered`` and a lamp's ``lit``, which the table
-#: already held (``tests/test_group4_runs.py``).
+#: already held (``tests/test_group4_runs.py``). Of the later track's fifth
+#: group's, ``jebs``, ``vaults``, ``paintings`` and ``bookkeys``, walked
+#: with the rest, the Jeb door shows a stone button's ``powered`` in every
+#: one of its eight frames, since its scenario presses a stone button on
+#: either side of the door (``Press``) and the button stands down in the
+#: trace's snapshots inside the 20 ticks it stays pressed; it holds no
+#: hopper or dropper, and the vault door, the painting door and the book
+#: key show none of the three. What that group taught the table is the
+#: waxed copper bulb's ``lit`` and ``powered`` (``tests/test_group5_runs.py``),
+#: the button's entry being phase 2's.
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}
@@ -250,7 +259,9 @@ TAUGHT = {
                         "hopper_clock_1", "hopper_clock_5")
            for facing, mirrored in FRAMES}),
     ("minecraft:dropper", "triggered"): frozenset({("part_dropper_spills", "south", False)}),
-    (BUTTON, "powered"): frozenset({("part_dropper_spills", "south", False)}),
+    (BUTTON, "powered"): frozenset(
+        {("part_dropper_spills", "south", False)}
+        | {("jeb_door", facing, mirrored) for facing, mirrored in FRAMES}),
 }
 
 #: A cell's six neighbors.
@@ -876,10 +887,12 @@ class PlayTests(unittest.TestCase):
 
     def test_the_spill_rigs_press_teaches_a_stone_buttons_powered(self):
         """The shipped play table's entry for a stone button is exactly its
-        ``powered``, and the spill rig is the one passing case whose traces
-        show it: its trace finds the button on its dropper up at the press,
-        and down in the rig's last snapshot of its whole box, taken as its
-        stone lies loose 4 ticks later, inside the 20 ticks a stone button
+        ``powered``, and the spill rig is the one part rig whose traces
+        show it (the Jeb door, which presses a stone button by each side,
+        shows it too, in every frame: :data:`TAUGHT`). The rig's trace
+        finds the button on its dropper up at the press, and down in the
+        rig's last snapshot of its whole box, taken as its stone lies loose
+        4 ticks later, inside the 20 ticks a stone button
         stays down (``ButtonBlock.press``, javap 26.3) -- the twin's last
         snapshot, taken as the 40 ticks its stone was given run out, finds
         the button up again. The button rigs press the same button and

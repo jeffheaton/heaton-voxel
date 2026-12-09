@@ -682,9 +682,11 @@ class ConstructionTests(unittest.TestCase):
         ``found``, which only a read makes, phase 3's ``piston``,
         ``slime`` and ``honey``, whose circuits are the motion rigs'
         (``rigs.motion_cases()``) and the retractable bridge's, and group
-        1's ``observer`` and ``detector``, whose circuits are the catalog
-        slices built on them, so that no sample's layout or schematic moves
-        -- a tiled and a joined circuit,
+        1's ``observer`` and ``detector``, group 2's ``trapdoor``, group
+        3's ``water`` and group 5's ``bulb``, ``lectern`` and ``painting``
+        (the jeb door's, the book key's and the painting door's), whose
+        circuits are the catalog slices built on them, so that no sample's
+        layout or schematic moves -- a tiled and a joined circuit,
         an items net, and a circuit holding block entities and one holding
         entities."""
         self.assertEqual(list(SAMPLES), ["lamp line", "dust shapes",
@@ -705,7 +707,8 @@ class ConstructionTests(unittest.TestCase):
                           for part in c.parts},
                          set(PART_KINDS) - {"found", "piston", "slime",
                                             "honey", "observer", "detector",
-                                            "trapdoor", "water"})
+                                            "trapdoor", "water", "lectern",
+                                            "bulb", "painting"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],
@@ -3733,8 +3736,8 @@ class RoundTripTests(unittest.TestCase):
                     "circuit puts one entity in a cell",
                     "(2, 1, 1) holds an item, which no part puts in a "
                     "circuit: a part puts a chest minecart, a glow item "
-                    "frame, a hopper minecart, an item frame or a minecart "
-                    "there",
+                    "frame, a hopper minecart, an item frame, a minecart or a "
+                    "painting there",
                     "(3, 1, 1) holds an item frame no part writes (item frame "
                     "hung on the block below it, empty, fixed): Part.frame "
                     "hangs a frame neither fixed nor invisible"])
@@ -3743,12 +3746,16 @@ class RoundTripTests(unittest.TestCase):
                     "first: (0, 1, 0) holds"), str(caught.exception))
 
     def test_an_entity_a_later_phase_brings_or_of_no_type_is_refused(self):
-        """An entity a later phase brings a part for -- a villager, a
-        painting -- is refused naming the part and the phase; one no phase
-        plans a part for, a pig, or one of another namespace whatever its
-        path, as no part's alone; and one that names no type, by the cell
-        its position falls in, or by its entry in the schematic's entity
-        list where it falls in none. The words are this library's own."""
+        """An entity a later phase brings a part for -- a villager -- is
+        refused naming the part and the phase; one no phase plans a part
+        for, a pig, or one of another namespace whatever its path, as no
+        part's alone; and one that names no type, by the cell its position
+        falls in, or by its entry in the schematic's entity list where it
+        falls in none. A painting has its part since group 5
+        (``Part.painting``), so one stored as no painting the game saves
+        -- no variant, no facing, no block -- is refused as what no
+        contents case reads, as a frame stored so is. The words are this
+        library's own."""
         s = Schematic.new(5, 1, 1, 5023, fill="minecraft:air")
         nameless = stand("minecraft:pig", (4.5, 0.0, 0.5))
         del nameless["id"]
@@ -3759,7 +3766,7 @@ class RoundTripTests(unittest.TestCase):
                        nameless, TagCompound()]
         puts = ("which no part puts in a circuit: a part puts a chest "
                 "minecart, a glow item frame, a hopper minecart, an item "
-                "frame or a minecart there")
+                "frame, a minecart or a painting there")
         unnamed = ("holds an entity stored in the schematic, at DataVersion "
                    "5023, which names no type in its id")
         with self.assertRaises(Refused) as caught:
@@ -3767,8 +3774,9 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual(caught.exception.faults, [
             f"(0, 0, 0) holds a villager, {puts}, and Part.villager comes "
             f"with phase M4",
-            f"(1, 0, 0) holds a painting, {puts}, and Part.painting comes "
-            f"with phase M4",
+            "(1, 0, 0) holds a minecraft:painting as stored at DataVersion "
+            "5023, which no case here reads: an entity part holds only what "
+            "a contents case reads",
             f"(2, 0, 0) holds a pig, {puts}",
             f"(3, 0, 0) holds a villager, {puts}",
             f"(4, 0, 0) {unnamed}",
@@ -4324,7 +4332,7 @@ class ReadTests(MachineSceneCase):
         self.assertEqual(caught.exception.faults, [
             "(20, 64, 20) holds an item, which no part puts in a circuit: a "
             "part puts a chest minecart, a glow item frame, a hopper "
-            "minecart, an item frame or a minecart there"])
+            "minecart, an item frame, a minecart or a painting there"])
 
     def test_a_hopper_line_reads_back_in_every_frame(self):
         """HopperRun's shape, stamped in each of the eight frames, reads

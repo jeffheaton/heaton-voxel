@@ -70,10 +70,17 @@ stacked sticky pistons -- with face and leaves of bookshelf on stone. It is
 written only at ``run``: the static checks leave its net unjudged, since
 either piston may travel as the circuit settles, so ``proof="static"``
 refuses it.
-The same row's ``BookKey`` is not built: a lectern's signal is one the
-static model does not rule, no contents value writes a lectern's book, and
-no bench step turns a page, so a book key would be unjudged, unwritable and
-unrun; the door is worked by a lever on the room side, in sight.
+The same row's ``BookKey``, in the module ``bookkey`` and the family
+``bookkeys``, answers it for its book half: HiddenDoor's door, shut by
+:class:`~.locks.CombinationLock`'s comparator core with a lectern standing
+where each frame hung, so it stands open only while the room's lectern is
+at the key page. Its one sample is the door at its defaults, a book of 15
+pages and key page 7, bookshelf face and leaves on stone; its cases are
+the lamp's truth table at seventeen (page, key) pairs, the lamp's twin and
+that door at rest. No bench step turns a page, so the door is written only
+at ``run`` and only at its key page, and that it shuts at any other page
+rests on the static model's settle of it at every page, the lamp table,
+HiddenDoor's own verdicts and the owner's hand test.
 
 ``PistonDoor3``, in the module ``door3`` and the family ``doors3``, answers
 "piston door 3×3", whose row writes it ``PistonDoor(3,3)``: its layout
@@ -93,8 +100,9 @@ cross-fed subtracting comparators, and a lamp lit where the two stand at
 the same turn. It answers "combination locks", whose row names it, and
 "item-frame keys", whose row names ``FrameLock``: its key is an item frame,
 so :data:`ANSWERS` records it as that row's ``FrameLock``, and no
-``FrameLock`` of its own is built. The lock row's ``BookKey`` is not built
-either, for the reason above. No bench step turns a frame, so the lock is
+``FrameLock`` of its own is built. The lock row's ``BookKey`` is the book
+key above, a lectern for a dial, which the row names, so :data:`ANSWERS`
+gains nothing for it. No bench step turns a frame, so the lock is
 proven as a truth table of written layouts -- its ``cases()`` are
 seventeen (dial, key) pairs, the three equal at 0, 3 and 7 and the
 fourteen adjacent both ways, and the twin -- and its two frame readers are
@@ -187,6 +195,47 @@ and a segment may blink for a fraction of a second while a lever changes
 netlist, which no read falls inside and which is no fault. It gets no
 ``read``, though :data:`READ_RULES`, the plan's text, lists it. And
 :data:`ANSWERS` gains nothing for either: both rows name their classes.
+
+The later track's group 5, the rest of the doors, adds four entries in
+four families of their own, each sample at its defaults on stone.
+``JebDoor``, in the module ``flush`` and the family ``jebs``, and
+``VaultDoor``, in the module ``staged`` and the family ``vaults``, both
+answer "vault and Jeb doors, repeater cascade", which names them both.
+``JebDoor`` is a flush 2x2 door across a passage two high, with leaves of
+smooth stone: four sticky pistons buried under the floor and over the
+ceiling draw its leaves into both, so neither face shows a piston, open or
+shut, and a stone button on each side toggles it through one waxed copper
+bulb that two comparators read. It withdraws its leaves into the floor and
+the ceiling, not sideways into a full-height wall as the community's
+twelve-piston door does. ``VaultDoor`` is two layers of ``PistonDoor``'s
+geometry in a wall three thick, with leaves of smooth stone, one lever
+driving both through a cascade of repeaters: shutting, the inner layer
+moves first and the outer one after it, and opening, the outer one first
+and the inner one last. It is built at two layers, the one count run. The
+static checks leave each door's net unjudged -- the one through a bulb's
+flip, the other through pistons that may travel as the circuit settles --
+so each is written only at ``run``. JebDoor's twin, its low west piston
+not sticky, leaves a leaf in the doorway, which the motion check refuses;
+VaultDoor's, a repeater of its inner layer's long way turned round, opens
+the inner layer before the outer one, which no static check refuses and
+the game fails.
+
+``PaintingDoor``, in the module ``gallery`` and the family ``paintings``,
+answers "painting door", which names it: a doorway one wide and two high
+in a wall one thick, hidden by two paintings one block square on each
+face, each hung on a dead coral wall fan in the doorway, which a walker
+walks through as through the paintings. Its sample hangs ``kebab`` low
+and ``aztec`` high on dead tube coral wall fans, on stone. There is no
+redstone and nothing moves, so it is run one copy an execution; its layout
+holds four paintings, which are entities, so each case is judged on its
+assertions alone, and records one trace only where its copies left one.
+What keeps a painting hung is a static check, so another casing, fan or
+pair of variants is written at ``proof="static"``. Its twin, the upper
+fan a repeater standing on nothing, drops the two upper paintings at
+their first check; each drops as an item the game sets moving at random,
+so a rerun holds the twin to its verdict and not its trace. ``BookKey``, the same group's fourth entry, is above,
+beside ``HiddenDoor``. :data:`ANSWERS` gains nothing for any of the four:
+each row names its class.
 
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
@@ -494,6 +543,22 @@ RULES = (
     RuleEntry("SevenSegment", "displays", "displays",
               ((("casing", "minecraft:stone"),),), "F",
               ("7-segment displays",)),
+    RuleEntry("JebDoor", "flush", "jebs",
+              ((("casing", "minecraft:stone"),
+                ("leaf", "minecraft:smooth_stone")),), "F",
+              ("vault and Jeb doors, repeater cascade",)),
+    RuleEntry("VaultDoor", "staged", "vaults",
+              ((("layers", 2), ("casing", "minecraft:stone"),
+                ("leaf", "minecraft:smooth_stone")),), "F",
+              ("vault and Jeb doors, repeater cascade",)),
+    RuleEntry("PaintingDoor", "gallery", "paintings",
+              ((("casing", "minecraft:stone"),),), "F",
+              ("painting door",)),
+    RuleEntry("BookKey", "bookkey", "bookkeys",
+              ((("casing", "minecraft:stone"),
+                ("face", "minecraft:bookshelf"),
+                ("leaf", "minecraft:bookshelf")),), "F",
+              ("bookshelf door", "combination locks")),
 )
 
 #: A written rule's class where a row of the plan writes it under another

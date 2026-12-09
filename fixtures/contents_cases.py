@@ -15,21 +15,31 @@ the text the game is given is what the code writes:
   ``contents.KINDS`` (``empty.<kind>``), and the filled ones a machine
   writes: hoppers (``hopper.rest`` is the value every machine hopper is
   written at, ``TransferCooldown`` 0), chests, a barrel, a dropper, a
-  dispenser, the three furnaces, a brewing stand, two comparators. The
+  dispenser, the three furnaces, a brewing stand, two comparators, and
+  lecterns holding a written book of each of :data:`LECTERN_BOOKS` pages
+  at its first, a middle and its last page, and a writable book. The
   game is given :func:`given`, ``{id: kind}`` laid with the value's intent,
   on the block ``contents`` writes the kind on;
 * :data:`STACK_CASES` -- stacks, given as their canonical text;
-* :data:`ENTITY_CASES` -- item frames at all six sides and minecarts, each
-  at its cell with a placeholder ``UUID``; the game is given
+* :data:`ENTITY_CASES` -- item frames at all six sides, minecarts, and a
+  painting of each variant one block square hung on each of the four sides
+  of its cell, each at its cell with a placeholder ``UUID``; the game is given
   :func:`entity_given`, ``{id}`` with the placement and the intent. Every
-  entity kind has an empty case, from which its template is read;
+  entity kind has an empty case, from which its template is read -- a
+  painting's the case of any variant, since it never holds none, its
+  template read less the variant it was given
+  (``contents._ALWAYS_INTENT``);
 * :data:`WITNESSES` -- hand-written SNBT the code would refuse to build,
   each showing the game doing what a refusal guards against: dropping a
   key it does not read, an item it lacks and a slot past the container (a
   hopper's, and each container cart's, which shows the cart's size beside
   the case that lays its last slot), keeping a stack past its size, keeping
   one of five items in a frame, and turning a frame's item nine eighths as
-  one. An effect is ``(verb, path, value)``: the key path's steps joined by
+  one, and a lectern moving a page past its book to its last, and keeping
+  a written book not resolved as it was given, since the probe loads a
+  block entity with no ``ServerLevel``, where ``resolveBook`` does nothing
+  (``LecternBlockEntity``, javap, 26.3). An effect is ``(verb, path,
+  value)``: the key path's steps joined by
   ``/``, a list index a number; ``dropped`` the path gone, ``kept`` the
   given value kept, ``set`` the value the game set, values as SNBT;
 * :func:`signal_rows` -- what a comparator reads of each of
@@ -87,7 +97,9 @@ from typing import Callable, NamedTuple
 from heaton_voxel.craft.contents import (
     ENTITY_KINDS,
     KINDS,
+    Book,
     Contents,
+    PAINTING_VARIANTS,
     Occupant,
     Stack,
 )
@@ -151,6 +163,26 @@ def _ingots(count: int = 64) -> Stack:
 
 _FILTER = Stack("minecraft:stick").named("Filter")
 
+#: The page counts of the written books the lectern cases hold: one page,
+#: which reads 15 at its one page; two; eight, every other level; fifteen,
+#: a level a page; sixteen, where two pages first share a level; and a
+#: hundred, the most a book holds.
+LECTERN_BOOKS = (1, 2, 8, 15, 16, 100)
+
+
+def _lectern_pages(pages: int) -> tuple:
+    """The pages a lectern case opens a book of ``pages`` at: its first, a
+    middle and its last, each once."""
+    return tuple(sorted({0, pages // 2, pages - 1}))
+
+
+def _lectern_cases() -> tuple:
+    return tuple(
+        BlockEntityCase(f"lectern.book_{pages}_page_{page}",
+                        lambda pages=pages, page=page: Contents.lectern(
+                            Book(pages, title=f"Book of {pages}"), page))
+        for pages in LECTERN_BOOKS for page in _lectern_pages(pages))
+
 #: Every block entity case: the empty value of each kind, then the filled
 #: ones.
 BLOCK_ENTITY_CASES = (
@@ -189,6 +221,8 @@ BLOCK_ENTITY_CASES = (
         fuel=Stack("minecraft:blaze_powder", 2))),
     BlockEntityCase("comparator.output_5", lambda: Contents.comparator(5)),
     BlockEntityCase("comparator.output_15", lambda: Contents.comparator(15)),
+    *_lectern_cases(),
+    BlockEntityCase("lectern.writable_15", lambda: Contents.lectern(Book.writable(15), 7)),
 )
 
 #: Every stack case.
@@ -206,16 +240,21 @@ STACK_CASES = (
 )
 
 #: The cell most entity cases stand at, and the placeholder ``UUID``s:
-#: frames ``(1, 2, 3, 4)``, minecarts ``(5, 6, 7, 8)``.
+#: frames ``(1, 2, 3, 4)``, minecarts ``(5, 6, 7, 8)``, paintings ``(9, 10,
+#: 11, 12)``.
 _CELL = (3, 64, -5)
 _FAR = (-17, 70, 9)
 _FRAME_UUID = (1, 2, 3, 4)
 _CART_UUID = (5, 6, 7, 8)
+_PAINTING_UUID = (9, 10, 11, 12)
 
 #: Every entity case: an empty frame hung on each side of its cell, filled
-#: and flagged frames, an empty glow frame and a filled one, and each
-#: minecart empty and filled. ``cart.hopper_last_slot`` lays a hopper
-#: cart's last slot, which ``cart.chest_items`` does for a chest cart.
+#: and flagged frames, an empty glow frame and a filled one, each minecart
+#: empty and filled, and a painting of each variant one block square
+#: (``contents.PAINTING_VARIANTS``) hung on each of the four sides of its
+#: cell, ``painting.<variant>.<side>``. ``cart.hopper_last_slot`` lays a
+#: hopper cart's last slot, which ``cart.chest_items`` does for a chest
+#: cart.
 ENTITY_CASES = (
     *(EntityCase(f"frame.empty.{side}", lambda side=side: Occupant.item_frame(on=side),
                  _CELL, _FRAME_UUID)
@@ -242,6 +281,11 @@ ENTITY_CASES = (
         "hopper", {4: _ingots()}), _CELL, _CART_UUID),
     EntityCase("cart.hopper_disabled", lambda: Occupant.minecart("hopper", enabled=False),
                _CELL, _CART_UUID),
+    *(EntityCase(f"painting.{variant.partition(':')[2]}.{side}",
+                 lambda variant=variant, side=side: Occupant.painting(variant, on=side),
+                 _CELL, _PAINTING_UUID)
+      for variant in PAINTING_VARIANTS
+      for side in ("north", "south", "west", "east")),
 )
 
 #: A frame hung on the block north of (3, 64, -5), as a case places one.
@@ -283,6 +327,24 @@ WITNESSES = (
             '{' + _CART_PLACED + ',Items:[{Slot:5b,count:1,id:"minecraft:iron_ingot"}],'
             'id:"minecraft:hopper_minecart"}', ("dropped", "Items/0", None),
             "a hopper minecart has 5 slots, 0..4, not 5"),
+)
+
+#: A written book of 15 pages, its pages its own numbers, as a lectern
+#: witness gives it: resolved, and not.
+_BOOK_15 = ('{author:"Heaton Voxel",pages:[' + ",".join(
+    f'{{raw:"{number}"}}' for number in range(1, 16)) + ']')
+_RESOLVED = _BOOK_15 + ',resolved:1b,title:{raw:"Key"}}'
+_UNRESOLVED = _BOOK_15 + ',title:{raw:"Key"}}'
+WITNESSES += (
+    Witness("w.page_past_book", "block_entity", "minecraft:lectern",
+            '{Book:{components:{"minecraft:written_book_content":' + _RESOLVED
+            + '},count:1,id:"minecraft:written_book"},Page:20,id:"minecraft:lectern"}',
+            ("set", "Page", "14"), "a book of 15 pages is open at a page 0..14, not 20"),
+    Witness("w.book_no_resolved", "block_entity", "minecraft:lectern",
+            '{Book:{components:{"minecraft:written_book_content":' + _UNRESOLVED
+            + '},count:1,id:"minecraft:written_book"},Page:3,id:"minecraft:lectern"}',
+            ("kept", "Book/components/minecraft:written_book_content", _UNRESOLVED),
+            "a written book a lectern holds is resolved, as the game leaves one"),
 )
 
 #: The verbs an effect takes.

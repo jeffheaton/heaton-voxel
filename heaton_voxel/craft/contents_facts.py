@@ -5,7 +5,7 @@ Written by tools/probe_contents.py from Minecraft 26.2 (DataVersion 4903)
 and 26.3 (DataVersion 5023): what each of the 18 block entity kinds holds
 empty, loaded and saved by each game, each container's slots, and whether
 26.3's own chunk fixer turns each older game's cases into its own; and what
-each of the 5 entity kinds holds empty, saved inside 26.3's test server
+each of the 6 entity kinds holds empty, saved inside 26.3's test server
 through tools/gametest/Bench.java, whose digest is BENCH. Regenerate rather
 than edit: rerun the probe after a game update, and after any change to
 tools/gametest/Bench.java.
@@ -69,10 +69,13 @@ ENTITY_KINDS: tuple = (
     'minecraft:hopper_minecart',
     'minecraft:item_frame',
     'minecraft:minecart',
+    'minecraft:painting',
 )
 #: The item components a stack carries.
 COMPONENTS: tuple = (
     'minecraft:custom_name',
+    'minecraft:writable_book_content',
+    'minecraft:written_book_content',
 )
 #: What the game's ``saveWithFullMetadata`` adds to a block entity that a
 #: paste supplies: its position.
@@ -171,13 +174,15 @@ _CARRIED: dict = {
     ('minecraft:trapped_chest', 4903): True,
 }
 #: ``{(kind, DataVersion): SNBT}``: the game's own save of an empty entity
-#: of ``kind``, less the keys its placement writes.
+#: of ``kind``, less the keys its placement writes and the intent every
+#: value of its kind writes (a painting's ``variant``).
 _ENTITY_EMPTY: dict = {
     ('minecraft:chest_minecart', 5023): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:chest_minecart"}',
     ('minecraft:glow_item_frame', 5023): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:glow_item_frame"}',
     ('minecraft:hopper_minecart', 5023): '{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:hopper_minecart"}',
     ('minecraft:item_frame', 5023): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:item_frame"}',
     ('minecraft:minecart', 5023): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:minecart"}',
+    ('minecraft:painting', 5023): '{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:painting"}',
 }
 #: ``{kind: slots}``: an entity's container size, None for one that is none.
 _ENTITY_SLOTS: dict = {
@@ -186,6 +191,7 @@ _ENTITY_SLOTS: dict = {
     'minecraft:hopper_minecart': 5,
     'minecraft:item_frame': None,
     'minecraft:minecart': None,
+    'minecraft:painting': None,
 }
 
 
@@ -245,8 +251,9 @@ def carried(kind: str, data_version: int) -> bool:
 
 def entity_empty(kind: str, data_version: int):
     """The game's own empty entity of ``kind`` at ``data_version``, less the
-    keys its placement writes, as a fresh ``TagCompound``; None where none
-    was read."""
+    keys its placement writes and the intent every value of its kind
+    writes (a painting's ``variant``), as a fresh ``TagCompound``; None
+    where none was read."""
     return _template(_ENTITY_EMPTY, (kind, data_version))
 
 

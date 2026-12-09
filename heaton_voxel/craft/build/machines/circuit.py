@@ -84,8 +84,10 @@ The writer's walk leaves such a port out and says so.
 
 **What its blocks hold, and what stands in it.** A part whose block keeps
 a block entity carries its contents -- what a hopper, a chest or a furnace
-holds, the signal a comparator gives -- and an entity part puts an item
-frame or a minecart in a cell of its own and writes no block there. A
+holds, the signal a comparator gives, the book a lectern holds open at a
+page -- and an entity part puts an item
+frame, a painting or a minecart in a cell of its own and writes no block
+there. A
 circuit keeps both, :attr:`~Circuit.block_entities` and
 :attr:`~Circuit.occupants`, and holds each entity to what the game asks of
 the circuit's own blocks round it: its cell clear of the circuit's blocks
@@ -95,7 +97,11 @@ a repeater or a comparator, with no block of the circuit rising into the
 frame's cell to meet it -- a fence, a wall or a shut gate under the frame
 stands half a block into that cell, and ``ItemFrame.survives`` drops a
 frame a block's collision meets before it asks what the frame hangs on
-(javap 26.3); a cart on a block of the circuit whose collision ends at the
+(javap 26.3); a painting, one block square, hung as a frame is on a side
+of the compass, held the same two ways, since ``HangingEntity.survives``
+asks the same of it -- nothing colliding in its box, and every block of
+its support box, the one cell behind it, solid or a repeater or a
+comparator; a cart on a block of the circuit whose collision ends at the
 top of its cell, so the cart rests where it is written, at the floor of
 its own. A circuit sees its own cells alone: what the world stands round
 it is not the circuit's to judge.
@@ -131,7 +137,8 @@ placed circuit answers in world cells: :meth:`~Circuit.world_cells`,
 :meth:`~Circuit.world_ports`, :meth:`~Circuit.world_nets`,
 :meth:`~Circuit.world_needs` (the sky over each daylight detector),
 :meth:`~Circuit.claim`, :meth:`~Circuit.box`. Placing turns an entity's
-side with the cells -- an item frame's ``on`` by the frame's heading --
+side with the cells -- an item frame's or a painting's ``on`` by the
+frame's heading --
 and never what anything holds: neither a container's contents nor how far
 an item frame turns its item (``HangingEntity.rotate`` and ``mirror`` turn
 a hanging entity's direction alone, and ``ItemFrame`` overrides neither,
@@ -181,10 +188,10 @@ what the casing must be, which :mod:`.casing` holds the block to as the circuit
 is made, and the game is never asked it; nor is a stroke in any of them. A
 circuit holding block entities or entities is written in the layout's format 2,
 a line for each after its cells: a block entity's type and the canonical text
-of its contents, an entity's type, the side of its cell a frame hangs on (``-``
-for a cart) and the canonical text of the occupant -- what each is meant to
-hold, never the bytes a game version renders from it. With neither, the text is
-format 1's, byte for byte.
+of its contents, an entity's type, the side of its cell a frame or a painting
+hangs on (``-`` for a cart) and the canonical text of the occupant -- what
+each is meant to hold, never the bytes a game version renders from it. With
+neither, the text is format 1's, byte for byte.
 
 **In words and as text**, :meth:`Circuit.describe` says a circuit one fact
 a line, and :meth:`Circuit.text` draws one row of it alone as
@@ -327,6 +334,7 @@ _KIND_WORDS = {
     "comparator": ("comparator", "comparators"),
     "frame": ("frame", "frames"),
     "cart": ("cart", "carts"),
+    "painting": ("painting", "paintings"),
     "piston": ("piston", "pistons"),
     "slime": ("slime block", "slime blocks"),
     "honey": ("honey block", "honey blocks"),
@@ -334,6 +342,8 @@ _KIND_WORDS = {
     "detector": ("daylight detector", "daylight detectors"),
     "trapdoor": ("trapdoor", "trapdoors"),
     "water": ("water source", "water sources"),
+    "lectern": ("lectern", "lecterns"),
+    "bulb": ("copper bulb", "copper bulbs"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -866,13 +876,27 @@ def _noun(part: Part, state: BlockState) -> str:
 
 def _entity_word(occupant) -> str:
     """What an occupant is, with no article: ``item frame``, ``glow item
-    frame``, ``minecart``, ``hopper minecart``."""
+    frame``, ``painting``, ``minecart``, ``hopper minecart``."""
     return noun(occupant.kind).split(" ", 1)[1]
 
 
 def _rests(occupant) -> str:
-    """How an occupant takes its cell: a frame hangs, a cart stands."""
+    """How an occupant takes its cell: a frame and a painting hang, a cart
+    stands."""
     return "hangs" if occupant.hangs else "stands"
+
+
+def _hung_word(occupant) -> str:
+    """What a hanging occupant is called where a circuit refuses its cell:
+    ``frame`` for an item frame or a glow item frame, ``painting`` for a
+    painting."""
+    return "frame" if occupant.variant is None else "painting"
+
+
+def _hung_noun(occupant) -> str:
+    """What the game drops of a hanging occupant, said in a refusal: ``an
+    item frame`` for either frame, ``a painting`` for a painting."""
+    return "an item frame" if occupant.variant is None else "a painting"
 
 
 def _holds_frame(state: BlockState, on: str) -> bool:
@@ -888,7 +912,14 @@ def _holds_frame(state: BlockState, on: str) -> bool:
     frame's way meets it there -- which no frame of a circuit does to
     another, the world's being the writer's to judge, as
     :func:`_meets_frame` says. A part never writes a fixed frame, which
-    stays anywhere."""
+    stays anywhere.
+
+    It is a painting's question too, ``on`` always a side of the compass:
+    ``HangingEntity.survives`` asks every block of a painting's support
+    box -- its box moved half a block against the way it faces, shrunk by
+    1e-7, for a painting one block square the one cell behind it -- to be
+    ``isSolid`` or a ``DiodeBlock`` (javap 26.3), the answer this gives
+    for a frame hung on a side."""
     if facts(state.name, state.properties).solid:
         return True
     return on not in ("up", "down") and "DiodeBlock" in classes_of(state.name)
@@ -941,7 +972,15 @@ def _meets_frame(state: BlockState, on: str) -> bool:
     What of the world's meets the box -- such a painting, or a frame in
     the frame's own cell -- is not the circuit's to judge: the writer's
     check 9, which reads what stands in a machine's cells, is the place
-    for it. ``state`` is complete, as every state a circuit holds is."""
+    for it. ``state`` is complete, as every state a circuit holds is.
+
+    It is a painting's question too: ``HangingEntity.survives`` asks first
+    that nothing colliding meets a painting's box (javap 26.3), which for
+    one block square is the whole of the side ``on`` of its cell, a
+    sixteenth deep. Every block that rises into the cell meets that side
+    across the middle of it if at all -- a fence's arm, a wall's arm, a
+    gate's bar -- so it meets the painting's box where it meets a frame's,
+    and a painting never hangs on a floor or a ceiling."""
     classes = classes_of(state.name)
     if on == "up" or not any(simple in classes for simple in _RISERS):
         return False
@@ -973,12 +1012,13 @@ def _occupants(hung: dict, cells: dict, owners: dict, space, name: str):
     """``hung`` (``{cell: entity part}``) as a read-only ``{cell:
     Occupant}`` in cell order, each held to what the game asks of the
     circuit's own blocks round it. Refused, in cell order: an entity's cell
-    the circuit puts a block in, or keeps clear as volume; a frame whose
-    support -- its cell stepped toward ``on`` -- holds no block of the
-    circuit, or one no frame stays on (:func:`_holds_frame`), or whose cell
-    a block of the circuit under it rises into to meet it
-    (:func:`_meets_frame`); and a cart whose cell below holds no block of
-    the circuit, or one it does not rest on (:func:`_bears_cart`)."""
+    the circuit puts a block in, or keeps clear as volume; a frame or a
+    painting whose support -- its cell stepped toward ``on`` -- holds no
+    block of the circuit, or one it does not stay on
+    (:func:`_holds_frame`), or whose cell a block of the circuit under it
+    rises into to meet it (:func:`_meets_frame`); and a cart whose cell
+    below holds no block of the circuit, or one it does not rest on
+    (:func:`_bears_cart`)."""
     found: dict = {}
     for cell in sorted(hung):
         occupant = hung[cell].occupant
@@ -992,27 +1032,28 @@ def _occupants(hung: dict, cells: dict, owners: dict, space, name: str):
             raise NBTError(f"circuit {name!r} keeps {cell} clear for "
                            f"{space[cell]} and puts its {word} there")
         if occupant.hangs:
+            hung_word, dropped = _hung_word(occupant), _hung_noun(occupant)
             support = _plus(cell, _STEP[occupant.on])
             state = cells.get(support)
             if state is None:
-                raise NBTError(f"circuit {name!r} hangs a frame at {cell} on "
-                               f"{support}, which holds nothing of the "
-                               f"circuit: what a frame hangs on is the "
-                               f"circuit's own")
+                raise NBTError(f"circuit {name!r} hangs a {hung_word} at "
+                               f"{cell} on {support}, which holds nothing of "
+                               f"the circuit: what a {hung_word} hangs on is "
+                               f"the circuit's own")
             if not _holds_frame(state, occupant.on):
-                raise NBTError(f"circuit {name!r} hangs a frame at {cell} on "
-                               f"{support}, which holds {state}: an item "
-                               f"frame hangs on a solid block, or on the side "
-                               f"of a repeater or a comparator")
+                raise NBTError(f"circuit {name!r} hangs a {hung_word} at "
+                               f"{cell} on {support}, which holds {state}: "
+                               f"{dropped} hangs on a solid block, or on the "
+                               f"side of a repeater or a comparator")
             under = (cell[0], cell[1] - 1, cell[2])
             rising = cells.get(under)
             if rising is not None and _meets_frame(rising, occupant.on):
-                raise NBTError(f"circuit {name!r} hangs a frame at {cell} "
-                               f"over {under}, which holds {rising}: its "
-                               f"collision rises half a block into the "
-                               f"frame's cell and meets the frame, and the "
-                               f"game drops an item frame that a block's "
-                               f"collision meets")
+                raise NBTError(f"circuit {name!r} hangs a {hung_word} at "
+                               f"{cell} over {under}, which holds {rising}: "
+                               f"its collision rises half a block into the "
+                               f"{hung_word}'s cell and meets the "
+                               f"{hung_word}, and the game drops {dropped} "
+                               f"that a block's collision meets")
         else:
             below = (cell[0], cell[1] - 1, cell[2])
             state = cells.get(below)
@@ -2343,8 +2384,8 @@ def _spot(tag):
     three numbers, or None where it holds no ``Pos`` of three finite
     numbers: the cell the lower tier's export takes an entity to stand in
     (``Schematic.from_save``), which for every entity a part puts in a
-    circuit is the cell it is anchored in, a frame's ``block_pos`` being
-    the floor of its ``Pos``."""
+    circuit is the cell it is anchored in, a frame's or a one-block
+    painting's ``block_pos`` being the floor of its ``Pos``."""
     pos = tag.get("Pos") if isinstance(tag, TagCompound) else None
     if not isinstance(pos, TagList) or len(pos) != 3:
         return None
@@ -2414,7 +2455,6 @@ _GAME_SPACE = ENTITY_KINDS[0].partition(":")[0]
 #: The entities a later phase brings a part for, by the path of each one's
 #: id in the game's own namespace: the part, and the phase that brings it.
 _ENTITIES_PLANNED = MappingProxyType({
-    "painting": ("Part.painting", "phase M4"),
     "villager": ("Part.villager", "phase M4"),
 })
 
@@ -2442,8 +2482,9 @@ def _entity_read(tag, version, stored: str, spot):
     these that applies:
 
     * it names no type;
-    * it is no entity a part puts in a circuit, an item frame or a
-      minecart (:data:`~heaton_voxel.craft.contents.ENTITY_KINDS`), the
+    * it is no entity a part puts in a circuit, an item frame, a
+      painting or a minecart
+      (:data:`~heaton_voxel.craft.contents.ENTITY_KINDS`), the
       part and the phase that bring one named where a later phase does
       (:data:`_ENTITIES_PLANNED`);
     * ``version`` is None, an entity chunk recording none, or one no
@@ -3706,8 +3747,8 @@ class Circuit:
         (:meth:`~heaton_voxel.craft.contents.Contents.nbt`), and each entity
         is its occupant as the game stores it there
         (:meth:`~heaton_voxel.craft.contents.Occupant.nbt`), its position in
-        the schematic's own terms -- a frame hung on the side of its cell
-        the frame placing the circuit turns its own to -- in the
+        the schematic's own terms -- a frame or a painting hung on the side
+        of its cell the frame placing the circuit turns its own to -- in the
         ``(y, z, x)`` order of its cell. Each entity's ``UUID`` is a
         placeholder, ``[1752592248, 1701604705, 1667760128, k]`` -- the
         words ``"hvox"``, ``"elma"`` and ``"ch"`` and ``k``, the entity's
@@ -3977,8 +4018,8 @@ class Circuit:
         block over it read as the part that writes it holding that; and
         each entity by :meth:`~heaton_voxel.craft.contents.Occupant.read`,
         as the entity part it is, anchored in the cell it is read to stand
-        or hang in -- a frame's ``block_pos``, otherwise the floor of its
-        ``Pos``.
+        or hang in -- a frame's or a painting's ``block_pos``, otherwise the
+        floor of its ``Pos``.
 
         With ``intent`` (the default), a schematic :meth:`to_schematic` wrote
         gives its intent back -- name, casing and each casing cell's role,
@@ -4560,12 +4601,12 @@ class Circuit:
     def _said(self, cell) -> str:
         """A cell said as the part in it: ``lever at (0, 0, 0)``, a
         furnace by the block it is, ``smoker at (1, 0, 0)``, and a button,
-        a plate or a trapdoor by its block, ``iron_trapdoor at (0, -1,
-        0)``."""
+        a plate, a trapdoor or a copper bulb by its block, ``iron_trapdoor
+        at (0, -1, 0)``."""
         part = self._owner(cell)
         if part.kind in ("block", "found", "furnace"):
             word = _bare(self._blocks[cell].name)
-        elif part.kind in ("button", "plate", "trapdoor"):
+        elif part.kind in ("button", "plate", "trapdoor", "bulb"):
             word = _bare(part.intent["block"])
         else:
             word = part.kind

@@ -555,10 +555,13 @@ class PlayTests(unittest.TestCase):
 
     def test_the_play_table_stands_as_the_third_group_left_it(self):
         """``proven.PLAYED`` holds the seventeen entries the third group
-        left (``tests/test_group3_runs.py``'s ``PlayTests``); every passing
-        record of ``flyers`` and ``displays`` played a lever's ``powered``,
-        and some a lamp's ``lit`` -- both entries the table already held."""
-        self.assertEqual(set(proven.PLAYED), group3.PLAYED_BEFORE | {group3.CANE})
+        left (``tests/test_group3_runs.py``'s ``PlayTests``), and beside
+        them only those groups after this one added (its
+        ``PLAYED_LATER``); every passing record of ``flyers`` and
+        ``displays`` played a lever's ``powered``, and some a lamp's
+        ``lit`` -- both entries the table already held."""
+        self.assertEqual(set(proven.PLAYED) - group3.PLAYED_LATER,
+                         group3.PLAYED_BEFORE | {group3.CANE})
         seen: dict = {}
         for family in FAMILIES:
             for record in raw(family):

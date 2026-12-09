@@ -6,7 +6,8 @@ cell in the circuit's own coordinates, holding one complete canonical state
 (every property its block has, defaults filled, in name order, as
 :meth:`~heaton_voxel.blocks.BlockState.canonical` writes it), what its block
 entity holds where its block keeps one, and the intent it was named by; or
-one entity, an item frame or a minecart, standing or hanging in a cell.
+one entity, an item frame, a painting or a minecart, standing or hanging in a
+cell.
 :class:`~.circuit.Circuit` gathers parts into a machine, settles what its
 neighbors decide -- a dust's sides and power, a fence's or a stair's shape
 -- and places it.
@@ -64,6 +65,11 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
 * ``Part.frame(at, on=x, item=None, turns=0, glow=False)``: an item frame,
   a glow item frame with ``glow``, hung on the block to its side ``x`` and
   facing away from it, holding ``item`` turned ``turns`` eighths;
+* ``Part.painting(at, variant=v, on=x)``: a painting one block square
+  showing ``v``, one of
+  :data:`~heaton_voxel.craft.contents.PAINTING_VARIANTS`, hung on the block
+  to its side ``x``, one of the four of the compass, and facing away from
+  it, as a frame hangs;
 * ``Part.cart(at, kind=k, items=())``: a minecart -- ``"plain"``,
   ``"chest"`` or ``"hopper"`` -- standing in ``at``, a chest or a hopper
   cart holding ``items``;
@@ -100,7 +106,17 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   ticks it wherever a side is open, so the writer holds a circuit's water
   in by its one water check (``_contain_plan``), which refuses a source
   that runs and every flow and lava; no part writes a flow, lava or a
-  waterlogged block.
+  waterlogged block;
+* ``Part.lectern(at, contents=c, reader=d)``: ``minecraft:lectern`` holding
+  ``c`` -- :meth:`~heaton_voxel.craft.contents.Contents.lectern`, a book
+  open at a page, or ``Contents.empty("minecraft:lectern")``, no book --
+  its ``has_book`` written from ``c`` and ``powered=false``, facing ``d``,
+  the side its reader stands on: the game's ``facing`` is that side
+  (``LecternBlock.getStateForPlacement`` sets the opposite of the way the
+  player placing it looks, javap 26.3);
+* ``Part.bulb(at, block=b, lit=False)``: a waxed copper bulb ``b``, any of
+  the four waxed stages and ``minecraft:waxed_copper_bulb`` when left out,
+  ``lit`` or not, ``powered=false``.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -110,6 +126,18 @@ scheduled, is never cleared -- only its own tick clears it
 (``ObserverBlock.tick``), or ``ObserverBlock.onPlace`` when the game itself
 places one over another block (javap 26.3), and an offline write runs
 neither -- so no argument names it, as a button's press.
+A lectern is written unpowered, always: a page turn powers it and
+schedules the tick 2 on that clears it (``LecternBlock.signalPageChange``
+and ``tick``, javap 26.3), so one stored ``powered=true`` with no tick
+scheduled stays powered, as an observer would; its ``has_book`` follows
+from what it holds, so no argument names either. A copper bulb is written
+unpowered, always: the game sets its ``powered`` to the signal that reaches
+it in the update that may flip it (``CopperBulbBlock.checkAndFlip``, javap
+26.3), so a rule declares its ``lit`` alone, a rest value. A copper bulb
+that is not waxed is refused: its own class,
+``WeatheringCopperBulbBlock``, is none the signal model judges, and each
+stage of it but the oxidized one turns into the next on a random tick, so
+its waxed form is the one to name.
 A detector's ``power`` is what the sky and the clock give it, re-read every
 20 game ticks (``DaylightDetectorBlock.tickEntity``), so it is declared as
 a lamp's ``lit`` is, and it needs the sky over it (:attr:`.Circuit.needs`).
@@ -203,7 +231,11 @@ built on them, the observer in ``ObserverTap`` and the detector in
 holds either and which meets the game in ``HatchEntrance``, the catalog's
 "trapdoor and lever", whose vendored ``entrances`` records
 ``tests/test_group2_runs.py`` holds it to -- an iron and an oak trapdoor
-opened by a lever, and nothing else.
+opened by a lever, and nothing else; and for the lectern, the waxed copper
+bulb and the painting, which no rig holds and which meet the game in group
+5's rules: the bulb in ``JebDoor``, the lectern in ``BookKey`` and the
+painting in ``PaintingDoor``, besides the contents cases the probe asks of
+the lectern and the painting.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -248,7 +280,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "piston", "slime", "honey",
               "observer", "detector",
               "trapdoor",
-              "water")
+              "water",
+              "lectern", "bulb", "painting")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -376,6 +409,11 @@ _TAKES = {
         "facing given by hand gets backwards, and what it holds is turned "
         "by turns=",
         "on=, item=, turns= and glow="),
+    "painting": (
+        "variant=, what it shows, and on=, the block it hangs on",
+        "a painting faces away from the block it hangs on, which a facing "
+        "given by hand gets backwards",
+        "variant= and on="),
     "cart": (
         "kind=, which minecart it is",
         "a minecart off a rail faces nothing a part names",
@@ -414,6 +452,16 @@ _TAKES = {
         "a part writes still water, a source at level 0, which has no side "
         "to aim",
         None),
+    "lectern": (
+        "contents=, what it holds, and reader=, the side its reader stands "
+        "on",
+        "a lectern's facing is the side its reader stands on, which reader= "
+        "names",
+        "contents= and reader="),
+    "bulb": (
+        "the block, a waxed copper bulb, and lit=, its rest value",
+        "a copper bulb has no side to aim",
+        "the block and lit="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -448,6 +496,8 @@ _REST = {
     ("detector", "inverted"): False,
     ("detector", "power"): 0,
     ("trapdoor", "top"): True,
+    ("bulb", "block"): "minecraft:waxed_copper_bulb",
+    ("bulb", "lit"): False,
 }
 
 #: The default of an intent argument :data:`_REST` names none for: equal
@@ -471,6 +521,7 @@ _PART_CLASSES = MappingProxyType({
     "HoneyBlock": "honey",
     "ObserverBlock": "observer",
     "TrapDoorBlock": "trapdoor",
+    "CopperBulbBlock": "bulb",
 })
 
 #: A trapdoor's own class: the blocks :meth:`Part.trapdoor` writes. Only by
@@ -500,6 +551,7 @@ _CONTENTS_CLASSES = MappingProxyType({
     "BlastFurnaceBlock": "furnace",
     "ComparatorBlock": "comparator",
     "DaylightDetectorBlock": "detector",
+    "LecternBlock": "lectern",
 })
 
 #: A moving piston's class: a travel in progress, which no circuit holds
@@ -525,6 +577,23 @@ _STICKY_PISTON = "minecraft:sticky_piston"
 #: The block :meth:`Part.detector` writes.
 _DETECTOR = "minecraft:daylight_detector"
 
+#: The block :meth:`Part.lectern` writes.
+_LECTERN = "minecraft:lectern"
+
+#: The own class of the four waxed copper bulbs, the blocks
+#: :meth:`Part.bulb` writes: by the own class only, since the four that are
+#: not waxed carry it behind their own (:data:`_WEATHERING_BULB`).
+_BULB_CLASS = "CopperBulbBlock"
+
+#: The own class of the four copper bulbs that are not waxed, with
+#: ``CopperBulbBlock`` behind it in their chain: turned away by it before
+#: :data:`_PART_CLASSES` is looked up through that chain, as a copper
+#: trapdoor that is not waxed is.
+_WEATHERING_BULB = "WeatheringCopperBulbBlock"
+
+#: The bulb :meth:`Part.bulb` writes when no block is named.
+_BULB = "minecraft:waxed_copper_bulb"
+
 #: The block :meth:`Part.water` writes, and the one state it writes of it:
 #: still water, a source, ``level`` 0 (``LiquidBlock.getFluidState`` reads
 #: a level of 0 as a source; javap 26.3).
@@ -538,7 +607,6 @@ _LAVA = "minecraft:lava"
 #: one's chain: the part and the phase.
 _READERS_PLANNED = MappingProxyType({
     "NoteBlock": "Part.note, phase M1",
-    "CopperBulbBlock": "Part.bulb, phase M1",
     "TntBlock": "Part.tnt, phase M6",
     "BaseRailBlock": "Part.rails, phase M4",
     "DoorBlock": "doors and gates, phase M1",
@@ -747,14 +815,23 @@ def _keeper(name: str, classes) -> str | None:
 
 
 def _weathering(name: str, classes) -> str | None:
-    """Why a copper trapdoor that is not waxed is no part, or None for any
-    other block: its own class is ``WeatheringCopperTrapDoorBlock``, with
-    ``TrapDoorBlock`` behind it in its chain, so it is turned away by that
-    own class before a part is looked up through the chain -- in
-    :func:`_plain`, :meth:`Part.trapdoor` and :func:`_inferred` alike."""
-    if not classes or classes[0] != _WEATHERING_TRAPDOOR:
+    """Why a copper trapdoor or a copper bulb that is not waxed is no part,
+    or None for any other block: its own class is
+    ``WeatheringCopperTrapDoorBlock`` or ``WeatheringCopperBulbBlock``,
+    with ``TrapDoorBlock`` or ``CopperBulbBlock`` behind it in its chain,
+    so it is turned away by that own class before a part is looked up
+    through the chain -- in :func:`_plain`, :meth:`Part.trapdoor`,
+    :meth:`Part.bulb` and :func:`_inferred` alike."""
+    if not classes or classes[0] not in (_WEATHERING_TRAPDOOR,
+                                         _WEATHERING_BULB):
         return None
     waxed = name.replace(":", ":waxed_", 1)
+    if classes[0] == _WEATHERING_BULB:
+        return (f"a copper bulb that is not waxed has its own class, "
+                f"{_WEATHERING_BULB}, which is none the signal model "
+                f"judges, and each stage of it but the oxidized one turns "
+                f"into the next on a random tick: use Part.bulb with its "
+                f"waxed form, {waxed}")
     return (f"a copper trapdoor that is not waxed has its own class, "
             f"{_WEATHERING_TRAPDOOR}, which is none the signal model "
             f"judges, and each stage of it but the oxidized one turns into "
@@ -793,17 +870,18 @@ def _plain(state) -> str | None:
        piston, a travel in progress; a trapped chest, whose part
        comes with M4; a block a part here writes -- a hopper, a dropper, a
        dispenser, a chest, a barrel, a furnace, a smoker, a blast furnace,
-       a comparator, a daylight detector -- named by the part to use; and
-       any other, which no part writes yet;
+       a comparator, a daylight detector, a lectern -- named by the part
+       to use; and any other, which no part writes yet;
     4. a state that holds fluid, a waterlogged one included
        (:func:`_wet`): still water sent to :meth:`Part.water`, and lava,
        flowing water and every other wet state refused, each naming it;
     5. a block a part here writes, named by the part to use: a piston, a
-       sticky piston, slime, honey, an observer and a trapdoor among them
-       -- a piston with its arm out told first that a part writes a piston
-       retracted, and a copper trapdoor that is not waxed told, by its own
-       class and before the part is looked up through its chain, why no
-       part writes it (:func:`_weathering`);
+       sticky piston, slime, honey, an observer, a trapdoor and a waxed
+       copper bulb among them -- a piston with its arm out told first that
+       a part writes a piston retracted, and a copper trapdoor or a copper
+       bulb that is not waxed told, by its own class and before the part is
+       looked up through its chain, why no part writes it
+       (:func:`_weathering`);
     6. any other block that reads a signal (``family_of``), with the part
        and phase that bring one where one is planned;
     7. a signal source the game aims: one with a ``facing``, ``face``,
@@ -920,10 +998,12 @@ class Part:
     :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
-    :meth:`trapdoor` and :meth:`water` -- each writing
+    :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb` and
+    :meth:`painting` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
-    with one complete canonical state, or, for :meth:`frame` and
-    :meth:`cart`, putting one entity in that cell and writing no block; the
+    with one complete canonical state, or, for :meth:`frame`,
+    :meth:`painting` and :meth:`cart`, putting one entity in that cell and
+    writing no block; the
     module docstring has what each writes. ``at`` is positional and every
     intent argument keyword-only. A cell that is not three whole numbers is
     an ``NBTError``; a raw property keyword, any other keyword, and an
@@ -966,7 +1046,8 @@ class Part:
                         "Part.barrel, Part.furnace, Part.comparator, "
                         "Part.frame, Part.cart, Part.piston, Part.slime, "
                         "Part.honey, Part.observer, Part.detector, "
-                        "Part.trapdoor or Part.water")
+                        "Part.trapdoor, Part.water, Part.lectern, "
+                        "Part.bulb or Part.painting")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1037,9 +1118,9 @@ class Part:
     @property
     def occupant(self) -> Occupant | None:
         """The entity an entity part puts in its cell, an
-        :class:`~heaton_voxel.craft.contents.Occupant`: an item frame
-        hanging there, or a minecart standing there. None for a block
-        part."""
+        :class:`~heaton_voxel.craft.contents.Occupant`: an item frame or a
+        painting hanging there, or a minecart standing there. None for a
+        block part."""
         return self._occupant
 
     # -- comparing -----------------------------------------------------------
@@ -1133,6 +1214,9 @@ class Part:
             if intent["turns"]:
                 text += f", turned {intent['turns']}"
             return text
+        if kind == "painting":
+            return (f"painting of {_bare(intent['variant'])} at {at} "
+                    f"{_resting(intent['on'])}")
         if kind == "cart":
             word = intent["kind"]
             text = (f"minecart at {at}" if word == "plain"
@@ -1160,6 +1244,12 @@ class Part:
                     f"{intent['against']}, {half} half")
         if kind == "water":
             return f"water source at {at}"
+        if kind == "lectern":
+            return (f"lectern at {at} read from its {intent['reader']}, "
+                    f"{self._contents.describe()}")
+        if kind == "bulb":
+            text = f"{_bare(intent['block'])} at {at}"
+            return f"{text}, lit" if intent["lit"] else text
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1169,7 +1259,7 @@ class Part:
         for key, value in self._intent.items():
             if _defaulted(self._kind, key, value):
                 continue
-            if self._kind in ("block", "trapdoor") and key == "block":
+            if self._kind in ("block", "trapdoor", "bulb") and key == "block":
                 shown.append(repr(value))
             elif self._kind == "block" and key == "role":
                 continue
@@ -1536,6 +1626,37 @@ class Part:
                      occupant=occupant)
 
     @classmethod
+    def painting(cls, at, *, variant=_NEEDED, on=_NEEDED, **raw) -> "Part":
+        """A painting hanging in ``at`` on the block to its side ``on``,
+        one of the four of the compass, facing away from it, as a frame
+        hangs: the game turns a painting about the vertical alone
+        (``HangingEntity.setDirection``, javap 26.3), so it hangs on no
+        floor and no ceiling. It shows ``variant``, one of
+        :data:`~heaton_voxel.craft.contents.PAINTING_VARIANTS`, the
+        paintings one block square, by id or by bare name (``"kebab"``),
+        kept in its intent as its whole id: a structure places a painting
+        with an even side a block off the cell it was saved at, and the
+        game's bench places by structure. It writes no block: ``at`` is
+        the cell it hangs in, which a circuit keeps clear, and what keeps
+        it hung -- the block behind it solid, a repeater or a comparator,
+        and nothing colliding in its cell -- the circuit holds as it holds
+        a frame's. A variant that is no id is the ``TypeError``, and one
+        that is none of them the ``NBTError``, the contents value gives."""
+        _refuse_raw("painting", raw)
+        _needed(variant, "painting", "variant", "what it shows, one of the "
+                "paintings one block square")
+        _needed(on, "painting", "on", "the block it hangs on")
+        cell = _cell(at, "a part's cell")
+        if not isinstance(on, str) or on not in _FOUR:
+            raise NBTError(f"a painting hangs on the block beside it, never "
+                           f"on a floor or a ceiling, so on= is north, south, "
+                           f"east or west, not {on!r}")
+        occupant = Occupant.painting(variant, on=on)
+        return _made("painting", cell, None,
+                     {"variant": occupant.variant, "on": on},
+                     occupant=occupant)
+
+    @classmethod
     def cart(cls, at, *, kind=_NEEDED, items=(), **raw) -> "Part":
         """A minecart standing in ``at``, on the block below it: ``kind``
         ``"plain"``, ``"chest"`` or ``"hopper"``, a chest or a hopper cart
@@ -1729,6 +1850,97 @@ class Part:
         cell = _cell(at, "a part's cell")
         return _made("water", cell, _SOURCE, {})
 
+    @classmethod
+    def lectern(cls, at, *, contents=_NEEDED, reader=_NEEDED,
+                **raw) -> "Part":
+        """A lectern at ``at`` holding ``contents``: a
+        :meth:`~heaton_voxel.craft.contents.Contents.lectern` value, a book
+        open at a page, or ``Contents.empty("minecraft:lectern")``, a
+        lectern with no book. ``reader``, one of the four sides, is the side
+        its reader stands on, which is the game's ``facing``: a lectern
+        placed faces the player placing it
+        (``LecternBlock.getStateForPlacement`` takes the opposite of the way
+        the player looks, javap 26.3).
+
+        Its ``has_book`` is written from ``contents`` -- true with a book,
+        false without -- since a comparator reads the book only where the
+        state says it holds one (``LecternBlock.getAnalogOutputSignal``),
+        and its ``powered`` false: a page turn powers a lectern and
+        schedules the tick 2 on that clears it (``signalPageChange``,
+        ``tick``), so one stored powered with no tick scheduled stays
+        powered. No argument names either. Contents that are no
+        ``Contents`` are a ``TypeError``; another kind's, or one read raw,
+        an ``NBTError``."""
+        unsaid = sorted(key for key in ("has_book", "powered") if key in raw)
+        if unsaid:
+            named = " or ".join(f"{key}=" for key in unsaid)
+            raise TypeError(f"Part.lectern takes no {named}: its has_book "
+                            f"follows from contents=, and a lectern is "
+                            f"written unpowered, since one stored powered "
+                            f"with no tick scheduled stays powered")
+        _refuse_raw("lectern", raw)
+        _needed(contents, "lectern", "contents", "what it holds, "
+                "Contents.lectern(...) or Contents.empty(\"minecraft:"
+                "lectern\")")
+        _needed(reader, "lectern", "reader", "the side its reader stands on")
+        cell = _cell(at, "a part's cell")
+        reader = _side(reader, "lectern", "reader", _FOUR,
+                       "the side its reader stands on")
+        if not isinstance(contents, Contents):
+            raise TypeError(f"Part.lectern's contents= is a Contents value, "
+                            f"Contents.lectern(...) or Contents.empty("
+                            f"\"minecraft:lectern\"), not {contents!r}")
+        if contents.kind != _LECTERN or contents.raw:
+            raise NBTError(f"Part.lectern holds a lectern's contents, "
+                           f"Contents.lectern(...) or Contents.empty("
+                           f"\"minecraft:lectern\"), not "
+                           f"{contents.describe()} ({noun(contents.kind)})")
+        state = BlockState(_LECTERN, {
+            "facing": reader,
+            "has_book": _text(contents.book is not None),
+            "powered": "false"}).canonical()
+        return _made("lectern", cell, state,
+                     {"contents": contents, "reader": reader},
+                     contents=contents)
+
+    @classmethod
+    def bulb(cls, at, block=_BULB, *, lit: bool = False, **raw) -> "Part":
+        """A copper bulb at ``at``: ``block``, any of the four waxed copper
+        bulbs, ``minecraft:waxed_copper_bulb`` when left out, written
+        ``powered=false``. ``lit`` is its rest value, kept as given: unlit
+        unless said.
+
+        There is no ``powered=``: the game sets a bulb's ``powered`` to the
+        signal that reaches it, in the same update that flips its light
+        where the signal rises (``CopperBulbBlock.checkAndFlip``, javap
+        26.3), so a machine writes one unpowered and the writer's rest
+        check judges it. A copper bulb that is not waxed is refused, saying
+        why: its own class is none the signal model judges, and each stage
+        of it but the oxidized one turns into the next on a random tick; its
+        waxed form is the one to name."""
+        if "powered" in raw:
+            raise TypeError("Part.bulb takes no powered=: a copper bulb is "
+                            "written unpowered, and the game sets powered "
+                            "from the signal that reaches it")
+        _refuse_raw("bulb", raw)
+        cell = _cell(at, "a part's cell")
+        lit = _flag(lit, "lit")
+        given = _given(block, "Part.bulb's block")
+        classes = classes_of(given.name)
+        weathers = _weathering(given.name, classes)
+        if weathers is not None:
+            raise NBTError(f"Part.bulb's block is a copper bulb whose own "
+                           f"class is {_BULB_CLASS}, and {given.name} is not "
+                           f"one: {weathers}")
+        if not classes or classes[0] != _BULB_CLASS:
+            raise NBTError(f"Part.bulb's block is a waxed copper bulb, and "
+                           f"{given.name} is not one")
+        _unsaid(given, ("lit", "powered"), "Part.bulb's block",
+                "lit= is its rest value, and a bulb is written unpowered")
+        state = BlockState(given.name, {"lit": _text(lit),
+                                        "powered": "false"}).canonical()
+        return _made("bulb", cell, state, {"block": given.name, "lit": lit})
+
 
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
     """A slime or a honey block (``kind``, writing ``block``): the one
@@ -1860,7 +2072,8 @@ def _hanging(properties: dict) -> dict:
 def _named_part(cell, state: BlockState, classes) -> Part | None:
     """The part a constructor makes of ``state`` (canonical), or None for
     a block no part between the repeater and the lamp, nor the piston, the
-    slime, the honey, the observer or the trapdoor writes -- or one whose
+    slime, the honey, the observer, the trapdoor or the bulb writes -- or
+    one whose
     state that
     part's constructor will not write, a pressed button or a pressed
     plate. An observer is named by the side it watches whether it is
@@ -1872,7 +2085,10 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     by its block, the side opposite its facing and its half, by its own
     class only, so a copper trapdoor that is not waxed is none: an open, a
     powered or a waterlogged one names a part that writes another state,
-    and :func:`_inferred` keeps it as found."""
+    and :func:`_inferred` keeps it as found. A copper bulb is named by its
+    block and its ``lit``, by its own class only, so one that is not waxed
+    is none; a powered one names a part that writes another state, and
+    :func:`_inferred` keeps it as found."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -1906,6 +2122,8 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     if classes and classes[0] == _TRAPDOOR:
         return Part.trapdoor(cell, state.name, against=OPPOSITE[p["facing"]],
                              top=p["half"] == "top")
+    if classes and classes[0] == _BULB_CLASS:
+        return Part.bulb(cell, state.name, lit=p["lit"] == "true")
     return None
 
 
@@ -1926,7 +2144,32 @@ def _unwritten(part: str, properties) -> str | None:
     if part == "furnace" and properties.get("lit") == "true":
         return ("a lit furnace: what it burns is play, and a part writes one "
                 "unlit")
+    if part == "lectern" and properties.get("powered") == "true":
+        return ("a powered lectern: a page turn powers one and schedules the "
+                "tick that clears it, and one stored powered with no tick "
+                "scheduled stays powered; a part writes one unpowered")
     return None
+
+
+def _book_said(state: BlockState, contents: Contents) -> str | None:
+    """Why a lectern's ``state`` (canonical) disagrees with ``contents``,
+    read with it -- ``has_book`` true with no book, or false with one --
+    or None where they agree, or ``state`` is no lectern: a comparator
+    reads a lectern's book only where its state says it holds one
+    (``LecternBlock.getAnalogOutputSignal``, javap 26.3), so the two are
+    one fact a part writes together."""
+    if state.name != _LECTERN:
+        return None
+    says = state.properties.get("has_book") == "true"
+    holds = contents.book is not None
+    if says == holds:
+        return None
+    if says:
+        return ("its state says has_book=true and its block entity holds no "
+                "book, so a comparator reads it at 14, a book it does not "
+                "hold")
+    return ("its state says has_book=false and its block entity holds a "
+            "book, which no comparator reads")
 
 
 def _rested(cell, contents: Contents) -> None:
@@ -1975,6 +2218,8 @@ def _read_back(part: str, cell, state: BlockState,
     if part == "detector":
         return Part.detector(cell, inverted=p["inverted"] == "true",
                              power=int(p["power"]))
+    if part == "lectern":
+        return Part.lectern(cell, contents=contents, reader=p["facing"])
     return Part.comparator(cell, toward=OPPOSITE[p["facing"]],
                            mode=p["mode"], powered=p["powered"] == "true",
                            output=contents.output)
@@ -2003,6 +2248,10 @@ def _kept(cell, state: BlockState, classes, contents) -> Part:
     why = _unwritten(part, state.properties)
     if why is not None:
         raise NBTError(f"{cell} holds {state}, which is no part: {why}")
+    why = _book_said(state, contents)
+    if why is not None:
+        raise NBTError(f"{cell} holds {state} with {contents.describe()}, "
+                       f"which is no part: {why}")
     if part == "hopper":
         _rested(cell, contents)
     made = _read_back(part, cell, state, contents)
@@ -2020,13 +2269,15 @@ def _inferred(at, state, contents=None) -> Part:
     1. a block that keeps a block entity: the part that writes its block
        (a hopper, a dropper, a dispenser, a single dry chest, a closed
        barrel, an unlit furnace, smoker or blast furnace, a comparator, a
-       daylight detector),
-       its intent read off the state and its items or output off
+       daylight detector, an unpowered lectern),
+       its intent read off the state and its items, output or book off
        ``contents``, taken only where that part writes ``state`` and
        ``contents`` exactly -- and refused otherwise, never kept as found:
-       a double chest, a waterlogged one, an open barrel and a lit furnace
-       are no part's; a hopper is read only at ``TransferCooldown`` 0, the
-       value a part writes and the game's first tick sets; nothing read
+       a double chest, a waterlogged one, an open barrel, a lit furnace, a
+       powered lectern and one whose ``has_book`` disagrees with what it
+       holds (:func:`_book_said`) are no part's; a hopper is read only at
+       ``TransferCooldown`` 0, the value a part writes and the game's
+       first tick sets; nothing read
        with it, a raw value and another kind's block entity are refused;
        and a block no part writes -- a moving piston, a trapped chest, a
        jukebox -- is refused in :func:`_plain`'s words for it;
@@ -2037,15 +2288,17 @@ def _inferred(at, state, contents=None) -> Part:
        pistons retracted;
     4. to 10. a repeater, a wall torch, a standing torch, a lever, an
        unpressed button, an unpressed plate, a lamp, a retracted piston,
-       slime, honey, an unpowered observer or a shut, unpowered, dry
-       trapdoor whose own class is ``TrapDoorBlock``: the constructor that
+       slime, honey, an unpowered observer, a shut, unpowered, dry
+       trapdoor whose own class is ``TrapDoorBlock`` or an unpowered copper
+       bulb whose own class is ``CopperBulbBlock``: the constructor that
        writes it, its intent read off the state -- taken only when what the
        constructor writes is ``state`` exactly, so a state no constructor
        writes, a powered observer and an open trapdoor among them, is kept
-       as found, never forced. A copper trapdoor that is not waxed is turned
-       away by its own class before this (:func:`_weathering`), and
-       :func:`_plain` refuses it for the same reason, so it is kept as
-       found too, never inferred a trapdoor.
+       as found, never forced -- a powered bulb among them. A copper
+       trapdoor or a copper bulb that is not waxed is turned away by its own
+       class before this (:func:`_weathering`), and :func:`_plain` refuses
+       it for the same reason, so it is kept as found too, never inferred a
+       trapdoor or a bulb.
     10a. still water, a source: :meth:`Part.water`. Flowing water, lava and
         a wet state of any other block are no part's, and kept as found.
     11. a plain block (:func:`_plain`), once the properties a block update
@@ -2091,7 +2344,8 @@ def _entity_part(at, occupant) -> Part:
     """The entity part ``occupant`` -- an
     :class:`~heaton_voxel.craft.contents.Occupant`, as read back -- is at
     ``at``: :meth:`Part.frame` hung on its ``on`` side, holding its item
-    turned as it is, a glow frame where it is one; or :meth:`Part.cart` of
+    turned as it is, a glow frame where it is one; :meth:`Part.painting`
+    hung on its ``on`` side, showing its variant; or :meth:`Part.cart` of
     its kind, holding its items -- taken only where that part puts
     ``occupant`` in ``at`` exactly, as :func:`_inferred` takes a contents
     part only where it writes what was read.
@@ -2108,7 +2362,10 @@ def _entity_part(at, occupant) -> Part:
     if occupant.raw:
         raise NBTError(f"{cell} holds {occupant.describe()}: an entity part "
                        f"holds only what a contents case reads")
-    if occupant.hangs:
+    if occupant.variant is not None:
+        part = "painting"
+        made = Part.painting(cell, variant=occupant.variant, on=occupant.on)
+    elif occupant.hangs:
         if occupant.fixed or occupant.invisible:
             raise NBTError(f"{cell} holds {noun(occupant.kind)} no part "
                            f"writes ({occupant.describe()}): Part.frame hangs "

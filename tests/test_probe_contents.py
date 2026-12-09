@@ -374,7 +374,7 @@ class MainTests(_Scratch):
         self.assertSameText(self.read(self.fixture), _composed_text()[0])
         self.assertSameText(self.read(self.facts), _composed_text()[1])
         self.assertIn("asking 26.2 (DataVersion 4903), then 26.3 (DataVersion 5023)", printed)
-        self.assertIn("carried from 4903: 38 of 38", printed)
+        self.assertIn("carried from 4903: 54 of 54", printed)
         code, printed = self._run(self._BOTH)
         self.assertEqual(code, 0, printed)
         self.assertIn("every committed answer as it stood", printed)
@@ -1374,6 +1374,9 @@ _ENTITY_EMPTIES = {
     "minecraft:chest_minecart": _CART_EMPTY % ("minecraft:chest_minecart", ",Items:[]"),
     "minecraft:hopper_minecart": _CART_EMPTY % ("minecraft:hopper_minecart",
                                                 ",Enabled:1b,Items:[]"),
+    "minecraft:painting": ('{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],'
+                           'OnGround:0b,PortalCooldown:0,fall_distance:0.0d,'
+                           'id:"minecraft:painting"}'),
 }
 _ORIGIN = (("x", TagInt(0)), ("y", TagInt(0)), ("z", TagInt(0)))
 _CASES = {case.name: case for case in contents_cases.BLOCK_ENTITY_CASES}
@@ -1793,7 +1796,7 @@ class GateTests(_Long):
         self.assertEqual(faults, [])
         self.assertEqual([path for path, _text in outputs],
                          [probe.FIXTURE_CONTENTS, probe.FACTS_OUT])
-        self.assertIn("block entity cases: 38 at each game; carried from 4903: 38 of 38",
+        self.assertIn("block entity cases: 54 at each game; carried from 4903: 54 of 54",
                       printed)
         self.assertIn("no committed fixture of these games", printed)
 

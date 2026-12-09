@@ -1783,12 +1783,15 @@ class StoredItemsTests(unittest.TestCase):
         (``fixtures/contents.json``): read at that DataVersion, the given
         text holds the stacks the saved one holds, stack for stack, and drops
         as many entries as the game left out -- each witness's effect among
-        them, an entry the game dropped dropped here, a count it kept kept."""
+        them, an entry the game dropped dropped here, a count it kept kept.
+        A witness of a block entity that holds no slots -- a lectern's, whose
+        book is no ``Items`` list -- is no container's, and not read here."""
         fixture = contents_cases.read_contents()
         read = [(name, answer.given, answer.game, slots, None)
                 for name, answer, slots in self.container_cases()]
         for name, witness in fixture.witnesses.items():
-            if witness.section == "block_entity":
+            if (witness.section == "block_entity"
+                    and block_entity_of(witness.block)[0] in contents.CONTAINERS):
                 read.append((name, witness.given, witness.game,
                              block_entity_of(witness.block)[1], witness.effect))
         dropped = kept = 0

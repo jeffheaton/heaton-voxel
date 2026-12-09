@@ -150,9 +150,11 @@ from heaton_voxel.craft.build.machines.parts import (  # noqa: E402
     PART_KINDS,
 )
 from heaton_voxel.craft.contents import (  # noqa: E402
+    Book,
     Contents,
     MINECART_KINDS,
     Occupant,
+    PAINTING_VARIANTS,
     Stack,
 )
 from heaton_voxel.craft.errors import IllegalBlock, IllegalItem  # noqa: E402
@@ -210,7 +212,8 @@ CONTENTS_CLASSES = {"HopperBlock": "hopper", "DropperBlock": "dropper",
                     "BarrelBlock": "barrel", "FurnaceBlock": "furnace",
                     "SmokerBlock": "furnace", "BlastFurnaceBlock": "furnace",
                     "ComparatorBlock": "comparator",
-                    "DaylightDetectorBlock": "detector"}
+                    "DaylightDetectorBlock": "detector",
+                    "LecternBlock": "lectern"}
 
 #: _plain's third reason, in its words, for the blocks that keep a block
 #: entity and that no part writes.
@@ -495,6 +498,63 @@ def every_water_part(at=AT):
     yield Part.water(at), WATER
 
 
+#: Every copper bulb :meth:`Part.bulb` writes, by its own class: the four
+#: waxed stages.
+BULBS = sorted(name for name in BLOCK_IDS
+               if classes_of(name)[:1] == ("CopperBulbBlock",))
+
+#: The four copper bulbs that are not waxed, by their own class, with
+#: CopperBulbBlock behind it in their chain: no part writes them.
+WEATHERING_BULBS = sorted(
+    name for name in BLOCK_IDS
+    if classes_of(name)[:1] == ("WeatheringCopperBulbBlock",))
+
+
+def weathering_bulb_words(name: str) -> str:
+    """Why a copper bulb that is not waxed is no part, written out."""
+    path = name.partition(":")[2]
+    return ("a copper bulb that is not waxed has its own class, "
+            "WeatheringCopperBulbBlock, which is none the signal model "
+            "judges, and each stage of it but the oxidized one turns into "
+            "the next on a random tick: use Part.bulb with its waxed form, "
+            f"minecraft:waxed_{path}")
+
+
+LECTERN = "minecraft:lectern"
+
+#: A lectern's two holdings: a book of 15 pages open at page 7, and none.
+LECTERN_HOLDS = (Contents.lectern(Book(15, title="Key"), page=7),
+                 Contents.empty(LECTERN))
+
+
+def every_group5_part(at=AT):
+    """One part for every value of every intent argument of group 5's two
+    block constructors, with the state the parts module's docstring says
+    each writes and what it holds: a lectern facing the side its reader
+    stands on, ``has_book`` from what it holds and unpowered; and each
+    waxed copper bulb, lit or not, unpowered."""
+    for reader in SIDES:
+        for held in LECTERN_HOLDS:
+            has = "true" if held.book is not None else "false"
+            yield (Part.lectern(at, contents=held, reader=reader),
+                   f"{LECTERN}[facing={reader},has_book={has},"
+                   f"powered=false]", held)
+    for block in BULBS:
+        for lit in FLAGS:
+            yield (Part.bulb(at, block, lit=lit),
+                   f"{block}[lit={_b(lit)},powered=false]", None)
+
+
+def every_painting_part(at=AT):
+    """One part for every value of every intent argument of group 5's
+    entity constructor, with the occupant it hangs in its cell: every
+    painting one block square on each of the four sides."""
+    for variant in PAINTING_VARIANTS:
+        for on in SIDES:
+            yield (Part.painting(at, variant=variant, on=on),
+                   Occupant.painting(variant, on=on))
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -590,6 +650,22 @@ class ConstructorTests(unittest.TestCase):
                 self.assertIsNone(part.occupant)
                 self.assertFalse(part.casing)
                 self.assertEqual(dict(part.intent), {})
+        for part, state, contents in every_group5_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertEqual(part.contents, contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
+        for part, occupant in every_painting_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(dict(part.cells), {}, "it writes no block")
+                self.assertEqual(part.at, AT)
+                self.assertEqual(part.occupant, occupant)
+                self.assertIsNone(part.contents)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
 
     def test_a_trapdoor_stands_against_its_side(self):
@@ -767,15 +843,18 @@ class ConstructorTests(unittest.TestCase):
             "piston", "slime", "honey",
             "observer", "detector",
             "trapdoor",
-            "water"))
-        self.assertEqual(PART_KINDS[-7:-4], ("piston", "slime", "honey"),
+            "water",
+            "lectern", "bulb", "painting"))
+        self.assertEqual(PART_KINDS[-10:-7], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-4:-2], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-7:-5], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-2:-1], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-5:-4], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-1:], ("water",),
+        self.assertEqual(PART_KINDS[-4:-3], ("water",),
                          "group 3's one, appended after that")
+        self.assertEqual(PART_KINDS[-3:], ("lectern", "bulb", "painting"),
+                         "group 5's three, appended after that")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1265,6 +1344,11 @@ class RefusalTests(unittest.TestCase):
             "trapdoor": lambda **k: Part.trapdoor(
                 AT, "minecraft:iron_trapdoor", against="north", **k),
             "water": lambda **k: Part.water(AT, **k),
+            "lectern": lambda **k: Part.lectern(
+                AT, contents=Contents.empty(LECTERN), reader="north", **k),
+            "bulb": lambda **k: Part.bulb(AT, **k),
+            "painting": lambda **k: Part.painting(AT, variant="kebab",
+                                                  on="north", **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1275,7 +1359,9 @@ class RefusalTests(unittest.TestCase):
                   "cart": "kind=", "piston": "pushing=",
                   "slime": "its cell alone", "honey": "its cell alone",
                   "observer": "watching=", "detector": "inverted=",
-                  "trapdoor": "against=", "water": "its cell alone"}
+                  "trapdoor": "against=", "water": "its cell alone",
+                  "lectern": "reader=", "bulb": "lit=",
+                  "painting": "variant="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -1921,7 +2007,9 @@ class RefusalTests(unittest.TestCase):
                 ("minecraft:comparator", "comparator"),
                 ("minecraft:daylight_detector", "detector"),
                 ("minecraft:daylight_detector[inverted=true,power=9]",
-                 "detector")):
+                 "detector"),
+                ("minecraft:lectern", "lectern"),
+                ("minecraft:lectern[facing=east,has_book=true]", "lectern")):
             with self.subTest(block=block):
                 self.assertRefusedIn(
                     NBTError, lambda: Part.block(AT, block),
@@ -1935,7 +2023,6 @@ class RefusalTests(unittest.TestCase):
                 ("minecraft:copper_chest", NO_PART_WORDS),
                 ("minecraft:waxed_oxidized_copper_chest", NO_PART_WORDS),
                 ("minecraft:jukebox", NO_PART_WORDS),
-                ("minecraft:lectern", NO_PART_WORDS),
                 ("minecraft:crafter", NO_PART_WORDS),
                 ("minecraft:spawner", NO_PART_WORDS)):
             with self.subTest(block=block):
@@ -2045,13 +2132,25 @@ class RefusalTests(unittest.TestCase):
                              ("minecraft:powered_rail",
                               "Part.rails, phase M4"),
                              ("minecraft:note_block", "Part.note, phase M1"),
-                             ("minecraft:copper_bulb", "Part.bulb, phase M1"),
                              ("minecraft:oak_door", "doors and gates, "
                               "phase M1"),
                              ("minecraft:oak_fence_gate", "doors and gates, "
                               "phase M1")):
             self.assertRefused(NBTError, lambda: Part.block(AT, block),
                                "reads a signal", words)
+        # A copper bulb's part has come: a waxed one is sent to it, and one
+        # that is not waxed is told its waxed form.
+        for block in BULBS:
+            self.assertRefusedIn(
+                NBTError, lambda: Part.block(AT, block),
+                f"Part.block takes a plain block -- casing, a carrier, a "
+                f"floor, glass -- and {block} is not one: use Part.bulb")
+        for block in WEATHERING_BULBS:
+            self.assertRefusedIn(
+                NBTError, lambda: Part.block(AT, block),
+                f"Part.block takes a plain block -- casing, a carrier, a "
+                f"floor, glass -- and {block} is not one: "
+                f"{weathering_bulb_words(block)}")
         self.assertRefused(NBTError,
                            lambda: Part.block(AT, "minecraft:big_dripleaf"),
                            "reads a signal is a part with a rest rule; none "
@@ -2099,7 +2198,7 @@ PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock",
                 "PistonBaseBlock", "SlimeBlock", "HoneyBlock",
-                "ObserverBlock", "TrapDoorBlock"}
+                "ObserverBlock", "TrapDoorBlock", "CopperBulbBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -2176,6 +2275,8 @@ class PlainTests(unittest.TestCase):
                 continue
             elif classes[0] == "WeatheringCopperTrapDoorBlock":
                 want = weathering_words(name)
+            elif classes[0] == "WeatheringCopperBulbBlock":
+                want = weathering_bulb_words(name)
             elif set(classes) & PART_CLASSES:
                 want = "use Part."
             elif family_of(name) is not None:
@@ -2199,11 +2300,17 @@ class PlainTests(unittest.TestCase):
                  | set(parts._READERS_PLANNED) | set(parts._SOURCES_PLANNED)
                  | {parts._MOVING_PISTON, parts._TRAPPED_CHEST,
                     parts._PISTON_HEAD, parts._PISTON_BASE, parts._TARGET,
-                    parts._TRAPDOOR, parts._WEATHERING_TRAPDOOR})
+                    parts._TRAPDOOR, parts._WEATHERING_TRAPDOOR,
+                    parts._BULB_CLASS, parts._WEATHERING_BULB})
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
-                         "the classes phase 1's, phase 3's, group 1's and "
-                         "group 2's parts write are _plain's fifth reason")
+                         "the classes phase 1's, phase 3's, group 1's, "
+                         "group 2's and group 5's parts write are _plain's "
+                         "fifth reason")
+        self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,
+                         "a copper bulb's part has come")
+        self.assertEqual(parts._WEATHERING_BULB, "WeatheringCopperBulbBlock")
+        self.assertEqual(parts._BULB_CLASS, "CopperBulbBlock")
         self.assertNotIn("TrapDoorBlock", parts._READERS_PLANNED,
                          "a trapdoor's part has come")
         self.assertEqual(parts._WEATHERING_TRAPDOOR,
@@ -2220,7 +2327,7 @@ class PlainTests(unittest.TestCase):
                                 | set(parts._CONTENTS_CLASSES.values())),
                          sorted(set(PART_KINDS)
                                 - {"block", "found", "frame", "cart",
-                                   "water"}),
+                                   "painting", "water"}),
                          "every part that writes a block is sent a block "
                          "by its class: still water is sent to Part.water "
                          "by its state, a source, which no class names")
@@ -2238,7 +2345,8 @@ class PlainTests(unittest.TestCase):
                    "barrel": {"minecraft:barrel"},
                    "furnace": {f"minecraft:{kind}" for kind in FURNACE_KINDS},
                    "comparator": {"minecraft:comparator"},
-                   "detector": {DETECTOR}}
+                   "detector": {DETECTOR},
+                   "lectern": {LECTERN}}
         sent: dict = {part: set() for part in written}
         for name in sorted(BLOCK_IDS):
             # A block of the game's plain Block class names no class.
@@ -2259,7 +2367,10 @@ class PlainTests(unittest.TestCase):
                            AT, front="north", kind=name.partition(":")[2]),
                        "comparator": lambda: Part.comparator(
                            AT, toward="east"),
-                       "detector": lambda: Part.detector(AT)}[part]()
+                       "detector": lambda: Part.detector(AT),
+                       "lectern": lambda: Part.lectern(
+                           AT, contents=Contents.empty(LECTERN),
+                           reader="north")}[part]()
                 self.assertEqual(one.cells[AT].name, name)
                 self.assertEqual(one.contents.kind, block_entity_of(name)[0])
         # The copper chests by their class, never by a run of their names.
@@ -2646,6 +2757,10 @@ def _commuting_parts():
         yield part
     for part, _ in every_water_part():
         yield part
+    for part, _, _ in every_group5_part():
+        yield part
+    for part, _ in every_painting_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -2656,7 +2771,7 @@ def _standing(part: Part) -> list:
     an item frame with a block of smooth stone on the side it hangs on, and
     a minecart with one under it, since a circuit refuses an entity with
     nothing of its own to hang or stand on."""
-    if part.kind == "frame":
+    if part.kind in ("frame", "painting"):
         return [part, Part.block(_beside(part.at, part.intent["on"]),
                                  "minecraft:smooth_stone")]
     if part.kind == "cart":
@@ -2669,10 +2784,10 @@ def _standing(part: Part) -> list:
 #: where a signal leaves, what a part hangs on, how a floor lever lies,
 #: where a hopper sends, where a dropper or a dispenser fires, where a
 #: chest's or a furnace's front faces, where a barrel's lid is, where a
-#: piston's arm pushes out, the side an observer watches and the side an
-#: open trapdoor stands against.
+#: piston's arm pushes out, the side an observer watches, the side an
+#: open trapdoor stands against and the side a lectern's reader stands on.
 DIRECTIONS = ("toward", "on", "handle", "into", "firing", "front", "lid",
-              "pushing", "watching", "against")
+              "pushing", "watching", "against", "reader")
 
 
 def _placed_alike(part: Part, frame: Frame, *, turn: bool = True) -> Part:
@@ -2811,6 +2926,11 @@ class CommutationTests(unittest.TestCase):
                             (occupant.on, occupant.rotation),
                             (frame.heading(part.intent["on"]),
                              part.intent["turns"]), (part, frame))
+                    elif part.kind == "painting":
+                        self.assertEqual(
+                            (occupant.on, occupant.variant),
+                            (frame.heading(part.intent["on"]),
+                             part.intent["variant"]), (part, frame))
                     else:
                         self.assertEqual(occupant, part.occupant,
                                          (part, frame))
@@ -2819,7 +2939,7 @@ class CommutationTests(unittest.TestCase):
         self.assertEqual({part.kind for part in made},
                          set(PART_KINDS) - {"found"})
         for kind, blocks in (("button", BUTTONS), ("plate", PLATES),
-                             ("trapdoor", TRAPDOORS)):
+                             ("trapdoor", TRAPDOORS), ("bulb", BULBS)):
             self.assertEqual(sorted({part.intent["block"] for part in made
                                      if part.kind == kind}), blocks, kind)
 
@@ -2829,12 +2949,12 @@ class CommutationTests(unittest.TestCase):
         firing, a chest's or a furnace's front, a barrel's lid, a torch's,
         a lever's, a button's or an item frame's on, a floor lever's handle
         left out and so north, a plain block's facing or axis, a piston's
-        pushing, an observer's watching, a trapdoor's against -- the same
-        words placed unturned
-        write another state, or hang the item frame another way; and every
-        kind with a direction meets such a frame, while a minecart, a slime
-        block, a honey block and a daylight detector, which face nothing,
-        never do."""
+        pushing, an observer's watching, a trapdoor's against, a lectern's
+        reader, a painting's on -- the same words placed unturned
+        write another state, or hang the item frame or the painting another
+        way; and every kind with a direction meets such a frame, while a
+        minecart, a slime block, a honey block, a daylight detector and a
+        copper bulb, which face nothing, never do."""
         moved = set()
         for part in _commuting_parts():
             base = None
@@ -2858,7 +2978,8 @@ class CommutationTests(unittest.TestCase):
         self.assertEqual(moved, {"block", "repeater", "torch", "lever",
                                  "button", "hopper", "dropper", "dispenser",
                                  "chest", "barrel", "furnace", "comparator",
-                                 "frame", "piston", "observer", "trapdoor"})
+                                 "frame", "piston", "observer", "trapdoor",
+                                 "lectern", "painting"})
         # A floor lever's handle, left out, is the north the frame turns.
         lever = Part.lever(AT, on="down")
         west = FRAMES[1]
@@ -3020,6 +3141,32 @@ ONE_OF_EACH = (
     # Group 3's water: still, a source, taking its cell alone.
     (lambda: Part.water((0, 1, 0)), "Part.water((0, 1, 0))",
      "water source at (0, 1, 0)"),
+    # Group 5's three: a lectern holding a book and one holding none, a
+    # waxed copper bulb at its defaults and one named and lit, and a
+    # painting.
+    (lambda: Part.lectern((0, 0, 0),
+                          contents=Contents.lectern(Book(15, title="Key"),
+                                                    page=7),
+                          reader="north"),
+     "Part.lectern((0, 0, 0), contents=Contents.lectern(Book(15, "
+     "title='Key', author='Heaton Voxel'), page=7), reader='north')",
+     "lectern at (0, 0, 0) read from its north, a written book of 15 pages "
+     "titled 'Key' by 'Heaton Voxel', at page 7"),
+    (lambda: Part.lectern((1, 2, 3), contents=Contents.empty(LECTERN),
+                          reader="west"),
+     "Part.lectern((1, 2, 3), contents=Contents.empty('minecraft:lectern'), "
+     "reader='west')",
+     "lectern at (1, 2, 3) read from its west, empty"),
+    (lambda: Part.bulb((1, 2, 3)), "Part.bulb((1, 2, 3))",
+     "waxed_copper_bulb at (1, 2, 3)"),
+    (lambda: Part.bulb((0, 0, 0), "minecraft:waxed_oxidized_copper_bulb",
+                       lit=True),
+     "Part.bulb((0, 0, 0), 'minecraft:waxed_oxidized_copper_bulb', "
+     "lit=True)",
+     "waxed_oxidized_copper_bulb at (0, 0, 0), lit"),
+    (lambda: Part.painting((1, 2, 3), variant="kebab", on="south"),
+     "Part.painting((1, 2, 3), variant='minecraft:kebab', on='south')",
+     "painting of kebab at (1, 2, 3) on the block to its south"),
 )
 
 
@@ -4674,14 +4821,15 @@ class RigTests(unittest.TestCase):
         # motion rigs, rigs.motion_cases(), family motion, which
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
-        # The observer, the daylight detector, the trapdoor and still water
-        # have no rig at all: they meet the game in the catalog rules
-        # SLICE_MET names, so that no rig sends these 146 to the game again
-        # (core set, groups 1 to 3).
+        # The observer, the daylight detector, the trapdoor, still water,
+        # the lectern, the waxed copper bulb and the painting have no rig at
+        # all: they meet the game in the catalog rules SLICE_MET names, so
+        # that no rig sends these 146 to the game again (core set, groups 1
+        # to 3, and group 5).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
-                                  "water"})
+                                  "water", "lectern", "bulb", "painting"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -5497,9 +5645,10 @@ class StockTests(unittest.TestCase):
     was read at, what each is for held to the registry's own facts, and a
     file that imports nothing."""
 
-    NAMES = ("CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
-             "HELD", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
-             "SORTED_SECOND", "SORTED_THIRD", "STRAY", "STRAY_ELSE")
+    NAMES = ("BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED",
+             "FUEL", "HELD", "PAINTING", "SMELTABLE", "SMELTED", "SMELTS",
+             "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD", "STRAY",
+             "STRAY_ELSE")
 
     def test_it_names_these_items_and_nothing_else(self):
         self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))
@@ -5569,6 +5718,15 @@ class StockTests(unittest.TestCase):
             self.assertEqual(item_registry.max_stack_size(stock.COUNTER,
                                                           version), 64)
         self.assertNotIn(stock.COUNTER, BLOCK_IDS)
+        # Group 5's two: the book a lectern holds is the written book
+        # contents.Book writes, and what a painting drops is the painting
+        # item; neither is a block.
+        self.assertEqual(stock.BOOK, "minecraft:written_book")
+        self.assertEqual(Contents.lectern(Book(1), page=0).book.item,
+                         stock.BOOK)
+        self.assertEqual(stock.PAINTING, "minecraft:painting")
+        for value in (stock.BOOK, stock.PAINTING):
+            self.assertNotIn(value, BLOCK_IDS, value)
 
     def test_it_imports_nothing(self):
         with open(stock.__file__, encoding="utf-8") as handle:

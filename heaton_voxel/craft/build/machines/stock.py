@@ -41,12 +41,19 @@ a sample or an example imports these names and spells no item id itself.
   smelting recipe with a ``cookingtime`` of 200 (read out of the
   26.3 jar's ``data/minecraft/recipe/`` on 2026-12-01). Its first ore is
   :data:`SMELTABLE` and its first ingot :data:`SMELTED`.
+* :data:`BOOK`, the book a lectern holds where a rule reads its page: a
+  written book, which ``contents.Book`` writes holding its own page
+  numbers.
+* :data:`PAINTING`, the item a painting drops where the game takes it
+  down (``Painting.dropItem``, javap, 26.3), which a rule hanging one
+  names, so that what it reads back after a pop is that item lying in
+  its cell.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
-           "HELD", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
+__all__ = ["BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
+           "HELD", "PAINTING", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
            "SORTED_SECOND",
            "SORTED_THIRD", "STRAY", "STRAY_ELSE"]
 
@@ -102,3 +109,10 @@ COUNTER = "minecraft:iron_nugget"
 SMELTS = (("minecraft:raw_iron", "minecraft:iron_ingot"),
           ("minecraft:raw_gold", "minecraft:gold_ingot"),
           ("minecraft:raw_copper", "minecraft:copper_ingot"))
+
+#: The book a lectern holds where a rule reads its page: a written book,
+#: which ``contents.Book`` writes, its pages its own numbers.
+BOOK = "minecraft:written_book"
+
+#: The item a painting drops where the game takes it down: a painting.
+PAINTING = "minecraft:painting"

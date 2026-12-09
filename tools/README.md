@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `entrances`, `flyers`, `gourds`, `itemways`, `lights`, `locks`, `pistons`, `sensors`, `smelters` and `sorters` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms` or `--make-flyers` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `entrances`, `flyers`, `gourds`, `itemways`, `jebs`, `lights`, `locks`, `paintings`, `pistons`, `sensors`, `smelters`, `sorters` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers` or `--make-passages` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -404,13 +404,15 @@ catalog rule's samples, all its cases in all eight turns and hands
 its second, `--rule HatchEntrance`, `--rule HiddenDoor`, `--rule
 PistonDoor3`, `--rule CombinationLock`, and its third, `--rule
 SmelterArray`, `--rule CaneFarm`, `--rule GourdFarm`, and its fourth, `--rule
-FlyingMachine`, `--rule SevenSegment`), or every case whose rule id is
+FlyingMachine`, `--rule SevenSegment`, and the later track's fifth group,
+`--rule JebDoor`, `--rule VaultDoor`, `--rule PaintingDoor`, `--rule
+BookKey`), or every case whose rule id is
 NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
 `--family` of a catalog family runs that family (`amenities`, `canes`,
-`clocks`, `displays`, `doors`, `doors3`, `entrances`, `flyers`, `gourds`,
-`itemways`, `lights`, `locks`, `pistons`, `sensors`, `smelters`,
-`sorters`), vendoring
+`bookkeys`, `clocks`, `displays`, `doors`, `doors3`, `entrances`,
+`flyers`, `gourds`, `itemways`, `jebs`, `lights`, `locks`, `paintings`,
+`pistons`, `sensors`, `smelters`, `sorters`, `vaults`), vendoring
 it alone where it is not a
 development run: it composes `proven.py` from every committed fixture with
 the family it ran, and gate 5 meets no committed record for a new family,
@@ -427,7 +429,10 @@ the sorter's tiling keys to `sorters.json` and moved no verdict, trace or
 measure of it, each leaving every other family byte for byte, and
 `--family flyers` on 2026-12-01 and `--family displays`, finishing on
 2026-12-02, theirs, leaving the seventeen before them byte for byte, since
-the fourth group added no driver step. **A driver
+the fourth group added no driver step, and on 2026-12-09 `--family
+jebs`, `--family vaults`, `--family paintings` and `--family bookkeys`,
+in that order, theirs, leaving the nineteen before them byte for byte, since
+the later track's fifth group added none either. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -916,6 +921,60 @@ store that box whole, so `displays.json` is the larger file. Each run
 composes every committed fixture as it stands, so the displays run's
 `proven.py` holds the flyers' verdicts as the flyers run wrote them.
 
+**The four families of the later track's fifth group**, the rest of the
+doors, have no cross, each in all eight turns and hands: `jebs` is JebDoor
+on stone with smooth stone leaves and its twin, its low west piston not
+sticky, asked `toggle`, 16 cases; `vaults` is VaultDoor of two layers and
+its twin, a repeater of the inner layer's long way turned round, asked
+`stages`, 16 cases; `paintings` is PaintingDoor, `kebab` under `aztec` on
+dead tube coral wall fans, and its twin, the upper fan a repeater, asked
+`hung`, 16 cases; and `bookkeys` is the book key's lamp at seventeen
+(page, key) pairs of a 15-page book and its twin, asked `opens`, and its
+door at page and key 7, asked `rests`, 152 cases. The Jeb door, the vault
+door and the book key's door hold dust or pistons, so each runs at all 256
+hash classes and 16 seamed residues, 2,720 copies a case; the painting
+door and the lamp hold neither, so each runs one copy an execution, 10 a
+case. Every step of theirs is one the bench had (`Press`, `Use`, `Wait`,
+`Still`, `Snapshot`, `Expect`, `Unchanged`, `Lying`, `Wake`), so the
+driver did not change and no family moved another. A case that hangs a
+painting is judged on its assertions alone, and gate 5 holds its trace
+like any other's: a dropped painting's item is made moving at random, but
+over the door's floor of five by five every one comes to rest inside the
+box its `Lying` step counts, and four development runs of the family at
+five repeats (`--launches 1 --repeats 5`) left one trace a case, the same
+in every run, every twin counting both its paintings, so
+`trace_by_chance` names no painting. Over the door's first floor, three
+by three, two runs of the twin had counted one of the two in 26 of 80
+copies, their traces differing, which is why the floor grew
+(`_ENTITY_PHASE`).
+
+The later track's fifth group's runs, on 2026-12-09, each through the
+game lock on the same machine, shared with other agents' work. The
+development runs, `--quick` and writing nothing, ran first, one after
+another in one script (`--family jebs`, `vaults`, `paintings`, `bookkeys`
+`--quick`), then each family was vendored by its own run, in the order
+below, after `probe_contents.py`, `probe_redstone.py` and
+`probe_level.py --check` had held the contents, the signal model and the
+level stage as the group left them.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family jebs --quick` | 31.8 s | one launch of 30.4 s, 1 batch: 16 cases, 807 chunks, the door 32 of 32 in every frame at `shut` 6, `opened` 4 and `home` 6, and its twin 0 of 32; ending `gate 8: 128 travels of 16 cases replayed, 0 still poses with none` |
+| `--family vaults --quick` | 31.5 s | one launch of 29.9 s, 1 batch: 16 cases, 963 chunks, the door 32 of 32 in every frame and its twin 0 of 32; ending `gate 8: 256 travels of 16 cases replayed, 0 still poses with none` |
+| `--family paintings --quick` | 8.7 s | one launch of 7.6 s, 1 batch: 16 cases, 58 chunks, one copy a case, the door holding in every frame and its twin in none, wake 1 |
+| `--family bookkeys --quick` | 44.7 s | one launch of 41.9 s, 4 batches: 152 cases, 1,104 chunks, every lamp pair holding in its one copy a frame, the twin in none, and the door 2,720 of 2,720 in every frame -- a layout holding dust or a piston runs every class and residue even under `--quick` |
+| `--family jebs` | 394.7 s | two launches of 188.9 s and 185.7 s under bounds of 2,475 s and 2,476 s, 8 batches each, 21,138 and 21,175 chunks, no players: 16 cases, 43,520 copies, the door 2,720 of 2,720 in every frame and its twin 0, failing at `opened`; wrote `fixtures/machines/jebs.json` (879,984 bytes) and `proven.py`, ending `gate 8: 128 travels of 16 cases replayed, 0 still poses with none` |
+| `--family vaults` | 428.8 s | two launches of 202.6 s and 204.7 s under bounds of 2,675 s and 2,681 s, 8 batches each, 27,809 and 28,007 chunks, no players: 16 cases, 43,520 copies, the door 2,720 of 2,720 in every frame and its twin 0, failing at `inner_held`; wrote `fixtures/machines/vaults.json` (909,864 bytes) and `proven.py`, ending `gate 8: 256 travels of 16 cases replayed, 0 still poses with none` |
+| `--family paintings` | 35.0 s | two launches of 16.3 s and 17.2 s under bounds of 1,816 s, 2 batches each, 194 and 181 chunks, no players: 16 cases, 160 copies, the door 10 of 10 in every frame and its twin 0, two paintings lying loose at `hung`; wrote `fixtures/machines/paintings.json` (94,173 bytes) and `proven.py` |
+| `--family bookkeys` | 407.5 s | two launches of 199.7 s and 190.5 s under bounds of 2,470 s and 2,462 s, 22 batches each, 18,653 and 18,400 chunks, no players: 152 cases, every lamp pair 10 of 10 and its twin 0 in every frame, and the door 2,720 of 2,720 in every frame; wrote `fixtures/machines/bookkeys.json` (2,615,936 bytes) and `proven.py`, then 874,356 bytes: 1,237 verdicts over 334 layouts, the 1,037 before them each as it was; no gate-8 line, since no case of the family takes a pose |
+
+The book key's family is the largest file of the four for its 152 cases,
+nearly all of it the 144 lamp cases' traces, each pair a layout of its
+own; against the design's estimates, `jebs.json` 880 KB against about 550,
+`vaults.json` 910 KB against about 650, `paintings.json` 94 KB against
+about 120, `bookkeys.json` 2.62 MB against about 1.4 MB, and `proven.py`
+122 KB larger against about 150.
+
 ### `bench_machine.py`
 
 ```bash
@@ -927,7 +986,8 @@ python tools/bench_machine.py --schematic FILE
 python tools/bench_machine.py <world> --seeded --box ... [--box ...]
     [--put X Y Z ITEM COUNT [SLOT] ...]
     [--then use X Y Z | --then wait N | --then read NAME | --then time N
-     | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK] ...]
+     | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
+     | --then press X Y Z ...]
     [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--expect NAME X Y Z STATE ...]
     [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
@@ -938,6 +998,7 @@ python tools/bench_machine.py --make-clocks DIR
 python tools/bench_machine.py --make-doors DIR
 python tools/bench_machine.py --make-farms DIR
 python tools/bench_machine.py --make-flyers DIR
+python tools/bench_machine.py --make-passages DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -1469,10 +1530,55 @@ and its box back at 0 as at `first`: the one `flyers.json` is vendored by
 (`flyers_measures` reads each leg off the new `flyers.json`). Where the
 world is made but its command cannot be composed, the world is left made
 and saved and the command is not printed, exit 2.
+`--make-passages DIR` (`passages_world(directory)`) makes a copy of
+`fixtures/modern/` padded with finished air chunks and writes, by
+`Builder.machine` at the default `proof=`, unturned, at `PASSAGES_AT`, the
+later track's fifth group's Jeb door, vault door, painting door and book
+key's door, and a book key lamp whose dial stands at a wrong page; the
+three holding dust or pistons at interior sites -- the Jeb door's class 7,
+the vault door's 6 and the book key door's 9 -- checked by
+`scenario.site_class` before anything is written, the painting door and
+the lamp at any site; then `finish()` and the save. It is refused as the
+writer refuses, as `--make-doors` is, and for anything `finish()` finds
+but what each machine leaves to the game (`PASSAGES_LEFT`): the vendoring
+run's making left 20 findings not judged, 8 of the Jeb door's, 8 of the
+vault door's and 4 of the book key door's. It prints each box, the cells
+the run works, each site and the `--seeded` command that works them in
+place (`passages_command`, `passages_steps`): the Jeb door's near button
+pressed by `--then press` and the door read shut, its far one pressed and
+the door read open and its box as at `first`; the vault door's lever used
+and the door read at its vendored `inner_shut`, `outer_shut` and `closed`,
+used again and read at its `outer_open` and `inner_open`; the painting
+door left 300 ticks and read with its four paintings as at `first`; the
+book key's door read open at rest and the lamp read dark, each box as at
+`first`; and every box at `last` as at `first`. `--then press X Y Z` is a
+button the world stores at that cell, unpressed, pressed and let go:
+protocol 1 presses no button at an absolute cell, so the run stands a
+lever, off, in the button's place, pulls it on, pulls it off after the
+button's hold -- 20 ticks for a stone or polished blackstone button, 30
+for a wooden one (`BUTTON_HOLDS`, `ButtonBlock.ticksToStayPressed`) -- and
+puts the button back (`press_steps`), which gives the cells round it what
+a press and its release give them, and refuses a press whose cell an
+observer watches (`press_watchers`), since the cell then changes four
+times where a press changes it twice. The book key's two reads ask only
+that the game keeps what was stored: no seeded step makes a comparator
+read a lectern again, so the lamp would read dark at the right page too,
+and that it refuses a wrong page rests on `bookkeys.json`. A development
+run of the command on 2026-12-09 took one launch, the server 4.5 s and
+4.91 s for the whole command, every count, block and sameness asked
+holding. The vendoring run, the command `--make-passages DIR` printed,
+run as printed through the game lock that day, took one launch, the
+server 4.7 s and 5.16 s for the whole command, 5 boxes over the 2 region
+files it seeded and 22 steps after no puts, every count, block and
+sameness asked holding; it wrote `fixtures/machines/seeded/passages.json`,
+243,634 bytes: 81 events and 12 reads of each of the 5 boxes, `first`,
+`jeb_1`, `jeb_2`, `vault_1` to `vault_5`, `painting_1`, `book_1`,
+`lamp_1` and `last`, against the 250 KB the group's design estimated
+(`SeededPassagesTests`). The making took 0.61 s each time.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
-`--make-clocks`, `--make-doors`, `--make-farms` and `--make-flyers` go
-with nothing else at all, a world argument included.
+`--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers` and
+`--make-passages` go with nothing else at all, a world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
@@ -1794,7 +1900,21 @@ false by the game; the write took the file from 2,542,595 bytes to
 after the core set's third group had vendored its families, `--check` took
 47.3 s at a load of 9 to 14, the game answering in 10.3 s over a grid
 level overriding 224 methods of `Level`, every one of the 66,481 cases of
-the fourteen sweeps as committed; nothing was written. Phase 1's runs, over its five sweeps alone, took
+the fourteen sweeps as committed; nothing was written. On 2026-12-09, with
+the later track's fifth group's three sweeps of the lectern and the waxed
+copper bulb (`lectern_analog`, 2,400 cases; `lectern_settle`, 768
+configurations of 256 circuits; `bulb_update`, 4,096 cells), `--check` took
+35.3 s and the write after it 35.3 s, the game answering 73,745 cases over
+the seventeen sweeps in 7.9 s over the grid level, every answer agreeing,
+gate 4 printing every sweep as committed -- the working tree's file
+already held the three, written while the sweeps were built -- and the run
+printing what it left unasked: 1,024 trapdoor updates as
+before, and every bulb's neighbor update, 1,370 of whose 4,096 poses rise
+and would flip, 678 fall and 2,048 rest; and that `LecternBlock.getSignal`
+is gone from the game's premises and `isSignalSource` and `ownSignal` new
+to them, each decided by the sweep. The file stands at 3,648,487 bytes, a
+sample of 2,064 cases, 859,018 bytes more than the core set left it, where
+the group's design had estimated about 260 KB. Phase 1's runs, over its five sweeps alone, took
 17 to 19 s on 2026-11-23, the game answering in about 5 s; one that evening
 at a load average of 25 to 33 took 77 s.
 
@@ -1937,6 +2057,7 @@ s, 3.4 to 4.3 of it the resolver's, and the model answers in about 3.5.
 | `--older 26.2 --check`, later on 2026-11-30 | 36.0 s | over `fixtures/redstone.json` as the trapdoor sweeps' write left it: the same answers, the server 11.8 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
 | `--older 26.2`, 2026-12-01 | 39.9 s | once `Bench.java` had its `random_tick` op: the same answers, the server 13.3 s, gate L5 printing every sweep as committed, the 672 cases re-asked every one as committed; wrote `fixtures/level_stage.json`, 336,660 bytes, of which only the `drivers` line's `bench` digest moved |
 | `--older 26.2 --check`, later on 2026-12-01 | 42.7 s | after the four family runs of the third group: the same answers, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
+| `--older 26.2 --check`, 2026-12-09 | 33.3 s | over `fixtures/redstone.json` as the lectern and bulb sweeps' write left it: the same answers, the server 10.3 s, the 672 cases re-asked every one as committed; 336,660 bytes composed, nothing written |
 
 ## The item registry: `generate_item_registry.py`
 
@@ -2053,7 +2174,18 @@ third group had given `Bench.java` its `random_tick` op, the write took
 9.8 s, printing "the games answered in 9 s", "the driver's digest moved:
 685e694d4d15... to 5bcb6cdd1e74..." and "every committed answer as it
 stood": of `fixtures/contents.json` only its `bench` line moved, and of
-`contents_facts.py` only its `BENCH`.
+`contents_facts.py` only its `BENCH`. On 2026-12-09, over the code as the
+later track's fifth group left it -- the lectern's cases, a written and a
+writable book at the codecs' bounds, and the painting's entity cases among
+the corpus -- `--check` took about 10 s and the run after it 9.9 s, each
+printing "the games answered in" 10 s and 9 s and "every committed answer
+as it stood": 18 kinds on 40 blocks at each game, 54 block-entity cases at
+each, every one carried by the newest game's fixer, 8 stacks, 354 signal
+rows, 10 witnesses and 50 entity cases through `Bench.java`
+`5bcb6cdd1e74`; every file already as composed, nothing written, since the
+group's first run had written both on 2026-12-03 before it stopped short.
+`fixtures/contents.json` stands at 128,145 bytes and `contents_facts.py` at
+13,341.
 
 ## Reference builds
 

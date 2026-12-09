@@ -138,10 +138,12 @@ SEEING = frozenset(("neighbor", "input", "cout", "con", "tick", "analog", "cont"
 #: vendored, then the five that ask of comparators, hoppers, dispensers,
 #: droppers and the containers they read, then the two that ask of the
 #: observer and the daylight detector, then the two that ask of the
-#: trapdoor.
+#: trapdoor, then the three that ask of the lectern and the waxed copper
+#: bulb.
 SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
           "hand_items", "analog", "item_update", "containers", "item_settle",
-          "sensor_update", "sensor_settle", "trapdoor_update", "trapdoor_settle")
+          "sensor_update", "sensor_settle", "trapdoor_update", "trapdoor_settle",
+          "lectern_analog", "lectern_settle", "bulb_update")
 
 #: The sweeps of :data:`SWEEPS` the committed fixture may not hold yet: added
 #: to the probe before the run that vendors them. The probe's gate 4 lets a
@@ -153,7 +155,10 @@ SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
 #: ``python tools/probe_redstone.py --version 26.3`` vendored both on
 #: 2026-11-30, and the two trapdoor sweeps, ``trapdoor_update`` and
 #: ``trapdoor_settle``, until the same command vendored both later that
-#: day, so every sweep is held now, all fourteen.
+#: day, and the three that ask of the lectern and the waxed copper bulb,
+#: ``lectern_analog``, ``lectern_settle`` and ``bulb_update``, until the
+#: same command vendored all three on 2026-12-03; so every sweep is held
+#: now, all seventeen.
 NEW_SWEEPS = ()
 
 #: The sweeps whose cases a person wrote down, each with the answers it
@@ -162,7 +167,8 @@ HAND_SWEEPS = ("hand", "hand_items")
 
 #: The sweeps whose cases are the configurations of a circuit (``circuit``,
 #: ``kind``, ``driver``, ``written`` and ``loads``).
-SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle", "trapdoor_settle")
+SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle", "trapdoor_settle",
+                 "lectern_settle")
 
 
 def expected_sweeps(held) -> tuple:

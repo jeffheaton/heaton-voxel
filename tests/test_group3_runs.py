@@ -144,6 +144,13 @@ PLAYED_BEFORE = frozenset({
     "minecraft:sticky_piston", "minecraft:stone_button"})
 CANE = "minecraft:sugar_cane"
 
+#: The shipped play table's entries that groups after the third added, each
+#: held by its own group's ``PlayTests``: the later track's fifth group's
+#: waxed copper bulb (``tests/test_group5_runs.py``). A group whose runs
+#: teach the table a block adds it here, so this group's test still says
+#: what the third group's runs left and nothing else.
+PLAYED_LATER = frozenset({"minecraft:waxed_copper_bulb"})
+
 
 def _samples(rule: str) -> tuple:
     entry, = [found for found in catalog.RULES if found.rule == rule]
@@ -495,11 +502,13 @@ class PlayTests(unittest.TestCase):
     """What the third group's runs taught the shipped play table."""
 
     def test_the_one_new_play_is_sugar_canes_age(self):
-        """The shipped ``proven.PLAYED`` holds seventeen entries: the
-        sixteen it held before, and sugar cane's ``age``, exactly, which
-        the bench's grown cane and every cane farm record played. No
-        smelter or gourd record played anything."""
-        self.assertEqual(set(proven.PLAYED), PLAYED_BEFORE | {CANE})
+        """The shipped ``proven.PLAYED`` holds seventeen entries but those
+        later groups added (:data:`PLAYED_LATER`): the sixteen it held
+        before, and sugar cane's ``age``, exactly, which the bench's grown
+        cane and every cane farm record played. No smelter or gourd record
+        played anything."""
+        self.assertEqual(set(proven.PLAYED) - PLAYED_LATER, PLAYED_BEFORE | {CANE})
+        self.assertFalse(PLAYED_LATER & (PLAYED_BEFORE | {CANE}))
         self.assertEqual(proven.PLAYED[CANE], frozenset({"age"}))
         bench = probe_tests.shipped_case(probe_tests.shipped("bench.json"),
                                          "bench.random_tick")

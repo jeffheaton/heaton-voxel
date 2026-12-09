@@ -74,10 +74,12 @@ for any other level. So every question here was read for such tests (javap,
   never asked ``ticks``: the model's true for them is held by the premises
   (the three ``getTicker`` s and ``createFurnaceTicker``) and by the game's
   test server, never by the grid;
-* a copper bulb's ``neighborChanged`` and ``onPlace`` test for one, and no
-  question asks a bulb for an update: a sweep that asks updates asks them
-  of its center, a block of the families or the containers, or of those
-  cells of a settle circuit, and no hand case asks one; a detector rail's
+* a copper bulb's ``neighborChanged`` and ``onPlace`` act only on one, and
+  no question asks a bulb for an update: a sweep that asks updates asks
+  them of its center, a block of the families or the containers, or of
+  those cells of a settle circuit, ``bulb_update`` asks its bulb only its
+  shape updates, ``hasNeighborSignal`` and what a comparator reads, and no
+  hand case asks one; a detector rail's
   updates read only ``isClientSide``, which the grid answers, and a beehive
   tests for one only in ``useItemOn`` and ``playerWillDestroy``, which no
   question calls;
@@ -215,13 +217,48 @@ And two that ask of the trapdoor, classified by a table written out here
   whether the dust survives over the trapdoor open, which gate 2 holds
   false (:data:`STOOD`).
 
+And three that ask of the lectern and the waxed copper bulb, classified by
+a table written out here (:data:`GROUP5_FAMILIES`, with the phase 1 six and
+the comparator in a settle circuit, :data:`LECTERN_FAMILIES`), their tiles
+written as SNBT and no Java changed:
+
+* ``lectern_analog`` -- 2,208 lecterns, every facing, ``has_book`` and
+  ``powered`` with each book of :data:`ANALOG_BOOKS` (none; written books
+  of 1 to 100 pages; writable ones of 15 and of none, as
+  ``craft.contents.Book`` writes them; and the books of
+  :data:`LECTERN_EDGES`, at the codecs' bounds) open at each of
+  :data:`LECTERN_PAGES` (the first, the second, the middle and the last
+  page, and one past each end, which the game's load clamps); asked of it
+  what a comparator reads from each side, its six shape updates and its
+  neighbor update, and its own signals toward every side;
+* ``lectern_settle`` -- 256 circuits (:func:`lectern_circuit`), each a
+  comparator reading a lectern, directly or through a block, down a line of
+  dust and relays into the back of a comparator in compare or subtract
+  mode, a second lectern's reading into its side and a lamp it lights, at
+  three configurations a circuit: at rest, with the first lectern stored
+  ``powered=true`` -- a fault no update makes, which the model names
+  unjudged and the game finds the rest about it at rest -- and a twin, the
+  lamp flipped, which the game does not find at rest;
+* ``bulb_update`` -- 4,096 cells, 1,024 balls of radius 2 drawn as a sensor
+  update ball is, every other one quiet beside its bulb
+  (:data:`BULB_QUIET`) so that the falling pose is drawn as well as the
+  rising, each with a waxed copper bulb at its center in all four
+  of ``lit`` and ``powered``; asked of the center its six shape updates,
+  ``hasNeighborSignal`` and what a comparator reads from each side, and
+  never its neighbor update, which the run counts by the pose the model
+  gives it -- rising, falling or resting -- and prints
+  (:data:`BULB_UNASKED`), refusing where the model cannot say.
+
 Never asked, and held instead by the premises and by the game runs of the
 rules built on them: a trapdoor's neighbor update where it moves ``open``,
 its toggle by hand and its shape open, the ladder's shape and the climb up
 an open trapdoor over a ladder (:data:`TRAPDOOR_PREMISES`); a detector's
 ``ticks`` (``getTicker`` asks the level for
 its dimension type, which the grid refuses as a world read) and an
-observer's own ``tick`` (it takes a ``ServerLevel``).
+observer's own ``tick`` (it takes a ``ServerLevel``); a lectern's own
+``tick``, ``signalPageChange`` and ``changePowered``, the pulse a page
+turn sends; and a copper bulb's ``neighborChanged``, ``onPlace`` and
+``checkAndFlip`` (:data:`GROUP5_PREMISES`).
 
 **Agreement or nothing.** Every answer of every case is compared token for
 token (gate 1); the first 20 disagreements are printed with the case's
@@ -243,7 +280,7 @@ again byte for byte, and written atomically.
 
 **Every sweep stands as committed** (gate 4). While the game asked is the
 one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the fourteen sweeps
+``fixtures/redstone.json`` unless told), each of the seventeen sweeps
 (:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
 (seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
 committed case read back -- or nothing is written (exit 1), the sweep and
@@ -259,8 +296,10 @@ written, the five that ask of the items by :data:`PHASE2_FAMILIES`, the
 fifteen it judged when they were, the two that ask of the sensors by
 :data:`GROUP1_FAMILIES`, and the two that ask of the trapdoor by
 :data:`GROUP2_FAMILIES`, with the phase 1 six in a settle circuit
-(:data:`TRAPDOOR_FAMILIES`); so a family the model gains moves none of
-them. A
+(:data:`TRAPDOOR_FAMILIES`), and the three that ask of the lectern and the
+bulb by :data:`GROUP5_FAMILIES` and :data:`LECTERN_FAMILIES`, what a
+comparator reads drawn by :data:`COMMITTED_ANALOG_RULES`; so a family the
+model gains moves none of them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
 the game's own and does not read back, refuses the run, since a gate that
@@ -363,14 +402,16 @@ SEED = 0x5EED_1D
 SWEEP_IDS = {"hand": None, "wire_shape": 1, "signal": 2, "update": 3, "settle": 4,
              "hand_items": None, "analog": 5, "item_update": 6, "containers": 7,
              "item_settle": 8, "sensor_update": 9, "sensor_settle": 10,
-             "trapdoor_update": 11, "trapdoor_settle": 12}
+             "trapdoor_update": 11, "trapdoor_settle": 12, "lectern_analog": 13,
+             "lectern_settle": 14, "bulb_update": 15}
 
 #: How many cases each drawn sweep has; for a settle sweep, how many
 #: circuits.
 COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
           "analog": 4096, "item_update": 4096, "containers": 2048, "item_settle": 256,
           "sensor_update": 4096, "sensor_settle": 256,
-          "trapdoor_update": 4096, "trapdoor_settle": 256}
+          "trapdoor_update": 4096, "trapdoor_settle": 256,
+          "lectern_analog": 2400, "lectern_settle": 256, "bulb_update": 4096}
 
 #: How many cases of each sweep the committed sample keeps (for a settle
 #: sweep, circuits, with all their configurations): tuned to the suite's
@@ -378,7 +419,8 @@ COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
 CAPS = {"wire_shape": 256, "signal": 256, "update": 512, "settle": 12,
         "analog": 64, "item_update": 96, "containers": 40, "item_settle": 3,
         "sensor_update": 100, "sensor_settle": 30,
-        "trapdoor_update": 96, "trapdoor_settle": 12}
+        "trapdoor_update": 96, "trapdoor_settle": 12,
+        "lectern_analog": 100, "lectern_settle": 60, "bulb_update": 80}
 
 #: How many circuits a settle sweep may keep where its cap does not cover
 #: every feature: ``item_settle``'s three are raised as far as five, and
@@ -3135,6 +3177,410 @@ def trapdoor_settle_cases(number: int) -> tuple:
 # --------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------
+# The lectern and bulb sweeps
+# --------------------------------------------------------------------------
+
+#: The classes the three lectern and bulb sweeps add to what they classify
+#: their cells by, written out here as the other sweeps' tables are, never
+#: read from the model's: the lectern and the waxed copper bulb, which read
+#: no signal and stand in tables of the model's own
+#: (``redstone.LECTERN_RESTS``, ``redstone.BULB_RESTS``).
+GROUP5_FAMILIES = MappingProxyType({"LecternBlock": "lectern",
+                                    "CopperBulbBlock": "bulb"})
+
+#: What a ``lectern_settle`` configuration asks of: the six classes of phase
+#: 1, the comparator, and the lectern.
+LECTERN_FAMILIES = MappingProxyType({**PHASE1_FAMILIES,
+                                     "ComparatorBlock": "comparator",
+                                     "LecternBlock": "lectern"})
+
+LECTERN = "minecraft:lectern"
+
+#: The books a lectern sweep stores: none (no ``Book`` at all), written
+#: books of 1, 2, 3, 8, 14, 15, 16, 17, 30 and 100 pages, and writable ones
+#: of 15 and of none, each as ``craft.contents.Book`` writes it.
+LECTERN_BOOKS = (("none", 0), ("written", 1), ("written", 2), ("written", 3),
+                 ("written", 8), ("written", 14), ("written", 15), ("written", 16),
+                 ("written", 17), ("written", 30), ("written", 100),
+                 ("writable", 15), ("writable", 0))
+
+#: The books ``lectern_analog`` stores besides :data:`LECTERN_BOOKS`, at
+#: the codecs' edges (``WrittenBookContent``, ``WritableBookContent``;
+#: javap, 26.3), each ``(kind, pages, edge)``: a written book's ``raw``
+#: title of 32 units, which its codec takes, and of 33, which it refuses
+#: with no partial, so the game loads no book; a ``filtered`` title of 33,
+#: which is dropped; generation 3, and 4 past ``intRange(0, 3)``, whose
+#: partial keeps the book; a written book of 150 pages, which its codec
+#: takes with no limit; a writable book of 100, 101 and 115 pages, the last
+#: two cut to their first 100 by ``sizeLimitedListOf(100)``'s partial (115
+#: open at its middle tells 100 from 115); and a writable book of three
+#: pages, its first 1,024 units long, taken, and 1,025, left out by
+#: ``string(0, 1024)``'s partial, and a first page whose ``filtered`` text
+#: alone is 1,025, kept without it -- what ``redstone._book_pages`` says
+#: of each, and what a development run of 2026-12-03 found the game load.
+LECTERN_EDGES = (("written", 3, "title 32"), ("written", 3, "title 33"),
+                 ("written", 3, "filtered title 33"), ("written", 3, "generation 3"),
+                 ("written", 3, "generation 4"), ("written", 150, None),
+                 ("writable", 100, None), ("writable", 101, None), ("writable", 115, None),
+                 ("writable", 3, "page 1024"), ("writable", 3, "page 1025"),
+                 ("writable", 3, "filtered page 1025"))
+
+#: Every book ``lectern_analog`` stores, in its order: :data:`LECTERN_BOOKS`
+#: with no edge, then :data:`LECTERN_EDGES`.
+ANALOG_BOOKS = (*((kind, pages, None) for kind, pages in LECTERN_BOOKS), *LECTERN_EDGES)
+
+#: Where a lectern sweep opens its book: its first page, its second, its
+#: middle, its last, one past its last and one before its first -- the two
+#: the game's load clamps.
+LECTERN_PAGES = ("first", "second", "middle", "last", "past", "before")
+
+
+def _page_at(slot: str, pages: int) -> int:
+    """The ``Page`` a lectern stores at ``slot`` of a book of ``pages``."""
+    return {"first": 0, "second": 1, "middle": pages // 2, "last": pages - 1,
+            "past": pages, "before": -1}[slot]
+
+
+def _book_snbt(kind: str, pages: int, edge: str | None = None) -> str:
+    """A book as ``craft.contents.Book._tag`` writes it, as SNBT: a written
+    book resolved, titled and signed, or a writable one, its pages their
+    own numbers; ``edge`` one of :data:`LECTERN_EDGES`' -- a title of
+    ``title N`` units, bare or ``filtered``, a ``generation N``, or a first
+    page ``page N`` units long."""
+    texts = [f'{{raw:"{n}"}}' for n in range(1, pages + 1)]
+    title, generation = '{raw:"Book"}', ""
+    if edge is not None:
+        what, _, units = edge.rpartition(" ")
+        if what == "page":
+            texts[0] = f'{{raw:"{"p" * int(units)}"}}'
+        elif what == "filtered page":
+            texts[0] = f'{{filtered:"{"p" * int(units)}",raw:"1"}}'
+        elif what == "title":
+            title = f'{{raw:"{"t" * int(units)}"}}'
+        elif what == "filtered title":
+            title = f'{{filtered:"{"t" * int(units)}",raw:"Book"}}'
+        elif what == "generation":
+            generation = f"generation:{int(units)},"
+        else:  # pragma: no cover - the table names no other
+            raise ValueError(edge)
+    listed = ",".join(texts)
+    if kind == "writable":
+        return (f'{{components:{{"minecraft:writable_book_content":{{pages:[{listed}]}}}},'
+                f'count:1,id:"minecraft:writable_book"}}')
+    return (f'{{components:{{"minecraft:written_book_content":{{author:"Heaton Voxel",'
+            f'{generation}pages:[{listed}],resolved:1b,title:{title}}}}},count:1,'
+            f'id:"minecraft:written_book"}}')
+
+
+def _lectern_tile(book: tuple, page: int) -> TagCompound:
+    """A lectern's block entity holding ``book`` (``(kind, pages)`` or
+    ``(kind, pages, edge)``, none for kind ``none``) open at ``page``."""
+    kind, pages = book[:2]
+    parts = [f'id:"{_type_of(LECTERN)}"', f"Page:{page}"]
+    if kind != "none":
+        parts.insert(0, f"Book:{_book_snbt(kind, pages, *book[2:])}")
+    return parse_snbt("{" + ",".join(parts) + "}")
+
+
+def _lectern(facing: str, has_book: bool, powered: bool):
+    return _state(f"{LECTERN}[facing={facing},has_book={str(has_book).lower()},"
+                  f"powered={str(powered).lower()}]")
+
+
+def lectern_analog_case(index: int, pools: Pools) -> Generated:
+    """A lectern alone on stone, its state and its block entity fixed by
+    ``index`` in mixed radix -- its page slot (:data:`LECTERN_PAGES`), its
+    book (:data:`ANALOG_BOOKS`), ``powered``, ``has_book`` and its
+    facing, the page slot fastest -- every case carrying its tile, since the
+    grid answers no block entity where the game's level makes a fresh one.
+    Asked what a comparator reads of it from each side one can stand on,
+    its six shape updates, its neighbor update and its own signals each
+    way, weak and strong; never whether it survives, which the model asks
+    of the families alone."""
+    rest, slot = divmod(index, len(LECTERN_PAGES))
+    rest, book = divmod(rest, len(ANALOG_BOOKS))
+    rest, powered = divmod(rest, 2)
+    facing, has_book = divmod(rest, 2)
+    made = ANALOG_BOOKS[book]
+    cells = {O: _lectern(HORIZONTAL[facing % len(HORIZONTAL)], bool(has_book),
+                         bool(powered)),
+             (0, -1, 0): _state(STONE)}
+    laid = _laid(cells)
+    tiles = {O: _lectern_tile(made, _page_at(LECTERN_PAGES[slot], made[1]))}
+    asks = (*(f"analog:{side}" for side in HORIZONTAL),
+            *(f"shape:{side}" for side in SIDES), "neighbor",
+            *(f"own:{side}" for side in SIDES), *(f"owns:{side}" for side in SIDES))
+    return Generated("lectern_analog", index, O, laid, asks, tiles=tiles)
+
+
+def _lectern_stratum(made: Generated, by_token: dict) -> str:
+    """A lectern analog case's stratum: a lectern whose state holds no book,
+    by whether it is powered; else its book and where it is open, a book of
+    :data:`LECTERN_EDGES` by itself alone."""
+    rest, slot = divmod(made.index, len(LECTERN_PAGES))
+    rest, book = divmod(rest, len(ANALOG_BOOKS))
+    props = made.cells[O].properties
+    if props["has_book"] != "true":
+        return f"no book in its state, {'powered' if props['powered'] == 'true' else 'unpowered'}"
+    kind, pages, edge = ANALOG_BOOKS[book]
+    held = "no book" if kind == "none" else f"{kind} {pages}"
+    if book >= len(LECTERN_BOOKS):
+        return held if edge is None else f"{held}, {edge}"
+    return f"{held}, page {LECTERN_PAGES[slot]}"
+
+
+#: The blocks a bulb update case draws beside its bulb: dust, a lever, a
+#: block of redstone, a torch and a repeater, each any of its states.
+BULB_BESIDE_BLOCKS = (WIRE, "minecraft:lever", REDSTONE_BLOCK, "minecraft:redstone_torch",
+                      "minecraft:redstone_wall_torch", "minecraft:repeater")
+
+#: The four waxed bulbs, by their own class ``CopperBulbBlock``.
+WAXED_BULBS = ("minecraft:waxed_copper_bulb", "minecraft:waxed_exposed_copper_bulb",
+               "minecraft:waxed_weathered_copper_bulb",
+               "minecraft:waxed_oxidized_copper_bulb")
+
+#: A bulb's ``(lit, powered)`` in the four cases of a neighborhood, by
+#: ``index % 4``.
+BULB_POSES = ((False, False), (False, True), (True, False), (True, True))
+
+#: What a run prints of the bulb update sweep's neighbor updates, none of
+#: which it asks: ``CopperBulbBlock.neighborChanged`` and ``onPlace`` act
+#: only where the level is a ``ServerLevel`` (javap, 26.3), which the grid
+#: is not, so the grid's answer would be no change whatever the bulb, and a
+#: rising signal's flip plays a sound through ``level.getRandom()``, which
+#: the grid refuses as a read. The rule reads ``hasNeighborSignal`` alone,
+#: which every case asks of its center.
+BULB_UNASKED = ("bulb_update: {cases} cases, no neighbor update asked: "
+                "CopperBulbBlock.neighborChanged acts only on a ServerLevel, which the "
+                "grid is not; its one read, hasNeighborSignal, is asked at every center. "
+                "{rising} of the cases rise (stored unpowered, a signal now) and would "
+                "flip, {falling} fall and would only clear powered, {resting} rest")
+
+
+#: The blocks a quiet bulb neighborhood stands beside its bulb, none a
+#: signal source: stone, which a source past it may power, glass and air.
+BULB_QUIET_BLOCKS = (STONE, GLASS, AIR)
+
+#: How many times in a hundred a quiet neighborhood -- every odd one --
+#: puts one of :data:`BULB_QUIET_BLOCKS` beside its bulb rather than drawing
+#: as the others do, so that a fair share of the sweep finds its bulb
+#: unpowered and the falling pose is drawn as often as the rising one.
+BULB_QUIET = 85
+
+
+def _bulb_beside(dice: Dice) -> BlockState:
+    return dice.pick(every_state(dice.pick(BULB_BESIDE_BLOCKS)))
+
+
+def bulb_update_case(index: int, pools: Pools) -> Generated:
+    """A waxed copper bulb at the center of a ball of radius 2: the
+    neighborhood ``index // 4`` drawn as a sensor update ball is, each of
+    its six neighbors from :data:`BULB_BESIDE_BLOCKS` 60 times in a hundred
+    and from the signal pool otherwise, the rest of the ball from the
+    signal pool (:func:`_sensor_draw`) -- but in every odd neighborhood each
+    neighbor is first, :data:`BULB_QUIET` times in a hundred, one of
+    :data:`BULB_QUIET_BLOCKS`, which gives no signal; the bulb's block
+    drawn with it, in
+    each of :data:`BULB_POSES` by ``index % 4``. Asked of the center its
+    six shape updates, ``hasNeighborSignal`` and what a
+    comparator reads of it from each side one can stand on; never its
+    neighbor update (:data:`BULB_UNASKED`). Every block that holds a block
+    entity is given its tile."""
+    neighborhood, pose = divmod(index, len(BULB_POSES))
+    dice = Dice(SWEEP_IDS["bulb_update"], neighborhood)
+    block = dice.pick(WAXED_BULBS)
+    lit, powered = BULB_POSES[pose]
+    cells = {O: _state(f"{block}[lit={str(lit).lower()},powered={str(powered).lower()}]")}
+    quiet = neighborhood % 2 == 1
+    for side in SIDES:
+        if quiet and dice.below(100) < BULB_QUIET:
+            cells[STEP[side]] = _state(dice.pick(BULB_QUIET_BLOCKS))
+        elif dice.below(100) < SENSOR_BESIDE:
+            cells[STEP[side]] = _bulb_beside(dice)
+        else:
+            cells[STEP[side]] = _sensor_draw(dice, pools, far=False)
+    for offset in BALL2:
+        if offset not in cells:
+            cells[offset] = _sensor_draw(dice, pools, far=sum(map(abs, offset)) == 2)
+    laid = _laid(cells)
+    tiles = _tiles_for(dice, pools, laid, {}, fill=False) or None
+    asks = (*(f"shape:{side}" for side in SIDES), "has",
+            *(f"analog:{side}" for side in HORIZONTAL))
+    return Generated("bulb_update", index, O, laid, asks, tiles=tiles)
+
+
+def bulb_poses(updates) -> dict:
+    """How many bulb update cases the model says rise, fall and rest:
+    ``{"rising": n, "falling": n, "resting": n, "unknown": n}``."""
+    found = {"rising": 0, "falling": 0, "resting": 0, "unknown": 0}
+    for made in updates:
+        signal = redstone.powered(PlanView.of(made.cells, block_entities=made.tiles), O)
+        stored = made.cells[O].properties["powered"] == "true"
+        if isinstance(signal, redstone.Unknown):
+            found["unknown"] += 1
+        elif signal == stored:
+            found["resting"] += 1
+        else:
+            found["rising" if signal else "falling"] += 1
+    return found
+
+
+def _bulb_stratum(made: Generated, by_token: dict) -> str:
+    """A bulb update case's stratum: its ``lit``, its ``powered`` and
+    whether the game finds it powered."""
+    props = made.cells[O].properties
+    return (f"{'lit' if props['lit'] == 'true' else 'unlit'}, "
+            f"{'powered' if props['powered'] == 'true' else 'unpowered'}, "
+            f"has {by_token['has']}")
+
+
+class LecternLine(NamedTuple):
+    """How a lectern of a settle circuit is read: its cell, the comparator
+    that reads it and whether a conductor stands between them."""
+
+    lectern: tuple
+    reader: tuple
+    through: bool
+
+
+def _reading(dice: Dice, cells: dict, tiles: dict, lectern, conductor, reader,
+             facing: str, kinds: set, word: str) -> None:
+    """A lectern at ``lectern`` read by a comparator at ``reader`` facing
+    ``facing`` (its input side), through a block of stone at ``conductor``
+    one time in three (the lectern then one cell further, at ``lectern``,
+    else at ``conductor``), the lectern holding a drawn book open at a drawn
+    page, ``has_book`` false one time in eight."""
+    book = LECTERN_BOOKS[1 + dice.below(len(LECTERN_BOOKS) - 1)]
+    page = _page_at(dice.pick(LECTERN_PAGES), book[1])
+    has_book = dice.below(8) != 0
+    through = dice.below(3) == 0
+    at = lectern if through else conductor
+    if through:
+        cells[conductor] = STONE
+        kinds.add(f"{word} through stone")
+    else:
+        kinds.add(f"{word} direct")
+    if not has_book:
+        kinds.add(f"{word} no book in its state")
+    cells[at] = _lectern(dice.pick(HORIZONTAL), has_book, False)
+    tiles[at] = _lectern_tile(book, page)
+    cells[reader] = _comparator(facing)
+    return at
+
+
+def lectern_circuit(number: int):
+    """Lectern settle circuit ``number``: two lecterns read by comparators
+    into a subtracting core, the lock's. Lectern A, read at ``x = 1`` facing
+    west, feeds a line east along ``z = 0`` -- one to three stages of dust
+    (one to five) or a relay, a repeater turned round one time in four --
+    into the core comparator's rear, its mode compare or subtract, a lamp
+    past it; lectern B, read facing south at ``z = 3`` under the core's
+    column, feeds north through a relay or a dust, turned round one time in
+    four, and a dust into the core's south side. Every block stands on
+    stone. ``(Circuit, tiles)``, the comparators' tiles at an output of 0,
+    as the grammar writes them."""
+    dice = Dice(SWEEP_IDS["lectern_settle"], number)
+    cells: dict = {}
+    tiles: dict = {}
+    kinds: set = set()
+    a = _reading(dice, cells, tiles, (-1, 0, 0), (0, 0, 0), (1, 0, 0), "west", kinds,
+                 "lectern A")
+    x = 2
+    for _stage in range(1 + dice.below(3)):
+        roll = dice.below(8)
+        if roll < 5:
+            length = 1 + dice.below(5)
+            for step in range(length):
+                cells[(x + step, 0, 0)] = _dust(0)
+            x += length
+            kinds.add("line dust")
+        elif roll < 7:
+            cells[(x, 0, 0)] = _repeater("west", delay=1 + dice.below(4))
+            x += 1
+            kinds.add("line relay")
+        else:
+            cells[(x, 0, 0)] = _repeater("east")
+            x += 1
+            kinds.add("line relay turned round")
+    mode = dice.pick(("compare", "subtract"))
+    core = (x, 0, 0)
+    cells[core] = _comparator("west", mode)
+    kinds.add(f"core {mode}")
+    lamp = (x + 1, 0, 0)
+    cells[lamp] = LAMP
+    _reading(dice, cells, tiles, (x, 0, 5), (x, 0, 4), (x, 0, 3), "south", kinds,
+             "lectern B")
+    roll = dice.below(4)
+    if roll == 0:
+        cells[(x, 0, 2)] = _repeater("north")
+        kinds.add("side relay turned round")
+    elif roll == 1:
+        cells[(x, 0, 2)] = _repeater("south", delay=1 + dice.below(4))
+        kinds.add("side relay")
+    else:
+        cells[(x, 0, 2)] = _dust(0)
+        kinds.add("side dust")
+    cells[(x, 0, 1)] = _dust(0)
+    laid = _laid(_floored(cells))
+    for cell in _ordered(laid):
+        if laid[cell].name == COMPARATOR:
+            tiles[cell] = _tile(_type_of(COMPARATOR), OutputSignal=0)
+    spine = Spine(a, lamp, (lamp,), laid, frozenset(kinds))
+    ordered = {cell: tiles[cell] for cell in _ordered(tiles)}
+    return Circuit(number, (spine,), laid), ordered
+
+
+def lectern_settle_asks(cells: dict) -> tuple:
+    """Every cell of :data:`LECTERN_FAMILIES`: its shape update from each
+    side and its neighbor update, and a comparator's tick, cell by cell in
+    ``(y, z, x)`` order."""
+    asks = []
+    for cell in _ordered(cells):
+        word = _family_word(cells[cell], LECTERN_FAMILIES)
+        if word is None:
+            continue
+        at = _where(cell)
+        asks.extend(f"shape:{side}{at}" for side in SIDES)
+        asks.append(f"neighbor{at}")
+        if word == "comparator":
+            asks.append(f"tick{at}")
+    return tuple(asks)
+
+
+@functools.lru_cache(maxsize=32)
+def lectern_settle_cases(number: int) -> tuple:
+    """Every configuration of lectern settle circuit ``number``, as cases:
+    at rest, the model's settle of the circuit as written; lectern A held
+    powered, as a page turned leaves it for two ticks, settled again from
+    rest (the game holds it there, no update clearing it); and that with
+    the end lamp flipped, which the game must not find at rest -- each with
+    the tiles its comparators settle to (:func:`_settled_items`)."""
+    made, tiles = lectern_circuit(number)
+    spine = made.spines[0]
+    view = PlanView.of(made.cells, block_entities=tiles)
+    rest, rest_tiles = _settled_items(view, made.cells, tiles)
+    out = [Generated("lectern_settle", SETTLE_SLOTS * number, O, _laid(rest),
+                     lectern_settle_asks(rest), circuit=number, kind="rest",
+                     written=made.cells, loads=_readings(rest, spine.lamps),
+                     tiles=rest_tiles)]
+    view = PlanView.of(rest, block_entities=rest_tiles)
+    lectern = rest[spine.lever]
+    turned = lectern.with_properties(powered="true")
+    active, active_tiles = _settled_items(view, rest, rest_tiles,
+                                          forced={spine.lever: turned})
+    out.append(Generated("lectern_settle", SETTLE_SLOTS * number + 1, O, _laid(active),
+                         lectern_settle_asks(active), circuit=number, kind="worked",
+                         driver=spine.lever, loads=_readings(active, spine.lamps),
+                         tiles=active_tiles))
+    twin = {**active, spine.end: _flipped(active[spine.end])}
+    out.append(Generated("lectern_settle", SETTLE_SLOTS * number + 2, O, _laid(twin),
+                         lectern_settle_asks(twin), circuit=number, kind="twin",
+                         driver=spine.lever, lamp=spine.end,
+                         loads=_readings(twin, spine.lamps), tiles=active_tiles))
+    return tuple(out)
+
+
 def case(sweep: str, index: int, pools: Pools | None = None):
     """The case ``index`` of ``sweep``, made again from its index and the
     pools (:func:`make_pools`' where none are given): a :class:`Generated`,
@@ -3159,13 +3605,16 @@ def case(sweep: str, index: int, pools: Pools | None = None):
 _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update_case,
           "analog": analog_case, "item_update": item_update_case,
           "containers": containers_case, "sensor_update": sensor_update_case,
-          "trapdoor_update": trapdoor_update_case}
+          "trapdoor_update": trapdoor_update_case, "lectern_analog": lectern_analog_case,
+          "bulb_update": bulb_update_case}
 _CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases,
                    "sensor_settle": sensor_settle_cases,
-                   "trapdoor_settle": trapdoor_settle_cases}
+                   "trapdoor_settle": trapdoor_settle_cases,
+                   "lectern_settle": lectern_settle_cases}
 #: Each settle sweep's circuit, as its grammar writes it, by number.
 _CIRCUITS = {"settle": circuit, "item_settle": item_circuit,
-             "sensor_settle": sensor_circuit, "trapdoor_settle": trapdoor_circuit}
+             "sensor_settle": sensor_circuit, "trapdoor_settle": trapdoor_circuit,
+             "lectern_settle": lambda number: lectern_circuit(number)[0]}
 
 
 def sweep_cases(sweep: str, pools: Pools) -> tuple:
@@ -3220,6 +3669,29 @@ TRAPDOOR_PREMISES = (
      ("neighborChanged", "updateShape", "useWithoutItem", "toggle", "getShape")),
     ("net.minecraft.world.level.block.LadderBlock", ("getShape",)),
     ("net.minecraft.world.entity.LivingEntity", ("trapdoorUsableAsLadder",)),
+)
+
+#: The lectern's and the copper bulb's methods among :data:`PREMISES`, which
+#: a fixture vendored before the lectern and bulb sweeps does not digest:
+#: what a comparator reads of a lectern (``getAnalogOutputSignal`` and the
+#: block entity's ``getRedstoneSignal``, ``getPageCount``, ``hasBook`` and
+#: ``loadAdditional``), which ``lectern_analog`` asks, and its signal
+#: (``isSignalSource``, ``ownSignal`` and ``getDirectSignal``: 26.3's
+#: ``LecternBlock`` declares no ``getSignal``, its weak signal coming
+#: through the ``ownSignal`` that ``BlockBehaviour.getSignal`` calls); the
+#: page turn that powers it and the tick that clears it, which no sweep
+#: asks; and the bulb's ``neighborChanged``, ``onPlace`` and
+#: ``checkAndFlip``, which act only on a ``ServerLevel``, so no sweep asks
+#: them of the grid (:data:`BULB_UNASKED`). So a game update that moves any
+#: of them is named.
+GROUP5_PREMISES = (
+    ("net.minecraft.world.level.block.LecternBlock",
+     ("getAnalogOutputSignal", "isSignalSource", "ownSignal", "getDirectSignal",
+      "tick", "signalPageChange", "changePowered")),
+    ("net.minecraft.world.level.block.entity.LecternBlockEntity",
+     ("getRedstoneSignal", "loadAdditional", "getPageCount", "hasBook")),
+    ("net.minecraft.world.level.block.CopperBulbBlock",
+     ("neighborChanged", "onPlace", "checkAndFlip")),
 )
 
 #: The methods whose bytecode ``heaton_voxel.craft.redstone`` ports, by
@@ -3297,6 +3769,7 @@ PREMISES = (
      ("getContainerAt", "getBlockContainer", "getEntityContainer", "tryMoveItems")),
     *SENSOR_PREMISES,
     *TRAPDOOR_PREMISES,
+    *GROUP5_PREMISES,
 )
 
 
@@ -3554,7 +4027,8 @@ def check_cases(cases, game) -> list:
     faults = []
     for made, said in zip(cases, game):
         by_token = dict(zip(made.asks, said))
-        if made.sweep == "item_settle":
+        if made.sweep in ("item_settle", "lectern_settle"):
+            words = made.sweep.replace("_", " ")
             flipped = None if made.lamp is None else ",".join(map(str, made.lamp))
             cells = sorted({token.partition("@")[2] for token in made.asks})
             for cell in cells:
@@ -3562,14 +4036,14 @@ def check_cases(cases, game) -> list:
                 if made.kind == "twin" and cell == flipped:
                     if rests:
                         faults.append(
-                            f"item settle circuit {made.circuit}: the twin's flipped load "
+                            f"{words} circuit {made.circuit}: the twin's flipped load "
                             f"at {made.lamp} is at rest in the game, so the twin proves "
                             f"nothing")
                 elif not rests:
                     found = "; ".join(f"{token} = {answer_}"
                                       for token, answer_ in by_token.items()
                                       if token.endswith("@" + cell))
-                    faults.append(f"item settle circuit {made.circuit} ({made.kind}): the "
+                    faults.append(f"{words} circuit {made.circuit} ({made.kind}): the "
                                   f"game does not find @{cell} at rest: {found}")
             continue
         if made.sweep in HAND_SWEEPS:
@@ -3740,6 +4214,10 @@ def stratum(made: Generated, said) -> str:
         return _sensor_stratum(made, by_token)
     if made.sweep == "trapdoor_update":
         return _trapdoor_stratum(made, by_token)
+    if made.sweep == "lectern_analog":
+        return _lectern_stratum(made, by_token)
+    if made.sweep == "bulb_update":
+        return _bulb_stratum(made, by_token)
     if made.sweep == "containers":
         center = made.cells.get(O)
         chain = classes_of(center.name) if center is not None else ()
@@ -3756,15 +4234,33 @@ def _band_past(text: str) -> str:
     return "past 15" if value > 15 else _band(text)
 
 
+#: The model's analog rules as they stood when the fourteen sweeps before
+#: the lectern's were committed, written out here as the families are, never
+#: read from the model's growing ``redstone.ANALOG_RULES``: what
+#: :func:`_read_whole` draws a ball's cells by, so a rule the model gains --
+#: the lectern's -- moves no committed draw. The lectern's own sweeps draw
+#: no ball.
+COMMITTED_ANALOG_RULES = MappingProxyType({
+    "HopperBlock": "container",
+    "DispenserBlock": "container",
+    "BarrelBlock": "container",
+    "ShulkerBoxBlock": "container",
+    "AbstractFurnaceBlock": "container",
+    "BrewingStandBlock": "container",
+    "ChestBlock": "chest",
+    "CopperBulbBlock": "bulb",
+})
+
+
 def _analog_word(state) -> str | None:
     """How a comparator reads ``state``: ``state`` where the block's state
-    alone says, the rule of :data:`redstone.ANALOG_RULES` its classes name,
-    ``world`` for any other analog block, None for a block with no analog
-    signal."""
+    alone says, the rule of :data:`COMMITTED_ANALOG_RULES` its classes
+    name, ``world`` for any other analog block, None for a block with no
+    analog signal."""
     if not mechanics(state.name, state.properties).analog:
         return None
-    rules = [redstone.ANALOG_RULES[simple] for simple in classes_of(state.name)
-             if simple in redstone.ANALOG_RULES]
+    rules = [COMMITTED_ANALOG_RULES[simple] for simple in classes_of(state.name)
+             if simple in COMMITTED_ANALOG_RULES]
     if rules:
         return rules[0]
     return "state" if _analog_number(state) else "world"
@@ -3945,13 +4441,13 @@ ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where 
 #: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: The sweeps gate 4 holds, in their order: all fourteen, each as the
+#: The sweeps gate 4 holds, in their order: all seventeen, each as the
 #: fixture holds it while the game asked is the fixture's -- but a sweep of
 #: :data:`~fixtures.redstone_cases.NEW_SWEEPS` the fixture does not hold
 #: yet, which is said to be new. Each classifies its cells by a table
 #: written out here (:data:`PHASE1_FAMILIES`, :data:`PHASE2_FAMILIES`,
-#: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`), so a family the model
-#: gains moves none of them.
+#: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`, :data:`GROUP5_FAMILIES`),
+#: so a family the model gains moves none of them.
 HELD_SWEEPS = SWEEPS
 
 #: Gate 4's words for a sweep of :data:`~fixtures.redstone_cases.NEW_SWEEPS`
@@ -4095,11 +4591,13 @@ def read_back(text: str) -> Redstone:
     return document
 
 
-#: The :data:`SENSOR_PREMISES` and :data:`TRAPDOOR_PREMISES` methods no
-#: sweep asks the grid, even through another: an observer's own tick and its
-#: ``onPlace``, the daylight detector's ticker and what it runs, and a
-#: trapdoor's toggle by hand, its shape, the ladder's and the climb over
-#: one. A digest of one that moves is held by no answer here, so
+#: The :data:`SENSOR_PREMISES`, :data:`TRAPDOOR_PREMISES` and
+#: :data:`GROUP5_PREMISES` methods no sweep asks the grid, even through
+#: another: an observer's own tick and its ``onPlace``, the daylight
+#: detector's ticker and what it runs, a trapdoor's toggle by hand, its
+#: shape, the ladder's and the climb over one, a lectern's page turn and the
+#: tick that clears it, and the copper bulb's update, which acts only on a
+#: ``ServerLevel`` (:data:`BULB_UNASKED`). A digest of one that moves is held by no answer here, so
 #: :func:`premise_changes` says the rules' game runs decide it, a prompt to
 #: read the bytecode again.
 UNASKED_PREMISES = frozenset({
@@ -4113,6 +4611,12 @@ UNASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.TrapDoorBlock", "getShape"),
     ("net.minecraft.world.level.block.LadderBlock", "getShape"),
     ("net.minecraft.world.entity.LivingEntity", "trapdoorUsableAsLadder"),
+    ("net.minecraft.world.level.block.LecternBlock", "tick"),
+    ("net.minecraft.world.level.block.LecternBlock", "signalPageChange"),
+    ("net.minecraft.world.level.block.LecternBlock", "changePowered"),
+    ("net.minecraft.world.level.block.CopperBulbBlock", "neighborChanged"),
+    ("net.minecraft.world.level.block.CopperBulbBlock", "onPlace"),
+    ("net.minecraft.world.level.block.CopperBulbBlock", "checkAndFlip"),
 })
 
 
@@ -4355,6 +4859,13 @@ def main(argv=None) -> int:
     updates = by_sweep["trapdoor_update"]
     print(UNASKED.format(count=sum("neighbor" not in made.asks for made in updates),
                          cases=len(updates)))
+    bulbs = bulb_poses(by_sweep["bulb_update"])
+    print(BULB_UNASKED.format(cases=len(by_sweep["bulb_update"]), **bulbs))
+    if bulbs["unknown"]:
+        print(f"the model cannot say whether {bulbs['unknown']} bulb update centers are "
+              f"powered, which the sweep draws so that it can; nothing asked",
+              file=sys.stderr)
+        return 1
     unasked = unasked_faults(updates)
     if unasked:
         print(f"the model leaves {len(unasked)} trapdoor updates unasked that the game "

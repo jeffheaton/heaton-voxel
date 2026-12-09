@@ -52,8 +52,8 @@ line for each block entity and a line for each entity::
 Everything after a line's coordinates is its tail, which the caller
 renders and this module writes as given: for a block entity its type, a
 space and the canonical text of its contents (``Contents.canonical()``);
-for an entity its type, the side of its cell a frame hangs on or ``-``
-for a cart, and the canonical text of the occupant
+for an entity its type, the side of its cell a frame or a painting hangs
+on or ``-`` for a cart, and the canonical text of the occupant
 (``Occupant.canonical()``). So a tail says what is meant to stand there,
 never the bytes a game version renders from it: a layout's digest reads
 no game's template, and a verdict names the game that ran it. A tail is
@@ -68,13 +68,15 @@ one line however its text is split.
 A block entity's line gives its cell, which is one of the layout's cells:
 a block entity is a block's. Whether the block there keeps one, and of
 what type, is the circuit's to judge, not the text's. An entity's line
-gives its anchor, the cell its caller names for it -- a frame's own cell,
-the cell a cart stands in -- inside the cells' box or not. The block
+gives its anchor, the cell its caller names for it -- a frame's or a
+painting's own cell, the cell a cart stands in -- inside the cells' box or
+not. The block
 entities' lines run in the ``(y, z, x)`` order of their cells, and the
 entities' in the ``(y, z, x)`` order of their anchors, then by tail, two
 alike being two lines. Every offset is from the low corner of the cells'
 box, and ``size`` is that box alone, so an entity anchored outside it --
-a frame hung on an outer face of the layout, a cart beside it -- has an
+a frame or a painting hung on an outer face of the layout, a cart beside
+it -- has an
 offset below 0 or past the size. With no block entity and no entity the
 text is format 1's, byte for byte, so no format-1 digest ever moves.
 

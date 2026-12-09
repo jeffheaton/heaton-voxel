@@ -99,9 +99,16 @@ NAMES_ITEMS = {
     # The painting, whose recorded block a structure file's reader keeps.
     "heaton_voxel/schem/structure.py": frozenset({"entity"}),
     # The contents values: the block entities and entities that hold
-    # things, and the components a stack is read with.
+    # things, the components a stack is read with, and the books a lectern
+    # holds (a written and a writable book), which contents cannot take
+    # from machines/stock.py, since it imports nothing of craft.build.
     "heaton_voxel/craft/contents.py": frozenset({"block_entity", "entity",
-                                                 "component"}),
+                                                 "component", "item"}),
+    # The books a lectern holds and the components its pages are read
+    # from, which the signal model's lectern reading counts (_BOOKS): it
+    # cannot take them from contents.py, which imports it, nor from the
+    # item registry, since SignalModelImportTests bars both from it.
+    "heaton_voxel/craft/redstone.py": frozenset({"item", "component"}),
     # The generated contents table: what the game answered for each.
     "heaton_voxel/craft/contents_facts.py": frozenset({"block_entity",
                                                        "entity",

@@ -91,13 +91,18 @@ def shipped(name: str):
 #: melons and the pumpkin farm's twin, which the core set's smelter and
 #: farms added; and ``flyers.json``, FlyingMachine and its twin, and
 #: ``displays.json``, SevenSegment and its twin, which the core set's
-#: flying machine and display added.
+#: flying machine and display added; and ``jebs.json``, JebDoor and its
+#: twin, ``vaults.json``, VaultDoor and its twin, ``paintings.json``,
+#: PaintingDoor and its twin, and ``bookkeys.json``, BookKey's lamps and
+#: door and the lamps' twin, which the later track's fifth group, the rest
+#: of the doors, added.
 #: A phase that vendors a family adds it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "canes.json", "clocks.json",
-                "displays.json", "doors.json", "doors3.json", "entrances.json",
-                "flyers.json", "gourds.json", "itemways.json", "lights.json",
-                "locks.json", "motion.json", "parts.json", "pistons.json",
-                "sensors.json", "smelters.json", "sorters.json")
+FAMILY_FILES = ("amenities.json", "bench.json", "bookkeys.json", "canes.json",
+                "clocks.json", "displays.json", "doors.json", "doors3.json",
+                "entrances.json", "flyers.json", "gourds.json", "itemways.json",
+                "jebs.json", "lights.json", "locks.json", "motion.json",
+                "paintings.json", "parts.json", "pistons.json", "sensors.json",
+                "smelters.json", "sorters.json", "vaults.json")
 
 
 def shipped_names() -> list:
@@ -3744,8 +3749,9 @@ class VerdictTests(unittest.TestCase):
         rigs, LampSwitch, HopperRun, RetractableBridge, PistonDoor(2, 2),
         ItemSorter, ObserverTap, SwitchedLights, NightLights, RepeaterClock,
         HopperClock, DaylightClock, HatchEntrance, HiddenDoor,
-        PistonDoor3, CombinationLock, SmelterArray, CaneFarm and GourdFarm
-        -- so a fixture lost, or the whole
+        PistonDoor3, CombinationLock, SmelterArray, CaneFarm, GourdFarm,
+        FlyingMachine, SevenSegment, JebDoor, VaultDoor, PaintingDoor and
+        BookKey -- so a fixture lost, or the whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
         to the list."""

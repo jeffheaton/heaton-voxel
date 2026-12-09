@@ -120,6 +120,8 @@ from heaton_voxel.craft.errors import Refused
 from heaton_voxel.craft.redstone import (
     ANALOG_RULES,
     ARM_RESTS,
+    BULB_RESTS,
+    LECTERN_RESTS,
     SENSOR_RESTS,
     CLOCKWISE,
     CONTAINER_RESTS,
@@ -1249,7 +1251,7 @@ class AnalogRuleTests(unittest.TestCase):
             else:
                 strays.append(name)
         self.assertEqual(strays, [])
-        self.assertIn("minecraft:lectern", unruled)
+        self.assertIn("minecraft:lectern", ruled)
         self.assertIn("minecraft:decorated_pot", unruled)
         self.assertIn("minecraft:trapped_chest", ruled)
         self.assertIn("minecraft:waxed_copper_bulb", ruled)
@@ -1273,8 +1275,9 @@ class AnalogRuleTests(unittest.TestCase):
     def test_each_container_rule_reads_a_container(self):
         """A block read by the container formula or the chest rule holds a
         block entity whose slots the generated facts count; a bulb holds
-        none, and reads its own light. The classes a hopper's route runs
-        through are among them."""
+        none, and reads its own light; a lectern holds a block entity whose
+        book is no slot of a container (its slots -1), and reads its page.
+        The classes a hopper's route runs through are among them."""
         for name in sorted(BLOCK_IDS):
             rule = next((ANALOG_RULES[simple] for simple in classes_of(name)
                          if simple in ANALOG_RULES), None)
@@ -1284,6 +1287,8 @@ class AnalogRuleTests(unittest.TestCase):
                 holds = block_entity_of(name)
                 if rule == "bulb":
                     self.assertIsNone(holds)
+                elif rule == "lectern":
+                    self.assertEqual(holds, ("minecraft:lectern", -1))
                 else:
                     self.assertIsNotNone(holds)
                     self.assertGreaterEqual(holds[1], 1)
@@ -4002,7 +4007,7 @@ class UpdateTests(unittest.TestCase):
                       "a comparator, a hopper, a dispenser, a dropper, a chest, a "
                       "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                       "piston arm, a moving piston, an observer, a daylight "
-                      "detector or a trapdoor",
+                      "detector, a trapdoor, a lectern or a waxed copper bulb",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -4415,9 +4420,10 @@ class PhaseWordTests(unittest.TestCase):
     def test_every_considered_block_outside_the_tables_is_phase_4(self):
         """Every block one of whose states a rest report must name, and
         that no table judges -- a button, a trapped chest; the observer and
-        the daylight detector are judged now, by a table of their own."""
+        the daylight detector are judged now, by a table of their own, and
+        the lectern and the waxed copper bulb by one each."""
         tables = (set(FAMILIES) | set(CONTAINER_RESTS) | set(ARM_RESTS)
-                  | set(SENSOR_RESTS))
+                  | set(SENSOR_RESTS) | set(LECTERN_RESTS) | set(BULB_RESTS))
         named = []
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -4437,6 +4443,8 @@ class PhaseWordTests(unittest.TestCase):
         self.assertNotIn("minecraft:observer", named)
         self.assertNotIn("minecraft:daylight_detector", named)
         self.assertNotIn("minecraft:piston", named)
+        self.assertNotIn("minecraft:lectern", named)
+        self.assertNotIn("minecraft:waxed_copper_bulb", named)
         self.assertGreater(len(named), 50)
 
     def test_the_memo_of_considered_blocks_is_what_considered_finds(self):
@@ -8063,7 +8071,10 @@ class CommittedSampleTests(unittest.TestCase):
         # A sensor circuit throws no lever, so it leaves nothing unreached; it
         # holds a detector at each of its powers and an observer at each of
         # what it watches instead. A trapdoor circuit ends each spine in a
-        # trapdoor of each block and half, and stands a dust on one.
+        # trapdoor of each block and half, and stands a dust on one. A
+        # lectern circuit is a grammar of its own, one spine, no tap and no
+        # branch: each lectern read directly or through stone, or with no
+        # book in its state, a line, a core in each mode and a side input.
         grammars = {"settle": (probe.STAGES, ("unreached",)),
                     "item_settle": (probe.ITEM_STAGES, ("unreached", "stage dropper_end")),
                     "sensor_settle": (probe.STAGES, (
@@ -8074,18 +8085,25 @@ class CommittedSampleTests(unittest.TestCase):
                         *(f"stage trapdoor {block.split(':')[1].split('_')[0]} {half}"
                           for block in probe.TRAPDOOR_BLOCKS
                           for half in probe.TRAPDOOR_HALVES)))}
-        self.assertEqual(sorted(grammars), sorted(redstone_cases.SETTLE_SWEEPS))
-        for sweep in _held(grammars):
-            stages, more = grammars[sweep]
+        expected = {sweep: {f"stage {kind}" for kind, _weight in stages}
+                    | {"stage tap", "stage branch", "spines 1", "spines 2", *more}
+                    for sweep, (stages, more) in grammars.items()}
+        expected["lectern_settle"] = {
+            *(f"stage lectern {which} {how}" for which in "AB"
+              for how in ("direct", "through stone", "no book in its state")),
+            "stage line dust", "stage line relay", "stage line relay turned round",
+            "stage core compare", "stage core subtract", "stage side dust",
+            "stage side relay", "stage side relay turned round",
+            "spines 1", "unreached"}
+        self.assertEqual(sorted(expected), sorted(redstone_cases.SETTLE_SWEEPS))
+        for sweep in _held(expected):
             found = set()
             for cases in _circuits(sweep).values():
                 found.update(probe.settle_features(cases))
             recorded = document.sweeps[sweep]["strata"]
             with self.subTest(sweep=sweep):
                 self.assertEqual(sorted(found), sorted(recorded))
-                self.assertEqual(sorted(recorded), sorted(
-                    {f"stage {kind}" for kind, _weight in stages}
-                    | {"stage tap", "stage branch", "spines 1", "spines 2", *more}))
+                self.assertEqual(sorted(recorded), sorted(expected[sweep]))
         for sweep in redstone_cases.HAND_SWEEPS:
             self.assertEqual(document.sweeps[sweep]["strata"], [], sweep)
 
@@ -8191,7 +8209,8 @@ class CommittedSampleTests(unittest.TestCase):
         configurations = {"settle": probe.settle_cases,
                           "item_settle": probe.item_settle_cases,
                           "sensor_settle": probe.sensor_settle_cases,
-                          "trapdoor_settle": probe.trapdoor_settle_cases}
+                          "trapdoor_settle": probe.trapdoor_settle_cases,
+                          "lectern_settle": probe.lectern_settle_cases}
         self.assertEqual(sorted(configurations), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(configurations):
             configured = configurations[sweep]
@@ -8245,7 +8264,8 @@ class CommittedSampleTests(unittest.TestCase):
         line opens has none either: thrown, the settle gives that dust an
         ``Unknown`` naming the trapdoor, and the game, asked whether the
         dust survives with the trapdoor open, said no (its ``stood``
-        case)."""
+        case). A lectern circuit's driver is no lever but its first lectern,
+        forced as its configuration holds it."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             if sweep == "sensor_settle":
                 self.assertEqual([case.index for case in _sweep(sweep)
@@ -8270,15 +8290,24 @@ class CommittedSampleTests(unittest.TestCase):
                     if case.kind != "worked":
                         continue
                     lever = rest.cells[case.driver]
-                    self.assertEqual(_family(lever), "lever")
-                    self.assertEqual(case.cells[case.driver], worked(lever))
+                    if sweep == "lectern_settle":
+                        self.assertEqual(redstone._lectern_rest(lever), "lectern")
+                        turned = case.cells[case.driver]
+                        self.assertEqual(redstone._lectern_rest(turned), "lectern")
+                    else:
+                        self.assertEqual(_family(lever), "lever")
+                        turned = worked(lever)
+                    self.assertEqual(case.cells[case.driver], turned)
                     found = settle(_view(rest), sorted(rest.cells),
-                                   forced={case.driver: worked(lever)})
+                                   forced={case.driver: turned})
                     self.assertSettled(found, rest.cells, case, f"{sweep} circuit "
                                        f"{number}, the lever at {case.driver} thrown",
                                        rest.tiles)
                     thrown += 1
-            self.assertGreater(thrown, len(circuits) - stood, sweep)
+            if sweep == "lectern_settle":
+                self.assertEqual(thrown, len(circuits), sweep)
+            else:
+                self.assertGreater(thrown, len(circuits) - stood, sweep)
             if sweep == "trapdoor_settle":
                 self.assertGreater(stood, 0, sweep)
 
@@ -8358,7 +8387,8 @@ class CommittedSampleTests(unittest.TestCase):
                         continue
                     self.assertEqual(sorted(answers), sorted(
                         cell for cell, state in case.cells.items()
-                        if _judged(state) or _sensor_rest(state)), where)
+                        if _judged(state) or _sensor_rest(state)
+                        or _lectern_rest(state) or _bulb_rest(state)), where)
                     restless = sorted(cell for cell, said in answers.items()
                                       if not _game_rests(said, _watching(case.cells[cell])))
                     if case.kind == "twin":
@@ -9862,6 +9892,20 @@ def _sensor_rest(state) -> bool:
     detector."""
     chain = classes_of(state.name)
     return bool(chain) and chain[0] in SENSOR_RESTS
+
+
+def _lectern_rest(state) -> bool:
+    """Whether ``state``'s block is one the model judges at rest by
+    ``LECTERN_RESTS``, by its own class: a lectern."""
+    chain = classes_of(state.name)
+    return bool(chain) and chain[0] in LECTERN_RESTS
+
+
+def _bulb_rest(state) -> bool:
+    """Whether ``state``'s block is one the model judges at rest by
+    ``BULB_RESTS``, by its own class: a waxed copper bulb."""
+    chain = classes_of(state.name)
+    return bool(chain) and chain[0] in BULB_RESTS
 
 
 def _watching(state) -> str | None:

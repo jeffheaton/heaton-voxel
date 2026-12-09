@@ -49,17 +49,19 @@ from types import SimpleNamespace
 from unittest import mock
 
 from heaton_voxel.blocks import BlockState
-from heaton_voxel.craft import Builder, redstone
+from heaton_voxel.craft import Builder, block_registry, redstone
 from heaton_voxel.craft import contents as craft_contents
 from heaton_voxel.craft.build.machines import catalog, proven
 from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines import stock
 from heaton_voxel.craft.build.machines.amenities import (LampSwitch, NightLights,
                                                          SwitchedLights)
+from heaton_voxel.craft.build.machines.bookkey import BookKey
 from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.displays import SevenSegment
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
+from heaton_voxel.craft.build.machines.flush import JebDoor
 from heaton_voxel.craft.build.machines.flying import FlyingMachine
 from heaton_voxel.craft.build.machines.gourds import GourdFarm
 from heaton_voxel.craft.build.machines.hatches import HatchEntrance
@@ -1872,13 +1874,16 @@ def game_result(save, boxes, dimension=None) -> dict:
             "dimension": dim.name, "events": events, "snapshots": snapshots}
 
 
-def with_reads(result, count, then) -> dict:
+def with_reads(result, count, then, buttons=None) -> dict:
     """``result``, a seeded run's that took only its first and last reads of
     ``count`` boxes, as the driver would write the run that took ``then``
     after its puts as well: a ``pull_abs`` event a use, finding a lever and
-    working it; nothing a wait, which records no event; and a read a
-    snapshot ``<name>_<i>`` of each box and an entity read of each, every one
-    as the first read found the box -- so a run in which nothing moved."""
+    working it; a press the events of its steps (``bm.press_steps``) as
+    the driver writes them where each holds, ``buttons`` ``{cell: state}``
+    naming each press's button; nothing a wait, which records no event; and
+    a read a snapshot ``<name>_<i>`` of each box and an entity read of
+    each, every one as the first read found the box -- so a run in which
+    nothing moved."""
     found = json.loads(json.dumps(result))
     events = found["events"]
     entity_reads = [index for index, event in enumerate(events)
@@ -1892,6 +1897,14 @@ def with_reads(result, count, then) -> dict:
             middle.append({"tick": 3, "op": "pull_abs", "at": list(value),
                            "state": "minecraft:lever[face=floor,facing=north,powered=false]",
                            "pulled": True})
+        elif verb == "press":
+            for step in bm.press_steps(value, buttons[value]):
+                if step["op"] == "place_abs":
+                    middle.append({"tick": 3, "op": "place_abs", "at": step["at"],
+                                   "state": step["state"]})
+                elif step["op"] == "pull_abs":
+                    middle.append({"tick": 3, "op": "pull_abs", "at": step["at"],
+                                   "state": "minecraft:lever", "pulled": True})
         elif verb == "read":
             for index in range(count):
                 found["snapshots"][f"{value}_{index}"] = json.loads(json.dumps(
@@ -2935,8 +2948,12 @@ class SeededStepTests(MachineSceneCase):
         box = [*low, *high]
         for more, words in (
                 (["--then", "jump", "1"],
-                 "--then is 'use X Y Z', 'wait N', 'read NAME', 'time N' or 'grow X0 Y0 "
-                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', not jump 1"),
+                 "--then is 'use X Y Z', 'wait N', 'read NAME', 'time N', 'grow X0 Y0 "
+                 "Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]' or 'press X Y Z', not jump 1"),
+                (["--then", "press", "1", "2"],
+                 "--then press takes X Y Z, the button's cell, not press 1 2"),
+                (["--then", "press", "a", "2", "3"],
+                 "--then press takes X Y Z, three whole numbers, not press a 2 3"),
                 (["--then", "grow", *low, *high],
                  f"--then grow takes X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK], the box, its "
                  f"ticks and the cell and block it stops at, not grow "
@@ -2993,6 +3010,8 @@ class SeededStepTests(MachineSceneCase):
         for more, words in (
                 (["--then", "use", *outside], f"--then use at {outside}: the cell lies in "
                                               f"no box"),
+                (["--then", "press", *outside], f"--then press at {outside}: the cell lies "
+                                                f"in no box"),
                 (["--expect", "first", *outside, "minecraft:stone"],
                  f"--expect first at {outside}: the cell lies in no box"),
                 (["--same", "first", "last", *outside, *outside],
@@ -3045,11 +3064,13 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: :class:`SeededDoorsTests`, ``farms.json``, the run of the world
 #: ``bm.farms_world`` makes, by :class:`SeededFarmsTests`, and
 #: ``flyers.json``, the run of the world ``bm.flyers_world`` makes, by
-#: :class:`SeededFlyersTests`.
+#: :class:`SeededFlyersTests`, and ``passages.json``, the run of the world
+#: ``bm.passages_world`` makes, by :class:`SeededPassagesTests`.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
-                os.path.basename(bm.FARMS_VENDOR), os.path.basename(bm.FLYERS_VENDOR))
+                os.path.basename(bm.FARMS_VENDOR), os.path.basename(bm.FLYERS_VENDOR),
+                os.path.basename(bm.PASSAGES_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -8686,6 +8707,1163 @@ class SeededFlyersTests(unittest.TestCase):
                     self.assertEqual(self.cells(other, read), self.cells(other, "first"))
         self.assertEqual(self.cells(label, "display_10"), self.cells(label, "first"))
         self.assertEqual(self.cells(label, "last"), self.cells(label, "first"))
+
+
+# -- a press, and the passages' world -----------------------------------------
+
+#: A stone button hung on the east face of a block of stone, and that block,
+#: two blocks over the stone scene's own stone, so the box round them holds
+#: them and air.
+PRESS_MOUNT = (4, FLOOR + 2, 4)
+PRESS_CELL = (5, FLOOR + 2, 4)
+PRESS_BUTTON = BlockState.parse("minecraft:stone_button[face=wall,facing=east,powered=false]")
+PRESS_BOX = ((3, FLOOR + 1, 3), (6, FLOOR + 3, 5))
+
+
+class PressStepTests(MachineSceneCase):
+    """A seeded run's ``("press", cell)``, ``--then press X Y Z``: the
+    button the world stores there pressed through a lever stood in its
+    place, pulled on and, after the button's hold, off, and the button put
+    back -- the protocol-1 steps ``place_abs`` and ``pull_abs`` the driver
+    already performs, since its ``press`` is the test helper's, counted from
+    the test's own origin; each press made of the button the world stores,
+    its hold the game's for that button, the run's bound counting it; a
+    placement found otherwise than it was put, a cell holding no button and
+    a button already pressed refused or found, in this code's words."""
+
+    BOXES = [((0, 64, 0), (2, 65, 3)), ((10, 64, 0), (11, 65, 1))]
+
+    def test_a_press_is_a_lever_stood_in_the_buttons_place_for_its_hold(self):
+        cell = (0, 65, 1)
+        button = BlockState.parse("minecraft:oak_button[face=floor,facing=south,"
+                                  "powered=false]")
+        then = [("press", cell), ("read", "pressed"), ("use", (10, 65, 1))]
+        steps = bm.seeded_steps(self.BOXES, then=then, wait=20, buttons={cell: button})
+        self.assertEqual([step for step in steps
+                          if step["op"] in ("place_abs", "pull_abs", "wait")], [
+            {"op": "place_abs", "at": [0, 65, 1],
+             "state": "minecraft:lever[face=floor,facing=south,powered=false]"},
+            {"op": "pull_abs", "at": [0, 65, 1]},
+            {"op": "wait", "ticks": 30},
+            {"op": "pull_abs", "at": [0, 65, 1]},
+            {"op": "place_abs", "at": [0, 65, 1],
+             "state": "minecraft:oak_button[face=floor,facing=south,powered=false]"},
+            {"op": "pull_abs", "at": [10, 65, 1]},
+            {"op": "wait", "ticks": 20}])
+        self.assertEqual(steps, bm.seeded_steps(self.BOXES, then=then, wait=20,
+                                                buttons={cell: button, (9, 9, 9): button}))
+        self.assertEqual(bm.read_names(then), ("first", "pressed", "last"))
+        case = bm.seeded_case(self.BOXES, then=then, wait=20, buttons={cell: button})
+        self.assertEqual(case.steps, steps)
+        self.assertEqual(case.max_ticks, bm.AWAIT_TICKS * 2 + 20 + 30 + 200)
+        self.assertEqual(bm._then([["press", "0", "65", "1"]], bm._parser()),
+                         [("press", cell)])
+        words = bm._then_words(then)
+        self.assertEqual(words[:5], ["--then", "press", 0, 65, 1])
+        args = bm._parser().parse_args([str(word) for word in words])
+        self.assertEqual(bm._then(args.then, bm._parser()), then)
+        self.assertIn("press", bm.THEN_VERBS)
+        for bad, words in (
+                ([("press", (0, 65))], "a seeded run's press is at a cell, three whole "
+                                       "numbers, not (0, 65)"),
+                ([("press", (0, 65, 1.0))], "a seeded run's press is at a cell"),
+                ([("press", (0, 65, 2))], "a seeded run's press at (0, 65, 2) is made of "
+                                          "the button the world stores there, and none "
+                                          "is named at that cell (buttons=)")):
+            with self.subTest(then=bad), self.assertRaises(NBTError) as caught:
+                bm.seeded_steps(self.BOXES, then=bad, buttons={cell: button})
+            self.assertIn(words, str(caught.exception))
+        with self.assertRaises(NBTError) as caught:
+            bm.seeded_steps(self.BOXES, then=[("press", cell)])
+        self.assertIn("none is named at that cell", str(caught.exception))
+
+    def test_a_buttons_hold_is_the_games_and_only_a_button_unpressed_is_pressed(self):
+        """Every button the game has holds 20 ticks or 30: the two of
+        ``BlockSetType.STONE`` 20 and the thirteen wooden ones 30 (javap
+        26.3); a press finds a cell holding no button, a button pressed, and
+        one with no face or facing, each in words, and refuses it."""
+        buttons = sorted(name for name in block_registry.BLOCK_IDS
+                         if name.endswith("_button"))
+        self.assertEqual(len(buttons), 15)
+        holds = {name: bm.button_hold(BlockState.parse(name)) for name in buttons}
+        self.assertEqual({name for name, ticks in holds.items() if ticks == 20},
+                         {"minecraft:stone_button", "minecraft:polished_blackstone_button"})
+        self.assertEqual({ticks for ticks in holds.values()}, {20, 30})
+        self.assertIsNone(bm.press_fault(PRESS_BUTTON))
+        for state, words in (
+                (None, "no block that can be read"),
+                ("minecraft:stone", "minecraft:stone, which is no button"),
+                ("minecraft:lever[face=wall,facing=east,powered=false]",
+                 "which is no button"),
+                ("minecraft:stone_button[face=wall,facing=east,powered=true]",
+                 "a button already pressed"),
+                ("minecraft:stone_button[powered=false]",
+                 "a button that names no face or no facing")):
+            parsed = None if state is None else BlockState.parse(state)
+            with self.subTest(state=state):
+                self.assertIn(words, bm.press_fault(parsed))
+                with self.assertRaises(NBTError) as caught:
+                    bm.press_steps((1, 2, 3), parsed)
+                self.assertIn(f"a seeded run's press at (1, 2, 3) finds {words}"
+                              if state is None else words, str(caught.exception))
+
+    def test_the_driver_performs_both_steps_and_presses_only_at_its_own_origin(self):
+        """The premise: ``Bench.java``'s ``press`` presses at a cell counted
+        from the test's origin, which the server draws anew each launch, and
+        its ``place_abs`` and ``pull_abs`` work at absolute cells -- a state
+        written with a full update and a lever pulled as ``LeverBlock.pull``
+        pulls it -- so a press is made of those, and no Java changes."""
+        with open(os.path.join(_TOOLS, "gametest", "Bench.java"), encoding="utf-8") as handle:
+            java = handle.read()
+        self.assertRegex(java, r'case "press" -> \{\s*helper\.pressButton\(relative\(step, '
+                               r'"at"\)\);')
+        self.assertNotIn('"press_abs"', java)
+        place = java[java.index('case "place_abs" -> {'):]
+        self.assertIn("level.setBlock(absolute, placed, Block.UPDATE_ALL);",
+                      place[:place.index("events.add(event);")])
+        self.assertIn("lever.pull(found, level, absolute, null);", java)
+
+    def scene_with_button(self):
+        directory, save = self.scene()
+        save.set_block(*PRESS_MOUNT, BlockState.parse("minecraft:stone"))
+        save.set_block(*PRESS_CELL, PRESS_BUTTON)
+        save.save()
+        return directory, MinecraftSave.load(directory)
+
+    def run_main(self, directory, *more, result=None):
+        low, high = PRESS_BOX
+        return SeededStepTests.run_main(self, directory, low, high, *more, result=result)
+
+    def test_press_on_the_command_line_is_made_of_the_stored_button_and_judged(self):
+        """``--then press X Y Z`` over a box holding a stone button: the
+        driver handed the lever stood in its place, its two pulls 20 ticks
+        apart and the button put back as the world stores it; a result
+        whose placements hold as put judged clean, and one where the lever
+        or the button put back is found otherwise found, in this code's
+        words, and nothing vendored. A press at a cell holding no button,
+        or a button pressed, is refused before anything is seeded."""
+        directory, save = self.scene_with_button()
+        then = [("press", PRESS_CELL), ("read", "pressed")]
+        buttons = {PRESS_CELL: PRESS_BUTTON}
+        result = with_reads(game_result(save, [PRESS_BOX]), 1, then, buttons)
+        words = ["--then", "press", *PRESS_CELL, "--then", "read", "pressed",
+                 "--same", "first", "pressed", *PRESS_BOX[0], *PRESS_BOX[1]]
+        code, out, err, handed = self.run_main(directory, *words, result=result)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([step for step in handed["steps"]
+                          if step["op"] in ("place_abs", "pull_abs")],
+                         [step for step in bm.press_steps(PRESS_CELL, PRESS_BUTTON)
+                          if step["op"] != "wait"])
+        self.assertEqual([step["ticks"] for step in handed["steps"]
+                          if step["op"] == "wait"], [20, bm.SEEDED_WAIT])
+        for order, text, found in (
+                (0, "minecraft:stone_button[face=wall,facing=east,powered=false]",
+                 f"the press at {PRESS_CELL} stood a lever, off, in the button's place, "
+                 f"and the game holds minecraft:stone_button[face=wall,facing=east,"
+                 f"powered=false] there"),
+                (0, "minecraft:lever[face=wall,facing=east,powered=true]",
+                 f"the press at {PRESS_CELL} stood a lever, off, in the button's place, "
+                 f"and the game holds minecraft:lever[face=wall,facing=east,"
+                 f"powered=true] there"),
+                (1, "minecraft:stone_button[face=wall,facing=west,powered=false]",
+                 f"the press at {PRESS_CELL} put the button back as the world stores it, "
+                 f"{PRESS_BUTTON.canonical()}, and the game holds minecraft:stone_button"
+                 f"[face=wall,facing=west,powered=false] there")):
+            changed = json.loads(json.dumps(result))
+            placements = [event for event in changed["events"]
+                          if event["op"] == "place_abs"]
+            placements[order]["state"] = text
+            with self.subTest(order=order, text=text):
+                code, out, err, _ = self.run_main(directory, *words, result=changed)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn(f"  found: {found}\n", out)
+                self.assertEqual(bm.seeded_faults(changed, save, [PRESS_BOX], then=then),
+                                 [found])
+        self.assertEqual(bm.seeded_faults(result, save, [PRESS_BOX], then=then), [])
+        for cell, words_found in (
+                (PRESS_MOUNT, f"--then press at {PRESS_MOUNT}: the world stores "
+                              f"minecraft:stone, which is no button there"),):
+            code, out, err, handed = self.run_main(directory, "--then", "press", *cell)
+            self.assertEqual(code, 2, out + err)
+            self.assertIn(f"refused: {words_found}\n", out)
+            self.assertEqual(handed, {})
+        save.set_block(*PRESS_CELL, BlockState.parse(
+            "minecraft:stone_button[face=wall,facing=east,powered=true]"))
+        save.save()
+        code, out, err, handed = self.run_main(directory, "--then", "press", *PRESS_CELL)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(f"refused: --then press at {PRESS_CELL}: the world stores "
+                      f"minecraft:stone_button[face=wall,facing=east,powered=true], a "
+                      f"button already pressed there\n", out)
+        self.assertEqual(handed, {})
+
+    def test_a_press_whose_cell_an_observer_watches_is_refused(self):
+        """The stand-in lever changes the button's cell four times where a
+        press changes it twice, so an observer watching that cell would
+        pulse on the two more: a press there is refused before anything is
+        seeded, naming the observer, and one beside the cell watching
+        elsewhere is no matter."""
+        directory, save = self.scene_with_button()
+        beside = (PRESS_CELL[0], PRESS_CELL[1], PRESS_CELL[2] + 1)
+        save.set_block(*beside, BlockState.parse("minecraft:observer[facing=south]"))
+        save.save()
+        save = MinecraftSave.load(directory)
+        self.assertEqual(bm.press_watchers(save, PRESS_CELL), [])
+        save.set_block(*beside, BlockState.parse("minecraft:observer[facing=north]"))
+        save.save()
+        save = MinecraftSave.load(directory)
+        self.assertEqual(bm.press_watchers(save, PRESS_CELL), [beside])
+        code, out, err, handed = self.run_main(directory, "--then", "press", *PRESS_CELL)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(f"refused: --then press at {PRESS_CELL}: the observer at {beside} "
+                      f"watches the button's cell, and the press's stand-in lever "
+                      f"changes it more often than a press would\n", out)
+        self.assertEqual(handed, {})
+
+
+#: The rule each label of the passages' world writes, as the catalog has
+#: it: its one sample, and the lamp the book key's lamp one page before its
+#: key.
+def _passage_rules() -> dict:
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    found = {}
+    for label, name in (("jeb door", "JebDoor"), ("vault door", "VaultDoor"),
+                        ("painting door", "PaintingDoor"), ("book key door", "BookKey")):
+        (found[label],) = catalog.samples(entries[name])
+    door = found["book key door"]
+    found["wrong-page lamp"] = BookKey("lamp", pages=15, key=7, page=6,
+                                       casing=door.casing, face=door.face)
+    return found
+
+
+PASSAGE_RULES = _passage_rules()
+#: Measures made here for the command's tests -- the Jeb door's and the
+#: vault door's own arithmetic, and a ``closed`` of the vault door's two
+#: ticks after its ``outer_shut`` -- standing in for the vendored records,
+#: which ``passages_measures`` reads and its own test holds.
+PASSAGE_MEASURES = {
+    "jeb door": dict(JebDoor.arithmetic()["measures"]),
+    "vault door": {"inner_shut": 4, "outer_shut": 10, "closed": 12, "outer_open": 10,
+                   "inner_open": 18},
+    "painting door": {}, "book key door": {}, "wrong-page lamp": {}}
+_PASSAGES: dict = {}
+
+
+def passage_verdicts() -> dict:
+    """A pass of each passages' machine's own scenario at its one frame,
+    facing south, over every class, pinned to its layout as placed -- a
+    verdict table made here, standing in for the families' vendored runs.
+    No number of the game's is in it."""
+    found = {}
+    for rule in PASSAGE_RULES.values():
+        circuit = rule.circuit()
+        (scenario,) = rule.scenarios()
+        turned = circuit.turned(Frame((0, 0, 0), "south"))
+        found[circuit.layout_digest()] = (proven.Verdict(
+            facing="south", mirrored=False, outcome="pass", classes=proven.ALL_CLASSES,
+            seams=frozenset(), positional=True, scenarios=(scenario.name,),
+            scenario_digests=(scenario.digest(),), failed=None, rule="passages",
+            family="passages", placed=turned.placed_digest(), deterministic=True,
+            launches=2, repeats=5, game=proven.GAME_VERSION,
+            data_version=proven.DATA_VERSION),)
+    return found
+
+
+def _with_passage_verdicts():
+    return mock.patch.dict(proven.VERDICTS, passage_verdicts())
+
+
+def _passages_made() -> tuple:
+    """``(listing, given)``, the passages' world made once a process under
+    :func:`passage_verdicts`."""
+    if not _PASSAGES:
+        made = tempfile.mkdtemp(prefix="bench-passages-made-")
+        try:
+            world = os.path.join(made, "world")
+            with _with_passage_verdicts():
+                given = bm.passages_world(world)
+            _PASSAGES["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _PASSAGES["made"]
+
+
+def passages_copy(directory) -> dict:
+    """The passages' world, as ``bm.passages_world`` makes it, written into
+    ``directory``, and what that call gave; made once a process and written
+    out afresh for every caller."""
+    (folders, files), given = _passages_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+class PassagesWorldTests(unittest.TestCase):
+    """``passages_world`` and ``--make-passages``, under a verdict table made
+    here (:func:`passage_verdicts`), the families' runs standing in for:
+    the Jeb door, the vault door, the painting door and the book key's
+    door, each its catalog sample, and the book key's lamp a page before its
+    key, written at ``run`` at their sites, in air and apart; ``finish()``
+    leaving every machine cell as written, each lectern's book and each
+    painting stored, each verifying as its rule; the ``--seeded`` command
+    printed -- the Jeb door pressed shut and open, the vault door read at
+    each of its measures, the painting door read 300 ticks on, the book
+    key's door read open and the lamp dark -- taken by the bench's own
+    readers of each argument, and its dry form planned with no game; the
+    measures read off the vendored records, or refused; and refused as the
+    writer refuses, or in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-passages-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_five_are_written_at_run_each_at_its_site(self):
+        """Each machine is written by ``Builder.machine`` under its label at
+        ``run``, those holding dust or a piston at an interior hash class --
+        the Jeb door, the vault door and the book key's door -- the painting
+        door and the lamp holding neither; the boxes three cells apart or
+        more; what ``finish()`` left of each kept by machine, of the kinds
+        its row of ``PASSAGES_LEFT`` names; one region file and one entity
+        file seeded."""
+        given = passages_copy(self.directory)
+        self.assertEqual(list(given), [label for label, _ in bm.PASSAGES_AT])
+        self.assertEqual(list(given), list(PASSAGE_RULES))
+        left = {"jeb door": ["button", "button", "net", "net", "net", "net", "net",
+                             "net"],
+                "vault door": ["net"] * 8, "painting door": [],
+                "book key door": ["net", "net", "piston", "piston"],
+                "wrong-page lamp": []}
+        positional = {"jeb door": True, "vault door": True, "painting door": False,
+                      "book key door": True, "wrong-page lamp": False}
+        for label, at in bm.PASSAGES_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                rule = PASSAGE_RULES[label]
+                self.assertEqual(made["label"], label)
+                self.assertEqual(made["rule"], rule)
+                self.assertEqual(bm.passage_rule(label)[1], rule)
+                entry = next(e for e in catalog.RULES if e.rule == type(rule).__name__)
+                self.assertEqual(made["family"], entry.family)
+                self.assertEqual(made["placed"], rule.at(*at))
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                self.assertEqual(made["positional"], positional[label])
+                if positional[label]:
+                    self.assertTrue(site.interior)
+                self.assertEqual(made["site"], site.index if site.interior else None)
+                prefix = f"machine {label!r}: not judged: "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._passage_finding(line, made)
+                                        for line in made["unjudged"]), left[label])
+        self.assertEqual([given[label]["family"] for label, _ in bm.PASSAGES_AT],
+                         ["jebs", "vaults", "paintings", "bookkeys", "bookkeys"])
+        boxes = [given[label]["box"] for label, _ in bm.PASSAGES_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        save = MinecraftSave.load(self.directory)
+        overworld = os.path.join("dimensions", "minecraft", "overworld")
+        self.assertEqual(bm.seed_files(save, boxes, OVERWORLD),
+                         [os.path.join(overworld, "entities", "r.-1.0.mca"),
+                          os.path.join(overworld, "region", "r.-1.0.mca")])
+        jeb = given["jeb door"]
+        rule, placed = jeb["rule"], jeb["placed"]
+        self.assertEqual(jeb["cells"]["buttons"],
+                         (placed.world_cell(rule.BUTTONS["near"]),
+                          placed.world_cell(rule.BUTTONS["far"])))
+        lamp = given["wrong-page lamp"]
+        self.assertEqual(lamp["cells"]["lamp"], lamp["placed"].world_cell(BookKey.LAMP))
+
+    def test_each_stands_as_written_with_its_books_and_paintings_and_verifies(self):
+        """Read back from what was saved, every cell of each box is the state
+        the circuit settled, air where it writes none; each lectern holds the
+        book its rule wrote, open at its page; the painting door's four
+        paintings are stored in its box, and no other box holds an entity;
+        and each verifies as its rule, at rest."""
+        given = passages_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for label, _ in bm.PASSAGES_AT:
+            placed = given[label]["placed"]
+            low, high = given[label]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=label):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), _AIR).canonical(),
+                                             (x, y, z))
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(found)
+                for cell, held in placed.world_block_entities().items():
+                    self.assertIn(cell, stored)
+                    self.assertEqual(craft_contents.Contents.read(stored[cell], DV), held)
+                entities = save.entities_in(low, high, dimension=OVERWORLD).entities
+                self.assertEqual(len(entities), 4 if label == "painting door" else 0)
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+        rule = PASSAGE_RULES["book key door"]
+        placed = given["book key door"]["placed"]
+        held = placed.world_block_entities()
+        self.assertEqual(held[placed.world_cell(rule.DIAL)],
+                         craft_contents.Contents.lectern(rule.book, page=7))
+        lamp = given["wrong-page lamp"]["placed"]
+        self.assertEqual(lamp.world_block_entities()[lamp.world_cell(BookKey.DIAL)],
+                         craft_contents.Contents.lectern(rule.book, page=6))
+
+    def test_the_lamp_is_a_wrong_page_of_a_pair_the_game_runs(self):
+        """The lamp's dial lectern is open at page 6 and its key at 7, the
+        pair ``book_key_p6_k7`` the rule's cases run and expect to pass, at
+        the layout written; a lamp page that is the key, or makes no pair of
+        ``BookKey.PAIRS``, is refused."""
+        _, lamp = bm.passage_rule("wrong-page lamp")
+        self.assertEqual((lamp.opens, lamp.page, lamp.key, lamp.pages), ("lamp", 6, 7, 15))
+        self.assertFalse(lamp.unlocked)
+        (case,) = [case for case in PASSAGE_RULES["book key door"].cases()
+                   if case[0] == "book_key_p6_k7"]
+        self.assertEqual(case[3], "pass")
+        self.assertEqual(case[1].layout_digest(), lamp.circuit().layout_digest())
+        self.assertEqual([scenario.name for scenario in lamp.scenarios()], ["refuses"])
+        for page, words in ((7, "page 7 with key 7 is the key"),
+                            (5, "page 5 with key 7 is no pair of BookKey.PAIRS")):
+            with self.subTest(page=page), mock.patch.object(bm, "PASSAGES_LAMP_PAGE", page), \
+                    self.assertRaises(NBTError) as caught:
+                bm.passage_rule("wrong-page lamp")
+            self.assertTrue(str(caught.exception).endswith(words), str(caught.exception))
+
+    def test_the_measures_are_the_vendored_records_or_refused(self):
+        """The Jeb door's ``shut``, ``opened`` and ``home`` and the vault
+        door's ``inner_shut``, ``outer_shut``, ``closed``, ``outer_open`` and
+        ``inner_open`` are what the record of each layout facing south, in
+        its own scenario, measured -- read through the families' records,
+        here records made for the test; the other three measure nothing;
+        refused, in this code's words, where a family is not vendored."""
+        given = passages_copy(self.directory)
+        records = {}
+        for label, family in (("jeb door", "jebs"), ("vault door", "vaults")):
+            placed = given[label]["placed"]
+            (scenario,) = PASSAGE_RULES[label].scenarios()
+            records[family] = (
+                SimpleNamespace(pin=placed.layout_digest(), facing="west", mirrored=False,
+                                scenario_name=scenario.name, verdict="pass", measures={}),
+                SimpleNamespace(pin=placed.layout_digest(), facing="south", mirrored=False,
+                                scenario_name=scenario.name, verdict="pass",
+                                measures={**PASSAGE_MEASURES[label], "mid": 3}))
+        with mock.patch.object(bm, "_family_cases",
+                               lambda family, rerun="--all": records[family]):
+            self.assertEqual(bm.passages_measures(given), PASSAGE_MEASURES)
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.passages_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/jebs.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family jebs)"))
+
+    def test_the_vault_doors_measures_must_come_in_the_order_its_reads_ask(self):
+        given = passages_copy(self.directory)
+        for measures in ({**PASSAGE_MEASURES["vault door"], "outer_shut": 4},
+                         {**PASSAGE_MEASURES["vault door"], "closed": 9},
+                         {**PASSAGE_MEASURES["vault door"], "inner_open": 10}):
+            with self.subTest(measures=measures), self.assertRaises(NBTError) as caught:
+                bm.passages_steps(given, {**PASSAGE_MEASURES, "vault door": measures})
+            self.assertTrue(str(caught.exception).startswith(
+                "the vault door's measures are inner_shut, outer_shut and closed in that "
+                "order, and outer_open before inner_open"), str(caught.exception))
+
+    def make_passages(self, *more):
+        _passages_made()
+        with quiet() as out, \
+                mock.patch.object(bm, "passages_world", side_effect=passages_copy) as made, \
+                mock.patch.object(bm, "passages_measures", return_value=PASSAGE_MEASURES):
+            code = bm.main(["--make-passages", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the passages' world written
+        to a directory, and the command ``--make-passages`` printed for it,
+        read by the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_passages(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = passages_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.passages_command(world, given, PASSAGE_MEASURES))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_passages_presses_uses_and_reads_each_door_in_turn(self):
+        """The printed command: the five boxes; the Jeb door's near button
+        pressed and the door read shut -- every doorway cell the leaf, every
+        piston extended -- its far one pressed and read open -- every
+        doorway cell air, every home the leaf -- and its box as at
+        ``first``, each read straight after its press, whose hold of 20
+        ticks is past every measure; the vault door's lever used and read
+        at 4, 10 and 12 ticks, used again and read at 10 and 18; the
+        painting door read 300 ticks on; the book key's door read open 40
+        on and the lamp dark 30 on, each box as at ``first``; every box at
+        ``last`` as at ``first``; vendored at ``passages.json``. Every
+        argument is taken by the bench's own reader of it, and every press,
+        use and expectation lies in its own machine's box."""
+        world, given, args, then, out = self.printed()
+        parser = bm._parser()
+        names = bm.read_names(then)
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor),
+                         (world, True, bm.PASSAGES_VENDOR))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/passages.json")
+        self.assertEqual(boxes, [given[label]["box"] for label, _ in bm.PASSAGES_AT])
+        self.assertEqual((args.put, args.holds, args.holds_at, args.wait),
+                         ([], [], [], bm.SEEDED_WAIT))
+        cells = {label: given[label]["cells"] for label in given}
+        jeb, vault = cells["jeb door"], cells["vault door"]
+        self.assertEqual(then, [
+            ("press", jeb["buttons"][0]), ("read", "jeb_1"),
+            ("press", jeb["buttons"][1]), ("read", "jeb_2"),
+            ("use", vault["lever"]), ("wait", 4), ("read", "vault_1"), ("wait", 6),
+            ("read", "vault_2"), ("wait", 2), ("read", "vault_3"),
+            ("use", vault["lever"]), ("wait", 10), ("read", "vault_4"), ("wait", 8),
+            ("read", "vault_5"),
+            ("wait", 300), ("read", "painting_1"),
+            ("wait", 40), ("read", "book_1"),
+            ("wait", 30), ("read", "lamp_1")])
+        leaf, air = "minecraft:smooth_stone", "minecraft:air"
+        piston = "minecraft:sticky_piston[extended=true]"
+        rule = PASSAGE_RULES["vault door"]
+        homes = dict(zip(rule.HOMES, vault["homes"]))
+        want = [
+            *(("jeb_1", cell, leaf) for cell in jeb["doorway"]),
+            *(("jeb_1", cell, piston) for cell in jeb["pistons"]),
+            *(("jeb_2", cell, air) for cell in jeb["doorway"]),
+            *(("jeb_2", cell, leaf) for cell in jeb["homes"]),
+            *(("vault_1", cell, leaf) for cell in vault["inner"]),
+            *(("vault_1", cell, air) for cell in vault["outer"]),
+            *(("vault_2", cell, leaf) for cell in vault["outer"]),
+            *(("vault_3", cell, piston) for cell in vault["pistons"]),
+            *(("vault_4", cell, leaf) for stroke, cell in homes.items()
+              if stroke.startswith("outer")),
+            *(("vault_4", cell, air) for cell in vault["outer"]),
+            *(("vault_4", cell, leaf) for cell in vault["inner"]),
+            *(("vault_5", cell, leaf) for stroke, cell in homes.items()
+              if stroke.startswith("inner")),
+            *(("vault_5", cell, air) for cell in vault["inner"]),
+            *(("book_1", cell, air) for cell in cells["book key door"]["opening"]),
+            ("lamp_1", cells["wrong-page lamp"]["lamp"],
+             "minecraft:redstone_lamp[lit=false]"),
+            ("lamp_1", cells["wrong-page lamp"]["torch"],
+             "minecraft:redstone_torch[lit=false]")]
+        expects = [(name, cell, state.canonical())
+                   for name, cell, state in bm._expects(args.expect, names, parser)]
+        self.assertEqual(expects, [(name, cell, BlockState.parse(text).canonical())
+                                   for name, cell, text in want])
+        self.assertEqual(bm._sames(args.same, names, parser), [
+            ("first", "jeb_2", boxes[0]), ("first", "painting_1", boxes[2]),
+            ("first", "book_1", boxes[3]), ("first", "lamp_1", boxes[4]),
+            *(("first", "last", box) for box in boxes)])
+        index = {"jeb": 0, "vault": 1, "painting": 2, "book": 3, "lamp": 4}
+        for verb, value in then:
+            if verb in ("use", "press"):
+                self.assertIsNotNone(bm._box_index(boxes, value))
+        for name, cell, _ in expects:
+            self.assertEqual(bm._box_index(boxes, cell), index[name.split("_")[0]])
+        self.assertIn("the jeb door at run, the vault door at run, the painting door at "
+                      "run, the book key door at run, the wrong-page lamp at run; finish() "
+                      "found nothing it refuses, and left 20 findings not judged", out)
+        self.assertIn(f"hash class {given['jeb door']['site']}; measured shut 6, opened 4, "
+                      f"home 6 ticks; 8 findings not judged", out)
+        self.assertIn("the painting door: --box", out)
+        self.assertIn("any site, holding no dust and no piston; 0 findings not judged", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``: exit 0, every step of
+        :func:`bm.seeded_steps` printed, each press made of the button the
+        world stores, and nothing launched; two files seeded -- the region
+        and the entities the paintings stand in -- and nothing written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.passages_command(world, given, PASSAGE_MEASURES)
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        rule = PASSAGE_RULES["jeb door"]
+        placed = given["jeb door"]["placed"]
+        buttons = {cell: placed.world_cells()[cell]
+                   for cell in given["jeb door"]["cells"]["buttons"]}
+        self.assertEqual({str(button) for button in buttons.values()},
+                         {f"{rule.BUTTON}[face=wall,facing=east,powered=false]"})
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait,
+                                                  buttons=buttons))
+        self.assertEqual(len([step for step in printed if step["op"] == "place_abs"]), 4)
+        self.assertEqual(len([step for step in printed if step["op"] == "pull_abs"]), 6)
+        self.assertIn(f"seeded: 5 boxes in {OVERWORLD}, 2 files seeded, 0 puts, "
+                      f"{len(then)} steps after them, a wait of {args.wait} ticks",
+                      out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_under_the_shipped_table_each_is_written_at_run_or_refused(self):
+        """With no verdict made here: where the shipped table holds a pass of
+        every layout the world is made at ``run``; where it does not -- until
+        the families are vendored -- the writer refuses the first machine
+        it lacks, and nothing of it is written."""
+        world = os.path.join(self.directory, "world")
+        held = all(rule.circuit().layout_digest() in proven.VERDICTS
+                   for rule in PASSAGE_RULES.values())
+        if held:
+            given = bm.passages_world(world)
+            self.assertEqual({machine["result"].proof.level for machine in given.values()},
+                             {"run"})
+            return
+        lacking = next(label for label, _ in bm.PASSAGES_AT
+                       if PASSAGE_RULES[label].circuit().layout_digest()
+                       not in proven.VERDICTS)
+        with self.assertRaises(Refused) as caught:
+            bm.passages_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            f"machine '{lacking}' has not been run in the game"), str(caught.exception))
+        save = MinecraftSave.load(world)
+        for label, at in bm.PASSAGES_AT:
+            with self.subTest(label=label):
+                self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                    for cell in PASSAGE_RULES[label].at(*at).world_cells()))
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="tiled")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with _with_passage_verdicts(), mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.passages_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the jeb door machine was written at tiled, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the passages' seeded run is asked only of a machine written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family jebs)"))
+
+    def test_a_site_that_is_seamed_taken_or_not_in_air_is_refused_before_a_write(self):
+        at = dict(bm.PASSAGES_AT)
+        seamed = (-467, 72, 0)
+        placed = PASSAGE_RULES["jeb door"].at(*seamed)
+        low, high = placed.box(volume=False)
+        size = tuple(b - a + 1 for a, b in zip(low, high))
+        self.assertIsNone(sc.site_class(placed.corner(), size))
+        shifts = ", ".join(str(shift)
+                           for shift in sc.nearest_interior(placed.corner(), size)[:3])
+        cases = (
+            ({"jeb door": seamed},
+             (f"the jeb door machine holds dust or a piston and stands at {seamed}, a "
+              f"seamed site, and every such machine of the passages' world stands at an "
+              f"interior hash class: shift it by one of {shifts}",)),
+            ({"vault door": (-470, 72, 6)},
+             ("the vault door machine's box", "overlaps the jeb door machine's")),
+            ({"painting door": (-477, 64, 6)},
+             ("the painting door machine's box", "holds minecraft:",
+              "in the copy, and every machine of the passages' world stands in air")))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((label, moved.get(label, at[label])) for label, _ in bm.PASSAGES_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with _with_passage_verdicts(), mock.patch.object(bm, "PASSAGES_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.passages_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for label, site in bm.PASSAGES_AT:
+                    for cell in PASSAGE_RULES[label].at(*site).world_cells():
+                        standing = save.get_block(*cell, dimension=OVERWORLD)
+                        self.assertNotIn(None if standing is None else standing.name,
+                                         ("minecraft:sticky_piston", "minecraft:lectern",
+                                          "minecraft:smooth_stone", "minecraft:bookshelf",
+                                          "minecraft:dead_tube_coral_wall_fan"),
+                                         (label, cell))
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, one not at rest, a finding not judged of no machine's,
+        and one of a machine's of a kind it may not leave (a button of the
+        vault door's, which has none) -- is refused in this code's words,
+        what each may leave to the game left out of it, and nothing is
+        saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_not_at_rest.append("machine 'vault door': 3 blocks out")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'painting door': not judged: net out: elsewhere")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with _with_passage_verdicts(), mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.passages_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a passages' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: machine 'vault "
+            "door': 3 blocks out; not judged: a cell nobody judged; not judged: machine "
+            "'painting door': not judged: net out: elsewhere"))
+        save = MinecraftSave.load(world)
+        for label, at in bm.PASSAGES_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in PASSAGE_RULES[label].at(*at).world_cells()),
+                            label)
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_passages(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"passages' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--wait", "100"], [self.directory],
+                     ["--make-flyers", os.path.join(self.directory, "other")],
+                     ["--then", "press", "1", "2", "3"]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-passages", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+            self.assertFalse(os.path.exists(new))
+
+
+#: Where the passages' seeded run is vendored.
+PASSAGES_RESULT = os.path.join(_ROOT, *bm.PASSAGES_VENDOR.split("/"))
+#: The passages' world ``bm.passages_world`` makes under the shipped tables,
+#: the families' own vendored verdicts, once a process: ``(listing,
+#: given)``. :func:`passages_copy` makes it under a table made here instead,
+#: for the tests that run before the families are vendored.
+_PASSAGES_SHIPPED: dict = {}
+#: The four paintings of the passages' painting door, by the cell each is
+#: hung from (its ``block_pos``), as ``(facing, variant)``, written out here
+#: from the rule -- kebab under aztec, the near pair facing north, out of
+#: the doorway's south side, the far pair south, a painting's ``facing`` the
+#: game's horizontal data value, 2 north and 0 south -- and never read from
+#: the code or the run.
+PASSAGE_PAINTINGS = {(-477, 85, 5): (2, "minecraft:kebab"),
+                     (-477, 85, 7): (0, "minecraft:kebab"),
+                     (-477, 86, 5): (2, "minecraft:aztec"),
+                     (-477, 86, 7): (0, "minecraft:aztec")}
+#: The pages the two lecterns of each book key are open at, ``(dial, key)``:
+#: the door at its key, 7, and the lamp a page before it.
+PASSAGE_PAGES = {"book key door": (7, 7), "wrong-page lamp": (6, 7)}
+#: The book every lectern of the passages' world holds.
+PASSAGE_BOOK = craft_contents.Book(15, title="Key")
+
+
+def _passages_shipped() -> tuple:
+    if not _PASSAGES_SHIPPED:
+        made = tempfile.mkdtemp(prefix="bench-passages-shipped-")
+        try:
+            world = os.path.join(made, "world")
+            given = bm.passages_world(world)
+            _PASSAGES_SHIPPED["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _PASSAGES_SHIPPED["made"]
+
+
+def passages_shipped_copy(directory) -> dict:
+    """The passages' world, as ``bm.passages_world`` makes it under the
+    shipped tables, written into ``directory``, and what that call gave;
+    made once a process and written out afresh for every caller."""
+    (folders, files), given = _passages_shipped()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+def _without_uuid(tag) -> str:
+    """``tag``'s text less its ``UUID``, which every paste mints afresh."""
+    return to_snbt(TagCompound((key, value) for key, value in tag.items()
+                               if key != "UUID"))
+
+
+class SeededPassagesTests(unittest.TestCase):
+    """The passages' seeded run the game made, judged again. The world
+    ``bm.passages_world`` makes -- a copy of the 26.3 fixture into which
+    ``Builder.machine`` wrote the Jeb door, the vault door, the painting
+    door, the book key's door and the book key's lamp a page before its
+    key, each its catalog sample, at the default ``proof=``, ``finish()``
+    run -- was seeded into the game's test server by the command
+    ``--make-passages`` printed and worked in place: its five boxes read
+    (``first``); the Jeb door pressed near and read shut (``jeb_1``), then
+    pressed far and read open (``jeb_2``); the vault door's lever pulled and
+    its stages read at the vendored measures (``vault_1`` to ``vault_3``),
+    then pulled back and read again (``vault_4``, ``vault_5``); the painting
+    door read after 300 ticks (``painting_1``), the book key's door at rest
+    (``book_1``) and its lamp dark (``lamp_1``); and a last read
+    (``last``). The result, less its timings, is
+    ``fixtures/machines/seeded/passages.json``, which the steward's run G8
+    vendors.
+
+    The oracle is that file alone: wherever it is not there every test here
+    is red, by name, naming the command that makes it. The world is made
+    again here under the shipped tables (:func:`passages_shipped_copy`),
+    and the run's arguments are those ``bm.passages_command`` prints for it
+    with the measures ``bm.passages_measures`` reads off the vendored
+    families, read by the bench's own readers: so the first read is held
+    byte for byte to what the writer stores now, and every leaf, painting,
+    book and lamp to what the game did then. A painting's ``UUID`` is
+    minted afresh by every paste, so a painting is held to what is stored
+    less it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = None
+        if os.path.exists(PASSAGES_RESULT):
+            with open(PASSAGES_RESULT, encoding="utf-8") as handle:
+                cls.text = handle.read()
+        cls.directory = tempfile.mkdtemp(prefix="bench-passages-seeded-")
+        cls.addClassCleanup(shutil.rmtree, cls.directory, ignore_errors=True)
+        cls.given = passages_shipped_copy(cls.directory)
+        cls.save = MinecraftSave.load(cls.directory)
+        cls.measures = bm.passages_measures(cls.given)
+        parser = bm._parser()
+        command = bm.passages_command(cls.directory, cls.given, cls.measures)
+        cls.args = parser.parse_args(shlex.split(command)[2:])
+        cls.then = bm._then(cls.args.then, parser)
+        cls.names = bm.read_names(cls.then)
+        cls.boxes = [bm._box(box[:3], box[3:]) for box in cls.args.box]
+        cls.expects = bm._expects(cls.args.expect, cls.names, parser)
+        cls.same = bm._sames(cls.args.same, cls.names, parser)
+        cls.index = {label: index for index, (label, _) in enumerate(bm.PASSAGES_AT)}
+        jeb = cls.given["jeb door"]
+        cls.buttons = {cell: jeb["placed"].world_cells()[cell]
+                       for cell in jeb["cells"]["buttons"]}
+
+    def setUp(self):
+        if self.text is None:
+            self.fail(f"{bm.PASSAGES_VENDOR} is not there: the passages' seeded run has "
+                      f"not been vendored (python tools/bench_machine.py --make-passages "
+                      f"DIR, then the --seeded command it prints)")
+        self.result = json.loads(self.text)
+
+    def shot(self, label, word) -> dict:
+        return self.result["snapshots"][f"{word}_{self.index[label]}"]
+
+    def cells(self, label, word) -> dict:
+        return bm._snapshot_cells(self.shot(label, word))
+
+    def states(self, label, word, role) -> list:
+        """The names of the cells of ``label``'s ``role`` in the read
+        ``word``, in the role's order."""
+        found = self.given[label]["cells"][role]
+        found = found if isinstance(found[0], tuple) else (found,)
+        held = self.cells(label, word)
+        return [BlockState.parse(held[cell]) for cell in found]
+
+    def faults(self, **changed) -> list:
+        asked = {"then": self.then, "expects": self.expects, "same": self.same,
+                 **changed}
+        return bm.seeded_faults(self.result, self.save, self.boxes,
+                                dimension=OVERWORLD, **asked)
+
+    def stored(self, label, entities=False) -> dict:
+        """``{cell: tag}``: every block entity, or every entity by the cell
+        it is hung from, the world stores in ``label``'s box."""
+        low, high = self.given[label]["box"]
+        dim = self.save.dimension(OVERWORLD)
+        found = {}
+        for chunk in bm._chunks(low, high):
+            if entities:
+                version, tags, unread = bm._stored_entities(dim, chunk, low, high)
+                self.assertIsNone(unread)
+                self.assertEqual(version, proven.DATA_VERSION)
+                for _, tag in tags:
+                    cell = craft_contents.Occupant.read(tag, version).cell
+                    self.assertNotIn(cell, found)
+                    found[cell] = tag
+            else:
+                placed, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                self.assertEqual(unplaced, [])
+                found.update(placed)
+        return found
+
+    def entity_reads(self, label) -> list:
+        """The game's entity reads of ``label``'s box, one a read, in the
+        order the run took them: ``[[tag, ...], ...]``."""
+        reads = [event for event in self.result["events"] if event["op"] == "entities_abs"]
+        count = len(self.boxes)
+        return [[parse_snbt(entity["nbt"]) for entity in event["entities"]]
+                for at, event in enumerate(reads) if at % count == self.index[label]]
+
+    def test_the_vendored_result_is_the_seeded_run_the_command_names(self):
+        """The result is what the bench vendors of the seeded run of the
+        printed command: a file ``seeded/`` may hold; its id and dimension,
+        no timing kept; each event the step the bench handed the driver, in
+        order -- each box's chunks forced, the player stood, each of the Jeb
+        door's two presses a lever stood in its button's place, pulled on
+        and off and the button put back, and the vault door's lever pulled
+        on and off -- a snapshot of each box at each read, the whole box;
+        and in every read the painting door's four paintings in its box and
+        no entity in any other."""
+        self.assertIn(os.path.basename(PASSAGES_RESULT), SEEDED_FILES)
+        self.assertEqual((self.result["id"], self.result["dimension"]),
+                         (bm.SEEDED_ID, OVERWORLD))
+        self.assertEqual(bm.seeded_record(self.result), self.result)
+        self.assertEqual(self.boxes, [self.given[label]["box"]
+                                      for label, _ in bm.PASSAGES_AT])
+        self.assertEqual(self.names, ("first", "jeb_1", "jeb_2", "vault_1", "vault_2",
+                                      "vault_3", "vault_4", "vault_5", "painting_1",
+                                      "book_1", "lamp_1", "last"))
+        steps = [step for step in bm.seeded_steps(self.boxes, then=self.then,
+                                                  wait=self.args.wait,
+                                                  buttons=self.buttons)
+                 if step["op"] not in ("snapshot_abs", "wait")]
+        events = self.result["events"]
+        self.assertEqual([event["op"] for event in events], [step["op"] for step in steps])
+        for order, (event, step) in enumerate(zip(events, steps)):
+            with self.subTest(event=order, op=event["op"]):
+                for key in sorted(set(event) & set(step)):
+                    self.assertEqual(event[key], step[key], key)
+        pulls = [(tuple(event["at"]), event["pulled"],
+                  BlockState.parse(event["state"]).properties["powered"])
+                 for event in events if event["op"] == "pull_abs"]
+        lever = self.given["vault door"]["cells"]["lever"]
+        self.assertEqual(pulls, [(cell, True, powered)
+                                 for cell in (*self.buttons, lever)
+                                 for powered in ("false", "true")])
+        places = [(tuple(event["at"]), BlockState.parse(event["state"]).name)
+                  for event in events if event["op"] == "place_abs"]
+        self.assertEqual(places, [(cell, name) for cell in self.buttons
+                                  for name in ("minecraft:lever", "minecraft:stone_button")])
+        self.assertEqual(sorted(self.result["snapshots"]),
+                         sorted(f"{word}_{index}" for index in range(len(self.boxes))
+                                for word in self.names))
+        for word in self.names:
+            for index, (low, high) in enumerate(self.boxes):
+                shot = self.result["snapshots"][f"{word}_{index}"]
+                self.assertEqual((shot["from"], shot["to"]), (list(low), list(high)))
+                self.assertEqual(len(shot["cells"]), (high[0] - low[0] + 1)
+                                 * (high[1] - low[1] + 1) * (high[2] - low[2] + 1))
+        reads = [event for event in events if event["op"] == "entities_abs"]
+        self.assertEqual(len(reads), len(self.names) * len(self.boxes))
+        painting = self.index["painting door"]
+        self.assertEqual([sorted(entity["id"] for entity in event["entities"])
+                          for event in reads],
+                         [["minecraft:painting"] * 4 if at % len(self.boxes) == painting
+                          else [] for at in range(len(reads))])
+
+    def test_seeded_faults_finds_nothing_again_and_finds_what_is_asked_otherwise(self):
+        """The judge the run was held by finds nothing in the game's result
+        over the world made again. Asked otherwise, it finds what the game
+        held, in this code's words: the wrong-page lamp lit where the game
+        held it dark; the Jeb door's doorway shut after the far press; and
+        the vault door's box at ``vault_2`` as at ``first``."""
+        self.assertEqual(self.faults(), [])
+        lamp = self.given["wrong-page lamp"]["cells"]["lamp"]
+        lit = BlockState.parse("minecraft:redstone_lamp[lit=true]")
+        held = BlockState.parse(self.cells("wrong-page lamp", "lamp_1")[lamp])
+        self.assertEqual(self.faults(expects=[("lamp_1", lamp, lit)]), [
+            f"{lamp}: --expect asked {lit} in the read lamp_1, and the game held {held} "
+            f"there"])
+        cell = self.given["jeb door"]["cells"]["doorway"][0]
+        leaf = BlockState.parse("minecraft:smooth_stone")
+        held = BlockState.parse(self.cells("jeb door", "jeb_2")[cell])
+        self.assertEqual(self.faults(expects=[("jeb_2", cell, leaf)]), [
+            f"{cell}: --expect asked {leaf} in the read jeb_2, and the game held {held} "
+            f"there"])
+        low, high = self.given["vault door"]["box"]
+        (fault,) = self.faults(same=[("first", "vault_2", (low, high))])
+        self.assertTrue(fault.startswith(
+            f"the box {low}..{high} in the read vault_2 is not as in the read first: "),
+            fault)
+
+    def test_the_first_read_is_byte_for_byte_what_the_writer_stored(self):
+        """Before any use, the game held each box as the writer stored it,
+        byte for byte: every cell's state the game's own text of the state
+        stored there, and that state the one the circuit settled, air where
+        it writes none; every block entity stored, less the keys a chunk
+        adds, the game's text of it -- the Jeb door's two comparators, and
+        each book key's twelve comparators and two lecterns, the vault door
+        and the painting door holding none."""
+        compared = {"cells": 0, "block entities": 0}
+        for label, _ in bm.PASSAGES_AT:
+            written = self.given[label]["placed"].world_cells()
+            with self.subTest(machine=label):
+                for cell, text in self.cells(label, "first").items():
+                    stored = self.save.get_block(*cell, dimension=OVERWORLD)
+                    self.assertEqual(str(stored.canonical()), text, cell)
+                    want = written.get(cell, BlockState.parse("minecraft:air"))
+                    self.assertEqual(stored.canonical(), want.canonical(), cell)
+                    compared["cells"] += 1
+                stored = self.stored(label)
+                texts = self.shot(label, "first")["block_entities"]
+                self.assertEqual(sorted(texts), sorted(
+                    ",".join(str(c) for c in cell) for cell in stored))
+                for cell, tag in sorted(stored.items()):
+                    game = texts[",".join(str(c) for c in cell)]
+                    self.assertEqual(to_snbt(TagCompound(
+                        (key, value) for key, value in tag.items()
+                        if key not in _CHUNK_KEYS)), game, cell)
+                    compared["block entities"] += 1
+        self.assertEqual(compared, {"cells": sum(
+            len(self.result["snapshots"][f"first_{index}"]["cells"])
+            for index in range(len(self.boxes))), "block entities": 2 + 14 + 14})
+
+    def test_the_paintings_hang_as_written_in_every_read(self):
+        """The painting door's four paintings, in every read of the run --
+        the first, after 300 ticks at ``painting_1``, and the last -- each
+        the ``block_pos``, ``facing`` and ``variant`` written out in
+        :data:`PASSAGE_PAINTINGS`, which the world stores; read by
+        ``Occupant.read``, each the painting the placed circuit puts at that
+        cell; and its whole text, less its ``UUID``, the text the world
+        stores. Nothing dropped them, and the game rewrote nothing of
+        them."""
+        stored = self.stored("painting door", entities=True)
+        self.assertEqual({cell: (int(tag["facing"]), str(tag["variant"]))
+                          for cell, tag in stored.items()}, PASSAGE_PAINTINGS)
+        self.assertEqual(set(stored), set(self.given["painting door"]["cells"]["paintings"]))
+        written = self.given["painting door"]["placed"].world_entities()
+        reads = self.entity_reads("painting door")
+        self.assertEqual(len(reads), len(self.names))
+        for word, read in zip(self.names, reads):
+            with self.subTest(read=word):
+                found = {tuple(int(c) for c in tag["block_pos"]): tag for tag in read}
+                self.assertEqual(len(found), 4)
+                self.assertEqual({cell: (int(tag["facing"]), str(tag["variant"]))
+                                  for cell, tag in found.items()}, PASSAGE_PAINTINGS)
+                for cell, tag in found.items():
+                    placed = craft_contents.Occupant.read(tag, proven.DATA_VERSION)
+                    self.assertEqual((placed.cell, placed.occupant), (cell, written[cell]))
+                    self.assertEqual(_without_uuid(tag), _without_uuid(stored[cell]), cell)
+
+    def test_each_lectern_holds_its_book_as_written_in_every_read(self):
+        """In every read, each book key's two lecterns hold
+        :data:`PASSAGE_BOOK` open at the pages :data:`PASSAGE_PAGES` writes
+        out -- the door's dial and key at 7, the lamp's dial at 6 and its
+        key at 7 -- read by ``Contents.read``, each the lectern the placed
+        circuit writes there, and its text the text the world stores, less
+        the keys a chunk adds."""
+        for label, pages in PASSAGE_PAGES.items():
+            cells = self.given[label]["cells"]
+            written = self.given[label]["placed"].world_block_entities()
+            stored = self.stored(label)
+            want = {cells["dial"]: craft_contents.Contents.lectern(PASSAGE_BOOK,
+                                                                   page=pages[0]),
+                    cells["key"]: craft_contents.Contents.lectern(PASSAGE_BOOK,
+                                                                  page=pages[1])}
+            self.assertEqual({cell: written[cell] for cell in want}, want)
+            for word in self.names:
+                with self.subTest(machine=label, read=word):
+                    texts = self.shot(label, word)["block_entities"]
+                    for cell, lectern in want.items():
+                        text = texts[",".join(str(c) for c in cell)]
+                        tag = parse_snbt(text)
+                        self.assertEqual(int(tag["Page"]), lectern.page)
+                        typed = TagCompound([("id", stored[cell]["id"]), *tag.items()])
+                        self.assertEqual(craft_contents.Contents.read(
+                            typed, proven.DATA_VERSION), lectern)
+                        self.assertEqual(text, to_snbt(TagCompound(
+                            (key, value) for key, value in stored[cell].items()
+                            if key not in _CHUNK_KEYS)))
+
+    def test_the_jeb_door_shuts_at_the_near_press_and_opens_at_the_far(self):
+        """The Jeb door open at first; at ``jeb_1``, after the near press and
+        its measures, every doorway cell a leaf and every piston out; at
+        ``jeb_2``, after the far press, every doorway cell air and every
+        leaf home, every piston back; and so to the last read."""
+        leaf, air = "minecraft:smooth_stone", "minecraft:air"
+        for word in self.names:
+            shut = word == "jeb_1"
+            with self.subTest(read=word):
+                self.assertEqual([state.name for state in
+                                  self.states("jeb door", word, "doorway")],
+                                 [leaf if shut else air] * 4)
+                self.assertEqual([state.name for state in
+                                  self.states("jeb door", word, "homes")],
+                                 ["minecraft:piston_head" if shut else leaf] * 4)
+                self.assertEqual([state.properties["extended"] for state in
+                                  self.states("jeb door", word, "pistons")],
+                                 ["true" if shut else "false"] * 4)
+
+    def test_the_vault_door_shuts_inner_first_and_opens_outer_first(self):
+        """The vault door's two layers at each read: open at first; the
+        inner layer alone shut at ``vault_1``, both at ``vault_2`` and at
+        ``vault_3``, its pistons all out; once the lever is back, the outer
+        layer alone open at ``vault_4``, its leaves home while the inner
+        layer stands; both open from ``vault_5`` to the last read."""
+        leaf, air = "minecraft:smooth_stone", "minecraft:air"
+        layers = {"vault_1": (air, leaf), "vault_2": (leaf, leaf),
+                  "vault_3": (leaf, leaf), "vault_4": (air, leaf)}
+        for word in self.names:
+            outer, inner = layers.get(word, (air, air))
+            with self.subTest(read=word):
+                self.assertEqual([state.name for state in
+                                  self.states("vault door", word, "outer")], [outer] * 4)
+                self.assertEqual([state.name for state in
+                                  self.states("vault door", word, "inner")], [inner] * 4)
+                lever = self.states("vault door", word, "lever")[0]
+                self.assertEqual(lever.properties["powered"],
+                                 "true" if word in ("vault_1", "vault_2", "vault_3")
+                                 else "false")
+        self.assertEqual({state.properties["extended"] for state in
+                          self.states("vault door", "vault_3", "pistons")}, {"true"})
+
+    def test_the_painting_door_the_book_door_and_the_lamp_stand_as_written(self):
+        """The painting door's two fans in its doorway in every read, the
+        book key's door's opening air with its pistons back, and the
+        wrong-page lamp and its torch dark: none of the three has a lever,
+        and each stands at rest as written the whole run."""
+        fan = "minecraft:dead_tube_coral_wall_fan"
+        for word in self.names:
+            with self.subTest(read=word):
+                self.assertEqual([state.name for state in
+                                  self.states("painting door", word, "doorway")], [fan] * 2)
+                self.assertEqual([state.name for state in
+                                  self.states("book key door", word, "opening")],
+                                 ["minecraft:air"] * 2)
+                self.assertEqual([state.properties["extended"] for state in
+                                  self.states("book key door", word, "pistons")],
+                                 ["false"] * 2)
+                self.assertEqual(
+                    [(state.name, state.properties["lit"]) for state in
+                     self.states("wrong-page lamp", word, "lamp")
+                     + self.states("wrong-page lamp", word, "torch")],
+                    [("minecraft:redstone_lamp", "false"),
+                     ("minecraft:redstone_torch", "false")])
 
 
 if __name__ == "__main__":

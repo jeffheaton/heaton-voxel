@@ -129,7 +129,8 @@ container of the layout, so a case refuses one at any other cell.
 they hold, read as the game reads them (``craft.contents``:
 ``Contents.read`` and ``Occupant.read`` at the schematic's DataVersion):
 each line of the layout text a block entity's kind and canonical text, or
-an entity's kind, the side a frame hangs on and its canonical text. So a
+an entity's kind, the side a frame or a painting hangs on and its
+canonical text. So a
 pin says what a layout is meant to hold, never the bytes one game version
 renders from it -- a verdict names the game that ran it -- and what the
 game was handed is a digest of its own (:func:`rendering_digest`), which a
@@ -2032,8 +2033,8 @@ def layout_block_entities(schematic) -> dict:
 
 def layout_entities(schematic) -> list:
     """Every entity ``schematic`` holds, each a copy, in the schematic's own
-    order: its ``Pos``, and a frame's ``block_pos``, in the schematic's
-    coordinates, as the schematic keeps them. ``TypeError`` for anything
+    order: its ``Pos``, and a frame's or a painting's ``block_pos``, in the
+    schematic's coordinates, as the schematic keeps them. ``TypeError`` for anything
     but a :class:`~heaton_voxel.schem.Schematic`."""
     return [_copied_tag(tag) for tag in _a_layout(schematic).entities]
 
@@ -2074,7 +2075,8 @@ def _read_contents(schematic, cells) -> tuple:
     """``(block_entities, entities)``: the tails ``layout.layout_digest``
     takes for ``schematic``'s block entities, ``{cell: "<kind>
     <canonical>"}``, and for its entities, ``[(anchor, "<kind> <on>
-    <canonical>")]``, a cart's ``on`` written ``-`` -- each read as the
+    <canonical>")]``, the side a frame or a painting hangs on its ``on``
+    and a cart's written ``-`` -- each read as the
     game reads it, by ``Contents.read`` and ``Occupant.read`` at the
     schematic's DataVersion, an entity anchored at the cell it is read to
     stand in. ``cells`` is the schematic's :func:`layout_cells`. Raises

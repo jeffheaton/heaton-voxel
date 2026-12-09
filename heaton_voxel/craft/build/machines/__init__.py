@@ -20,7 +20,10 @@ the doors and lock of its second group, :class:`HatchEntrance`,
 :class:`HiddenDoor`, :class:`PistonDoor3` and :class:`CombinationLock`,
 the smelter and farms of its third group, :class:`SmelterArray`,
 :class:`CaneFarm` and :class:`GourdFarm`, and the flying machine and the
-display of its fourth, :class:`FlyingMachine` and :class:`SevenSegment`)
+display of its fourth, :class:`FlyingMachine` and :class:`SevenSegment`,
+and the rest of the doors of the later track's fifth group,
+:class:`JebDoor`, :class:`VaultDoor`, :class:`PaintingDoor` and
+:class:`BookKey`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -62,6 +65,10 @@ exported from here; the rest is imported from its module:
 * ``gourds`` -- the gourd farm: ``GourdFarm``.
 * ``flying`` -- the machines that move themselves: ``FlyingMachine``.
 * ``displays`` -- the machines that show a number: ``SevenSegment``.
+* ``flush`` -- the flush 2x2 door: ``JebDoor``.
+* ``staged`` -- the vault door, shut and opened in stages: ``VaultDoor``.
+* ``gallery`` -- the painting door: ``PaintingDoor``.
+* ``bookkey`` -- the door a lectern's page opens: ``BookKey``.
 
 Where each design came from
 ---------------------------
@@ -325,17 +332,70 @@ Where each design came from
 |                        | committed as a table; fixture                      |
 |                        | ``fixtures/machines/displays.json``                |
 +------------------------+----------------------------------------------------+
+| ``JebDoor``            | four sticky pistons drawing a 2x2 door's leaves    |
+|                        | into the floor and the ceiling of a passage two    |
+|                        | high, flush in both poses, toggled by a copper     |
+|                        | bulb read by a comparator, the game's one-block    |
+|                        | toggle (the game's ``PistonBaseBlock``,            |
+|                        | ``CopperBulbBlock``, ``ComparatorBlock``,          |
+|                        | ``ButtonBlock``); the flush door that hides its    |
+|                        | pistons is the community's "Jeb door"; ours: the   |
+|                        | passage, the two buttons, the two dust stairs and  |
+|                        | the delays; fixture                                |
+|                        | ``fixtures/machines/jebs.json``                    |
++------------------------+----------------------------------------------------+
+| ``VaultDoor``          | two layers of ``PistonDoor``'s stacked sticky      |
+|                        | pairs in a wall three thick, one lever working     |
+|                        | both through a cascade of repeaters, inner layer   |
+|                        | first shutting and last opening (the game's        |
+|                        | ``PistonBaseBlock``, ``PistonMovingBlockEntity``,  |
+|                        | ``RepeaterBlock``); each layer is the common 2x2   |
+|                        | door feed (Minecraft Wiki, "Tutorial: Piston       |
+|                        | uses", piston doors), and a line fed through a     |
+|                        | short delay and a long one, ORed by dust, is the   |
+|                        | standard way to give a signal edges of two         |
+|                        | lengths; ours: the layout, the node, the delays    |
+|                        | and the stage order; fixture                       |
+|                        | ``fixtures/machines/vaults.json``                  |
++------------------------+----------------------------------------------------+
+| ``PaintingDoor``       | a doorway with a painting hung across it on each   |
+|                        | face, which a walker passes through (the game's    |
+|                        | ``HangingEntity``, ``Painting``,                   |
+|                        | ``BlockAttachedEntity``); a painting over a        |
+|                        | doorway is community knowledge, usually hung on    |
+|                        | wall signs, re-expressed here on dead coral wall   |
+|                        | fans, which the generated facts give a sign's      |
+|                        | solidity and empty collision; ours: the layout,    |
+|                        | the fans and the paintings' variants; fixture      |
+|                        | ``fixtures/machines/paintings.json``               |
++------------------------+----------------------------------------------------+
+| ``BookKey``            | the comparator core of ``CombinationLock`` with a  |
+|                        | lectern standing where each frame hung, its        |
+|                        | difference shutting ``HiddenDoor``'s door at every |
+|                        | page but the key's (the game's                     |
+|                        | ``LecternBlockEntity``,                            |
+|                        | ``LecternBlock.getAnalogOutputSignal``,            |
+|                        | ``ComparatorBlock.getInputSignal``); the core is   |
+|                        | the lock's and the door the hidden door's; ours:   |
+|                        | the feed between them, a repeater restoring the    |
+|                        | lock's level to 15 and a run of dust to the block  |
+|                        | beside the high piston; fixture                    |
+|                        | ``fixtures/machines/bookkeys.json``                |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
+from .bookkey import BookKey  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       VOLUMES, Circuit, Flight, Found, Joined, Net, Port,
                       Stroke, Tiled, Tiles, casing_class, casing_members)
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
+from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
+from .gallery import PaintingDoor  # noqa: F401
 from .gourds import GourdFarm  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
@@ -346,16 +406,17 @@ from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
 from .sensors import ObserverTap  # noqa: F401
 from .smelters import SmelterArray  # noqa: F401
+from .staged import VaultDoor  # noqa: F401
 from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["CaneFarm", "Circuit", "CombinationLock", "DaylightClock",
-           "Flight", "FlyingMachine", "Found", "GourdFarm", "HAND",
-           "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
-           "ItemSorter", "Joined", "LAYOUT_FORMAT", "LampSwitch", "NET_KINDS",
-           "Net", "NightLights", "ObserverTap", "PART_KINDS", "PORT_KINDS",
-           "PROOF_LEVELS", "Part", "PistonDoor", "PistonDoor3", "Port",
-           "Proof", "RepeaterClock", "RetractableBridge", "SevenSegment",
-           "SmelterArray", "Stroke", "SwitchedLights", "Tiled", "Tiles",
-           "VOLUMES", "casing_class", "casing_members", "catalog", "played",
-           "proof_of"]
+__all__ = ["BookKey", "CaneFarm", "Circuit", "CombinationLock",
+           "DaylightClock", "Flight", "FlyingMachine", "Found", "GourdFarm",
+           "HAND", "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
+           "ItemSorter", "JebDoor", "Joined", "LAYOUT_FORMAT", "LampSwitch",
+           "NET_KINDS", "Net", "NightLights", "ObserverTap", "PART_KINDS",
+           "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonDoor",
+           "PistonDoor3", "Port", "Proof", "RepeaterClock",
+           "RetractableBridge", "SevenSegment", "SmelterArray", "Stroke",
+           "SwitchedLights", "Tiled", "Tiles", "VOLUMES", "VaultDoor",
+           "casing_class", "casing_members", "catalog", "played", "proof_of"]

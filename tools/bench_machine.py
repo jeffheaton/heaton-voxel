@@ -118,8 +118,13 @@ ticked once a game tick from the next tick, the growth ending ``TICKS``
 ticks after the step, as a wait of ``TICKS`` ends -- ``TICKS - 1``
 random ticks in all -- or sooner, in the first tick the cell ``X Y Z``
 holds ``BLOCK``, a whole id; it runs beside the steps after it, which
-wait for what it grows; ``--wait`` ticks; then a snapshot and an entity read
-again.
+wait for what it grows; and ``press X Y Z``, the button the world stores
+there pressed, held as long as it holds itself and let go
+(:func:`press_steps`): protocol 1 presses no button at an absolute cell,
+so a lever, off, is stood in the button's place, pulled on, pulled off
+after the button's hold and the button put back, which gives the cells
+round it what a press and its release give them; ``--wait`` ticks; then a
+snapshot and an entity read again.
 :func:`seeded_faults` holds it: every cell of each box in the game's first
 snapshot, taken before any put or step, the state the world stores there;
 every stored block entity of each box typed-equal (``Contents.read``) to
@@ -280,6 +285,36 @@ by 8 (:func:`display_scenario`), its seven lamps read ``SETTLE`` ticks
 after each lever, and its box back at 0 as at ``first``: the one
 ``fixtures/machines/seeded/flyers.json`` is vendored by.
 
+**Making the passages' world** (``--make-passages DIR``,
+:func:`passages_world`): a copy of ``fixtures/modern/`` padded as the
+others are, and the catalog's Jeb door, vault door, painting door and book
+key's door, with a lamp of the book key's whose dial lectern stands at a
+wrong page, written by ``Builder.machine`` at the default ``proof=``, each
+at ``run`` -- those holding dust or a piston at an interior site, chosen
+and checked by ``scenario.site_class`` -- in air and apart, or refused as
+the writer refuses, then ``finish()`` and the save, made in a new
+directory. Each box, the cells its run works and its site are printed,
+with the ``--seeded`` command that works them in place
+(:func:`passages_command`, :func:`passages_steps`): the Jeb door's near
+button pressed (``--then press``) and the door read shut, its far one
+pressed and the door read open and its box as at ``first``, each read once
+the press and the vendored measure it waits on are past; the vault door's
+lever used and the door read at each of its vendored ``inner_shut``,
+``outer_shut`` and ``closed``, used again and read at its ``outer_open``
+and ``inner_open``; the painting door left :data:`PASSAGES_PAINTING_WAIT`
+ticks and read with its box, its four paintings among it, as at
+``first``; the book key's door read open at rest 40 ticks on and the lamp
+read dark 30 ticks on, each box as at ``first``; then every box at
+``last`` as at ``first`` -- each lectern's book and each painting held
+there as the world stores it: the one
+``fixtures/machines/seeded/passages.json`` is vendored by. The book key's
+two reads ask only that the game keeps what was stored: each comparator is
+written at the rule's own output, the scenarios' ``Wake`` is left out
+(:func:`clock_steps`), and no step makes a comparator read a lectern
+again, so the lamp would read dark at the right page too. That the lamp
+refuses a wrong page rests on ``fixtures/machines/bookkeys.json``
+(``book_key_p6_k7``, whose scenario wakes it).
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -291,7 +326,8 @@ Usage::
     python tools/bench_machine.py <world> --seeded --box ... [--box ...]
         [--put X Y Z ITEM COUNT [SLOT] ...]
         [--then use X Y Z | --then wait N | --then read NAME | --then time N
-         | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK] ...]
+         | --then grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]
+         | --then press X Y Z ...]
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
         [--holds-at NAME X Y Z ITEM COUNT ...]
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
@@ -303,6 +339,7 @@ Usage::
     python tools/bench_machine.py --make-doors DIR
     python tools/bench_machine.py --make-farms DIR
     python tools/bench_machine.py --make-flyers DIR
+    python tools/bench_machine.py --make-passages DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -310,9 +347,9 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 ``--record`` could not write
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
-``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``: a
-directory that is there and holds something, or a refusal while the world
-was made).
+``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
+``--make-passages``: a directory that is there and holds something, or a
+refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -352,6 +389,7 @@ from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
 from heaton_voxel.craft.build.machines import stock  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.amenities import LampSwitch  # noqa: E402
+from heaton_voxel.craft.build.machines.bookkey import BookKey  # noqa: E402
 from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # noqa: E402
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
@@ -1349,7 +1387,17 @@ def stand_of(boxes) -> tuple:
 
 #: The verbs of a seeded run's ``then`` steps, as :func:`seeded_steps` takes
 #: them and ``--then`` spells them.
-THEN_VERBS = ("use", "wait", "read", "time", "grow")
+THEN_VERBS = ("use", "wait", "read", "time", "grow", "press")
+#: How long a button stays pressed, in game ticks, by its block:
+#: ``ButtonBlock``'s ``ticksToStayPressed``, which ``Blocks`` gives the two
+#: buttons of ``BlockSetType.STONE`` -- the stone and the polished
+#: blackstone one -- as 20 and every wooden one as 30 (javap 26.3, the 15
+#: buttons the game has). A ``("press", cell)`` step holds its button that
+#: long (:func:`press_steps`).
+BUTTON_HOLDS = {"minecraft:stone_button": 20,
+                "minecraft:polished_blackstone_button": 20}
+#: Every other button's hold: a wooden button's.
+WOODEN_BUTTON_HOLD = 30
 #: The clock a ``("time", clock)`` step may set, as a scenario's ``SetTime``
 #: may: 0 to 24000, a day's game ticks.
 TIME_RANGE = (0, 24000)
@@ -1371,7 +1419,8 @@ def read_names(then=()) -> tuple:
     return ("first", *(step[1] for step in then if step[0] == "read"), "last")
 
 
-def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> list:
+def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
+                 buttons=None) -> list:
     """The protocol-1 steps of a seeded run, every cell absolute: each box's
     chunks forced (``force_abs``), a mock player stood at ``player``
     (:func:`stand_of` where None, ``player_abs``), each box awaited until its
@@ -1394,8 +1443,12 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
     the first tick ``until``, ``(cell, block)`` or None, holds that block,
     a whole id) -- a growth runs beside the steps
     after it, as a scenario's ``Grow`` does, so the steps after it wait for
-    what it grows; ``wait`` ticks; then a snapshot ``last_<i>`` and an
-    entity read of each box again."""
+    what it grows -- and ``("press", cell)`` the button there pressed and
+    released, as a player presses it and the button lets go, through a
+    lever stood in its place (:func:`press_steps`), ``buttons`` ``{cell:
+    state}`` naming the button the world stores at each press's cell;
+    ``wait`` ticks; then a snapshot ``last_<i>`` and an entity read of each
+    box again."""
     boxes = [_box(low, high) for low, high in boxes]
     steps = [{"op": "force_abs", "from": list(low), "to": list(high)}
              for low, high in boxes]
@@ -1424,6 +1477,15 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
                            f"{TIME_RANGE[0]} to {TIME_RANGE[1]}, not {value!r}")
         if verb == "grow":
             _grow_step(value)
+        if verb == "press":
+            if not _whole_cell(value):
+                raise NBTError(f"a seeded run's press is at a cell, three whole "
+                               f"numbers, not {value!r}")
+            if tuple(value) not in (buttons or {}):
+                raise NBTError(f"a seeded run's press at {tuple(value)} is made of "
+                               f"the button the world stores there, and none is "
+                               f"named at that cell (buttons=)")
+            press_steps(tuple(value), buttons[tuple(value)])
     named = [value for verb, value in then if verb == "read"]
     for name in named:
         if not _read_name(str(name)) or name in SEEDED_READS or named.count(name) > 1:
@@ -1444,6 +1506,8 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None) -> l
             steps.append({"op": "set_time", "time": value})
         elif verb == "grow":
             steps.append(_grow_step(value))
+        elif verb == "press":
+            steps += press_steps(tuple(value), buttons[tuple(value)])
         else:
             raise NBTError(f"a seeded run's step is one of {', '.join(THEN_VERBS)}, "
                            f"not {verb!r}")
@@ -1492,18 +1556,111 @@ def _grow_step(value) -> dict:
     return step
 
 
+def button_hold(button) -> int:
+    """The game ticks ``button``, a button's state, stays pressed
+    (:data:`BUTTON_HOLDS`, else :data:`WOODEN_BUTTON_HOLD`)."""
+    return BUTTON_HOLDS.get(button.name, WOODEN_BUTTON_HOLD)
+
+
+def press_fault(button) -> str | None:
+    """Why ``button``, the state a world stores at a press's cell (None
+    where it stores none that can be read), is no button a seeded run can
+    press, in words; None where it is one: a button of the game's, by its
+    whole id, unpressed, hung by a face and a facing."""
+    if button is None:
+        return "no block that can be read"
+    if not (button.name.endswith("_button") and is_block(button.name)):
+        return f"{button.canonical()}, which is no button"
+    if button.properties.get("powered", "false") != "false":
+        return f"{button.canonical()}, a button already pressed"
+    if not ({"face", "facing"} <= set(button.properties)):
+        return f"{button.canonical()}, a button that names no face or no facing"
+    return None
+
+
+#: The cell a block's ``facing`` names, as a step from it.
+_FACING_STEPS = {"north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0),
+                 "east": (1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
+
+
+def press_watchers(save, cell, dimension=None) -> list:
+    """The cells beside ``cell`` holding an observer that watches it (an
+    observer watches the cell its ``facing`` names), in the order of
+    :data:`_FACING_STEPS`: what a press's stand-in lever would pulse, since
+    it changes the cell's state more often than a press does
+    (:func:`press_steps`)."""
+    found = []
+    for step in _FACING_STEPS.values():
+        beside = tuple(a + b for a, b in zip(cell, step))
+        state = save.get_block(*beside, dimension=dimension)
+        if state is None or state.name != "minecraft:observer":
+            continue
+        facing = state.canonical().properties.get("facing")
+        if _FACING_STEPS.get(facing) == tuple(-a for a in step):
+            found.append(beside)
+    return found
+
+
+def press_steps(cell, button) -> list:
+    """The protocol-1 steps of a seeded run's ``("press", cell)``,
+    ``button`` the unpressed button the world stores at ``cell``: a lever
+    stood in its place, hung by the button's face and facing and off
+    (``place_abs``, a full update); the lever pulled on (``pull_abs``);
+    the button's hold waited (:func:`button_hold`); the lever pulled off;
+    and the button put back as the world stores it (``place_abs``).
+
+    Protocol 1 presses no button at an absolute cell -- ``Bench.java``'s
+    ``press`` is the test helper's ``pressButton``, at a cell counted from
+    the test's own origin, which the server draws anew each launch -- and a
+    lever stands in for it exactly: ``ButtonBlock.press`` and
+    ``LeverBlock.pull`` each set the block powered with
+    ``setBlockAndUpdate`` and update the neighbors of its own cell and of
+    the block it hangs on (``updateNeighbours``), as the button's release
+    does at the end of its hold, and the lever pulled off does then; both
+    blocks are ``FaceAttachedHorizontalDirectionalBlock``s whose face and
+    facing mean one thing, and an unpowered lever put in an unpowered
+    button's place, or the button put back, powers nothing (javap 26.3).
+    It is exact for what reads the cell's power or its mount, and not for
+    what reads the cell's state: the cell changes four times where a press
+    changes it twice, and an observer watching it would pulse on the two
+    more, so a seeded run refuses a press whose cell an observer watches
+    (:func:`press_watchers`). What a player's press does besides -- a sound
+    and its game event, and the button's own scheduled tick -- no machine
+    of this library reads.
+    The steps run in the driver's call, after the level's tick, where the
+    button's release would run in its scheduled ticks: so a read of the
+    same tick as the press or its release is not one the game's own
+    order shows, and every read a seeded run takes after a press waits
+    for its hold. Refused (``NBTError``) where ``button`` is no button a
+    run can press (:func:`press_fault`)."""
+    fault = press_fault(button)
+    if fault is not None:
+        raise NBTError(f"a seeded run's press at {tuple(cell)} finds {fault}")
+    lever = BlockState("minecraft:lever", {"face": button.properties["face"],
+                                           "facing": button.properties["facing"],
+                                           "powered": "false"})
+    at = list(cell)
+    return [{"op": "place_abs", "at": at, "state": str(lever.canonical())},
+            {"op": "pull_abs", "at": at},
+            {"op": "wait", "ticks": button_hold(button)},
+            {"op": "pull_abs", "at": at},
+            {"op": "place_abs", "at": at, "state": str(button.canonical())}]
+
+
 def seeded_case(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, dimension=None,
-                data_version=None) -> game_harness.Case:
+                data_version=None, buttons=None) -> game_harness.Case:
     """The protocol-1 case of a seeded run: a token structure of air the
     test server places and fences wherever it draws, the bench's test
     environment, and :func:`seeded_steps`, its ticks bounded by every
     await, every wait, every growth's ticks -- the run does not end while
     one runs -- and two hundred more. It runs in ``dimension``, and in the
     overworld where that is None, as the test server reads a test that
-    names none -- so a run names the dimension its boxes are read in."""
+    names none -- so a run names the dimension its boxes are read in.
+    ``buttons`` names the button the world stores at each press's cell, and
+    each press's hold is among the waits that bound it."""
     version = proven.DATA_VERSION if data_version is None else data_version
-    steps = seeded_steps(boxes, puts=puts, then=then, wait=wait)
-    waited = sum(value for verb, value in then if verb == "wait")
+    steps = seeded_steps(boxes, puts=puts, then=then, wait=wait, buttons=buttons)
+    waited = sum(step["ticks"] for step in steps if step["op"] == "wait") - wait
     grown = sum(value[2] for verb, value in then if verb == "grow")
     return game_harness.Case(
         SEEDED_ID, Schematic.new(*TOKEN, version), steps,
@@ -1601,6 +1758,39 @@ def _entities_version(standing) -> int:
     return proven.DATA_VERSION
 
 
+def _press_faults(events, save, dimension) -> list:
+    """Each placement of a press (``place_abs``, :func:`press_steps`)
+    found holding otherwise than it was put, in words: at each cell, every
+    first of two the lever, off, by its whole id and its ``powered``, and
+    every second the state the world stores there, each property
+    compared with its block's defaults filled in."""
+    faults = []
+    made = {}
+    for event in events:
+        if event.get("op") != "place_abs":
+            continue
+        cell = tuple(event.get("at") or ())
+        text = event.get("state")
+        order = made.get(cell, 0)
+        made[cell] = order + 1
+        try:
+            found = BlockState.parse(text).canonical() if isinstance(text, str) else None
+        except (TypeError, ValueError, AttributeError, NBTError):
+            found = None
+        if order % 2 == 0:
+            if (found is None or found.name != "minecraft:lever"
+                    or found.properties.get("powered") != "false"):
+                faults.append(f"the press at {cell} stood a lever, off, in the "
+                              f"button's place, and the game holds {text} there")
+            continue
+        stored = save.get_block(*cell, dimension=dimension) if len(cell) == 3 else None
+        if stored is None or found is None or found != stored.canonical():
+            kept = "nothing that can be read" if stored is None else stored.canonical()
+            faults.append(f"the press at {cell} put the button back as the world "
+                          f"stores it, {kept}, and the game holds {text} there")
+    return faults
+
+
 def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                   expects=(), same=(), counts=()) -> list:
     """What a seeded run's protocol-1 ``result`` shows standing otherwise
@@ -1620,7 +1810,11 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     running game's, which the run required.
 
     * a step the driver could not perform (an ``error`` event), a put the
-      game would not take from a player, and a use that found no lever;
+      game would not take from a player, and a use that found no lever --
+      a press's two pulls among them (:func:`press_steps`) -- and each of a
+      press's placements found holding otherwise than it was put: the
+      lever, off, at each first of a cell's two, and the button as the
+      world stores it at each second;
     * a box with no snapshot of one of the run's reads, ``<name>_<i>``;
     * as many entity reads as the run's reads ask, one a box each;
     * every cell of a box in the game's first snapshot, taken before any
@@ -1681,6 +1875,7 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
             faults.append(f"the use at {tuple(event.get('at') or ())} found "
                           f"{event.get('state')}, which is no lever: nothing was "
                           f"pulled there")
+    faults += _press_faults(events, save, dim.name)
     origin = result.get("origin")
     if isinstance(origin, list) and len(origin) == 3:
         fence = (tuple(int(v) - 1 for v in origin),
@@ -3888,7 +4083,7 @@ def _then_words(then) -> list:
     """``--then`` words of ``then``, as :func:`_then` reads them back."""
     words = []
     for verb, value in then:
-        if verb == "use":
+        if verb in ("use", "press"):
             words += ["--then", verb, *value]
         elif verb == "grow":
             low, high, ticks, until = value
@@ -4238,6 +4433,412 @@ def flyers_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The passages' world: the rest of the doors -- the Jeb door, the vault door,
+# the painting door and the book key's door, with a lamp of the book key's
+# at a wrong page -- as the writer writes them, worked in place by the game
+# --------------------------------------------------------------------------
+
+#: Each machine the passages' world holds, in the order it is written and
+#: worked, by label, with the floor block it stands on, unturned. Every one
+#: floats over the 26.3 fixture's two finished chunks of ground, (-31, 0)
+#: and (-30, 0), whose ground tops out at y=65, so every cell of a box the
+#: machine does not write is air: the three doors of the lower row on floors
+#: at y=72, the Jeb door's pistons and its way down reaching to y=70, and
+#: the painting door and the lamp on floors at y=84, over them. Each stands
+#: far enough inside the padded copy (:data:`SEEDED_PADDING`) that what the
+#: writer reads round a machine lies in chunks the copy stores; three cells
+#: of air or more lie between the boxes; and each machine holding dust or a
+#: piston stands at an interior hash class -- the Jeb door's 7, the vault
+#: door's 6 and the book key's door's 9 -- where its verdicts, run at all
+#: 256, cover it. The painting door and the lamp hold neither, so their
+#: verdicts cover every site.
+PASSAGES_AT = (("jeb door", (-467, 72, 6)),
+               ("vault door", (-478, 72, 3)),
+               ("painting door", (-477, 84, 6)),
+               ("book key door", (-489, 72, 2)),
+               ("wrong-page lamp", (-489, 84, 2)))
+#: The rule each label writes, by its catalog name: each its catalog
+#: sample, and the lamp the book key's lamp in the sample's casing and face,
+#: its dial lectern open at :data:`PASSAGES_LAMP_PAGE` and its key the
+#: sample's, a pair of ``BookKey.PAIRS`` the game runs and one the lamp
+#: refuses at.
+PASSAGE_RULES = {"jeb door": "JebDoor", "vault door": "VaultDoor",
+                 "painting door": "PaintingDoor", "book key door": "BookKey",
+                 "wrong-page lamp": "BookKey"}
+#: The page the lamp's dial lectern is written open at: one before the key,
+#: the book's 7 of 15 on its own screen against the key's 8.
+PASSAGES_LAMP_PAGE = 6
+#: The prefix of the reads each machine's steps take, by label.
+PASSAGES_PREFIXES = {"jeb door": "jeb", "vault door": "vault",
+                     "painting door": "painting", "book key door": "book",
+                     "wrong-page lamp": "lamp"}
+#: The measures of each levered or buttoned door's vendored record its
+#: steps wait by, by label: the Jeb door's of ``toggle``, the vault door's
+#: of ``stages``; the painting door, the book key's door and the lamp wait
+#: fixed ticks and measure nothing.
+PASSAGE_MEASURES = {"jeb door": ("shut", "opened", "home"),
+                    "vault door": ("inner_shut", "outer_shut", "closed",
+                                   "outer_open", "inner_open")}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_passage_finding`): the Jeb door its net and its two buttons,
+#: which no rule of the signal model's works and no rest rule judges; the
+#: vault door its net; the book key's door its net and its two pistons,
+#: which declare no stroke; the painting door and the lamp nothing.
+PASSAGES_LEFT = {"jeb door": ("net", "button"), "vault door": ("net",),
+                 "painting door": (), "book key door": ("net", "piston"),
+                 "wrong-page lamp": ()}
+#: The ticks the painting door stands before it is read again: past its
+#: scenario's 210, two of each painting's survival checks, and more.
+PASSAGES_PAINTING_WAIT = 300
+#: Where the passages' seeded run is vendored, from the repository's root.
+PASSAGES_VENDOR = "fixtures/machines/seeded/passages.json"
+
+
+def passage_rule(label: str):
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`PASSAGE_RULES`), and the rule -- its one catalog sample, and
+    for the lamp the book key's lamp at :data:`PASSAGES_LAMP_PAGE` in the
+    sample's casing, face, pages and key. Refused (``NBTError``): an entry
+    with other than one sample, and a lamp page that is the key or makes a
+    pair the rule's cases do not run (``BookKey.PAIRS``)."""
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    entry = entries[PASSAGE_RULES[label]]
+    found = catalog.samples(entry)
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {entry.rule} the "
+                       f"passages' world could write as its {label}, and it writes one")
+    (rule,) = found
+    if label == "wrong-page lamp":
+        pair = (PASSAGES_LAMP_PAGE, rule.key)
+        if PASSAGES_LAMP_PAGE == rule.key or pair not in BookKey.PAIRS:
+            raise NBTError(f"the passages' lamp is written open at a wrong page of a "
+                           f"pair the game runs, and page {PASSAGES_LAMP_PAGE} with "
+                           f"key {rule.key} is "
+                           + ("the key" if PASSAGES_LAMP_PAGE == rule.key
+                              else "no pair of BookKey.PAIRS"))
+        rule = BookKey("lamp", pages=rule.pages, key=rule.key, page=PASSAGES_LAMP_PAGE,
+                       casing=rule.casing, face=rule.face)
+    return entry, rule
+
+
+def _passage_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the passages' world its seeded
+    run names, by role: the Jeb door's two buttons, its doorway, pistons and
+    leaves' homes; the vault door's lever, its outer and inner doorways,
+    pistons and homes; the painting door's paintings and the doorway its
+    fans fill; the book key's door's dial and key lecterns, opening and
+    pistons; and the lamp's two lecterns, its lamp and its torch. A role of
+    several cells is a tuple, in the rule's order."""
+    if label == "jeb door":
+        local = {"buttons": tuple(rule.BUTTONS.values()), "doorway": rule.DOORWAY,
+                 "pistons": tuple(rule.PISTONS.values()),
+                 "homes": tuple(rule.HOMES.values())}
+    elif label == "vault door":
+        local = {"lever": rule.LEVER, "outer": rule.DOORWAYS["outer"],
+                 "inner": rule.DOORWAYS["inner"],
+                 "pistons": tuple(rule.PISTONS.values()),
+                 "homes": tuple(rule.HOMES.values())}
+    elif label == "painting door":
+        local = {"paintings": tuple(rule.PAINTINGS.values()), "doorway": rule.DOORWAY}
+    elif label == "book key door":
+        local = {"dial": rule.DIAL, "key": rule.KEY, "opening": rule.OPENING,
+                 "pistons": tuple(rule.PISTONS.values())}
+    else:
+        local = {"dial": rule.DIAL, "key": rule.KEY, "lamp": rule.LAMP,
+                 "torch": rule.TORCH}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def _passage_finding(line: str, machine) -> str | None:
+    """The kind of ``line``, a finding ``finish()`` left not judged, where
+    it is ``machine``'s own: the kinds :func:`_door_finding` names, and
+    ``button``, one of its buttons the rest model has no rule for. None
+    otherwise."""
+    found = _door_finding(line, machine)
+    if found is not None:
+        return found
+    prefix = f"machine {machine.get('label') or machine['placed'].name!r}: not judged: "
+    if not line.startswith(prefix):
+        return None
+    rest = line[len(prefix):]
+    if any(rest.startswith(f"{cell} ")
+           and rest[len(f"{cell} "):].split("[", 1)[0].endswith("_button")
+           for cell in machine["cells"].get("buttons", ())):
+        return "button"
+    return None
+
+
+def passages_world(directory) -> dict:
+    """The passages' world, made in ``directory``, which must not be there
+    or must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
+    Jeb door, the vault door, the painting door, the book key's door and
+    the book key's lamp at a wrong page -- each its rule of
+    :func:`passage_rule` -- written by ``Builder.machine`` at the default
+    ``proof=`` under its label on its floor block of :data:`PASSAGES_AT`,
+    unturned, its walk left out (each passage, and the walk to a button, a
+    lever or a lectern, is the hand test's question); the session
+    finished, and saved.
+
+    Gives ``{label: machine}`` in :data:`PASSAGES_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, ``cells`` the world cells its seeded run names
+    (:func:`_passage_cells`), ``positional`` whether it holds dust or a
+    piston, ``site`` its site's hash class, and ``unjudged`` what
+    ``finish()`` left not judged of it, of the kinds :data:`PASSAGES_LEFT`
+    names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an ``NBTError``,
+    as :func:`doors_world` refuses: a site that is seamed, taken or not in
+    air before any machine is written (:func:`_check_sites`); a machine
+    written below ``run``, naming the family to vendor; and anything
+    ``finish()`` found but what it leaves not judged of a kind
+    :data:`PASSAGES_LEFT` names. A refusal leaves what was made before it in
+    ``directory``, and no machine saved."""
+    fault = _not_new(directory, "the passages' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*SEEDED_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    rules = {label: passage_rule(label) for label, _ in PASSAGES_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at)) for label, at in PASSAGES_AT],
+                 "the passages' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at in PASSAGES_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label)
+        if result.proof.level != "run":
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"passages' seeded run is asked only of a machine written at "
+                           f"run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _passage_cells(label, placed, rule),
+                       "positional": positional, "site": site, "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in PASSAGES_AT
+                      if _passage_finding(line, made[label]) in PASSAGES_LEFT[label]),
+                     None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a passages' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def passages_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for the Jeb door and the vault door of
+    the passages' world (:func:`passages_world` gave ``made``), what the
+    vendored record of its layout, at the turn and hand it stands at,
+    measured of each of :data:`PASSAGE_MEASURES` in its own scenario; and
+    ``{}`` for the painting door, the book key's door and the lamp, whose
+    scenarios wait fixed ticks. Refused (``NBTError``) as
+    :func:`machine_measures` refuses, a family not vendored among it."""
+    found = {}
+    for label, _ in PASSAGES_AT:
+        machine = made[label]
+        wanted = PASSAGE_MEASURES.get(label, ())
+        if not wanted:
+            found[label] = {}
+            continue
+        (scenario,) = machine["rule"].scenarios()
+        found[label] = _vendored_measures(label, machine["placed"], scenario,
+                                          machine["family"], wanted)
+    return found
+
+
+def _timed_reads(prefix: str, count: int, elapsed: int, stages, then, expects) -> int:
+    """The reads of one stimulus's measures, appended to ``then`` and
+    ``expects``: ``stages`` ``[(ticks, [(cell, text), ...]), ...]``, each
+    the ticks after the stimulus its expectations are asked at, in order;
+    ``elapsed`` the ticks the stimulus itself has taken, so a stage it
+    has passed is asked at once. Each stage later than the one before it
+    waits to its ticks and takes a read ``<prefix>_<k>``; one at the same
+    ticks is asked of the read before it. Gives the reads taken in all,
+    ``count`` before."""
+    current = None
+    for ticks, asked in stages:
+        wait = ticks - elapsed
+        if wait > 0:
+            then.append(("wait", wait))
+            elapsed = ticks
+        if wait > 0 or current is None:
+            count += 1
+            current = f"{prefix}_{count}"
+            then.append(("read", current))
+        expects += [(current, cell, text) for cell, text in asked]
+    return count
+
+
+def _jeb_steps(machine, measures, then, expects, same) -> None:
+    """The Jeb door's steps: its near button pressed and the door read shut
+    once the press and its ``shut`` are both past -- every doorway cell the
+    leaf and every piston extended -- then its far button pressed and the
+    door read open once the press, its ``opened`` and its ``home`` are
+    past -- every doorway cell air, every home the leaf, and its box as at
+    ``first``."""
+    rule, placed = machine["rule"], machine["placed"]
+    states = placed.world_cells()
+    cells = machine["cells"]
+    near, far = cells["buttons"]
+    leaf = rule.leaf.name
+    air = "minecraft:air"
+    pistons = [(cell, _expected(states[cell], {"extended": "true"}))
+               for cell in cells["pistons"]]
+    count = 0
+    for button, measure, asked in (
+            (near, measures["shut"], [(cell, leaf) for cell in cells["doorway"]] + pistons),
+            (far, max(measures["opened"], measures["home"]),
+             [(cell, air) for cell in cells["doorway"]]
+             + [(cell, leaf) for cell in cells["homes"]])):
+        then.append(("press", button))
+        count = _timed_reads("jeb", count, button_hold(states[button]),
+                             [(measure, asked)], then, expects)
+    same.append(("first", f"jeb_{count}", _box(*machine["box"])))
+
+
+def _vault_steps(machine, measures, then, expects) -> None:
+    """The vault door's steps: its lever used, the door read at its
+    ``inner_shut`` -- the inner doorway the leaf, the outer one still air
+    -- at its ``outer_shut`` -- the outer doorway the leaf -- and at its
+    ``closed``, every piston extended; then its lever used again and the
+    door read at its ``outer_open`` -- the outer homes the leaf, the outer
+    doorway air, the inner doorway still the leaf -- and at its
+    ``inner_open`` -- the inner homes the leaf and the inner doorway air.
+    Refused (``NBTError``) where the measures do not come in that order,
+    which the reads' expectations would contradict."""
+    if not (0 < measures["inner_shut"] < measures["outer_shut"] <= measures["closed"]
+            and 0 < measures["outer_open"] < measures["inner_open"]):
+        raise NBTError(f"the vault door's measures are inner_shut, outer_shut and "
+                       f"closed in that order, and outer_open before inner_open, and "
+                       f"the vendored record gives {measures}")
+    rule, placed = machine["rule"], machine["placed"]
+    states = placed.world_cells()
+    cells = machine["cells"]
+    leaf = rule.leaf.name
+    air = "minecraft:air"
+    homes = dict(zip(rule.HOMES, cells["homes"]))
+    outer_homes = [cell for stroke, cell in homes.items() if stroke.startswith("outer")]
+    inner_homes = [cell for stroke, cell in homes.items() if stroke.startswith("inner")]
+    then.append(("use", cells["lever"]))
+    count = _timed_reads("vault", 0, 0, [
+        (measures["inner_shut"], [(cell, leaf) for cell in cells["inner"]]
+         + [(cell, air) for cell in cells["outer"]]),
+        (measures["outer_shut"], [(cell, leaf) for cell in cells["outer"]]),
+        (measures["closed"], [(cell, _expected(states[cell], {"extended": "true"}))
+                              for cell in cells["pistons"]])], then, expects)
+    then.append(("use", cells["lever"]))
+    _timed_reads("vault", count, 0, [
+        (measures["outer_open"], [(cell, leaf) for cell in outer_homes]
+         + [(cell, air) for cell in cells["outer"]]
+         + [(cell, leaf) for cell in cells["inner"]]),
+        (measures["inner_open"], [(cell, leaf) for cell in inner_homes]
+         + [(cell, air) for cell in cells["inner"]])], then, expects)
+
+
+def passages_steps(made, measures) -> tuple:
+    """``(then, expects, same)`` of the passages' run, each machine of
+    :data:`PASSAGES_AT` worked in turn, its reads prefixed by
+    :data:`PASSAGES_PREFIXES`: the Jeb door pressed shut and open
+    (:func:`_jeb_steps`, ``--then press``, its button held as long as it
+    holds itself), the vault door used shut and open, read at each of its
+    measures (:func:`_vault_steps`), the painting door left
+    :data:`PASSAGES_PAINTING_WAIT` ticks and read with its box as at
+    ``first``, paintings and all, and the book key's door and the lamp
+    through their own scenarios (:func:`clock_steps`): the door's opening
+    air 40 ticks on and its box as at ``first``, the lamp and its torch
+    dark 30 ticks on and its box as at ``first``; then every box held to
+    ``first`` at ``last`` -- the book key's reads showing only that the game
+    keeps what was stored, as :func:`passages_command` says. Every wait of
+    the two doors' is from its
+    vendored measures (:func:`passages_measures`); a measure a press has
+    already passed is read once the press is done. Refused (``NBTError``)
+    as :func:`_vault_steps` and :func:`clock_steps` refuse."""
+    then, expects, same = [], [], []
+    for label, _ in PASSAGES_AT:
+        machine = made[label]
+        if label == "jeb door":
+            _jeb_steps(machine, measures[label], then, expects, same)
+        elif label == "vault door":
+            _vault_steps(machine, measures[label], then, expects)
+        elif label == "painting door":
+            then += [("wait", PASSAGES_PAINTING_WAIT), ("read", "painting_1")]
+            same.append(("first", "painting_1", _box(*machine["box"])))
+        else:
+            (scenario,) = machine["rule"].scenarios()
+            steps = clock_steps(PASSAGES_PREFIXES[label], machine["placed"], scenario,
+                                run="passages'")
+            if steps[3]:
+                raise NBTError(f"the {label} scenario {scenario.name} counts what a "
+                               f"container holds, which the passages' run does not ask")
+            then += steps[0]
+            expects += steps[1]
+            same += steps[2]
+    same += [("first", "last", _box(*made[label]["box"])) for label, _ in PASSAGES_AT]
+    return then, expects, same
+
+
+def passages_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the passages' run over the world in
+    ``directory`` (:func:`passages_world` gave ``made``;
+    :func:`passages_measures` ``measures``): every machine's box; the steps
+    of :func:`passages_steps` and their expectations and sameness; a wait
+    of :data:`SEEDED_WAIT` and every box at ``last`` as at ``first``;
+    vendored at :data:`PASSAGES_VENDOR`. Beside the verbs every seeded run
+    uses it presses the Jeb door's buttons (``--then press``). What the run
+    holds of the book key's lecterns and the painting door's paintings is
+    what every seeded run holds of a box's block entities and entities:
+    each as the world stores it at ``first`` and at ``last``.
+
+    The book key's door's and the lamp's reads ask only that the game keeps
+    them as stored: their scenarios' ``Wake`` is left out
+    (:func:`clock_steps`), every comparator is written at the rule's own
+    output, and no step here makes a comparator read a lectern again, so
+    the lamp would read dark at the right page too. Its refusing a wrong
+    page rests on ``fixtures/machines/bookkeys.json`` (``book_key_p6_k7``,
+    whose scenario wakes it)."""
+    then, expects, same = passages_steps(made, measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", PASSAGES_VENDOR]
+    return _seeded_command(directory, [made[label]["box"] for label, _ in PASSAGES_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -4304,7 +4905,10 @@ def _parser() -> argparse.ArgumentParser:
                              "Y1 Z1 TICKS [X Y Z BLOCK]' (the box random-ticked once a "
                              "tick from the next one, ending TICKS ticks after the step "
                              "as a wait of TICKS ends, TICKS - 1 random ticks, or once "
-                             "the cell holds BLOCK; beside the steps after it)")
+                             "the cell holds BLOCK; beside the steps after it) or "
+                             "'press X Y Z' (the button there pressed, held as long "
+                             "as it holds itself and let go, through a lever stood "
+                             "in its place)")
     parser.add_argument("--holds-at", nargs=6, action="append", default=[],
                         metavar=("NAME", "X", "Y", "Z", "ITEM", "COUNT"),
                         help="with --seeded: a container's count in the read NAME, "
@@ -4350,6 +4954,11 @@ def _parser() -> argparse.ArgumentParser:
                              "a worksite's builder, and print the --seeded command "
                              "that flies the two flying machines and sets the "
                              "seven-segment display in place")
+    parser.add_argument("--make-passages", metavar="DIR",
+                        help="make the passages' world in DIR, a new directory, and "
+                             "print the --seeded command that puts the Jeb door, the "
+                             "vault door, the painting door, the book key's door and a "
+                             "lamp of the book key's at a wrong page to work in place")
     return parser
 
 
@@ -4501,9 +5110,18 @@ def _then(values, parser) -> list:
             except NBTError as error:
                 parser.error(f"--then grow: {error}")
             found.append(("grow", (*_box(value[0], value[1]), value[2], until)))
+        elif verb == "press":
+            if len(rest) != 3:
+                parser.error(f"--then press takes X Y Z, the button's cell, not {shown}")
+            try:
+                found.append(("press", tuple(int(v) for v in rest)))
+            except ValueError:
+                parser.error(f"--then press takes X Y Z, three whole numbers, not "
+                             f"{shown}")
         else:
-            parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME', 'time N' or "
-                         f"'grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]', not {shown}")
+            parser.error(f"--then is 'use X Y Z', 'wait N', 'read NAME', 'time N', "
+                         f"'grow X0 Y0 Z0 X1 Y1 Z1 TICKS [X Y Z BLOCK]' or 'press X Y "
+                         f"Z', not {shown}")
     return found
 
 
@@ -4983,6 +5601,69 @@ def run_make_flyers(args, parser) -> int:
     return 0
 
 
+def run_make_passages(args, parser) -> int:
+    """``--make-passages DIR``: the passages' world made in ``DIR``
+    (:func:`passages_world`), each machine's box, the cells its run works,
+    its site and what ``finish()`` left to the game printed, and the
+    ``--seeded`` command that works them in place
+    (:func:`passages_command`), from the repository's root, its ticks the
+    Jeb door's and the vault door's vendored measures
+    (:func:`passages_measures`). It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_passages"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-passages makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_passages
+    fault = _not_new(directory, "the passages' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = passages_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = passages_measures(made)
+        command = passages_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the passages' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in PASSAGES_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in PASSAGES_AT)
+    print(f"made the passages' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left {_count(unjudged, 'finding', 'findings')} "
+          f"not judged: a door's nets, its buttons and the pistons that declare no "
+          f"stroke, which the seeded run asks of the game")
+    for label, _ in PASSAGES_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        site = (f"hash class {machine['site']}" if machine["positional"]
+                else "any site, holding no dust and no piston")
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures.get(label, {}).items())
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; {site}" + (f"; measured {ticks} ticks" if ticks else "")
+              + f"; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -5019,8 +5700,8 @@ def run_seeded(args, parser) -> int:
         if not any(_inside(cell, low, high) for low, high in boxes):
             return _refused([f"--put at {cell}: the cell lies in no box"])
     for verb, value in then:
-        if verb == "use" and _box_index(boxes, value) is None:
-            return _refused([f"--then use at {value}: the cell lies in no box"])
+        if verb in ("use", "press") and _box_index(boxes, value) is None:
+            return _refused([f"--then {verb} at {value}: the cell lies in no box"])
         if verb == "grow":
             # A growth ticks every cell of its box, so the whole box is one
             # the run reads: random ticks outside it would change what no
@@ -5061,12 +5742,27 @@ def run_seeded(args, parser) -> int:
             versions = box_versions(save, low, high, dimension)
             faults += box_faults(save, low, high, dimension, versions,
                                  data_version=data_version, game=game)
+        # Each press is made of the button the world stores at its cell.
+        buttons = {}
+        for verb, value in then:
+            if verb == "press" and value not in buttons:
+                button = save.get_block(*value, dimension=dimension)
+                fault = press_fault(button)
+                if fault is not None:
+                    faults.append(f"--then press at {value}: the world stores {fault} "
+                                  f"there")
+                    continue
+                buttons[value] = button
+                for watcher in press_watchers(save, value, dimension):
+                    faults.append(f"--then press at {value}: the observer at {watcher} "
+                                  f"watches the button's cell, and the press's stand-in "
+                                  f"lever changes it more often than a press would")
     except NBTError as error:
         return _refused([str(error)])
     if faults:
         return _refused(faults)
     case = seeded_case(boxes, puts=puts, then=then, wait=wait, dimension=dimension,
-                       data_version=data_version)
+                       data_version=data_version, buttons=buttons)
     files = seed_files(save, boxes, dimension)
     print(f"seeded: {_count(len(boxes), 'box', 'boxes')} in {dimension}, "
           f"{_count(len(files), 'file', 'files')} seeded, "
@@ -5216,6 +5912,8 @@ def main(argv=None) -> int:
         return run_make_farms(args, parser)
     if args.make_flyers is not None:
         return run_make_flyers(args, parser)
+    if args.make_passages is not None:
+        return run_make_passages(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

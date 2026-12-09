@@ -41,7 +41,8 @@ entry's rule is imported for it, so an entry lands with its rule.
 And the catalog's scenarios and cases are held here
 (``CatalogScenarioTests``): every scenario begins at rest -- a
 ``Snapshot`` and ``Wake(changes=0)``, or a ``SetTime`` setting the stage --
-but for ``daylight_clock_night``'s ``dawn``, held by name; and no two cases
+but for ``daylight_clock_night``'s ``dawn`` and the painting door's
+twin, each held by name; and no two cases
 ``tools/probe_machines.py`` compiles share the key the probe and the pins
 file a case under, ``(id, facing, mirrored, scenario name)``.
 """
@@ -983,6 +984,126 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
 
+    #: The later track's group 5, the rest of the doors: four entries in
+    #: four families, appended in this order after the fourth group's two
+    #: (its design, section 5), every sample at its defaults on stone.
+    GROUP_5 = (
+        RuleEntry("JebDoor", "flush", "jebs",
+                  ((("casing", "minecraft:stone"),
+                    ("leaf", "minecraft:smooth_stone")),), "F",
+                  ("vault and Jeb doors, repeater cascade",)),
+        RuleEntry("VaultDoor", "staged", "vaults",
+                  ((("layers", 2), ("casing", "minecraft:stone"),
+                    ("leaf", "minecraft:smooth_stone")),), "F",
+                  ("vault and Jeb doors, repeater cascade",)),
+        RuleEntry("PaintingDoor", "gallery", "paintings",
+                  ((("casing", "minecraft:stone"),),), "F",
+                  ("painting door",)),
+        RuleEntry("BookKey", "bookkey", "bookkeys",
+                  ((("casing", "minecraft:stone"),
+                    ("face", "minecraft:bookshelf"),
+                    ("leaf", "minecraft:bookshelf")),), "F",
+                  ("bookshelf door", "combination locks")),
+    )
+
+    def test_the_fifth_group_entries(self):
+        """The four follow the display, in the design's order, each in a
+        family of its own that no other entry writes to, each answering
+        rows that name it at their depth, so :data:`ANSWERS` gains nothing
+        for any; and each sample builds its rule as its constructor does at
+        its defaults."""
+        from heaton_voxel.craft.build.machines.bookkey import BookKey
+        from heaton_voxel.craft.build.machines.flush import JebDoor
+        from heaton_voxel.craft.build.machines.gallery import PaintingDoor
+        from heaton_voxel.craft.build.machines.staged import VaultDoor
+
+        names = [entry.rule for entry in RULES]
+        start = names.index("SevenSegment") + 1
+        self.assertEqual(RULES[start:start + len(self.GROUP_5)], self.GROUP_5)
+        before = {entry.family for entry in RULES[:start]}
+        self.assertEqual(before & {"jebs", "vaults", "paintings", "bookkeys"},
+                         set())
+        for entry, made in zip(self.GROUP_5,
+                               (JebDoor, VaultDoor, PaintingDoor, BookKey)):
+            with self.subTest(rule=entry.rule):
+                self.assertEqual([found.rule for found in RULES
+                                  if found.family == entry.family],
+                                 [entry.rule])
+                for requested in entry.requested:
+                    found, = [found for found in CATALOG
+                              if found.requested == requested]
+                    self.assertIn(entry.rule, found.rules)
+                    self.assertEqual(found.depth, entry.depth)
+                self.assertNotIn(entry.rule, ANSWERS)
+                self.assertIs(rule_class(entry), made)
+        jeb, vault, painting, book = (samples(entry)
+                                      for entry in self.GROUP_5)
+        self.assertEqual(jeb, (JebDoor(casing="minecraft:stone",
+                                       leaf="minecraft:smooth_stone"),))
+        self.assertEqual(vault, (VaultDoor(casing="minecraft:stone",
+                                           leaf="minecraft:smooth_stone"),))
+        self.assertEqual(painting, (PaintingDoor(casing="minecraft:stone"),))
+        self.assertEqual(book, (BookKey(casing="minecraft:stone",
+                                        face="minecraft:bookshelf",
+                                        leaf="minecraft:bookshelf"),))
+
+    def test_the_vault_door_and_painting_door_cases(self):
+        """What the probe runs of the two the other tests here leave: the
+        vault door to pass and its twin to fail, each asked ``stages``; the
+        painting door, its fan and variants named in its id, to pass and
+        its twin to fail, each asked ``hung``. Sixteen cases each in eight
+        frames, every case of each family the rule's."""
+        entries = {entry.rule: entry for entry in RULES}
+        for rule, family, cases in (
+                ("VaultDoor", "vaults",
+                 [("vault_door", "pass", ("stages",)),
+                  ("vault_door_twin", "fail", ("stages",))]),
+                ("PaintingDoor", "paintings",
+                 [("painting_door_tube_kebab_aztec", "pass", ("hung",)),
+                  ("painting_door_tube_kebab_aztec_twin", "fail",
+                   ("hung",))])):
+            with self.subTest(rule=rule):
+                sample, = samples(entries[rule])
+                self.assertEqual(
+                    [(case, expect, tuple(found.name for found in scenarios))
+                     for case, _, scenarios, expect in sample.cases()],
+                    cases)
+                compiled = [case for case in _compiled()
+                            if case.family == family]
+                self.assertEqual(len(compiled), 16)
+                self.assertEqual({case.rule for case in compiled},
+                                 {case for case, _, _ in cases})
+
+    def test_the_module_docstring_says_what_the_fifth_group_answers(self):
+        """What each of the four answers, at what proof each is written,
+        and what each twin does; that BookKey is built, its door written
+        only at its key page; and that ANSWERS gains nothing."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 5, the rest of the doors, adds four "
+                "entries in four families of their own",
+                '``JebDoor``, in the module ``flush`` and the family '
+                '``jebs``, and ``VaultDoor``, in the module ``staged`` and '
+                'the family ``vaults``, both answer "vault and Jeb doors, '
+                'repeater cascade"',
+                "a stone button on each side toggles it through one waxed "
+                "copper bulb",
+                "so each is written only at ``run``",
+                "which the motion check refuses",
+                "which no static check refuses and the game fails",
+                '``PaintingDoor``, in the module ``gallery`` and the family '
+                '``paintings``, answers "painting door"',
+                "each case is judged on its assertions alone",
+                'pair of variants is written at ``proof="static"``',
+                "The same row's ``BookKey``, in the module ``bookkey`` and "
+                "the family ``bookkeys``",
+                "the door is written only at ``run`` and only at its key page",
+                "The lock row's ``BookKey`` is the book key above",
+                ":data:`ANSWERS` gains nothing for any of the four"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        self.assertNotIn("``BookKey`` is not built", doc)
+
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
         naming that rule, by an expression or the name one starts with, or
@@ -1389,19 +1510,25 @@ def _catalog_scenarios() -> list:
 class CatalogScenarioTests(unittest.TestCase):
     """Every catalog scenario starts from rest (D6): it begins with a
     ``Snapshot`` and ``Wake(changes=0)``, or with a ``SetTime`` that sets
-    the stage, but for one case shape held by name -- ``DaylightClock``'s
-    ``dawn``, which runs the clock as it stands at night under the bench's
-    noon, so it changes with no stimulus and no wake before it (the core
-    set's group 1 design, section 3 G5, and its owner question 11). And no
+    the stage, but for two cases held by name. ``DaylightClock``'s
+    ``dawn`` runs the clock as it stands at night under the bench's noon,
+    so it changes with no stimulus and no wake before it (the core set's
+    group 1 design, section 3 G5, and its owner question 11).
+    ``PaintingDoor``'s twin is built to fail at rest: its upper fan is a
+    repeater standing on nothing, which its wake, ``Wake(changes=1)``,
+    expects the game to take away, and nothing works it after; no machine
+    the writer writes starts so, since the writer refuses that repeater
+    by its footing audit (the later track's group 5, segment S7). And no
     two cases the probe compiles share the key the probe and the pins file
     a case under, ``(id, facing, mirrored, scenario name)``: a case keyed
     twice would have one record judged for both."""
 
-    #: The one ``(case id, scenario name)`` allowed to start away from
-    #: rest, by name.
-    AWAY_FROM_REST = {("daylight_clock_night", "dawn")}
+    #: The ``(case id, scenario name)`` allowed to start away from rest,
+    #: by name.
+    AWAY_FROM_REST = {("daylight_clock_night", "dawn"),
+                      ("painting_door_tube_kebab_aztec_twin", "hung")}
 
-    def test_every_catalog_scenario_starts_at_rest_but_dawn(self):
+    def test_every_catalog_scenario_starts_at_rest_but_two(self):
         found = _catalog_scenarios()
         away = {(rule, scenario.name) for rule, scenario in found
                 if not _starts_at_rest(scenario)}
@@ -1478,6 +1605,77 @@ class CatalogScenarioTests(unittest.TestCase):
                  "displays": "seven_segment"}[case.family]))
              for case in cases if case.family in ("flyers", "displays")},
             {("flyers", True), ("displays", True)})
+
+    def test_the_jeb_door_is_registered_in_a_family_of_its_own(self):
+        """``JebDoor``, the later track's group 5 (its design, section 5):
+        module ``flush``, family ``jebs``, which no other entry writes to,
+        answering the row "vault and Jeb doors, repeater cascade", which
+        names it, so :data:`ANSWERS` gains nothing; its one sample on stone
+        with leaves of smooth stone. The probe compiles the family to the
+        door to pass and its twin to fail, each asked ``toggle``, 16 cases
+        in eight frames, every case of the family the door's."""
+        from heaton_voxel.craft.build.machines.flush import JebDoor
+
+        entry, = [found for found in RULES if found.rule == "JebDoor"]
+        self.assertEqual(entry, RuleEntry(
+            "JebDoor", "flush", "jebs",
+            ((("casing", "minecraft:stone"),
+              ("leaf", "minecraft:smooth_stone")),), "F",
+            ("vault and Jeb doors, repeater cascade",)))
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "jebs"], ["JebDoor"])
+        self.assertEqual(entry.requested, (row("JebDoor").requested,))
+        self.assertIn("JebDoor", row("JebDoor").rules)
+        self.assertNotIn("JebDoor", ANSWERS)
+        self.assertIs(rule_class(entry), JebDoor)
+        sample, = samples(entry)
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in sample.cases()],
+            [("jeb_door", "pass", ("toggle",)),
+             ("jeb_door_twin", "fail", ("toggle",))])
+        compiled = [case for case in _compiled() if case.family == "jebs"]
+        self.assertEqual(len(compiled), 16)
+        self.assertEqual({case.rule for case in compiled},
+                         {"jeb_door", "jeb_door_twin"})
+
+    def test_the_book_key_is_registered_in_a_family_of_its_own(self):
+        """``BookKey``, the later track's group 5 (its design, section 5):
+        module ``bookkey``, family ``bookkeys``, which no other entry
+        writes to, answering "bookshelf door" and "combination locks", both
+        rows naming it, so :data:`ANSWERS` gains nothing; its one sample
+        the door at its defaults, bookshelf face and leaves on stone. The
+        probe compiles the lamp's seventeen pairs to pass, the lamp's twin
+        to fail and the door at rest to pass, 152 cases in eight
+        frames."""
+        from heaton_voxel.craft.build.machines.bookkey import BookKey
+
+        entry, = [found for found in RULES if found.rule == "BookKey"]
+        self.assertEqual(entry, RuleEntry(
+            "BookKey", "bookkey", "bookkeys",
+            ((("casing", "minecraft:stone"), ("face", "minecraft:bookshelf"),
+              ("leaf", "minecraft:bookshelf")),), "F",
+            ("bookshelf door", "combination locks")))
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "bookkeys"], ["BookKey"])
+        self.assertEqual(row("BookKey").requested, "bookshelf door")
+        for requested in entry.requested:
+            found, = [catalog_row for catalog_row in CATALOG
+                      if catalog_row.requested == requested]
+            self.assertIn("BookKey", found.rules)
+        self.assertNotIn("BookKey", ANSWERS)
+        self.assertIs(rule_class(entry), BookKey)
+        sample, = samples(entry)
+        found = [(case, expect, tuple(each.name for each in scenarios))
+                 for case, _, scenarios, expect in sample.cases()]
+        self.assertEqual(len(found), 19)
+        self.assertEqual(found[-2:], [("book_key_twin", "fail", ("opens",)),
+                                      ("book_key_door", "pass", ("rests",))])
+        self.assertEqual({expect for _, expect, _ in found[:-2]}, {"pass"})
+        compiled = [case for case in _compiled()
+                    if case.family == "bookkeys"]
+        self.assertEqual(len(compiled), 152)
+        self.assertEqual(len({case.rule for case in compiled}), 19)
 
     def test_a_key_compiled_twice_is_found(self):
         """Not held of nothing: an entry compiled twice shares every key it

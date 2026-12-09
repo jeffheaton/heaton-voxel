@@ -249,7 +249,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..blocks import AIR_BLOCKS, BlockState
-from ..nbt import NBTError, TagByte, TagInt, TagLong, TagShort
+from ..nbt import NBTError, TagByte, TagCompound, TagInt, TagLong, TagShort
 from ._plan import _cell, _game_id, loads_as
 from .block_facts import (
     FACES,
@@ -333,6 +333,7 @@ __all__ = [
     "ReachReport",
     "worked",
     "other_reading",
+    "other_pages",
     "reach",
     "unreached",
     "ItemContainer",
@@ -347,6 +348,8 @@ __all__ = [
     "MOVING",
     "ARM_RESTS",
     "SENSOR_RESTS",
+    "LECTERN_RESTS",
+    "BULB_RESTS",
     "Jammed",
 ]
 
@@ -471,6 +474,39 @@ SENSOR_RESTS = MappingProxyType({
     "DaylightDetectorBlock": "daylight detector",
 })
 
+#: The lectern, judged at rest by its block's own class, in a table of its
+#: own and never in :data:`FAMILIES`: it reads no signal
+#: (``block_facts.family_of`` is None), and gives one only while a page
+#: turns. ``LecternBlock`` declares no ``updateShape`` and no
+#: ``neighborChanged`` (javap, 26.3), so no update changes it; a page
+#: turned powers it and schedules a tick 2 on (``signalPageChange``,
+#: ``changePowered``), and that tick (``tick`` 0-14) is what clears
+#: ``powered``. Stored powered with no tick scheduled, as a write into a
+#: chunk leaves it, nothing ever clears it: a fault no update makes
+#: (``"stuck"``), as an observer stored powered is. What a comparator
+#: reads of it is :data:`ANALOG_RULES`' ``"lectern"``.
+LECTERN_RESTS = MappingProxyType({
+    "LecternBlock": "lectern",
+})
+
+#: The copper bulb, judged at rest by its block's own class, in a table of
+#: its own and never in :data:`FAMILIES` (``block_facts.family_of`` names
+#: none for it): ``CopperBulbBlock``, the own class of the four waxed
+#: bulbs. ``CopperBulbBlock`` declares no ``updateShape``; its
+#: ``neighborChanged`` (and ``onPlace``) run ``checkAndFlip`` on a server
+#: level, which does nothing where ``hasNeighborSignal`` is its
+#: ``powered``, and otherwise, where the signal rises, cycles ``lit`` --
+#: a flip, play -- and sets ``powered`` to the signal (javap, 26.3). So a
+#: bulb is at rest where its ``powered`` is what reaches it, whatever its
+#: ``lit`` says. The four that are not waxed have
+#: ``WeatheringCopperBulbBlock`` for their own class (each stage but the
+#: oxidized one weathers on a random tick), which is no rest here, so they
+#: stay unjudged at rest, as the copper trapdoors that are not waxed do;
+#: a settle follows every bulb's signal alike (:func:`_settle_kind`).
+BULB_RESTS = MappingProxyType({
+    "CopperBulbBlock": "bulb",
+})
+
 #: What a comparator reads of a block whose analog signal reads the world,
 #: by a class found anywhere in its block's chain (javap, 26.3, each
 #: ``getAnalogOutputSignal``): ``"container"`` where it is
@@ -479,8 +515,13 @@ SENSOR_RESTS = MappingProxyType({
 #: ``ShulkerBoxBlock``, ``AbstractFurnaceBlock``, ``BrewingStandBlock``, each
 #: 0-8); ``"chest"``, the formula over what ``ChestBlock.getContainer``
 #: combines (0-11), which the trapped chest and the copper chests inherit,
-#: overriding neither it nor ``combine``; and ``"bulb"``, 15 where the copper
-#: bulb at its own cell is lit (``CopperBulbBlock`` 0-26). The decorated pot
+#: overriding neither it nor ``combine``; ``"bulb"``, 15 where the copper
+#: bulb at its own cell is lit (``CopperBulbBlock`` 0-26); and
+#: ``"lectern"``, where the state says ``has_book`` (``LecternBlock`` 0-23:
+#: 0 without it), ``LecternBlockEntity.getRedstoneSignal`` of the block
+#: entity at the cell -- 14 with no book, and otherwise ``floor(14 f) + 1``
+#: in float32, ``f`` the page over the pages less one, or 1 for a book of
+#: one page or none (:func:`_lectern_reading`). The decorated pot
 #: reads the plain formula too, but keeps its stack under ``item``, not
 #: ``Items``, so it is among the blocks with no rule here
 #: (:data:`_ANALOG_UNRULED`).
@@ -493,12 +534,13 @@ ANALOG_RULES = MappingProxyType({
     "BrewingStandBlock": "container",
     "ChestBlock": "chest",
     "CopperBulbBlock": "bulb",
+    "LecternBlock": "lectern",
 })
 
 #: The classes whose analog signal reads the world and no rule here
 #: follows, each with the phase that brings one (the phase
 #: :func:`_phase_of` names for its blocks, which ``tests/test_redstone.py``
-#: holds equal): a lectern's book, a chiseled bookshelf's slots, a
+#: holds equal): a chiseled bookshelf's slots, a
 #: crafter's, a jukebox's disc, a decorated pot's stack, a shelf's, a
 #: sculk sensor's last vibration, a command block's success count, a
 #: detector rail's cart and a creaking heart's state. A game update that
@@ -512,7 +554,6 @@ _ANALOG_UNRULED = MappingProxyType({
     "DecoratedPotBlock": 4,
     "DetectorRailBlock": 4,
     "JukeboxBlock": 4,
-    "LecternBlock": 4,
     "SculkSensorBlock": 4,
     "ShelfBlock": 4,
 })
@@ -1820,13 +1861,57 @@ def _sensor_rest(state: BlockState) -> str | None:
     return _SENSOR_REST[name]
 
 
+_LECTERN_REST: dict[str, str | None] = {}
+
+
+def _lectern_rest(state: BlockState) -> str | None:
+    """The word :data:`LECTERN_RESTS` judges ``state``'s block by, by its
+    own class: ``"lectern"``, or None."""
+    name = state.name
+    if name not in _LECTERN_REST:
+        chain = classes_of(name)
+        _LECTERN_REST[name] = LECTERN_RESTS.get(chain[0]) if chain else None
+    return _LECTERN_REST[name]
+
+
+_BULB_REST: dict[str, str | None] = {}
+
+
+def _bulb_rest(state: BlockState) -> str | None:
+    """The word :data:`BULB_RESTS` judges ``state``'s block by, by its own
+    class: ``"bulb"`` for a waxed copper bulb, or None -- one that is not
+    waxed has its weathering class for its own."""
+    name = state.name
+    if name not in _BULB_REST:
+        chain = classes_of(name)
+        _BULB_REST[name] = BULB_RESTS.get(chain[0]) if chain else None
+    return _BULB_REST[name]
+
+
+def _settle_kind(state: BlockState) -> str | None:
+    """The rule a settle follows ``state``'s block by: its family's word,
+    or ``"bulb"`` for any copper bulb, waxed or not. One that is not waxed
+    has no rest rule (:func:`_bulb_rest`), since a random tick weathers it,
+    but it flips as a waxed one does: ``WeatheringCopperBulbBlock`` takes
+    ``neighborChanged`` and ``checkAndFlip`` from ``CopperBulbBlock``
+    (javap, 26.3), and weathering moves neither its ``lit`` nor what a
+    comparator reads of it. So a settle follows its signal as it follows a
+    waxed one's -- a rising signal a sticky :class:`Unknown` naming it --
+    rather than read its light as a constant."""
+    family = _family(state) or _bulb_rest(state)
+    if family is None and _analog_rule(state) == "bulb":
+        return "bulb"
+    return family
+
+
 def _kind_of(state: BlockState) -> str | None:
     """The rule ``state``'s block is judged by: its family's word, else
     the word of the container it is judged as at rest, else the arm's or
     the moving piston's, else the observer's or the daylight detector's,
-    or None. No word is in two tables."""
+    else the lectern's or the waxed copper bulb's, or None. No word is in
+    two tables."""
     return (_family(state) or _rest_kind(state) or _arm_rest(state)
-            or _sensor_rest(state))
+            or _sensor_rest(state) or _lectern_rest(state) or _bulb_rest(state))
 
 
 def _footing_of(state: BlockState):
@@ -2355,12 +2440,248 @@ def _analog(view, cell, state: BlockState, toward: str):
     if rule == "chest":
         return _chest_reading(view, cell, state)
     if rule == "bulb":
+        if view.__class__ is _Unsure and cell in view.unsure:
+            # A bulb the settle flipped, or may have: its light is play.
+            flipped = view.unsure[cell]
+            return Unknown(flipped.reasons, cells=flipped.cells)
         return SIGNAL_MAX if _properties(state).get("lit") == "true" else 0
+    if rule == "lectern":
+        return _lectern_reading(view, cell, state)
     what = ("its block entity" if _mechanics(state).block_entity
             else "the world")
     return Unknown(f"{_noun(state.name)} reads {what} for what a comparator "
                    f"reads of it; no rule for it before phase {_phase_of(state)}",
                    cells=(cell,))
+
+
+#: The most pages a writable book holds: ``WritableBookContent``'s pages
+#: codec is ``sizeLimitedListOf(100)`` (``MAX_PAGES``, javap, 26.3), while
+#: ``WrittenBookContent.pagesCodec`` is a plain ``listOf()`` with no limit.
+#: Past it the codec's error carries the first 100 as its partial value,
+#: which the load keeps (``TagValueInput.read`` hands back
+#: ``partialValue``): the game read a writable book of 101 pages and one of
+#: 115 as 100 (lectern_analog, a development run of 2026-12-03).
+_WRITABLE_PAGES = 100
+
+#: The longest page a writable book holds, in UTF-16 units: its page codec
+#: is ``Codec.string(0, 1024)`` (``PAGE_EDIT_LENGTH``, javap, 26.3) inside
+#: ``Filterable``. A page whose ``raw`` text runs past it is left out of
+#: the partial list the load keeps, and one whose ``filtered`` text does
+#: keeps its page without it: the game read a writable book of three pages,
+#: its first 1,025 units long, as two, and with that length its first
+#: page's ``filtered`` text alone, as three (the same run).
+_WRITABLE_PAGE_MOST = 1024
+
+#: The longest title a written book holds, in UTF-16 units: its title codec
+#: is ``Codec.string(0, 32)`` inside ``Filterable`` (``TITLE_MAX_LENGTH``,
+#: javap, 26.3). A ``raw`` title past it fails the content's record with no
+#: partial, so the stack loads with no content and the lectern holds no
+#: book: the game read one titled 33 units and one titled 40 as none (the
+#: same run, and the checker's of that day); a ``filtered`` title past it
+#: is dropped, and the book read as it is. Its ``generation`` is
+#: ``ExtraCodecs.intRange(0, 3)`` (``MAX_GENERATION``), whose error carries
+#: the value as its partial, so the book is read whatever it holds: the game
+#: read books of generation 4 and 7 page for page.
+_TITLE_MOST = 32
+
+#: The longest written page this reader reads, in UTF-16 units. A written
+#: page is a text component whose codec is
+#: ``ComponentSerialization.flatRestrictedCodec(32767)``: it refuses a page
+#: whose JSON runs past 32767 characters (``GsonHelper.encodesLongerThan``),
+#: and what a plain text's JSON comes to depends on its escapes, and what
+#: the load keeps of a page refused so no run has shown. A page of 1024
+#: units is under that bound however it escapes (six characters a unit at
+#: most), so this reader reads no longer one, the length the writable
+#: codec takes: a conservative choice of this reader's, not the codec's
+#: bound.
+_WRITTEN_PAGE_READ = 1024
+
+#: Each book a lectern holds, by its item id: the data component that
+#: holds its pages, and the keys that component carries -- those it must
+#: and those it may (``WrittenBookContent.CODEC``: ``title`` and ``author``,
+#: then ``generation``, ``pages`` and ``resolved`` defaulted;
+#: ``WritableBookContent.CODEC``: ``pages`` defaulted).
+_BOOKS = MappingProxyType({
+    "minecraft:written_book": ("minecraft:written_book_content",
+                               frozenset({"title", "author"}),
+                               frozenset({"generation", "pages", "resolved"})),
+    "minecraft:writable_book": ("minecraft:writable_book_content",
+                                frozenset(), frozenset({"pages"})),
+})
+
+#: What :func:`_book_pages` answers of a book whose codec refuses it with
+#: no partial value, which ``loadAdditional`` -- ``ValueInput.read`` handing
+#: back the codec's partial, ``orElse(ItemStack.EMPTY)`` -- loads with no
+#: book content: no pages, and no book (``hasBook`` false).
+_REFUSED = (0, False)
+
+
+def _units(text: str) -> int:
+    """The length of ``text`` as Java counts a ``String``: UTF-16 units."""
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def _filterable(value, text) -> bool:
+    """Whether ``value`` is a ``Filterable`` as its codec reads it: a bare
+    ``text`` value, or ``{raw: text}`` with a ``filtered`` text beside it
+    or not; ``text`` tells a text apart."""
+    if text(value):
+        return True
+    if not isinstance(value, dict) or "raw" not in value:
+        return False
+    return (set(value) <= {"raw", "filtered"}
+            and all(text(each) for each in value.values()))
+
+
+def _raw(value) -> str:
+    """The ``raw`` text of a ``Filterable`` :func:`_filterable` has read:
+    the bare text, or its ``raw``."""
+    return value if isinstance(value, str) else value["raw"]
+
+
+def _book_pages(book):
+    """The pages of the stack a lectern's ``Book`` holds as the game counts
+    them once it has loaded it (``LecternBlockEntity.getPageCount``), and
+    whether it is a book (``hasBook``), as ``(pages, True)`` -- a writable
+    book cut to its first :data:`_WRITABLE_PAGES` and without a page whose
+    ``raw`` text runs past :data:`_WRITABLE_PAGE_MOST`, as its codec's
+    partial value leaves it; :data:`_REFUSED` where a written book's ``raw``
+    title runs past :data:`_TITLE_MOST`, which the game loads as no book;
+    or a reason, where the stack is one this model does not read -- a
+    written page past :data:`_WRITTEN_PAGE_READ`, a writable book both past
+    its pages and holding a page past its length, whose partial no run has
+    shown, or a part this reader does not know, which the model does not
+    guess at."""
+    if not isinstance(book, dict):
+        return f"its Book is {type(book).__name__}, not a stack"
+    known = {"id", "count", "components"}
+    if not set(book) <= known:
+        return (f"its Book carries {', '.join(sorted(set(book) - known))}, "
+                f"which this reader does not know")
+    item = book.get("id")
+    if not isinstance(item, str) or _game_id(str(item)) not in _BOOKS:
+        return (f"its Book is {item!r}, which is no written or writable book "
+                f"this reader knows")
+    # The stack codec reads a missing count as 1 and any whole-number tag
+    # by its value; a count of anything else is not read here.
+    if "count" in book:
+        count = book["count"]
+        if type(count) not in _WHOLE_TAGS or count != 1:
+            return (f"its Book's count is {type(count).__name__} {count!r}, "
+                    f"where a lectern holds a whole-number tag of 1")
+    component, must, may = _BOOKS[_game_id(str(item))]
+    components = book.get("components", {})
+    if not isinstance(components, dict) or set(components) != {component}:
+        return (f"its Book's components are not {component} alone, which is "
+                f"all this reader reads")
+    content = components[component]
+    if not isinstance(content, dict):
+        return f"its Book's {component} is no compound"
+    if not must <= set(content) <= must | may:
+        return (f"its Book's {component} is not the codec's shape this "
+                f"reader knows")
+    if "author" in must and not isinstance(content["author"], str):
+        return "its Book's author is no text"
+    if "title" in must and not _filterable(content["title"],
+                                           lambda v: isinstance(v, str)):
+        return "its Book's title is no text"
+    for key, kind in (("generation", TagInt), ("resolved", TagByte)):
+        if key in content and type(content[key]) is not kind:
+            return f"its Book's {key} is {content[key]!r}"
+    pages = content.get("pages", [])
+    if not isinstance(pages, list):
+        return "its Book's pages are no list"
+    # A written book's page is a text component; this reader takes the
+    # plain text form alone, which every book a writer here makes uses.
+    if not all(_filterable(page, lambda v: isinstance(v, str)) for page in pages):
+        return "a page of its Book is not plain text, which this reader reads"
+    if "title" in must:
+        if _units(_raw(content["title"])) > _TITLE_MOST:
+            return _REFUSED
+        longest = max((_units(text) for page in pages
+                       for text in ((page,) if isinstance(page, str)
+                                    else page.values())), default=0)
+        if longest > _WRITTEN_PAGE_READ:
+            return (f"a page of its Book runs to {longest} units, past the "
+                    f"{_WRITTEN_PAGE_READ} this reader reads of a written book")
+        return (len(pages), True)
+    kept = [page for page in pages if _units(_raw(page)) <= _WRITABLE_PAGE_MOST]
+    if len(pages) > _WRITABLE_PAGES and len(kept) < len(pages):
+        return (f"its Book holds {len(pages)} pages, past the {_WRITABLE_PAGES} "
+                f"the writable codec takes, and a page past the "
+                f"{_WRITABLE_PAGE_MOST} units it takes, and what the game "
+                f"keeps of both is not judged")
+    return (min(len(kept), _WRITABLE_PAGES), True)
+
+
+def _lectern_reading(view, cell, state: BlockState):
+    """``LecternBlockEntity.getRedstoneSignal`` (javap, 26.3) of the lectern
+    at ``cell``, which ``LecternBlock.getAnalogOutputSignal`` gives where
+    its state says ``has_book`` (0 without it, by the generated number):
+    ``f`` the page over the pages less one, or 1 where the book has one
+    page or none (``getPageCount``: a written book's content first, then a
+    writable one's), then ``Mth.floor(f * 14) + 1`` where it holds a book
+    (``hasBook``) and ``+ 0`` where it holds none, every step in float32.
+    The block entity is read as ``loadAdditional`` reads it: ``Book`` by
+    the stack codec, none where it is left out; ``Page`` with ``getIntOr``,
+    0 where it is left out, then clamped to the pages. So a lectern
+    whose state says it holds a book and whose block entity holds none --
+    or none is stored, the fresh one the game makes -- reads 14, as does one
+    whose written book's title its codec refuses (:func:`_book_pages`), which
+    it loads as none; a writable book is counted as the codec's partial
+    value keeps it. An
+    :class:`Unknown`, in its words, where the view says the block entity
+    is not read, where it is of another type (:func:`_foreign`), and where
+    the book or the page is stored in a form this reader does not read."""
+    found = _lectern_open(view, cell, state)
+    if isinstance(found, Unknown):
+        return found
+    page, pages, has_book = found
+    return _lectern_signal(page, pages, has_book)
+
+
+def _lectern_open(view, cell, state: BlockState):
+    """The lectern at ``cell`` as ``loadAdditional`` leaves it, for
+    :func:`_lectern_reading`: ``(page, pages, has_book)``, the page
+    clamped to the pages (``-1`` for a book of none, as ``Mth.clamp``
+    leaves it), or the :class:`Unknown` that reading is."""
+    why = view.block_entity_why(cell)
+    if why is not None:
+        return Unknown(why, cells=(cell,))
+    tile = view.block_entity(cell)
+    pages, has_book = 0, False
+    if tile is not None:
+        foreign = _foreign(cell, state, tile)
+        if foreign is not None:
+            return foreign
+        if "Book" in tile:
+            found = _book_pages(tile["Book"])
+            if isinstance(found, str):
+                return Unknown(f"the lectern at {cell}: {found}, so what a "
+                               f"comparator reads of it is not judged",
+                               cells=(cell,))
+            pages, has_book = found
+        page = tile.get("Page", 0)
+        if type(page) is not TagInt and not (page == 0 and "Page" not in tile):
+            return Unknown(f"the lectern at {cell} stores Page as "
+                           f"{type(page).__name__} {page!r}, which this reader "
+                           f"does not read", cells=(cell,))
+        page = min(max(int(page), 0), pages - 1)
+    else:
+        page = 0
+    return page, pages, has_book
+
+
+def _lectern_signal(page: int, pages: int, has_book: bool = True) -> int:
+    """``LecternBlockEntity.getRedstoneSignal`` (javap, 26.3) of a lectern
+    open at ``page`` of a book of ``pages`` pages, every step in float32
+    as the game's ``float`` is; ``has_book`` False for a lectern holding
+    none, which reads 14 and never 15."""
+    if pages > 1:
+        f = _f32(_f32(page) / _f32(pages - 1))
+    else:
+        f = 1.0
+    return math.floor(_f32(f * 14.0)) + (1 if has_book else 0)
 
 
 #: What an item frame gives a comparator at most: ``rotation % 8 + 1``
@@ -3819,6 +4140,45 @@ def _next_moving(view, cell, state: BlockState):
     return Update(cell, state, (), (), state, note=("moving", cell, words))
 
 
+def _next_lectern(view, cell, state: BlockState):
+    """A lectern (javap, 26.3): ``LecternBlock`` declares no
+    ``updateShape`` and no ``neighborChanged``, so no update changes it.
+    A page turned powers it for 2 ticks (``signalPageChange`` sets
+    ``powered`` and schedules the tick that clears it, ``tick`` 0-14), so
+    stored powered with no tick scheduled -- as a write into a chunk
+    leaves it -- nothing ever clears it: a fault no update makes
+    (``"stuck"``), as an observer's is."""
+    if _properties(state)["powered"] == "true":
+        words = ("is stored powered with no tick to clear it: only the tick a "
+                 "page turned schedules turns it off, so, written into a "
+                 "chunk, it gives 15 for good")
+        return Update(cell, state, (), (), state, note=("stuck", cell, words))
+    return Update(cell, state, (), (), state)
+
+
+def _next_bulb(view, cell, state: BlockState):
+    """A waxed copper bulb (javap, 26.3): ``CopperBulbBlock`` declares no
+    ``updateShape``, and its ``neighborChanged`` runs ``checkAndFlip``,
+    which does nothing where ``hasNeighborSignal`` (:func:`powered`) is its
+    ``powered``; where the signal rises it cycles ``lit`` -- a flip -- and
+    where it falls only clears ``powered``, both in the tick of the update
+    with no tick scheduled. So it is at rest where its ``powered`` is what
+    reaches it, whatever its ``lit`` says; an :class:`Unknown` where what
+    reaches it cannot be said."""
+    signal = _powered(view, cell)
+    if isinstance(signal, Unknown):
+        return signal
+    props = _properties(state)
+    if (props["powered"] == "true") == signal:
+        return Update(cell, state, (), (), state)
+    if signal:
+        after = state.with_properties(
+            powered="true", lit=_text(props["lit"] != "true"))
+    else:
+        after = state.with_properties(powered="false")
+    return Update(cell, state, (), ("set", after), after)
+
+
 _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "wall torch": _next_torch, "lamp": _next_lamp, "lever": _next_lever,
          "comparator": _next_comparator, "hopper": _next_hopper,
@@ -3827,7 +4187,8 @@ _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "smoker": _next_furnace, "blast furnace": _next_furnace,
          "piston": _next_piston, "piston arm": _next_arm,
          "moving piston": _next_moving, "observer": _next_observer,
-         "daylight detector": _next_detector, "trapdoor": _next_trapdoor}
+         "daylight detector": _next_detector, "trapdoor": _next_trapdoor,
+         "lectern": _next_lectern, "bulb": _next_bulb}
 
 
 def _next(view, cell, state: BlockState):
@@ -3868,7 +4229,7 @@ _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "comparator, a hopper, a dispenser, a dropper, a chest, a "
                  "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                  "piston arm, a moving piston, an observer, a daylight "
-                 "detector or a trapdoor")
+                 "detector, a trapdoor, a lectern or a waxed copper bulb")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -3964,7 +4325,7 @@ def _because(view, update: Update, changed: tuple) -> str:
                     None)
 
     now = _properties(after)
-    family = _kind_of(stored)
+    family = _kind_of(stored) or _settle_kind(stored)
     parts = []
     if family == "dust":
         reshaped = [side for side in HORIZONTAL if side in changed]
@@ -4042,6 +4403,15 @@ def _because(view, update: Update, changed: tuple) -> str:
         else:
             parts.append("would retract at its next neighbor update: nothing "
                          "powers it")
+    elif family == "bulb":
+        if "lit" in changed:
+            parts.append(f"would {'light' if now['lit'] == 'true' else 'go dark'} "
+                         f"at its next neighbor update: something powers it, "
+                         f"and a rising signal flips it")
+        else:
+            parts.append(f"would set powered=false at its next neighbor update, "
+                         f"staying {'lit' if now['lit'] == 'true' else 'dark'}: "
+                         f"nothing powers it")
     elif family == "trapdoor":
         on = now["powered"] == "true"
         why = "it is powered" if on else "nothing powers it"
@@ -4128,6 +4498,8 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("piston arm", "piston arm", "piston arms"),
             ("moving piston", "moving piston", "moving pistons"),
             ("trapdoor", "trapdoor", "trapdoors"),
+            ("lectern", "lectern", "lecterns"),
+            ("bulb", "copper bulb", "copper bulbs"),
             ("observer", "observer", "observers"),
             ("daylight detector", "daylight detector", "daylight detectors"))
 
@@ -4690,7 +5062,8 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     repeater does, and its two sides as ``getControlInputSignal`` reads
     them -- dust by identity, any source by its strong signal -- while
     what it reads of a container or past a conductor is contents, which
-    no play property moves; a hopper and a trapdoor read their six
+    no play property moves, but for a copper bulb's light, behind it
+    or past a conductor there, which is play; a hopper and a trapdoor read their six
     neighbors, as a lamp does, and a dispenser or a dropper those and the
     six of the cell above it (``DispenserBlock.neighborChanged``); a
     piston each neighbor but the one it faces, then each neighbor of the
@@ -4747,6 +5120,16 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
         state = view.state(at)
         if at in nodes and state is not None and state.name == WIRE:
             found.add(at)
+        # What it reads of a copper bulb is its light, a play
+        # property: behind it, or past a conductor there.
+        if state is not None and _facts(state).conductor:
+            past = _at(at, facing)
+            read = (past, view.state(past))
+        else:
+            read = (at, state)
+        if (read[0] in nodes and read[1] is not None
+                and _analog_rule(read[1]) == "bulb"):
+            found.add(read[0])
         clockwise = CLOCKWISE[facing]
         for side in (clockwise, OPPOSITE[clockwise]):
             beside = _at(cell, side)
@@ -4759,7 +5142,7 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     elif family == "wall torch":
         facing = _properties(view.state(cell))["facing"]
         through(_at(cell, OPPOSITE[facing]), facing, False)
-    elif family in ("lamp", "hopper", "trapdoor"):
+    elif family in ("lamp", "hopper", "trapdoor", "bulb"):
         for side, _step, back in _AROUND:
             through(_at(cell, side), back, False)
     elif family in ("dispenser", "dropper"):
@@ -4782,6 +5165,29 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
             if state is not None and state.name in PISTONS:
                 found.add(other)
     return found
+
+
+def _analog_cell(view, cell):
+    """The cell whose contents the comparator at ``cell`` reads
+    (``ComparatorBlock.getInputSignal``): the block behind it, or past it
+    where that block is a conductor; None where that cannot be read."""
+    facing = _properties(view.state(cell))["facing"]
+    at = _at(cell, facing)
+    state = view.state(at)
+    if state is None:
+        return None
+    if _facts(state).conductor:
+        return _at(at, facing)
+    return at
+
+
+def _pulse_words(lecterns, cell) -> str:
+    """Why a cell reading the signal of a lectern a hand turns is unknown."""
+    noun = ("the lectern at " + str(lecterns[0]) if len(lecterns) == 1
+            else "the lecterns at " + _cells_words(lecterns))
+    return (f"{cell} reads the signal of {noun}, which a page turned powers "
+            f"for 2 ticks (signalPageChange): a pulse is play, which nothing "
+            f"here follows")
 
 
 def _feeds(view, region, kinds: dict, held: dict, reshaped=frozenset()) -> dict:
@@ -5154,6 +5560,31 @@ def _shaken_by(base, trapdoors, settled: dict, cells, kinds: dict,
     return found
 
 
+def _bulb_flips(cell, stored: BlockState, found):
+    """The sticky :class:`Unknown` a copper bulb, waxed or not, settling to
+    ``found`` (its :func:`next_update`, or the :class:`Unknown` that is)
+    becomes, or None where it is followed: a signal rising flips it, and
+    one that may rise may, which is play -- its light, what a comparator
+    reads of it and all that feeds on that are unknown, naming it, for the
+    rest of the settle. A signal falling only clears ``powered``, which is
+    followed; one that cannot be said where it stands powered is falling
+    or nothing, and stays an unknown that the rounds may yet settle."""
+    rising = _properties(stored)["powered"] != "true"
+    if isinstance(found, Unknown):
+        if not rising:
+            return None
+        return Unknown(f"the copper bulb at {cell} may be powered as the "
+                       f"circuit settles ({found.reason}): a rising signal "
+                       f"flips it, and a flip is play, which nothing here "
+                       f"follows", cells=(cell, *found.cells))
+    if found.after is not None and (_properties(found.after)["lit"]
+                                    != _properties(stored)["lit"]):
+        return Unknown(f"the copper bulb at {cell} is powered as the circuit "
+                       f"settles: a rising signal flips it, and a flip is "
+                       f"play, which nothing here follows", cells=(cell,))
+    return None
+
+
 def _around(cell) -> list:
     """The 26 cells within one of ``cell`` on each axis, in cell order."""
     x, y, z = cell
@@ -5271,6 +5702,16 @@ def settle(view: PlanView, cells, *, forced=None, rounds: int = 64) -> Settled:
     An observer watching a trapdoor that moves fires, as it does watching
     any cell, and one watching a forced cell the trapdoor drops.
 
+    A copper bulb settles with the rest, its ``powered`` to what reaches
+    it where that falls, and its ``lit`` kept; where it rises, or may, the
+    bulb flips, which is play, so it is unknown from then on, named, and
+    so is what a comparator reads of it and all that feeds on that. A bulb
+    that is not waxed flips the same way and is followed the same way, and
+    is named besides, since no rest rule judges it. A lectern among the cells is held as it stands, giving what its
+    state gives, and named where it is stored powered, which nothing
+    clears once written into a chunk; what a comparator reads of it is its
+    book's page (:data:`ANALOG_RULES`).
+
     A view that keeps a ``seen`` list is told every place a settle asks
     for entities. ``NBTError`` for a forced cell outside ``cells``."""
     return _settle(view, cells, forced=forced, rounds=rounds)
@@ -5309,10 +5750,14 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         if state is None:
             unjudged[cell] = Unjudged(cell, None, base.why(cell) or f"{cell} was not read")
             continue
-        family = _family(state)
+        family = _settle_kind(state)
         if family is not None:
             region.append(cell)
             kinds[cell] = family
+            if (family == "bulb" and _bulb_rest(state) is None
+                    and cell not in held):
+                # Followed as it settles, but never judged at rest.
+                unjudged[cell] = Unjudged(cell, state, _no_rest_rule(state))
         elif cell not in held and (_rest_kind(state) is not None
                                    or _arm_rest(state) is not None):
             # A container no play property moves, an arm or a moving
@@ -5326,12 +5771,13 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
                 unjudged[cell] = Unjudged(cell, state, (
                     f"{_fault(base, found).reason}, which settling does not "
                     f"follow"))
-        elif cell not in held and _sensor_rest(state) is not None:
-            # An observer or a daylight detector: held as it stands. A
-            # detector's power is the world's, and an observer stored
-            # powered is a fault nothing clears in a chunk, so both are
-            # named; an unpowered observer watches the cell it faces as the
-            # rounds go.
+        elif cell not in held and (_sensor_rest(state) is not None
+                                   or _lectern_rest(state) is not None):
+            # An observer, a daylight detector or a lectern: held as it
+            # stands. A detector's power is the world's, and an observer
+            # or a lectern stored powered is a fault nothing clears in a
+            # chunk, so each is named; an unpowered observer watches the
+            # cell it faces as the rounds go.
             found = _next(base, cell, state)
             if found.note[:1] == ("stuck",):
                 unjudged[cell] = Unjudged(cell, state, (
@@ -5354,6 +5800,23 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
     shaken = dict(shaken or {})
     reshaped = frozenset(cell for cell in shaken if kinds.get(cell) == "dust")
     feeds = _feeds(base, region, kinds, held, reshaped)
+    # A lectern a hand turns to another page (:func:`other_pages`): what
+    # reads its signal meets the turn's pulse, which is play; what reads
+    # its contents, behind a comparator or past a conductor there, reads
+    # its new page, an edge of its own.
+    turned = ({cell: tile for cell, tile in view.turned.items() if cell in held}
+              if isinstance(view, _Turned) else {})
+    pulsed = {}
+    for cell in sorted(turned):
+        for reader in feeds.get(cell, ()):
+            pulsed.setdefault(reader, []).append(cell)
+        readers = set(feeds.get(cell, ()))
+        for comparator in region:
+            if (comparator not in held and kinds[comparator] == "comparator"
+                    and _analog_cell(base, comparator) == cell):
+                readers.add(comparator)
+        if readers:
+            feeds[cell] = tuple(sorted(readers))
     loops = _loops(region, kinds, feeds)
     # A dust's shape: what joins it, which no play property moves.
     sides: dict = {}
@@ -5382,6 +5845,11 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         had = sticky.get(cell)
         sticky[cell] = (shaken[cell] if had is None
                         else _merged((had, shaken[cell]), 0, SIGNAL_MAX))
+    for cell in sorted(pulsed):
+        why = Unknown(_pulse_words(pulsed[cell], cell),
+                      cells=(*pulsed[cell], cell))
+        had = sticky.get(cell)
+        sticky[cell] = why if had is None else _merged((had, why), 0, SIGNAL_MAX)
 
     def stick(loop) -> None:
         marked.add(loop)
@@ -5389,7 +5857,8 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
         for member in loop:
             sticky[member] = unknown
 
-    moved = [cell for cell in held if base.state(cell) != view.state(cell)]
+    moved = [cell for cell in held
+             if base.state(cell) != view.state(cell) or cell in turned]
     reached = _downstream(feeds, moved)
     for loop in loops:
         if reached.intersection(loop):
@@ -5444,6 +5913,9 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
             sticky[cell] = Unknown(fire[cell], cells=(cell, sees))
         elif sees in held and sees in shaken:
             sticky[cell] = fires(cell, False)
+        elif sees in turned:
+            # A page turned powers the lectern for 2 ticks: it changes.
+            sticky[cell] = fires(cell, True)
         elif sees in held:
             fired_now = judge(cell, base.state(sees))
             if fired_now is not None:
@@ -5503,7 +5975,12 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
                 if stirred is not None:
                     fresh[cell] = next_unsure[cell] = next_outputs[cell] = stirred
                     continue
-            found = _next(now, cell, states[cell])
+            found = _NEXT[kinds[cell]](now, cell, states[cell])
+            if kinds[cell] == "bulb":
+                flipped = _bulb_flips(cell, states[cell], found)
+                if flipped is not None:
+                    fresh[cell] = next_unsure[cell] = flipped
+                    continue
             if isinstance(found, Unknown):
                 next_unsure[cell] = found
                 if comparator:
@@ -5737,9 +6214,10 @@ def _settle(view: PlanView, cells, *, forced=None, rounds: int = 64,
                     continue
             unjudged.setdefault(cell, Unjudged(cell, state, why))
             continue
-        if _family(state) is None:
+        kind = _settle_kind(state)
+        if kind is None:
             continue
-        found = _next(settled_view, cell, state)
+        found = _NEXT[kind](settled_view, cell, state)
         if isinstance(found, Unknown):
             doubtful.add(cell)
             unjudged.setdefault(cell, Unjudged(cell, state, found.reason))
@@ -5856,12 +6334,48 @@ def rest_outputs(view: PlanView, cells) -> dict:
 # --------------------------------------------------------------------------
 
 
+class _Turned:
+    """A view in which some cells hold another block entity than the view
+    answers there: ``turned`` maps a cell to the block entity a hand leaves
+    it holding (:attr:`Driver.tile`), a lectern turned to another page.
+    Every other member is the view's own, and :meth:`with_cells` keeps the
+    turned block entities over the cells it lays, as a view's own keeps its
+    block entities."""
+
+    __slots__ = ("view", "turned")
+
+    def __init__(self, view, turned: dict):
+        self.view = view
+        self.turned = turned
+
+    def __getattr__(self, name):
+        return getattr(self.view, name)
+
+    def block_entity(self, cell):
+        cell = _cell(cell)
+        if cell in self.turned:
+            return self.turned[cell]
+        return self.view.block_entity(cell)
+
+    def block_entity_why(self, cell):
+        if _cell(cell) in self.turned:
+            return None
+        return self.view.block_entity_why(cell)
+
+    def with_cells(self, cells) -> "_Turned":
+        return _Turned(self.view.with_cells(cells), self.turned)
+
+
 class Driver(NamedTuple):
     """A cell a hand works, and the state it leaves it in
-    (:func:`worked`)."""
+    (:func:`worked`); and ``tile``, the block entity it leaves the cell
+    holding where what a hand changes is that and not the state -- a
+    lectern's page (:func:`other_pages`) -- or None, where the cell keeps
+    the block entity the view answers there."""
 
     cell: tuple
     active: BlockState
+    tile: TagCompound | None = None
 
 
 class Trial(NamedTuple):
@@ -5986,12 +6500,20 @@ def _trials_of(trials) -> list:
         seen.add(name)
         made = []
         for driver in drivers:
+            tile = None
             try:
-                cell, active = driver
+                if isinstance(driver, Driver):
+                    cell, active, tile = driver
+                else:
+                    cell, active = driver
             except (TypeError, ValueError):
                 raise NBTError(f"net {name}: {driver!r} is not a driver: give "
                                f"(cell, the state a hand leaves it in)") from None
-            made.append(Driver(_cell(cell), loads_as(active)))
+            if tile is not None and not isinstance(tile, TagCompound):
+                raise NBTError(f"net {name}: the driver at {cell} leaves its cell "
+                               f"holding {type(tile).__name__} {tile!r}, which is "
+                               f"no block entity")
+            made.append(Driver(_cell(cell), loads_as(active), tile))
         made.sort(key=lambda each: (each.cell, str(each.active)))
         found.append(Trial(name, tuple(made), _cells_of(loads)))
     return sorted(found, key=lambda each: each.name)
@@ -6092,10 +6614,80 @@ def other_reading(state) -> BlockState:
     return state.with_properties(power="0" if lit else "1")
 
 
+def other_pages(view: PlanView, cell) -> tuple:
+    """What a lectern at ``cell`` is tried at as a net's source: one
+    ``(state, block entity)`` for each reading other than its own that a
+    page of its book gives (:func:`analog_signal`'s ``"lectern"``), its
+    block entity as stored with ``Page`` that page -- the nearest page
+    giving that reading, the one past it on a tie -- in the order of
+    those pages' distance from its own. A hand turns a lectern to any page
+    it likes, so a sink is reached where some page changes it: a lock's
+    lamp is lit at the key page alone, which is no neighbor of most pages.
+    The pages of one reading are one trial, since the model reads a page
+    only through its reading; a book of two pages or more reads 1 at its
+    first page and 15 at its last, so there is always another, and never
+    more than 14. The turn's own pulse -- ``powered`` for 2 ticks
+    (``signalPageChange``) -- is play, which the settle does not follow: a
+    cell that reads the lectern's signal is unjudged in the trial, and what
+    reads it through a conductor sees only its reading (fact 3 of the
+    lectern's design).
+
+    ``NBTError``, naming why, for any other block; for a lectern whose
+    state holds no book (``has_book=false``, read as 0 whatever its block
+    entity holds), one holding no book or a book of one page (a reading no
+    page turn moves), and one stored powered, which is stuck
+    (:data:`LECTERN_RESTS`) and so no source at rest; and where its block
+    entity is not read or is in a form this reader does not read."""
+    _refuse_experimental(view)
+    cell = _cell(cell)
+    state = view.state(cell)
+    if state is None:
+        raise NBTError(f"no page is turned at {cell}: "
+                       f"{view.why(cell) or 'it was not read'}")
+    state = loads_as(state)
+    if _lectern_rest(state) != "lectern":
+        raise NBTError(f"no other page is tried here of {_named_block(state)} "
+                       f"at {cell}: only of a lectern")
+    props = _properties(state)
+    if props["powered"] == "true":
+        raise NBTError(f"the lectern at {cell} is stored powered with no tick to "
+                       f"clear it, so it is no source at rest, and no page is "
+                       f"turned from it here")
+    if props["has_book"] != "true":
+        raise NBTError(f"the lectern at {cell} holds no book by its state, so it "
+                       f"reads 0 at every page, and no page turned moves it")
+    found = _lectern_open(view, cell, state)
+    if isinstance(found, Unknown):
+        raise NBTError(f"no page is turned at {cell}: {found.reason}")
+    page, pages, has_book = found
+    if not has_book or pages < 2:
+        held = ("no book in its block entity" if not has_book
+                else f"a book of {_count(pages, 'page', 'pages')}")
+        raise NBTError(f"the lectern at {cell} holds {held}, so it reads "
+                       f"{_lectern_signal(page, pages, has_book)} whatever its "
+                       f"page, and no page turned moves it")
+    readings = {_lectern_signal(page, pages)}
+    near = sorted((other for other in range(pages) if other != page),
+                  key=lambda other: (abs(other - page), other < page))
+    stored = view.block_entity(cell)
+    found = []
+    for other in near:
+        reading = _lectern_signal(other, pages)
+        if reading in readings:
+            continue
+        readings.add(reading)
+        tile = TagCompound(stored)
+        tile["Page"] = TagInt(other)
+        found.append((state, tile))
+    return tuple(found)
+
+
 def reach(view: PlanView, cells, trials) -> ReachReport:
     """Whether each net's drivers reach its loads: the circuit among
     ``cells`` settled as it stands (:func:`settle`), and again with each
-    driver of each :class:`Trial` held at its ``active`` state, every
+    driver of each :class:`Trial` held at its ``active`` state -- and,
+    where it carries a ``tile``, its cell holding that block entity, as a
+    lectern turned to another page does (:func:`other_pages`) -- every
     load's reading compared. A load no driver of its net changes is a
     :class:`Finding` ``"unreached"``, naming the driver tried and the
     reading it kept; a load none is known to change and some cannot be
@@ -6137,7 +6729,12 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
     for trial in plan:
         mine: dict = {load: [] for load in trial.loads}
         for driver in trial.drivers:
-            active = _settle(view, asked, forced={driver.cell: driver.active},
+            # A driver that leaves its cell holding another block entity --
+            # a lectern turned to another page -- is settled over a view
+            # answering that one there; the rest is the view's own.
+            over = (view if driver.tile is None
+                    else _Turned(view, {driver.cell: driver.tile}))
+            active = _settle(over, asked, forced={driver.cell: driver.active},
                              rest=rest.states)
             for each in active.unjudged:
                 unjudged.setdefault(each.cell, each)
@@ -6192,6 +6789,27 @@ def _drivers_words(view, tried) -> str:
     return f"any one of the {len(drivers)} drivers at {_cells_words(drivers)}"
 
 
+def _lecterns_among(view, tried) -> int:
+    """How many of the drivers a load was tried against are lecterns, each
+    tried turned to each page that reads otherwise (:func:`other_pages`)."""
+    return sum(1 for cell in {each.driver for each in tried}
+               if view.state(cell) is not None
+               and _lectern_rest(loads_as(view.state(cell))) == "lectern")
+
+
+def _mixed_words(view, tried) -> str:
+    """How each kind of driver among ``tried`` was tried, in a message's
+    parenthesis, where a lectern is among them."""
+    kinds = []
+    if len({each.driver for each in tried}) > (
+            _detectors_among(view, tried) + _lecterns_among(view, tried)):
+        kinds.append("a lever thrown")
+    if _detectors_among(view, tried):
+        kinds.append("a daylight detector read at its other reading")
+    kinds.append("a lectern turned to each page that reads otherwise")
+    return ", ".join(kinds)
+
+
 def _detectors_among(view, tried) -> int:
     """How many of the drivers a load was tried against are daylight
     detectors, which no hand throws: each is read at its other reading."""
@@ -6207,6 +6825,10 @@ def _drivers_tried(view, tried) -> str:
     words = _drivers_words(view, tried)
     detectors = _detectors_among(view, tried)
     drivers = len({each.driver for each in tried})
+    if _lecterns_among(view, tried):
+        if drivers == 1:
+            return f"{words} turned to each page that reads otherwise"
+        return f"{words} ({_mixed_words(view, tried)})"
     if not detectors:
         return f"{words} thrown"
     if drivers == 1:
@@ -6220,6 +6842,10 @@ def _drivers_trying(view, tried) -> str:
     words = _drivers_words(view, tried)
     detectors = _detectors_among(view, tried)
     drivers = len({each.driver for each in tried})
+    if _lecterns_among(view, tried):
+        if drivers == 1:
+            return f"turning {words} to each page that reads otherwise"
+        return f"{words} ({_mixed_words(view, tried)})"
     if not detectors:
         return f"throwing {words}"
     if drivers == 1:
@@ -6257,13 +6883,17 @@ def unreached(view: PlanView, nets, *, cells) -> list:
     net and cell, is a :class:`Finding` ``"unreached"`` for each sink no
     source of its net changes, and a :class:`Finding` ``"unjudged"`` for
     each sink whose outcome cannot be said, each source no rule here can
-    throw (anything but a lever and a daylight detector) or read, and each
-    sink with no reading -- a sink a source that could not be thrown might
-    reach is unjudged, never unreached. A daylight detector is a source no
-    hand throws, tried at its other reading (:func:`other_reading`): power 1
-    where it is written at 0, the weakest night. It never raises for what
-    it cannot judge: it names it. ``NBTError`` for a source or a sink
-    outside ``cells``."""
+    throw (anything but a lever, a daylight detector and a lectern a page
+    of which is turned) or read, and each sink with no reading -- a sink a
+    source that could not be thrown might reach is unjudged, never
+    unreached. A daylight detector is a source no hand throws, tried at its
+    other reading (:func:`other_reading`): power 1 where it is written at
+    0, the weakest night. A lectern is tried turned to each page that reads
+    otherwise (:func:`other_pages`), one trial a reading, its block entity
+    at that page, and a sink any of them changes is reached; one whose page
+    no turn moves, or that it cannot read, is a source not tried, named. It
+    never raises for what it cannot judge: it names it. ``NBTError`` for a
+    source or a sink outside ``cells``."""
     _refuse_experimental(view)
     asked = _cells_of(cells)
     inside = set(asked)
@@ -6286,12 +6916,21 @@ def unreached(view: PlanView, nets, *, cells) -> list:
                     f"{view.why(source) or 'it was not read'}")))
             elif _sensor_rest(state) == "daylight detector":
                 drivers.append(Driver(source, other_reading(state)))
+            elif _lectern_rest(state) == "lectern":
+                try:
+                    drivers += [Driver(source, *other)
+                                for other in other_pages(view, source)]
+                except NBTError as caught:
+                    untried.setdefault(name, []).append(source)
+                    findings.append(Finding("unjudged", name, source, (
+                        f"no page of the lectern is tried here: {caught}")))
             elif _family(state) != "lever":
                 untried.setdefault(name, []).append(source)
                 findings.append(Finding("unjudged", name, source, (
                     f"no rule here says what a hand does to {_named_block(state)} "
                     f"in this phase: only to a lever, and a daylight detector is "
-                    f"tried at its other reading")))
+                    f"tried at its other reading and a lectern at each page that "
+                    f"reads otherwise")))
             else:
                 drivers.append(Driver(source, worked(state)))
         loads = []

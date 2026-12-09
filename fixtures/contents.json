@@ -576,6 +576,262 @@
     "5023": 3
    }
   },
+  "lectern.book_100_page_0": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:0,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "lectern.book_100_page_50": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:50,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:50,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:50,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 8,
+    "5023": 8
+   }
+  },
+  "lectern.book_100_page_99": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:99,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:99,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"},{raw:\"17\"},{raw:\"18\"},{raw:\"19\"},{raw:\"20\"},{raw:\"21\"},{raw:\"22\"},{raw:\"23\"},{raw:\"24\"},{raw:\"25\"},{raw:\"26\"},{raw:\"27\"},{raw:\"28\"},{raw:\"29\"},{raw:\"30\"},{raw:\"31\"},{raw:\"32\"},{raw:\"33\"},{raw:\"34\"},{raw:\"35\"},{raw:\"36\"},{raw:\"37\"},{raw:\"38\"},{raw:\"39\"},{raw:\"40\"},{raw:\"41\"},{raw:\"42\"},{raw:\"43\"},{raw:\"44\"},{raw:\"45\"},{raw:\"46\"},{raw:\"47\"},{raw:\"48\"},{raw:\"49\"},{raw:\"50\"},{raw:\"51\"},{raw:\"52\"},{raw:\"53\"},{raw:\"54\"},{raw:\"55\"},{raw:\"56\"},{raw:\"57\"},{raw:\"58\"},{raw:\"59\"},{raw:\"60\"},{raw:\"61\"},{raw:\"62\"},{raw:\"63\"},{raw:\"64\"},{raw:\"65\"},{raw:\"66\"},{raw:\"67\"},{raw:\"68\"},{raw:\"69\"},{raw:\"70\"},{raw:\"71\"},{raw:\"72\"},{raw:\"73\"},{raw:\"74\"},{raw:\"75\"},{raw:\"76\"},{raw:\"77\"},{raw:\"78\"},{raw:\"79\"},{raw:\"80\"},{raw:\"81\"},{raw:\"82\"},{raw:\"83\"},{raw:\"84\"},{raw:\"85\"},{raw:\"86\"},{raw:\"87\"},{raw:\"88\"},{raw:\"89\"},{raw:\"90\"},{raw:\"91\"},{raw:\"92\"},{raw:\"93\"},{raw:\"94\"},{raw:\"95\"},{raw:\"96\"},{raw:\"97\"},{raw:\"98\"},{raw:\"99\"},{raw:\"100\"}],resolved:1b,title:{raw:\"Book of 100\"}}},count:1,id:\"minecraft:written_book\"},Page:99,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "lectern.book_15_page_0": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:0,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "lectern.book_15_page_14": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:14,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:14,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:14,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "lectern.book_15_page_7": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:7,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:7,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Book of 15\"}}},count:1,id:\"minecraft:written_book\"},Page:7,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 8,
+    "5023": 8
+   }
+  },
+  "lectern.book_16_page_0": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:0,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "lectern.book_16_page_15": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:15,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:15,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:15,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "lectern.book_16_page_8": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:8,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:8,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"},{raw:\"16\"}],resolved:1b,title:{raw:\"Book of 16\"}}},count:1,id:\"minecraft:written_book\"},Page:8,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 8,
+    "5023": 8
+   }
+  },
+  "lectern.book_1_page_0": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"}],resolved:1b,title:{raw:\"Book of 1\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"}],resolved:1b,title:{raw:\"Book of 1\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"}],resolved:1b,title:{raw:\"Book of 1\"}}},count:1,id:\"minecraft:written_book\"},Page:0,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "lectern.book_2_page_0": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"}],resolved:1b,title:{raw:\"Book of 2\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"}],resolved:1b,title:{raw:\"Book of 2\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"}],resolved:1b,title:{raw:\"Book of 2\"}}},count:1,id:\"minecraft:written_book\"},Page:0,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "lectern.book_2_page_1": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"}],resolved:1b,title:{raw:\"Book of 2\"}}},count:1,id:\"minecraft:written_book\"},Page:1,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"}],resolved:1b,title:{raw:\"Book of 2\"}}},count:1,id:\"minecraft:written_book\"},Page:1,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"}],resolved:1b,title:{raw:\"Book of 2\"}}},count:1,id:\"minecraft:written_book\"},Page:1,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "lectern.book_8_page_0": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:0,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:0,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 1,
+    "5023": 1
+   }
+  },
+  "lectern.book_8_page_4": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:4,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:4,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:4,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 9,
+    "5023": 9
+   }
+  },
+  "lectern.book_8_page_7": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:7,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:7,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"}],resolved:1b,title:{raw:\"Book of 8\"}}},count:1,id:\"minecraft:written_book\"},Page:7,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 15,
+    "5023": 15
+   }
+  },
+  "lectern.writable_15": {
+   "block": "minecraft:lectern",
+   "carried": {
+    "4903": true
+   },
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:writable_book_content\":{pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}]}},count:1,id:\"minecraft:writable_book\"},Page:7,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:writable_book_content\":{pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}]}},count:1,id:\"minecraft:writable_book\"},Page:7,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:writable_book_content\":{pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}]}},count:1,id:\"minecraft:writable_book\"},Page:7,id:\"minecraft:lectern\"}",
+   "kind": "minecraft:lectern",
+   "signal": {
+    "4903": 8,
+    "5023": 8
+   }
+  },
   "smoker.loaded": {
    "block": "minecraft:smoker",
    "carried": {
@@ -951,6 +1207,582 @@
      3,
      4
     ]
+   },
+   "painting.alban.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.alban.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.alban.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.alban.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:alban\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:aztec\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec2.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec2.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec2.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.aztec2.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:aztec2\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.bomb.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.bomb.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.bomb.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.bomb.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:bomb\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.kebab.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.kebab.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.kebab.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.kebab.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:kebab\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.meditative.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.meditative.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.meditative.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.meditative.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:meditative\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.plant.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.plant.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.plant.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.plant.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:plant\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.wasteland.east": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "given": "{Pos:[3.96875d,64.5d,-4.5d],Rotation:[90.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:1b,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "kind": "minecraft:painting",
+    "on": "east",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.wasteland.north": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.96875d],Rotation:[0.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:0b,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "kind": "minecraft:painting",
+    "on": "north",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.wasteland.south": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "given": "{Pos:[3.5d,64.5d,-4.03125d],Rotation:[180.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:2b,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "kind": "minecraft:painting",
+    "on": "south",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "painting.wasteland.west": {
+    "cell": [
+     3,
+     64,
+     -5
+    ],
+    "game": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,fall_distance:0.0d,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "given": "{Pos:[3.03125d,64.5d,-4.5d],Rotation:[270.0f,0.0f],UUID:[I;9,10,11,12],block_pos:[I;3,64,-5],facing:3b,id:\"minecraft:painting\",variant:\"minecraft:wasteland\"}",
+    "kind": "minecraft:painting",
+    "on": "west",
+    "signal": null,
+    "uuid": [
+     9,
+     10,
+     11,
+     12
+    ]
    }
   },
   "data_version": 5023,
@@ -974,6 +1806,10 @@
    },
    "minecraft:minecart": {
     "empty": "{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"minecraft:minecart\"}",
+    "slots": null
+   },
+   "minecraft:painting": {
+    "empty": "{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"minecraft:painting\"}",
     "slots": null
    }
   },
@@ -1933,6 +2769,20 @@
   }
  },
  "witnesses": {
+  "w.book_no_resolved": {
+   "block": "minecraft:lectern",
+   "effect": [
+    "kept",
+    "Book/components/minecraft:written_book_content",
+    "{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],title:{raw:\"Key\"}}"
+   ],
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],title:{raw:\"Key\"}}},count:1,id:\"minecraft:written_book\"},Page:3,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],title:{raw:\"Key\"}}},count:1,id:\"minecraft:written_book\"},Page:3,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],title:{raw:\"Key\"}}},count:1,id:\"minecraft:written_book\"},Page:3,id:\"minecraft:lectern\"}",
+   "section": "block_entity"
+  },
   "w.chest_cart_slot_past_size": {
    "block": null,
    "effect": [
@@ -1997,6 +2847,20 @@
     "5023": "{Items:[{Slot:0b,count:64,id:\"minecraft:ender_pearl\"}],TransferCooldown:-1,components:{},id:\"minecraft:hopper\"}"
    },
    "given": "{Items:[{Slot:0b,count:64,id:\"minecraft:ender_pearl\"}],id:\"minecraft:hopper\"}",
+   "section": "block_entity"
+  },
+  "w.page_past_book": {
+   "block": "minecraft:lectern",
+   "effect": [
+    "set",
+    "Page",
+    "14"
+   ],
+   "game": {
+    "4903": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Key\"}}},count:1,id:\"minecraft:written_book\"},Page:14,components:{},id:\"minecraft:lectern\"}",
+    "5023": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Key\"}}},count:1,id:\"minecraft:written_book\"},Page:14,components:{},id:\"minecraft:lectern\"}"
+   },
+   "given": "{Book:{components:{\"minecraft:written_book_content\":{author:\"Heaton Voxel\",pages:[{raw:\"1\"},{raw:\"2\"},{raw:\"3\"},{raw:\"4\"},{raw:\"5\"},{raw:\"6\"},{raw:\"7\"},{raw:\"8\"},{raw:\"9\"},{raw:\"10\"},{raw:\"11\"},{raw:\"12\"},{raw:\"13\"},{raw:\"14\"},{raw:\"15\"}],resolved:1b,title:{raw:\"Key\"}}},count:1,id:\"minecraft:written_book\"},Page:20,id:\"minecraft:lectern\"}",
    "section": "block_entity"
   },
   "w.slot_past_size": {

@@ -40,7 +40,7 @@ and ``proven.py`` are read, never written.
   lamp and torch lit exactly where the dial and the key agree and every
   comparator's stored output, at rest and 30 ticks on, the rule's own
   arithmetic; the twin failing ``opens`` in every copy, its lamp dark.
-* ``SweepTests``: ``fixtures/redstone.json`` holding all fourteen sweeps
+* ``SweepTests``: ``fixtures/redstone.json`` holding all seventeen sweeps
   the code names, the two trapdoor sweeps among them, with ``NEW_SWEEPS``
   empty.
 
@@ -878,17 +878,18 @@ class LockTests(unittest.TestCase):
 class SweepTests(unittest.TestCase):
     """The committed signal-model fixture, holding every sweep."""
 
-    def test_the_committed_fixture_holds_all_fourteen_sweeps(self):
+    def test_the_committed_fixture_holds_all_seventeen_sweeps(self):
         """``NEW_SWEEPS`` is empty: ``fixtures/redstone.json`` holds the
-        fourteen sweeps the code names, in their order, each with cases --
+        seventeen sweeps the code names, in their order, each with cases --
         the two that ask of the trapdoor, ``trapdoor_update`` and
         ``trapdoor_settle``, vendored by ``python tools/probe_redstone.py
-        --version 26.3`` on 2026-11-30, among them -- so the probe's gate 4
-        lets no sweep be new, and ``expected_sweeps`` of nothing is every
-        one."""
+        --version 26.3`` on 2026-11-30, among them, and the lectern's and
+        the bulb's three after them -- so the probe's gate 4 lets no sweep
+        be new, and ``expected_sweeps`` of nothing is every one."""
         self.assertEqual(redstone_cases.NEW_SWEEPS, ())
-        self.assertEqual(len(redstone_cases.SWEEPS), 14)
-        self.assertEqual(redstone_cases.SWEEPS[-2:], ("trapdoor_update", "trapdoor_settle"))
+        self.assertEqual(len(redstone_cases.SWEEPS), 17)
+        self.assertEqual(redstone_cases.SWEEPS[12:14],
+                         ("trapdoor_update", "trapdoor_settle"))
         with open(redstone_cases.FIXTURE_REDSTONE, encoding="utf-8") as handle:
             data = json.load(handle)
         self.assertEqual(tuple(data["sweeps"]), redstone_cases.SWEEPS)

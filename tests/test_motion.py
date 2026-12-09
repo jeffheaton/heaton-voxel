@@ -1778,6 +1778,65 @@ class FlightTests(unittest.TestCase):
         earlier = [done.result.to_destroy for done in flown.replayed[:4 * (d - 1)]]
         self.assertEqual(earlier, [()] * (4 * (d - 1)))
 
+    def test_upright_a_block_ahead_of_the_sticky_column_strands_it_short(self):
+        """The upright engine flying up, as ``describe()`` words it: the
+        motion model's answer alone, since no run put a block in an upright
+        corridor."""
+        d = 3
+        for y in range(5, d + 5):
+            with self.subTest(y=y):
+                flown = motion.flight(view_of({**_upright(d), at(1, y): COBBLE}),
+                                      UPRIGHT_UP, (0, 1, 0), limit=8)
+                self.assertEqual(flown.cycles, d - 1)
+                self.jammed(flown, at(1, d + 1), at(1, d + 5))
+                self.assertEqual(flown.view.state(at(1, d + 4)).name, COBBLE)
+                self.assertEqual(flown.view.state(at(0, d + 6)), state(LEVER_WEST))
+                for cell, block in _upright_engine(d - 1).items():
+                    self.assertEqual(flown.view.state(cell), state(block), cell)
+
+    def test_upright_a_block_ahead_of_the_observer_column_moves_the_lamp(self):
+        """Flying up, a block ahead of the observer column takes the lamp's
+        cell and pushes the lamp into the top lever's, which pops: the
+        motion model's answer alone, as ``describe()`` says."""
+        d = 3
+        lamp = "minecraft:redstone_lamp[lit=false]"
+        for y in range(5, d + 5):
+            with self.subTest(y=y):
+                flown = motion.flight(view_of({**_upright(d), at(0, y): COBBLE}),
+                                      UPRIGHT_UP, (0, 1, 0), limit=8)
+                self.assertEqual(flown.cycles, d)
+                self.jammed(flown, at(1, d + 2), at(1, d + 5))
+                self.assertEqual(flown.view.state(at(0, d + 6)), state(lamp))
+                self.assertEqual(flown.view.state(at(0, d + 5)).name, COBBLE)
+                self.assertIsInstance(flown.replayed[-1].result, motion.Blocked)
+                destroyed = [done.result.to_destroy
+                             for done in flown.replayed[:-1]]
+                self.assertEqual(destroyed[4 * (d - 1)], (at(0, d + 6),))
+                self.assertEqual([cells for i, cells in enumerate(destroyed)
+                                  if i != 4 * (d - 1)], [()] * (len(destroyed) - 1))
+                for cell, block in _upright_engine(d).items():
+                    self.assertEqual(flown.view.state(cell), state(block), cell)
+
+    def test_upright_down_a_block_ahead_of_the_observer_column_pops_the_lever(self):
+        """Flying down from the top dock, a block ahead of the observer
+        column is pushed into the bottom lever's cell and pops it: the
+        motion model's answer alone, as ``describe()`` says."""
+        d = 3
+        high = {**{c: b for c, b in _upright(d).items()
+                   if c not in _upright_engine(0)}, **_upright_engine(d)}
+        for y in range(1, d + 1):
+            with self.subTest(y=y):
+                flown = motion.flight(view_of({**high, at(1, y): COBBLE}),
+                                      _upright_down(d), (0, -1, 0), limit=8)
+                self.assertEqual(flown.cycles, d)
+                self.jammed(flown, at(0, 3), at(0, 0))
+                self.assertEqual(flown.view.state(at(1, 0)).name, COBBLE)
+                self.assertIsInstance(flown.replayed[-1].result, motion.Blocked)
+                destroyed = [done.result.to_destroy
+                             for done in flown.replayed[:-1]]
+                self.assertEqual(destroyed[4 * (d - 1)], (at(1, 0),))
+                self.assertEqual(sum(1 for cells in destroyed if cells), 1)
+
     def test_a_chest_in_the_corridor_stops_it_short(self):
         flown = motion.flight(view_of(_level(3, extra={at(6, 1, 1): CHEST})),
                               LEVEL_OUT, (1, 0, 0), limit=8)

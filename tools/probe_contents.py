@@ -35,7 +35,8 @@ has it and the vanilla pack itself where that is one, and the lookup is
   block and saved (``once``), loaded and saved again (``twice``), every
   problem reported on the way, and what a comparator reads of it where its
   kind gives a reading: a crafter's own count, a chiseled bookshelf's last
-  slot and one, any other container's fill;
+  slot and one, a lectern's page where it holds a book, any other
+  container's fill;
 * ``stacks`` -- each given stack read and written by ``ItemStack.CODEC``,
   and the most it holds;
 * the plain sweep -- every item the game has, at 1 and at its most,
@@ -57,9 +58,9 @@ directory it runs in; the newest is asked last, with every older game's
 answers for its fixer (:func:`ask_games`). An answer is read back whole
 (:func:`read_answer`): every entry of the request answered once, in order,
 under its own name, each holding exactly its fields. Unless
-``--skip-entities``, the newest game is also asked about item frames and
-minecarts inside its own test server, since an entity needs a level to
-exist: the sweep kind ``entities`` of ``tools/gametest/Bench.java``, through
+``--skip-entities``, the newest game is also asked about item frames,
+minecarts and paintings inside its own test server, since an entity needs
+a level to exist: the sweep kind ``entities`` of ``tools/gametest/Bench.java``, through
 ``game_harness.run`` (:func:`ask_entities`), whose answers name the driver
 by its sha256.
 
@@ -208,6 +209,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -427,13 +429,18 @@ public class ContentsProbe {
      * What a comparator reads of a block entity, where its kind gives a
      * reading: a crafter its own count (CrafterBlock.getAnalogOutputSignal),
      * a chiseled bookshelf its last slot and one
-     * (ChiseledBookShelfBlock.getAnalogOutputSignal), any other container
-     * its fill (AbstractContainerMenu.getRedstoneSignalFromBlockEntity); null
-     * for any other kind (javap, 26.3 and 26.2).
+     * (ChiseledBookShelfBlock.getAnalogOutputSignal), a lectern holding a
+     * book its page (LecternBlockEntity.getRedstoneSignal, which
+     * LecternBlock.getAnalogOutputSignal gives where the state has a book;
+     * null for a lectern with none), any other container its fill
+     * (AbstractContainerMenu.getRedstoneSignalFromBlockEntity); null for
+     * any other kind (javap, 26.3 and 26.2).
      */
     static Integer reading(BlockEntity entity) {
         if (entity instanceof CrafterBlockEntity crafter)
             return crafter.getRedstoneSignal();
+        if (entity instanceof LecternBlockEntity lectern)
+            return lectern.hasBook() ? lectern.getRedstoneSignal() : null;
         if (entity instanceof ChiseledBookShelfBlockEntity shelf)
             return shelf.getLastInteractedSlot() + 1;
         if (entity instanceof Container)
@@ -1415,7 +1422,7 @@ def read_entities(result, cases: list, bench: str) -> dict:
 
 
 def ask_entities(game: Game, *, keep: bool = False) -> dict:
-    """The newest game's answers about item frames and minecarts
+    """The newest game's answers about item frames, minecarts and paintings
     (:func:`read_entities`), asked in its own test server by the sweep kind
     ``entities`` of ``tools/gametest/Bench.java`` through
     ``game_harness.run``: each case loaded as the game's entity storage
@@ -2038,18 +2045,36 @@ def fix_faults(games, answers: dict) -> tuple:
     return faults, carried
 
 
+def _empty_occupant(occupant) -> bool:
+    """Whether ``occupant`` is an empty case of its kind, one its template
+    is read from: its intent holds nothing but what every value of its
+    kind writes (``contents._ALWAYS_INTENT``: a painting's variant), so
+    the kind's template is its save less its placement and those keys."""
+    return set(occupant.intent()) <= set(contents._ALWAYS_INTENT[occupant.kind])
+
+
+def _template_keys(kind: str) -> tuple:
+    """The keys an entity kind's save is read less of for its template:
+    its placement (``contents._PLACEMENT``) and the intent every value of
+    it writes (``contents._ALWAYS_INTENT``)."""
+    return tuple(contents._PLACEMENT[kind]) + tuple(contents._ALWAYS_INTENT[kind])
+
+
 def entity_templates(entities: dict) -> dict:
     """``{kind: SNBT}``: each entity kind's template, read from its first
-    empty case in the corpus's order (an occupant with no intent): the
-    newest game's save of it less the kind's placement keys
-    (``contents._PLACEMENT``). A kind with no such answer is left out."""
+    empty case in the corpus's order (:func:`_empty_occupant`: an occupant
+    with no intent, or a painting with its variant alone): the newest
+    game's save of it less the kind's placement keys
+    (``contents._PLACEMENT``) and the intent every value of it writes
+    (``contents._ALWAYS_INTENT``). A kind with no such answer is left
+    out."""
     said = _named(entities["answers"])
     found = {}
     for case in contents_cases.ENTITY_CASES:
         occupant = case.make()
         answer = said.get(case.name)
-        if occupant.intent() or occupant.kind in found or answer is None \
-                or answer["once"] is None:
+        if not _empty_occupant(occupant) or occupant.kind in found \
+                or answer is None or answer["once"] is None:
             continue
         try:
             once = _parsed(answer["once"])
@@ -2057,7 +2082,7 @@ def entity_templates(entities: dict) -> dict:
             continue
         if isinstance(once, TagCompound):
             found[occupant.kind] = _less_text(answer["once"],
-                                              tuple(contents._PLACEMENT[occupant.kind]))
+                                              _template_keys(occupant.kind))
     return found
 
 
@@ -2090,7 +2115,7 @@ def entity_faults(newest, entities: dict) -> list:
     for case in contents_cases.ENTITY_CASES:
         occupant = case.make()
         answer = said.get(case.name)
-        if occupant.intent() or answer is None or answer["once"] is None:
+        if not _empty_occupant(occupant) or answer is None or answer["once"] is None:
             continue
         try:
             once = _parsed(answer["once"])
@@ -2098,7 +2123,7 @@ def entity_faults(newest, entities: dict) -> list:
             continue
         if isinstance(once, TagCompound):
             empties.setdefault(occupant.kind, {})[case.name] = _less_text(
-                answer["once"], tuple(contents._PLACEMENT[occupant.kind]))
+                answer["once"], _template_keys(occupant.kind))
     templates = {}
     for kind in contents.ENTITY_KINDS:
         found = empties.get(kind, {})
@@ -2404,8 +2429,9 @@ def carried(kind: str, data_version: int) -> bool:
 
 def entity_empty(kind: str, data_version: int):
     """The game's own empty entity of ``kind`` at ``data_version``, less the
-    keys its placement writes, as a fresh ``TagCompound``; None where none
-    was read."""
+    keys its placement writes and the intent every value of its kind
+    writes (a painting's ``variant``), as a fresh ``TagCompound``; None
+    where none was read."""
     return _template(_ENTITY_EMPTY, (kind, data_version))
 
 
@@ -2507,7 +2533,8 @@ def compose_facts(document: dict) -> str:
                   if case["kind"] == kind))
                   for kind in kinds for older in versions[:-1])),
               "#: ``{(kind, DataVersion): SNBT}``: the game's own save of an empty entity",
-              "#: of ``kind``, less the keys its placement writes.",
+              "#: of ``kind``, less the keys its placement writes and the intent every",
+              "#: value of its kind writes (a painting's ``variant``).",
               *_mapping_lines("_ENTITY_EMPTY", (((kind, entities["data_version"]),
                                                   held["empty"])
                                                  for kind, held in (entities or {}).get(

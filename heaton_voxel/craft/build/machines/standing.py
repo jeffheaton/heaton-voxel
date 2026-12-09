@@ -369,6 +369,15 @@ _HOPPER_CART = Occupant.minecart("hopper").kind
 _FRAMES = tuple(Occupant.item_frame(on="down", glow=glow).kind
                 for glow in (False, True))
 
+#: A painting's id, read off the value the same way: what hangs by a
+#: ``facing`` of its own (``Direction.LEGACY_ID_CODEC_2D``: south 0, west
+#: 1, north 2, east 3; ``Painting.addAdditionalSaveData``, javap 26.3)
+#: where a frame hangs by its ``Facing``.
+_PAINTING = Occupant.painting("kebab", on="north").kind
+
+#: The ways a painting faces by its stored ``facing`` byte.
+_FACING_2D = ("south", "west", "north", "east")
+
 #: The entity a hopper takes up lying over it: an item lying in the world
 #: (``ItemEntity``, which ``HopperBlockEntity.getItemsAtAndAbove`` asks the
 #: level for, javap 26.3) -- the only entity a full block over a block
@@ -2131,20 +2140,28 @@ def _beings(view, placed) -> dict:
     return found
 
 
-def _faces(tag) -> str | None:
+def _faces(tag, ident=None) -> str | None:
     """The way a stored item frame faces by its ``Facing`` byte, as the
     game reads one (``Direction.LEGACY_ID_CODEC``: down 0, up 1, north 2,
-    south 3, west 4, east 5), or None where it holds no such byte."""
-    facing = tag.get("Facing") if hasattr(tag, "get") else None
+    south 3, west 4, east 5), or None where it holds no such byte; with
+    ``ident`` a painting's id, the way a stored painting faces by its
+    ``facing`` byte (``Direction.LEGACY_ID_CODEC_2D``: south 0, west 1,
+    north 2, east 3), or None where it holds no such byte -- stricter than
+    the game, which reads a painting holding none as facing south."""
+    if ident == _PAINTING:
+        key, ways = "facing", _FACING_2D
+    else:
+        key, ways = "Facing", FACINGS
+    facing = tag.get(key) if hasattr(tag, "get") else None
     if (isinstance(facing, int) and not isinstance(facing, bool)
-            and 0 <= facing < len(FACINGS)):
-        return FACINGS[int(facing)]
+            and 0 <= facing < len(ways)):
+        return ways[int(facing)]
     return None
 
 
 def _hung_in(tag) -> tuple | None:
-    """The cell a stored item frame's ``block_pos`` names -- where the game
-    hangs it once loaded, when that is within 16 blocks of the cell its
+    """The cell a stored item frame's or painting's ``block_pos`` names --
+    where the game hangs it once loaded, when that is within 16 blocks of the cell its
     ``Pos`` falls in (``BlockAttachedEntity.readAdditionalSaveData``, javap
     26.3) -- or None where it names none as three whole numbers."""
     block = tag.get("block_pos") if hasattr(tag, "get") else None
@@ -2155,13 +2172,14 @@ def _hung_in(tag) -> tuple | None:
 
 def _as_ruled(being: _Being, occupant) -> bool:
     """Whether ``being`` stands as its rule stands ``occupant`` in the
-    cell it stands in, whatever it holds: of its id, and an item frame
-    facing its way and hung by its ``block_pos`` in that very cell."""
+    cell it stands in, whatever it holds: of its id, and an item frame or
+    a painting facing its way and hung by its ``block_pos`` in that very
+    cell."""
     if being.ident != occupant.kind:
         return False
     if not occupant.hangs:
         return True
-    return (_faces(being.tag) == occupant.facing
+    return (_faces(being.tag, being.ident) == occupant.facing
             and _hung_in(being.tag) == being.cell)
 
 
@@ -2282,10 +2300,10 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
 
     Each occupant (``world_entities()``) has exactly one entity of its id
     standing in its cell -- the cell its ``Pos`` falls in -- and an item
-    frame faces its way and is hung by its ``block_pos`` in that very cell,
-    since a comparator reads a frame only alone and the game hangs one
-    where its ``block_pos`` says. Where ``held`` (``{cell: how}``) names
-    the cell, what it holds is compared too, ``"exact"`` or ``"typed"``
+    frame or a painting faces its way and is hung by its ``block_pos`` in
+    that very cell, since a comparator reads a frame only alone and the
+    game hangs either where its ``block_pos`` says. Where ``held``
+    (``{cell: how}``) names the cell, what it holds is compared too, ``"exact"`` or ``"typed"``
     (:func:`_occupant_held`). With ``strangers``, every other entity in the
     claim is a complaint: one the rule does not hold."""
     complaints: list = []
@@ -2305,7 +2323,7 @@ def _occupants_said(placed, beings: dict, save, dimension, *, held=None,
             continue
         being = mine[0]
         if occupant.hangs:
-            faces = _faces(being.tag)
+            faces = _faces(being.tag, being.ident)
             if faces != occupant.facing:
                 complaints.append(
                     f"{cell}: the {kind} there faces "

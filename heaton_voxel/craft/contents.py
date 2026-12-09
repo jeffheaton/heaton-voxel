@@ -1,7 +1,8 @@
 """What a block or an entity holds, as values with no world in them: a stack
-of items (:class:`Stack`), what one block entity holds (:class:`Contents`),
-and an item frame or a minecart in a cell (:class:`Occupant`, with
-:class:`Placed` for one read back).
+of items (:class:`Stack`), a book a lectern holds (:class:`Book`), what one
+block entity holds (:class:`Contents`), and an item frame, a minecart or a
+painting in a cell (:class:`Occupant`, with :class:`Placed` for one read
+back).
 
 Each value is immutable, hashable and picklable, and built by constructors
 named by what it holds::
@@ -11,8 +12,10 @@ named by what it holds::
     Contents.hopper([Stack("iron_ingot", 64)], cooldown=0)
     Contents.furnace(input=Stack("raw_iron", 8), fuel=Stack("coal", 2))
     Contents.comparator(5)
+    Contents.lectern(Book(15, title="Key"), page=7)
     Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)
     Occupant.minecart("hopper", [Stack("iron_ingot", 64)])
+    Occupant.painting("kebab", on="south")
 
 **Written as the game stores it.** ``nbt(data_version)`` is the game's own
 empty block entity or entity of the value's kind at that DataVersion, read
@@ -40,6 +43,13 @@ id is in their words. A stack here holds no more than its size, though the
 game keeps 64 ender pearls in one slot: no player makes that stack, and a
 sorter counted for stacks of 16 would misread it.
 
+**A lectern holds a book** (:meth:`Contents.lectern`, :class:`Book`): a
+written book whose pages are its own numbers, written ``resolved`` as the
+game leaves one, open at a page the game would not move as it loads it
+(``LecternBlockEntity.loadAdditional`` clamps ``Page`` to the book; javap,
+26.3), or a writable one. What it reads is
+``LecternBlockEntity.getRedstoneSignal``'s float32 arithmetic.
+
 **What a comparator reads** is the static model's arithmetic, the game's
 own float32 ``getRedstoneSignalFromContainer``
 (:func:`~heaton_voxel.craft.redstone.container_strength` and
@@ -51,7 +61,10 @@ value's ``signal()`` its reading.
 **Read back as the game rewrites it.** :meth:`Contents.read` and
 :meth:`Occupant.read` take a block entity or an entity as stored. A frame's
 yaw and pitch come from its ``Facing`` alone, since the game sets them from
-it on load (``ItemFrame.readAdditionalSaveData``, javap, 26.3); a cart's
+it on load (``ItemFrame.readAdditionalSaveData``, javap, 26.3); a
+painting's ``Pos``, ``Rotation`` and ``Motion`` are play state, its place
+and its yaw set from its ``block_pos`` and ``facing`` as it loads
+(``Painting.readAdditionalSaveData``, ``HangingEntity.setDirection``); a cart's
 motion, whether it is on the ground, how far it has fallen, where in its
 cell it stands, which way it faces and whether the game has turned it
 round are play state, held to their types and not compared, and so is what
@@ -103,10 +116,12 @@ from .item_registry import (
     lacks,
     max_stack_size,
 )
-from .redstone import OPPOSITE, STEP, container_strength, least_count
+from .redstone import OPPOSITE, STEP, _f32, container_strength, least_count
 
-__all__ = ["CONTAINERS", "COMPONENTS", "Contents", "ENTITY_KINDS", "FACINGS",
-           "KINDS", "MINECART_KINDS", "Occupant", "Placed", "Stack",
+__all__ = ["BOOK_PAGES", "Book", "CONTAINERS", "COMPONENTS", "Contents",
+           "ENTITY_KINDS", "FACINGS",
+           "KINDS", "MINECART_KINDS", "Occupant", "PAINTING_VARIANTS",
+           "Placed", "Stack",
            "container_signal", "entity_version_fault", "kind_of", "noun",
            "version_fault"]
 
@@ -138,13 +153,30 @@ CONTAINERS = ("minecraft:barrel", "minecraft:blast_furnace", "minecraft:brewing_
               "minecraft:furnace", "minecraft:hopper", "minecraft:smoker",
               "minecraft:trapped_chest")
 
-#: The entity types an :class:`Occupant` is: the two item frames and the
-#: plain, chest and hopper minecarts.
+#: The entity types an :class:`Occupant` is: the two item frames, the
+#: plain, chest and hopper minecarts, and the painting.
 ENTITY_KINDS = ("minecraft:chest_minecart", "minecraft:glow_item_frame",
-                "minecraft:hopper_minecart", "minecraft:item_frame", "minecraft:minecart")
+                "minecraft:hopper_minecart", "minecraft:item_frame", "minecraft:minecart",
+                "minecraft:painting")
 
-#: The item components a stack carries: its name, alone.
-COMPONENTS = ("minecraft:custom_name",)
+#: The item components a value here writes: a stack's name, and a book's
+#: content, written or writable (:class:`Book`).
+COMPONENTS = ("minecraft:custom_name", "minecraft:writable_book_content",
+              "minecraft:written_book_content")
+
+#: The components a :class:`Stack` carries: its name, alone. A book's
+#: content is a :class:`Book`'s to write.
+_STACK_COMPONENTS = ("minecraft:custom_name",)
+
+#: The most pages a book holds: a writable book's own cap
+#: (``WritableBookContent.MAX_PAGES``, 100, javap, 26.3), which signing
+#: carries into the written book it makes.
+BOOK_PAGES = 100
+
+#: The most UTF-16 units a written book's title holds
+#: (``WrittenBookContent``'s title codec, ``Codec.string(0, 32)``, javap,
+#: 26.3).
+_TITLE_MOST = 32
 
 #: The six sides of a cell, in the game's ``Direction`` order, whose index
 #: is the ``Facing`` byte a frame stores (``Direction.LEGACY_ID_CODEC``,
@@ -163,6 +195,46 @@ _CUSTOM_NAME = "minecraft:custom_name"
 _FRAME = "minecraft:item_frame"
 _GLOW_FRAME = "minecraft:glow_item_frame"
 _FRAMES = (_FRAME, _GLOW_FRAME)
+_PAINTING = "minecraft:painting"
+
+#: The entities that hang on a side of their cell, by a ``block_pos``
+#: (``BlockAttachedEntity``): the two item frames and the painting.
+_HANGING = (*_FRAMES, _PAINTING)
+
+#: The painting variants a value hangs, each one block square
+#: (``width`` and ``height`` 1 in the 26.3 jar's
+#: ``data/minecraft/painting_variant/``, read 2026-12-03), in the order of
+#: their names. A structure places an even-sized painting a block off: its
+#: placement resets the painting's block from its ``Pos``
+#: (``StructureTemplate.placeEntities``, ``Painting.snapTo``, javap 26.3),
+#: and the center of an even side lies on a cell's edge. The bench places
+#: by structure, so no other variant has been, or can be, run.
+PAINTING_VARIANTS = tuple(f"minecraft:{path}" for path in (
+    "alban", "aztec", "aztec2", "bomb", "kebab", "meditative", "plant",
+    "wasteland"))
+
+#: The sides of its cell a painting hangs on: the four of the compass,
+#: since the game turns a painting only about the vertical
+#: (``HangingEntity.setDirection`` refuses a vertical one, javap 26.3).
+_PAINTING_SIDES = ("north", "south", "west", "east")
+
+#: A painting's stored ``facing`` byte by the way it faces
+#: (``Direction.LEGACY_ID_CODEC_2D``, a byte of ``get2DDataValue``: south
+#: 0, west 1, north 2, east 3; javap 26.3).
+_FACING_2D = ("south", "west", "north", "east")
+_LECTERN = "minecraft:lectern"
+_WRITTEN_BOOK = "minecraft:written_book"
+_WRITABLE_BOOK = "minecraft:writable_book"
+_WRITTEN_CONTENT = "minecraft:written_book_content"
+_WRITABLE_CONTENT = "minecraft:writable_book_content"
+
+#: What a lectern's block entity writes beyond its empty one where it holds
+#: a book, each with its tag type: the book, and the page it is open at,
+#: which the game writes beside every book, page 0 too
+#: (``LecternBlockEntity.saveAdditional``, javap, 26.3). Kept apart from
+#: :data:`_INTENT`, whose keys a kind's empty block entity holds at their
+#: defaults: an empty lectern holds neither.
+_LECTERN_INTENT = MappingProxyType({"Book": TagCompound, "Page": TagInt})
 
 #: Each minecart's entity type by its word, and back.
 _CART = MappingProxyType({"plain": "minecraft:minecart",
@@ -203,11 +275,13 @@ _SLOTS = MappingProxyType({kind: _slots_held(block)
 _READ_EMPTY = ("minecraft:chiseled_bookshelf", "minecraft:crafter")
 
 #: The kinds outside :data:`CONTAINERS` that hold items in the game, which
-#: no contents case lays: a crafter's nine slots and a chiseled bookshelf's
-#: six (containers to the game, ``block_entity_of``), and a lectern's book,
-#: which its block entity saves as ``Book`` through the stack codec without
-#: being a container (``LecternBlockEntity.saveAdditional``). No other
-#: kind outside the containers saves a stack (javap, 26.3 and 26.2).
+#: no container constructor lays: a crafter's nine slots and a chiseled
+#: bookshelf's six (containers to the game, ``block_entity_of``), which no
+#: contents case lays at all, and a lectern's book, which its block entity
+#: saves as ``Book`` through the stack codec without being a container
+#: (``LecternBlockEntity.saveAdditional``) and :meth:`Contents.lectern`
+#: lays, so :meth:`Contents.container` points there. No other kind outside
+#: the containers saves a stack (javap, 26.3 and 26.2).
 _HOLDS_UNLAID = ("minecraft:chiseled_bookshelf", "minecraft:crafter",
                  "minecraft:lectern")
 
@@ -246,16 +320,35 @@ _BURN_RECORD = ("RecipesUsed", "cooking_total_time", "lit_total_time",
                 "speed_multiplier")
 
 #: The keys an occupant's intent writes, with their tag types, and the
-#: game's own value for each (an empty frame writes no ``Item``).
+#: game's own value for each (an empty frame writes no ``Item``). A
+#: painting's ``variant`` has none: every painting holds one, which its
+#: intent writes always (:data:`_ALWAYS_INTENT`).
 _ENTITY_INTENT = MappingProxyType({"Item": TagCompound, "ItemRotation": TagByte,
                                    "Fixed": TagByte, "Invisible": TagByte,
-                                   "Items": TagList, "Enabled": TagByte})
+                                   "Items": TagList, "Enabled": TagByte,
+                                   "variant": TagString})
 _ENTITY_DEFAULTS = MappingProxyType({"ItemRotation": 0, "Fixed": 0,
                                      "Invisible": 0, "Items": [], "Enabled": 1})
 
-#: The keys each entity kind's placement writes, which its template lacks.
+#: The intent keys each entity kind writes in every value of it, which its
+#: template therefore lacks as it lacks its placement: a painting's
+#: ``variant``, which ``Painting.addAdditionalSaveData`` saves whatever the
+#: painting is (``VariantUtils.writeVariant``, javap 26.3), so no painting
+#: is empty of it. The probe reads a kind's template off a case whose
+#: intent holds these alone, less these and its placement.
+_ALWAYS_INTENT = MappingProxyType({
+    kind: ("variant",) if kind == _PAINTING else () for kind in ENTITY_KINDS})
+
+#: The keys each entity kind's placement writes, which its template lacks:
+#: a frame's ``Facing`` and a painting's ``facing`` (a byte of the
+#: game's 3D and 2D orders), and for both the ``Pos``, ``Rotation`` and
+#: ``block_pos`` the game computes from that facing and their cell; a
+#: cart's ``OnGround`` and ``Pos``; and every kind's ``UUID``.
 _PLACEMENT = MappingProxyType({
-    kind: (("Facing", "Pos", "Rotation", "UUID", "block_pos") if kind in _FRAMES
+    kind: (("Facing", "Pos", "Rotation", "UUID", "block_pos")
+           if kind in _FRAMES
+           else ("Pos", "Rotation", "UUID", "block_pos", "facing")
+           if kind == _PAINTING
            else ("OnGround", "Pos", "UUID"))
     for kind in ENTITY_KINDS})
 
@@ -288,11 +381,12 @@ _POSITION = ("keepPacked", "x", "y", "z")
 
 #: How far a frame's center stands from its cell's center toward the block
 #: it hangs on (``ItemFrame`` and ``HangingEntity.recalculateBoundingBox``,
-#: javap, 26.3).
+#: javap, 26.3), and a painting's (``Painting.calculateBoundingBox``).
 _HUNG = 0.46875
 
 #: A frame's yaw by the way it faces (``Direction.get2DDataValue() * 90``),
-#: and its pitch facing up or down (``ItemFrame.setDirection``, javap, 26.3).
+#: and its pitch facing up or down (``ItemFrame.setDirection``, javap, 26.3);
+#: a painting's yaw the same (``HangingEntity.setDirection``).
 _YAW = MappingProxyType({"south": 0.0, "west": 90.0, "north": 180.0,
                          "east": 270.0})
 _PITCH = MappingProxyType({"up": -90.0, "down": 90.0})
@@ -502,13 +596,17 @@ def _name_text(value) -> str:
 
 def _component(name) -> str:
     """The whole id of a component a stack may carry, or its refusal: the
-    item checks' for an id the game does not save, and this module's for
-    one no contents case carries."""
+    item checks' for an id the game does not save, this module's for one
+    no contents case carries, and for a book's content, which a
+    :class:`Book` writes and a stack does not carry."""
     if isinstance(name, str):
         whole = name if ":" in name else f"{_NAMESPACE}:{name}"
-        if whole in COMPONENTS:
+        if whole in _STACK_COMPONENTS:
             return whole
     whole = _checked(name, "component")
+    if whole in COMPONENTS and whole not in _STACK_COMPONENTS:
+        raise NBTError(f"{whole} is a book's content, which Book writes: a "
+                       f"Stack carries {_listed(_STACK_COMPONENTS)} alone")
     if whole not in COMPONENTS:
         raise NBTError(f"{whole} is a component no contents case carries, so "
                        f"nothing here writes it until tools/probe_contents.py "
@@ -859,10 +957,10 @@ class Stack:
                                f"{type(components).__name__}")
             named = {}
             for key, value in components.items():
-                if key not in COMPONENTS:
+                if key not in _STACK_COMPONENTS:
                     raise NBTError(f"a stack read here carries "
-                                   f"{_listed(COMPONENTS)} alone, and this one "
-                                   f"carries {key!r}")
+                                   f"{_listed(_STACK_COMPONENTS)} alone, and this "
+                                   f"one carries {key!r}")
                 if not isinstance(value, TagString):
                     raise NBTError(f"{key} is text, not {value!r}")
                 named[key] = str(value)
@@ -898,6 +996,279 @@ def _rebuilt_stack(item, count, components) -> Stack:
 
 
 # --------------------------------------------------------------------------
+# Book
+# --------------------------------------------------------------------------
+
+
+def _book_text(value, what: str, most: int | None = None) -> str:
+    """``value`` as a book's ``what`` -- its title or its author -- or the
+    refusal of it: text, at most ``most`` UTF-16 units where that is given,
+    holding no character SNBT writes as it stands that no canonical text
+    holds."""
+    if not isinstance(value, str):
+        raise TypeError(f"a book's {what} is text, not {value!r}")
+    for ch in value:
+        if ch in _UNWRITTEN or 0xD800 <= ord(ch) <= 0xDFFF:
+            raise NBTError(
+                f"a book's {what} {value!r} holds U+{ord(ch):04X}, which SNBT "
+                f"writes as it stands, so its canonical text would not be one "
+                f"line of printable text")
+    if most is not None and len(value.encode("utf-16-le", "surrogatepass")) // 2 > most:
+        raise NBTError(f"a book's {what} is at most {most} characters, which the "
+                       f"game's codec refuses past, not {value!r}")
+    return str(value)
+
+
+def _book_pages(pages) -> int:
+    """``pages`` as a book's page count, or the refusal of it."""
+    if isinstance(pages, bool) or not isinstance(pages, int):
+        raise TypeError(f"a book's pages are a whole number of them, not {pages!r}")
+    if not 1 <= pages <= BOOK_PAGES:
+        raise NBTError(f"a book holds 1 to {BOOK_PAGES} pages, not {pages}: a "
+                       f"book of none has no page to open at (the game reads "
+                       f"it 15, as a book of one page), and a writable book "
+                       f"holds {BOOK_PAGES} at most")
+    return int(pages)
+
+
+def _page_list(pages: int) -> TagList:
+    """A book's ``pages``: each page its own number as the game's header
+    shows it, 1 to ``pages``, as the game's ``Filterable`` codec writes a
+    page with no filtered text (``{raw: ...}``, javap, 26.3)."""
+    return TagList([_compound([("raw", TagString(str(number)))])
+                    for number in range(1, pages + 1)], TAG_COMPOUND)
+
+
+def _read_pages(value) -> int:
+    """How many pages a stored ``pages`` list holds, where each is its own
+    number from 1 as :func:`_page_list` writes them; an NBTError
+    otherwise."""
+    if not isinstance(value, TagList):
+        raise NBTError(f"a book's 'pages' is a list, not {type(value).__name__}")
+    for number, page in enumerate(value, 1):
+        if not (isinstance(page, TagCompound) and list(page) == ["raw"]
+                and isinstance(page["raw"], TagString)
+                and str(page["raw"]) == str(number)):
+            raise NBTError(f"a book read here holds its own page numbers, "
+                           f"{{raw:\"1\"}} and on, and its page {number} holds "
+                           f"{to_snbt(page) if isinstance(page, TagCompound) else page!r}")
+    return len(value)
+
+
+def _lectern_signal(page: int, pages: int) -> int:
+    """What a comparator reads of a lectern holding a book of ``pages``
+    pages open at ``page``, its state ``has_book=true``:
+    ``LecternBlockEntity.getRedstoneSignal`` (javap, 26.3), ``floor(14 f) +
+    1`` where ``f`` is ``page / (pages - 1)`` -- 1.0 for a book of one page
+    -- every operation in float32 as the game's ``float``, through
+    ``redstone._f32``, the one rounding ``container_strength`` uses
+    (``analog`` keeps none of its own and calls that function, and this
+    module imports nothing of ``craft.build``). A book of 15
+    pages reads page ``p`` as ``p + 1``; from 16 pages on, two pages share a
+    reading. The arguments are held to a book as :meth:`Contents.lectern`
+    holds them."""
+    pages = _book_pages(pages)
+    if isinstance(page, bool) or not isinstance(page, int):
+        raise TypeError(f"a page is a whole number, not {page!r}")
+    if not 0 <= page < pages:
+        raise NBTError(_past_book(page, pages))
+    share = _f32(_f32(float(page)) / _f32(float(pages) - 1.0)) if pages > 1 else 1.0
+    return math.floor(_f32(share * 14.0)) + 1
+
+
+def _past_book(page: int, pages: int) -> str:
+    """The refusal of a lectern open at ``page`` of a book of ``pages``."""
+    return (f"a book of {pages} pages is open at a page 0..{pages - 1}, not "
+            f"{page}: the game moves a page past the book to the nearest it "
+            f"holds as it loads the lectern")
+
+
+class Book:
+    """A book a lectern holds: ``Book(15, title="Key")``, a written book of
+    15 pages, or ``Book.writable(15)``, a book and quill of 15.
+
+    Its text is fixed: each page holds its own number as the game's header
+    shows it, ``"1"`` to ``"15"``, one page above the ``page`` a lectern
+    counts from 0. So a book is said by how many pages it holds and, where
+    it is written, its ``title`` and ``author``. A written book is
+    ``minecraft:written_book`` holding ``minecraft:written_book_content``
+    written ``resolved``, as the game leaves every book a lectern is given
+    in play (``LecternBlockEntity.resolveBook``, javap, 26.3), and at
+    generation 0, the original, which the game's codec leaves out of what
+    it saves; a writable one is ``minecraft:writable_book`` holding
+    ``minecraft:writable_book_content``. One book a stack, as a lectern
+    holds it.
+
+    Immutable and hashable: two books are equal when their kind, pages,
+    title and author are. A pickle rebuilds one through its constructor.
+
+    Refused: pages that are no whole number (``TypeError``), and fewer than
+    1 or more than :data:`BOOK_PAGES`; a title or author that is no text
+    (``TypeError``), a title past 32 UTF-16 units, the game codec's own
+    cap, and either holding a character SNBT writes as it stands that no
+    canonical text holds.
+    """
+
+    __slots__ = ("pages", "title", "author", "_key")
+
+    def __init__(self, pages, *, title="Book", author="Heaton Voxel"):
+        held = _book_pages(pages)
+        title = _book_text(title, "title", _TITLE_MOST)
+        author = _book_text(author, "author")
+        set_ = object.__setattr__
+        set_(self, "pages", held)
+        set_(self, "title", title)
+        set_(self, "author", author)
+        set_(self, "_key", (False, held, title, author))
+
+    @classmethod
+    def writable(cls, pages) -> "Book":
+        """A book and quill of ``pages`` pages, each its own number: no
+        title and no author (both None)."""
+        held = _book_pages(pages)
+        book = object.__new__(cls)
+        set_ = object.__setattr__
+        set_(book, "pages", held)
+        set_(book, "title", None)
+        set_(book, "author", None)
+        set_(book, "_key", (True, held, None, None))
+        return book
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a Book is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a Book is immutable")
+
+    def __copy__(self) -> "Book":
+        return self
+
+    def __deepcopy__(self, memo) -> "Book":
+        return self
+
+    def __reduce__(self):
+        return _rebuilt_book, (self._key,)
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Book):
+            return NotImplemented
+        return self._key == other._key
+
+    def __hash__(self) -> int:
+        return hash((Book, self._key))
+
+    def __repr__(self) -> str:
+        if self.is_writable:
+            return f"Book.writable({self.pages})"
+        return f"Book({self.pages}, title={self.title!r}, author={self.author!r})"
+
+    @property
+    def is_writable(self) -> bool:
+        """Whether it is a book and quill rather than a written book."""
+        return self._key[0]
+
+    @property
+    def item(self) -> str:
+        """Its item: ``minecraft:written_book`` or
+        ``minecraft:writable_book``."""
+        return _WRITABLE_BOOK if self.is_writable else _WRITTEN_BOOK
+
+    @property
+    def component(self) -> str:
+        """The component its pages are in: ``minecraft:written_book_content``
+        or ``minecraft:writable_book_content``."""
+        return _WRITABLE_CONTENT if self.is_writable else _WRITTEN_CONTENT
+
+    def describe(self) -> str:
+        """In words: ``"a written book of 15 pages titled 'Key'"``, ``"a
+        writable book of 15 pages"``."""
+        if self.is_writable:
+            return f"a writable book of {self.pages} pages"
+        return (f"a written book of {self.pages} pages titled {self.title!r} by "
+                f"{self.author!r}")
+
+    def _tag(self) -> TagCompound:
+        """The book as a stack of one, as the game's stack codec writes it:
+        its content under ``components``, ``count`` 1, ``id``."""
+        pages = _page_list(self.pages)
+        if self.is_writable:
+            content = _compound([("pages", pages)])
+        else:
+            content = _compound([
+                ("author", TagString(self.author)), ("pages", pages),
+                ("resolved", TagByte(1)),
+                ("title", _compound([("raw", TagString(self.title))]))])
+        return _compound([("components", _compound([(self.component, content)])),
+                          ("count", TagInt(1)), ("id", TagString(self.item))])
+
+    def canonical(self) -> str:
+        """The book as SNBT, the same at every DataVersion read."""
+        return to_snbt(self._tag())
+
+    @classmethod
+    def read(cls, tag) -> "Book":
+        """The book a stored stack holds, where it is one this class writes:
+        a stack of one written or writable book, its pages its own numbers,
+        a written book resolved and at generation 0. Anything else is an
+        ``NBTError`` naming it, which a lectern reads as raw."""
+        if not isinstance(tag, TagCompound):
+            raise NBTError(f"a book is a compound, not {type(tag).__name__}")
+        if sorted(tag) != ["components", "count", "id"]:
+            raise NBTError(f"a book read here holds 'components', 'count' and "
+                           f"'id', and this one holds {sorted(tag)}")
+        item, count, components = tag["id"], tag["count"], tag["components"]
+        if not isinstance(item, TagString) or str(item) not in (_WRITTEN_BOOK,
+                                                               _WRITABLE_BOOK):
+            raise NBTError(f"a book read here is a {_WRITTEN_BOOK} or a "
+                           f"{_WRITABLE_BOOK}, not {item!r}")
+        if not isinstance(count, TagInt) or int(count) != 1:
+            raise NBTError(f"a lectern holds one book, and this stack holds "
+                           f"{count!r}")
+        writable = str(item) == _WRITABLE_BOOK
+        component = _WRITABLE_CONTENT if writable else _WRITTEN_CONTENT
+        if not isinstance(components, TagCompound) or list(components) != [component]:
+            raise NBTError(f"a {item} read here carries {component} alone, and "
+                           f"this one carries {components!r}")
+        content = components[component]
+        if not isinstance(content, TagCompound):
+            raise NBTError(f"{component} is a compound, not "
+                           f"{type(content).__name__}")
+        if writable:
+            if list(content) != ["pages"]:
+                raise NBTError(f"a writable book read here holds 'pages' alone, "
+                               f"and this one holds {sorted(content)}")
+            return cls.writable(_read_pages(content["pages"]))
+        if "resolved" not in content:
+            raise NBTError("a written book a lectern holds is resolved, as the "
+                           "game leaves one, and this one is not")
+        if sorted(content) != ["author", "pages", "resolved", "title"]:
+            raise NBTError(f"a written book read here holds 'author', 'pages', "
+                           f"'resolved' and 'title', at generation 0, and this "
+                           f"one holds {sorted(content)}")
+        resolved, title, author = (content["resolved"], content["title"],
+                                   content["author"])
+        if not (isinstance(resolved, TagByte) and int(resolved) == 1):
+            raise NBTError(f"a written book a lectern holds is resolved, as the "
+                           f"game leaves one, and this one's 'resolved' is "
+                           f"{resolved!r}")
+        if not (isinstance(title, TagCompound) and list(title) == ["raw"]
+                and isinstance(title["raw"], TagString)):
+            raise NBTError(f"a written book's title read here is {{raw: text}}, "
+                           f"not {to_snbt(title) if isinstance(title, TagCompound) else title!r}")
+        if not isinstance(author, TagString):
+            raise NBTError(f"a written book's author is text, not {author!r}")
+        return cls(_read_pages(content["pages"]), title=str(title["raw"]),
+                   author=str(author))
+
+
+def _rebuilt_book(key) -> Book:
+    """A book rebuilt through its constructor, which is how one unpickles."""
+    writable, pages, title, author = key
+    return Book.writable(pages) if writable else Book(pages, title=title,
+                                                      author=author)
+
+
+# --------------------------------------------------------------------------
 # Contents
 # --------------------------------------------------------------------------
 
@@ -926,6 +1297,9 @@ def _container_kind(name) -> str:
     kind = whole if whole in KINDS else _held_kind(whole)
     if kind in CONTAINERS:
         return kind
+    if kind == _LECTERN:
+        raise NBTError(f"{noun(kind)} holds a book, which Contents.lectern "
+                       f"writes")
     if kind in _HOLDS_UNLAID:
         raise NBTError(f"{noun(kind)} holds items, and no contents case lays "
                        f"any in one, so nothing here writes them")
@@ -984,6 +1358,13 @@ def _typed_contents(stored: TagCompound, kind: str, data_version: int,
         return None
     keys = _INTENT_KEYS[kind]
     try:
+        if kind == _LECTERN and "Book" in stored:
+            page = stored.get("Page")
+            if not isinstance(page, TagInt):
+                return None
+            made = Contents.lectern(Book.read(stored["Book"]), int(page))
+            written = made.nbt(data_version, facts=facts)
+            return made if to_snbt(written) == to_snbt(stored) else None
         items = (_read_items(stored["Items"])
                  if "Items" in keys and "Items" in stored else {})
         fields = {}
@@ -1018,8 +1399,10 @@ class Contents:
 
     Its ``kind`` is a block entity type of :data:`KINDS`; a container's
     ``items`` are ``((slot, Stack), ...)`` in slot order; a hopper's
-    ``cooldown`` is its ``TransferCooldown`` (None at the game's own -1)
-    and a comparator's ``output`` its ``OutputSignal``. What the value
+    ``cooldown`` is its ``TransferCooldown`` (None at the game's own -1),
+    a comparator's ``output`` its ``OutputSignal``, and a lectern's
+    ``book`` and ``page`` the :class:`Book` it holds and the page it is
+    open at. What the value
     writes beyond the game's own empty block entity is its
     :meth:`intent`; a value read back that no case here reads is
     :attr:`raw`, kept as stored.
@@ -1056,8 +1439,9 @@ class Contents:
                         "Contents.container, Contents.hopper, Contents.chest, "
                         "Contents.trapped_chest, Contents.barrel, "
                         "Contents.dropper, Contents.dispenser, "
-                        "Contents.furnace, Contents.brewing_stand or "
-                        "Contents.comparator, and read back by Contents.read")
+                        "Contents.furnace, Contents.brewing_stand, "
+                        "Contents.comparator or Contents.lectern, and read "
+                        "back by Contents.read")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Contents is immutable")
@@ -1118,6 +1502,8 @@ class Contents:
         if kind in _NAMED:
             shown = f"items={_items_repr(self._items)}" if items else ""
             return f"Contents.{_NAMED[kind]}({shown})"
+        if self.book is not None:
+            return f"Contents.lectern({self.book!r}, page={self.page})"
         return f"Contents.empty({kind!r})"
 
     # -- the constructors ----------------------------------------------------
@@ -1220,6 +1606,28 @@ class Contents:
         return _made_contents(_COMPARATOR, (),
                               {"OutputSignal": int(output)} if output else {})
 
+    @classmethod
+    def lectern(cls, book, page=0) -> "Contents":
+        """A lectern holding ``book``, a :class:`Book`, open at ``page``,
+        counted from 0 to one under its pages: ``Book`` and ``Page`` as the
+        game saves them (``LecternBlockEntity.saveAdditional``, javap,
+        26.3). ``Contents.empty("minecraft:lectern")`` is the lectern with
+        no book. Its block's ``has_book`` is the part's to hold to it.
+
+        Refused: a book that is no :class:`Book`, a page that is no whole
+        number (``TypeError``); a page below 0 or past the book, which the
+        game would move as it loads the lectern (``Page`` clamped to the
+        book, ``loadAdditional``), so that what stood would not be what was
+        written."""
+        if not isinstance(book, Book):
+            raise TypeError(f"a lectern holds a Book, as Book(15, title=\"Key\"), "
+                            f"not {book!r}")
+        if isinstance(page, bool) or not isinstance(page, int):
+            raise TypeError(f"a lectern's page is a whole number, not {page!r}")
+        if not 0 <= page < book.pages:
+            raise NBTError(_past_book(page, book.pages))
+        return _made_contents(_LECTERN, (), {"Book": book, "Page": int(page)})
+
     # -- what it holds -------------------------------------------------------
 
     @property
@@ -1250,6 +1658,22 @@ class Contents:
         return dict(self._fields).get("OutputSignal", 0)
 
     @property
+    def book(self) -> Book | None:
+        """The :class:`Book` a lectern holds; None for a lectern with no
+        book, for any other kind and for a raw value."""
+        if self.kind != _LECTERN or self._raw is not None:
+            return None
+        return dict(self._fields).get("Book")
+
+    @property
+    def page(self) -> int | None:
+        """The page a lectern's book is open at, from 0; None where
+        :attr:`book` is."""
+        if self.book is None:
+            return None
+        return dict(self._fields)["Page"]
+
+    @property
     def raw(self) -> bool:
         """Whether this is a block entity read back as stored, which no
         case here reads."""
@@ -1277,6 +1701,10 @@ class Contents:
         if self._raw is not None:
             return _compound((key, _copied(value)) for key, value
                              in self._raw.items() if key != "id")
+        if self.kind == _LECTERN:
+            book = self.book
+            return _compound([] if book is None else [
+                ("Book", book._tag()), ("Page", TagInt(self.page))])
         pairs = [(key, TagInt(value)) for key, value in self._fields]
         if self._items:
             pairs.append(("Items", _items_tag(self._items)))
@@ -1306,6 +1734,8 @@ class Contents:
                     f"{self._raw_version}, which no case here reads")
         if self.kind == _COMPARATOR:
             return f"output {self.output}"
+        if self.book is not None:
+            return f"{self.book.describe()}, at page {self.page}"
         text = ", ".join(f"{stack.describe()} in slot {slot}"
                          for slot, stack in self._items) or "empty"
         if self.cooldown is not None:
@@ -1318,10 +1748,18 @@ class Contents:
         slot order, each component -- as text, each once; ``()`` where
         none. A DataVersion the item registry was not read at is their
         plain ``Refused``, raised."""
+        return _missing(self._names(), data_version)
+
+    def _names(self) -> list:
+        """The ``(id, kind)`` pairs the value names: its kind, each stack's
+        item in slot order, each component, and a lectern's book's item and
+        component."""
         names = [(self.kind, "block_entity")]
         if self._raw is None:
             names += _held(self._items)
-        return _missing(names, data_version)
+            if self.book is not None:
+                names += [(self.book.item, "item"), (self.book.component, "component")]
+        return names
 
     def nbt(self, data_version, *, facts=None) -> TagCompound:
         """The block entity as the game stores it at ``data_version``, less
@@ -1347,8 +1785,14 @@ class Contents:
             raise _refused(f"{what} cannot be stored at DataVersion "
                            f"{data_version}: "
                            f"{version_fault(data_version, what, facts=facts)}")
-        for name, kind in [(self.kind, "block_entity")] + _held(self._items):
+        for name, kind in self._names():
             _checked(name, kind, data_version)
+        if self.book is not None and self.book.component not in getattr(
+                facts, "COMPONENTS", ()):
+            raise _refused(f"{what} holding {self.book.describe()} cannot be "
+                           f"stored at DataVersion {data_version}: what "
+                           f"{self.book.component} holds has not been read from "
+                           f"the game yet (tools/probe_contents.py reads it)")
         written = facts.empty(self.kind, data_version)
         if written is None:
             raise _refused(f"{what} cannot be stored at DataVersion "
@@ -1360,13 +1804,19 @@ class Contents:
     def signal(self) -> int | None:
         """What a comparator reads of it, by the game's arithmetic
         (:func:`container_signal`): a container's fill; 0 for an empty
-        crafter or chiseled bookshelf; None for a kind no comparator reads
-        that way -- a comparator, a lectern (whose block reads ``has_book``
+        crafter or chiseled bookshelf; for a lectern holding a book, its
+        page by the game's float32 arithmetic (``floor(14 f) + 1``, ``f``
+        the page over one under the pages; a 15-page book reads page ``p``
+        as ``p + 1``), which its block gives only where its state is
+        ``has_book=true``; None for a kind no comparator reads that way -- a
+        comparator, a lectern with no book (whose block reads ``has_book``
         first), a bell, a daylight detector, a beehive, a head -- and for a
         raw value. A chest's is one block's: a double chest is the world's
         to pair."""
         if self._raw is not None:
             return None
+        if self.book is not None:
+            return _lectern_signal(self.page, self.book.pages)
         if self.kind in CONTAINERS:
             return container_signal(self._items, _SLOTS[self.kind])
         if self.kind in _READ_EMPTY:
@@ -1424,6 +1874,8 @@ def _rebuilt_contents(kind, items, fields) -> Contents:
         return Contents.comparator(fields.get("OutputSignal", 0))
     if kind in CONTAINERS:
         return Contents.container(kind, items)
+    if kind == _LECTERN and "Book" in fields:
+        return Contents.lectern(fields["Book"], fields["Page"])
     return Contents.empty(kind)
 
 
@@ -1447,6 +1899,32 @@ def _hung_on(on) -> str:
     return str(on)
 
 
+def _painting_on(on) -> str:
+    """``on`` if it is a side a painting hangs on, else the refusal of it."""
+    if not isinstance(on, str) or on not in _PAINTING_SIDES:
+        raise NBTError(f"a painting hangs on a side of its cell the compass "
+                       f"names: on= is one of {', '.join(_PAINTING_SIDES)}, "
+                       f"not {on!r}")
+    return str(on)
+
+
+def _painting_variant(variant) -> str:
+    """``variant`` as one of :data:`PAINTING_VARIANTS`, a bare name taken as
+    minecraft's, else the refusal of it."""
+    if not isinstance(variant, str):
+        raise TypeError(f"a painting's variant is named by its id, not "
+                        f"{variant!r}")
+    whole = variant if ":" in variant else f"{_NAMESPACE}:{variant}"
+    if whole not in PAINTING_VARIANTS:
+        raise NBTError(
+            f"a painting here is one block square: its variant is one of "
+            f"{', '.join(PAINTING_VARIANTS)}, not {variant!r} -- a structure "
+            f"places a painting with an even side a block off its "
+            f"block_pos, which the game's bench places by, and no other "
+            f"variant has been run")
+    return whole
+
+
 def _hung_side(on: str) -> str:
     """The block a frame hung on its cell's ``on`` side hangs on, in words:
     ``the block below it`` or ``above it`` for ``down`` and ``up``, and
@@ -1459,14 +1937,16 @@ def _hung_side(on: str) -> str:
 
 
 def _made_occupant(kind: str, *, on=None, item=None, rotation=0, fixed=False,
-                   invisible=False, items=(), enabled=None) -> "Occupant":
+                   invisible=False, items=(), enabled=None,
+                   variant=None) -> "Occupant":
     """A typed occupant of ``kind``."""
     value = object.__new__(Occupant)
     set_ = object.__setattr__
     for slot, given in (("kind", kind), ("_on", on), ("_item", item),
                         ("_rotation", rotation), ("_fixed", fixed),
                         ("_invisible", invisible), ("_items", items),
-                        ("_enabled", enabled), ("_raw", None),
+                        ("_enabled", enabled), ("_variant", variant),
+                        ("_raw", None),
                         ("_raw_version", None), ("_raw_cell", None)):
         set_(value, slot, given)
     set_(value, "_key", ("typed", kind, on, to_snbt(value.intent())))
@@ -1496,7 +1976,8 @@ def _raw_occupant(kind: str, tag: TagCompound, data_version,
     for slot, given in (("kind", kind), ("_on", None), ("_item", None),
                         ("_rotation", 0), ("_fixed", False),
                         ("_invisible", False), ("_items", ()),
-                        ("_enabled", None), ("_raw", stored),
+                        ("_enabled", None), ("_variant", None),
+                        ("_raw", stored),
                         ("_raw_version", data_version), ("_raw_cell", cell)):
         set_(value, slot, given)
     set_(value, "_key", ("raw", kind, to_snbt(stored), data_version))
@@ -1504,10 +1985,11 @@ def _raw_occupant(kind: str, tag: TagCompound, data_version,
 
 
 def _anchor(tag: TagCompound, kind: str) -> tuple[int, int, int]:
-    """The cell an entity stands at: a frame's ``block_pos``, otherwise the
-    floor of its ``Pos``; an NBTError where it holds neither, or where a
-    floor of its ``Pos`` is past the 32-bit range every cell is in."""
-    if kind in _FRAMES:
+    """The cell an entity stands at: a frame's or a painting's
+    ``block_pos``, otherwise the floor of its ``Pos``; an NBTError where it
+    holds neither, or where a floor of its ``Pos`` is past the 32-bit range
+    every cell is in."""
+    if kind in _HANGING:
         block = tag.get("block_pos")
         if isinstance(block, TagIntArray) and len(block) == 3:
             return int(block[0]), int(block[1]), int(block[2])
@@ -1564,10 +2046,39 @@ def _frame_read(tag: TagCompound, kind: str):
     return frame, (("Rotation", "Pos") if _takes_block_pos(tag) else ("Rotation",))
 
 
+def _painting_read(tag: TagCompound, kind: str):
+    """The painting a stored entity holds, and the keys whose stored values
+    are not compared, or ``(None, ())`` where it is none a value here
+    writes: one whose ``facing`` is a byte 0 to 3 and whose ``variant`` is
+    one of :data:`PAINTING_VARIANTS`, with a ``Rotation`` of two floats and
+    a ``Motion`` of three doubles. ``Rotation`` and ``Motion`` are never
+    compared: the game sets the yaw from ``facing`` as it loads a painting
+    (``HangingEntity.setDirection``), and a painting is no entity that
+    moves, so what it stores of either is play. ``Pos`` is not compared
+    wherever the game takes the painting's ``block_pos``
+    (:func:`_takes_block_pos`), since it then sets ``Pos`` from
+    ``block_pos`` and ``facing`` (``Painting.readAdditionalSaveData``,
+    through ``setDirection`` and ``recalculateBoundingBox``, javap, 26.3);
+    elsewhere it is, so such a painting reads raw."""
+    facing, variant = tag.get("facing"), tag.get("variant")
+    motion = tag.get("Motion")
+    if not (isinstance(facing, TagByte) and 0 <= facing < len(_FACING_2D)
+            and isinstance(variant, TagString)
+            and str(variant) in PAINTING_VARIANTS
+            and _angles(tag.get("Rotation"))
+            and isinstance(motion, TagList) and len(motion) == 3
+            and all(isinstance(axis, TagDouble) for axis in motion)):
+        return None, ()
+    painting = Occupant.painting(str(variant),
+                                 on=OPPOSITE[_FACING_2D[int(facing)]])
+    return painting, (("Rotation", "Motion", "Pos") if _takes_block_pos(tag)
+                      else ("Rotation", "Motion"))
+
+
 def _takes_block_pos(tag: TagCompound) -> bool:
-    """Whether the game takes a stored frame's ``block_pos`` as it loads
-    it: ``block_pos`` three ints, ``Pos`` three finite doubles, and the
-    squared distance between ``block_pos`` and the cell the clamped
+    """Whether the game takes a stored frame's or painting's ``block_pos``
+    as it loads it: ``block_pos`` three ints, ``Pos`` three finite
+    doubles, and the squared distance between ``block_pos`` and the cell the clamped
     ``Pos`` falls in under 256.
 
     ``Entity.load`` reads ``Pos``, clamps it -- x and z to
@@ -1628,11 +2139,14 @@ def _typed_occupant(tag: TagCompound, kind: str, data_version: int, facts,
                     cell, uuid) -> "Occupant | None":
     """The typed occupant a stored entity holds, or None where what that
     occupant writes at ``cell`` is not the tag, but for the keys its reader
-    leaves uncompared (:func:`_frame_read`, :func:`_cart_read`)."""
+    leaves uncompared (:func:`_frame_read`, :func:`_painting_read`,
+    :func:`_cart_read`)."""
     if kind not in ENTITY_KINDS or data_version not in facts.ENTITY_VERSIONS:
         return None
+    reader = (_frame_read if kind in _FRAMES
+              else _painting_read if kind == _PAINTING else _cart_read)
     try:
-        made, rewritten = (_frame_read if kind in _FRAMES else _cart_read)(tag, kind)
+        made, rewritten = reader(tag, kind)
         if made is None:
             return None
         written = made.nbt(data_version, cell=cell, uuid=uuid, facts=facts)
@@ -1646,14 +2160,17 @@ def _typed_occupant(tag: TagCompound, kind: str, data_version: int, facts,
 
 
 class Occupant:
-    """An item frame or a minecart in a cell, by what it is:
+    """An item frame, a minecart or a painting in a cell, by what it is:
     ``Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)``,
-    ``Occupant.minecart("hopper", [Stack("iron_ingot", 64)])``.
+    ``Occupant.minecart("hopper", [Stack("iron_ingot", 64)])``,
+    ``Occupant.painting("kebab", on="south")``.
 
     A frame hangs on the block on its ``on`` side, one of :data:`FACINGS`,
     so it faces ``facing``, the side opposite; it holds one ``item`` or
     none, turned in eighths (``rotation``), and may be ``fixed`` or
-    ``invisible``. A cart -- ``"plain"``, ``"chest"`` or ``"hopper"`` --
+    ``invisible``. A painting hangs the same way on a side of the compass,
+    showing one ``variant`` of :data:`PAINTING_VARIANTS`, and holds nothing.
+    A cart -- ``"plain"``, ``"chest"`` or ``"hopper"`` --
     stands in its cell (``on`` and ``facing`` None, ``hangs`` false); a
     chest or hopper cart holds ``items`` as a container does, and a hopper
     cart may be disabled. A value read back that no case here reads is
@@ -1669,7 +2186,9 @@ class Occupant:
 
     Refused (``NBTError`` unless said): a frame's item that is no Stack
     (``TypeError``) or holds more than one; a side that is none of
-    :data:`FACINGS`; a rotation outside 0..7; a flag that is no bool
+    :data:`FACINGS`, or for a painting none of the compass's; a painting's
+    variant that is no id (``TypeError``) or none of
+    :data:`PAINTING_VARIANTS`; a rotation outside 0..7; a flag that is no bool
     (``TypeError``); a cart of another kind; items in a plain cart, and a
     cart other than a hopper cart disabled; items as a container refuses
     them; a cell that is no three 32-bit ints, and a ``uuid`` that is no
@@ -1677,13 +2196,13 @@ class Occupant:
     """
 
     __slots__ = ("kind", "_on", "_item", "_rotation", "_fixed", "_invisible",
-                 "_items", "_enabled", "_raw", "_raw_version", "_raw_cell",
-                 "_key")
+                 "_items", "_enabled", "_variant", "_raw", "_raw_version",
+                 "_raw_cell", "_key")
 
     def __init__(self, *args, **kwargs):
         raise TypeError("an occupant is made by what it is: "
-                        "Occupant.item_frame or Occupant.minecart, and read "
-                        "back by Occupant.read")
+                        "Occupant.item_frame, Occupant.minecart or "
+                        "Occupant.painting, and read back by Occupant.read")
 
     def __setattr__(self, name, value):
         raise AttributeError("an Occupant is immutable")
@@ -1703,7 +2222,8 @@ class Occupant:
                                            self._raw_version, self._raw_cell)
         return _rebuilt_occupant, (self.kind, self._on, self._item,
                                    self._rotation, self._fixed,
-                                   self._invisible, self._items, self._enabled)
+                                   self._invisible, self._items, self._enabled,
+                                   self._variant)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Occupant):
@@ -1729,6 +2249,8 @@ class Occupant:
             if self._invisible:
                 shown.append("invisible=True")
             return f"Occupant.item_frame({', '.join(shown)})"
+        if self.kind == _PAINTING:
+            return f"Occupant.painting({self._variant!r}, on={self._on!r})"
         word = _CART_WORD[self.kind]
         shown = [repr(word)] if word != "plain" else []
         if self._items:
@@ -1784,25 +2306,41 @@ class Occupant:
         return _made_occupant(_CART[kind], items=laid,
                               enabled=enabled if kind == "hopper" else None)
 
+    @classmethod
+    def painting(cls, variant, *, on) -> "Occupant":
+        """A painting hung on the block on its cell's ``on`` side, one of
+        north, south, west and east, so facing the side opposite, showing
+        ``variant``: one of :data:`PAINTING_VARIANTS`, the paintings one
+        block square, by id or by bare name (``"kebab"``). Its block_pos is
+        its own cell; what keeps it hung is the writer's to judge."""
+        return _made_occupant(_PAINTING, on=_painting_on(on),
+                              variant=_painting_variant(variant))
+
     # -- what it is ----------------------------------------------------------
 
     @property
     def on(self) -> str | None:
-        """The side of its cell whose block a frame hangs on; None for a
-        cart and for a raw occupant."""
+        """The side of its cell whose block a frame or a painting hangs on;
+        None for a cart and for a raw occupant."""
         return self._on
 
     @property
     def facing(self) -> str | None:
-        """The way a frame faces, the side opposite :attr:`on`; None for a
-        cart and for a raw occupant."""
+        """The way a frame or a painting faces, the side opposite
+        :attr:`on`; None for a cart and for a raw occupant."""
         return OPPOSITE[self._on] if self._on is not None else None
 
     @property
     def hangs(self) -> bool:
-        """Whether it hangs on a side of its cell (a frame), rather than
-        standing in it (a cart)."""
+        """Whether it hangs on a side of its cell (a frame or a painting),
+        rather than standing in it (a cart)."""
         return self._on is not None
+
+    @property
+    def variant(self) -> str | None:
+        """The variant a painting shows, as its id; None for any other
+        occupant."""
+        return self._variant
 
     @property
     def item(self):
@@ -1838,7 +2376,7 @@ class Occupant:
     @property
     def slots(self) -> int | None:
         """How many slots a chest or hopper cart has; None otherwise."""
-        if self._raw is not None or self.kind in _FRAMES:
+        if self._raw is not None or self.kind not in _CART_WORD:
             return None
         return _CART_SLOTS.get(_CART_WORD[self.kind])
 
@@ -1849,12 +2387,15 @@ class Occupant:
         return self._raw is not None
 
     def with_on(self, on) -> "Occupant":
-        """The same frame hung on its cell's ``on`` side; a cart takes only
-        None, and is itself."""
+        """The same frame or painting hung on its cell's ``on`` side; a
+        cart takes only None, and is itself."""
         if self._raw is not None:
             raise NBTError(f"a {self.kind} entity as stored at DataVersion "
                            f"{self._raw_version} hangs as it was read: nothing "
                            f"here turns one")
+        if self.kind == _PAINTING:
+            return _made_occupant(_PAINTING, on=_painting_on(on),
+                                  variant=self._variant)
         if self.kind not in _FRAMES:
             if on is not None:
                 raise NBTError("a minecart stands in its cell and takes no on=")
@@ -1886,8 +2427,8 @@ class Occupant:
         """What it writes beyond the game's own empty entity of its kind and
         its placement: a frame's ``Item``, ``ItemRotation``, ``Fixed`` and
         ``Invisible``, a cart's ``Items`` and ``Enabled``, each only where
-        it differs from the game's own. A raw occupant's is what it stored,
-        less its ``id``."""
+        it differs from the game's own, and a painting's ``variant``,
+        always. A raw occupant's is what it stored, less its ``id``."""
         if self._raw is not None:
             return _compound((key, _copied(value)) for key, value
                              in self._raw.items() if key != "id")
@@ -1901,6 +2442,8 @@ class Occupant:
                 pairs.append(("Fixed", TagByte(1)))
             if self._invisible:
                 pairs.append(("Invisible", TagByte(1)))
+        elif self.kind == _PAINTING:
+            pairs.append(("variant", TagString(self._variant)))
         else:
             if self._items:
                 pairs.append(("Items", _items_tag(self._items)))
@@ -1909,17 +2452,21 @@ class Occupant:
         return _compound(pairs)
 
     def canonical(self) -> str:
-        """The intent as SNBT: ``{}`` for an empty frame or a plain cart. A
-        raw occupant's is ``raw `` and what it stored."""
+        """The intent as SNBT: ``{}`` for an empty frame or a plain cart,
+        and a painting's variant (its ``on`` is a layout line's own word,
+        as a frame's is). A raw occupant's is ``raw `` and what it
+        stored."""
         text = self._key[3] if self._raw is None else self._key[2]
         return f"raw {text}" if self._raw is not None else text
 
     def describe(self) -> str:
         """In words: ``"item frame hung on the block to its north, holding
         1 iron_ingot, turned 3"``, ``"item frame hung on the block below
-        it, empty"``, ``"hopper minecart, empty, disabled"``. A frame on a
-        floor hangs on the block below it and one on a ceiling on the block
-        above it, as the parts say it."""
+        it, empty"``, ``"hopper minecart, empty, disabled"``, and a
+        painting as ``"painting of <variant> hung on the block to its
+        south"``, its variant's whole id. A frame on a floor hangs on the
+        block below it and one on a ceiling on the block above it, as the
+        parts say it."""
         if self._raw is not None:
             return (f"a {self.kind} as stored at DataVersion "
                     f"{self._raw_version}, which no case here reads")
@@ -1935,6 +2482,9 @@ class Occupant:
             if self._invisible:
                 text += ", invisible"
             return text
+        if self.kind == _PAINTING:
+            return (f"painting of {self._variant} hung on "
+                    f"{_hung_side(self._on)}")
         word = _CART_WORD[self.kind]
         text = "minecart" if word == "plain" else f"{word} minecart"
         if self._items:
@@ -1967,6 +2517,16 @@ class Occupant:
           180 north and 270 east, the pitch -90 facing up and 90 down, as
           the game sets them on load (``ItemFrame.setDirection``, javap,
           26.3);
+        * a painting: ``block_pos`` the cell; ``Pos`` its box's center, which
+          for a painting one block square is its cell's center moved
+          0.46875 toward the block it hangs on
+          (``Painting.calculateBoundingBox``, whose offset for an odd side
+          is 0, and ``HangingEntity.recalculateBoundingBox``); ``facing``
+          the way it faces as a byte of the 2D order (south 0, west 1,
+          north 2, east 3, ``Direction.LEGACY_ID_CODEC_2D``); and
+          ``Rotation`` ``[yaw, 0]``, the yaw as a frame's
+          (``HangingEntity.setDirection``, which sets no pitch, so the
+          game's own empty painting's 0 stands; javap, 26.3);
         * a cart: where it comes to rest off rails, ``Pos`` at the middle of
           its cell's floor and ``OnGround`` true, over a block whose top
           reaches the top of its cell;
@@ -1995,6 +2555,18 @@ class Occupant:
                                       TagFloat(_PITCH.get(facing, 0.0))],
                                      TAG_FLOAT)),
                 ("block_pos", TagIntArray([x, y, z])),
+            ]
+        elif self.kind == _PAINTING:
+            facing = OPPOSITE[self._on]
+            dx, dy, dz = STEP[self._on]
+            pairs += [
+                ("Pos", TagList([TagDouble(x + 0.5 + _HUNG * dx),
+                                 TagDouble(y + 0.5 + _HUNG * dy),
+                                 TagDouble(z + 0.5 + _HUNG * dz)], TAG_DOUBLE)),
+                ("Rotation", TagList([TagFloat(_YAW[facing]), TagFloat(0.0)],
+                                     TAG_FLOAT)),
+                ("block_pos", TagIntArray([x, y, z])),
+                ("facing", TagByte(_FACING_2D.index(facing))),
             ]
         else:
             pairs += [
@@ -2057,8 +2629,10 @@ class Occupant:
         on, 0 empty and otherwise its rotation and one
         (``ItemFrame.getAnalogOutput``, javap, 26.3); a chest or hopper
         cart its fill, by the game's arithmetic (:func:`container_signal`);
-        None for a plain cart and for a raw occupant."""
-        if self._raw is not None:
+        None for a plain cart, a painting, which no comparator reads
+        (``ComparatorBlock.getItemFrame`` asks for item frames alone), and
+        a raw occupant."""
+        if self._raw is not None or self.kind == _PAINTING:
             return None
         if self.kind in _FRAMES:
             return 0 if self._item is None else self._rotation % 8 + 1
@@ -2068,16 +2642,19 @@ class Occupant:
     @classmethod
     def read(cls, tag, data_version, *, facts=None) -> "Placed":
         """The occupant a stored entity holds at ``data_version``, where it
-        stands, as a :class:`Placed`: its cell a frame's ``block_pos`` and
-        otherwise the floor of its ``Pos``, and its ``UUID`` where it holds
-        four ints (a ``UUID`` of any other shape is none a value writes, so
+        stands, as a :class:`Placed`: its cell a frame's or a painting's
+        ``block_pos`` and otherwise the floor of its ``Pos``, and its
+        ``UUID`` where it holds four ints (a ``UUID`` of any other shape is none a value writes, so
         the entity reads raw with it kept as stored).
 
         Typed where its kind is one of :data:`ENTITY_KINDS`, the
         DataVersion was read from the game's test server, and what that
         occupant writes at that cell is the tag, but for keys the game
         rewrites that are not compared: a frame's ``Rotation`` (two
-        floats, whose values the game sets from ``Facing`` on load) and a
+        floats, whose values the game sets from ``Facing`` on load), a
+        painting's ``Rotation`` and ``Motion`` (two floats and three
+        doubles: the game sets the yaw from ``facing`` on load, and a
+        painting moves not at all, :func:`_painting_read`) and a
         cart's ``Motion``, ``OnGround``, ``fall_distance``, ``Rotation``
         (two floats: the game sets the pitch at every tick, and the yaw
         from the cart's motion and with a structure it places turned,
@@ -2089,8 +2666,10 @@ class Occupant:
         DataVersion and cell, so a cart that rolled to another cell reads
         where it now stands.
 
-        The game rewrites a frame's ``Pos`` as well. Loading a frame, it
-        keeps its ``block_pos`` where that lies within 16 blocks of the
+        The game rewrites a frame's ``Pos`` as well, and a painting's, by
+        the same rule (``BlockAttachedEntity``, then
+        ``Painting.readAdditionalSaveData``'s ``setDirection``). Loading a
+        frame, it keeps its ``block_pos`` where that lies within 16 blocks of the
         cell the stored ``Pos`` falls in once ``Entity.load`` has clamped
         it -- the squared distance between the two cells under 256
         (``BlockAttachedEntity.readAdditionalSaveData``) -- and then sets
@@ -2111,8 +2690,8 @@ class Occupant:
         whatever yaw they stored.
 
         Refused: a tag that is no compound, names no type in ``id``, or
-        stands in no cell (a frame with no ``block_pos`` and no ``Pos``, or
-        another entity with no ``Pos`` of three finite numbers, or a ``Pos``
+        stands in no cell (a frame or a painting with no ``block_pos`` and
+        no ``Pos``, or another entity with no ``Pos`` of three finite numbers, or a ``Pos``
         whose floor is past the 32-bit range every cell is in); a
         DataVersion that is no whole number (``TypeError``)."""
         data_version = _data_version(data_version)
@@ -2132,9 +2711,11 @@ class Occupant:
 
 
 def _rebuilt_occupant(kind, on, item, rotation, fixed, invisible, items,
-                      enabled) -> Occupant:
+                      enabled, variant=None) -> Occupant:
     """A typed occupant rebuilt through its constructor, which is how one
     unpickles."""
+    if kind == _PAINTING:
+        return Occupant.painting(variant, on=on)
     if kind in _FRAMES:
         return Occupant.item_frame(item, on=on, rotation=rotation,
                                    glow=kind == _GLOW_FRAME, fixed=fixed,
@@ -2150,8 +2731,8 @@ def _rebuilt_raw_occupant(kind, data, data_version, cell) -> Occupant:
 
 
 class Placed(NamedTuple):
-    """An occupant read back, where it stands: ``cell`` a frame's
-    ``block_pos`` and otherwise the floor of its ``Pos``, ``uuid`` its
+    """An occupant read back, where it stands: ``cell`` a frame's or a
+    painting's ``block_pos`` and otherwise the floor of its ``Pos``, ``uuid`` its
     ``UUID`` as four ints, or None where it holds none."""
 
     occupant: Occupant

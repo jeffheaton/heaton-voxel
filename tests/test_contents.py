@@ -1,5 +1,6 @@
 """Tests for heaton_voxel.craft.contents: stacks, what a block entity holds,
-and the item frames and minecarts in a cell.
+the book a lectern holds, and the item frames, minecarts and paintings in a
+cell.
 
 Two halves. In the first, every value is built in the test. The oracles are
 the game's own: what a comparator reads is the static model's arithmetic
@@ -71,8 +72,10 @@ from heaton_voxel.craft.contents import (
     CONTAINERS,
     ENTITY_KINDS,
     FACINGS,
+    PAINTING_VARIANTS,
     KINDS,
     MINECART_KINDS,
+    Book,
     Contents,
     Occupant,
     Placed,
@@ -146,14 +149,17 @@ def _empties() -> dict:
 
 def _entity_empties() -> dict:
     """``{(kind, DataVersion): SNBT}``: an empty entity of every kind at
-    5023, less its placement keys, shaped as the game saves one -- test
-    input."""
+    5023, less its placement keys -- and a painting less its ``variant``,
+    which every painting holds (``contents._ALWAYS_INTENT``) -- shaped as
+    the game saves one -- test input."""
     frame = ("{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,"
              "ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],"
              "OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"%s\"}")
     cart = ("{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,"
             "Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,"
             "Rotation:[0.0f,0.0f],fall_distance:0.0d,id:\"%s\"%s}")
+    painting = ("{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],"
+                "OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:\"%s\"}")
     return {
         ("minecraft:item_frame", 5023): frame % "minecraft:item_frame",
         ("minecraft:glow_item_frame", 5023): frame % "minecraft:glow_item_frame",
@@ -162,6 +168,7 @@ def _entity_empties() -> dict:
                                                     ",Items:[]"),
         ("minecraft:hopper_minecart", 5023): cart % ("minecraft:hopper_minecart",
                                                      ",Enabled:1b,Items:[]"),
+        ("minecraft:painting", 5023): painting % "minecraft:painting",
     }
 
 
@@ -325,8 +332,11 @@ def spelled(given: str):
 
     What each constructor takes is read off it -- a container's stacks by
     slot, each with its name; a hopper's cooldown and a comparator's
-    output; a frame's item, the side its ``Facing`` hangs it on, its turn
-    and its two flags; a cart's stacks and whether it is enabled -- and the
+    output; a lectern's book (``Book.read``) and the page it is open at; a
+    frame's item, the side its ``Facing`` hangs it on, its turn and its two
+    flags; a painting's variant and the side its ``facing``, a byte of the
+    game's 2D order, hangs it on; a cart's stacks and whether it is
+    enabled -- and the
     value is built through them, so what they refuse is raised in their
     words. Which keys that spells is the library's to say: what the value
     writes -- a block entity's ``tag()``, or an entity's ``id``, its
@@ -363,6 +373,13 @@ def spelled(given: str):
             fixed=bool(int(tag.get("Fixed", TagByte(0)))),
             invisible=bool(int(tag.get("Invisible", TagByte(0)))))
         cell = tuple(int(axis) for axis in tag["block_pos"])
+    elif kind == "minecraft:painting":
+        value = Occupant.painting(
+            str(tag["variant"]),
+            on=redstone.OPPOSITE[contents._FACING_2D[int(tag["facing"])]])
+        cell = tuple(int(axis) for axis in tag["block_pos"])
+    elif kind == "minecraft:lectern" and "Book" in tag:
+        value = Contents.lectern(Book.read(tag["Book"]), int(tag.get("Page", TagInt(0))))
     elif kind == "minecraft:hopper":
         cooldown = tag.get("TransferCooldown")
         value = Contents.hopper(stacks, cooldown=None if cooldown is None else int(cooldown))
@@ -450,7 +467,8 @@ class TableTests(unittest.TestCase):
         self.assertLessEqual(set(COMPONENTS), item_registry.COMPONENT_IDS
                              - item_registry.TRANSIENT_COMPONENTS)
         self.assertEqual(sorted(set(contents._CART.values())
-                                | {"minecraft:item_frame", "minecraft:glow_item_frame"}),
+                                | {"minecraft:item_frame", "minecraft:glow_item_frame",
+                                   "minecraft:painting"}),
                          list(ENTITY_KINDS))
         self.assertEqual(MINECART_KINDS, ("plain", "chest", "hopper"))
 
@@ -497,16 +515,23 @@ class TableTests(unittest.TestCase):
         written = {}
         for occupant in (Occupant.item_frame(Stack("stick"), on="up", rotation=1,
                                              fixed=True, invisible=True),
-                         Occupant.minecart("hopper", [Stack("stick")], enabled=False)):
+                         Occupant.minecart("hopper", [Stack("stick")], enabled=False),
+                         Occupant.painting("kebab", on="east")):
             written.update(occupant.intent())
         self.assertEqual(sorted(written), sorted(contents._ENTITY_INTENT))
         for key, tag in written.items():
             self.assertIsInstance(tag, contents._ENTITY_INTENT[key])
         self.assertEqual(len(Occupant.item_frame(on="up").intent()), 0)
         self.assertEqual(len(Occupant.minecart("hopper").intent()), 0)
+        for variant in PAINTING_VARIANTS:
+            with self.subTest(variant=variant):
+                self.assertEqual(list(Occupant.painting(variant, on="north").intent()),
+                                 list(contents._ALWAYS_INTENT["minecraft:painting"]))
+        self.assertEqual({kind: keys for kind, keys in contents._ALWAYS_INTENT.items()
+                          if keys}, {"minecraft:painting": ("variant",)})
         occupants = (Occupant.item_frame(on="up"), Occupant.item_frame(on="up", glow=True),
                      Occupant.minecart(), Occupant.minecart("chest"),
-                     Occupant.minecart("hopper"))
+                     Occupant.minecart("hopper"), Occupant.painting("kebab", on="east"))
         self.assertEqual(sorted(occupant.kind for occupant in occupants),
                          list(ENTITY_KINDS))
         for occupant in occupants:
@@ -1155,9 +1180,10 @@ class ContentsTests(unittest.TestCase):
 
     def test_a_container_of_a_kind_with_no_items_is_refused(self):
         """A kind that holds no items says so, and one whose items no
-        contents case lays -- a crafter's, a chiseled bookshelf's, a
-        lectern's book -- says that instead: every kind outside the
-        containers is one or the other."""
+        contents case lays -- a crafter's, a chiseled bookshelf's -- says
+        that instead, while a lectern, whose book ``Contents.lectern``
+        lays, points there: every kind outside the containers is one of the
+        three. The words are this library's own."""
         unlaid = ("holds items, and no contents case lays any in one, so "
                   "nothing here writes them")
         for name, words in (("minecraft:comparator", "a comparator holds no items"),
@@ -1166,7 +1192,8 @@ class ContentsTests(unittest.TestCase):
                             ("minecraft:crafter", f"a crafter {unlaid}"),
                             ("minecraft:chiseled_bookshelf",
                              f"a chiseled bookshelf {unlaid}"),
-                            ("minecraft:lectern", f"a lectern {unlaid}")):
+                            ("minecraft:lectern",
+                             "a lectern holds a book, which Contents.lectern writes")):
             with self.subTest(name=name):
                 error = raised(lambda: Contents.container(name))
                 self.assertIsInstance(error, NBTError)
@@ -1175,7 +1202,9 @@ class ContentsTests(unittest.TestCase):
             if kind in CONTAINERS:
                 continue
             with self.subTest(kind=kind):
-                words = unlaid if kind in contents._HOLDS_UNLAID else "holds no items"
+                words = ("holds a book, which Contents.lectern writes"
+                         if kind == "minecraft:lectern"
+                         else unlaid if kind in contents._HOLDS_UNLAID else "holds no items")
                 self.assertEqual(str(raised(lambda: Contents.container(kind))),
                                  f"{noun(kind)} {words}")
 
@@ -2610,24 +2639,30 @@ class ReadTests(unittest.TestCase):
                                                              uuid=case.uuid)), to_snbt(tag))
 
     def test_a_saved_frame_with_one_placement_key_moved_reads_as_the_game_hangs_it(self):
-        """Each frame the game saved, with one key that places it moved,
-        reads as the game would hang it as it loads it: the game takes a
-        ``block_pos`` a cell from the ``Pos`` and sets the ``Pos`` from it
-        and ``Facing`` (``_takes_block_pos``). Its ``block_pos`` moved a
-        cell, it is the frame hung where that says; its ``Pos`` moved a
-        cell, it is the planned frame, since the game puts the ``Pos``
-        back; its ``Facing`` turned, it is the frame hung on the other
-        side, in its cell."""
+        """Each frame and painting the game saved, with one key that places
+        it moved, reads as the game would hang it as it loads it: the game
+        takes a ``block_pos`` a cell from the ``Pos`` and sets the ``Pos``
+        from it and its facing (``_takes_block_pos``) -- a frame's
+        ``Facing``, a byte of the game's 3D order, and a painting's
+        ``facing``, a byte of its 2D one. Its ``block_pos`` moved a cell,
+        it is the one hung where that says; its ``Pos`` moved a cell, it is
+        the planned one, since the game puts the ``Pos`` back; its facing
+        turned, it is the one hung on the other side, in its cell."""
         fixture = vendored()
         version = fixture.entities.data_version
         frames = [case for case in contents_cases.ENTITY_CASES if case.make().hangs]
         self.assertTrue(frames)
+        self.assertIn("minecraft:painting", {case.make().kind for case in frames})
         for case in frames:
             occupant, (x, y, z) = case.make(), case.cell
             text = fixture.entities.cases[case.name].game
             pos = parse_snbt(text)["Pos"]
-            facing = int(parse_snbt(text)["Facing"])
-            turned = (facing + 1) % len(FACINGS)
+            if occupant.kind == "minecraft:painting":
+                facing_key, order = "facing", contents._FACING_2D
+            else:
+                facing_key, order = "Facing", FACINGS
+            facing = int(parse_snbt(text)[facing_key])
+            turned = (facing + 1) % len(order)
             for key, moved, hung in (
                     ("block_pos", TagIntArray([x + 1, y, z]),
                      Placed(occupant, (x + 1, y, z), case.uuid)),
@@ -2636,8 +2671,8 @@ class ReadTests(unittest.TestCase):
                     ("Pos", TagList([TagDouble(float(pos[0]) + 1.0), pos[1], pos[2]],
                                     TAG_DOUBLE),
                      Placed(occupant, case.cell, case.uuid)),
-                    ("Facing", TagByte(turned),
-                     Placed(occupant.with_on(redstone.OPPOSITE[FACINGS[turned]]),
+                    (facing_key, TagByte(turned),
+                     Placed(occupant.with_on(redstone.OPPOSITE[order[turned]]),
                             case.cell, case.uuid))):
                 with self.subTest(case=case.name, key=key, moved=to_snbt(moved)):
                     tag = parse_snbt(text)
@@ -2746,8 +2781,10 @@ class ReadTests(unittest.TestCase):
         hopper it emptied of a key it does not read, a slot past its size
         and an item it lacks; the frame holding the one item it kept of
         five, turned the one eighth it kept of nine; each cart it emptied of
-        a slot past its size. The stack it kept past its size is no value
-        here, and reads raw: kept as stored, never refused."""
+        a slot past its size; the lectern whose page past its book it moved
+        to the last. The stack it kept past its size, and the written book
+        it kept not resolved, are no value here, and read raw: kept as
+        stored, never refused."""
         fixture = vendored()
         expected = {
             "w.unknown_key": Contents.hopper(),
@@ -2758,6 +2795,8 @@ class ReadTests(unittest.TestCase):
             "w.frame_rotation": Occupant.item_frame(on="north", rotation=1),
             "w.chest_cart_slot_past_size": Occupant.minecart("chest"),
             "w.hopper_cart_slot_past_size": Occupant.minecart("hopper"),
+            "w.page_past_book": Contents.lectern(Book(15, title="Key"), 14),
+            "w.book_no_resolved": None,
         }
         self.assertEqual(sorted(expected), sorted(witness.name for witness
                                                   in contents_cases.WITNESSES))
@@ -3071,8 +3110,8 @@ class FactsTests(unittest.TestCase):
 
 
 class EntityCorpusTests(unittest.TestCase):
-    """Every item frame and minecart case as the newest game's test server
-    saved it: the oracle is the game's own text in
+    """Every item frame, minecart and painting case as the newest game's
+    test server saved it: the oracle is the game's own text in
     ``fixtures/contents.json``, and each occupant's composition -- the
     game's own empty entity of its kind, with its placement and its intent
     laid over it -- is held to it as ``to_snbt`` text."""
@@ -3165,16 +3204,19 @@ class EntityCorpusTests(unittest.TestCase):
                 self.assertEqual(occupant.signal(), answer.signal)
 
     def test_every_entity_kind_has_its_empty_case(self):
-        """An occupant with no intent, saved as the kind's empty entity with
-        its placement laid over it."""
+        """An occupant with no intent but what every one of its kind holds
+        (``contents._ALWAYS_INTENT``: a painting's ``variant``), saved as
+        the kind's empty entity with its placement and that intent laid
+        over it."""
         for kind in ENTITY_KINDS:
+            always = contents._ALWAYS_INTENT[kind]
             empties = [(case, answer, occupant) for case, answer, occupant in self.cases()
-                       if occupant.kind == kind and occupant.canonical() == "{}"]
+                       if occupant.kind == kind and list(occupant.intent()) == list(always)]
             with self.subTest(kind=kind):
                 self.assertTrue(empties)
                 for case, answer, occupant in empties:
                     saved = parse_snbt(answer.game)
-                    for key in occupant.placement(case.cell, uuid=case.uuid):
+                    for key in (*occupant.placement(case.cell, uuid=case.uuid), *always):
                         del saved[key]
                     self.assertEqual(to_snbt(saved), self.entities.kinds[kind].empty)
 

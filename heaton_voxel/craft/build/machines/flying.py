@@ -654,12 +654,18 @@ class FlyingMachine:
         else:
             popped = (f"one ahead of the observer {row} is pushed into the "
                       f"far lever and pops it off")
+        # The level outcomes were run (the design review's development run
+        # of 2026-12-01); no run put a block in an upright corridor, so
+        # there both are the motion model's answers alone, held by
+        # tests/test_motion.py, and are said as such.
+        source = (" By the motion model, which no run has tried upright, "
+                  "one" if self.upright else " One")
         lines.append(
             f"Keep the corridor empty: a block left in it is not simply "
-            f"pushed along. One ahead of the sticky {row}, the {row} the "
-            f"far stop stands in, is pushed to that stop and strands the "
-            f"engine one block short of the dock, where neither lever "
-            f"reaches it; {popped}. A block standing beside the "
+            f"pushed along.{source} ahead of the sticky {row}, the "
+            f"{row} the far stop stands in, is pushed to that stop and "
+            f"strands the engine one block short of the dock, where neither "
+            f"lever reaches it; {popped}. A block standing beside the "
             f"corridor, against the {sticky}, is dragged along with the "
             f"engine or stops it. The writer refuses either.")
         lines.append(

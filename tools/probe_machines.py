@@ -410,8 +410,21 @@ _TICKING = ("minecraft:repeater", "minecraft:comparator", "minecraft:redstone_to
 _ALL_CLASSES = frozenset(range(256))
 _TRACE_HEADER = b"heaton-voxel trace 1\n"
 _SOUTH = (("south", False),)
-#: The phase that brings an entity no contents value reads into the bench:
-#: phase 2 places item frames and minecarts alone (``contents.ENTITY_KINDS``).
+#: The phase that brings an entity no contents value reads into the bench.
+#: The bench places only what ``contents.ENTITY_KINDS`` names: phase 2's
+#: item frames and minecarts, and the later track's group 5's paintings,
+#: one block square, which ``PaintingDoor`` hangs. A painting's layout is
+#: judged on its assertions alone (:func:`deterministic_required`), and its
+#: trace is no chance (:func:`trace_by_chance`), the rule's and its twin's
+#: alike, so gate 5 holds it on a rerun. The twin's paintings drop as
+#: items the game gives a random motion (``ItemEntity``'s constructor;
+#: javap 26.3), but over the door's floor of five by five every one comes
+#: to rest inside the box its ``Lying`` step counts: four development runs
+#: of the family at five repeats on 2026-12-09 (``--launches 1 --repeats
+#: 5``) left one trace a case, the same in every run, in all 20 copies of
+#: each of its sixteen cases, every twin counting both its paintings. Over
+#: the door's first floor, three by three, two such runs of the twin had
+#: counted one of the two in 26 of 80 copies, their traces differing.
 _ENTITY_PHASE = "M4"
 #: How far east of a region's west edge a copy at a named residue may stand:
 #: one step of z moves the hash 961, so a row within that many blocks of x
@@ -2269,9 +2282,13 @@ def trace_by_chance(case) -> bool:
     time puts it, or its scenario grows the box (a ``Grow``), whose random
     ticks draw on the level's random. Narrower than ``not``
     :func:`deterministic_required`: a case judged on its assertions alone
-    for an entity, a drop or a dispenser is not exempt, since nothing yet
-    has shown its trace to move (see :func:`same_case_faults`). Each state
-    is read as the game loads it (``loads_as``)."""
+    for any other entity, a drop or a dispenser is not exempt, since
+    nothing yet has shown its trace to move (see :func:`same_case_faults`).
+    A painting is among them: ``PaintingDoor``'s twin drops its paintings
+    as items the game gives a random motion, yet over the door's floor
+    every one lies where its ``Lying`` step counts it, and four runs left
+    one trace a case (:data:`_ENTITY_PHASE`). Each state is read as the
+    game loads it (``loads_as``)."""
     if any(isinstance(step, Grow) for step in case.scenario.steps):
         return True
     return any(loads_as(state).name == _DAYLIGHT_DETECTOR
@@ -4288,19 +4305,19 @@ def same_case_faults(records, committed, game, replace=(), *, cases=None) -> lis
     ``cases``, where given, is the :class:`Case` each record ran, in the
     records' order. The verdict is held always; the trace unless
     :func:`trace_by_chance` is true of the case that ran -- a daylight
-    detector's or a growth's, which records a trace where its copies
-    happened to agree and None where they did not (:func:`verdict_of`), so
-    its trace moving is chance by this tool's own account: the NightLights
-    twins' ``midnight`` records were committed 4 with a trace and 12
-    without, as the detector's beat fell. Every other trace is held, those
-    of the cases :func:`deterministic_required` judges on their assertions
-    for an entity, a drop or a dispenser among them: of the 316 committed
-    records whose case it so judges (2026-12-01), 280 recorded one trace
-    -- all of ``locks`` and of ``parts``' frame and plate rigs, and
-    ``lights``' and ``clocks``' detector cases that came out so -- and the
-    locks' and the rigs' have never moved, so a move there is news, which
-    ``--replace`` vendors where it is meant. Without ``cases`` every trace
-    is held."""
+    detector's or a growth's, which records a trace
+    where its copies happened to agree and None where they did not
+    (:func:`verdict_of`), so its trace moving is chance by this tool's own
+    account: the NightLights twins' ``midnight`` records were committed 4
+    with a trace and 12 without, as the detector's beat fell. Every other
+    trace is held, those of the cases :func:`deterministic_required`
+    judges on their assertions for an entity, a drop or a dispenser among
+    them: of the 316 committed records whose case it so judges
+    (2026-12-01), 280 recorded one trace -- all of ``locks`` and of
+    ``parts``' frame and plate rigs, and ``lights``' and ``clocks``'
+    detector cases that came out so -- and the locks' and the rigs' have
+    never moved, so a move there is news, which ``--replace`` vendors where
+    it is meant. Without ``cases`` every trace is held."""
     if not committed or committed.get("game") != game:
         return []
     if cases is not None:

@@ -4706,10 +4706,11 @@ neither still raises "nothing was built". On a 26.3 test scene a LampSwitch
 
 A block that keeps a block entity is written with what its part declares
 (`placed.world_block_entities()`, each a `craft.Contents`), and a cell an
-item frame or a minecart of the machine hangs or stands in with the entity
+item frame, a painting or a minecart of the machine hangs or stands in with the entity
 its part puts there (`placed.world_entities()`, each a `craft.Occupant`):
-a hopper's items, at `TransferCooldown` 0, a comparator's output, a frame's
-item and its turn, a cart's load. Each is rendered as the game stores it
+a hopper's items, at `TransferCooldown` 0, a comparator's output, a
+lectern's book and page, a frame's item and its turn, a painting's variant,
+a cart's load. Each is rendered as the game stores it
 where it goes ("`heaton_voxel.craft.contents`", below): a block entity by
 `Contents.nbt` at the DataVersion of the chunk it goes into, the game's own
 empty block entity of its kind at that version with the intent laid over
@@ -4748,8 +4749,11 @@ cell its `Pos` falls in:
 | the same | none | the rule's written |
 | any cell of its claim | any other entity -- an item, a mob, a cart of nobody's, a frame hung otherwise | refused, naming where it stands |
 
-What would make the game drop an item frame of the machine is refused
-(`ItemFrame.survives`). That is a fence, a wall or a shut gate under the
+What would make the game drop an item frame or a painting of the machine
+is refused (`ItemFrame.survives`, and `HangingEntity.survives`, which asks
+a painting the same and one thing more: the block behind a painting one
+block square must be solid or a repeater or a comparator, read with the
+plan laid over the world, a cell that cannot be read refused too). That is a fence, a wall or a shut gate under the
 frame, the world's or the machine's own, whose collision rises into the
 frame's cell and meets it. It counts as it stands, and as the next block
 update beside it (`finish()`'s connect pass makes one) joins it to what
@@ -5158,7 +5162,7 @@ placed.world_cells(), placed.placed_digest()         # the layout as it would st
 ```
 
 A block that keeps a block entity holds what its part declares, and an
-entity part puts an item frame or a minecart in a cell of its own:
+entity part puts an item frame, a painting or a minecart in a cell of its own:
 
 ```python
 from heaton_voxel.craft import Stack
@@ -5229,6 +5233,9 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.detector(at, *, inverted=False, power=0)` | `minecraft:daylight_detector`, inverted or not, at `power`, 0 to 15: what the sky and the clock give it where it stands, re-read every 20 game ticks (`DaylightDetectorBlock.tickEntity`), declared as a lamp's `lit` is. It holds the empty block entity its block keeps (`Contents.empty`), has no side to aim, and a circuit holding one needs the sky over it (`Circuit.needs`) |
 | `Part.trapdoor(at, block, *, against, top=True)` | the trapdoor `block`, always named, any whose own class is `TrapDoorBlock` -- iron, the woods and the four waxed coppers -- written shut, unpowered and dry (`open=false`, `powered=false`, `waterlogged=false`), its `facing` `OPPOSITE[against]`: `against`, one of the four sides, is the side of its cell its panel stands against once open, which is where a ladder under it hangs, since the open shape is `TrapDoorBlock.SHAPES.get(FACING)`, a panel on the side opposite `facing`, the shape a ladder of that `facing` has (javap 26.3) -- the repeater's trap again, so the argument is named for what it does and a raw `facing=` or `half=` is refused. `top` puts it flush with the top of its cell, `half=top`, and False at the bottom, `half=bottom`. There is no `open=` or `powered=`: the game sets both from the signal it reads (`TrapDoorBlock.neighborChanged`), so an open one is play. A copper trapdoor that is not waxed is refused by its own class, `WeatheringCopperTrapDoorBlock`, which is none the signal model judges and which turns each stage but the oxidized one into the next on a random tick, the refusal naming its waxed form |
 | `Part.water(at)` | still water, one source, `minecraft:water[level=0]` (`LiquidBlock.getFluidState` reads level 0 as a source; javap 26.3), in a cell of its own -- the water a cane stands beside, the water that keeps farmland moist. It has no side to aim and takes its cell alone, a raw property refused. A source flows out of its cell once the game ticks it wherever a side lets water in, so the writer holds a machine's water in by its one water check (`_contain_plan`, check 11), but into the cells `spill=` names and the volume kept for a `flow`, and refuses lava and flowing water among a machine's cells (check 2). No part writes a flow, lava or a waterlogged block |
+| `Part.lectern(at, *, contents, reader)` | `minecraft:lectern` holding `contents`, a `Contents` -- `Contents.lectern(book, page)`, or `Contents.empty("minecraft:lectern")` for none -- its `has_book` written from them -- a comparator reads the book only where the state says it holds one (`LecternBlock.getAnalogOutputSignal`) -- and `powered=false`, its `facing` `reader`: `reader`, one of the four sides, is the side its reader stands on, which is the game's own `facing`, since a lectern placed faces the player placing it (`LecternBlock.getStateForPlacement`). Contents that are no `Contents` are a `TypeError`, another kind's or one read raw an `NBTError`. There is no `powered=`: a page turn powers a lectern and schedules the tick that clears it (`LecternBlock.signalPageChange`, `changePowered`; javap 26.3), and one stored powered with no tick scheduled is never cleared, so it is written unpowered, as an observer is |
+| `Part.bulb(at, block="minecraft:waxed_copper_bulb", *, lit=False)` | a waxed copper bulb, any of the four, its own class `CopperBulbBlock`, `lit` as declared and `powered=false`. There is no `powered=`: the game sets a bulb's `powered` to the signal that reaches it, in the same update that flips its light where the signal rises (`CopperBulbBlock.checkAndFlip`, javap 26.3), so `lit` is its rest value, the toggle's state, and the writer's rest check judges `powered`. A copper bulb that is not waxed is refused by its own class, `WeatheringCopperBulbBlock`, which no rest here judges and each stage of which but the oxidized one weathers into the next on a random tick, the refusal naming its waxed form |
+| `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5253,8 +5260,8 @@ whose block keeps a block entity holds its contents, `part.contents`, a
 (`HopperBlockEntity.pushItemsTick` sets 0 wherever the hopper is not
 counting down, so a written machine holds still at rest), a comparator's
 output -- and None for any other part. An entity part writes no block: its
-`cells` are empty, `part.occupant` is an `Occupant` (an item frame hanging
-there, or a minecart standing there; None for a block part), and `at` is
+`cells` are empty, `part.occupant` is an `Occupant` (an item frame or a
+painting hanging there, or a minecart standing there; None for a block part), and `at` is
 the cell it stands or hangs in, which a circuit keeps clear. `Part.cart`
 takes no facing: under the rules a world's carts follow unless it enables
 `minecart_improvements` (`OldMinecartBehavior`), a cart's yaw decides only
@@ -5275,7 +5282,9 @@ circuit holds; a block a part here writes, named by the part to use -- a piston
 or a sticky piston to `Part.piston`, one with its arm out told first that a
 part writes a piston retracted, slime and honey to their parts, and an observer and a daylight detector
 to `Part.observer` and `Part.detector`, and a trapdoor to `Part.trapdoor`,
-a copper one that is not waxed told by its own class why no part writes it; any
+a copper one that is not waxed told by its own class why no part writes it,
+and a lectern and a waxed copper bulb to `Part.lectern` and `Part.bulb`, a
+copper bulb that is not waxed told by its own class as the trapdoor is; any
 other block that reads a signal -- a door, TNT, a rail, a note block --
 named with the part and phase that bring it where one is planned; a signal
 source the game aims (a lightning rod, a tripwire hook); a
@@ -5305,7 +5314,8 @@ that is not waxed, turned away by its own class before a part is looked up.
 `PART_KINDS` is `("block", "dust", "repeater", "torch", "lever", "button",
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
-"honey", "observer", "detector", "trapdoor", "water")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
+"painting")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -5329,7 +5339,12 @@ the pull in every copy ("Doors and lock", below). What holds it there is
 its geometry, held to the generated block facts by test, and those runs:
 an iron and an oak trapdoor opened by a lever, nothing else. `Part.water`
 writes one state and aims nothing, so no rig holds it either: what holds
-its water where it is written is the writer's water check.
+its water where it is written is the writer's water check. Nor does a rig hold the
+three parts the later track's fifth group added: the bulb meets the game in
+`JebDoor`, the lectern in `BookKey`'s lamp and door, and the painting in
+`PaintingDoor`, each family run on 2026-12-09 ("The rest of the doors",
+below), the waxed copper bulb's `lit` and `powered` and the stone button's
+`powered` joining `proven.PLAYED` by them.
 
 ### `Circuit`
 
@@ -5525,14 +5540,17 @@ placed or class text.
 **What its blocks hold, and what stands in it.** `.block_entities` is
 `{local cell: Contents}` for each block that keeps a block entity, and
 `.occupants` `{local cell: Occupant}` for each cell an entity part puts a
-frame or a cart in, a frame's `on` in the circuit's own terms, each in cell
+frame, a painting or a cart in, a frame's or a painting's `on` in the circuit's own terms, each in cell
 order and read-only; `.layout_format` is 1 with neither and 2 with
 either. A circuit holds each entity to what the game asks of its own blocks
 round it: its cell clear of the circuit's blocks and volume; a frame hung
 on a block of the circuit that is solid (`BlockState.isSolid`, the
 generated facts' `solid`) or on the side of a repeater or a comparator,
 with no block of the circuit -- a fence, a wall, a shut gate -- rising into
-its cell to meet it; a cart on a block of the circuit whose collision ends
+its cell to meet it; a painting held the same two ways, since
+`HangingEntity.survives` asks the same of it -- nothing colliding in its
+box, and the one cell behind a painting one block square solid or a
+repeater or a comparator; a cart on a block of the circuit whose collision ends
 at the top of its cell, so it rests where it is written. What the world
 stands round it is the writer's to judge, not the circuit's.
 
@@ -5842,7 +5860,7 @@ makes it the first time something asks for it (a moving piston, never), or
 holding one no part writes as it stands -- a block no part writes, a value
 read raw, a double chest, a hopper counting down; an entity that names no
 type, one no part puts in a circuit -- naming the part and the phase that
-bring one, as for a villager or a painting -- one read raw, or one no part
+bring one, as for a villager -- one read raw, or one no part
 writes as it stands; two entities in one cell; a block entity stored at a
 DataVersion no block entity was read from the game at, or an entity at one
 no entity was read at in its test server, each named; a structure void
@@ -5948,7 +5966,17 @@ machines",)`; and `RuleEntry("SevenSegment", "displays", "displays",
 digit, where the plan's row writes `F (tiled)` ("Flying machine and
 display", below). Both rows name their classes, so `ANSWERS` gains
 nothing, and `SevenSegment` gets no `read`, though `READ_RULES`, the
-plan's text, lists one. `RULES` holds twenty entries. `rule_class(entry)` and
+plan's text, lists one. The later track's fifth group adds four, each in a
+family of its own, each sample on `minecraft:stone`, all at depth `F`:
+`RuleEntry("JebDoor", "flush", "jebs", ((("casing", "minecraft:stone"),
+("leaf", "minecraft:smooth_stone")),), "F", ("vault and Jeb doors, repeater
+cascade",))`; `RuleEntry("VaultDoor", "staged", "vaults", ...)` at two
+layers, the same request; `RuleEntry("PaintingDoor", "gallery",
+"paintings", ((("casing", "minecraft:stone"),),), "F", ("painting
+door",))`; and `RuleEntry("BookKey", "bookkey", "bookkeys", ...)`, face and
+leaf `minecraft:bookshelf`, `("bookshelf door", "combination locks")`
+("The rest of the doors", below). Every row names its class, so `ANSWERS`
+gains nothing. `RULES` holds twenty-four entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
@@ -5964,9 +5992,9 @@ expressions it is. `CATALOG` is the plan's text and does not move, so the
 first `ANSWERS` expression -- `row("PistonDoor3")` is the 3×3 row. Every
 key is an entry of `RULES`, every expression a rule expression of a row,
 and every pair is needed by a request of its entry, or the suite calls it
-stale. No `FrameLock` of its own is built, nor the lock row's `BookKey`:
-a lectern's signal is one the static model does not rule, no contents
-value writes a lectern's book and no bench step turns a page.
+stale. No `FrameLock` of its own is built. The lock row's `BookKey` is
+built by the later track's fifth group, a lectern for a dial, and both
+rows it answers name it, so `ANSWERS` gains nothing for it.
 
 `machines.rigs.cases()` gives the 146 rig cases the game runs for the parts,
 each a `RigCase(id, part, intent, circuit, steps, outcome)`: the smallest
@@ -8501,8 +8529,9 @@ is **open at rest and the lever hides it**, as the 2x2 door is, since a
 piston is written retracted and no piston pushes a block out of a cell
 without leaving its arm there; it is **recessed one block**, a niche, not
 flush; **one lever, on the room side, in sight**, and no book key and no
-concealed switch (the catalog's "bookshelf door" row's `BookKey` is not
-built); it seals its own opening and nothing round it, so its walk is the
+concealed switch (the catalog's "bookshelf door" row's `BookKey` is the
+later track's fifth group's, this door shut by a lectern's page, "The rest
+of the doors", below); it seals its own opening and nothing round it, so its walk is the
 opening's column alone, and the wall it stands in is the builder's; a leaf
 a walker passes through shuts nothing, and a sill nobody can stand on -- a
 light block, a cobweb, powder snow -- is taken by the role `course`, which
@@ -9335,6 +9364,370 @@ at tick 20. **What it is honest about**: codes 10 to 15 show 2 to 7; a
 segment may blink while a lever changes; and `describe()` asks a player to
 throw one lever at a time and wait a second between throws.
 
+### The rest of the doors: the later track's fifth group
+
+Four rules, four families, each vendored by its own run on 2026-12-09:
+`JebDoor` (`machines/flush.py`, family `jebs`,
+`fixtures/machines/jebs.json`) and `VaultDoor` (`machines/staged.py`,
+family `vaults`, `fixtures/machines/vaults.json`), the catalog's "vault and
+Jeb doors, repeater cascade", which names them both; `PaintingDoor`
+(`machines/gallery.py`, family `paintings`,
+`fixtures/machines/paintings.json`), its "painting door"; and `BookKey`
+(`machines/bookkey.py`, family `bookkeys`,
+`fixtures/machines/bookkeys.json`), the book half of its "bookshelf door"
+and a lectern for the dial of its "combination locks", both rows naming it.
+Each by `python tools/probe_machines.py --version 26.3 --family <family>`,
+in the order `jebs`, `vaults`, `paintings`, `bookkeys`. No driver step was
+added -- a button is pressed, a lever pulled and a painting counted lying
+by steps the bench had -- so no run wrote any family before them: each left
+the nineteen committed families byte for byte. Each is a value in
+`ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
+`at(x, y, z)`, `turned(frame)`, `passage(...)` and `describe()` -- immutable
+and hashable, a copy the value itself and a pickle rebuilt through its
+constructor. None is exported from `machines`; each is imported from its
+module.
+
+```python
+from heaton_voxel.craft.build.machines.flush import JebDoor
+from heaton_voxel.craft.build.machines.staged import VaultDoor
+from heaton_voxel.craft.build.machines.gallery import PaintingDoor
+from heaton_voxel.craft.build.machines.bookkey import BookKey
+
+JebDoor(casing="minecraft:stone", leaf="minecraft:smooth_stone")
+VaultDoor(2, casing="minecraft:stone", leaf="minecraft:smooth_stone")
+PaintingDoor(casing="minecraft:stone")                 # kebab under aztec
+PaintingDoor(casing="minecraft:stone", low="bomb", high="plant")
+BookKey(casing="minecraft:stone", face="minecraft:bookshelf",
+        leaf="minecraft:bookshelf")                    # 15 pages, key page 7
+BookKey("lamp", pages=15, key=7, page=6, casing="minecraft:stone",
+        face="minecraft:bookshelf")                    # the lock alone, dark
+```
+
+**Three new parts carry them** ("Parts, named by what they do", above):
+`Part.bulb`, the waxed copper bulb the Jeb door's buttons toggle;
+`Part.lectern`, the dial and the key of the book key, each holding a
+`Contents.lectern` (`craft.contents`, below); and `Part.painting`, the
+painting door's four. The signal model judges the lectern and the waxed
+bulb at rest and follows them through a settle (`craft.redstone`, below):
+a lectern's reading is the game's float32 arithmetic of its page, and a
+bulb's flip, which a rising signal makes, is play, an `Unknown` the settle
+carries to all it feeds.
+
+**What the static checks judge, and what they do not.** The Jeb door's net
+runs through the bulb's flip, which the model names and does not follow;
+the vault door's and the book key door's through pistons that may travel as
+the circuit settles. So the three doors are written at `run` only, and
+`proof="static"` refuses each as not judged. Each holds dust or pistons, so
+its verdicts cover the 256 hash classes and 16 seamed residues it ran at,
+and a site at any other residue is `static`, the refusal naming the shifts
+onto an interior one. The book key's lamp holds neither: its net the static
+checks judge, its seventeen pairs ran one copy an execution, and a verdict
+of it covers every site. The painting door holds no redstone at all: what
+keeps a painting hung is a static check over the plan laid on the world, so
+the sample is `run` and another casing, fan or pair of variants is written
+at `proof="static"`.
+
+**The examples** are `examples/jeb_door.py`, `vault_door.py`,
+`painting_door.py` and `book_key.py`, each `lamp_switch.lay`'s with a
+`use()` line ("The example", under the writer, above), and each door
+walking its rule's `passage` over a fresh read of the world with the plan
+laid, in the doorway's own column, before it says anything else -- the
+book key's lamp has no passage, and walks nothing but the writer's walk to
+its dial: open, the walk must
+reach the far side and come back with no jump, and shut it must not, jump
+or not. `jeb_door.py <world> --at X Z [--y Y] [--facing F] [--mirrored]
+[--casing BLOCK] [--leaf BLOCK] [--name NAME] [--write]`, name `jeb-door`,
+`--at` the doorway's low west cell; `vault_door.py` the same, name
+`vault-door`, `--at` the outer doorway's low west cell; `painting_door.py`
+the same less `--leaf`, with `--fan`, `--low` and `--high`, name
+`painting-door`, its first line saying `proof="static"` for any layout but
+the sample's; and `book_key.py` the same with `--face` and `--lamp`, name
+`book-key`, which lays the lock alone, a torch and a lamp on its output, in
+the door's frame. It has no `--key` and no `--pages`: the door the game ran
+is 15 pages and key page 7, the eighth on the book's own screen, written
+open at its key, and the `use()` line says so. Each `use()` line says where
+the buttons, the lever or the dial are, what they do and when by the rule's
+arithmetic, and what the door is honest about. `tests/test_group5_examples.py`
+holds each on the suite's 26.3 scene: a dry run, a write read back from
+disk, a refusal in the writer's words, the `use()` lines and the passage.
+
+**In place.** `fixtures/machines/seeded/passages.json` is the game's own
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/modern/`
+holding the Jeb door, the vault door, the painting door, the book key's
+door and a book key lamp whose dial stands at a wrong page, each at the
+default `proof=` -- the three with dust or pistons at interior sites,
+classes 7, 6 and 9 -- then `finish()` and the save (`tools/bench_machine.py
+--make-passages`, `passages_world`). The `--seeded` command it prints
+(`passages_command`, `passages_steps`) presses the Jeb door's near button
+(`--then press`) and reads it shut, presses the far one and reads it open
+and its box as at `first`; uses the vault door's lever and reads it at its
+vendored `inner_shut`, `outer_shut` and `closed`, uses it again and reads
+it at `outer_open` and `inner_open`; leaves the painting door 300 ticks and
+reads its box, its four paintings among it, as at `first`; reads the book
+key's door open and the lamp dark, each box as at `first`; and every box at
+`last` as at `first`. It was vendored on 2026-12-09: one launch, the server
+4.7 s, 5 boxes over 2 region files, 22 steps after no puts, every count,
+block and sameness asked holding, 243,634 bytes
+(`tests/test_bench_machine.py`'s `PassagesWorldTests` and
+`SeededPassagesTests`). The book key's two reads ask only that the game
+keeps what was stored: no seeded step makes a comparator read a lectern
+again, so the lamp would read dark at the right page too, and that it
+refuses a wrong page rests on `bookkeys.json`. `--then press X Y Z` is new
+with it: protocol 1 presses no button at an absolute cell, so a lever, off,
+is stood in the button's place, pulled on, pulled off after the button's
+hold -- 20 ticks for a stone button, 30 for a wooden one
+(`ButtonBlock.ticksToStayPressed`, javap 26.3) -- and the button put back,
+which gives the cells round it what a press and its release give them; a
+press whose cell an observer watches is refused, since the cell changes
+four times where a press changes it twice.
+
+#### `JebDoor`
+
+A flush door two wide and two high across a passage two high, its four
+leaves drawn into the floor and the ceiling. `JebDoor(*, casing, leaf)`:
+`casing` the passage's floor, ceiling and walls and the blocks the signal
+stands on, role `line`, which must conduct; `leaf` the four leaves, role
+`leaf`, which the pistons carry. Four sticky pistons, two buried under the
+doorway pushing up and two over it pushing down, so neither face shows a
+piston, open or shut; a stone button on each side of the door, `near` and
+`far`, hand ports, each stood from the floor block two out; and between
+them one waxed copper bulb that both buttons' lines reach, read by two
+comparators that power the high pistons at once and, through a repeater
+each, the low ones. In all 85 blocks -- 52 casing, 4 leaves, 18 dust, 4
+sticky pistons, 2 stone buttons, 2 comparators, 2 repeaters and the bulb --
+in a box 7 across, 8 up and 5 out; the bulb, the comparators and their dust
+stand four blocks west of the passage, from three under its floor to four
+over it. One net, `switch`, from both buttons to the four pistons; four
+strokes, `high_east`, `high_west`, `low_east` and `low_west`, each a
+piston's extension and return.
+
+It withdraws its leaves into the floor and the ceiling, not sideways into a
+full-height wall as the community's twelve-piston door does: the door the
+catalog names is a mechanism, and this one hides its pistons in a floor and a
+ceiling at least two thick. **The bulb is the toggle.** A
+button's press raises its line for 20 ticks, and a rising signal flips the
+bulb (`CopperBulbBlock.checkAndFlip`, javap 26.3); the button's release, a
+falling signal, does nothing to it. So either button shuts the door
+from open and opens it from shut, and a press while it moves changes
+nothing, since the line is held the whole 20 ticks. **The arithmetic**
+(`arithmetic()`): shutting, the bulb lights at the press, the comparators
+rise at 2 and the high pistons go out, the high leaves are set down in the
+doorway's upper cells at 4 and the low pistons go out, and the low leaves
+are set down at 6; opening, the same edges, the doorway's upper cells air
+at 2 and its lower cells at 4, the high leaves home at 4 and the low at 6:
+`measures` `shut` 6, `opened` 4 and `home` 6. Its scenario, `toggle`,
+presses `near` and reads it shut, its leaves in the doorway and its pistons
+out, then presses `far` and reads it opened and home, its box at the end as
+at the first read.
+**The twin** (`twin()`): the low west piston not sticky, which leaves its
+leaf in the doorway, and which the motion check refuses.
+
+**The game answered** in `--family jebs` on 2026-12-09: the door and its
+twin in all eight turns and hands, 16 cases at all 256 hash classes and 16
+seamed residues, 2,720 copies a case. The door held in every copy, wake 0,
+`shut` 6, `opened` 4 and `home` 6, one trace a case; the twin in none,
+failing in every copy at `opened`, smooth stone found where air was asked;
+gate 8 replaying every stroke, `128 travels of 16 cases replayed, 0 still
+poses with none`. **What it is honest about**: it is open at rest, since
+a piston is written retracted, and the bulb is written unlit; it wants a
+passage two high with floor and ceiling at least two thick, and its
+mechanism runs four blocks west of the passage, from three under the floor
+to four over it; a walk answers for the doorway's west column alone, and
+the wall round it is the builder's; and another casing or leaf is `static`
+and refused at the default proof.
+
+#### `VaultDoor`
+
+A doorway two leaves deep in a wall three thick, shut and opened in stages
+by one lever. `VaultDoor(layers=2, *, casing, leaf)`, two layers the one
+count run: `casing` the sill, the vestibule, the posts, the lintels and the
+blocks the signal stands on, role `line`; `leaf` the eight leaves, role
+`leaf`. Each layer is `PistonDoor`'s geometry: four sticky pistons, two a
+side, pushing two leaves each side into a doorway two wide and two high,
+open at rest since a piston is written retracted. The outer layer stands
+in the wall's north face and the inner in its south face, two blocks
+behind, a vestibule between them. One lever, `switch`, a hand port six
+blocks west of the doorway, drives both through a cascade of repeaters: a
+short way, repeater RA at delay 4, to the inner layer, and a long way,
+RB1 at delay 1 and RB2 and RB3 at delay 4, round to the outer layer and on
+to the inner one. In all 109 blocks -- 66 casing, 8 leaves, 22 dust, 8
+sticky pistons, 4 repeaters and the lever -- in a box 10 across, 5 up and
+7 out. One net, `switch`, from the lever to the eight pistons; eight
+strokes, `inner_high_left` to `outer_low_right`.
+
+**The stages** (`arithmetic()`): shutting, the inner line rises through the
+short way at 2 and the inner leaves are set down at 4; the outer line
+rises at 8 and the outer leaves at 10; the long way reaches the inner
+line, already up, at 16. Opening, the short way falls at 2 while the long
+way holds the inner line up; the outer line falls at 8, the outer doorway
+air then and the outer leaves home at 10; the long way falls at 16, the
+inner doorway air then and the inner leaves home at 18. So shutting, the
+inner layer moves first and the outer after it, and opening, the outer
+first and the inner last. Its scenario, `stages`, reads all of it:
+`inner_shut` 4, `outer_waits` 4 (the outer layer still open then),
+`outer_shut` 10 and `closed` 16; and after the lever is pushed back
+`outer_clear` 8, `outer_open` 10, `inner_held` 10 (the inner layer still
+shut then), `inner_clear` 16 and `inner_open` 18. **The twin**: RB2, a
+repeater of the inner layer's long way, turned round, so the long way
+never holds the inner line and the inner layer opens before the outer one,
+which no static check refuses and the game fails.
+
+**The game answered** in `--family vaults` on 2026-12-09: the door and its
+twin in all eight turns and hands, 16 cases at every class and residue,
+2,720 copies a case. The door held in every copy, wake 0, at every
+measure above, one trace a case; the twin in none, failing in every copy
+at `inner_held`, air found where a leaf was asked, its `closed` and
+`inner_open` never met; gate 8 replaying every stroke, `256 travels of 16
+cases replayed, 0 still poses with none`. **What it is honest about**: it
+is open at rest and the lever shuts it; one lever, on the near side, so
+nobody behind the door can work it; its walk answers for the doorway's west
+column alone, from two before the door to two behind it, and the wall it
+stands in is the builder's; and another casing or leaf is `static` and
+refused at the default proof.
+
+#### `PaintingDoor`
+
+A doorway one wide and two high in a wall one thick, hidden by two
+paintings one block square on each face, which a walker passes through.
+`PaintingDoor(*, casing, fan="minecraft:dead_tube_coral_wall_fan",
+low="kebab", high="aztec")`: `casing` the floor, the jambs and the lintel,
+role `course`; `fan` one of `gallery.FANS`, the five dead coral wall fans,
+by id, the rule setting its `facing` and `waterlogged`; `low` and `high`
+the variants of the lower and the upper painting on each face, each one of
+`contents.PAINTING_VARIANTS`, the eight one block square -- alban, aztec,
+aztec2, bomb, kebab, meditative, plant and wasteland -- by id or bare name,
+and in the layout's digest, so another pair is another layout. The two
+doorway cells hold the fan, facing east, hung on the west jamb; each face
+hangs `low` under `high` on it. In all 34 blocks and 4 paintings in a box
+5 across, 4 up and 5 out, the floor reaching two cells round the doorway so
+that a painting that leaves its wall drops its item on the rule's own
+floor, where the scenario counts it. No ports, no nets, no volume, no
+strokes, no block entities: what the door does is its walk.
+
+**What keeps a painting hung** (`HangingEntity.survives`, javap 26.3):
+nothing colliding in its own box; every block of its support box -- its
+box moved half a block toward the side it hangs on, drawn in by 1e-7, for a
+painting one block square the one cell behind it -- `isSolid` or a diode;
+and no other hanging entity meeting it, each asked every 100 of its own
+ticks. A dead coral wall fan is solid and has no collision, so each
+painting hangs on a fan and a body passes through both. The circuit holds
+each painting to its fan as it is made, and the writer holds it to the
+world it is laid over (`_unhung`, and the frame checks a painting now
+shares), so the door is **judged statically**. **Why one block square**: a
+structure places a painting with an even side a block off the cell it was
+saved at (`StructureTemplate.placeEntities`, `Painting.snapTo`), and the
+bench places by structure, so only the variants one block square can have
+been run. **Neither positional nor chiral**: no dust and no piston, so one
+copy an execution covers every site, and a mirrored frame hangs the fans on
+the east jamb, which is the layout the opposite turn lays, so its eight
+frames are four layouts. Its scenario, `hung`: a `Wake`, `Wait(210)` --
+two of a painting's survival checks and ten ticks to spare -- then
+`Lying` of none in the box: `hung` 230.
+
+**The twin** is the same parts with the upper fan a repeater, sending
+east, which stands on the lower fan: a diode bears a painting on its side
+but stands only on a rigid top (`DiodeBlock.canSurvive`), which a fan has
+not, so the game takes the repeater away at its first neighbor update and
+the two upper paintings drop at their next check. The writer refuses it at
+`proof="static"` by its footing audit. The design's twin, the fans taken
+out, is no circuit: a circuit refuses a painting hung on air as it is made.
+A fan turned away from its jamb would hang the paintings on nothing too,
+once the game took it away, but no static check reads a fan's footing --
+`survey.unsupported` judges none -- so the writer would write that one;
+the repeater is the one block behind a painting that the circuit takes,
+the game drops and the writer refuses.
+
+**The game answered** in `--family paintings` on 2026-12-09: the door and
+its twin in all eight turns and hands, 16 cases, 10 copies each, one an
+execution, at classes 11, 14, 48, 51, 85, 88, 122, 159, 196 and 233. The
+door held in every copy, wake 0, `hung` 230; the twin in none, its wake
+taking the repeater away (wake 1) and two paintings lying loose at `hung`
+in every copy. Each case holds four paintings, so it is judged on its
+assertions alone (`probe_machines.deterministic_required`), and gate 5
+holds its trace on a rerun as it holds any other's: a dropped painting's
+item is made moving at random, but over the door's floor of five by five
+every one comes to rest inside the box its `Lying` step counts -- four
+development runs of the family at five repeats that day left one trace a
+case, the same in every run, every twin counting both its paintings --
+so `probe_machines.trace_by_chance` names no painting. Over the door's
+first floor, three by three, two runs of the twin had counted one of the
+two in 26 of 80 copies, their traces differing, which is why the floor
+grew (`probe_machines._ENTITY_PHASE`). **What it is honest about**: the walk reads blocks
+alone, and a painting is an entity and a fan air to it, so that a body
+passes through a painting is the community's door and the owner's hand
+test; a painting comes down to a hand, an arrow or an explosion, and
+nothing puts it back; and the doorway shows from the side.
+
+#### `BookKey`
+
+A hidden door that stands open only while a lectern's book is open at its
+key page: `HiddenDoor`'s door shut by `CombinationLock`'s comparator core,
+a lectern standing where each of the lock's frames hung. `BookKey(opens=
+"door", *, pages=15, key=7, page=None, casing, face, leaf=None)`: `opens`
+`"door"` or `"lamp"`; `pages`, the book's, 2 to 15 -- two pages to have a
+wrong one, and from 16 on two pages read alike; `key`, the key lectern's
+page, counted from 0; `page`, the dial's, the key's unless named; `casing`
+the lock, its floor and the sill, role `line`; `face` the wall face the
+dial is read through, a conductor, role `course`; `leaf` the door's two
+leaves, role `leaf`, and None for a lamp. The **door** is refused at any
+book and key other than 15 pages and key 7 (`RUN_DOOR`), and at any dial
+page but its key: that door, open at rest, is the one door the game has
+run, and no bench step turns a page. The **lamp** takes any pages, key and
+page, and adds a torch and a lamp on the lock's output, lit where the dial
+and the key read alike.
+
+**The layout.** Both lecterns hold `Book(pages, title="Key")`; the dial,
+port `dial`, stands in the room five blocks west of the opening, read by a
+comparator through the face block in front of it, which
+`ComparatorBlock.getInputSignal` reads past only where it conducts; the
+key, port `key`, a hand port nobody walks to (`walked=False`), stands
+behind the face at the far end of the lock. Twelve comparators and no dust
+make the core, as the lock's: each lectern read and relayed, and compared
+by two cross-fed subtracting comparators round one block, X, powered
+wherever the two read apart. The door carries X through a repeater of delay
+1, which gives any power on X the run's 15, and a run of five dust to the
+block beside `HiddenDoor`'s high piston (`MOUNT`), whose two sticky pistons
+push two leaves across the back of the opening, the lower by
+quasi-connectivity. The door: 90 blocks -- 66 casing and face, 2 leaves, 2
+lecterns, 12 comparators, 2 sticky pistons, 5 dust and the repeater -- in a
+box 9 across, 4 up and 11 out; net `dial`, from the dial to the two
+pistons; no stroke declared. The lamp: 47 blocks, 5 by 4 by 11, its net
+`dial` to the lamp.
+
+**What a comparator reads of a lectern** is `floor(14 f) + 1` in float32,
+`f` the page over the pages less one (`LecternBlockEntity.getRedstoneSignal`,
+javap 26.3): a book of 15 pages reads page `p` as `p + 1`, every page
+apart. **The arithmetic** (`arithmetic()`), none of which a run shows,
+since no step turns a page: a page turned up past the key powers X 4 ticks
+on (`x_up`), through the dial's reader and the subtracting comparator; one
+turned down, 12 on (`x_down`), round the four relays of the dial's way;
+and the door is shut 4 ticks after X (`door_after_x`), so 8 after a page
+turned up (`shut_up`) and 16 after one turned down (`shut_down`). Turned
+back to the key, X falls and the door opens as long after.
+
+**Its cases** are the lamp's truth table at seventeen (page, key) pairs of
+15 pages -- equal at 0, 7 and 14, and adjacent pairs both ways, among them
+0 and 14 -- each a layout of its own with its comparators stored at the
+outputs the rule works out, asked `opens`: `Snapshot`, `Wake`, `Wait(30)`,
+the lamp and the torch lit or dark, nothing changed; the lamp's twin, at
+(7, 7) with the last relay of the dial's way turned round; and the door at
+its key, asked `rests`: open at rest, nothing changed. **The game
+answered** in `--family bookkeys` on 2026-12-09: 152 cases. Every lamp
+pair held in 10 copies of 10 in all eight frames, wake 0; the twin failed
+`opens` in every copy, the lamp found dark where it was asked lit; and the
+door rested open in 2,720 copies of 2,720 in each of its eight turns, at
+every class and residue. **What it is honest about**: that the door shuts
+at any other page rests on the static model's settle of it at every page,
+on the lamp's table, on `HiddenDoor`'s own verdicts and on the owner's
+hand test, since no run turns a page; the key is a second lectern behind
+the face holding the same book, so any book that reads the same as the key
+opens the door, and taking the dial's book out shuts it; a page turn's
+pulse reaches no reader; and while the door stands shut the last dust of
+its run powers the face block over the mount, `(-3, 2, 0)`, strongly at
+12, so a component somebody later sets against that block, on the room's
+side or on top of it, is powered whenever the door is shut. Neither cell
+is the rule's, and nothing of the rule reads either.
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -9350,6 +9743,11 @@ Contents.furnace(input=Stack("raw_iron", 8), fuel=Stack("coal", 2))
 Contents.comparator(5)                   # a comparator whose block entity holds 5
 Occupant.item_frame(Stack("iron_ingot"), on="north", rotation=3)
 Occupant.minecart("hopper", [Stack("iron_ingot", 64)])
+
+from heaton_voxel.craft.contents import Book
+Contents.lectern(Book(15, title="Key"), page=7)  # open at the eighth page
+Contents.lectern(Book(15), page=7).signal()      # 8: page p of 15 reads p + 1
+Occupant.painting("kebab", on="south")           # hung on the block to its south
 ```
 
 A contents value is written exactly as the game would store it, because each
@@ -9359,8 +9757,9 @@ intent is laid over it; a kind, an item component or a DataVersion nothing
 read is refused, not guessed. Three values, each immutable, hashable and
 picklable and built by constructors named by what it holds: `Stack`, a
 stack of one item; `Contents`, what one block entity holds; and `Occupant`,
-an item frame or a minecart in a cell (with `Placed`, one read back). All
-three are on `craft`; the rest is imported from the module. Nothing here
+an item frame, a painting or a minecart in a cell (with `Placed`, one read
+back). All three are on `craft`; the rest, `Book` among it, is imported
+from the module. Nothing here
 writes a world or imports `craft.build`, so the parts, the writer and the
 scenarios all build on it.
 
@@ -9411,10 +9810,35 @@ machine's hopper, what an idle hopper holds once the game has ticked it --
 `chest`, `trapped_chest`, `barrel`, `dropper`, `dispenser` (each
 `items=()`), `furnace(*, input=None, fuel=None, output=None,
 kind="minecraft:furnace")` for a furnace, a smoker or a blast furnace,
-`brewing_stand(*, bottles=(), ingredient=None, fuel=None)` and
-`comparator(output=0)`, the signal it gives, 0 to 15. `items` is a list of
-`Stack` values, slot k the k-th and None an empty slot, or a mapping
-`{slot: Stack}`.
+`brewing_stand(*, bottles=(), ingredient=None, fuel=None)`,
+`comparator(output=0)`, the signal it gives, 0 to 15, and `lectern(book,
+page=0)`, below. `items` is a list of `Stack` values, slot k the k-th and
+None an empty slot, or a mapping `{slot: Stack}`.
+
+**A lectern's book.** `Book(pages, *, title="Book", author="Heaton
+Voxel")` is a written book of `pages` pages, 1 to `BOOK_PAGES` (100), and
+`Book.writable(pages)` a book and quill, with no title and no author. Its
+text is fixed -- each page holds its own number as the game's header shows
+it, `"1"` to `"15"` -- so a book is said by its pages and, where written,
+its title and author. A written book is `minecraft:written_book` holding
+`minecraft:written_book_content` written `resolved`, as the game leaves
+every book a lectern is given in play (`LecternBlockEntity.resolveBook`,
+javap 26.3), at generation 0, which the game's codec leaves out of what it
+saves; a writable one `minecraft:writable_book` holding
+`minecraft:writable_book_content`. Immutable and hashable, a pickle rebuilt
+through its constructor. Refused: pages that are no whole number
+(`TypeError`), fewer than 1 or more than 100; a title or author that is no
+text (`TypeError`), a title past 32 UTF-16 units, the game codec's own cap,
+and either holding a character SNBT writes as it stands that no canonical
+text holds. `Contents.lectern(book, page=0)` is a lectern holding `book`
+open at `page`, counted from 0, `Book` and `Page` as the game saves them
+(`LecternBlockEntity.saveAdditional`); `Contents.empty("minecraft:lectern")`
+the lectern with no book. A page below 0 or past the book is refused, since
+the game would clamp it as it loads the lectern (`loadAdditional`), and
+what stood would not be what was written. `.book` and `.page` are the
+book and page, None for any other kind. A writable book of more than 100
+pages is read by the game as 100 (`_WRITABLE_PAGES` in `craft.redstone`),
+which no value here writes.
 
 | member | answers |
 | --- | --- |
@@ -9428,7 +9852,7 @@ kind="minecraft:furnace")` for a furnace, a smoker or a blast furnace,
 | `.describe()` | in words: `"64 iron_ingot in slot 0, cooldown 0"`, `"empty"`, `"output 5"` |
 | `.missing(data_version)` | the item checks' refusal of each id it names that the game of `data_version` lacks -- its kind, each stack's item, each component -- as text, each once; `()` where none |
 | `.nbt(data_version)` | the block entity as the game stores it at `data_version`, less the position a paste supplies (`x`, `y`, `z`, `keepPacked`): the game's own empty block entity of its kind at that version with each intent key laid over it, keys in the order `to_snbt` writes them |
-| `.signal()` | what a comparator reads of it by the game's arithmetic: a container's fill; 0 for an empty crafter or chiseled bookshelf; None for a kind no comparator reads that way (a comparator, a lectern, a bell, a daylight detector, a beehive, a head) and for a raw value. A chest's is one block's: a double chest is the world's to pair |
+| `.signal()` | what a comparator reads of it by the game's arithmetic: a container's fill; 0 for an empty crafter or chiseled bookshelf; for a lectern holding a book, its page by the game's float32 arithmetic, `floor(14 f) + 1`, `f` the page over one under the pages -- a 15-page book reads page `p` as `p + 1` -- which its block gives only where its state is `has_book=true`; None for a kind no comparator reads that way (a comparator, a lectern with no book, a bell, a daylight detector, a beehive, a head) and for a raw value. A chest's is one block's: a double chest is the world's to pair |
 | `Contents.read(tag, data_version)` | the value a stored block entity holds, its position set aside: typed where its kind is one of `KINDS`, the version was read from the game, and the game's own empty block entity overlaid with what it holds is the tag exactly (but for what a furnace, a smoker or a blast furnace keeps of what it has burned -- `lit_total_time`, `cooking_total_time`, `RecipesUsed` and, in 26.3, `speed_multiplier`, which it sets as it works and never sets back at rest -- each held to the type the game's own empty block entity holds there at that version, `RecipesUsed` a compound of ints, and not compared, so a furnace the game has played and left at rest reads as what it holds, while one still burning, or with cooking progress left, reads raw); otherwise **raw** (`.raw`), kept as stored with its DataVersion -- never dropped and never converted, and refused only as the readers' refusals below say, so a world's jukebox inside a box is kept |
 
 The game adds more than a position when it saves a block entity --
@@ -9439,7 +9863,7 @@ save by the game changes none of them. `kind_of(block)` is the block-entity
 type a block holds by the generated facts (None for none), and
 `noun(kind)` a kind in words, `"a hopper"`, `"an item frame"`.
 
-### Item frames and minecarts
+### Item frames, paintings and minecarts
 
 `Occupant.item_frame(item=None, *, on, rotation=0, glow=False, fixed=False,
 invisible=False)` is an item frame hung on the block on its cell's `on`
@@ -9448,9 +9872,21 @@ holding `item`, a `Stack` of one or None, turned `rotation` eighths, 0 to 7;
 a glow item frame with `glow`. `Occupant.minecart(kind="plain", items=(),
 *, enabled=True)` is a minecart of a kind of `MINECART_KINDS` (`"plain"`,
 `"chest"`, `"hopper"`) standing in its cell, a chest or hopper cart holding
-`items` as a container does, a hopper cart `enabled` or not. An occupant
-has `.kind` (its entity type), `.on` (a frame's side, None for a cart),
-`.facing` (a frame's, the side opposite `on`), `.hangs`, `.item`,
+`items` as a container does, a hopper cart `enabled` or not.
+`Occupant.painting(variant, *, on)` is a painting hung on the block on its
+cell's `on` side, one of north, south, west and east -- the game turns a
+painting about the vertical alone (`HangingEntity.setDirection`, javap
+26.3) -- showing `variant`, one of `PAINTING_VARIANTS`, the eight paintings
+one block square (`minecraft:alban`, `aztec`, `aztec2`, `bomb`, `kebab`,
+`meditative`, `plant` and `wasteland`), by id or bare name: a structure
+places a painting with an even side a block off the cell it was saved at
+(`StructureTemplate.placeEntities`, `Painting.snapTo`), and the bench
+places by structure, so no other variant has been run, and naming one is
+an `NBTError` that says so. Its `block_pos` is its own cell; what keeps it
+hung is the circuit's and the writer's to judge. An occupant has `.kind`
+(its entity type), `.on` (a frame's or a painting's side, None for a
+cart), `.facing` (the side opposite `on`), `.hangs`, `.variant` (a
+painting's, as its id; None otherwise), `.item`,
 `.rotation`, `.fixed`, `.invisible`, `.items`, `.enabled`, `.slots` and
 `.raw`, `with_on(on)` (the same frame hung on another side; a cart takes
 only None, and is itself), and `count`, `intent`, `canonical()` (`{}`
@@ -9460,7 +9896,7 @@ the block below it, empty"`, `"hopper minecart, empty, disabled"`) and
 `missing(data_version)` as `Contents` has them.
 
 `placement(cell, *, uuid=None)` is the keys that place it at `cell`, as the
-game computes them: for a frame `block_pos` the cell, `Pos` 0.46875 from
+game computes them: for a frame or a painting `block_pos` the cell, `Pos` 0.46875 from
 the cell's center toward the block it hangs on, `Facing` as a byte (down 0,
 up 1, north 2, south 3, west 4, east 5) and `Rotation` as the game sets it
 from that facing; for a cart its rest off rails, `Pos` at the middle of its
@@ -9472,7 +9908,9 @@ placed at `cell`: the game's own empty entity of its kind with `placement`
 and the intent laid over it. `signal()` is what a comparator reads: a frame
 through the block it hangs on, 0 empty and otherwise its rotation and one
 (`ItemFrame.getAnalogOutput`); a chest or hopper cart its fill; None for a
-plain cart. `Occupant.read(tag, data_version)` reads a stored entity as a
+plain cart and a painting. A painting's `canonical()` is its variant,
+`{variant:"minecraft:kebab"}`, and its `nbt` is at 26.3 only, the one
+DataVersion its empty entity was read at. `Occupant.read(tag, data_version)` reads a stored entity as a
 `Placed(occupant, cell, uuid)`: its cell a frame's `block_pos` and
 otherwise the floor of its `Pos`, its `UUID` where it holds four ints. A
 frame's yaw and pitch are read from its `Facing` alone, since the game sets
@@ -9513,7 +9951,8 @@ The generated `heaton_voxel.craft.contents_facts`, written by
 `tools/probe_contents.py`, holds what was read: `GAMES` and
 `PROBED_VERSIONS`, `(4903, 5023)`, the DataVersions every block entity
 kind was read at; `ENTITY_VERSIONS`, `(5023,)`, those the entities were read
-at inside the game's test server; `NEWEST`; `KINDS`, `ENTITY_KINDS` and
+at inside the game's test server -- item frames, minecarts and, since the
+later track's fifth group, the painting; `NEWEST`; `KINDS`, `ENTITY_KINDS` and
 `COMPONENTS`; each kind's empty block entity and entity at each version,
 its slots, and `carried(kind, data_version)`, whether the newest game's own
 chunk fixer turns every case of a kind at an older version into the newest
@@ -9538,7 +9977,10 @@ a slot past the container, more stacks than slots, more than three bottles;
 `empty` of a block that holds no block entity, a kind outside `KINDS`
 (naming `tools/probe_contents.py` to read one), `container` of a kind that
 holds no items; a furnace kind, a comparator output or a hopper cooldown out
-of range; a frame holding more than one item or turned past 7, a cart kind
+of range; a frame holding more than one item or turned past 7, a painting hung on
+a floor or a ceiling or showing a variant outside `PAINTING_VARIANTS`, a
+lectern's book that is no `Book` (`TypeError`) or its page past the book,
+a cart kind
 outside `MINECART_KINDS`, items in a plain cart, `enabled` off a hopper
 cart, an `on=` that is no side for a frame or any `on=` for a cart, a
 `uuid` that is no four 32-bit ints; and as a `Refused` naming the clause, a
@@ -11124,7 +11566,22 @@ schedules its pulse (`Update.watch`, `("tick", 2, "NORMAL")`), which only a
 change of that cell sends, a stimulus -- but for one stored powered, a fault
 no update clears (`"stuck"`); **a daylight detector** is at rest by every
 update, its power the sky's and the clock's, re-read every 20 game ticks,
-which the model takes as the world's and names (`"world"`), never judges. Their rules are narrow, read off what each block
+which the model takes as the world's and names (`"world"`), never judges.
+The lectern and the waxed copper bulb, which read none either, are judged
+at rest in a fifth and a sixth (`LECTERN_RESTS`: `LecternBlock` is
+`"lectern"`; `BULB_RESTS`: `CopperBulbBlock` is `"bulb"`, the own class of
+the four waxed bulbs, both checked to have no family): **a lectern** has
+no shape update and no neighbor update (javap 26.3), so no update changes
+it, but for one stored powered -- a page turn powers it and schedules the
+tick 2 on that clears it, and one written into a chunk powered has none --
+a fault no update clears (`"stuck"`), as an observer stored powered is;
+**a waxed copper bulb** is at rest where its `powered` is what reaches it,
+whatever its `lit` says, since its neighbor update does nothing where the
+signal is its `powered`, and where the signal rises cycles `lit` -- a
+flip, play -- and sets `powered`. The four copper bulbs that are not waxed
+have `WeatheringCopperBulbBlock` for their own class, which weathers on a
+random tick, and stay unjudged at rest, as the copper trapdoors that are
+not waxed do; a settle follows every bulb's signal alike. Their rules are narrow, read off what each block
 declares: a chest is judged single and dry, and its next shape update
 changes it only where a chest half of its own block beside it, facing its
 way, has its other half where this chest stands, so that the two would
@@ -11262,8 +11719,15 @@ the state alone says (`block_facts.analog_of`: a cake's bites, a
 composter's level), and otherwise the block's rule (`ANALOG_RULES`): the
 container formula over what its block entity holds as the game loads it
 (the view's `stored_items`); a chest's, its blocked test and its other half
-included; a copper bulb's light. Any other block whose reading reads the
-world -- a lectern's book, a chiseled bookshelf, a crafter, a jukebox, a
+included; a copper bulb's light; and a lectern's page
+(`"lectern"`): where its state says `has_book`, the block entity's
+`getRedstoneSignal` -- 14 with no book, and otherwise `floor(14 f) + 1` in
+float32, `f` the page over the pages less one, or 1 for a book of one page
+-- the book read as the game's codec reads it (a writable book past 100
+pages as 100, a written one whose title the codec refuses as none) and the
+page clamped to it as `loadAdditional` clamps it, and 0 where the state
+holds no book (`LecternBlock.getAnalogOutputSignal`). Any other block whose
+reading reads the world -- a chiseled bookshelf, a crafter, a jukebox, a
 decorated pot, a sculk sensor, a detector rail's cart -- is an `Unknown`
 naming the phase that brings a rule for it, and a block no comparator
 reads an `NBTError`.
@@ -11413,7 +11877,19 @@ a pulse, which no rule here follows. A daylight detector is a source
 `unreached` tries too, at `other_reading(state)`: power 1, the weakest
 night, where it is written at 0, and 0 otherwise -- so a sink reached only
 at a higher power is unreached by it, and a rule makes its loads read the
-detector's least power, or stands them beside it. `unreached(view, nets, *, cells)` is the
+detector's least power, or stands them beside it. A lectern is a source
+`unreached` tries at every other reading a page of its book gives
+(`other_pages(view, cell)`: one `(state, block entity)` a reading, its
+`Page` the nearest page that gives it, in the order of those pages'
+distance from its own), since a hand turns it to any page it likes and a
+lock's lamp is lit at the key page alone; the turn's own pulse, `powered`
+for 2 ticks, is play, so a cell that reads the lectern's signal is
+unjudged in the trial and what reads it through a conductor sees only its
+reading. A lectern with no book, a book of one page or stored powered is
+no such source, an `NBTError` naming why. **A bulb the settle flips.** A
+settle that raises the signal reaching a bulb meets a flip, play the model
+names and does not follow: the bulb and all it feeds are a sticky
+`Unknown`, and a net through one -- `JebDoor`'s -- is unjudged. `unreached(view, nets, *, cells)` is the
 writer's form: `nets` as `(name, sources, sinks)` triples of world cells,
 giving, sorted by net and cell, a `Finding("unreached", net, cell, reason)`
 for each sink no source of its net changes and a `Finding("unjudged", ...)`
@@ -11467,9 +11943,11 @@ take items by side; a double or a waterlogged chest's rest, and the rest of
 a furnace that is lit, holds both what it smelts and its fuel, or counts a
 time down; a block entity of another type than its block holds; anything in
 a chunk not read; what a daylight detector will read, and an observer's
-pulse and anything else timed; any block but the eleven families, the five
-containers, the arm, the moving piston, the observer and the daylight
-detector, which a later phase names rather than judges quietly; a
+pulse and anything else timed; what a bulb's flip
+does, and a lectern's page-turn pulse; any block but the eleven families,
+the five containers, the arm, the moving piston, the observer, the daylight
+detector, the lectern and the waxed copper bulb, which a later phase names
+rather than judges quietly; a
 trapdoor's sound and the game event it sends as it opens or shuts; and
 what the game does to a block standing on, hanging on or joining a
 trapdoor that moves as a circuit settles, which `settle` names as
@@ -11485,7 +11963,29 @@ observer and the daylight detector added (`sensor_update`, 4,096 cells;
 `sensor_settle`, 256 circuits and 582 configurations), 61,527 cases in
 twelve, every answer agreeing, a sample of 1,570; and later that day, with
 two sweeps of the trapdoor added, 66,481 cases in fourteen, every answer
-asked agreeing, a sample of 1,704. `trapdoor_update` is 4,096 cells, an
+asked agreeing, a sample of 1,704; and on 2026-12-09, with three sweeps of
+the lectern and the waxed copper bulb added, 73,745 cases in seventeen, every
+answer asked agreeing, the fourteen committed sweeps as committed, a sample
+of 2,064 (`python tools/probe_redstone.py --version 26.3`, 35 s, after its
+`--check`, 35 s). `lectern_analog` is 2,400 cases, a lectern of every
+facing, `has_book` and `powered` with no book, written books of 1 to 100
+pages, writable ones as `craft.contents.Book` writes them and books at the
+codecs' bounds, open at the first, second, middle and last page and one
+past each end, asked what a comparator reads from each side, its six shape
+updates, its neighbor update and its own signals; `lectern_settle` is 256
+circuits of a comparator reading a lectern, directly or through a block,
+down a line into a comparator compared with a second lectern's reading and
+a lamp, in 768 configurations -- at rest, with the first lectern stored
+powered, which the model names unjudged, and a twin, its lamp flipped,
+which the game does not find at rest; and `bulb_update` is 4,096 cells, a
+waxed copper bulb in all four of `lit` and `powered` at the center of a
+ball of the signal pool, asked its six shape updates, `hasNeighborSignal`
+and what a comparator reads -- **and never its neighbor update**, since
+`CopperBulbBlock.neighborChanged` acts only on a `ServerLevel`, which the
+grid is not: of the 4,096, 1,370 rise and would flip, 678 fall and would
+only clear `powered`, and 2,048 rest, which the run counts and prints by
+the pose the model gives each. The flip is held by the premises' digests
+of the bulb's methods and by `JebDoor`'s game runs. `trapdoor_update` is 4,096 cells, an
 iron or an oak trapdoor at the center of a ball of the signal pool in all
 four of `open` and `powered`, asked its six shape updates, whether it
 survives and its neighbor update -- **but not the neighbor update that
@@ -11529,7 +12029,8 @@ level stage's (`fixtures/level_stage.json`'s `piston` and `hand` sweeps,
 one family `redstone.json` does not hold. `python examples/redstone_rest.py
 <world> --box X0 Y0 Z0 X1 Y1 Z1 [--dimension ID]` prints `rest_state` over a
 box of a world, the eleven families -- the trapdoor among them -- the five
-containers, the arm, the moving piston and the observer judged, the
+containers, the arm, the moving piston, the observer, the lectern and the
+waxed copper bulb judged, the
 daylight detector named as the world's, a jammed piston named as such, every other signal
 source, reader or block a comparator reads named as not judged, and where
 the box holds hoppers, that what they move is not judged -- reading only
