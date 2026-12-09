@@ -155,7 +155,7 @@ same day), which a caller's checker reads as they are. The world mixins share
 `MinecraftSave`'s own state through `world/_state.py`, a class that declares it
 for the checker and is empty at run time.
 
-The suite is 6,946 tests, 2 of them skipped from Python 3.13 on and 4
+The suite is 6,950 tests, 2 of them skipped from Python 3.13 on and 4
 before it, where the two that hold the device table to `ntpath.isreserved`
 skip: phase 2's `6af1d6b` held 4,779, the commits after it added 6 for
 copper bars, 10 for a structure's entities and riders and 34 for worksite
@@ -172,7 +172,8 @@ evening), which made `ca6a3e7`'s 6,435, and the third, smelter and farms,
 added 310 (over `git archive ca6a3e7` and that group's checkout, on
 2026-12-01), which made the 6,745 of the tree it left, `9e12c8a`, and
 the fourth, flying machine and display, added 201 (over `git archive
-9e12c8a` and that group's checkout, on 2026-12-02), which made 6,946. `6af1d6b`'s 4,779 took 190.7 s by unittest's own
+9e12c8a` and that group's checkout, on 2026-12-02), which made 6,946,
+and the `floors_behind` fix added 4 (2026-12-06), which made 6,950. `6af1d6b`'s 4,779 took 190.7 s by unittest's own
 clock, measured on 2026-11-28 on 18 cores beside `4739fa6`'s 3,711 tests at
 182.9 s, the best matched of seven pairs run alternately under a runner that also
 logs each test's time (a load average of 4.9 to 8.7 during both, the 58
@@ -3696,6 +3697,35 @@ sixteen flips as `TABLE` says in all 2,720 copies of each of its eight
 turns, one trace a case, and its twin failed in every copy at the read at
 rest. The owner is told what the scenario knows: a segment may blink
 while a lever changes, and every lamp has settled a second later.
+
+**A floor laid straight onto a solid ceiling was no floor at all, and the
+reader answered with the ceilings instead.** `floors_behind` takes the
+rows of full cubes in the layer just inside a wall and threw out any row
+next to another, on the grounds that "a run of such rows is a wall or a
+mass, not a floor". A plank floor laid onto a lantern, plaster or stone
+ceiling is exactly two rows together, so every story of a building made
+that way was thrown out. JeffWorld's green tower (683..709, 1293..1308)
+is 21 upper floors over sea-lantern ceilings, and read `()` -- and
+`Massing.read`, which finds a tier's stories with it, said "0 upper
+floors" for a 22-story tower. Half-built, the same tower read *worse*
+than nothing: before its floors were laid the only full rows inside the
+wall were the seventeen lantern rings, each isolated, so it returned
+seventeen ceilings as floors, every one of them a row nobody stands on.
+That is the direction that costs time -- a confident wrong answer, not a
+blank. A run of two is now a ceiling and the floor on it, and the floor
+is the upper row; three or more is still a mass; and the two clear rows a
+story needs are measured to the *bottom* of a run, so a ceiling that
+close over the floor below is no story. The cost, named in the docstring
+and pinned by a test so it fails as stale if anything ever tells the two
+apart, is a wall-length run of full cubes standing *on* a floor -- a
+counter the length of the room -- which pairs with the floor under it and
+reads one row high; a floor over a ceiling is ordinary and that is not.
+Checked against every real building to hand before and after: the
+CastleWorld office and setback towers, the Palace Hotel (12 tiers both
+ways) and the pasted block all read exactly as they did, and the green
+tower went from `()` to its 21 floors. What is still beyond it is the
+half-built case, where one layer of blocks genuinely cannot tell a lone
+ceiling from a lone floor; `Wall(stories=)` by hand is the answer there.
 
 ## Design decisions worth not relitigating
 

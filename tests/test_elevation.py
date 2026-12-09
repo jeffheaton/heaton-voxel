@@ -990,6 +990,42 @@ class FloorsBehindTests(ReadBase):
         self.save.fill((2, 69, 3), (12, 69, 3), STONE)
         self.assertEqual(floors_behind(self.save, run), (69,))
 
+    def test_a_floor_over_a_solid_ceiling_reads_as_the_floor(self):
+        """Two rows together are a ceiling and the floor laid on it, and
+        the floor is the upper one. JeffWorld's green tower is built that
+        way -- a plank floor straight onto a sea-lantern ceiling -- and
+        reading a run of two as a mass found none of its 21 stories."""
+        run = Wall((2, 2), (12, 2), floor_y=63, top=80, outward="north")
+        for ceiling in (68, 74):
+            self.save.fill((2, ceiling, 3), (12, ceiling, 3),
+                           "minecraft:sea_lantern")
+            self.save.fill((2, ceiling + 1, 3), (12, ceiling + 1, 3), PLANKS)
+        self.assertEqual(floors_behind(self.save, run), (69, 75))
+
+    def test_three_rows_together_are_still_a_mass(self):
+        run = Wall((2, 2), (12, 2), floor_y=63, top=80, outward="north")
+        self.save.fill((2, 68, 3), (12, 70, 3), STONE)
+        self.assertEqual(floors_behind(self.save, run), ())
+
+    def test_the_clearance_is_measured_to_the_bottom_of_a_pair(self):
+        """A ceiling two rows over the floor below leaves that story one
+        clear row, which is no story -- so the clearance is measured to
+        the ceiling, not to the floor above it."""
+        run = Wall((2, 2), (12, 2), floor_y=63, top=80, outward="north")
+        self.save.fill((2, 68, 3), (12, 68, 3), STONE)
+        self.save.fill((2, 70, 3), (12, 71, 3), STONE)
+        self.assertEqual(floors_behind(self.save, run), (68,))
+
+    def test_a_wall_length_counter_puts_its_floor_one_row_high(self):
+        """The cost the docstring names, pinned so that it fails as stale
+        if anything ever tells the two apart: full cubes standing *on* a
+        floor and reaching the share make a pair with it, and the pair is
+        read the common way round, so the floor comes back one row high."""
+        run = Wall((2, 2), (12, 2), floor_y=63, top=80, outward="north")
+        self.save.fill((2, 68, 3), (12, 68, 3), PLANKS)     # the floor
+        self.save.fill((2, 69, 3), (12, 69, 3), STONE)      # a counter on it
+        self.assertEqual(floors_behind(self.save, run), (69,))
+
     def test_it_takes_a_wall(self):
         with self.assertRaises(NBTError):
             floors_behind(self.save, "a wall")

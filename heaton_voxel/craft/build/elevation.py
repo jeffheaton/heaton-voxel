@@ -818,10 +818,29 @@ def floors_behind(save, wall, *, share: float = 0.6,
 
     A floor is a row of full cubes just inside the wall, where ``share`` of
     its columns are, and nothing else is: a pane is no cube and neither is
-    a desk, while a run of such rows is a wall or a mass, not a floor. Only
-    a row that could be a story's floor counts, two clear rows over the
-    last and two under ``top``. It reads the layer behind the wall's own,
-    so a recess in front of a slab does not hide it. Read-only.
+    a desk. Only a row that could be a story's floor counts, two clear rows
+    over the last and two under ``top``. It reads the layer behind the
+    wall's own, so a recess in front of a slab does not hide it. Read-only.
+
+    **Two such rows together are a floor over a ceiling, and the floor is
+    the upper one.** A plank floor laid straight onto a solid ceiling --
+    lanterns, plaster, stone -- is ordinary construction, and reading a
+    run of two as a mass misses every story of a building made that way:
+    JeffWorld's green tower, 21 upper floors over lantern ceilings, read
+    as none. Three rows or more together are still a mass, since that is
+    what a mass looks like and a floor slab that thick is not built.
+
+    What this costs, named rather than hidden: a run of full cubes
+    standing *on* a floor and reaching ``share`` of the wall's columns --
+    a counter the length of the room -- makes a pair with the floor under
+    it, and the floor is then reported one row high. A floor over a solid
+    ceiling is common and a wall-length counter is not, so the pair is
+    read the common way; a building with one wants its stories given to
+    :class:`Wall` by hand.
+
+    The clearance is measured to the *bottom* of each run, so a pair whose
+    ceiling leaves the story below fewer than two clear rows is no story,
+    as a single row that close has never been.
     """
     if not isinstance(wall, Wall):
         raise NBTError(f"floors_behind takes a Wall, got {type(wall).__name__}")
@@ -837,14 +856,22 @@ def floors_behind(save, wall, *, share: float = 0.6,
                 count += 1
         if count >= share * len(columns):
             cubes.append(y)
+    runs: list[list[int]] = []
+    for y in cubes:
+        if runs and y == runs[-1][-1] + 1:
+            runs[-1].append(y)
+        else:
+            runs.append([y])
     floors: list = []
     last = wall.floor_y
-    for y in cubes:
-        if (y - 1 in cubes or y + 1 in cubes or y - last < 3
-                or y > wall.top - 2):
+    for run in runs:
+        if len(run) > 2:                     # a wall or a mass, not a floor
             continue
-        floors.append(y)
-        last = y
+        floor = run[-1]                      # of a pair, the upper is the floor
+        if run[0] - last < 3 or floor > wall.top - 2:
+            continue
+        floors.append(floor)
+        last = floor
     return tuple(floors)
 
 
