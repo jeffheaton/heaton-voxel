@@ -237,6 +237,81 @@ so a rerun holds the twin to its verdict and not its trace. ``BookKey``, the sam
 beside ``HiddenDoor``. :data:`ANSWERS` gains nothing for any of the four:
 each row names its class.
 
+The later track's group 6, memory and arithmetic, adds its entries each in
+a family of its own, every sample on stone. ``TFlipFlop``, in the module
+``flipflops`` and the family ``flipflops``, answers "T flip-flops", whose
+expression ``TFlipFlop (bulb; dropper)`` it starts: a stone button hung on
+a block, a waxed copper bulb beside the block, a comparator reading the
+bulb and a redstone lamp, so each press of the button flips the lamp. Its
+two samples are the flip-flop with its lamp and without it, the bulb then
+the read-out. With its lamp it is one unit of the toggle row, and it owns
+that layout: its circuit declares the toggle tiling at a count of 1, and
+no other family runs a toggle row of one, since the probe refuses one
+layout pinned at one frame by two families. The row's "(bulb; dropper)" is
+answered by the bulb alone: the dropper form is not built, since two
+droppers pulsed together both fire 4 ticks on in a fixed order, so from one
+of the two states the item is passed and passed back in one tick and a
+bare pair does not toggle, and the forms that do need a shaped pulse or a
+gate on which dropper holds the item -- a second machine, not a second
+form. No dust and no piston, so a verdict covers every site; the net runs
+through the bulb's flip, which is play, so it is written only at ``run``.
+Its twin, the button's block of glass, never lights the bulb, which no
+static check refuses and the game fails. :data:`ANSWERS` gains nothing for
+it: its row names its class.
+
+``MemoryArray``, in the module ``memory`` and the family ``memories``,
+answers the memory cells and the T flip-flop arrays of "memory cells, T
+flip-flop arrays, RAM", whose expression ``MemoryArray`` is its name: a
+row of one-bit cells nothing joins, declared as tiles, each a toggle --
+the flip-flop's unit, laid by the same row function -- or a latch, a ring
+of three repeaters and a subtracting comparator set and reset by two
+buttons. Its samples are toggle rows of 2 and 3 and latch rows of 1, 2
+and 3, on stone, so its entry's depth is ``"F (tiled)"``, the row's own,
+and a longer row is ``tiled`` at any site. No sample is a toggle row of
+one: that row's layout is ``TFlipFlop``'s with its lamp, which the family
+``flipflops`` runs and owns, and the probe refuses one layout pinned at
+one frame by two families; a toggle row of one finds the flip-flop's
+verdict by its layout, and the toggle tiling is gathered across the two
+families, its count of 1 from ``flipflops`` and its counts of 2 and 3 from
+``memories``. No dust and no piston, so a verdict covers every site;
+every net starts at a button, which is play, so it is written only at
+``run`` or ``tiled``. Its one twin is the latch of one with its reset
+repeater turned round, so reset never reaches the comparator and the lamp
+stays lit, which no static check refuses and the game fails; the toggle
+row's twin is the flip-flop's. :data:`ANSWERS` gains nothing for it: its
+row names its class.
+
+``Ram``, in the module ``ram`` and the family ``rams``, answers the RAM of
+"memory cells, T flip-flop arrays, RAM", whose expression ``Ram`` it is:
+four words of four bits, each bit a repeater locked by a diode facing into
+its side, a word unlocked only while its address is set and the write
+button held, and a torch a bit gating the read onto four lamps. Its one
+sample is the RAM on stone, ``Ram(casing="minecraft:stone")``: its casing
+is named at the call, since a machine has no material default, and the
+words and bits are 4 and 4, the one size built. It is no tiling, so it is
+written at "F" under a row at "F (tiled)". Its dust makes it positional,
+so a verdict covers the classes and residues it ran at; the write moves a
+lock, which is play, so it is written only at ``run``. Its twin, one lock
+repeater turned round and its latch written unlocked, stores what its data
+lever says without a write, which no static check refuses and the game
+fails. :data:`ANSWERS` gains nothing for it: its row names its class.
+
+``Calculator``, in the module ``adders`` and the family ``adders``,
+answers "calculators", whose expression ``Calculator(4)`` it is: a
+four-bit ripple adder of subtracting comparators, eight floor levers
+setting two numbers and five lamps showing their sum, 0 to 30. Its one
+sample is ``Calculator(bits=4, casing="minecraft:stone")``, the one width
+built. Every cell is one the static model judges, so its nets are judged
+and it is written at ``proof="static"`` in another casing; on stone the
+game runs all 256 sums along a Gray path, each read once its lamps have
+settled. Its dust makes it positional, so a verdict covers the classes
+and residues it ran at. Its twin, bit 1's carry repeater turned round,
+reads wrong at the first sum whose carry leaves bit 1, which no static
+check refuses, since no lever's own net crosses a carry, and the game
+fails. It is honest that a lamp may blink while a carry ripples, and that
+there is no carry-in lever and no subtraction. :data:`ANSWERS` gains
+nothing for it: its row names its class.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -559,6 +634,23 @@ RULES = (
                 ("face", "minecraft:bookshelf"),
                 ("leaf", "minecraft:bookshelf")),), "F",
               ("bookshelf door", "combination locks")),
+    RuleEntry("TFlipFlop", "flipflops", "flipflops",
+              tuple((("lamp", lamp), ("casing", "minecraft:stone"))
+                    for lamp in (True, False)), "F",
+              ("T flip-flops",)),
+    RuleEntry("MemoryArray", "memory", "memories",
+              tuple((("count", count), ("casing", "minecraft:stone"),
+                     ("cell", cell))
+                    for cell, counts in (("toggle", (2, 3)),
+                                         ("latch", (1, 2, 3)))
+                    for count in counts), "F (tiled)",
+              ("memory cells, T flip-flop arrays, RAM",)),
+    RuleEntry("Ram", "ram", "rams",
+              ((("casing", "minecraft:stone"),),), "F",
+              ("memory cells, T flip-flop arrays, RAM",)),
+    RuleEntry("Calculator", "adders", "adders",
+              ((("bits", 4), ("casing", "minecraft:stone")),), "F",
+              ("calculators",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another

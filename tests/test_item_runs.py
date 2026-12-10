@@ -250,7 +250,15 @@ STAYS_PRESSED = 20
 #: hopper or dropper, and the vault door, the painting door and the book
 #: key show none of the three. What that group taught the table is the
 #: waxed copper bulb's ``lit`` and ``powered`` (``tests/test_group5_runs.py``),
-#: the button's entry being phase 2's.
+#: the button's entry being phase 2's. The sixth group's, ``flipflops``,
+#: ``memories``, ``rams`` and ``adders``, are walked too and show none of
+#: the three: the flip-flop, the memory rows and the RAM press stone
+#: buttons, but no trace of theirs reads a button's cell, only the bulbs
+#: and lamps their scenarios ask, and none holds a hopper or a dropper;
+#: what their traces show played is a lever's ``powered``, a lamp's
+#: ``lit``, a bulb's ``lit`` and ``powered``, a comparator's and a
+#: repeater's ``powered``, which the table already held
+#: (``tests/test_group6_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

@@ -315,6 +315,28 @@ again, so the lamp would read dark at the right page too. That the lamp
 refuses a wrong page rests on ``fixtures/machines/bookkeys.json``
 (``book_key_p6_k7``, whose scenario wakes it).
 
+**Making the memories' world** (``--make-memories DIR``,
+:func:`memories_world`): a copy of ``fixtures/modern/`` padded with a
+chunk more round each machine (:data:`MEMORIES_PADDING`), and the
+catalog's flip-flop with its lamp, a latch row of three, the RAM and the
+calculator, written by ``Builder.machine`` at the default ``proof=``, each
+at ``run`` -- the RAM and the calculator, which hold dust, at interior
+sites, chosen and checked by ``scenario.site_class`` -- in air and apart,
+or refused as the writer refuses, then ``finish()`` and the save, made in
+a new directory. Each box, the cells its run works and its site are
+printed, with the ``--seeded`` command that works them in place
+(:func:`memories_command`, :func:`memories_steps`): the flip-flop pressed
+and read on, pressed again and read off with its box as at ``first``;
+each latch set in turn and every lamp read, then each reset and read, its
+box as at ``first``; the RAM written at addresses 0 and 3 as its scenario
+writes, read back at both, cleared and returned; the calculator set to 7 +
+9 and to 15 + 15 and returned, a lever at a time, its lamps read
+``SETTLE`` ticks after each; then every box at ``last`` as at ``first``:
+the one ``fixtures/machines/seeded/memories.json`` is vendored by. The
+RAM's and the calculator's whole boxes are read only at ``first`` and
+``last`` (``--box-ends``), and each read between asks the box round
+their lamps alone, which keeps the file small.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -331,7 +353,7 @@ Usage::
         [--wait TICKS] [--holds X Y Z ITEM COUNT ...]
         [--holds-at NAME X Y Z ITEM COUNT ...]
         [--expect NAME X Y Z STATE ...] [--same NAME OTHER X0 Y0 Z0 X1 Y1 Z1 ...]
-        [--vendor PATH]
+        [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
     python tools/bench_machine.py --make-seeded DIR [--away]
     python tools/bench_machine.py --make-slices DIR
     python tools/bench_machine.py --make-machines DIR
@@ -340,6 +362,7 @@ Usage::
     python tools/bench_machine.py --make-farms DIR
     python tools/bench_machine.py --make-flyers DIR
     python tools/bench_machine.py --make-passages DIR
+    python tools/bench_machine.py --make-memories DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -348,7 +371,8 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
-``--make-passages``: a directory that is there and holds something, or a
+``--make-passages``, ``--make-memories``: a directory that is there and
+holds something, or a
 refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
@@ -389,10 +413,15 @@ from heaton_voxel.craft.build.machines import scenario as sc  # noqa: E402
 from heaton_voxel.craft.build.machines import stock  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import Circuit  # noqa: E402
 from heaton_voxel.craft.build.machines.amenities import LampSwitch  # noqa: E402
+from heaton_voxel.craft.build.machines.adders import (  # noqa: E402
+    shown as calculator_shown)
 from heaton_voxel.craft.build.machines.bookkey import BookKey  # noqa: E402
 from heaton_voxel.craft.build.machines.itemways import HopperRun, ItemSorter  # noqa: E402
+from heaton_voxel.craft.build.machines.memory import MemoryArray  # noqa: E402
 from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
     PistonDoor, RetractableBridge)
+from heaton_voxel.craft.build.machines.ram import (  # noqa: E402
+    RECALL_DATA as RAM_RECALL_DATA, Ram)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     FACINGS, FRAMES, LOCAL_FAMILY, Expect, Grow, Holds, Put, Sample, Scenario, Snapshot,
     Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
@@ -1419,8 +1448,39 @@ def read_names(then=()) -> tuple:
     return ("first", *(step[1] for step in then if step[0] == "read"), "last")
 
 
+def read_boxes(boxes, ends, name) -> list:
+    """The boxes the read ``name`` of a seeded run takes, ``[(index,
+    box), ...]`` in the order it takes them: every one of ``boxes``, and at
+    ``first`` and ``last`` alone every one of ``ends`` after them, an end's
+    index counting on from the last of ``boxes``'. So a snapshot
+    ``<name>_<i>`` names one box whatever the read, and a box of ``ends``
+    is read whole only before the run's first step and after its wait --
+    which keeps a large machine's box out of every read between, where the
+    cells it asks lie in a small box of ``boxes`` inside it."""
+    found = list(enumerate(boxes))
+    if name in SEEDED_READS:
+        found += [(len(found) + order, box) for order, box in enumerate(ends)]
+    return found
+
+
+def _read_index(boxes, ends, name, cell):
+    """The index of the first box the read ``name`` takes
+    (:func:`read_boxes`) that holds ``cell``, or None."""
+    return next((index for index, (low, high) in read_boxes(boxes, ends, name)
+                 if _inside(cell, low, high)), None)
+
+
+def _end_only(boxes, ends, name, cell) -> bool:
+    """Whether ``cell`` lies in a box of ``ends`` and in none of ``boxes``,
+    and ``name`` is a read between the run's first and last, which takes
+    no box of ``ends``: so a cell asked there lies in no box that read
+    takes."""
+    return (name not in SEEDED_READS and _box_index(boxes, cell) is None
+            and _box_index(ends, cell) is not None)
+
+
 def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
-                 buttons=None) -> list:
+                 buttons=None, ends=()) -> list:
     """The protocol-1 steps of a seeded run, every cell absolute: each box's
     chunks forced (``force_abs``), a mock player stood at ``player``
     (:func:`stand_of` where None, ``player_abs``), each box awaited until its
@@ -1448,20 +1508,28 @@ def seeded_steps(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, player=None,
     lever stood in its place (:func:`press_steps`), ``buttons`` ``{cell:
     state}`` naming the button the world stores at each press's cell;
     ``wait`` ticks; then a snapshot ``last_<i>`` and an entity read of each
-    box again."""
+    box again.
+
+    ``ends`` are boxes read whole only at ``first`` and ``last``, after
+    ``boxes``, each forced and awaited as every box is: a ``("read",
+    name)`` step reads ``boxes`` alone (:func:`read_boxes`). With none,
+    every read takes every box."""
     boxes = [_box(low, high) for low, high in boxes]
+    ends = [_box(low, high) for low, high in ends]
+    every = boxes + ends
     steps = [{"op": "force_abs", "from": list(low), "to": list(high)}
-             for low, high in boxes]
+             for low, high in every]
     steps.append({"op": "player_abs",
-                  "at": list(stand_of(boxes) if player is None else player)})
+                  "at": list(stand_of(every) if player is None else player)})
     steps += [{"op": "await_ticking", "from": list(low), "to": list(high),
-               "timeout": AWAIT_TICKS} for low, high in boxes]
+               "timeout": AWAIT_TICKS} for low, high in every]
 
     def reads(word):
+        taken = read_boxes(boxes, ends, word)
         return ([{"op": "snapshot_abs", "name": f"{word}_{index}", "from": list(low),
-                  "to": list(high)} for index, (low, high) in enumerate(boxes)]
+                  "to": list(high)} for index, (low, high) in taken]
                 + [{"op": "entities_abs", "from": list(low), "to": list(high)}
-                   for low, high in boxes])
+                   for _, (low, high) in taken])
 
     for verb, value in then:
         if verb == "wait" and not (type(value) is int and value >= 1):
@@ -1648,7 +1716,7 @@ def press_steps(cell, button) -> list:
 
 
 def seeded_case(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, dimension=None,
-                data_version=None, buttons=None) -> game_harness.Case:
+                data_version=None, buttons=None, ends=()) -> game_harness.Case:
     """The protocol-1 case of a seeded run: a token structure of air the
     test server places and fences wherever it draws, the bench's test
     environment, and :func:`seeded_steps`, its ticks bounded by every
@@ -1657,14 +1725,17 @@ def seeded_case(boxes, *, puts=(), then=(), wait=SEEDED_WAIT, dimension=None,
     overworld where that is None, as the test server reads a test that
     names none -- so a run names the dimension its boxes are read in.
     ``buttons`` names the button the world stores at each press's cell, and
-    each press's hold is among the waits that bound it."""
+    each press's hold is among the waits that bound it. ``ends`` are boxes
+    read whole only at ``first`` and ``last`` (:func:`seeded_steps`), each
+    awaited as every box is."""
     version = proven.DATA_VERSION if data_version is None else data_version
-    steps = seeded_steps(boxes, puts=puts, then=then, wait=wait, buttons=buttons)
+    steps = seeded_steps(boxes, puts=puts, then=then, wait=wait, buttons=buttons,
+                         ends=ends)
     waited = sum(step["ticks"] for step in steps if step["op"] == "wait") - wait
     grown = sum(value[2] for verb, value in then if verb == "grow")
     return game_harness.Case(
         SEEDED_ID, Schematic.new(*TOKEN, version), steps,
-        max_ticks=AWAIT_TICKS * len(boxes) + wait + waited + grown + 200,
+        max_ticks=AWAIT_TICKS * (len(boxes) + len(ends)) + wait + waited + grown + 200,
         dimension=dimension, environment=SEEDED_ENVIRONMENT)
 
 
@@ -1685,10 +1756,12 @@ def _snapshot_cells(snapshot) -> dict:
     return found
 
 
-def _entity_reads(result, boxes, names=SEEDED_READS) -> tuple:
+def _entity_reads(result, boxes, names=SEEDED_READS, ends=()) -> tuple:
     """``(reads, faults)``: the entity reads of a seeded result, ``reads``
     ``{name: [read, ...]}`` for each of the run's reads ``names``, in the
-    order it took them (:func:`read_names`), one read a box in box order,
+    order it took them (:func:`read_names`), one read a box in box order --
+    each box the read took (:func:`read_boxes`), so ``ends``, the boxes
+    read only at ``first`` and ``last``, only in those two --
     every read ``[(id, spot, tag, error, text), ...]``, one an entity the
     driver recorded, in its order. ``tag`` is the entity's text, read;
     None where the driver records no text, its encoding of an entity the
@@ -1702,13 +1775,20 @@ def _entity_reads(result, boxes, names=SEEDED_READS) -> tuple:
     reads = [event for event in result.get("events") or ()
              if event.get("op") == "entities_abs"]
     count = len(boxes)
-    if len(reads) != len(names) * count:
+    taken = {name: [box for _, box in read_boxes(boxes, ends, name)] for name in names}
+    expected = sum(len(read) for read in taken.values())
+    if len(reads) != expected:
         many = (_HOW_MANY[len(names)] if len(names) < len(_HOW_MANY)
                 else str(len(names)))
         run = "a seeded run" if tuple(names) == SEEDED_READS else \
             "a seeded run of these steps"
+        if not ends:
+            return {}, [f"the run made {len(reads)} entity reads, and {run} makes "
+                        f"{len(names) * count}, {many} a box"]
         return {}, [f"the run made {len(reads)} entity reads, and {run} makes "
-                    f"{len(names) * count}, {many} a box"]
+                    f"{expected}, {many} of each of {_count(count, 'box', 'boxes')} "
+                    f"and two of each of {_count(len(ends), 'box', 'boxes')} read "
+                    f"only first and last"]
     faults = []
 
     def entries(event, low, high):
@@ -1733,9 +1813,12 @@ def _entity_reads(result, boxes, names=SEEDED_READS) -> tuple:
         return found
 
     found = {}
-    for order, name in enumerate(names):
-        events = reads[order * count:(order + 1) * count]
-        found[name] = [entries(event, low, high) for event, (low, high) in zip(events, boxes)]
+    start = 0
+    for name in names:
+        events = reads[start:start + len(taken[name])]
+        start += len(taken[name])
+        found[name] = [entries(event, low, high)
+                       for event, (low, high) in zip(events, taken[name])]
     return found, faults
 
 
@@ -1792,7 +1875,7 @@ def _press_faults(events, save, dimension) -> list:
 
 
 def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
-                  expects=(), same=(), counts=()) -> list:
+                  expects=(), same=(), counts=(), ends=()) -> list:
     """What a seeded run's protocol-1 ``result`` shows standing otherwise
     than ``save`` stores it, or otherwise than it was asked to, each in
     words; empty where nothing differs.
@@ -1805,7 +1888,10 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     triples, ``state`` a :class:`~heaton_voxel.blocks.BlockState`; ``same``
     ``(name, other, box)`` triples, ``box`` one of ``boxes``; ``counts``
     ``(name, cell, item, count)``, a count as ``holds`` asks one, of the
-    read ``name`` in place of the last. Each stored
+    read ``name`` in place of the last; ``ends`` the boxes read whole only
+    at ``first`` and ``last`` (:func:`read_boxes`), every one judged as a
+    box of ``boxes`` is at those two reads, and a read between asked
+    nothing of one. Each stored
     thing is read at the DataVersion of the chunk that stores it, the
     running game's, which the run required.
 
@@ -1852,15 +1938,19 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
       counted nowhere else, and an expectation nothing judged never passes;
     * each of ``counts``, as each of ``holds`` is, in the game's snapshot
       of the read it names;
-    * each of ``expects``: the cell in no box, and the block the read
-      ``name`` holds there another than ``state`` names, or a property
-      ``state`` names at another value -- what ``state`` leaves out is not
-      asked;
+    * each of ``expects``: the cell in no box the read takes -- a cell
+      only a box of ``ends`` holds, asked of a read between, said so -- and
+      the block the read ``name`` holds there another than ``state``
+      names, or a property ``state`` names at another value -- what
+      ``state`` leaves out is not asked;
     * each of ``same``: the box in the read ``other`` not as in the read
       ``name``, cell for cell -- each state, each block entity's text and
       each entity's, with the cell it stands in -- every difference named
-      (:func:`_same_faults`)."""
+      (:func:`_same_faults`), a box of ``ends`` only of ``first`` and
+      ``last``."""
     boxes = [_box(low, high) for low, high in boxes]
+    ends = [_box(low, high) for low, high in ends]
+    every = boxes + ends
     dim = save.dimension(dimension)
     faults = []
     events = list(result.get("events") or ())
@@ -1880,18 +1970,18 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
     if isinstance(origin, list) and len(origin) == 3:
         fence = (tuple(int(v) - 1 for v in origin),
                  tuple(int(v) + size for v, size in zip(origin, TOKEN)))
-        for low, high in boxes:
+        for low, high in every:
             if all(fence[0][i] <= high[i] and low[i] <= fence[1][i] for i in range(3)):
                 faults.append(f"the test server stood its own test at "
                               f"{tuple(origin)}, whose fence meets the box "
                               f"{low}..{high}")
     snapshots = result.get("snapshots") or {}
     names = read_names(then)
-    entity_reads, read_faults = _entity_reads(result, boxes, names)
+    entity_reads, read_faults = _entity_reads(result, boxes, names, ends)
     first_reads = entity_reads.get("first", [])
     last_reads = entity_reads.get("last", [])
     faults += read_faults
-    for index, (low, high) in enumerate(boxes):
+    for index, (low, high) in enumerate(every):
         shots = [snapshots.get(f"{word}_{index}") for word in ("first", "last")]
         if None in shots:
             faults.append(f"the run took no {'first' if shots[0] is None else 'last'} "
@@ -2025,14 +2115,15 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                           f"do not take: {taken}")
         else:
             asked.append((name, cell, state))
-    faults += _expect_faults(snapshots, boxes, asked)
+    faults += _expect_faults(snapshots, boxes, asked, ends)
     for name, other, box in same:
         unknown = [word for word in (name, other) if word not in names]
         for word in unknown:
             faults.append(f"--same asks the read {word!r}, which the run's steps "
                           f"do not take: {taken}")
         if not unknown:
-            faults += _same_faults(snapshots, entity_reads, boxes, name, other, box)
+            faults += _same_faults(snapshots, entity_reads, boxes, name, other, box,
+                                   ends)
     asked_counts = [("last", cell, item, count) for cell, item, count in holds]
     for name, cell, item, count in counts:
         if name not in names:
@@ -2040,7 +2131,7 @@ def seeded_faults(result, save, boxes, *, holds=(), dimension=None, then=(),
                           f"do not take: {taken}")
         else:
             asked_counts.append((name, cell, item, count))
-    faults += _count_faults(snapshots, boxes, asked_counts)
+    faults += _count_faults(snapshots, boxes, asked_counts, ends)
     return faults
 
 
@@ -2050,7 +2141,7 @@ def _box_index(boxes, cell):
                  if _inside(cell, low, high)), None)
 
 
-def _count_faults(snapshots, boxes, counts) -> list:
+def _count_faults(snapshots, boxes, counts, ends=()) -> list:
     """Each of ``counts``, ``(name, cell, item, count)``, counted in the
     game's snapshot of the read ``name`` of the box holding ``cell``: a
     cell in no box; one holding no container there -- no block entity, or
@@ -2059,14 +2150,19 @@ def _count_faults(snapshots, boxes, counts) -> list:
     any other block entity with no ``Items`` is never read as a container
     holding nothing -- and a count other than the one asked, ``item`` None
     for every item together. A snapshot the run did not take is found once,
-    where the run's reads are counted, and not again here."""
+    where the run's reads are counted, and not again here. ``ends`` are the
+    boxes read only at ``first`` and ``last`` (:func:`read_boxes`)."""
     faults = []
     read_states = {}
     for name, cell, item, count in counts:
         cell = tuple(cell)
-        where = _box_index(boxes, cell)
+        where = _read_index(boxes, ends, name, cell)
         if where is None:
-            faults.append(f"{cell}: a count is asked of a cell in no box")
+            if _end_only(boxes, ends, name, cell):
+                faults.append(f"{cell}: a count is asked in the read {name} of a cell "
+                              f"only a box read at first and last holds")
+            else:
+                faults.append(f"{cell}: a count is asked of a cell in no box")
             continue
         shot = snapshots.get(f"{name}_{where}")
         if shot is None:
@@ -2100,17 +2196,25 @@ def _count_faults(snapshots, boxes, counts) -> list:
     return faults
 
 
-def _expect_faults(snapshots, boxes, expects) -> list:
+def _expect_faults(snapshots, boxes, expects, ends=()) -> list:
     """Each of ``expects``, ``(name, cell, state)``, the read ``name``'s
     snapshot of the box holding ``cell`` held to ``state``: its block, and
     each property ``state`` names. A snapshot the run did not take is
-    found once, where the run's reads are counted, and not again here."""
+    found once, where the run's reads are counted, and not again here.
+    ``ends`` are the boxes read only at ``first`` and ``last``
+    (:func:`read_boxes`): a cell only one of them holds, asked of a read
+    between, is said so."""
     faults = []
     for name, cell, state in expects:
         cell = tuple(cell)
-        index = _box_index(boxes, cell)
+        index = _read_index(boxes, ends, name, cell)
         if index is None:
-            faults.append(f"{cell}: --expect asks the read {name} of a cell in no box")
+            if _end_only(boxes, ends, name, cell):
+                faults.append(f"{cell}: --expect asks the read {name} of a cell only "
+                              f"a box read at first and last holds")
+            else:
+                faults.append(f"{cell}: --expect asks the read {name} of a cell in "
+                              f"no box")
             continue
         shot = snapshots.get(f"{name}_{index}")
         if shot is None:
@@ -2133,19 +2237,27 @@ def _expect_faults(snapshots, boxes, expects) -> list:
 _SAME_SHOWN = 8
 
 
-def _same_faults(snapshots, entity_reads, boxes, name, other, box) -> list:
+def _same_faults(snapshots, entity_reads, boxes, name, other, box, ends=()) -> list:
     """The box ``box`` in the read ``other`` held to the read ``name``, cell
     for cell: every state, every block entity's text, and every entity's
     text with the cell it stands in, as the driver recorded them. One fault
     naming the differences, the first :data:`_SAME_SHOWN` of them and how
     many more; none where the two are equal, or where a snapshot or an
     entity read is missing, which is found where the run's reads are
-    counted."""
+    counted. A box of ``ends``, read only at ``first`` and ``last``
+    (:func:`read_boxes`), is compared only between those two."""
     box = _box(*box)
-    if box not in boxes:
+    every = list(boxes) + [_box(*end) for end in ends]
+    if box not in every:
         return [f"--same asks of the box {box[0]}..{box[1]}, which the run did not "
                 f"read"]
-    index = boxes.index(box)
+    index = every.index(box)
+    if index >= len(boxes):
+        between = [word for word in (name, other) if word not in SEEDED_READS]
+        if between:
+            return [f"--same asks of the box {box[0]}..{box[1]} in the read "
+                    f"{between[0]}, and the run reads that box only at first and "
+                    f"last"]
     shots = [snapshots.get(f"{word}_{index}") for word in (name, other)]
     if None in shots:
         return []
@@ -4838,6 +4950,423 @@ def passages_command(directory, made, measures) -> str:
                            *words)
 
 
+#: Each machine the memories' world holds, in the order it is written and
+#: worked, by label, with the floor block it stands on, unturned. Every one
+#: floats over the 26.3 fixture's ground, whose top is y=65, so every cell of
+#: a box the machine does not write is air: the RAM on a floor at y=72,
+#: its box to y=76, and over it, on floors at y=82, the calculator and,
+#: south of it, the latch row and the flip-flop. Each stands inside the
+#: chunks the padded copy stores (:data:`MEMORIES_PADDING`) with a chunk
+#: of them round it, since the writer reads the whole chunk beside a cell
+#: it reads round; three cells of air or more lie between the boxes; and
+#: the RAM and the calculator, which hold dust, stand at interior hash
+#: classes -- the RAM's 8 and the calculator's 0 -- where their verdicts,
+#: run at all 256, cover them. The flip-flop and the latch row hold
+#: neither dust nor a piston, so their verdicts cover every site. Every box
+#: lies in the region ``r.-1.0``, the one file a run seeds; the padding's
+#: other regions are the made world's alone. So the chunk margin is the
+#: writer's, not the run's: the RAM's box starts at z=0, the region's north
+#: edge, and the run's test server generates the chunks north of it itself,
+#: flat with no structures (``GameTestServer``: ``FLAT_ALL_DIMENSIONS``,
+#: ``WorldOptions`` with structures off, javap 26.3), air at the RAM's rows
+#: as the padding is -- which the game's run of the printed command shows.
+MEMORIES_AT = (("flip-flop", (-478, 82, 24)),
+               ("latch row", (-500, 82, 24)),
+               ("ram", (-487, 72, 2)),
+               ("calculator", (-496, 82, 2)))
+#: The rule each label writes, by its catalog name, and which of its catalog
+#: samples, by the attributes that tell them apart: the flip-flop with its
+#: lamp and the latch row of three. The RAM and the calculator have one
+#: each, on stone.
+MEMORY_RULES = {"flip-flop": "TFlipFlop", "latch row": "MemoryArray", "ram": "Ram",
+                "calculator": "Calculator"}
+MEMORY_SAMPLES = {"flip-flop": (("lamp", True),),
+                  "latch row": (("cell", "latch"), ("count", 3))}
+#: The finished air chunks the memories' world is padded with round the
+#: fixture's own: x -33..-28, z -1..3, so each machine has a stored chunk
+#: round the chunks it stands in.
+MEMORIES_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: The prefix of the reads each machine's steps take, by label.
+MEMORIES_PREFIXES = {"flip-flop": "flip", "latch row": "latch", "ram": "ram",
+                     "calculator": "calc"}
+#: The machines whose box the run reads whole only at ``first`` and
+#: ``last`` (``--box-ends``), each read between at the box round its lamps
+#: alone: the two large ones.
+MEMORIES_ENDS = ("ram", "calculator")
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_passage_finding`): the flip-flop, the latch row and the RAM
+#: each its nets, every one sourced by a button, and its buttons, which no
+#: rest rule judges; the calculator, which the static checks judge whole,
+#: nothing.
+MEMORIES_LEFT = {"flip-flop": ("net", "button"), "latch row": ("net", "button"),
+                 "ram": ("net", "button"), "calculator": ()}
+#: The ticks after a press the flip-flop's and the latch row's lamps are
+#: read: past the button's 20, as their scenarios read every cell but the
+#: first (``MemoryArray.SETTLE``).
+MEMORIES_PRESS_READ = MemoryArray.SETTLE
+#: The two words the RAM's run stores, at addresses 0 and 3, each its
+#: scenario's (``Ram.PATTERNS``), and the data its levers are moved to
+#: before both are read back, which is neither.
+MEMORIES_RAM_WORDS = {0: Ram.PATTERNS[0], 3: Ram.PATTERNS[3]}
+MEMORIES_RAM_RECALL = RAM_RECALL_DATA
+#: The sums the calculator's run sets, ``(a, b)`` in turn, a lever at a
+#: time and read after each, then 0 + 0.
+MEMORIES_SUMS = ((7, 9), (15, 15), (0, 0))
+#: Where the memories' seeded run is vendored, from the repository's root.
+MEMORIES_VENDOR = "fixtures/machines/seeded/memories.json"
+
+
+def memory_rule(label: str):
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`MEMORY_RULES`), and its one catalog sample
+    :data:`MEMORY_SAMPLES` picks. Refused (``NBTError``) where the catalog
+    has another number of them."""
+    entries = {entry.rule: entry for entry in catalog.RULES}
+    entry = entries[MEMORY_RULES[label]]
+    found = catalog.samples(entry)
+    for attribute, value in MEMORY_SAMPLES.get(label, ()):
+        found = [rule for rule in found if getattr(rule, attribute) == value]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {entry.rule} the "
+                       f"memories' world could write as its {label}, and it writes one")
+    return entry, found[0]
+
+
+def _memory_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the memories' world its
+    seeded run names, by role: the flip-flop's button, bulb and lamp; the
+    latch row's set and reset buttons and lamps, cell by cell; the RAM's
+    address levers ``a0`` and ``a1``, data levers ``d0`` to ``d3``, write
+    button and lamps ``q0`` to ``q3``, each role in that order, bit ``i``
+    at index ``i``; and the calculator's levers ``a0`` to ``a3`` and ``b0``
+    to ``b3`` and its lamps ``s0`` to ``s3`` and ``c``, each lamp at the
+    index of the power of two it shows. ``buttons`` names every button a
+    machine has, which :func:`_passage_finding` reads. A role of several
+    cells is a tuple."""
+    if label == "flip-flop":
+        local = {"buttons": (rule.BUTTON,), "bulb": rule.BULB, "lamp": rule.LAMP}
+    elif label == "latch row":
+        ports = dict(rule.buttons)
+        count = rule.count
+        local = {"buttons": tuple(cell for _, cell in rule.buttons),
+                 "set": tuple(ports[f"set_{k}"] for k in range(count)),
+                 "reset": tuple(ports[f"reset_{k}"] for k in range(count)),
+                 "lamps": rule.lamps}
+    elif label == "ram":
+        local = {"buttons": (rule.PORTS["write"],),
+                 "address": (rule.PORTS["a0"], rule.PORTS["a1"]),
+                 "data": tuple(rule.PORTS[f"d{i}"] for i in range(rule.BITS)),
+                 "lamps": tuple(rule.LAMPS[f"q{i}"] for i in range(rule.BITS))}
+    else:
+        local = {"a": tuple(rule.LEVERS[f"a{k}"] for k in range(rule.BITS)),
+                 "b": tuple(rule.LEVERS[f"b{k}"] for k in range(rule.BITS)),
+                 "lamps": tuple(rule.LAMPS[f"s{k}"] for k in range(rule.BITS))
+                 + (rule.LAMPS["c"],)}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def _lamps_box(cells) -> tuple:
+    """The smallest box holding every one of ``cells``."""
+    return (tuple(min(cell[k] for cell in cells) for k in range(3)),
+            tuple(max(cell[k] for cell in cells) for k in range(3)))
+
+
+def memories_world(directory) -> dict:
+    """The memories' world, made in ``directory``, which must not be there
+    or must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`MEMORIES_PADDING`) and saved; then, loaded afresh,
+    the flip-flop, a latch row of three, the RAM and the calculator --
+    each its rule of :func:`memory_rule` -- written by ``Builder.machine``
+    at the default ``proof=`` under its label on its floor block of
+    :data:`MEMORIES_AT`, unturned, its walk left out (the walk to a button
+    or a lever is the hand test's question); the session finished, and
+    saved.
+
+    Gives ``{label: machine}`` in :data:`MEMORIES_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, ``read`` the box the run reads at every read -- the
+    whole box, or for each of :data:`MEMORIES_ENDS` the box round its
+    lamps, its whole box then read only at ``first`` and ``last`` --
+    ``cells`` the world cells its seeded run names
+    (:func:`_memory_cells`), ``positional`` whether it holds dust or a
+    piston, ``site`` its site's hash class, and ``unjudged`` what
+    ``finish()`` left not judged of it, of the kinds :data:`MEMORIES_LEFT`
+    names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an ``NBTError``,
+    as :func:`passages_world` refuses: a site that is seamed, taken or not
+    in air before any machine is written (:func:`_check_sites`); a machine
+    written below ``run``, naming the family to vendor; and anything
+    ``finish()`` found but what it leaves not judged of a kind
+    :data:`MEMORIES_LEFT` names. A refusal leaves what was made before it
+    in ``directory``, and no machine saved."""
+    fault = _not_new(directory, "the memories' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*MEMORIES_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    rules = {label: memory_rule(label) for label, _ in MEMORIES_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at)) for label, at in MEMORIES_AT],
+                 "the memories' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at in MEMORIES_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label)
+        if result.proof.level != "run":
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"memories' seeded run is asked only of a machine written at "
+                           f"run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        cells = _memory_cells(label, placed, rule)
+        box = placed.box()
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": box,
+                       "read": _lamps_box(cells["lamps"]) if label in MEMORIES_ENDS
+                       else box,
+                       "cells": cells, "positional": positional, "site": site,
+                       "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in MEMORIES_AT
+                      if _passage_finding(line, made[label]) in MEMORIES_LEFT[label]),
+                     None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a memories' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def _lamp_text(machine, cell, lit: bool) -> str:
+    """The ``--expect`` text of the lamp ``machine`` writes at ``cell``,
+    lit or dark."""
+    state = machine["placed"].world_cells()[cell]
+    return _expected(state, {"lit": "true" if lit else "false"})
+
+
+def _flip_flop_steps(machine, then, expects, same) -> None:
+    """The flip-flop's steps: its button pressed and, once
+    :data:`MEMORIES_PRESS_READ` ticks are past the press, its bulb read
+    ``lit=true, powered=false`` and its lamp lit; pressed again and read
+    as many ticks on, its bulb ``lit=false, powered=false`` and its lamp
+    dark, and its box as at ``first``."""
+    states = machine["placed"].world_cells()
+    cells = machine["cells"]
+    (button,) = cells["buttons"]
+    bulb = states[cells["bulb"]]
+    count = 0
+    for lit in (True, False):
+        then.append(("press", button))
+        word = "true" if lit else "false"
+        count = _timed_reads("flip", count, button_hold(states[button]), [
+            (MEMORIES_PRESS_READ,
+             [(cells["bulb"], _expected(bulb, {"lit": word, "powered": "false"})),
+              (cells["lamp"], _lamp_text(machine, cells["lamp"], lit))])],
+            then, expects)
+    same.append(("first", f"flip_{count}", _box(*machine["box"])))
+
+
+def _latch_steps(machine, then, expects, same) -> None:
+    """The latch row's steps: each cell's set button pressed in turn and,
+    once :data:`MEMORIES_PRESS_READ` ticks are past the press, every lamp
+    read -- that cell's and those before it lit, those after it dark; then
+    each cell's reset button pressed in turn and every lamp read as many
+    ticks on -- that cell's and those before it dark, those after it lit;
+    and its box as at ``first``."""
+    states = machine["placed"].world_cells()
+    cells = machine["cells"]
+    lamps = cells["lamps"]
+    count = 0
+    for role, lit_before in (("set", True), ("reset", False)):
+        for k, button in enumerate(cells[role]):
+            then.append(("press", button))
+            asked = [(lamp, _lamp_text(machine, lamp, lit_before if j <= k
+                                       else not lit_before))
+                     for j, lamp in enumerate(lamps)]
+            count = _timed_reads("latch", count, button_hold(states[button]),
+                                 [(MEMORIES_PRESS_READ, asked)], then, expects)
+    same.append(("first", f"latch_{count}", _box(*machine["box"])))
+
+
+def _ram_steps(machine, then, expects) -> None:
+    """The RAM's steps, as its scenario ``store`` works it, every lever
+    used and then ``Ram.SETTLE`` ticks waited, every press read
+    ``Ram.WRITE`` ticks on: each word of :data:`MEMORIES_RAM_WORDS` written
+    -- its address set, a1 then a0, its data set, the lamps read showing
+    what the address held before, since data with no write stores nothing,
+    the button pressed and the lamps read showing the word; then the data
+    levers moved to :data:`MEMORIES_RAM_RECALL` and the word at address 3
+    read back, and the address moved to 0 and its word read back; then 0
+    written at 0 and at 3, as the scenario ends, and the address returned
+    to 0, every lamp dark, so its box at ``last`` is as at ``first``."""
+    rule = machine["rule"]
+    states = machine["placed"].world_cells()
+    cells = machine["cells"]
+    (button,) = cells["buttons"]
+    hold = button_hold(states[button])
+    held = [0] * rule.WORDS
+    now = {"addr": 0, "data": 0, "count": 0}
+
+    def read(value):
+        now["count"] += 1
+        name = f"ram_{now['count']}"
+        then.append(("read", name))
+        expects.extend((name, lamp, _lamp_text(machine, lamp, bool(value >> i & 1)))
+                       for i, lamp in enumerate(cells["lamps"]))
+
+    def address(to):
+        for bit in (1, 0):
+            if (now["addr"] ^ to) >> bit & 1:
+                then.extend([("use", cells["address"][bit]), ("wait", rule.SETTLE)])
+        now["addr"] = to
+
+    def data(value):
+        changed = [i for i in reversed(range(rule.BITS)) if (now["data"] ^ value) >> i & 1]
+        then.extend(("use", cells["data"][i]) for i in changed)
+        if changed:
+            then.append(("wait", rule.SETTLE))
+        now["data"] = value
+
+    def write(to, value):
+        address(to)
+        data(value)
+        read(held[to])
+        then.append(("press", button))
+        if rule.WRITE > hold:
+            then.append(("wait", rule.WRITE - hold))
+        read(value)
+        held[to] = value
+
+    for to, value in MEMORIES_RAM_WORDS.items():
+        write(to, value)
+    data(MEMORIES_RAM_RECALL)
+    read(held[now["addr"]])
+    address(0)
+    read(held[0])
+    for to in (0, 3):
+        write(to, 0)
+    address(0)
+    data(0)
+    read(held[0])
+
+
+def _calculator_steps(machine, then, expects) -> None:
+    """The calculator's steps, as its scenario ``sums`` works it, one lever
+    at a time: for each sum of :data:`MEMORIES_SUMS` in turn, each lever
+    that changes used, ``a0`` to ``a3`` then ``b0`` to ``b3``, then
+    ``Calculator.SETTLE`` ticks waited and its five lamps read as the
+    levers then stand say (``adders.shown``) -- never two levers inside
+    one ``SETTLE``, which keeps every torch far under its burnout -- the
+    last at 0 + 0, every lamp dark."""
+    rule = machine["rule"]
+    cells = machine["cells"]
+    levers = cells["a"] + cells["b"]
+    names = [f"s{k}" for k in range(rule.BITS)] + ["c"]
+    word = 0
+    count = 0
+    for a, b in MEMORIES_SUMS:
+        after = a | b << rule.BITS
+        for k, lever in enumerate(levers):
+            if not (word ^ after) >> k & 1:
+                continue
+            word ^= 1 << k
+            count += 1
+            then.extend([("use", lever), ("wait", rule.SETTLE),
+                         ("read", f"calc_{count}")])
+            lit = calculator_shown(word & (1 << rule.BITS) - 1, word >> rule.BITS)
+            expects.extend((f"calc_{count}", lamp, _lamp_text(machine, lamp, lit[name]))
+                           for name, lamp in zip(names, cells["lamps"]))
+
+
+def memories_steps(made) -> tuple:
+    """``(then, expects, same)`` of the memories' run, each machine of
+    :data:`MEMORIES_AT` worked in turn, its reads prefixed by
+    :data:`MEMORIES_PREFIXES`: the flip-flop pressed twice
+    (:func:`_flip_flop_steps`, ``--then press``, its button held as long as
+    it holds itself), the latch row set and reset cell by cell
+    (:func:`_latch_steps`), the RAM written at addresses 0 and 3, read back
+    at both and cleared (:func:`_ram_steps`), and the calculator set to
+    each sum of :data:`MEMORIES_SUMS` (:func:`_calculator_steps`); then
+    every box held to ``first`` at ``last``, the RAM's and the
+    calculator's whole. Every read of the RAM and the calculator between
+    asks their lamps alone, which lie in the box :func:`memories_world`
+    names ``read``; their whole boxes are read only at ``first`` and
+    ``last``."""
+    then, expects, same = [], [], []
+    for label, _ in MEMORIES_AT:
+        machine = made[label]
+        if label == "flip-flop":
+            _flip_flop_steps(machine, then, expects, same)
+        elif label == "latch row":
+            _latch_steps(machine, then, expects, same)
+        elif label == "ram":
+            _ram_steps(machine, then, expects)
+        else:
+            _calculator_steps(machine, then, expects)
+    boxes, ends = memories_boxes(made)
+    same += [("first", "last", box) for box in boxes + ends]
+    return then, expects, same
+
+
+def memories_boxes(made) -> tuple:
+    """``(boxes, ends)`` of the memories' run: the box each machine of
+    :data:`MEMORIES_AT` is read at at every read, in order, and the whole
+    boxes of :data:`MEMORIES_ENDS`, read only at ``first`` and ``last``
+    (``--box-ends``)."""
+    return ([made[label]["read"] for label, _ in MEMORIES_AT],
+            [made[label]["box"] for label, _ in MEMORIES_AT if label in MEMORIES_ENDS])
+
+
+def memories_command(directory, made) -> str:
+    """The ``--seeded`` command of the memories' run over the world in
+    ``directory`` (:func:`memories_world` gave ``made``): the box each
+    machine is read at at every read, and the RAM's and the calculator's
+    whole boxes read only at ``first`` and ``last`` (``--box-ends``); the
+    steps of :func:`memories_steps` and their expectations and sameness; a
+    wait of :data:`SEEDED_WAIT` and every box at ``last`` as at ``first``;
+    vendored at :data:`MEMORIES_VENDOR`. Beside the verbs every seeded run
+    uses it presses the flip-flop's, the latch row's and the RAM's buttons
+    (``--then press``). Every wait is the rule's own figure, none a
+    vendored measure: no scenario of these four records one."""
+    then, expects, same = memories_steps(made)
+    boxes, ends = memories_boxes(made)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", MEMORIES_VENDOR]
+    return _seeded_command(directory, boxes, *words, ends=ends)
+
+
 # --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
@@ -4855,6 +5384,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--box", nargs=6, type=int, action="append",
                         metavar=("X0", "Y0", "Z0", "X1", "Y1", "Z1"),
                         help="the box to read; with --seeded, each box to read")
+    parser.add_argument("--box-ends", nargs=6, type=int, action="append",
+                        metavar=("X0", "Y0", "Z0", "X1", "Y1", "Z1"),
+                        help="with --seeded: a box read whole only at the first "
+                             "and the last reads, after every --box; a 'read NAME' "
+                             "between reads the --box boxes alone")
     parser.add_argument("--frame", nargs=4, metavar=("X", "Y", "Z", "FACING"),
                         help="the frame the box was written by")
     parser.add_argument("--mirrored", action="store_true",
@@ -4959,6 +5493,11 @@ def _parser() -> argparse.ArgumentParser:
                              "print the --seeded command that puts the Jeb door, the "
                              "vault door, the painting door, the book key's door and a "
                              "lamp of the book key's at a wrong page to work in place")
+    parser.add_argument("--make-memories", metavar="DIR",
+                        help="make the memories' world in DIR, a new directory, and "
+                             "print the --seeded command that presses the flip-flop "
+                             "and the latch row, writes and reads the RAM and sets "
+                             "the calculator in place")
     return parser
 
 
@@ -5170,12 +5709,15 @@ def _sames(values, names, parser) -> list:
     return found
 
 
-def _seeded_command(directory, boxes, *more) -> str:
+def _seeded_command(directory, boxes, *more, ends=()) -> str:
     """The ``--seeded`` command over ``boxes`` of the world in
-    ``directory``, then ``more``, quoted for a shell."""
+    ``directory``, and ``ends``, the boxes read only at ``first`` and
+    ``last`` (``--box-ends``), then ``more``, quoted for a shell."""
     words = ["python", "tools/bench_machine.py", directory, "--seeded"]
     for low, high in boxes:
         words += ["--box", *(str(v) for v in (*low, *high))]
+    for low, high in ends:
+        words += ["--box-ends", *(str(v) for v in (*low, *high))]
     words += [str(word) for word in more]
     return " ".join(shlex.quote(word) for word in words)
 
@@ -5664,6 +6206,65 @@ def run_make_passages(args, parser) -> int:
     return 0
 
 
+def run_make_memories(args, parser) -> int:
+    """``--make-memories DIR``: the memories' world made in ``DIR``
+    (:func:`memories_world`), each machine's box, the box it is read at
+    between ``first`` and ``last``, the cells its run works, its site and
+    what ``finish()`` left to the game printed, and the ``--seeded``
+    command that works them in place (:func:`memories_command`), from the
+    repository's root, its ticks every rule's own figures. It goes with no
+    other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_memories"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-memories makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_memories
+    fault = _not_new(directory, "the memories' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = memories_world(directory)
+        command = memories_command(directory, made)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in MEMORIES_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in MEMORIES_AT)
+    print(f"made the memories' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left {_count(unjudged, 'finding', 'findings')} "
+          f"not judged: the nets a button sources and the buttons, which the "
+          f"seeded run asks of the game")
+    for label, _ in MEMORIES_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        site = (f"hash class {machine['site']}" if machine["positional"]
+                else "any site, holding no dust and no piston")
+        if label in MEMORIES_ENDS:
+            read_low, read_high = machine["read"]
+            boxes = (f"--box-ends {' '.join(str(v) for v in (*low, *high))}, read "
+                     f"whole only first and last, and --box "
+                     f"{' '.join(str(v) for v in (*read_low, *read_high))} round "
+                     f"its lamps")
+        else:
+            boxes = f"--box {' '.join(str(v) for v in (*low, *high))}"
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: {boxes}; {cells}; {site}; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -5671,7 +6272,10 @@ def run_seeded(args, parser) -> int:
     where nothing is found. Every box is read, seeded, run and judged in
     one dimension, worked out once: the one ``--dimension`` names, else the
     one the save's player stands in, else the overworld, as every read of a
-    save chooses (``MinecraftSave.dimension``)."""
+    save chooses (``MinecraftSave.dimension``). Each ``--box-ends`` box is
+    read whole only at ``first`` and ``last`` (:func:`read_boxes`): a put,
+    a use, a press or a growth may lie in it, and an expectation, a count
+    or a sameness asks of it only at those two reads."""
     if not args.world:
         parser.error("--seeded reads a world: name its folder")
     if not args.box:
@@ -5689,6 +6293,7 @@ def run_seeded(args, parser) -> int:
     names = read_names(then)
     try:
         boxes = [_box(box[:3], box[3:]) for box in args.box]
+        ends = [_box(box[:3], box[3:]) for box in args.box_ends or ()]
         puts = _puts(args.put)
         holds = _holds(args.holds)
         expects = _expects(args.expect, names, parser)
@@ -5696,33 +6301,51 @@ def run_seeded(args, parser) -> int:
         counts = _holds_at(args.holds_at, names, parser)
     except (NBTError, Refused, ValueError) as error:
         return _refused([str(error)])
+    every = boxes + ends
+    for box in ends:
+        if box in boxes or ends.count(box) > 1:
+            return _refused([f"--box-ends {box[0]}..{box[1]}: the box is named "
+                             f"twice; a box is read at every read or only at "
+                             f"first and last"])
     for cell, *_ in puts:
-        if not any(_inside(cell, low, high) for low, high in boxes):
+        if not any(_inside(cell, low, high) for low, high in every):
             return _refused([f"--put at {cell}: the cell lies in no box"])
     for verb, value in then:
-        if verb in ("use", "press") and _box_index(boxes, value) is None:
+        if verb in ("use", "press") and _box_index(every, value) is None:
             return _refused([f"--then {verb} at {value}: the cell lies in no box"])
         if verb == "grow":
             # A growth ticks every cell of its box, so the whole box is one
             # the run reads: random ticks outside it would change what no
             # read shows.
             low, high, _, until = value
-            if not any(_inside(low, *box) and _inside(high, *box) for box in boxes):
+            if not any(_inside(low, *box) and _inside(high, *box) for box in every):
                 return _refused([f"--then grow over {low}..{high}: the box lies inside "
                                  f"no one --box"])
-            if until is not None and _box_index(boxes, until[0]) is None:
+            if until is not None and _box_index(every, until[0]) is None:
                 return _refused([f"--then grow until {until[1]} at {until[0]}: the "
                                  f"cell lies in no box"])
     for name, cell, _, _ in counts:
-        if _box_index(boxes, cell) is None:
+        if _read_index(boxes, ends, name, cell) is None:
+            if _end_only(boxes, ends, name, cell):
+                return _refused([f"--holds-at {name} at {cell}: the cell lies only in "
+                                 f"a --box-ends box, which the run reads only at "
+                                 f"first and last"])
             return _refused([f"--holds-at {name} at {cell}: the cell lies in no box"])
     for name, cell, _ in expects:
-        if _box_index(boxes, cell) is None:
+        if _read_index(boxes, ends, name, cell) is None:
+            if _end_only(boxes, ends, name, cell):
+                return _refused([f"--expect {name} at {cell}: the cell lies only in "
+                                 f"a --box-ends box, which the run reads only at "
+                                 f"first and last"])
             return _refused([f"--expect {name} at {cell}: the cell lies in no box"])
     for name, other, box in same:
-        if box not in boxes:
+        if box not in every:
             return _refused([f"--same {name} {other}: the box {box[0]}..{box[1]} is "
                              f"none of the --box boxes"])
+        if box in ends and not {name, other} <= set(SEEDED_READS):
+            return _refused([f"--same {name} {other}: the box {box[0]}..{box[1]} is "
+                             f"a --box-ends box, which the run reads only at first "
+                             f"and last"])
     version_info = pm.read_version(args.version)
     game, data_version = str(version_info["id"]), int(version_info["world_version"])
     try:
@@ -5738,7 +6361,7 @@ def run_seeded(args, parser) -> int:
         # would be seeded into one dimension and read back from another.
         dimension = save.dimension(args.dimension).name
         faults = []
-        for low, high in boxes:
+        for low, high in every:
             versions = box_versions(save, low, high, dimension)
             faults += box_faults(save, low, high, dimension, versions,
                                  data_version=data_version, game=game)
@@ -5762,9 +6385,10 @@ def run_seeded(args, parser) -> int:
     if faults:
         return _refused(faults)
     case = seeded_case(boxes, puts=puts, then=then, wait=wait, dimension=dimension,
-                       data_version=data_version, buttons=buttons)
-    files = seed_files(save, boxes, dimension)
-    print(f"seeded: {_count(len(boxes), 'box', 'boxes')} in {dimension}, "
+                       data_version=data_version, buttons=buttons, ends=ends)
+    files = seed_files(save, every, dimension)
+    ended = f" ({len(ends)} read only first and last)" if ends else ""
+    print(f"seeded: {_count(len(every), 'box', 'boxes')}{ended} in {dimension}, "
           f"{_count(len(files), 'file', 'files')} seeded, "
           f"{_count(len(puts), 'put', 'puts')}, "
           + (f"{_count(len(then), 'step', 'steps')} after them, " if then else "")
@@ -5793,7 +6417,7 @@ def run_seeded(args, parser) -> int:
     else:
         faults += seeded_faults(results[0], save, boxes, holds=holds,
                                 dimension=dimension, then=then, expects=expects,
-                                same=same, counts=counts)
+                                same=same, counts=counts, ends=ends)
     if faults:
         for fault in faults:
             print(f"  found: {fault}")
@@ -5825,6 +6449,8 @@ def _check_arguments(args, parser) -> None:
             parser.error(f"--{flag.replace('_', '-')} goes with --seeded")
     if args.wait is not None or args.vendor:
         parser.error("--wait and --vendor go with --seeded")
+    if args.box_ends:
+        parser.error("--box-ends goes with --seeded")
     if args.away:
         parser.error("--away goes with --make-seeded")
 
@@ -5914,6 +6540,8 @@ def main(argv=None) -> int:
         return run_make_flyers(args, parser)
     if args.make_passages is not None:
         return run_make_passages(args, parser)
+    if args.make_memories is not None:
+        return run_make_memories(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

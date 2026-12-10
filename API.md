@@ -5976,7 +5976,20 @@ layers, the same request; `RuleEntry("PaintingDoor", "gallery",
 door",))`; and `RuleEntry("BookKey", "bookkey", "bookkeys", ...)`, face and
 leaf `minecraft:bookshelf`, `("bookshelf door", "combination locks")`
 ("The rest of the doors", below). Every row names its class, so `ANSWERS`
-gains nothing. `RULES` holds twenty-four entries. `rule_class(entry)` and
+gains nothing. The later track's sixth group adds four, each in a family
+of its own, every sample on `minecraft:stone`:
+`RuleEntry("TFlipFlop", "flipflops", "flipflops", ...)`, its samples the
+flip-flop with its lamp and without it, at depth `F`, `("T
+flip-flops",)`, whose "(bulb; dropper)" the bulb alone answers;
+`RuleEntry("MemoryArray", "memory", "memories", ...)`, its samples toggle
+rows of 2 and 3 and latch rows of 1, 2 and 3, at depth `F (tiled)`,
+`("memory cells, T flip-flop arrays, RAM",)` -- no toggle row of one,
+whose layout is `TFlipFlop`'s with its lamp; `RuleEntry("Ram", "ram",
+"rams", ((("casing", "minecraft:stone"),),), "F", ...)` under the same
+request; and `RuleEntry("Calculator", "adders", "adders", ((("bits", 4),
+("casing", "minecraft:stone")),), "F", ("calculators",))` ("Memory and
+arithmetic", below). Every row names its class, so `ANSWERS` gains
+nothing. `RULES` holds twenty-eight entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
@@ -9727,6 +9740,334 @@ its run powers the face block over the mount, `(-3, 2, 0)`, strongly at
 12, so a component somebody later sets against that block, on the room's
 side or on top of it, is powered whenever the door is shut. Neither cell
 is the rule's, and nothing of the rule reads either.
+
+### Memory and arithmetic: the later track's sixth group
+
+Four rules, four families: `TFlipFlop` (`machines/flipflops.py`, family
+`flipflops`, `fixtures/machines/flipflops.json`), `MemoryArray`
+(`machines/memory.py`, family `memories`, `fixtures/machines/memories.json`),
+`Ram` (`machines/ram.py`, family `rams`, `fixtures/machines/rams.json`) and
+`Calculator` (`machines/adders.py`, family `adders`,
+`fixtures/machines/adders.json`), each exported from `machines` as well as
+its module. Each family by `python tools/probe_machines.py --version 26.3
+--family <family>` on 2026-12-09, in the order `flipflops`, `memories`,
+`rams`, `adders`, the last two with `--heap 24G`. No driver step was added
+-- a button is pressed, a lever used and a lamp read by steps the bench
+had -- so each left the twenty-three committed families byte for byte.
+Each is a value in `ItemSorter`'s mold -- `circuit()`, `twin()`,
+`scenarios()`, `cases()`, `at(x, y, z)` and `turned(frame)` -- immutable
+and hashable, a copy the value itself and a pickle rebuilt through its
+constructor; `MemoryArray`, `Ram` and `Calculator` have `describe()`,
+and `TFlipFlop`, which has none, says the same in its docstring. No new part carries them:
+the bulb is group 5's `Part.bulb`, and every other part a repeater, a
+comparator, a torch, dust, a lever, a button or a lamp.
+
+```python
+from heaton_voxel.craft.build.machines import (
+    Calculator, MemoryArray, Ram, TFlipFlop)
+from heaton_voxel.craft.build.machines.flipflops import toggle_row
+
+TFlipFlop(casing="minecraft:stone")                # button, bulb, comparator, lamp
+TFlipFlop(casing="minecraft:stone", lamp=False)    # the bulb the read-out
+MemoryArray(3, casing="minecraft:stone")           # three toggle cells
+MemoryArray(3, casing="minecraft:stone", cell="latch")  # three set/reset latches
+Ram(casing="minecraft:stone")                      # four words of four bits
+Calculator(4, casing="minecraft:stone")            # 0..15 + 0..15 on five lamps
+toggle_row(1, "minecraft:stone")                   # TFlipFlop's own layout
+```
+
+**What the static checks judge, and what they do not.** A net that
+starts at a button is never judged: no rule of the static signal model
+says what a hand does to one, and past the button the flip-flop's and the
+toggle cells' nets run through a bulb's flip, the latch's through a ring
+the settle disturbs, and the RAM's write through a lock that moves -- all
+play, which the model names `Unknown`. So `TFlipFlop`, `MemoryArray` and
+`Ram` are written only where the game ran their layouts, at `run` (a row
+of a count the game did not run at `tiled`), and `proof="static"` refuses
+each as not judged; in another casing each is `static`, refused at the
+default proof. The calculator is levers, comparators and repeaters with no
+loop, every cell of which the model judges, so its nets are judged: on
+stone it is written at `run`, and in another casing that plays the line
+and conducts at `proof="static"`. The flip-flop and the rows hold no dust
+and no piston, so each ran one copy an execution and a verdict of it
+covers every site; the RAM and the calculator hold dust, so each ran at
+all 256 hash classes and 16 seamed residues, 2,720 copies a case, and a
+site at any other residue is `static`, the refusal naming the shifts onto
+an interior one.
+
+**The examples** are `examples/t_flip_flop.py`, `memory_array.py`,
+`ram.py` and `calculator.py`, each `lamp_switch.lay`'s with a `use()` line
+("The example", under the writer, above). None takes a `--proof`: a
+machine below what the game has run is the writer's refusal, never an
+example's option. `t_flip_flop.py <world> --at X Z [--y Y] [--facing F]
+[--mirrored] [--no-lamp] [--casing BLOCK] [--name NAME] [--write]`, name
+`t-flip-flop`, `--at` the button's block, `--no-lamp` the bulb alone as the
+read-out; `memory_array.py` the same less `--no-lamp`, with `--cell
+toggle|latch` (`toggle` by default) and `--count N` (3), name
+`memory-array`, `--at` cell 0's local `(0, 0, 0)`, a row of 1, 2 or 3
+written at `run` and a longer one at `tiled`; `ram.py <world> --at X Z
+[--y Y] [--facing F] [--mirrored] [--casing BLOCK] [--name NAME]
+[--write]`, name `ram`, `--at` its local `(0, 0, 0)`, the back end of the
+high bit's data bus; and `calculator.py` the same, name `calculator`,
+`--at` its local `(0, 0, 0)`, the back west corner of its box. Each `use()`
+line says where the buttons, levers and lamps are, by their world cells
+and the floor blocks they are worked from, and what the rule is honest
+about: the flip-flop that a second press within the button's 20 ticks does
+nothing; a latch row not to press a cell's set and reset together, and
+that one more press of reset clears a cell that was; the RAM to hold the
+address and data levers still for a second and a half after the write
+button; the calculator that a lamp may blink while a carry ripples.
+`tests/test_group6_examples.py` holds each on the suite's 26.3 scene, the
+stone scene of `tests/machine_scene.py`: a dry run, a write read back from
+disk, a second session over itself with `--y` naming the first's floor,
+which writes no block, the writer's refusals in its own words (a seamed
+site of the RAM or the calculator, the calculator in another casing), and
+the `use()` lines. The flip-flop and the row hold no dust and no piston,
+so their verdicts cover every site: they are laid at `--at 8 8`, class 0,
+and at the seamed `--at 8 -1` as at any other, the first line saying the verdict covers it, with a
+row of finished air chunks north of the scene so that every chunk the
+writer reads round a button is there. The RAM and the calculator hold
+dust: the RAM is laid at `--at 12 2`, class 4, and refused at the seamed
+`--at 12 -6`; the calculator at `--at -5 8`, class 4, and refused at the
+seamed `--at 8 -6`, each refusal naming the shifts onto an interior site.
+**The calculator's scene tests need a column of air chunks**: its levers
+span 33 blocks along x, and the writer reads the chunks 16 blocks round
+each lever, a sculk sensor's hearing, one block past the scene's 64 at
+`--at -5 8`; so `tests/test_group6_examples.py` and
+`tests/test_calculator.py` lay it in the stone scene with finished air
+chunks over blocks x -32..-17, z -16..47 (`save.create_chunks`).
+Without them even a dry run there is the writer's refusal, exit 2,
+nothing written: chunk (-2, 1) is not generated, so what stands within
+reach of the machine is not known.
+
+**In place.** `fixtures/machines/seeded/memories.json` is the game's own
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/modern/`
+padded with finished air chunks, holding the flip-flop with its lamp, a
+latch row of three, the RAM and the calculator, each at the default
+`proof=` and at `run` -- the RAM at class 8 and the calculator at class 0,
+interior sites checked by `scenario.site_class` before anything is written
+-- then `finish()`, which left 27 findings not judged, the nets a button
+sources and the buttons (3 of the flip-flop's, 18 of the row's, 6 of the
+RAM's, none of the calculator's), and the save (`tools/bench_machine.py
+--make-memories`, `memories_world`). The `--seeded` command it prints
+(`memories_command`, `memories_steps`) presses the flip-flop's button and
+reads it on, presses it again and reads it off; sets each latch in turn
+and reads every lamp, then resets each and reads them; writes 0101 at the
+RAM's address 0 and 1100 at 3, reading each before its write and after,
+moves the data to 1001 and reads both back, writes 0 at both and returns
+the address; sets the calculator to 7 + 9 and to 15 + 15 and back to
+0 + 0, a lever at a time, its five lamps read `SETTLE`, 66 ticks, after
+each; and reads every box at `last` as at `first`. The RAM's and the
+calculator's whole boxes are read only at `first` and `last`
+(`--box-ends`), every read between asking only the row round their lamps.
+It was vendored on 2026-12-09: one launch, the server 5.0 s, 6 boxes over
+1 region file, 119 steps after no puts, 37 reads, every count, block and
+sameness asked holding, 314,507 bytes (`tests/test_bench_machine.py`'s
+`MemoriesWorldTests` and `BoxEndsTests`, `tests/test_group6_runs.py`'s
+`SeededTests`). Each read holds what the machine was set to: the
+flip-flop's bulb and lamp, the row's three lamps at each of six reads, the
+RAM's four lamps the word stored at the address its levers name, and the
+calculator's five lamps the sum its levers stand at, 16 for 7 + 9 and 30
+for 15 + 15. `--box-ends X0 Y0 Z0 X1 Y1 Z1` is new with it: a box whose
+whole is read only at `first` and `last`, which keeps a large machine out
+of every read between.
+
+**Memory is play.** What a flip-flop, a toggle cell, a latch or a RAM
+word holds is the owner's, kept in the world like a lever's position. Each
+rule is written at rest with every lamp dark and every word 0000, and a
+machine found holding lamps lit, or words stored, reads as its rule: its
+rest is judged with the bulb lit, the ring lit or the words loaded as much
+as dark (`tests/test_t_flip_flop.py`, `test_memory_array.py`,
+`test_ram.py`). No scenario reads a repeater's `locked`, so the play table
+kept its eighteen entries, its repeater `{"powered"}`: what the records of
+the four families played is a lamp's `lit`, a bulb's `lit` and `powered`,
+a lever's `powered`, and a repeater's and a comparator's `powered`, every
+one an entry the table had.
+
+#### `TFlipFlop`
+
+`TFlipFlop(casing, *, lamp=True, bulb="minecraft:waxed_copper_bulb")`: a
+stone button hung on the north face of a block of `casing`, a waxed
+copper bulb beside the block, a comparator in compare mode reading the
+bulb, on casing, and a redstone lamp, six cells in a row, so each press of
+the button flips the lamp; with `lamp=False`, the button, its mount and
+the bulb, which shines at 15, the read-out. The catalog's "T flip-flops":
+its "(bulb; dropper)" is answered by the bulb alone, since a bare pair of
+droppers does not toggle (the catalog's docstring says why). One port and
+one net, `toggle`, the button to the lamp, or to the bulb without one; the
+player stands on the floor block two north of the mount. **How it
+moves** (javap 26.3): the press powers the mount directly, and the bulb
+beside it sees the rise and flips in that tick, setting `powered` with it
+(`CopperBulbBlock.checkAndFlip`); the button lets go 20 ticks on, which
+only clears the bulb's `powered`; the comparator follows the bulb 2 ticks
+behind; the lamp lights at once and goes dark on a tick 4 after its power
+ends: lit 2 ticks after the press that lights the bulb, dark 6 after the
+press that puts it out. Its scenario, `toggle`, presses four times, 25
+ticks apart, reading the bulb in the press's own tick and the lamp at 1
+and 2, or 5 and 6, and its box at the end as at the first read. **The
+twin** (`twin()`): the mount of glass, which carries nothing, so the bulb
+never lights; no static check refuses it. With its lamp it is
+`toggle_row(1, casing)`, and it owns that layout: its circuit declares the
+toggle tiling at a count of 1 (`Tiles(1, (5, 0, 0), unit)`), and the
+family `memories` runs no toggle row of one, since the probe refuses one
+layout pinned at one frame by two families.
+
+**The game answered** in `--family flipflops` on 2026-12-09: 24 cases,
+the flip-flop with its lamp, without it and its twin in all eight turns
+and hands, 10 copies each at classes 11, 14, 48, 51, 85, 88, 122, 159, 196
+and 233, every case one trace. The two samples held in 10 copies of 10 in
+every frame, wake 0, the bulb lit and powered in the press's own tick and
+the lamp lit at 2 and dark at 6; the twin in none, its bulb unlit at the
+first press's read and at every read after that asks it lit, ten failures
+a copy. **What it is honest about**: a second press within the button's
+20 ticks does nothing; anything else that powers the mount flips it as
+well; it is laid with the bulb unlit; and another casing is `static` and
+refused at the default proof.
+
+#### `MemoryArray`
+
+`MemoryArray(count, casing, *, cell="toggle")`: a row of `count` one-bit
+cells along across, nothing joining one to another, the catalog's
+"memory cells, T flip-flop arrays, RAM" for its cells and its arrays. **A
+toggle cell** is the flip-flop's unit with its lamp, laid by
+`toggle_row` at a step of 5, one empty column between a lamp and the next
+mount, since a pressed mount powers what is beside it; port and net
+`toggle_<i>`. **A latch cell**, at a step of 7, is a ring of three
+repeaters and a subtracting comparator, `R1 -> X1 -> R2 -> X2 -> R3 -> X3
+-> C -> X4 -> R1`, each diode reading the block behind it, the lamp beside
+`X1`: `set` powers `X4`, the signal is round the ring and back at `X4` 8
+ticks on, inside the button's 20, so the ring holds it; `reset` reaches
+`C`'s side through a repeater at 2, `C` gives 0 at 4 and the lamp goes
+dark at 10, the ring empty before the button lets go. Ports and nets
+`set_<i>` and `reset_<i>`, each button pressed from the floor block in
+front of it; the cell the ring surrounds is kept clear. Every net starts
+at a button, so the array is written at `run`, or at `tiled` at a count
+the game did not run: each kind declares `Tiles(count, step, unit)`. Its
+scenario, `work`, turns each cell on in order and then off, 25 ticks
+apart, every other lamp held as it was, the latch also pressing `set` on
+a set cell and `reset` on a clear one to no change; exact ticks are asked
+of cell 0 alone. **The twin**: the latch of one with its reset repeater
+turned round, so the lamp stays lit; the toggle row's twin is the
+flip-flop's, which `flipflops` runs.
+
+**Set and reset pressed together.** Pressed in the same tick, the two do
+not end clear: they leave a pulse going round the ring for good, on 4
+ticks and off 4, the lamp lit, until one more press of `reset` clears it.
+Six ticks apart the later press wins; closer than that is not promised.
+That is the price of the ring, which holds no dust and so lets a row of
+any length be `tiled` at any site: a pair of torches would need dust, and
+every long row would be seamed somewhere. A design review's development
+run showed it (`--quick`, 2026-12-09), the pulse still going 1,000 ticks
+on; no vendored case presses the two together, since a scenario is held
+at rest and this is a state the owner made. `describe()` and the
+example's `use()` line say it in these words.
+
+**The game answered** in `--family memories` on 2026-12-09: 48 cases,
+toggle rows of 2 and 3, latch rows of 1, 2 and 3 and the latch twin in
+all eight turns and hands, 10 copies each. Every rule case held in 10 of
+10, wake 0: each toggle row lit its lamps up to the cell pressed, at the
+flip-flop's ticks; each latch's cell 0 lit at 2 after its set and still
+lit at 40, lit at 9 and dark at 10 after its reset, and a set on a set
+cell and a reset on a clear one changed nothing. The twin held in none,
+its lamp still lit at the reset's dark read and at 25, and its box not at
+rest at the end. `proven.TILINGS` gained the latch's tiling at counts 1, 2
+and 3 and the toggle's its counts 2 and 3 beside the flip-flop's 1,
+thirteen in all. **What it is honest about**: a second press of a toggle
+within 20 ticks does nothing; set and reset together, as above; it is laid
+with every lamp dark; and another casing is `static` and refused at the
+default proof.
+
+#### `Ram`
+
+`Ram(words=4, bits=4, *, casing)`: four words of four bits, the catalog's
+RAM, 4 and 4 the one size built. Two address levers, `a1` and `a0`; four
+data levers, `d3` to `d0`; a stone write button; and four lamps, `q3` to
+`q0`, showing the word the address levers name. 1,325 blocks -- 705 of
+casing, 524 of dust, 61 repeaters, 24 torches, 6 levers, 1 button and 4
+lamps -- in a box 32 across, 5 up and 28 out. **Each bit is a locked
+repeater**, the latch `L`, whose side a lock repeater `K` faces; `K` is fed
+by its word's lock line, which is the word's not-selected line or the
+not-writing bus, an OR of two repeaters with no torch in it, so a word is
+unlocked only while its address is set **and** the button is held, and an
+address lever moved with the button up unlocks nothing. Each latch faces
+one dust of its own, pointing into the block under the torch that gates
+its bit onto the read bus, never a block with dust on it. The lamp is "no
+selected cell of this bit shows a zero": the stored bit of the addressed
+word. Ports `a0`, `a1`, `d3` to `d0` and `write`, each worked from the
+floor block south of it; one net, `write`, the button to the four lamps,
+since no lamp follows a lever alone. **Timing** (`arithmetic()`, walked
+over the layout): the longest path from a lever to a lamp 14 ticks, so
+every read waits `SETTLE`, 24, after a lever; every word is locked again
+30 ticks after a press, and the lamps show what was stored at `WRITE`, 40.
+Its scenario, `store` (235 steps, 1,224 ticks of waits), stores 0101,
+1010, 0011 and 1100 at addresses 0 to 3, reading the lamps unchanged
+with the data set and no write, and the word after it; moves the data to
+1001 and reads the four back in another order; stores and reads back their
+complements; stores 0 everywhere and returns every lever. Every read is
+taken at its tick after a wait, never in a window, so a lamp that blinks
+while an address changes is no fault. **The twin**: word 0's lock repeater
+in bit `d2` turned round and written unpowered, and its latch written
+unlocked -- two parts, so it is at rest as written -- which follows its
+data lever; no static check refuses it.
+
+**The game answered** in `--family rams --heap 24G` on 2026-12-09: the RAM
+and its twin in all eight turns and hands, 16 cases at all 256 hash
+classes and 16 seamed residues, 2,720 copies a case. The RAM held in
+every copy, wake 0, one trace a case, every read 24 ticks after a lever or
+40 after the button showing the word its address held; the twin in none,
+`q2` lit at the first read with data set and nothing written, then dark
+where the complement and the recall ask it lit. **What it is honest
+about**: hold the address and data levers still from the press until two
+seconds after it (every word is relocked a second and a half after);
+moving a lever stores nothing, only the button writes; it is laid empty;
+a lamp may blink while an address changes, settled 24 ticks after a
+lever. **The seamed share.** Its footprint is large: `(W + 31 H + 961 D +
+993) / 65536` of all sites cross a hash seam, 28,088 of 65,536, 42.9%,
+facing south or north, and 31,928, 48.7%, facing east or west, so nearly
+half of all places are refused at the default proof, the refusal naming
+the shifts onto an interior site.
+
+#### `Calculator`
+
+`Calculator(bits=4, *, casing="minecraft:stone")`, its casing stone
+unless named: a four-bit ripple adder, levers `a3` to
+`a0` in the row two from the front and `b3` to `b0` in the front row, each
+8, 4, 2 and 1 from the left, and five lamps at the back, `c`, `s3`, `s2`,
+`s1` and `s0`, 16 to 1, showing the sum, 0 to 30. 572 blocks in a box 42
+across, 3 up and 15 out, four slices ten apart, bit 3 to the west. **The
+logic**, one slice a bit, six subtracting comparators and no torch: `P = a
+xor b`, two comparators `a - b` and `b - a` facing one block; `G = b - P`,
+which is `a and b`; `S = P xor c_in`, the bit's lamp beside its output
+block; `K = P - S`, which is `P and c_in`; and `G` and `K` facing one
+block, a repeater behind it the carry out, 15 into the next slice. **Every
+side input of every comparator arrives through a repeater facing into
+it**, so a side is never weaker than its rear and "`x` and not `y`" is
+exact. No loop anywhere: a hazard is a blink, never a state. Ports and
+nets `a0` to `b3`, each a lever and its own bit's lamp, the only lamp it
+lights from rest; an `a` lever is stood from the floor block in front of
+it inside the box, over the front row's dust, a `b` lever from the one
+outside it. A carry crosses a slice in 10 ticks, the longest path 60, so
+every lamp has settled `SETTLE`, 66 ticks, after a lever. Its scenario,
+`sums` (1,801 steps, 16,896 ticks of waits), walks the cyclic Gray path
+over the eight levers, one lever a step, every sum from 0 + 0 to 15 + 15
+read once, 66 ticks after its lever, and 0 + 0 again. **The twin**: bit
+1's carry repeater turned round, so its carry never leaves it; no lever's
+own net crosses a carry, so no static check refuses it.
+
+**The game answered** in `--family adders --heap 24G` on 2026-12-09: the
+calculator and its twin in all eight turns and hands, 16 cases at all 256
+hash classes and 16 seamed residues, 2,720 copies a case. The calculator
+held in every copy, wake 0, one trace a case, every one of the 256 sums
+read as plain addition 66 ticks after its lever; the twin in none, every
+read holding until the walk's first sum whose two low bits carry, 11 + 1
+at its eighteenth step, whose `s2` was dark where 12 lights it, and 168
+reads failing in all. **What it is honest about**: a lamp may blink or
+show a wrong bit for up to three seconds while a carry ripples; there is
+no carry-in lever and no subtraction; laid mirrored its bits run the other
+way, 1 to 8 from the left, so lay it unmirrored, facing any way, for
+numbers that read; it holds dust, so a seamed site is refused at the
+default proof naming the shifts; and another casing is written at
+`proof="static"`, whose checks judge every net of it.
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 

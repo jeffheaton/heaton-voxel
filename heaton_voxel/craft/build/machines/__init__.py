@@ -23,7 +23,9 @@ the smelter and farms of its third group, :class:`SmelterArray`,
 display of its fourth, :class:`FlyingMachine` and :class:`SevenSegment`,
 and the rest of the doors of the later track's fifth group,
 :class:`JebDoor`, :class:`VaultDoor`, :class:`PaintingDoor` and
-:class:`BookKey`)
+:class:`BookKey`, and the memory and arithmetic of its sixth group,
+:class:`TFlipFlop`, :class:`MemoryArray`, :class:`Ram` and
+:class:`Calculator`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -69,6 +71,13 @@ exported from here; the rest is imported from its module:
 * ``staged`` -- the vault door, shut and opened in stages: ``VaultDoor``.
 * ``gallery`` -- the painting door: ``PaintingDoor``.
 * ``bookkey`` -- the door a lectern's page opens: ``BookKey``.
+* ``flipflops`` -- the button that turns a light on and the next press
+  off: ``TFlipFlop``, and the row of its units, ``toggle_row``.
+* ``memory`` -- a row of one-bit cells, toggles or latches:
+  ``MemoryArray``.
+* ``ram`` -- four words of four bits, set by levers and a write button
+  and shown on four lamps: ``Ram``.
+* ``adders`` -- the machine that adds two numbers: ``Calculator``.
 
 Where each design came from
 ---------------------------
@@ -382,9 +391,53 @@ Where each design came from
 |                        | beside the high piston; fixture                    |
 |                        | ``fixtures/machines/bookkeys.json``                |
 +------------------------+----------------------------------------------------+
+| ``TFlipFlop``          | the game's one-block toggle, a copper bulb read    |
+|                        | by a comparator: the bulb flips its light on a     |
+|                        | rising signal and a comparator reads 15 of a lit   |
+|                        | one (the game's ``CopperBulbBlock``,               |
+|                        | ``ButtonBlock``, ``ComparatorBlock``,              |
+|                        | ``RedstoneLampBlock``), described on the           |
+|                        | Minecraft Wiki's copper bulb page; ours: the       |
+|                        | layout, the bulb-alone sample and the toggle row   |
+|                        | it is one unit of; fixture                         |
+|                        | ``fixtures/machines/flipflops.json``               |
++------------------------+----------------------------------------------------+
+| ``MemoryArray``        | a row of one-bit cells, each the copper-bulb       |
+|                        | toggle or a ring of repeaters held by its own      |
+|                        | signal, which a subtracting comparator lets go     |
+|                        | (the game's ``RepeaterBlock``,                     |
+|                        | ``ComparatorBlock``, ``ButtonBlock``,              |
+|                        | ``CopperBulbBlock``), described on the Minecraft   |
+|                        | Wiki's repeater, comparator and copper bulb pages  |
+|                        | and its memory-circuit tutorial; ours: the latch's |
+|                        | layout and the row of either kind; fixture         |
+|                        | ``fixtures/machines/memories.json``                |
++------------------------+----------------------------------------------------+
+| ``Ram``                | a repeater locked by a diode facing into its side  |
+|                        | holds what it last read, and a redstone torch      |
+|                        | inverts the block it is attached to, so it is a    |
+|                        | NOR of what powers that block (the game's          |
+|                        | ``RepeaterBlock``, ``RedstoneTorchBlock``),        |
+|                        | described on the Minecraft Wiki's repeater page    |
+|                        | and its memory-circuit tutorials; ours: the        |
+|                        | layout, drawn whole from the game's facts, and its |
+|                        | address decoding and write gating; fixture         |
+|                        | ``fixtures/machines/rams.json``                    |
++------------------------+----------------------------------------------------+
+| ``Calculator``         | a ripple-carry adder of subtracting comparators:   |
+|                        | one in subtract mode is "rear and not side" where  |
+|                        | the side is no weaker, and two facing one block an |
+|                        | exclusive or (the game's ``ComparatorBlock``,      |
+|                        | ``RepeaterBlock``, ``LeverBlock``), described on   |
+|                        | the Minecraft Wiki's comparator page and its       |
+|                        | logic-circuit tutorials; ours: the slice, laid     |
+|                        | four times, drawn from the game's facts; fixture   |
+|                        | ``fixtures/machines/adders.json``                  |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
+from .adders import Calculator  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
 from .bookkey import BookKey  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
@@ -393,6 +446,7 @@ from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       Stroke, Tiled, Tiles, casing_class, casing_members)
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
+from .flipflops import TFlipFlop  # noqa: F401
 from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
 from .gallery import PaintingDoor  # noqa: F401
@@ -401,22 +455,27 @@ from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
 from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
 from .locks import CombinationLock  # noqa: F401
+from .memory import MemoryArray  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
 from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
+from .ram import Ram  # noqa: F401
 from .sensors import ObserverTap  # noqa: F401
 from .smelters import SmelterArray  # noqa: F401
 from .staged import VaultDoor  # noqa: F401
 from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["BookKey", "CaneFarm", "Circuit", "CombinationLock",
+__all__ = ["BookKey", "Calculator", "CaneFarm", "Circuit",
+           "CombinationLock",
            "DaylightClock", "Flight", "FlyingMachine", "Found", "GourdFarm",
            "HAND", "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
            "ItemSorter", "JebDoor", "Joined", "LAYOUT_FORMAT", "LampSwitch",
+           "MemoryArray",
            "NET_KINDS", "Net", "NightLights", "ObserverTap", "PART_KINDS",
            "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonDoor",
-           "PistonDoor3", "Port", "Proof", "RepeaterClock",
+           "PistonDoor3", "Port", "Proof", "Ram", "RepeaterClock",
            "RetractableBridge", "SevenSegment", "SmelterArray", "Stroke",
-           "SwitchedLights", "Tiled", "Tiles", "VOLUMES", "VaultDoor",
+           "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "VOLUMES",
+           "VaultDoor",
            "casing_class", "casing_members", "catalog", "played", "proof_of"]

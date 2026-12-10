@@ -424,15 +424,20 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(sum(len(proven.VERDICTS[pin]) for pin in pins), VERDICTS)
         self.assertEqual({verdict.family for pin in pins for verdict in proven.VERDICTS[pin]},
                          set(FAMILIES))
-        earlier = {pin: found for pin, found in proven.VERDICTS.items() if pin not in pins}
+        # What stood before the group is counted over the families named
+        # before it, never as everything not the group's, so a family a
+        # later group vendors moves nothing here.
+        before = probe_tests.FAMILIES_BEFORE_GROUP6 - set(FAMILIES)
+        self.assertLessEqual(set(FAMILIES), probe_tests.FAMILIES_BEFORE_GROUP6)
+        earlier = {pin: found for pin, found in proven.VERDICTS.items()
+                   if {verdict.family for verdict in found} <= before}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)), BEFORE)
-        self.assertEqual({verdict.family for found in earlier.values()
-                          for verdict in found} & set(FAMILIES), set())
+        self.assertEqual(set(earlier) & pins, set())
         # The probe's pins count the same group the same way.
         self.assertEqual(probe_tests.BEFORE_GROUP5, BEFORE)
         self.assertEqual(sum(n for n, _ in probe_tests.GROUP5_FAMILIES.values()), VERDICTS)
         self.assertEqual(sum(n for _, n in probe_tests.GROUP5_FAMILIES.values()), LAYOUTS)
-        self.assertEqual((probe_tests.SHIPPED_VERDICTS, probe_tests.SHIPPED_LAYOUTS),
+        self.assertEqual(probe_tests.BEFORE_GROUP6,
                          (BEFORE[0] + VERDICTS, BEFORE[1] + LAYOUTS))
 
 

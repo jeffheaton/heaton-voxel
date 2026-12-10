@@ -16,8 +16,8 @@ runtime.
 | `probe_redstone.py` | `fixtures/redstone.json`, written only when `craft.redstone` gives the game's own answer to every one of the questions it asks (below) |
 | `probe_level.py` | `fixtures/level_stage.json`, written only when `craft.motion` and the piston's rules in `craft.redstone` give the game's own answer to every question it asks, over the grid level and inside the test server, and the re-asked cases of `fixtures/redstone.json` come back as committed (the level stage, below) |
 | `probe_contents.py` | `fixtures/contents.json` and `heaton_voxel/craft/contents_facts.py`, from 26.2 and 26.3: what each block-entity kind holds empty, every case of the corpus parsed and saved twice, the comparator sweep, the 26.3 fixer's reading of every 26.2 case, and, in the test server, item frames and minecarts; written only when every gate holds, `contents_facts.py` last (below) |
-| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `amenities`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `entrances`, `flyers`, `gourds`, `itemways`, `jebs`, `lights`, `locks`, `paintings`, `pistons`, `sensors`, `smelters`, `sorters` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
-| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers` or `--make-passages` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
+| `probe_machines.py` | `fixtures/machines/<family>.json` -- `bench`, the rig families `parts` and `motion`, and the catalog's `adders`, `amenities`, `bookkeys`, `canes`, `clocks`, `displays`, `doors`, `doors3`, `entrances`, `flipflops`, `flyers`, `gourds`, `itemways`, `jebs`, `lights`, `locks`, `memories`, `paintings`, `pistons`, `rams`, `sensors`, `smelters`, `sorters` and `vaults` -- and `heaton_voxel/craft/build/machines/proven.py`, from machines run in the game's test server, written only when every gate holds (the machine bench, below), and, with `--canned`, `fixtures/machines/canned/` |
+| `bench_machine.py` | `fixtures/machines/seeded/` (`hopper_run.json`, `away.json`, `slices.json`, `machines.json`, `clocks.json`, `doors.json`, `farms.json`, `flyers.json`, `passages.json`, `memories.json`), with `--seeded --vendor` over a world `--make-seeded`, `--make-slices`, `--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`, `--make-passages` or `--make-memories` made; otherwise nothing of the repository: a machine standing in a world, or a schematic, run in the test server beside the signal model's reading of it, held to gate 8 where it moves, and with `--record` a bench file a session's Builder reads (the machine bench, below) |
 | `generate_wall_cover.py` | `heaton_voxel/wall_cover.py` and its C# twin |
 | `generate_connect_faces.py` | `heaton_voxel/connect_faces.py` and its C# twin, from the probe's output (no game needed) |
 | `generate_heightmap_blocks.py` | `heaton_voxel/heightmap_blocks.py` and its C# twin, from the probe's output (no game needed) |
@@ -406,13 +406,15 @@ PistonDoor3`, `--rule CombinationLock`, and its third, `--rule
 SmelterArray`, `--rule CaneFarm`, `--rule GourdFarm`, and its fourth, `--rule
 FlyingMachine`, `--rule SevenSegment`, and the later track's fifth group,
 `--rule JebDoor`, `--rule VaultDoor`, `--rule PaintingDoor`, `--rule
-BookKey`), or every case whose rule id is
+BookKey`, and its sixth, `--rule TFlipFlop`, `--rule MemoryArray`, `--rule
+Ram`, `--rule Calculator`), or every case whose rule id is
 NAME (a part or piston rig, `bench.lamp_line`,
 `lamp_switch`), `--facing` and `--mirrored` narrowing its frames;
-`--family` of a catalog family runs that family (`amenities`, `canes`,
-`bookkeys`, `clocks`, `displays`, `doors`, `doors3`, `entrances`,
-`flyers`, `gourds`, `itemways`, `jebs`, `lights`, `locks`, `paintings`,
-`pistons`, `sensors`, `smelters`, `sorters`, `vaults`), vendoring
+`--family` of a catalog family runs that family (`adders`, `amenities`,
+`canes`, `bookkeys`, `clocks`, `displays`, `doors`, `doors3`,
+`entrances`, `flipflops`, `flyers`, `gourds`, `itemways`, `jebs`,
+`lights`, `locks`, `memories`, `paintings`, `pistons`, `rams`, `sensors`,
+`smelters`, `sorters`, `vaults`), vendoring
 it alone where it is not a
 development run: it composes `proven.py` from every committed fixture with
 the family it ran, and gate 5 meets no committed record for a new family,
@@ -432,7 +434,11 @@ measure of it, each leaving every other family byte for byte, and
 the fourth group added no driver step, and on 2026-12-09 `--family
 jebs`, `--family vaults`, `--family paintings` and `--family bookkeys`,
 in that order, theirs, leaving the nineteen before them byte for byte, since
-the later track's fifth group added none either. **A driver
+the later track's fifth group added none either, and later that day
+`--family flipflops`, `--family memories`, `--family rams --heap 24G` and
+`--family adders --heap 24G`, in that order, theirs, leaving the
+twenty-three before them byte for byte, since the sixth group added none
+either. **A driver
 change is vendored in that order**: `--family` cannot vendor until every
 other fixture names the driver it runs (`prelaunch_faults`), so after a
 change to `Bench.java` the committed families go first, together, by
@@ -975,6 +981,54 @@ own; against the design's estimates, `jebs.json` 880 KB against about 550,
 about 120, `bookkeys.json` 2.62 MB against about 1.4 MB, and `proven.py`
 122 KB larger against about 150.
 
+**The four families of the later track's sixth group**, memory and
+arithmetic, have no cross, each in all eight turns and hands:
+`flipflops` is TFlipFlop on stone with its lamp and without it, and the
+lamp's twin, its mount of glass, asked `toggle`, 24 cases; `memories` is
+MemoryArray's toggle rows of 2 and 3 and latch rows of 1, 2 and 3, and the
+latch's twin at 1, its reset repeater turned round, asked `work`, 48
+cases -- no toggle row of one, whose layout is TFlipFlop's and is pinned
+by `flipflops`, since the probe refuses one layout pinned at one frame by
+two families; `rams` is Ram and its twin, one lock repeater turned round
+and its latch written unlocked, asked `store`, 16 cases; and `adders` is
+Calculator and its twin, bit 1's carry repeater turned round, asked
+`sums`, 16 cases. The flip-flop and the rows hold no dust and no piston,
+so each runs one copy an execution, 10 a case; the RAM and the
+calculator hold dust, so each runs at all 256 hash classes and 16 seamed
+residues, 2,720 copies a case. Every step of theirs is one the bench had
+(`Press`, `Use`, `Wait`, `Snapshot`, `Expect`, `Unchanged`, `Wake`), so
+the driver did not change and no family moved another. The RAM's and the
+calculator's batches are large -- the RAM's 8,143 to 8,627 chunks a batch
+by its dry run, against the display's 106,273 chunks in 16 -- so the two
+long runs name `--heap 24G`, which moves no verdict; neither run's log
+names an `OutOfMemoryError`.
+
+The later track's sixth group's runs, on 2026-12-09, each through the game
+lock on the same machine, shared with other agents' work. The development
+runs, `--quick` and writing nothing, ran twice, one family after another in
+one script, the second capturing each run's output (the first's times
+below, the second's in brackets); then each family was vendored by its own
+run, in the order below.
+
+| run | took | what ran |
+| --- | --- | --- |
+| `--family flipflops --quick` | 9 s (9) | one launch of 8.1 s (8.1), 1 batch: 24 cases, 88 chunks, one copy a case, every sample holding in every frame and the twin in none |
+| `--family memories --quick` | 14 s (14) | one launch of 13.2 s (13.0), 1 batch: 48 cases, 202 chunks, one copy a case, every row holding in every frame and the twin in none |
+| `--family rams --quick` | 91 s (94) | one launch of 87.3 s (89.7), 2 batches: 16 cases, 3,815 chunks, the RAM 32 of 32 at 16 classes and 16 seamed residues in every frame and its twin 0 of 32 |
+| `--family adders --quick` | 90 s (93) | one launch of 83.6 s (87.4), 2 batches: 16 cases, 3,211 chunks, the calculator 32 of 32 in every frame and its twin 0 of 32 |
+| `--family flipflops` | 40.1 s | two launches of 19.4 s and 19.5 s under bounds of 1,823 s and 1,821 s, 3 batches each, 248 and 190 chunks, no players: 24 cases, 240 copies at classes 11, 14, 48, 51, 85, 88, 122, 159, 196 and 233, both samples 10 of 10 in every frame and the twin 0, failing at the first read of the bulb; wrote `fixtures/machines/flipflops.json` (246,393 bytes) and `proven.py`, `TILINGS` twelve |
+| `--family memories` | 76.4 s | two launches of 36.9 s and 37.5 s under bounds of 1,845 s and 1,841 s, 5 batches each, 634 and 517 chunks, no players: 48 cases, every row 10 of 10 in every frame and the twin 0, failing at the reset's dark read; wrote `fixtures/machines/memories.json` (1,730,432 bytes) and `proven.py`, `TILINGS` thirteen |
+| `--family rams --heap 24G` | 5,595.1 s | two launches of 2,902.1 s and 2,595.9 s under bounds of 5,902 s and 5,913 s, 16 batches each, 134,061 and 134,423 chunks, no players: 16 cases, 43,520 copies, the RAM 2,720 of 2,720 in every frame and its twin 0, failing at the first read with data set and nothing written, `q2` lit; wrote `fixtures/machines/rams.json` (4,045,143 bytes) and `proven.py`; the design had guessed about 65 minutes |
+| `--family adders --heap 24G` | 5,438.6 s | two launches of 2,667.0 s and 2,597.2 s under bounds of 5,238 s each, 16 batches each, 111,906 and 111,905 chunks, no players: 16 cases, 43,520 copies, the calculator 2,720 of 2,720 in every frame, all 256 sums, and its twin 0, failing at 11 + 1, its `s2` dark; wrote `fixtures/machines/adders.json` (6,479,836 bytes) and `proven.py`, then 943,860 bytes: 1,341 verdicts over 347 layouts, the 1,237 before them each as it was; the design had guessed about an hour |
+
+No gate-8 line was printed, since no case of the four takes a pose. The
+calculator's file is the largest of any family: each of its 16 traces
+holds the 1,285 lamp reads of the walk over all 256 sums. Against the
+design's estimates, `flipflops.json` 246 KB against about 150,
+`memories.json` 1.73 MB against about 350 KB, `rams.json` 4.05 MB against
+about 4, `adders.json` 6.48 MB against 2 to 4, and `proven.py` 70 KB
+larger against about 90.
+
 ### `bench_machine.py`
 
 ```bash
@@ -990,7 +1044,8 @@ python tools/bench_machine.py <world> --seeded --box ... [--box ...]
      | --then press X Y Z ...]
     [--wait TICKS]
     [--holds X Y Z ITEM COUNT ...] [--expect NAME X Y Z STATE ...]
-    [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
+    [--same NAME NAME X0 Y0 Z0 X1 Y1 Z1 ...]
+    [--box-ends X0 Y0 Z0 X1 Y1 Z1 ...] [--vendor PATH]
 python tools/bench_machine.py --make-seeded DIR [--away]
 python tools/bench_machine.py --make-slices DIR
 python tools/bench_machine.py --make-machines DIR
@@ -999,6 +1054,7 @@ python tools/bench_machine.py --make-doors DIR
 python tools/bench_machine.py --make-farms DIR
 python tools/bench_machine.py --make-flyers DIR
 python tools/bench_machine.py --make-passages DIR
+python tools/bench_machine.py --make-memories DIR
 ```
 
 The shipped verdict table holds the layouts `probe_machines.py` vendored. A
@@ -1318,20 +1374,32 @@ sameness asked holding; it wrote `fixtures/machines/seeded/flyers.json`,
 `display_10` and `last`, nearly all of it the display's box of 5,104 cells
 stored whole at each read (484,943 bytes of snapshots against the flyers'
 16,036 and 17,394), against the 150 KB its design estimated. The making
-took 1.02 s. The
+took 1.02 s. And `memories.json` by the command `--make-memories` prints,
+which `tests/test_group6_runs.py`'s `SeededTests` judges and
+`tests/test_bench_machine.py`'s `MemoriesWorldTests` holds the world and
+the command to: its vendoring run, the command `--make-memories DIR`
+printed, run as printed through the game lock on 2026-12-09, took one
+launch, the server 5.0 s and 5.44 s for the whole command, 6 boxes over
+the one region file it seeded and 119 steps after no puts, every count,
+block and sameness asked holding; it wrote
+`fixtures/machines/seeded/memories.json`, 314,507 bytes: 245 events and 37
+reads, the RAM's and the calculator's whole boxes stored only at `first`
+and `last`, against the about 1 MB its design estimated. The making took
+1.17 s. The
 files name no game: once `probe_machines.py --all` has written a new game's
 table, each is the old game's answer still and the classes that judge them
 are red, and CLAUDE.md's "Verifying" section says how they are made again.
 
 **Making the worlds** the seeded files are vendored from, so the suite's
-world and the run's come from one function each. All seven build on the
+world and the run's come from one function each. All nine build on the
 world `_MODERN` names, `fixtures/modern/`, copying its `level.dat` and
 `r.-1.0.mca`; `SeededTests`, `SeededAwayTests`, `SlicesWorldTests`,
 `MachinesWorldTests`, `SeededMachinesTests`, `ClocksWorldTests`,
 `SeededClocksTests`, `DoorsWorldTests`, `SeededDoorsTests`,
-`FarmsWorldTests`, `SeededFarmsTests`, `FlyersWorldTests` and
-`SeededFlyersTests` make their worlds through the
-same functions. After a game update, once a
+`FarmsWorldTests`, `SeededFarmsTests`, `FlyersWorldTests`,
+`SeededFlyersTests` and, of the later track, `PassagesWorldTests`,
+`SeededPassagesTests` and `MemoriesWorldTests` make their worlds through
+the same functions. After a game update, once a
 world the new game saved is vendored, point `_MODERN` (and the region file
 name copied) at it -- never overwrite `fixtures/modern/`, the 26.3 codec
 fixture the lower tier round-trips -- before making any of them: a world the old game saved is `static` once the table names the new
@@ -1575,23 +1643,68 @@ sameness asked holding; it wrote `fixtures/machines/seeded/passages.json`,
 `jeb_1`, `jeb_2`, `vault_1` to `vault_5`, `painting_1`, `book_1`,
 `lamp_1` and `last`, against the 250 KB the group's design estimated
 (`SeededPassagesTests`). The making took 0.61 s each time.
+`--make-memories DIR` (`memories_world(directory)`) makes a copy of
+`fixtures/modern/` padded with finished air chunks round each machine
+(`MEMORIES_PADDING`) and writes, by `Builder.machine` at the default
+`proof=`, unturned, at `MEMORIES_AT`, the later track's sixth group's
+flip-flop with its lamp, a latch row of three, the RAM and the
+calculator, each at `run`: the RAM and the calculator, which hold dust, at
+interior sites -- the RAM's class 8 and the calculator's 0 -- checked by
+`scenario.site_class` before anything is written, the flip-flop and the
+row at any site; then `finish()` and the save. It is refused as the writer
+refuses, as `--make-passages` is, and for anything `finish()` finds but
+what each machine leaves to the game (`MEMORIES_LEFT`): the vendoring
+run's making left 27 findings not judged, the nets a button sources and
+the buttons, 3 of the flip-flop's, 18 of the row's, 6 of the RAM's and
+none of the calculator's. It prints each box, the cells the run works,
+each site and the `--seeded` command that works them in place
+(`memories_command`, `memories_steps`): the flip-flop's button pressed by
+`--then press` and its bulb and lamp read on 5 ticks after the button lets
+go, pressed again and read off, its box as at `first`; each latch's set
+pressed in turn and every lamp read, then each reset, its box as at
+`first`; the RAM written at addresses 0 and 3 with 0101 and 1100, each read
+before its write and after, the data moved to 1001 and both read back, 0
+written at both and the address returned, each read its rule's `SETTLE`,
+24 ticks, after a lever or `WRITE`, 40, after the button; and the
+calculator set to 7 + 9 and to 15 + 15 and back to 0 + 0, each lever that
+differs moved alone, its five lamps read its rule's `SETTLE`, 66 ticks,
+after each; and every box at `last` as at `first`. `--box-ends X0 Y0 Z0 X1
+Y1 Z1` is new with it: a box the run reads whole only at `first` and
+`last` (`read_boxes`), which the RAM's and the calculator's are, each read
+between asking only the row round its lamps, given as a `--box`; it goes
+with `--seeded`, and an expect, a count or a sameness between `first` and
+`last` of a cell only an end box holds is refused, since no read there
+takes it. A development run of the command on 2026-12-09 and its vendoring
+run, the command `--make-memories DIR` printed, run as printed through the
+game lock that night, each took one launch, the server 5.0 s and 5.44 s
+for the whole command, 6 boxes, 2 of them read only first and last, over
+the one region file it seeded and 119 steps after no puts, every count,
+block and sameness asked holding; the second wrote
+`fixtures/machines/seeded/memories.json`, 314,507 bytes: 245 events and 37
+reads, `first`, `flip_1` and `flip_2`, `latch_1` to `latch_6`, `ram_1` to
+`ram_11`, `calc_1` to `calc_16` and `last`, against the about 1 MB the
+group's design estimated (`MemoriesWorldTests`, `BoxEndsTests`, and
+`tests/test_group6_runs.py`'s `SeededTests`). The making took 1.14 s and
+1.17 s.
 `--make-seeded` and `--make-slices` go with no other mode, and never with a
 world argument that exists and is not empty; `--make-machines`,
-`--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers` and
-`--make-passages` go with nothing else at all, a world argument included.
+`--make-clocks`, `--make-doors`, `--make-farms`, `--make-flyers`,
+`--make-passages` and `--make-memories` go with nothing else at all, a
+world argument included.
 
 **Exit** 0: every case passed, the model agrees with the game wherever it
 judges, and every case `--record` was asked for is written; a dry run that
 read and planned; seeded, nothing found; `--make-seeded`, `--make-slices`,
-`--make-machines`, `--make-clocks`, `--make-doors` or `--make-farms`, the
-world made. 1: a case whose verdict is not a
+`--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
+`--make-flyers`, `--make-passages` or `--make-memories`, the world made. 1: a case whose verdict is not a
 pass, a disagreement (its reproduction written), a fault gate 8 found, or a
 case `--record` did not write; seeded, what `seeded_faults` found, nothing
 vendored. 2: refused, no bench file written -- before anything is run; on a
 harness fault, which leaves nothing judged; or where `--record` refuses
 after the run, as above; `--make-seeded`, `--make-slices`,
-`--make-machines`, `--make-clocks`, `--make-doors` or `--make-farms`, a
-directory that is there and holds something, or a refusal while the world
+`--make-machines`, `--make-clocks`, `--make-doors`, `--make-farms`,
+`--make-flyers`, `--make-passages` or `--make-memories`, a directory that
+is there and holds something, or a refusal while the world
 was made, the partial world named, and for `--make-machines`,
 `--make-clocks`, `--make-doors` and `--make-farms` a world made whose
 `--seeded` command could not be printed, as above.

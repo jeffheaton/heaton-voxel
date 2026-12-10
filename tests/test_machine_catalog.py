@@ -228,9 +228,11 @@ def _depth_said(depth: str) -> bool:
 
 def _answered(rule: str, found: CatalogRow, answers) -> bool:
     """Whether the row ``found`` answers to ``rule``: one of its rule
-    expressions starts with the class's name, or is one of the expressions
-    ``answers`` (:data:`ANSWERS`, or a copy short of a pair) gives it."""
-    return (rule in {expression.partition("(")[0]
+    expressions starts with the class's name -- the name :func:`row` reads
+    first, so ``TFlipFlop (bulb; dropper)`` starts with ``TFlipFlop`` --
+    or is one of the expressions ``answers`` (:data:`ANSWERS`, or a copy
+    short of a pair) gives it."""
+    return (rule in {re.match(r"[A-Za-z_][A-Za-z0-9_]*", expression).group(0)
                      for expression in found.rules}
             or any(expression in found.rules
                    for expression in answers.get(rule, ())))
@@ -1104,6 +1106,360 @@ class RuleEntryTests(unittest.TestCase):
                 self.assertIn(words, doc)
         self.assertNotIn("``BookKey`` is not built", doc)
 
+    #: The later track's group 6, memory and arithmetic (its design,
+    #: section 5): four entries appended after the fifth group's four, in
+    #: that order, each in a family of its own, every sample on stone --
+    #: the flip-flop with and without its lamp, the memory array's toggle
+    #: rows of 2 and 3 and latch rows of 1, 2 and 3, the RAM, and the
+    #: four-bit adder.
+    GROUP_6 = (
+        RuleEntry("TFlipFlop", "flipflops", "flipflops",
+                  ((("lamp", True), ("casing", "minecraft:stone")),
+                   (("lamp", False), ("casing", "minecraft:stone"))), "F",
+                  ("T flip-flops",)),
+        RuleEntry("MemoryArray", "memory", "memories",
+                  ((("count", 2), ("casing", "minecraft:stone"),
+                    ("cell", "toggle")),
+                   (("count", 3), ("casing", "minecraft:stone"),
+                    ("cell", "toggle")),
+                   (("count", 1), ("casing", "minecraft:stone"),
+                    ("cell", "latch")),
+                   (("count", 2), ("casing", "minecraft:stone"),
+                    ("cell", "latch")),
+                   (("count", 3), ("casing", "minecraft:stone"),
+                    ("cell", "latch"))), "F (tiled)",
+                  ("memory cells, T flip-flop arrays, RAM",)),
+        RuleEntry("Ram", "ram", "rams",
+                  ((("casing", "minecraft:stone"),),), "F",
+                  ("memory cells, T flip-flop arrays, RAM",)),
+        RuleEntry("Calculator", "adders", "adders",
+                  ((("bits", 4), ("casing", "minecraft:stone")),), "F",
+                  ("calculators",)),
+    )
+
+    #: Each group-6 family's cases in eight frames, and its layouts: three
+    #: of the flip-flop's (with its lamp, its twin, without its lamp), six
+    #: of the memory array's (five samples and the latch twin), two each
+    #: of the RAM's and the adder's (the rule and its twin).
+    GROUP_6_CASES = {"flipflops": (24, 3), "memories": (48, 6),
+                     "rams": (16, 2), "adders": (16, 2)}
+
+    def test_the_sixth_group_entries(self):
+        """The four follow the book key in the design's order, each in a
+        family no entry before them writes to and no other entry shares,
+        each answering a row whose expression starts with its name, so
+        :data:`ANSWERS` gains nothing; the flip-flop's samples build the
+        rule as its constructor does with and without its lamp."""
+        from heaton_voxel.craft.build.machines.flipflops import TFlipFlop
+
+        names = [entry.rule for entry in RULES]
+        start = names.index("BookKey") + 1
+        self.assertEqual(RULES[start:start + len(self.GROUP_6)], self.GROUP_6)
+        before = {entry.family for entry in RULES[:start]}
+        for entry in self.GROUP_6:
+            with self.subTest(rule=entry.rule):
+                self.assertNotIn(entry.family, before)
+                self.assertEqual([found.rule for found in RULES
+                                  if found.family == entry.family],
+                                 [entry.rule])
+                self.assertNotIn(entry.rule, ANSWERS)
+                self.assertEqual(rule_class(entry).__name__, entry.rule)
+                for requested in entry.requested:
+                    self.assertEqual(row(entry.rule).requested, requested)
+        entry = self.GROUP_6[0]
+        found = row("TFlipFlop")
+        self.assertEqual(found.requested, "T flip-flops")
+        self.assertEqual(entry.requested, (found.requested,))
+        self.assertEqual(found.depth, entry.depth)
+        self.assertEqual(found.rules, ("TFlipFlop (bulb; dropper)",))
+        self.assertIs(rule_class(entry), TFlipFlop)
+        self.assertEqual(samples(entry),
+                         (TFlipFlop("minecraft:stone"),
+                          TFlipFlop("minecraft:stone", lamp=False)))
+
+    def test_the_sixth_group_case_counts(self):
+        """What the probe compiles of each of the four families, in eight
+        frames: 24 cases of the flip-flop, 48 of the memory array, 16 of
+        the RAM and 16 of the adder, over 3, 6, 2 and 2 layouts."""
+        compiled = _compiled()
+        for family, (cases, layouts) in self.GROUP_6_CASES.items():
+            with self.subTest(family=family):
+                found = [case for case in compiled if case.family == family]
+                self.assertEqual(len(found), cases)
+                self.assertEqual(len({case.pin for case in found}), layouts)
+
+    def test_the_flip_flop_cases_and_tiles(self):
+        """What the probe runs of the flip-flop: with its lamp the
+        flip-flop to pass and its twin to fail, without it the bulb alone
+        to pass, each asked ``toggle``: 24 cases in eight frames over three
+        layouts. Only the flip-flop with its lamp declares tiles -- the
+        toggle row at a count of 1 -- so the family's one tiling is at that
+        count."""
+        entry = self.GROUP_6[0]
+        lamp, bare = samples(entry)
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for sample in (lamp, bare)
+             for case, _, scenarios, expect in sample.cases()],
+            [("t_flip_flop", "pass", ("toggle",)),
+             ("t_flip_flop_twin", "fail", ("toggle",)),
+             ("t_flip_flop_no_lamp", "pass", ("toggle",))])
+        made = {case: circuit for sample in (lamp, bare)
+                for case, circuit, _, _ in sample.cases()}
+        self.assertEqual(made["t_flip_flop"].tiles.count, 1)
+        self.assertIsNone(made["t_flip_flop_twin"].tiles)
+        self.assertIsNone(made["t_flip_flop_no_lamp"].tiles)
+        compiled = [case for case in _compiled()
+                    if case.family == "flipflops"]
+        self.assertEqual(len(compiled), 24)
+        self.assertEqual({case.rule for case in compiled},
+                         {"t_flip_flop", "t_flip_flop_twin",
+                          "t_flip_flop_no_lamp"})
+        self.assertEqual(len({case.pin for case in compiled}), 3)
+
+    def test_the_module_docstring_says_what_the_sixth_group_answers(self):
+        """What the flip-flop answers, that it owns the toggle row of one,
+        at what proof it is written, what its twin does, that the dropper
+        form is not built and why, and that ANSWERS gains nothing."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 6, memory and arithmetic",
+                '``TFlipFlop``, in the module ``flipflops`` and the family '
+                '``flipflops``, answers "T flip-flops"',
+                "its circuit declares the toggle tiling at a count of 1",
+                "no other family runs a toggle row of one",
+                "the dropper form is not built",
+                "a bare pair does not toggle",
+                "so it is written only at ``run``",
+                "which no static check refuses and the game fails",
+                ":data:`ANSWERS` gains nothing for it"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+
+    #: The RAM of group 6 (its design, sections 4.3 and 5): in the module
+    #: ``ram`` and a family of its own, its one sample on stone.
+    RAM = RuleEntry("Ram", "ram", "rams",
+                    ((("casing", "minecraft:stone"),),), "F",
+                    ("memory cells, T flip-flop arrays, RAM",))
+
+    def test_the_ram_entry(self):
+        """The RAM follows the flip-flop, in a family no other entry
+        writes to, answering the row "memory cells, T flip-flop arrays,
+        RAM", whose expression ``Ram`` is its name, so :data:`ANSWERS`
+        gains nothing; written at "F" under that row's "F (tiled)", since
+        it is no tiling. Its sample builds ``Ram(casing="minecraft:stone")``
+        -- the casing keyword-only and with no default, so ``Ram()`` is a
+        ``TypeError`` -- and the package exports the class."""
+        from heaton_voxel.craft.build import machines
+        from heaton_voxel.craft.build.machines.ram import Ram
+
+        names = [entry.rule for entry in RULES]
+        self.assertIn(self.RAM, RULES)
+        self.assertGreater(names.index("Ram"), names.index("TFlipFlop"))
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "rams"], ["Ram"])
+        found = row("Ram")
+        self.assertEqual(self.RAM.requested, (found.requested,))
+        self.assertIn("Ram", found.rules)
+        self.assertEqual(found.depth, "F (tiled)")
+        self.assertNotIn("Ram", ANSWERS)
+        self.assertIs(rule_class(self.RAM), Ram)
+        self.assertEqual(samples(self.RAM), (Ram(casing="minecraft:stone"),))
+        with self.assertRaises(TypeError):
+            Ram()
+        with self.assertRaises(TypeError):
+            Ram(4, 4, "minecraft:stone")
+        self.assertIs(machines.Ram, Ram)
+        self.assertIn("Ram", machines.__all__)
+
+    def test_the_ram_cases(self):
+        """What the probe runs of the RAM: the rule to pass and its twin to
+        fail, each asked ``store``, in eight frames over two layouts: 16
+        cases. It declares no tiles."""
+        sample, = samples(self.RAM)
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in sample.cases()],
+            [("ram", "pass", ("store",)), ("ram_twin", "fail", ("store",))])
+        for _, circuit, _, _ in sample.cases():
+            self.assertIsNone(circuit.tiles)
+        compiled = [case for case in _compiled() if case.family == "rams"]
+        self.assertEqual(len(compiled), 16)
+        self.assertEqual({case.rule for case in compiled},
+                         {"ram", "ram_twin"})
+        self.assertEqual(len({case.pin for case in compiled}), 2)
+
+    def test_the_module_docstring_says_what_the_ram_answers(self):
+        """What the RAM answers, its one sample, at what proof it is
+        written, what its twin does, and that ANSWERS gains nothing."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                '``Ram``, in the module ``ram`` and the family ``rams``, '
+                'answers the RAM of "memory cells, T flip-flop arrays, RAM"',
+                '``Ram(casing="minecraft:stone")``',
+                "the one size built",
+                "so it is written only at ``run``",
+                "which no static check refuses and the game fails. "
+                ":data:`ANSWERS` gains nothing for it"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+
+    def test_the_memory_array_entry_and_cases(self):
+        """The memory array answers the RAM's row by its first expression,
+        at the row's "F (tiled)", between the flip-flop and the RAM; its
+        samples are toggle rows of 2 and 3 and latch rows of 1, 2 and 3 on
+        stone, and no toggle row of one, which is the flip-flop's layout.
+        Each sample runs ``work``; the latch of one also runs its twin, to
+        fail, which declares no tiles where every sample does."""
+        from heaton_voxel.craft.build.machines.memory import MemoryArray
+
+        entry = self.GROUP_6[1]
+        self.assertEqual(self.GROUP_6[2], self.RAM)
+        names = [found.rule for found in RULES]
+        self.assertLess(names.index("TFlipFlop"), names.index("MemoryArray"))
+        self.assertLess(names.index("MemoryArray"), names.index("Ram"))
+        found = row("MemoryArray")
+        self.assertIs(found, row("Ram"))
+        self.assertEqual(found.rules, ("MemoryArray", "Ram"))
+        self.assertEqual(found.depth, entry.depth)
+        self.assertIs(rule_class(entry), MemoryArray)
+        made = samples(entry)
+        self.assertEqual(
+            made,
+            (MemoryArray(2, "minecraft:stone"),
+             MemoryArray(3, "minecraft:stone"),
+             MemoryArray(1, "minecraft:stone", cell="latch"),
+             MemoryArray(2, "minecraft:stone", cell="latch"),
+             MemoryArray(3, "minecraft:stone", cell="latch")))
+        self.assertNotIn(MemoryArray(1, "minecraft:stone"), made)
+        # A sample whose cases() is empty compiles to nothing, so a toggle
+        # row of one listed in the catalog would pass every count unseen:
+        # each sample the catalog itself lists, in all four families, must
+        # offer a case of its own.
+        for listed in RULES:
+            if listed.family not in self.GROUP_6_CASES:
+                continue
+            for sample in samples(listed):
+                with self.subTest(sample=sample):
+                    self.assertTrue(sample.cases())
+        cases = [case for sample in made for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in cases],
+            [("memory_array_toggle_2", "pass", ("work",)),
+             ("memory_array_toggle_3", "pass", ("work",)),
+             ("memory_array_latch_1", "pass", ("work",)),
+             ("memory_array_latch_1_twin", "fail", ("work",)),
+             ("memory_array_latch_2", "pass", ("work",)),
+             ("memory_array_latch_3", "pass", ("work",))])
+        for case, circuit, _, expect in cases:
+            with self.subTest(case=case):
+                if expect == "fail":
+                    self.assertIsNone(circuit.tiles)
+                else:
+                    self.assertIsNotNone(circuit.tiles)
+
+    def test_the_toggle_and_latch_tilings_across_families(self):
+        """The probe gathers a tiling's counts by its digest across
+        families (fact 13), so the four families' samples declare two
+        tilings and no more: the toggle row's at a count of 1 from
+        ``flipflops`` -- the flip-flop with its lamp -- and at 2 and 3 from
+        ``memories``, and the latch row's at 1, 2 and 3 from ``memories``.
+        The RAM and the adder declare none, and neither does a twin."""
+        tilings = {}
+        for entry in RULES:
+            if entry.family not in self.GROUP_6_CASES:
+                continue
+            for sample in samples(entry):
+                for case, circuit, _, _ in sample.cases():
+                    if circuit.tiles is None:
+                        continue
+                    tilings.setdefault(circuit.tiling_digest(), []).append(
+                        (entry.family, circuit.tiles.count, case))
+        self.assertEqual(len(tilings), 2)
+        lamp, _ = samples(self.GROUP_6[0])
+        digest = lamp.circuit().tiling_digest()
+        self.assertEqual(sorted(tilings.pop(digest)),
+                         [("flipflops", 1, "t_flip_flop"),
+                          ("memories", 2, "memory_array_toggle_2"),
+                          ("memories", 3, "memory_array_toggle_3")])
+        latch, = tilings.values()
+        self.assertEqual(sorted(latch),
+                         [("memories", 1, "memory_array_latch_1"),
+                          ("memories", 2, "memory_array_latch_2"),
+                          ("memories", 3, "memory_array_latch_3")])
+
+    def test_the_calculator_entry_and_cases(self):
+        """The adder answers "calculators", whose expression
+        ``Calculator(4)`` starts with its name, at the row's "F"; its one
+        sample is ``Calculator(bits=4, casing="minecraft:stone")``, the
+        rule and its twin each asked ``sums``, and it declares no tiles."""
+        from heaton_voxel.craft.build.machines.adders import Calculator
+
+        entry = self.GROUP_6[3]
+        names = [found.rule for found in RULES]
+        self.assertLess(names.index("Ram"), names.index("Calculator"))
+        found = row("Calculator")
+        self.assertEqual(found.requested, "calculators")
+        self.assertEqual(found.rules, ("Calculator(4)",))
+        self.assertEqual(found.depth, entry.depth)
+        self.assertIs(rule_class(entry), Calculator)
+        self.assertEqual(samples(entry),
+                         (Calculator(4, casing="minecraft:stone"),))
+        sample, = samples(entry)
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in sample.cases()],
+            [("calculator", "pass", ("sums",)),
+             ("calculator_twin", "fail", ("sums",))])
+        for _, circuit, _, _ in sample.cases():
+            self.assertIsNone(circuit.tiles)
+
+    def test_the_package_lists_the_four_modules(self):
+        """The machines package imports each of the four rules and exports
+        it, and its docstring lists each module with its rule."""
+        doc = " ".join(machines.__doc__.split())
+        for module, rule in (("flipflops", "TFlipFlop"),
+                             ("memory", "MemoryArray"),
+                             ("ram", "Ram"), ("adders", "Calculator")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(doc, rf"\* ``{module}`` -- [^*]*``{rule}``")
+
+    def test_the_module_docstring_says_what_the_memory_and_adder_answer(self):
+        """What the memory array and the adder answer, why no memory array
+        sample is a toggle row of one, at what proof each is written, what
+        each twin does, and that ANSWERS gains nothing for either."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                '``MemoryArray``, in the module ``memory`` and the family '
+                '``memories``, answers the memory cells and the T flip-flop '
+                'arrays of "memory cells, T flip-flop arrays, RAM"',
+                "No sample is a toggle row of one: that row's layout is "
+                "``TFlipFlop``'s with its lamp, which the family "
+                "``flipflops`` runs and owns, and the probe refuses one "
+                "layout pinned at one frame by two families",
+                "its count of 1 from ``flipflops`` and its counts of 2 and 3 "
+                "from ``memories``",
+                "so it is written only at ``run`` or ``tiled``",
+                "the toggle row's twin is the flip-flop's",
+                '``Calculator``, in the module ``adders`` and the family '
+                '``adders``, answers "calculators"',
+                '``Calculator(bits=4, casing="minecraft:stone")``',
+                'it is written at ``proof="static"`` in another casing',
+                "reads wrong at the first sum whose carry leaves bit 1",
+                "the dropper form is not built"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 6"):
+                    doc.index(":data:`ANSWERS` is where a written rule")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 4)
+
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog
         naming that rule, by an expression or the name one starts with, or
@@ -1676,6 +2032,27 @@ class CatalogScenarioTests(unittest.TestCase):
                     if case.family == "bookkeys"]
         self.assertEqual(len(compiled), 152)
         self.assertEqual(len({case.rule for case in compiled}), 19)
+
+    def test_no_layout_is_pinned_at_one_frame_by_two_cases(self):
+        """A layout is one rule's: no two compiled catalog cases pin one
+        layout at one frame unless they are one case id of one family, as
+        the probe refuses one pinned by two families (``verdict_table``)
+        or by two ids of one fixture. So a toggle row of one, which is the
+        flip-flop's layout, is run by the family ``flipflops`` alone. Not
+        held of nothing: the flip-flop's own layout is among them, at
+        every frame."""
+        owners = {}
+        for case in _compiled():
+            owners.setdefault((case.pin, case.facing, case.mirrored),
+                              set()).add((case.family, case.rule))
+        self.assertEqual({key: found for key, found in owners.items()
+                          if len(found) > 1}, {})
+        from heaton_voxel.craft.build.machines.flipflops import TFlipFlop
+        pin = TFlipFlop("minecraft:stone").circuit().layout_digest()
+        held = [key for key in owners if key[0] == pin]
+        self.assertEqual(len(held), 8)
+        for key in held:
+            self.assertEqual(owners[key], {("flipflops", "t_flip_flop")})
 
     def test_a_key_compiled_twice_is_found(self):
         """Not held of nothing: an entry compiled twice shares every key it

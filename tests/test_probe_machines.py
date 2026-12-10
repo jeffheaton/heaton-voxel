@@ -541,12 +541,16 @@ def shipped(*parts: str):
 #: 2026-12-01 and ``displays`` on 2026-12-02; and ``jebs``, JebDoor and its
 #: twin, ``vaults``, VaultDoor and its twin, ``paintings``, PaintingDoor and
 #: its twin, and ``bookkeys``, BookKey's seventeen lamp pairs, the lamp's
-#: twin and its door, which the later track's group 5 added. A phase that
-#: vendors a family adds it here.
-FAMILIES = ("amenities", "bench", "bookkeys", "canes", "clocks", "displays", "doors",
-            "doors3", "entrances", "flyers", "gourds", "itemways", "jebs", "lights",
-            "locks", "motion", "paintings", "parts", "pistons", "sensors", "smelters",
-            "sorters", "vaults")
+#: twin and its door, which the later track's group 5 added; and
+#: ``flipflops``, TFlipFlop with its lamp and without and the lamp's twin,
+#: ``memories``, MemoryArray's toggle rows of two and three, its latch rows
+#: of one, two and three and the latch of one's twin, ``rams``, Ram and its
+#: twin, and ``adders``, Calculator and its twin, which the later track's
+#: group 6 added. A phase that vendors a family adds it here.
+FAMILIES = ("adders", "amenities", "bench", "bookkeys", "canes", "clocks", "displays",
+            "doors", "doors3", "entrances", "flipflops", "flyers", "gourds", "itemways",
+            "jebs", "lights", "locks", "memories", "motion", "paintings", "parts",
+            "pistons", "rams", "sensors", "smelters", "sorters", "vaults")
 
 #: The families the core set's first group vendored, and how many verdicts
 #: each added to the shipped table over how many layouts: ObserverTap's
@@ -618,8 +622,40 @@ GROUP5_FAMILIES = {"jebs": (16, 2), "vaults": (16, 2), "paintings": (16, 2),
 
 #: The shipped table's size once group 5's families were vendored (``--family
 #: jebs``, ``vaults``, ``paintings`` and ``bookkeys``): the 1,037 verdicts
-#: over 309 layouts before them, and their 200 over 25.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = 1237, 334
+#: over 309 layouts before them, and their 200 over 25. What the later
+#: track's group 6 found standing.
+BEFORE_GROUP6 = (1237, 334)
+
+#: The families the later track's group 6 vendored, and how many verdicts
+#: each added to the shipped table over how many layouts, in eight frames
+#: each: TFlipFlop with its lamp, without it and the lamp's twin; MemoryArray's
+#: toggle rows of two and three, its latch rows of one, two and three and the
+#: latch of one's twin -- no toggle row of one, which is the flip-flop's
+#: layout; Ram and its twin; and Calculator and its twin.
+#: ``tests/test_group6_runs.py`` holds each record.
+GROUP6_FAMILIES = {"flipflops": (24, 3), "memories": (48, 6), "rams": (16, 2),
+                   "adders": (16, 2)}
+
+#: The families vendored before group 6, written out rather than derived
+#: from :data:`FAMILIES`, so that a group's own pins count what stood
+#: before it by name and a family vendored later moves none of them: every
+#: family of the phases, the first two machines, the core set's four
+#: groups and the later track's group 5.
+FAMILIES_BEFORE_GROUP6 = frozenset({
+    "amenities", "bench", "bookkeys", "canes", "clocks", "displays", "doors",
+    "doors3", "entrances", "flyers", "gourds", "itemways", "jebs", "lights",
+    "locks", "motion", "paintings", "parts", "pistons", "sensors", "smelters",
+    "sorters", "vaults"})
+
+#: The shipped table's size once group 6's families were vendored (``--family
+#: flipflops``, ``memories``, ``rams`` and ``adders``): the 1,237 verdicts
+#: over 334 layouts before them, and their 104 over 13. Fixed, as each
+#: ``BEFORE_GROUP<n>`` is; :data:`SHIPPED_VERDICTS` is the table as it stands
+#: and moves with the next group.
+AFTER_GROUP6 = (1341, 347)
+
+#: The shipped table's size as it stands: the whole of ``proven.VERDICTS``.
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_GROUP6
 
 
 def shipped_families() -> dict:
@@ -4718,8 +4754,15 @@ class ChanceGroupTests(unittest.TestCase):
     vendored file."""
 
     #: The size no family fixture reaches: GitHub warns at 50 MB, and the
-    #: largest family before the farms was ``clocks.json``, 1.74 MB.
-    FIXTURE_BOUND = 5_000_000
+    #: largest family before the farms was ``clocks.json``, 1.74 MB. It was
+    #: 5,000,000 until the later track's group 6, whose ``adders.json``
+    #: came out at 6,479,836 bytes: 16 records, each with the one trace a
+    #: deterministic case keeps -- none of them chance -- and each trace
+    #: its five lamps read at rest and after every step of the calculator's
+    #: 256-step Gray walk, 1,285 reads, beside three whole snapshots of its
+    #: box. The bound still sits far under 72.6 MB, the
+    #: size a record that kept every chance trace made.
+    FIXTURE_BOUND = 8_000_000
 
     def setUp(self):
         self.grown = pm.compile_layout_cases(
@@ -8489,7 +8532,7 @@ class PinTests(unittest.TestCase):
         verdicts over 243 layouts after it: the 339 over 220 before the
         group, and its 184 over 23 -- which the second group's families,
         the third group's bench self-tests and families, the fourth
-        group's families and group 5's leave as they were
+        group's families and groups 5's and 6's leave as they were
         (:data:`BEFORE_GROUP2`), and the whole table now
         :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`. A case no
         verdict pins fails naming the command that runs it."""
@@ -8525,7 +8568,7 @@ class PinTests(unittest.TestCase):
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
                    & (set(GROUP2_FAMILIES) | set(GROUP3_FAMILIES) | set(GROUP4_FAMILIES)
-                      | set(GROUP5_FAMILIES))
+                      | set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES))
                    and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP2)
@@ -8553,7 +8596,8 @@ class PinTests(unittest.TestCase):
         its 224 over 28, and the third group's two bench self-tests,
         :data:`GROUP3_BENCH` -- :data:`BEFORE_GROUP3` -- the third
         group's families, :data:`GROUP3_FAMILIES`, the fourth group's,
-        :data:`GROUP4_FAMILIES`, and group 5's, :data:`GROUP5_FAMILIES`.
+        :data:`GROUP4_FAMILIES`, group 5's, :data:`GROUP5_FAMILIES` --
+        :data:`BEFORE_GROUP6` -- and group 6's, :data:`GROUP6_FAMILIES`.
         A case no verdict pins fails naming the
         command that runs it."""
         found = {family: 0 for family in GROUP2_FAMILIES}
@@ -8608,12 +8652,16 @@ class PinTests(unittest.TestCase):
             (BEFORE_GROUP4[0] + sum(n for n, _ in GROUP4_FAMILIES.values()),
              BEFORE_GROUP4[1] + sum(n for _, n in GROUP4_FAMILIES.values())))
         self.assertEqual(
-            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            BEFORE_GROUP6,
             (BEFORE_GROUP5[0] + sum(n for n, _ in GROUP5_FAMILIES.values()),
              BEFORE_GROUP5[1] + sum(n for _, n in GROUP5_FAMILIES.values())))
+        self.assertEqual(
+            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            (BEFORE_GROUP6[0] + sum(n for n, _ in GROUP6_FAMILIES.values()),
+             BEFORE_GROUP6[1] + sum(n for _, n in GROUP6_FAMILIES.values())))
         self.assertEqual({v.rule for vs in proven.VERDICTS.values() for v in vs
                           if v.rule in GROUP3_BENCH_RULES}, set(GROUP3_BENCH_RULES))
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1237, 334))
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1341, 347))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.3", 5023))
 
     def test_the_shipped_table_names_the_third_groups_three_rules_at_26_3(self):
@@ -8705,7 +8753,7 @@ class PinTests(unittest.TestCase):
                                   for v in sc.verdicts(pin)}, {family})
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
-                   & (set(GROUP4_FAMILIES) | set(GROUP5_FAMILIES))}
+                   & (set(GROUP4_FAMILIES) | set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES))}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP4)
         self.assertEqual(
@@ -8728,8 +8776,9 @@ class PinTests(unittest.TestCase):
         :data:`GROUP4_FAMILIES` counts, no layout of the group's shares a
         pin with one before it, and the shipped table holds
         :data:`SHIPPED_VERDICTS` over :data:`SHIPPED_LAYOUTS`: the
-        :data:`BEFORE_GROUP4` before the group, its 168 over 21, and group
-        5's 200 over 25 (:data:`GROUP5_FAMILIES`). A case
+        :data:`BEFORE_GROUP4` before the group, its 168 over 21, group 5's
+        200 over 25 (:data:`GROUP5_FAMILIES`) and group 6's 104 over 13
+        (:data:`GROUP6_FAMILIES`). A case
         no verdict pins fails naming the command that runs it."""
         found = {family: 0 for family in GROUP4_FAMILIES}
         pins = {family: set() for family in GROUP4_FAMILIES}
@@ -8774,13 +8823,26 @@ class PinTests(unittest.TestCase):
             (BEFORE_GROUP4[0] + sum(n for n, _ in GROUP4_FAMILIES.values()),
              BEFORE_GROUP4[1] + sum(n for _, n in GROUP4_FAMILIES.values())))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if not {v.family for v in found} & set(GROUP5_FAMILIES)}
+                   if not {v.family for v in found}
+                   & (set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES))}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP5)
         self.assertEqual(
-            (SHIPPED_VERDICTS, SHIPPED_LAYOUTS),
+            BEFORE_GROUP6,
             (BEFORE_GROUP5[0] + sum(n for n, _ in GROUP5_FAMILIES.values()),
              BEFORE_GROUP5[1] + sum(n for _, n in GROUP5_FAMILIES.values())))
+        # Group 6 counts what stood before it over the families named
+        # before it, so a family a later group vendors moves nothing here.
+        self.assertEqual(FAMILIES_BEFORE_GROUP6 & set(GROUP6_FAMILIES), set())
+        self.assertLessEqual(FAMILIES_BEFORE_GROUP6 | set(GROUP6_FAMILIES), set(FAMILIES))
+        earlier = {pin: found for pin, found in proven.VERDICTS.items()
+                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP6}
+        self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
+                         BEFORE_GROUP6)
+        self.assertEqual(
+            AFTER_GROUP6,
+            (BEFORE_GROUP6[0] + sum(n for n, _ in GROUP6_FAMILIES.values()),
+             BEFORE_GROUP6[1] + sum(n for _, n in GROUP6_FAMILIES.values())))
         self.assertEqual(
             (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
             (SHIPPED_VERDICTS, SHIPPED_LAYOUTS))
@@ -8931,8 +8993,10 @@ class PinTests(unittest.TestCase):
         # obsidian, fixed, and whose rule has no casing. The later track's
         # group 5 adds 200 cased and none that mark none: every record of
         # ``jebs``, ``vaults``, ``paintings`` and ``bookkeys``, each rule
-        # naming the roles of its casing.
-        self.assertEqual((carried[True], carried[False]), (840, 477))
+        # naming the roles of its casing. Its group 6 adds 104 cased and
+        # none that mark none: every record of ``flipflops``, ``memories``,
+        # ``rams`` and ``adders``, each rule's casing of the role ``line``.
+        self.assertEqual((carried[True], carried[False]), (944, 477))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads

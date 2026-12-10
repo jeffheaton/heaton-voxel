@@ -582,15 +582,18 @@ class TilingTests(unittest.TestCase):
     """``proven.TILINGS`` as the fourth group's runs composed it, and the
     tiling keys of every record of the two families."""
 
-    def test_the_shipped_table_holds_eleven_tilings_six_of_them_the_flyers(self):
-        """Eleven tilings: the third group's five (its own test holds them)
-        and the flying machine's six, one for each heading and sticky
-        block, each keyed by its samples' tiling digest, which distances 1,
-        2 and 3 share; each count the layout of the sample the catalog runs
-        at it; each frame the turned tiling the code makes; no unit holding
-        an item. No twin is among them: the flying machine's twin and the
-        digit's declare no tiles, and neither's layout is a count of any."""
-        self.assertEqual(len(proven.TILINGS), 11)
+    def test_the_shipped_table_holds_the_flyers_six_tilings_among_thirteen(self):
+        """Thirteen tilings: the third group's five (its own test holds them),
+        the flying machine's six, one for each heading and sticky block,
+        each keyed by its samples' tiling digest, which distances 1, 2 and
+        3 share; each count the layout of the sample the catalog runs at
+        it; each frame the turned tiling the code makes; no unit holding an
+        item -- and the later track's group 6's two, the toggle row's and
+        the latch row's, every count of each a layout of the ``flipflops``
+        or ``memories`` family (``tests/test_group6_runs.py`` holds them).
+        No twin is among them: the flying machine's twin and the digit's
+        declare no tiles, and neither's layout is a count of any."""
+        self.assertEqual(len(proven.TILINGS), 13)
         keys = set()
         for heading, sticky in TILED:
             with self.subTest(heading=heading, sticky=sticky):
@@ -616,7 +619,14 @@ class TilingTests(unittest.TestCase):
                   for made, _ in group3.tiled_samples().values()}
         self.assertEqual(len(theirs), 5)
         self.assertFalse(keys & theirs)
-        self.assertEqual(keys | theirs, set(proven.TILINGS))
+        later = set(proven.TILINGS) - keys - theirs
+        self.assertEqual(len(later), 2)
+        for digest in sorted(later):
+            with self.subTest(tiling=digest):
+                families = {verdict.family for _, pin in proven.TILINGS[digest].counts
+                            for verdict in proven.VERDICTS[pin]}
+                self.assertTrue(families)
+                self.assertLessEqual(families, {"flipflops", "memories"})
         counted = {pin for tiling in proven.TILINGS.values() for _, pin in tiling.counts}
         for case_id in (TWIN, "seven_segment", "seven_segment_twin"):
             circuit = next(circuit for made in cases_by_rule().values()

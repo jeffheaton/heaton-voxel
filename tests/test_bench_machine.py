@@ -56,11 +56,14 @@ from heaton_voxel.craft.build.machines import scenario as sc
 from heaton_voxel.craft.build.machines import stock
 from heaton_voxel.craft.build.machines.amenities import (LampSwitch, NightLights,
                                                          SwitchedLights)
+from heaton_voxel.craft.build.machines.adders import Calculator
+from heaton_voxel.craft.build.machines.adders import shown as adder_shown
 from heaton_voxel.craft.build.machines.bookkey import BookKey
 from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.displays import SevenSegment
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
+from heaton_voxel.craft.build.machines.flipflops import TFlipFlop
 from heaton_voxel.craft.build.machines.flush import JebDoor
 from heaton_voxel.craft.build.machines.flying import FlyingMachine
 from heaton_voxel.craft.build.machines.gourds import GourdFarm
@@ -69,9 +72,11 @@ from heaton_voxel.craft.build.machines.hidden import HiddenDoor
 from heaton_voxel.craft.build.machines.itemways import HopperClock, HopperRun, ItemSorter
 from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.locks import CombinationLock
+from heaton_voxel.craft.build.machines.memory import MemoryArray
 from heaton_voxel.craft.build.machines.parts import Part
 from heaton_voxel.craft.build.machines.pistons import PistonDoor
 from heaton_voxel.craft.build.machines.proof import proof_of
+from heaton_voxel.craft.build.machines.ram import Ram
 from heaton_voxel.craft.build.machines.smelters import SmelterArray
 from heaton_voxel.craft.build.machines.standing import motion_check
 from heaton_voxel.craft.build.machines.scenario import (
@@ -2526,6 +2531,282 @@ class SeededJudgeTests(MachineSceneCase):
                          self.result["events"][1]["entities"])
 
 
+def with_end_reads(result, boxes, ends, then) -> dict:
+    """``result``, a seeded run's that took only its first and last reads of
+    ``boxes`` and ``ends`` (``game_result`` over ``boxes + ends``), as the
+    driver would write the run that took the reads ``then`` names as well:
+    each a snapshot ``<name>_<i>`` and an entity read of each of ``boxes``
+    alone, as the first read found it, and none of ``ends``, which a read
+    between takes no box of -- so a run in which nothing moved."""
+    found = json.loads(json.dumps(result))
+    events = found["events"]
+    entity_reads = [index for index, event in enumerate(events)
+                    if event["op"] == "entities_abs"]
+    every = len(boxes) + len(ends)
+    assert len(entity_reads) == 2 * every, entity_reads
+    split = entity_reads[every]
+    firsts = [events[index] for index in entity_reads[:len(boxes)]]
+    middle = []
+    for verb, value in then:
+        if verb == "read":
+            for index in range(len(boxes)):
+                found["snapshots"][f"{value}_{index}"] = json.loads(json.dumps(
+                    found["snapshots"][f"first_{index}"]))
+            middle += json.loads(json.dumps(firsts))
+    found["events"] = events[:split] + middle + events[split:]
+    return found
+
+
+class BoxEndsTests(MachineSceneCase):
+    """``--box-ends``: a box a seeded run reads whole only at ``first`` and
+    ``last``, after every ``--box``, each read between it taking the
+    ``--box`` boxes alone. Its steps, its judgment over synthetic results,
+    the command that names it and the run's refusals before a launch; and
+    with no ``--box-ends``, every read as it always was."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.placed = RUN.circuit().turned(Frame(ORIGIN))
+        cls.directory, cls.save = stone_scene(SimpleNamespace(addCleanup=cls.addClassCleanup))
+        laid(cls.save, RUN.circuit(), ORIGIN)
+        cls.chest = cls.placed.world_cell(HopperRun.CHEST)
+        cls.hopper = cls.placed.world_cell(HopperRun.HOPPERS[0])
+        # One box round the chest alone, read at every read, and the run's
+        # whole box, read only first and last.
+        cls.boxes = [(cls.chest, cls.chest)]
+        cls.ends = [cls.placed.box()]
+        cls.then = [("wait", 2), ("read", "mid")]
+        cls.stored = json.dumps(with_end_reads(
+            game_result(cls.save, cls.boxes + cls.ends), cls.boxes, cls.ends, cls.then))
+
+    def setUp(self):
+        self.result = json.loads(self.stored)
+
+    def faults(self, result=None, **more):
+        return bm.seeded_faults(result or self.result, self.save, self.boxes,
+                                then=self.then, ends=self.ends, **more)
+
+    def test_the_steps_read_an_end_box_only_first_and_last(self):
+        steps = bm.seeded_steps(self.boxes, then=self.then, wait=20, ends=self.ends)
+        every = self.boxes + self.ends
+        forced = [(tuple(step["from"]), tuple(step["to"])) for step in steps
+                  if step["op"] == "force_abs"]
+        awaited = [(tuple(step["from"]), tuple(step["to"])) for step in steps
+                   if step["op"] == "await_ticking"]
+        self.assertEqual(forced, every)
+        self.assertEqual(awaited, every)
+        (player,) = [step["at"] for step in steps if step["op"] == "player_abs"]
+        self.assertEqual(tuple(player), bm.stand_of(every))
+        shots = [step["name"] for step in steps if step["op"] == "snapshot_abs"]
+        self.assertEqual(shots, ["first_0", "first_1", "mid_0", "last_0", "last_1"])
+        reads = [(tuple(step["from"]), tuple(step["to"])) for step in steps
+                 if step["op"] == "entities_abs"]
+        self.assertEqual(reads, every + self.boxes + every)
+        self.assertEqual(bm.read_boxes(self.boxes, self.ends, "mid"),
+                         list(enumerate(self.boxes)))
+        self.assertEqual(bm.read_boxes(self.boxes, self.ends, "last"),
+                         list(enumerate(every)))
+        case = bm.seeded_case(self.boxes, then=self.then, wait=20, ends=self.ends)
+        self.assertEqual(case.steps, steps)
+        self.assertEqual(case.max_ticks,
+                         bm.seeded_case(every, then=self.then, wait=20).max_ticks)
+
+    def test_with_no_end_box_every_read_takes_every_box(self):
+        every = self.boxes + self.ends
+        self.assertEqual(bm.seeded_steps(every, then=self.then, wait=20, ends=()),
+                         bm.seeded_steps(every, then=self.then, wait=20))
+        shots = [step["name"] for step in bm.seeded_steps(every, then=self.then, wait=20)
+                 if step["op"] == "snapshot_abs"]
+        self.assertEqual(shots, ["first_0", "first_1", "mid_0", "mid_1", "last_0",
+                                 "last_1"])
+
+    def test_a_run_held_as_stored_finds_nothing_and_the_count_is_its_own(self):
+        self.assertEqual(len([event for event in self.result["events"]
+                              if event["op"] == "entities_abs"]), 5)
+        self.assertEqual(self.faults(), [])
+        self.assertEqual(self.faults(bm.seeded_record(self.result)), [])
+        reads, faults = bm._entity_reads(self.result, self.boxes,
+                                         ("first", "mid", "last"), self.ends)
+        self.assertEqual(faults, [])
+        self.assertEqual([len(reads[name]) for name in ("first", "mid", "last")], [2, 1, 2])
+        # Judged as though the end box were read at every read, or as no end
+        # box, the count is found, in this code's words.
+        low, high = self.ends[0]
+        self.assertEqual(bm.seeded_faults(self.result, self.save, self.boxes + self.ends,
+                                          then=self.then), [
+            "the run made 5 entity reads, and a seeded run of these steps makes 6, "
+            "three a box",
+            f"the run took no mid snapshot of the box {low}..{high}"])
+        self.assertEqual(bm.seeded_faults(self.result, self.save, self.boxes,
+                                          then=self.then, ends=self.ends + self.ends), [
+            "the run made 5 entity reads, and a seeded run of these steps makes 7, "
+            "three of each of 1 box and two of each of 2 boxes read only first and "
+            "last",
+            f"the run took no first snapshot of the box {low}..{high}"])
+
+    def test_an_end_box_is_held_to_the_world_and_must_be_read_first_and_last(self):
+        """An end box's first snapshot is held to the world cell by cell, as
+        every box's is; one the run did not take at ``first`` or at ``last``
+        is found."""
+        changed = json.loads(self.stored)
+        with_cell(changed["snapshots"]["first_1"], self.hopper, "minecraft:stone")
+        found = self.faults(changed)
+        self.assertEqual(found[0], (
+            f"{self.hopper}: the world stores "
+            f"{self.save.get_block(*self.hopper).canonical()} there, and the game's "
+            f"first snapshot holds minecraft:stone"), found)
+        low, high = self.ends[0]
+        for word in ("first", "last"):
+            with self.subTest(read=word):
+                lost = json.loads(self.stored)
+                del lost["snapshots"][f"{word}_1"]
+                self.assertIn(f"the run took no {word} snapshot of the box {low}..{high}",
+                              self.faults(lost))
+
+    def test_an_expect_or_count_of_a_cell_only_an_end_box_holds_is_found_between(self):
+        hopper = BlockState.parse("minecraft:hopper")
+        self.assertEqual(self.faults(expects=[("mid", self.hopper, hopper)]), [
+            f"{self.hopper}: --expect asks the read mid of a cell only a box read at "
+            f"first and last holds"])
+        self.assertEqual(self.faults(expects=[("first", self.hopper, hopper),
+                                              ("last", self.hopper, hopper),
+                                              ("mid", self.chest,
+                                               BlockState.parse("minecraft:chest"))]), [])
+        self.assertEqual(self.faults(counts=[("mid", self.hopper, CARGO, 0)]), [
+            f"{self.hopper}: a count is asked in the read mid of a cell only a box "
+            f"read at first and last holds"])
+        far = (self.chest[0] + 40, self.chest[1], self.chest[2])
+        self.assertEqual(self.faults(expects=[("mid", far, hopper)]), [
+            f"{far}: --expect asks the read mid of a cell in no box"])
+
+    def test_a_sameness_of_an_end_box_is_asked_only_first_and_last(self):
+        end = bm._box(*self.ends[0])
+        self.assertEqual(self.faults(same=[("first", "last", end)]), [])
+        self.assertEqual(self.faults(same=[("first", "mid", end)]), [
+            f"--same asks of the box {end[0]}..{end[1]} in the read mid, and the run "
+            f"reads that box only at first and last"])
+        changed = json.loads(self.stored)
+        with_cell(changed["snapshots"]["last_1"], self.hopper, "minecraft:stone")
+        found = self.faults(changed, same=[("first", "last", end)])
+        self.assertEqual(found, [
+            f"the box {end[0]}..{end[1]} in the read last is not as in the read first: "
+            f"{self.hopper} {self.save.get_block(*self.hopper).canonical()} in first, "
+            f"minecraft:stone in last"])
+
+    def test_the_command_names_each_end_box_after_every_box(self):
+        line = bm._seeded_command("world", self.boxes, "--wait", 20, ends=self.ends)
+        args = bm._parser().parse_args(shlex.split(line)[2:])
+        self.assertEqual([bm._box(box[:3], box[3:]) for box in args.box], self.boxes)
+        self.assertEqual([bm._box(box[:3], box[3:]) for box in args.box_ends],
+                         [bm._box(*end) for end in self.ends])
+        self.assertLess(line.index("--box "), line.index("--box-ends"))
+        self.assertLess(line.index("--box-ends"), line.index("--wait"))
+        self.assertEqual(bm._seeded_command("world", self.boxes, "--wait", 20),
+                         bm._seeded_command("world", self.boxes, "--wait", 20, ends=()))
+        self.assertNotIn("--box-ends", bm._seeded_command("world", self.boxes))
+
+    def seeded(self, *more):
+        """``(code, out, err)``: ``main`` over the scene with ``--seeded``,
+        the chest's box, the run's whole box as ``--box-ends`` and ``more``,
+        dry, the installed game patched to the shipped table's and any
+        launch refused."""
+        (low, high), = self.boxes
+        (end_low, end_high), = self.ends
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                code = bm.main([self.directory, "--seeded", "--box", *map(str, low),
+                                *map(str, high), "--box-ends", *map(str, end_low),
+                                *map(str, end_high), *more, "--dry-run"])
+            except SystemExit as stopped:
+                code = stopped.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_dry_run_plans_the_end_box_and_refuses_what_it_cannot_ask(self):
+        code, out, _ = self.seeded("--then", "wait", "2", "--then", "read", "mid",
+                                   "--expect", "mid", *map(str, self.chest),
+                                   "minecraft:chest")
+        self.assertEqual(code, 0, out)
+        printed = [json.loads(text.strip()) for text in out.splitlines()
+                   if text.startswith("  {")]
+        self.assertEqual(printed, bm.seeded_steps(self.boxes, then=self.then,
+                                                  wait=bm.SEEDED_WAIT, ends=self.ends))
+        self.assertIn("seeded: 2 boxes (1 read only first and last) in", out)
+        hopper = [*map(str, self.hopper)]
+        end = bm._box(*self.ends[0])
+        for more, words in (
+                (["--then", "read", "mid", "--expect", "mid", *hopper, "minecraft:hopper"],
+                 f"--expect mid at {self.hopper}: the cell lies only in a --box-ends "
+                 f"box, which the run reads only at first and last"),
+                (["--then", "read", "mid", "--holds-at", "mid", *hopper, CARGO, "0"],
+                 f"--holds-at mid at {self.hopper}: the cell lies only in a --box-ends "
+                 f"box, which the run reads only at first and last"),
+                (["--then", "read", "mid", "--same", "first", "mid",
+                  *map(str, (*end[0], *end[1]))],
+                 f"--same first mid: the box {end[0]}..{end[1]} is a --box-ends box, "
+                 f"which the run reads only at first and last"),
+                (["--box-ends", *map(str, (*end[0], *end[1]))],
+                 f"--box-ends {end[0]}..{end[1]}: the box is named twice")):
+            with self.subTest(more=more):
+                code, out, _ = self.seeded(*more)
+                self.assertEqual(code, 2, out)
+                self.assertIn(words, out)
+        # A use in the end box alone is taken: it is a box of the run.
+        code, out, _ = self.seeded("--then", "use", *hopper)
+        self.assertEqual(code, 0, out)
+
+    def test_an_end_box_is_held_to_the_world_before_a_launch_as_every_box_is(self):
+        """An end box reaching a chunk the world never generated is refused
+        before anything is seeded, as a ``--box`` would be."""
+        low, high = (200, FLOOR + 1, 200), (201, FLOOR + 2, 201)
+        code, out, _ = self.seeded("--box-ends", *map(str, (*low, *high)))
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"chunk (12, 12) of the box {low}..{high} was never generated",
+                      out)
+
+    def test_an_end_box_in_a_region_no_box_touches_is_seeded(self):
+        """The region an end box alone lies in is one of the files the run
+        seeds: the chest's box and the run's lie in ``r.0.0``, and an end
+        box of air in chunk (-1, -1) in ``r.-1.-1``."""
+        low, high = (-8, FLOOR + 1, -8), (-6, FLOOR + 2, -6)
+        region = os.path.join("dimensions", "minecraft", "overworld", "region")
+        self.assertEqual(bm.seed_files(self.save, self.boxes + self.ends),
+                         [os.path.join(region, "r.0.0.mca")])
+        self.assertEqual(bm.seed_files(self.save, [(low, high)]),
+                         [os.path.join(region, "r.-1.-1.mca")])
+        code, out, _ = self.seeded("--box-ends", *map(str, (*low, *high)))
+        self.assertEqual(code, 0, out)
+        self.assertIn("seeded: 3 boxes (2 read only first and last) in", out)
+        self.assertIn(", 2 files seeded,", out)
+
+    def test_a_fence_meeting_only_an_end_box_is_found(self):
+        """The test server's own token stood where its fence meets the end
+        box and no ``--box`` is found, as one meeting a ``--box`` is."""
+        (end_low, end_high), = self.ends
+        self.assertNotEqual(self.boxes[0][0], end_low)
+        origin = [v - size for v, size in zip(end_low, bm.TOKEN)]
+        fenced = json.loads(self.stored)
+        fenced["origin"] = origin
+        self.assertEqual(self.faults(fenced), [
+            f"the test server stood its own test at {tuple(origin)}, whose fence "
+            f"meets the box {end_low}..{end_high}"])
+        self.assertEqual(self.faults(), [])
+
+    def test_box_ends_goes_with_seeded(self):
+        (low, high), = self.boxes
+        with quiet(), contextlib.redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit) as stopped:
+            bm.main([self.directory, "--box", *map(str, low), *map(str, high),
+                     "--box-ends", *map(str, low), *map(str, high), "--dry-run"])
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("--box-ends goes with --seeded", err.getvalue())
+
+
 class SeededRunTests(MachineSceneCase):
     """``main --seeded`` over a fake harness: the world's files seeded, the
     steps handed to the driver, the result judged and vendored less its
@@ -3064,13 +3345,16 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: :class:`SeededDoorsTests`, ``farms.json``, the run of the world
 #: ``bm.farms_world`` makes, by :class:`SeededFarmsTests`, and
 #: ``flyers.json``, the run of the world ``bm.flyers_world`` makes, by
-#: :class:`SeededFlyersTests`, and ``passages.json``, the run of the world
-#: ``bm.passages_world`` makes, by :class:`SeededPassagesTests`.
+#: :class:`SeededFlyersTests`, ``passages.json``, the run of the world
+#: ``bm.passages_world`` makes, by :class:`SeededPassagesTests`, and
+#: ``memories.json``, the run of the world ``bm.memories_world`` makes, by
+#: ``tests/test_group6_runs.py``'s ``SeededTests``.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
                 os.path.basename(bm.FARMS_VENDOR), os.path.basename(bm.FLYERS_VENDOR),
-                os.path.basename(bm.PASSAGES_VENDOR))
+                os.path.basename(bm.PASSAGES_VENDOR),
+                os.path.basename(bm.MEMORIES_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -9864,6 +10148,514 @@ class SeededPassagesTests(unittest.TestCase):
                      + self.states("wrong-page lamp", word, "torch")],
                     [("minecraft:redstone_lamp", "false"),
                      ("minecraft:redstone_torch", "false")])
+
+
+_MEMORIES: dict = {}
+
+
+def _memories_made() -> tuple:
+    if not _MEMORIES:
+        made = tempfile.mkdtemp(prefix="bench-memories-made-")
+        try:
+            world = os.path.join(made, "world")
+            given = bm.memories_world(world)
+            _MEMORIES["made"] = (_listing(world), given)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _MEMORIES["made"]
+
+
+def memories_copy(directory) -> dict:
+    """The memories' world, as ``bm.memories_world`` makes it under the
+    shipped tables, written into ``directory``, and what that call gave;
+    made once a process and written out afresh for every caller."""
+    (folders, files), given = _memories_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+#: The rule each machine of the memories' world is, by label.
+MEMORY_RULES = {"flip-flop": TFlipFlop("minecraft:stone", lamp=True),
+                "latch row": MemoryArray(3, "minecraft:stone", cell="latch"),
+                "ram": Ram(casing="minecraft:stone"),
+                "calculator": Calculator(casing="minecraft:stone")}
+
+
+class MemoriesWorldTests(unittest.TestCase):
+    """``memories_world`` and ``--make-memories``, under the shipped
+    tables, which hold the flip-flops', the memories', the RAMs' and the
+    adders' verdicts: the flip-flop with its lamp, a latch row of three,
+    the RAM and the calculator written at ``run``, the RAM and the
+    calculator at interior sites, in air and apart; ``finish()`` leaving
+    every machine cell as written, each verifying as its rule, and nothing
+    it refuses, what it leaves to the game kept by machine; the
+    ``--seeded`` command printed -- the flip-flop pressed twice, the latch
+    row set and reset, the RAM written at 0 and 3, read back and cleared,
+    the calculator set to 7 + 9 and 15 + 15 and back a lever at a time,
+    the RAM's and the calculator's whole boxes read only first and last --
+    taken by the bench's own readers of each argument, and its dry form
+    planned with no game; and refused as the writer refuses, or in this
+    code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-memories-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_four_are_written_at_run_the_ram_and_calculator_at_interior_sites(self):
+        given = memories_copy(self.directory)
+        self.assertEqual(list(given), list(MEMORY_RULES))
+        self.assertEqual(list(given), [label for label, _ in bm.MEMORIES_AT])
+        positional = {"flip-flop": False, "latch row": False, "ram": True,
+                      "calculator": True}
+        left = {"flip-flop": ["button", "net", "net"],
+                "latch row": ["button"] * 6 + ["net"] * 12,
+                "ram": ["button", "net", "net", "net", "net", "net"], "calculator": []}
+        families = {"flip-flop": "flipflops", "latch row": "memories", "ram": "rams",
+                    "calculator": "adders"}
+        for label, at in bm.MEMORIES_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                self.assertEqual(made["rule"], MEMORY_RULES[label])
+                entry = next(e for e in catalog.RULES if e.rule == bm.MEMORY_RULES[label])
+                self.assertIn(made["rule"], catalog.samples(entry))
+                self.assertEqual((made["family"], entry.family),
+                                 (families[label], families[label]))
+                self.assertEqual(made["placed"], MEMORY_RULES[label].at(*at))
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                cells = made["placed"].world_cells().values()
+                self.assertEqual(any(state.name in sc.POSITIONAL_BLOCKS for state in cells),
+                                 positional[label])
+                self.assertEqual(made["positional"], positional[label])
+                self.assertEqual(made["site"], site.index)
+                if positional[label]:
+                    self.assertTrue(site.interior)
+                    self.assertIsNotNone(sc.site_class(made["placed"].corner(), size))
+                # Every box in the one region file a run seeds, and inside the
+                # chunks the copy stores with a chunk of them round it.
+                (x0, _, z0), (x1, _, z1) = made["box"]
+                (px0, _, pz0), (px1, _, pz1) = bm.MEMORIES_PADDING
+                self.assertEqual((x0 >> 9, x1 >> 9, z0 >> 9, z1 >> 9), (-1, -1, 0, 0))
+                self.assertGreaterEqual((x0 >> 4) - 1, px0 >> 4)
+                self.assertLessEqual((x1 >> 4) + 1, px1 >> 4)
+                self.assertGreaterEqual((z0 >> 4) - 1, pz0 >> 4)
+                self.assertLessEqual((z1 >> 4) + 1, pz1 >> 4)
+                prefix = f"machine {label!r}: not judged: "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._passage_finding(line, made)
+                                        for line in made["unjudged"]), left[label])
+                # The box read between first and last: the whole box, or for
+                # the RAM and the calculator the box round their lamps.
+                lamps = made["cells"]["lamps"] if label != "flip-flop" \
+                    else (made["cells"]["lamp"],)
+                if label in bm.MEMORIES_ENDS:
+                    self.assertEqual(made["read"], (
+                        tuple(min(cell[k] for cell in lamps) for k in range(3)),
+                        tuple(max(cell[k] for cell in lamps) for k in range(3))))
+                else:
+                    self.assertEqual(made["read"], made["box"])
+                read_low, read_high = made["read"]
+                box_low, box_high = made["box"]
+                self.assertTrue(all(box_low[k] <= read_low[k] <= read_high[k] <= box_high[k]
+                                    for k in range(3)))
+        self.assertEqual(bm.MEMORIES_ENDS, ("ram", "calculator"))
+        boxes = [given[label]["box"] for label, _ in bm.MEMORIES_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        ram, calc = given["ram"]["placed"], given["calculator"]["placed"]
+        self.assertEqual(given["ram"]["cells"], {
+            "buttons": (ram.world_cell(Ram.PORTS["write"]),),
+            "address": (ram.world_cell(Ram.PORTS["a0"]), ram.world_cell(Ram.PORTS["a1"])),
+            "data": tuple(ram.world_cell(Ram.PORTS[f"d{i}"]) for i in range(4)),
+            "lamps": tuple(ram.world_cell(Ram.LAMPS[f"q{i}"]) for i in range(4))})
+        self.assertEqual(given["calculator"]["cells"], {
+            "a": tuple(calc.world_cell(Calculator.LEVERS[f"a{k}"]) for k in range(4)),
+            "b": tuple(calc.world_cell(Calculator.LEVERS[f"b{k}"]) for k in range(4)),
+            "lamps": tuple(calc.world_cell(Calculator.LAMPS[name])
+                           for name in ("s0", "s1", "s2", "s3", "c"))})
+        flip = given["flip-flop"]["placed"]
+        self.assertEqual(given["flip-flop"]["cells"], {
+            "buttons": (flip.world_cell(TFlipFlop.BUTTON),),
+            "bulb": flip.world_cell(TFlipFlop.BULB), "lamp": flip.world_cell(TFlipFlop.LAMP)})
+        latch = given["latch row"]["placed"]
+        rule = MEMORY_RULES["latch row"]
+        ports = dict(rule.buttons)
+        self.assertEqual(given["latch row"]["cells"]["set"],
+                         tuple(latch.world_cell(ports[f"set_{k}"]) for k in range(3)))
+        self.assertEqual(given["latch row"]["cells"]["reset"],
+                         tuple(latch.world_cell(ports[f"reset_{k}"]) for k in range(3)))
+        self.assertEqual(given["latch row"]["cells"]["lamps"],
+                         tuple(latch.world_cell(cell) for cell in rule.lamps))
+
+    def test_each_stands_as_written_and_verifies_as_its_rule(self):
+        """Read back from what was saved, every cell of each box is the
+        state the circuit settled, air where it writes none; each block
+        entity it declares stands there and no other, and no entity; and
+        each verifies as its rule, at rest and as it stands."""
+        given = memories_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        air = BlockState.parse("minecraft:air")
+        for label, _ in bm.MEMORIES_AT:
+            placed = given[label]["placed"]
+            low, high = given[label]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=label):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), air).canonical(),
+                                             (x, y, z))
+                held = set()
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    held |= {cell for cell, _ in found}
+                self.assertEqual(held, set(placed.world_block_entities()))
+                self.assertEqual(save.entities_in(low, high,
+                                                  dimension=OVERWORLD).entities, [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD), [])
+
+    def make_memories(self, *more):
+        with quiet() as out, \
+                mock.patch.object(bm, "memories_world", side_effect=memories_copy) as made:
+            code = bm.main(["--make-memories", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the memories' world written to
+        a directory, and the command ``--make-memories`` printed for it,
+        read by the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_memories(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = memories_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.memories_command(world, given))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_memories_works_each_machine_as_section_six_says(self):
+        """The printed command: the flip-flop's, the latch row's and the
+        two lamp boxes at every read, the RAM's and the calculator's whole
+        boxes as ``--box-ends``; the flip-flop pressed and read 25 ticks on,
+        its bulb lit and its lamp lit, pressed again and read off, its box
+        as at ``first``; each latch set and every lamp read, then each
+        reset; the RAM's data set to 0101 and read 0000, written and read
+        0101, its address moved to 3, a1 then a0, its data to 1100 and read
+        0000, written and read 1100, its data moved to 1001 and 1100 read
+        back, its address to 0 and 0101 read back, then 0 written at 0 and
+        at 3 and its address returned, every lamp dark; the calculator's
+        levers moved one at a time to 7 + 9, then 15 + 15, then 0 + 0, its
+        lamps read ``SETTLE`` after each; a wait of 20, every box at
+        ``last`` as at ``first``; vendored at ``memories.json``. Every
+        expectation of the RAM and the calculator between ``first`` and
+        ``last`` lies in a box the read takes."""
+        _memories_made()
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        ends = [bm._box(box[:3], box[3:]) for box in args.box_ends]
+        self.assertEqual((args.world, args.seeded, args.vendor, args.wait),
+                         (world, True, bm.MEMORIES_VENDOR, bm.SEEDED_WAIT))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/memories.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "memories.json")))
+        flip, latch = given["flip-flop"], given["latch row"]
+        ram, calc = given["ram"], given["calculator"]
+        self.assertEqual(boxes, [flip["box"], latch["box"], ram["read"], calc["read"]])
+        self.assertEqual(ends, [ram["box"], calc["box"]])
+        self.assertEqual((args.put, args.holds, args.holds_at), ([], [], []))
+        (button,) = flip["cells"]["buttons"]
+        a0, a1 = ram["cells"]["address"]
+        d0, d1, d2, d3 = ram["cells"]["data"]
+        (write,) = ram["cells"]["buttons"]
+        self.assertEqual((Ram.SETTLE, Ram.WRITE, Calculator.SETTLE), (24, 40, 66))
+        ram_then = [
+            ("use", d2), ("use", d0), ("wait", 24), ("read", "ram_1"),
+            ("press", write), ("wait", 20), ("read", "ram_2"),
+            ("use", a1), ("wait", 24), ("use", a0), ("wait", 24),
+            ("use", d3), ("use", d0), ("wait", 24), ("read", "ram_3"),
+            ("press", write), ("wait", 20), ("read", "ram_4"),
+            ("use", d2), ("use", d0), ("wait", 24), ("read", "ram_5"),
+            ("use", a1), ("wait", 24), ("use", a0), ("wait", 24), ("read", "ram_6"),
+            ("use", d3), ("use", d0), ("wait", 24), ("read", "ram_7"),
+            ("press", write), ("wait", 20), ("read", "ram_8"),
+            ("use", a1), ("wait", 24), ("use", a0), ("wait", 24), ("read", "ram_9"),
+            ("press", write), ("wait", 20), ("read", "ram_10"),
+            ("use", a1), ("wait", 24), ("use", a0), ("wait", 24), ("read", "ram_11")]
+        levers = calc["cells"]["a"] + calc["cells"]["b"]
+        order = [0, 1, 2, 4, 7, 3, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7]
+        calc_then = [step for count, k in enumerate(order, 1)
+                     for step in (("use", levers[k]), ("wait", 66),
+                                  ("read", f"calc_{count}"))]
+        self.assertEqual(then, [
+            ("press", button), ("wait", 5), ("read", "flip_1"),
+            ("press", button), ("wait", 5), ("read", "flip_2"),
+            *(step for count, press in enumerate(
+                latch["cells"]["set"] + latch["cells"]["reset"], 1)
+              for step in (("press", press), ("wait", 5), ("read", f"latch_{count}"))),
+            *ram_then, *calc_then])
+        expects = [(name, cell, str(state))
+                   for name, cell, state in bm._expects(args.expect, names, parser)]
+
+        def lamp(lit):
+            return f"minecraft:redstone_lamp[lit={'true' if lit else 'false'}]"
+
+        bulb = "minecraft:waxed_copper_bulb"
+        lamps = latch["cells"]["lamps"]
+        latch_lit = [(1, 0, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1), (0, 0, 1), (0, 0, 0)]
+        words = [0b0000, 0b0101, 0b0000, 0b1100, 0b1100, 0b0101, 0b0101, 0b0000,
+                 0b1100, 0b0000, 0b0000]
+        word = 0
+        sums = []
+        for k in order:
+            word ^= 1 << k
+            sums.append((word & 15, word >> 4))
+        self.assertEqual((sums[4], sums[7], sums[15]), ((7, 9), (15, 15), (0, 0)))
+        self.assertEqual(adder_shown(7, 9), {"c": True, "s3": False, "s2": False,
+                                             "s1": False, "s0": False})
+        self.assertEqual(adder_shown(15, 15), {"c": True, "s3": True, "s2": True,
+                                               "s1": True, "s0": False})
+        names_of = ("s0", "s1", "s2", "s3", "c")
+        self.assertEqual(expects, [
+            ("flip_1", flip["cells"]["bulb"], f"{bulb}[lit=true,powered=false]"),
+            ("flip_1", flip["cells"]["lamp"], lamp(True)),
+            ("flip_2", flip["cells"]["bulb"], f"{bulb}[lit=false,powered=false]"),
+            ("flip_2", flip["cells"]["lamp"], lamp(False)),
+            *((f"latch_{count}", cell, lamp(lit[j]))
+              for count, lit in enumerate(latch_lit, 1) for j, cell in enumerate(lamps)),
+            *((f"ram_{count}", cell, lamp(value >> i & 1))
+              for count, value in enumerate(words, 1)
+              for i, cell in enumerate(ram["cells"]["lamps"])),
+            *((f"calc_{count}", cell, lamp(adder_shown(*pair)[name]))
+              for count, pair in enumerate(sums, 1)
+              for name, cell in zip(names_of, calc["cells"]["lamps"]))])
+        same = bm._sames(args.same, names, parser)
+        self.assertEqual(same, [
+            ("first", "flip_2", flip["box"]), ("first", "latch_6", latch["box"]),
+            *(("first", "last", box) for box in boxes + ends)])
+        # Each expect lies in its own machine's box among those the read
+        # takes, and no read between takes a whole box of the RAM's or the
+        # calculator's.
+        index = {bm.MEMORIES_PREFIXES[label]: at
+                 for at, (label, _) in enumerate(bm.MEMORIES_AT)}
+        for name, cell, _ in expects:
+            self.assertEqual(bm._read_index(boxes, ends, name, cell),
+                             index[name.rsplit("_", 1)[0]], (name, cell))
+        uses = [value for verb, value in then if verb in ("use", "press")]
+        self.assertTrue(all(bm._box_index(boxes + ends, cell) is not None
+                            for cell in uses))
+        self.assertIn("the flip-flop at run, the latch row at run, the ram at run, the "
+                      "calculator at run; finish() found nothing it refuses, and left 27 "
+                      "findings not judged", out)
+        self.assertIn(f"hash class {ram['site']}; 6 findings not judged", out)
+        self.assertIn(f"hash class {calc['site']}; 0 findings not judged", out)
+        self.assertIn("any site, holding no dust and no piston; 18 findings not judged", out)
+
+    def test_the_rams_and_the_calculators_rules_say_what_the_run_expects(self):
+        """The RAM's run is its scenario's order -- an address bit at a time,
+        a1 before a0, the data levers d3 first, a write ``WRITE`` after its
+        press -- at two of its four addresses; and each word it writes is
+        its scenario's, the word it reads back between neither: so what the
+        run expects is what the rule's own scenario expects of the same
+        steps. The calculator's lamps are the sum the levers stand at."""
+        (store,) = Ram(casing="minecraft:stone").scenarios()
+        self.assertEqual(bm.MEMORIES_RAM_WORDS, {0: 0b0101, 3: 0b1100})
+        self.assertEqual(bm.MEMORIES_RAM_WORDS,
+                         {0: Ram.PATTERNS[0], 3: Ram.PATTERNS[3]})
+        self.assertNotIn(bm.MEMORIES_RAM_RECALL, Ram.PATTERNS)
+        uses = [step.at for step in store.steps if isinstance(step, Use)]
+        # The scenario's first write: data d2 then d0 at address 0.
+        self.assertEqual(uses[:2], [Ram.PORTS["d2"], Ram.PORTS["d0"]])
+        self.assertEqual(bm.MEMORIES_SUMS, ((7, 9), (15, 15), (0, 0)))
+        for a, b in bm.MEMORIES_SUMS:
+            total = a + b
+            shown = adder_shown(a, b)
+            self.assertEqual(shown["c"], bool(total >> 4 & 1))
+            for k in range(4):
+                self.assertEqual(shown[f"s{k}"], bool(total >> k & 1))
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed with the two end boxes, and nothing
+        launched or written; every read between ``first`` and ``last``
+        snapshots the four small boxes alone."""
+        world, given, args, then, _ = self.printed()
+        line = bm.memories_command(world, given)
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        ends = [bm._box(box[:3], box[3:]) for box in args.box_ends]
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait,
+                                                  ends=ends,
+                                                  buttons=_memories_buttons(given)))
+        shots = [step["name"] for step in printed if step["op"] == "snapshot_abs"]
+        reads = len(bm.read_names(then))
+        self.assertEqual(len(shots), reads * len(boxes) + 2 * len(ends))
+        self.assertEqual([name for name in shots if name.endswith(("_4", "_5"))],
+                         ["first_4", "first_5", "last_4", "last_5"])
+        self.assertIn(f"seeded: 6 boxes (2 read only first and last) in {OVERWORLD}, "
+                      f"1 file seeded, 0 puts, {len(then)} steps after them, a wait of "
+                      f"20 ticks", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="model")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.memories_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the flip-flop machine was written at model, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the memories' seeded run is asked only of a machine written at run: "
+            f"vendor its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family flipflops)"))
+
+    def test_a_site_that_is_seamed_taken_or_not_in_air_is_refused_before_a_write(self):
+        """Before any machine is written: the RAM at a seamed site, naming the
+        shifts onto an interior one; the flip-flop's box over the latch
+        row's; the flip-flop dug into the fixture's ground; and the
+        calculator reaching a chunk the copy does not store. Nothing of any
+        machine is written."""
+        at = dict(bm.MEMORIES_AT)
+        seamed = (-487, 72, 0)
+        placed = MEMORY_RULES["ram"].at(*seamed)
+        low, high = placed.box(volume=False)
+        size = tuple(b - a + 1 for a, b in zip(low, high))
+        self.assertIsNone(sc.site_class(placed.corner(), size))
+        shifts = ", ".join(str(shift) for shift in
+                           sc.nearest_interior(placed.corner(), size)[:3])
+        cases = (
+            ({"ram": seamed},
+             (f"the ram machine holds dust or a piston and stands at {seamed}, a seamed "
+              f"site, and every such machine of the memories' world stands at an "
+              f"interior hash class: shift it by one of {shifts}",)),
+            ({"flip-flop": (-495, 82, 24)},
+             ("the latch row machine's box (-503, 82, 22)..(-484, 83, 25) overlaps the "
+              "flip-flop machine's, (-495, 82, 23)..(-492, 83, 24)",)),
+            ({"flip-flop": (-478, 63, 8)},
+             ("the flip-flop machine's box (-478, 63, 7)..(-475, 64, 8) holds "
+              "minecraft:", "in the copy, and every machine of the memories' world "
+              "stands in air")),
+            ({"calculator": (-496, 82, 50)},
+             ("the calculator machine's box (-496, 82, 50)..(-455, 84, 64) reaches "
+              "(-496, 82, 64), in a chunk the copy does not store",)))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((label, moved.get(label, at[label]))
+                          for label, _ in bm.MEMORIES_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with mock.patch.object(bm, "MEMORIES_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.memories_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for label, site in bm.MEMORIES_AT:
+                    self.assertTrue(all(
+                        save.get_block(*cell, dimension=OVERWORLD).name == "minecraft:air"
+                        for cell in MEMORY_RULES[label].at(*site).world_cells()), label)
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a machine not at rest, a finding not judged of no
+        machine's, and one of the calculator's, which may leave none -- is
+        refused in this code's words, what each may leave to the game left
+        out of it, and nothing is saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'calculator': not judged: net s0: elsewhere")
+            found.machines_not_at_rest.append("a dust that moves")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.memories_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a memories' world must not hold: the game will not "
+            "keep a torch on air; a machine fault: a lamp unlit; not at rest: a dust "
+            "that moves; not judged: a cell nobody judged; not judged: machine "
+            "'calculator': not judged: net s0: elsewhere"))
+        save = MinecraftSave.load(world)
+        for label, at in bm.MEMORIES_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in MEMORY_RULES[label].at(*at).world_cells()),
+                            label)
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_memories(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"memories' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--away"], ["--wait", "100"], [self.directory],
+                     ["--box-ends", "0", "0", "0", "1", "1", "1"],
+                     ["--make-passages", new]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-memories", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
+
+
+def _memories_buttons(given) -> dict:
+    """``{cell: state}`` of every button the memories' world stores, as
+    ``run_seeded`` reads them off the save."""
+    return {cell: given[label]["placed"].world_cells()[cell]
+            for label, _ in bm.MEMORIES_AT
+            for cell in given[label]["cells"].get("buttons", ())}
 
 
 if __name__ == "__main__":

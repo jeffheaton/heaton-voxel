@@ -95,13 +95,18 @@ def shipped(name: str):
 #: twin, ``vaults.json``, VaultDoor and its twin, ``paintings.json``,
 #: PaintingDoor and its twin, and ``bookkeys.json``, BookKey's lamps and
 #: door and the lamps' twin, which the later track's fifth group, the rest
-#: of the doors, added.
+#: of the doors, added; and ``flipflops.json``, TFlipFlop with its lamp and
+#: without and the lamp's twin, ``memories.json``, MemoryArray's toggle and
+#: latch rows and the latch's twin, ``rams.json``, Ram and its twin, and
+#: ``adders.json``, Calculator and its twin, which the later track's sixth
+#: group, memory and arithmetic, added.
 #: A phase that vendors a family adds it here.
-FAMILY_FILES = ("amenities.json", "bench.json", "bookkeys.json", "canes.json",
-                "clocks.json", "displays.json", "doors.json", "doors3.json",
-                "entrances.json", "flyers.json", "gourds.json", "itemways.json",
-                "jebs.json", "lights.json", "locks.json", "motion.json",
-                "paintings.json", "parts.json", "pistons.json", "sensors.json",
+FAMILY_FILES = ("adders.json", "amenities.json", "bench.json", "bookkeys.json",
+                "canes.json", "clocks.json", "displays.json", "doors.json",
+                "doors3.json", "entrances.json", "flipflops.json", "flyers.json",
+                "gourds.json", "itemways.json", "jebs.json", "lights.json",
+                "locks.json", "memories.json", "motion.json", "paintings.json",
+                "parts.json", "pistons.json", "rams.json", "sensors.json",
                 "smelters.json", "sorters.json", "vaults.json")
 
 
@@ -3750,8 +3755,9 @@ class VerdictTests(unittest.TestCase):
         ItemSorter, ObserverTap, SwitchedLights, NightLights, RepeaterClock,
         HopperClock, DaylightClock, HatchEntrance, HiddenDoor,
         PistonDoor3, CombinationLock, SmelterArray, CaneFarm, GourdFarm,
-        FlyingMachine, SevenSegment, JebDoor, VaultDoor, PaintingDoor and
-        BookKey -- so a fixture lost, or the whole
+        FlyingMachine, SevenSegment, JebDoor, VaultDoor, PaintingDoor,
+        BookKey, TFlipFlop, MemoryArray, Ram and Calculator -- so a fixture
+        lost, or the whole
         directory, fails here rather than reading as nothing to hold:
         silence is never approval. A phase that vendors a family adds it
         to the list."""
