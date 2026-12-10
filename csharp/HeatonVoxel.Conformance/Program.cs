@@ -40,6 +40,8 @@ internal static class Program
         Run("wall_cover", () => VerifyWallCover(corpus));
         Run("heightmaps", () => VerifyHeightmaps(corpus));
         Run("modern", () => VerifyModern(corpus));
+        Run("v26_4", () => VerifyV26_4(corpus));
+        Run("block_biomes", () => VerifyBlockBiomes(corpus));
         Run("legacy", () => VerifyLegacy(corpus));
         Run("older_chunks", () => VerifyOlderChunks(corpus));
         Run("old_layout", () => VerifyOldLayout(corpus));
@@ -1806,16 +1808,24 @@ internal static class Program
     /// digests — where a port that wraps a bare id differently, orders id
     /// and properties differently, or fills defaults differently is caught
     /// by the bytes rather than by a sample.</summary>
-    private static void VerifyModern(string corpus)
+    private static void VerifyModern(string corpus) =>
+        VerifyRealWorld(corpus, "modern.json", "modern", null);
+
+    /// <summary>modern.json, or v26_4.json: one of the fixture worlds the
+    /// game wrote, its chunks' palettes as stored and decoded, point reads
+    /// and surfaces, the shared edit script and what it leaves. beforeEdits
+    /// checks what a file adds, on the world as loaded.</summary>
+    private static void VerifyRealWorld(string corpus, string file, string fixture,
+                                        Action<JsonElement, MinecraftSave, Dimension>? beforeEdits)
     {
-        using var doc = Load(corpus, "modern.json");
+        using var doc = Load(corpus, file);
         var root = doc.RootElement;
         int threshold = root.GetProperty("modern_state_data_version").GetInt32();
         Check(ChunkBlocks.ModernStateDataVersion == threshold,
               $"modern_state_data_version: got {ChunkBlocks.ModernStateDataVersion}, "
               + $"want {threshold}");
 
-        string temp = AssembleWorldFrom(corpus, "modern");
+        string temp = AssembleWorldFrom(corpus, fixture);
         try
         {
             var save = MinecraftSave.Load(temp, new[] { DimensionNames.Overworld });
@@ -1852,6 +1862,7 @@ internal static class Program
             // 2. Point reads and every surface map, before any edit.
             CheckBlockReads(save, root.GetProperty("reads"), "");
             CheckSurfaces(save, root.GetProperty("surfaces"), "");
+            beforeEdits?.Invoke(root, save, dim);
 
             // 3. The edit script, then what it left behind: the states, the
             // palette forms, and the bytes.
@@ -1873,7 +1884,425 @@ internal static class Program
                                    report.GetProperty("y").GetInt32(), report);
             }
             CheckBlockEntities(dim, root.GetProperty("block_entities_after"), "after edits");
-            CheckChunkDigests(dim, root.GetProperty("chunk_payload_sha256"), "cs.modern");
+            CheckChunkDigests(dim, root.GetProperty("chunk_payload_sha256"), $"cs.{fixture}");
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    // -- 26.4: the game's own chunks, and biomes a block ---------------------
+
+    private const int V26_4 = 5136;
+    private static readonly (int X, int Z) CellChunk = (-30, 0);
+    private static readonly (int X, int Z) NoiseBiomeChunk = (-13, 19);
+    private static readonly (int X, int Z)[] V26_4Chunks =
+        { (-31, 0), (-30, 0), (-13, 19), (-3, 19) };
+
+    /// <summary>A 26.4 chunk before its biomes step, made from the game's
+    /// own finished one by the rule block_biomes' assembly states: status
+    /// set to noise_biomes where it stands, and in each section holding
+    /// biomes that compound removed, the 26.3 chunk's biomes of the same
+    /// section appended as noise_biomes, then the all-plains placeholder
+    /// appended as biomes.</summary>
+    private static void MakeNoiseBiomes(TagCompound data, TagCompound cellsFrom)
+    {
+        data["status"] = new TagString("minecraft:noise_biomes");
+        var cells = new Dictionary<int, TagCompound?>();
+        foreach (var item in (TagList)cellsFrom["sections"])
+        {
+            var section = (TagCompound)item;
+            cells[Tag.AsInt(section["Y"])] = section.Get("biomes") as TagCompound;
+        }
+        foreach (var item in (TagList)data["sections"])
+        {
+            var section = (TagCompound)item;
+            if (section.Get("biomes") is null)
+                continue;
+            section.Remove("biomes");
+            var source = cells[Tag.AsInt(section["Y"])]!;
+            section["noise_biomes"] = (TagCompound)((TagCompound)Codec.Decode(
+                Codec.Encode(new TagCompound { ["v"] = source }, "")).Item2)["v"];
+            var placeholder = new TagList(TagId.String) { new TagString("minecraft:plains") };
+            section["biomes"] = new TagCompound { ["palette"] = placeholder };
+        }
+    }
+
+    private static TagCompound? SectionTag(Chunk chunk, int y)
+    {
+        if (chunk.Data?.Get("sections") is not TagList sections)
+            return null;
+        foreach (var tag in sections)
+            if (tag is TagCompound section && section.Get("Y") is Tag sectionY
+                && Tag.AsInt(sectionY) == y)
+                return section;
+        return null;
+    }
+
+    private static void CheckBiomeReport(string context, PalettedContainer<string>? container,
+                                         TagCompound? raw, JsonElement want)
+    {
+        if (want.ValueKind == JsonValueKind.Null || container == null)
+        {
+            Check(want.ValueKind == JsonValueKind.Null && container == null,
+                  $"{context}: {(container == null ? "none" : "a container")}, want "
+                  + (want.ValueKind == JsonValueKind.Null ? "none" : "a container"));
+            return;
+        }
+        int[] indices = container.Indices();
+        var values = new List<string>(indices.Length);
+        for (int i = 0; i < indices.Length; i++)
+            values.Add(container.Get(i));
+        CheckInt(context, "count", values.Count, want);
+        var palette = container.Palette;
+        var wantPalette = want.GetProperty("palette").EnumerateArray()
+            .Select(e => e.GetString()!).ToList();
+        Check(palette.SequenceEqual(wantPalette),
+              $"{context}: palette [{string.Join(", ", palette)}], want "
+              + $"[{string.Join(", ", wantPalette)}]");
+        CheckInt(context, "bits", container.Bits, want);
+        int longs = raw?.Get("data") is TagLongArray data ? data.Values.Length : 0;
+        CheckInt(context, "longs", longs, want);
+        Check(TextSha256(values) == want.GetProperty("values_sha256").GetString(),
+              $"{context}: values differ");
+    }
+
+    private static string? NoiseRead(Dimension dim, int x, int y, int z)
+    {
+        try
+        {
+            return dim.Blocks(x >> 4, z >> 4)?.GetNoiseBiome(x & 15, y, z & 15);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+        catch (NbtException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Each chunk's status, read and under which key, and each
+    /// section with biome data: its biomes at the chunk's resolution,
+    /// whether they are pending, and its noise biomes.</summary>
+    private static void CheckBiomesDecoded(Dimension dim, JsonElement decoded)
+    {
+        foreach (var node in decoded.EnumerateArray())
+        {
+            int chunkX = node.GetProperty("chunk")[0].GetInt32();
+            int chunkZ = node.GetProperty("chunk")[1].GetInt32();
+            string label = $"chunk ({chunkX}, {chunkZ})";
+            var chunk = dim.Chunk(chunkX, chunkZ)!;
+            var accessor = dim.Blocks(chunkX, chunkZ)!;
+            CheckInt(label, "data_version", accessor.DataVersion, node);
+            Check(accessor.BlockBiomes == node.GetProperty("block_biomes").GetBoolean(),
+                  $"{label}: block_biomes, got {accessor.BlockBiomes}");
+            string? wantStatus = node.GetProperty("status").GetString();
+            Check(accessor.Status == wantStatus,
+                  $"{label}: status, got {accessor.Status ?? "null"}, want {wantStatus ?? "null"}");
+            Check(accessor.Finished == node.GetProperty("finished").GetBoolean(),
+                  $"{label}: finished, got {accessor.Finished}");
+            var keys = new[] { "Status", "status" }
+                .Where(key => chunk.Data!.ContainsKey(key)).ToList();
+            var wantKeys = node.GetProperty("status_key").EnumerateArray()
+                .Select(key => key.GetString()!).ToList();
+            Check(keys.SequenceEqual(wantKeys),
+                  $"{label}: status under [{string.Join(", ", keys)}], "
+                  + $"want [{string.Join(", ", wantKeys)}]");
+            var sections = new List<Section>();
+            foreach (int y in accessor.Sections.Keys.OrderBy(k => k))
+            {
+                var section = accessor.Sections[y];
+                if (section.Biomes == null && section.NoiseBiomes == null
+                    && section.BiomesPending == null)
+                    continue;
+                sections.Add(section);
+            }
+            var wanted = node.GetProperty("sections");
+            Check(sections.Count == wanted.GetArrayLength(),
+                  $"{label}: {sections.Count} sections with biome data, "
+                  + $"want {wanted.GetArrayLength()}");
+            int n = 0;
+            foreach (var want in wanted.EnumerateArray())
+            {
+                if (n >= sections.Count)
+                    break;
+                var section = sections[n++];
+                string context = $"{label} section y={section.Y}";
+                Check(section.Y == want.GetProperty("y").GetInt32(),
+                      $"{context}: want y={want.GetProperty("y").GetInt32()}");
+                Check((section.BiomesPending != null) == want.GetProperty("pending").GetBoolean(),
+                      $"{context}: pending, got {section.BiomesPending != null}");
+                var raw = SectionTag(chunk, section.Y);
+                CheckBiomeReport($"{context} biomes", section.Biomes,
+                                 raw?.Get("biomes") as TagCompound,
+                                 want.GetProperty("biomes"));
+                CheckBiomeReport($"{context} noise_biomes", section.NoiseBiomes,
+                                 raw?.Get("noise_biomes") as TagCompound,
+                                 want.GetProperty("noise_biomes"));
+            }
+        }
+    }
+
+    private static void CheckBiomeReads(MinecraftSave save, Dimension dim,
+                                        JsonElement reads, string prefix)
+    {
+        foreach (var sample in reads.EnumerateArray())
+        {
+            int x = sample[0].GetInt32(), y = sample[1].GetInt32(), z = sample[2].GetInt32();
+            string? wantBiome = sample[3].ValueKind == JsonValueKind.Null ? null : sample[3].GetString();
+            string? wantNoise = sample[4].ValueKind == JsonValueKind.Null ? null : sample[4].GetString();
+            string? biome = save.GetBiome(x, y, z);
+            string? noise = NoiseRead(dim, x, y, z);
+            Check(biome == wantBiome,
+                  $"{prefix}biome ({x}, {y}, {z}): got {biome ?? "null"}, want {wantBiome ?? "null"}");
+            Check(noise == wantNoise,
+                  $"{prefix}noise biome ({x}, {y}, {z}): got {noise ?? "null"}, "
+                  + $"want {wantNoise ?? "null"}");
+        }
+    }
+
+    /// <summary>v26_4.json: the 26.4 fixture read, edited and digested as
+    /// modern.json's world is, and what is new in 26.4 -- the region file
+    /// untouched, each chunk's status under "status", each section's biomes
+    /// a block, and the biome at every point read.</summary>
+    private static void VerifyV26_4(string corpus)
+    {
+        using (var doc = Load(corpus, "v26_4.json"))
+        {
+            var root = doc.RootElement;
+            Check(root.GetProperty("data_version").GetInt32() == V26_4, "data_version");
+            Check(ChunkBlocks.EmptyChunkMaxDataVersion == V26_4,
+                  $"the newest chunk read is {ChunkBlocks.EmptyChunkMaxDataVersion}");
+            VerifyRealRegion(corpus, root.GetProperty("region"));
+        }
+        VerifyRealWorld(corpus, "v26_4.json", "v26_4", (root, save, dim) =>
+        {
+            CheckBiomesDecoded(dim, root.GetProperty("biomes"));
+            foreach (var sample in root.GetProperty("biome_reads").EnumerateArray())
+            {
+                int x = sample[0].GetInt32(), y = sample[1].GetInt32(), z = sample[2].GetInt32();
+                string? want = sample[3].ValueKind == JsonValueKind.Null ? null : sample[3].GetString();
+                string? got = save.GetBiome(x, y, z);
+                Check(got == want,
+                      $"biome ({x}, {y}, {z}): got {got ?? "null"}, want {want ?? "null"}");
+            }
+        });
+    }
+
+    /// <summary>A region file the game wrote: byte for byte through a load
+    /// and a save untouched, and through decoding and releasing every
+    /// chunk; each chunk's record, payload digest, DataVersion and status,
+    /// read by the key its DataVersion names.</summary>
+    private static void VerifyRealRegion(string corpus, JsonElement spec)
+    {
+        string file = Path.GetFullPath(Path.Combine(corpus, spec.GetProperty("file").GetString()!));
+        byte[] raw = File.ReadAllBytes(file);
+        Check(Sha256Hex(raw) == spec.GetProperty("file_sha256").GetString(),
+              "region: fixture digest");
+        var region = NbtFile.Load(file);
+        Check(region.ToBytes().AsSpan().SequenceEqual(raw),
+              "region: untouched round trip must be byte-identical");
+        var chunkSpecs = spec.GetProperty("chunks").EnumerateArray().ToList();
+        Check(region.Chunks.Count == chunkSpecs.Count, "region: chunk count");
+        foreach (var chunkSpec in chunkSpecs)
+        {
+            int x = chunkSpec.GetProperty("x").GetInt32();
+            int z = chunkSpec.GetProperty("z").GetInt32();
+            var chunk = region.Chunk(x, z);
+            Check(chunk?.Data != null, $"region: chunk ({x}, {z}) decodes");
+            if (chunk?.Data == null)
+                continue;
+            Check(chunk.CompressionScheme == chunkSpec.GetProperty("compression").GetByte(),
+                  $"chunk ({x}, {z}): compression");
+            Check(chunk.Timestamp == chunkSpec.GetProperty("timestamp").GetUInt32(),
+                  $"chunk ({x}, {z}): timestamp");
+            Check(Sha256Hex(Codec.Encode(chunk.Data, chunk.DataName))
+                  == chunkSpec.GetProperty("payload_sha256").GetString(),
+                  $"chunk ({x}, {z}): payload digest");
+            var accessor = new ChunkBlocks(chunk.Data);
+            Check(accessor.DataVersion == chunkSpec.GetProperty("data_version").GetInt32(),
+                  $"chunk ({x}, {z}): DataVersion");
+            Check(accessor.Status == chunkSpec.GetProperty("status").GetString(),
+                  $"chunk ({x}, {z}): status {accessor.Status ?? "null"}");
+            chunk.Release();
+        }
+        Check(region.ToBytes().AsSpan().SequenceEqual(raw),
+              "region: still byte-identical after decode + release of every chunk");
+    }
+
+    /// <summary>v26_4.json's block_biomes: 26.4's biomes a block, beside
+    /// 26.3's biomes a cell, in a world played across the update -- the
+    /// game's own 26.4 chunks, one 26.3 chunk, and one made by rule at the
+    /// noise_biomes step. What each section decodes to at its chunk's
+    /// resolution; that a placeholder or a noise biome is never read as
+    /// the biome; the widths a container is read at; every edit at the
+    /// chunk's own resolution, counted in cells; and the bytes.</summary>
+    private static void VerifyBlockBiomes(string corpus)
+    {
+        using var doc = Load(corpus, "v26_4.json");
+        var root = doc.RootElement.GetProperty("block_biomes");
+        int threshold = root.GetProperty("block_biomes_data_version").GetInt32();
+        Check(ChunkBlocks.BlockBiomesDataVersion == threshold,
+              $"block_biomes_data_version: got {ChunkBlocks.BlockBiomesDataVersion}, "
+              + $"want {threshold}");
+
+        string temp = AssembleWorldFrom(corpus, "v26_4");
+        try
+        {
+            var save = MinecraftSave.Load(temp, new[] { DimensionNames.Overworld });
+            var dim = save.Dimension(DimensionNames.Overworld);
+            var older = NbtFile.Load(Path.GetFullPath(
+                Path.Combine(corpus, "..", "modern", "r.-1.0.mca")));
+            dim.Chunk(CellChunk.X, CellChunk.Z)!.Data =
+                older.Chunk(CellChunk.X & 31, CellChunk.Z & 31)!.Data;
+            MakeNoiseBiomes(dim.Chunk(NoiseBiomeChunk.X, NoiseBiomeChunk.Z)!.Data!,
+                            older.Chunk(NoiseBiomeChunk.X & 31, NoiseBiomeChunk.Z & 31)!.Data!);
+            var everything = V26_4Chunks;
+            foreach (var (x, z) in everything)
+                dim.Release(x, z);
+            CheckChunkDigests(dim, root.GetProperty("inputs"), "cs.block_biomes.input");
+
+            // 1. Every section's biomes as decoded.
+            CheckBiomesDecoded(dim, root.GetProperty("decoded"));
+
+            // 2. Point reads, before any edit.
+            CheckBiomeReads(save, dim, root.GetProperty("reads"), "");
+
+            // 3. The widths a container is read at.
+            foreach (var width in root.GetProperty("widths").EnumerateArray())
+            {
+                int palette = width.GetProperty("palette").GetInt32();
+                int longs = width.GetProperty("longs").GetInt32();
+                int count = width.GetProperty("count").GetInt32();
+                int minimum = width.GetProperty("minimum").GetInt32();
+                int? bits;
+                try
+                {
+                    bits = Packing.InferBits(palette, longs, count, minimum);
+                }
+                catch (NbtException)
+                {
+                    bits = null;
+                }
+                var want = width.GetProperty("bits");
+                int? wantBits = want.ValueKind == JsonValueKind.Null ? null : want.GetInt32();
+                Check(bits == wantBits,
+                      $"width of {longs} longs, {count} entries, a {palette}-entry palette, "
+                      + $"minimum {minimum}: got {bits?.ToString() ?? "null"}, "
+                      + $"want {wantBits?.ToString() ?? "null"}");
+            }
+
+            // 4. The edits.
+            int index = 0;
+            foreach (var step in root.GetProperty("steps").EnumerateArray())
+            {
+                string op = step.GetProperty("op").GetString()!;
+                string label = $"block_biomes step {index++} ({op})";
+                var result = step.GetProperty("result");
+                switch (op)
+                {
+                    case "set_biome":
+                        {
+                            var (x, y, z) = Corner(step, "at");
+                            bool set = save.SetBiome(x, y, z, step.GetProperty("biome").GetString()!);
+                            Check(set == result.GetProperty("set").GetBoolean(),
+                                  $"{label}: set, got {set}");
+                            break;
+                        }
+                    case "chunk_set_biome":
+                    case "chunk_set_biome_cell":
+                        {
+                            var key = step.GetProperty("chunk");
+                            var accessor = dim.Blocks(key[0].GetInt32(), key[1].GetInt32())!;
+                            var (x, y, z) = Corner(step, "at");
+                            string biome = step.GetProperty("biome").GetString()!;
+                            if (op == "chunk_set_biome")
+                                accessor.SetBiome(x, y, z, biome);
+                            else
+                                CheckInt(label, "written", accessor.SetBiomeCell(x, y, z, biome), result);
+                            break;
+                        }
+                    case "fill_biome":
+                        {
+                            var r = save.FillBiome(Corner(step, "from"), Corner(step, "to"),
+                                                   step.GetProperty("biome").GetString()!,
+                                                   keepLoaded: true);
+                            CheckInt(label, "cells_filled", r.CellsFilled, result);
+                            CheckInt(label, "sections_replaced", r.SectionsReplaced, result);
+                            CheckInt(label, "chunks_modified", r.ChunksModified, result);
+                            CheckInt(label, "cells_out_of_range", r.CellsOutOfRange, result);
+                            Check(r.Complete == result.GetProperty("complete").GetBoolean(),
+                                  $"{label}: complete, got {r.Complete}");
+                            var box = result.GetProperty("written_box");
+                            bool sameBox = r.WrittenBox is var (lo, hi)
+                                && lo == (box[0][0].GetInt32(), box[0][1].GetInt32(), box[0][2].GetInt32())
+                                && hi == (box[1][0].GetInt32(), box[1][1].GetInt32(), box[1][2].GetInt32());
+                            Check(sameBox, $"{label}: written_box, got {r.WrittenBox}");
+                            break;
+                        }
+                    case "noise_set":
+                        {
+                            var key = step.GetProperty("chunk");
+                            var container = dim.Blocks(key[0].GetInt32(), key[1].GetInt32())!
+                                .Sections[step.GetProperty("section").GetInt32()].NoiseBiomes!;
+                            bool refused;
+                            try
+                            {
+                                container.Set(0, "minecraft:desert");
+                                refused = false;
+                            }
+                            catch (NbtException)
+                            {
+                                refused = true;
+                            }
+                            Check(refused == result.GetProperty("refused").GetBoolean(),
+                                  $"{label}: refused, got {refused}");
+                            break;
+                        }
+                    case "export_paste":
+                        {
+                            var exported = save.ExportSchem(
+                                Corner(step, "from"), Corner(step, "to"),
+                                Path.Combine(temp, "box.schem"), biomes: true, keepLoaded: true);
+                            var schematic = exported.Schematic;
+                            var (width, height, length) = schematic.Size;
+                            var names = new List<string>();
+                            for (int y = 0; y < height; y++)
+                                for (int z = 0; z < length; z++)
+                                    for (int x = 0; x < width; x++)
+                                        names.Add(schematic.GetBiome(x, y, z)!);
+                            Check(TextSha256(names) == result.GetProperty("exported_biomes_sha256").GetString(),
+                                  $"{label}: the exported biomes differ");
+                            CheckInt(label, "biome_cells_absent", exported.BiomeCellsAbsent, result);
+                            var pasted = save.ImportSchem(
+                                schematic, Corner(step, "at"), anchor: "min", biomes: true,
+                                pasteAir: false, relight: false, heightmaps: false, keepLoaded: true);
+                            CheckInt(label, "biome_cells_set", pasted.BiomeCellsSet, result);
+                            CheckInt(label, "biome_cells_out_of_range", pasted.BiomeCellsOutOfRange, result);
+                            break;
+                        }
+                    default:
+                        Check(false, $"{label}: unknown op");
+                        break;
+                }
+            }
+
+            CheckBiomeReads(save, dim, root.GetProperty("reads_after"), "after edits, ");
+            foreach (var report in root.GetProperty("containers_after").EnumerateArray())
+            {
+                int chunkX = report.GetProperty("chunk")[0].GetInt32();
+                int chunkZ = report.GetProperty("chunk")[1].GetInt32();
+                int y = report.GetProperty("y").GetInt32();
+                var chunk = dim.Chunk(chunkX, chunkZ)!;
+                var section = dim.Blocks(chunkX, chunkZ)!.Sections[y];
+                CheckBiomeReport($"after edits, chunk ({chunkX}, {chunkZ}) section y={y}",
+                                 section.Biomes, SectionTag(chunk, y)?.Get("biomes") as TagCompound,
+                                 report);
+            }
+            CheckChunkDigests(dim, root.GetProperty("chunk_payload_sha256"), "cs.block_biomes");
         }
         finally
         {

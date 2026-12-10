@@ -27,7 +27,8 @@ from heaton_voxel.schem import Schematic
 BYTE_COMPARED = {
     "empty/r.0.0.mca", "nbt_cases.json", "packing.json", "varints.json",
     "nibbles.json", "region.json", "world.json", "world_edits.json",
-    "modern.json", "legacy.json", "older_chunks.json", "old_layout.json",
+    "modern.json", "v26_4.json", "legacy.json", "older_chunks.json",
+    "old_layout.json",
     "block_defaults.json", "wall_cover.json",
     "heightmaps.json",
     "world_settings.json", "history.json", "save_hook.json",

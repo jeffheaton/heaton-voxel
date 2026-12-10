@@ -136,13 +136,15 @@ namespace HeatonVoxel.Schem
                             if (bio == null)
                             {
                                 result.BiomeCellsAbsent += column * (ly1 - ly0 + 1);
+                                string? pending = section?.BiomesPending;
                                 if (!allowIncomplete)
                                     throw new NbtException(
                                         $"chunk ({chunkX}, {chunkZ}) stores no biome "
-                                        + $"data for section y={sectionY}; the export "
-                                        + "cannot say what the climate there is. Pass "
-                                        + "allowIncomplete to write minecraft:plains "
-                                        + "there instead.");
+                                        + $"data for section y={sectionY}"
+                                        + (pending != null ? $" ({pending})" : "")
+                                        + "; the export cannot say what the climate "
+                                        + "there is. Pass allowIncomplete to write "
+                                        + "minecraft:plains there instead.");
                             }
                             else
                             {
@@ -151,6 +153,10 @@ namespace HeatonVoxel.Schem
                                 for (int i = 0; i < bioMap.Length; i++)
                                     bioMap[i] = schematic.InternBiomeName(
                                         bio.PaletteEntry(i));
+                                // A 26.4 chunk stores a biome a block, indexed
+                                // as its blocks are; an older one a biome a
+                                // 4x4x4 cell.
+                                bool perBlock = accessor.BlockBiomes;
                                 for (int ly = ly0; ly <= ly1; ly++)
                                 {
                                     int sy = baseY + ly - y0;
@@ -160,10 +166,12 @@ namespace HeatonVoxel.Schem
                                         int cellYz = cellY + (lz >> 2) * 4;
                                         int dst = (sy * length + (baseZ + lz - z0))
                                                   * width + (baseX + lx0 - x0);
+                                        int src = ly * 256 + lz * 16 + lx0;
                                         for (int lx = lx0; lx <= lx1; lx++)
                                         {
-                                            biomeValues[dst] =
-                                                bioMap[bioIndices[cellYz + (lx >> 2)]];
+                                            biomeValues[dst] = perBlock
+                                                ? bioMap[bioIndices[src++]]
+                                                : bioMap[bioIndices[cellYz + (lx >> 2)]];
                                             dst++;
                                         }
                                     }
@@ -532,16 +540,24 @@ namespace HeatonVoxel.Schem
             return written;
         }
 
-        /// <summary>Apply the schematic's per-block biomes at the world's
-        /// 4x4x4 grain. Every world cell the pasted box touches is set from
-        /// the schematic's entry at the overlap's minimum corner. A box that
-        /// starts mid-cell therefore recolors the whole cell — the format
-        /// has no finer granularity, the same trade FillBiome documents.</summary>
+        /// <summary>Apply the schematic's per-block biomes at the chunk's own
+        /// grain. In a chunk before 26.4, every world cell the pasted box
+        /// touches is set from the schematic's entry at the overlap's
+        /// minimum corner. A box that starts mid-cell therefore recolors the
+        /// whole cell — the format has no finer granularity, the same trade
+        /// FillBiome documents. A 26.4 chunk stores a biome a block, and
+        /// every block of the box is given its own (PasteBlockBiomes).
+        /// Either way the counts are in cells.</summary>
         private static void PasteChunkBiomes(
             Schematic schematic, ChunkBlocks accessor, (int X, int Y, int Z) place,
             int y1, (int X, int Z) chunkBase, (int X0, int X1, int Z0, int Z1) local,
             SchemImportResult result)
         {
+            if (accessor.BlockBiomes)
+            {
+                PasteBlockBiomes(schematic, accessor, place, y1, chunkBase, local, result);
+                return;
+            }
             var (px, py, pz) = place;
             var (baseX, baseZ) = chunkBase;
             var (lx0, lx1, lz0, lz1) = local;
@@ -577,6 +593,66 @@ namespace HeatonVoxel.Schem
                         result.BiomeCellsSet++;
                     }
                 }
+            }
+        }
+
+        /// <summary>A 26.4 chunk's share of the paste's biomes: each block of
+        /// the box given the schematic's own entry for it, a section at a
+        /// time, written by the schematic's palette slot in the order each
+        /// first appears going up, then along z, then x -- a total order.
+        /// Counted in the 4x4x4 cells the box touches, as an older chunk's
+        /// are, so a paste over both kinds of chunk adds up in one unit; a
+        /// section with no biomes to write, or none made yet, counts its
+        /// cells out of range.</summary>
+        private static void PasteBlockBiomes(
+            Schematic schematic, ChunkBlocks accessor, (int X, int Y, int Z) place,
+            int y1, (int X, int Z) chunkBase, (int X0, int X1, int Z0, int Z1) local,
+            SchemImportResult result)
+        {
+            var (px, py, pz) = place;
+            var (baseX, baseZ) = chunkBase;
+            var (lx0, lx1, lz0, lz1) = local;
+            var (width, _, length) = schematic.Size;
+            var biomePalette = schematic.BiomePalette!;
+            int[] biomeCells = schematic.BiomeIndices!;
+            int columns = (((baseX + lx1) >> 2) - ((baseX + lx0) >> 2) + 1)
+                          * (((baseZ + lz1) >> 2) - ((baseZ + lz0) >> 2) + 1);
+            for (int sectionY = py >> 4; sectionY <= (y1 >> 4); sectionY++)
+            {
+                int baseY = sectionY * 16;
+                int wy0 = Math.Max(py, baseY), wy1 = Math.Min(y1, baseY + 15);
+                int cells = columns * ((wy1 >> 2) - (wy0 >> 2) + 1);
+                accessor.Sections.TryGetValue(sectionY, out var section);
+                var container = section?.Biomes;
+                if (container == null || baseY < accessor.MinY || baseY > accessor.MaxY)
+                {
+                    result.BiomeCellsOutOfRange += cells;
+                    continue;
+                }
+                var order = new List<int>();
+                var groups = new Dictionary<int, List<int>>();
+                for (int wy = wy0; wy <= wy1; wy++)
+                {
+                    int row = (wy - py) * length;
+                    for (int lz = lz0; lz <= lz1; lz++)
+                    {
+                        int src = (row + (baseZ + lz - pz)) * width + (baseX + lx0 - px);
+                        int dst = (wy - baseY) * 256 + lz * 16 + lx0;
+                        for (int lx = lx0; lx <= lx1; lx++)
+                        {
+                            int slot = biomeCells[src++];
+                            if (!groups.TryGetValue(slot, out var positions))
+                            {
+                                positions = groups[slot] = new List<int>();
+                                order.Add(slot);
+                            }
+                            positions.Add(dst++);
+                        }
+                    }
+                }
+                foreach (int slot in order)
+                    container.SetMany(groups[slot], biomePalette[slot]);
+                result.BiomeCellsSet += cells;
             }
         }
 

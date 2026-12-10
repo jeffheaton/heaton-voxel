@@ -1,11 +1,11 @@
 """Every item, entity, block entity and data component the game has. GENERATED.
 
-Written by tools/generate_item_registry.py from Minecraft 26.3 (DataVersion
-5023), and from Minecraft 26.2 (DataVersion 4903) for what that game lacks
-of it: 1657 items a stack can hold (1341 stack to 64, 68 to 16, 248 to 1),
-161 entity types (4 never saved), 49 block entity types and 122 data
-components (3 never saved); 158 blocks make no item or one of another name.
-Regenerate rather than edit.
+Written by tools/generate_item_registry.py from Minecraft 26.4 (DataVersion
+5136), and from Minecraft 26.2 (DataVersion 4903) and Minecraft 26.3
+(DataVersion 5023) for what those games lack of it: 1685 items a stack can
+hold (1367 stack to 64, 69 to 16, 249 to 1), 163 entity types (4 never
+saved), 49 block entity types and 123 data components (3 never saved); 158
+blocks make no item or one of another name. Regenerate rather than edit.
 
 The game does not refuse an id it does not have out loud: given a
 container holding a stack of an item it lacks, it leaves the stack out and
@@ -26,16 +26,17 @@ from __future__ import annotations
 
 #: The game the tables were written from, by its version.json id:
 #: the line the generator's same-game check reads.
-GAME_VERSION = "26.3"
+GAME_VERSION = "26.4"
 #: Its DataVersion, version.json's world_version.
-DATA_VERSION = 5023
+DATA_VERSION = 5136
 #: Every DataVersion the registry was read at, ascending; the last is
 #: DATA_VERSION.
-VERSIONS = (4903, 5023)
+VERSIONS = (4903, 5023, 5136)
 #: The game read at each DataVersion, by its version.json id.
 _GAMES: dict[int, str] = {
     4903: '26.2',
     5023: '26.3',
+    5136: '26.4',
 }
 #: The four kinds of id: the item, entity type, block entity type and
 #: data component type registries.
@@ -219,6 +220,7 @@ _STACKS: dict[str, int] = {
     'minecraft:brick_stairs': 64,
     'minecraft:brick_wall': 64,
     'minecraft:bricks': 64,
+    'minecraft:brittle_ice': 64,
     'minecraft:brown_banner': 16,
     'minecraft:brown_bed': 1,
     'minecraft:brown_bundle': 1,
@@ -259,6 +261,10 @@ _STACKS: dict[str, int] = {
     'minecraft:cactus_flower': 64,
     'minecraft:cake': 1,
     'minecraft:calcite': 64,
+    'minecraft:calcite_pillar': 64,
+    'minecraft:calcite_slab': 64,
+    'minecraft:calcite_stairs': 64,
+    'minecraft:calcite_wall': 64,
     'minecraft:calibrated_sculk_sensor': 64,
     'minecraft:camel_husk_spawn_egg': 64,
     'minecraft:camel_spawn_egg': 64,
@@ -305,11 +311,13 @@ _STACKS: dict[str, int] = {
     'minecraft:chiseled_copper': 64,
     'minecraft:chiseled_deepslate': 64,
     'minecraft:chiseled_nether_bricks': 64,
+    'minecraft:chiseled_packed_ice': 64,
     'minecraft:chiseled_polished_blackstone': 64,
     'minecraft:chiseled_quartz_block': 64,
     'minecraft:chiseled_red_sandstone': 64,
     'minecraft:chiseled_resin_bricks': 64,
     'minecraft:chiseled_sandstone': 64,
+    'minecraft:chiseled_soulshale': 64,
     'minecraft:chiseled_stone_bricks': 64,
     'minecraft:chiseled_sulfur': 64,
     'minecraft:chiseled_tuff': 64,
@@ -617,6 +625,7 @@ _STACKS: dict[str, int] = {
     'minecraft:friend_pottery_sherd': 64,
     'minecraft:frog_spawn_egg': 64,
     'minecraft:frogspawn': 64,
+    'minecraft:frostbite_spawn_egg': 64,
     'minecraft:furnace': 64,
     'minecraft:furnace_minecart': 1,
     'minecraft:ghast_spawn_egg': 64,
@@ -729,6 +738,9 @@ _STACKS: dict[str, int] = {
     'minecraft:howl_pottery_sherd': 64,
     'minecraft:husk_spawn_egg': 64,
     'minecraft:ice': 64,
+    'minecraft:ice_ball': 16,
+    'minecraft:ice_crystal': 64,
+    'minecraft:icicle': 64,
     'minecraft:infested_chiseled_stone_bricks': 64,
     'minecraft:infested_cobblestone': 64,
     'minecraft:infested_cracked_stone_bricks': 64,
@@ -954,6 +966,7 @@ _STACKS: dict[str, int] = {
     'minecraft:music_disc_creator': 1,
     'minecraft:music_disc_creator_music_box': 1,
     'minecraft:music_disc_far': 1,
+    'minecraft:music_disc_flurry': 1,
     'minecraft:music_disc_lava_chicken': 1,
     'minecraft:music_disc_mall': 1,
     'minecraft:music_disc_mellohi': 1,
@@ -1066,6 +1079,10 @@ _STACKS: dict[str, int] = {
     'minecraft:oxidized_cut_copper_stairs': 64,
     'minecraft:oxidized_lightning_rod': 64,
     'minecraft:packed_ice': 64,
+    'minecraft:packed_ice_brick_slab': 64,
+    'minecraft:packed_ice_brick_stairs': 64,
+    'minecraft:packed_ice_brick_wall': 64,
+    'minecraft:packed_ice_bricks': 64,
     'minecraft:packed_mud': 64,
     'minecraft:painting': 64,
     'minecraft:pale_hanging_moss': 64,
@@ -1150,6 +1167,14 @@ _STACKS: dict[str, int] = {
     'minecraft:polished_blackstone_slab': 64,
     'minecraft:polished_blackstone_stairs': 64,
     'minecraft:polished_blackstone_wall': 64,
+    'minecraft:polished_calcite': 64,
+    'minecraft:polished_calcite_brick_slab': 64,
+    'minecraft:polished_calcite_brick_stairs': 64,
+    'minecraft:polished_calcite_brick_wall': 64,
+    'minecraft:polished_calcite_bricks': 64,
+    'minecraft:polished_calcite_slab': 64,
+    'minecraft:polished_calcite_stairs': 64,
+    'minecraft:polished_calcite_wall': 64,
     'minecraft:polished_cinnabar': 64,
     'minecraft:polished_cinnabar_slab': 64,
     'minecraft:polished_cinnabar_stairs': 64,
@@ -1378,6 +1403,10 @@ _STACKS: dict[str, int] = {
     'minecraft:snout_armor_trim_smithing_template': 64,
     'minecraft:snow': 64,
     'minecraft:snow_block': 64,
+    'minecraft:snow_brick_slab': 64,
+    'minecraft:snow_brick_stairs': 64,
+    'minecraft:snow_brick_wall': 64,
+    'minecraft:snow_bricks': 64,
     'minecraft:snow_golem_spawn_egg': 64,
     'minecraft:snowball': 16,
     'minecraft:snowy_village_map': 64,
@@ -1768,6 +1797,7 @@ ENTITY_IDS = frozenset((
     'minecraft:fishing_bobber',
     'minecraft:fox',
     'minecraft:frog',
+    'minecraft:frostbite',
     'minecraft:furnace_minecart',
     'minecraft:ghast',
     'minecraft:giant',
@@ -1780,6 +1810,7 @@ ENTITY_IDS = frozenset((
     'minecraft:hopper_minecart',
     'minecraft:horse',
     'minecraft:husk',
+    'minecraft:ice_ball',
     'minecraft:illusioner',
     'minecraft:interaction',
     'minecraft:iron_golem',
@@ -1974,6 +2005,7 @@ COMPONENT_IDS = frozenset((
     'minecraft:damage_type',
     'minecraft:death_protection',
     'minecraft:debug_stick_state',
+    'minecraft:dispense_behavior',
     'minecraft:dye',
     'minecraft:dyed_color',
     'minecraft:enchantable',
@@ -2242,6 +2274,7 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:blue_cushion',
             'minecraft:blue_wool_slab',
             'minecraft:blue_wool_stairs',
+            'minecraft:brittle_ice',
             'minecraft:brown_concrete_slab',
             'minecraft:brown_concrete_stairs',
             'minecraft:brown_cushion',
@@ -2251,6 +2284,12 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:buried_mineshaft_map',
             'minecraft:buried_treasure_map',
             'minecraft:buried_trial_chambers_map',
+            'minecraft:calcite_pillar',
+            'minecraft:calcite_slab',
+            'minecraft:calcite_stairs',
+            'minecraft:calcite_wall',
+            'minecraft:chiseled_packed_ice',
+            'minecraft:chiseled_soulshale',
             'minecraft:cyan_concrete_slab',
             'minecraft:cyan_concrete_stairs',
             'minecraft:cyan_cushion',
@@ -2258,6 +2297,7 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:cyan_wool_stairs',
             'minecraft:desert_pyramid_map',
             'minecraft:desert_village_map',
+            'minecraft:frostbite_spawn_egg',
             'minecraft:gray_concrete_slab',
             'minecraft:gray_concrete_stairs',
             'minecraft:gray_cushion',
@@ -2268,6 +2308,9 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:green_cushion',
             'minecraft:green_wool_slab',
             'minecraft:green_wool_stairs',
+            'minecraft:ice_ball',
+            'minecraft:ice_crystal',
+            'minecraft:icicle',
             'minecraft:jungle_pyramid_map',
             'minecraft:light_blue_concrete_slab',
             'minecraft:light_blue_concrete_stairs',
@@ -2289,6 +2332,7 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:magenta_cushion',
             'minecraft:magenta_wool_slab',
             'minecraft:magenta_wool_stairs',
+            'minecraft:music_disc_flurry',
             'minecraft:ocean_monument_map',
             'minecraft:orange_concrete_slab',
             'minecraft:orange_concrete_stairs',
@@ -2296,12 +2340,24 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:orange_poplar_leaves',
             'minecraft:orange_wool_slab',
             'minecraft:orange_wool_stairs',
+            'minecraft:packed_ice_brick_slab',
+            'minecraft:packed_ice_brick_stairs',
+            'minecraft:packed_ice_brick_wall',
+            'minecraft:packed_ice_bricks',
             'minecraft:pink_concrete_slab',
             'minecraft:pink_concrete_stairs',
             'minecraft:pink_cushion',
             'minecraft:pink_wool_slab',
             'minecraft:pink_wool_stairs',
             'minecraft:plains_village_map',
+            'minecraft:polished_calcite',
+            'minecraft:polished_calcite_brick_slab',
+            'minecraft:polished_calcite_brick_stairs',
+            'minecraft:polished_calcite_brick_wall',
+            'minecraft:polished_calcite_bricks',
+            'minecraft:polished_calcite_slab',
+            'minecraft:polished_calcite_stairs',
+            'minecraft:polished_calcite_wall',
             'minecraft:poplar_boat',
             'minecraft:poplar_button',
             'minecraft:poplar_chest_boat',
@@ -2333,6 +2389,10 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:red_wool_stairs',
             'minecraft:savanna_village_map',
             'minecraft:shelf_mushroom',
+            'minecraft:snow_brick_slab',
+            'minecraft:snow_brick_stairs',
+            'minecraft:snow_brick_wall',
+            'minecraft:snow_bricks',
             'minecraft:snowy_village_map',
             'minecraft:straw_bed',
             'minecraft:stripped_poplar_log',
@@ -2355,6 +2415,8 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
         )),
         'entity': frozenset((
             'minecraft:cushion',
+            'minecraft:frostbite',
+            'minecraft:ice_ball',
             'minecraft:poplar_boat',
             'minecraft:poplar_chest_boat',
         )),
@@ -2366,6 +2428,7 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:compostable',
             'minecraft:cooking_fuel',
             'minecraft:cushion/color',
+            'minecraft:dispense_behavior',
             'minecraft:interact_animation',
             'minecraft:mob_visibility',
             'minecraft:provides_pottery_pattern',
@@ -2373,6 +2436,46 @@ _LACKS: dict[int, dict[str, frozenset[str]]] = {
             'minecraft:sign_text_front',
             'minecraft:villager_food',
             'minecraft:waxed',
+        )),
+    },
+    5023: {
+        'item': frozenset((
+            'minecraft:brittle_ice',
+            'minecraft:calcite_pillar',
+            'minecraft:calcite_slab',
+            'minecraft:calcite_stairs',
+            'minecraft:calcite_wall',
+            'minecraft:chiseled_packed_ice',
+            'minecraft:chiseled_soulshale',
+            'minecraft:frostbite_spawn_egg',
+            'minecraft:ice_ball',
+            'minecraft:ice_crystal',
+            'minecraft:icicle',
+            'minecraft:music_disc_flurry',
+            'minecraft:packed_ice_brick_slab',
+            'minecraft:packed_ice_brick_stairs',
+            'minecraft:packed_ice_brick_wall',
+            'minecraft:packed_ice_bricks',
+            'minecraft:polished_calcite',
+            'minecraft:polished_calcite_brick_slab',
+            'minecraft:polished_calcite_brick_stairs',
+            'minecraft:polished_calcite_brick_wall',
+            'minecraft:polished_calcite_bricks',
+            'minecraft:polished_calcite_slab',
+            'minecraft:polished_calcite_stairs',
+            'minecraft:polished_calcite_wall',
+            'minecraft:snow_brick_slab',
+            'minecraft:snow_brick_stairs',
+            'minecraft:snow_brick_wall',
+            'minecraft:snow_bricks',
+        )),
+        'entity': frozenset((
+            'minecraft:frostbite',
+            'minecraft:ice_ball',
+        )),
+        'block_entity': frozenset(),
+        'component': frozenset((
+            'minecraft:dispense_behavior',
         )),
     },
 }
@@ -2391,6 +2494,7 @@ _LAST_HELD: dict[str, dict[str, int]] = {
 #: otherwise than this game.
 _OLDER_STACKS: dict[int, dict[str, int]] = {
     4903: {},
+    5023: {},
 }
 
 #: Each kind's ids, as ids() answers them.

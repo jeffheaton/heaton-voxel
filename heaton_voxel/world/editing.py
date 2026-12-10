@@ -17,11 +17,11 @@ from typing import Callable
 from ..blocks import (
     AIR_BLOCKS,
     BIOMES_PER_SECTION,
-    EMPTY_CHUNK_MAX_DATA_VERSION,
     EMPTY_CHUNK_MIN_DATA_VERSION,
     LEGACY_ENTITY_STORAGE_DATA_VERSION,
     BlockState,
     Blocks,
+    empty_chunk_stamp,
 )
 from ..nbt import (
     TAG_COMPOUND,
@@ -693,13 +693,18 @@ class EditingOps(SaveState):
     ) -> str | None:
         """The biome at global coordinates, or ``None`` if not available.
 
-        Takes block coordinates like every other accessor here, but biomes are
-        stored per 4x4x4 cell, so the four blocks either side of any coordinate
-        share an answer.
+        Takes block coordinates like every other accessor here, and answers
+        at the chunk's own resolution: before 26.4 biomes are stored per
+        4x4x4 cell, so the blocks of a cell share an answer; from it, per
+        block (:attr:`Blocks.block_biomes`), and the blocks of one cell may
+        differ.
 
         ``None`` means the chunk is not generated, is unreadable, is outside
         the vertical range, or stores no biome data for that section -- the
-        same "nothing to report" cases :meth:`get_block` folds together.
+        same "nothing to report" cases :meth:`get_block` folds together --
+        or is a 26.4 chunk the game has not made biomes a block for yet
+        (:attr:`Section.biomes_pending`): its noise biomes are not answered
+        in their place. :meth:`Blocks.get_biome` raises naming which.
         """
         dim = self.dimension(dimension)
         try:
@@ -727,9 +732,15 @@ class EditingOps(SaveState):
         """Set the biome cell containing a block. False if it cannot be set.
 
         Note that this writes a whole 4x4x4 cell, not one block: the three
-        neighbors in each direction that share the cell change with it. There
-        is no finer granularity in the format. Use :meth:`fill_biome` when the
-        area matters, so the return value describes the real extent.
+        neighbors in each direction that share the cell change with it, in
+        every chunk. Before 26.4 there is no finer granularity in the format;
+        a 26.4 chunk stores a biome a block, and the cell's 64 blocks are
+        written alike (:meth:`Blocks.set_biome_cell`), so the call means the
+        same in both kinds of chunk. :meth:`Blocks.set_biome` sets one block
+        of a 26.4 chunk. Use :meth:`fill_biome` when the area matters, so the
+        return value describes the real extent. A 26.4 chunk whose biomes
+        the game has not made yet is False: it would make them over the
+        write (:attr:`Section.biomes_pending`).
 
         Changing a biome does not retroactively change the world. Snow layers
         and water are already-placed blocks and stay where they are; grass and
@@ -741,7 +752,7 @@ class EditingOps(SaveState):
             accessor = dim.writable_blocks(x >> 4, z >> 4)
             if accessor is None:
                 return False
-            accessor.set_biome(x & 15, y, z & 15, biome)
+            accessor.set_biome_cell(x & 15, y, z & 15, biome)
         except (IndexError, NBTError):
             return False
         return True
@@ -775,6 +786,13 @@ class EditingOps(SaveState):
         Sections entirely inside the box are collapsed to a single-entry
         palette, so a large fill costs a constant amount of work per section
         rather than per cell.
+
+        Every chunk is written at its own resolution and counted the same
+        way: a 26.4 chunk stores a biome a block
+        (:attr:`Blocks.block_biomes`), and every block of each cell the box
+        covers is written, while the counts stay in cells. A 26.4 chunk the
+        game has not made biomes for yet is not written, its cells counted
+        in ``cells_out_of_range`` (:attr:`Section.biomes_pending`).
 
         Args:
             corner1, corner2: Opposite corners, inclusive, global block
@@ -868,8 +886,9 @@ class EditingOps(SaveState):
         for section_y in range(cy0 >> 2, (cy1 >> 2) + 1):
             section = accessor.sections.get(section_y)
             if section is None or section.biomes is None:
-                # Above or below what this chunk stores, or a section that
-                # carries blocks but no biome container.
+                # Above or below what this chunk stores, a section that
+                # carries blocks but no biome container, or a 26.4 chunk's
+                # whose biomes the game has not made yet.
                 base = section_y * 4
                 overlap = min(cy1, base + 3) - max(cy0, base) + 1
                 result.cells_out_of_range += column * overlap
@@ -881,20 +900,37 @@ class EditingOps(SaveState):
 
             if (lcx0, lcx1, lcy0, lcy1, lcz0, lcz1) == (0, 3, 0, 3, 0, 3):
                 # The whole section is inside the box: collapse it instead of
-                # rewriting 64 indices.
+                # rewriting every index, at either resolution.
                 container.fill_all(biome)
                 result.sections_replaced += 1
                 written += BIOMES_PER_SECTION
                 continue
 
             # Cells are ordered y, then z, then x, same as blocks.
-            positions = [
-                lcy * 16 + lcz * 4 + lcx
+            cells = [
+                (lcx, lcy, lcz)
                 for lcy in range(lcy0, lcy1 + 1)
                 for lcz in range(lcz0, lcz1 + 1)
                 for lcx in range(lcx0, lcx1 + 1)
             ]
-            written += container.set_many(positions, biome)
+            if accessor.block_biomes:
+                # A biome a block: every block of each cell, ascending, so
+                # the order written is the blocks' own. Counted in cells.
+                container.set_many(
+                    sorted(
+                        (lcy * 4 + ly) * 256 + (lcz * 4 + lz) * 16 + lcx * 4 + lx
+                        for lcx, lcy, lcz in cells
+                        for ly in range(4)
+                        for lz in range(4)
+                        for lx in range(4)
+                    ),
+                    biome,
+                )
+                written += len(cells)
+            else:
+                written += container.set_many(
+                    [lcy * 16 + lcz * 4 + lcx for lcx, lcy, lcz in cells], biome
+                )
             if prune:
                 container.prune()
 
@@ -1370,7 +1406,7 @@ class EditingOps(SaveState):
         The corners are global block coordinates in any order, and y is
         ignored: a chunk is a column. Every chunk the box covers that the
         world has no record of is built by
-        :meth:`Dimension.create_chunk` -- ``Status`` finished, so the game
+        :meth:`Dimension.create_chunk` -- its status finished, so the game
         loads it as it stands and never generates over it, all air under
         ``biome`` (the dimension's own when not given: plains, nether wastes,
         the end), as tall as the dimension's other chunks, and its light
@@ -1379,12 +1415,16 @@ class EditingOps(SaveState):
         never visited is made too. A chunk the world holds is left as it
         stands, and named in the result.
 
-        The chunks are stamped with the DataVersion the world was last saved
-        by, or 26.3's for a newer world, which the game upgrades on load; a
-        world last saved before 26.2 is refused, since its chunks may carry
-        fields these do not. Build on them with :meth:`fill`,
-        :meth:`set_block` and :meth:`place_block`, then
-        :meth:`rebuild_heightmaps` as after any edit, and :meth:`save`.
+        The chunks are stamped with the newest DataVersion of a finished
+        chunk this library has read off the game -- 26.2's, 26.3's or
+        26.4's -- not newer than the one the world was last saved by
+        (:func:`~heaton_voxel.blocks.empty_chunk_stamp`): the world's own
+        where it is one of those, and otherwise the one before it, 26.4's
+        for a world newer than 26.4, which the game upgrades on load as it
+        upgrades every older chunk. A world last saved before 26.2 is
+        refused, since its chunks may carry fields these do not. Build on
+        them with :meth:`fill`, :meth:`set_block` and :meth:`place_block`,
+        then :meth:`rebuild_heightmaps` as after any edit, and :meth:`save`.
         """
         self._refuse_read_only("build chunks in")
         name = dimension if dimension is not None else self._default_dimension()
@@ -1412,7 +1452,7 @@ class EditingOps(SaveState):
                 f"than the oldest finished chunk this library has read "
                 f"({EMPTY_CHUNK_MIN_DATA_VERSION}, 26.2); open it in a current "
                 f"Minecraft first")
-        version = min(int(stamp), EMPTY_CHUNK_MAX_DATA_VERSION)
+        version = empty_chunk_stamp(int(stamp))
 
         x0, x1 = sorted((int(corner1[0]), int(corner2[0])))
         z0, z1 = sorted((int(corner1[2]), int(corner2[2])))

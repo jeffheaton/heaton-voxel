@@ -188,6 +188,7 @@ from heaton_voxel.craft import redstone  # noqa: E402
 from heaton_voxel.craft.block_facts import DATA_VERSION, GAME_VERSION, mechanics  # noqa: E402
 from heaton_voxel.craft.block_registry import BLOCK_IDS, properties_of  # noqa: E402
 from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.block_defaults import default_properties  # noqa: E402
 from heaton_voxel.nbt import NBTError  # noqa: E402
 from fixtures import level_cases as lc  # noqa: E402
 from fixtures.level_cases import (  # noqa: E402
@@ -1513,9 +1514,11 @@ REACTIONS = ("PUSH_PULL", "POPPED", "IMMOVEABLE", "PUSH", "IGNORE_ENTITY")
 #: The blocks an older game's ``isPushable`` refuses by name, before it
 #: reads a push reaction, by game (javap, 26.2,
 #: ``PistonBaseBlock.isPushable``): read off the older jar's bytecode on
-#: every run and held to this.
+#: every run and held to this. 26.3's names none but the pistons, whose own
+#: branch it reads first (javap, 26.3), as 26.4's does.
 OLDER_NAMED = {"26.2": ("minecraft:crying_obsidian", "minecraft:obsidian",
-                        "minecraft:reinforced_deepslate", "minecraft:respawn_anchor")}
+                        "minecraft:reinforced_deepslate", "minecraft:respawn_anchor"),
+               "26.3": ()}
 
 #: The pistons, whose own branch of ``isPushable`` reads ``extended``
 #: before anything else of the state.
@@ -1714,16 +1717,27 @@ def push_answer(name: str, extended: bool, reaction: str, unbreakable: bool,
 
 def _registry_state(text: str):
     """``text`` as a state ``block_registry`` has, every property it takes
-    and no other at a value it takes, or None."""
+    and no other at a value it takes, or None. A property the newer game
+    gave its block since -- 26.4's ``playlist_mode`` on the jukebox -- is
+    taken at its default, which is how the newer game loads the older
+    state; a property the block no longer takes is no state it has."""
     try:
         state = BlockState.parse(text)
     except ValueError:
         return None
     takes = properties_of(state.name)
-    if takes is None or set(takes) != set(state.properties):
+    if takes is None or not set(state.properties) <= set(takes):
         return None
     if any(value not in takes[key] for key, value in state.properties.items()):
         return None
+    missing = set(takes) - set(state.properties)
+    if missing:
+        defaults = default_properties(state.name)
+        if not missing <= set(defaults):
+            return None
+        filled = dict(defaults)
+        filled.update(state.properties)
+        state = BlockState(state.name, {key: filled[key] for key in sorted(filled)})
     return state
 
 
@@ -1777,7 +1791,7 @@ def older_record(older: Older) -> dict:
     for text, reaction, unbreakable, block_entity in older.states:
         ours = OLDER_NAMES.get(reaction, reaction)
         reactions[ours] = reactions.get(ours, 0) + 1
-        state = BlockState.parse(text)
+        state = _registry_state(text) or BlockState.parse(text)
         found = mechanics(state.name, state.properties)
         if (ours, unbreakable, block_entity) != (found.push, bool(found.unbreakable),
                                                  bool(found.block_entity)):

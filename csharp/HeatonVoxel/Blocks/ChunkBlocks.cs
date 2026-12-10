@@ -16,7 +16,9 @@ namespace HeatonVoxel.Blocks
 {
     /// <summary>A write to a chunk this library reads but never writes: one
     /// saved by Minecraft 1.13 to 1.17 (ChunkBlocks.LegacyMinDataVersion ..
-    /// LegacyMaxDataVersion). An NbtException, so every writer that already
+    /// LegacyMaxDataVersion) -- or to the one part of a current chunk it
+    /// reads and never writes, a section's noise_biomes
+    /// (Section.NoiseBiomes). An NbtException, so every writer that already
     /// reports or refuses a chunk it cannot use does the same with this
     /// one, naming why. Python's ReadOnlyChunk.</summary>
     public class ReadOnlyChunkException : NbtException
@@ -105,20 +107,74 @@ namespace HeatonVoxel.Blocks
         // update stays readable by the game in both halves.
         public const int ModernStateDataVersion = 5006;
 
-        // The DataVersions of the finished chunks this library has read off
-        // the game -- 26.2's and 26.3's -- and so the range EmptyChunk builds
-        // a chunk for. A world newer than the last is given chunks stamped
-        // with it, which the game upgrades on load; one older than the first
-        // is refused, since its chunks may carry fields these do not.
+        // 26.4, whose MoveNoiseBiomesFix targets schema 5116: from here a
+        // section's biomes hold one entry a block, 4096 of them in the order
+        // its blocks take (y, then z, then x), where before they held one a
+        // 4x4x4 cell, 64. What a cell held is now noise_biomes, the
+        // generator's input, which the game writes from its noise_biomes
+        // step and drops at its features step, and which the fix moved every
+        // older section's biomes to. The same fix renamed the chunk's Status
+        // to status. Decided per chunk by its DataVersion, as the state codec
+        // is: a world played across the update holds both kinds of chunk
+        // side by side.
+        public const int BlockBiomesDataVersion = 5116;
+
+        // The statuses a 26.4 chunk has no biomes a block at, the ones
+        // before the game's biomes step: MoveNoiseBiomesFix's
+        // STATUSES_WITHOUT_BIOMES (javap, 26.4). Until that step the game
+        // stores a placeholder under biomes, all plains, which is no biome
+        // of the chunk's.
+        private static readonly HashSet<string> BiomelessStatuses =
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                "empty", "structure_starts", "structure_references", "noise_biomes",
+            };
+
+        /// <summary>The DataVersions of the finished chunks this library has
+        /// read off the game, oldest first -- 26.2's, 26.3's and 26.4's --
+        /// whose ends are the range EmptyChunk builds a chunk for, a version
+        /// between two of them by the codec rules each has (the state codec
+        /// from ModernStateDataVersion, biomes a block and "status" from
+        /// BlockBiomesDataVersion). CreateChunks stamps a world's new chunks
+        /// with the newest of them not newer than the world
+        /// (EmptyChunkStamp).</summary>
+        public static IReadOnlyList<int> EmptyChunkDataVersions { get; } =
+            Array.AsReadOnly(new[] { 4903, 5023, 5136 });
+
         public const int EmptyChunkMinDataVersion = 4903;
-        public const int EmptyChunkMaxDataVersion = 5023;
+        public const int EmptyChunkMaxDataVersion = 5136;
+
+        /// <summary>The DataVersion a world last saved at dataVersion has
+        /// its new chunks stamped with: the newest of EmptyChunkDataVersions
+        /// not newer than it -- the world's own where a finished chunk of its
+        /// version has been read off the game, and otherwise the one before
+        /// it, which the game upgrades on load as it upgrades every older
+        /// chunk; 26.4's for a world newer than 26.4. Throws for a world
+        /// older than 26.2's, whose chunks may carry fields these do not.
+        /// The twin of empty_chunk_stamp.</summary>
+        public static int EmptyChunkStamp(int dataVersion)
+        {
+            int? found = null;
+            foreach (int version in EmptyChunkDataVersions)
+                if (version <= dataVersion)
+                    found = version;
+            if (found == null)
+                throw new NbtException(
+                    $"DataVersion {dataVersion} is older than the oldest finished chunk "
+                    + $"this library has read ({EmptyChunkMinDataVersion}, 26.2)");
+            return found.Value;
+        }
 
         /// <summary>A finished chunk of air under one biome: the compound
         /// the game writes for one, every key it writes and in its order,
         /// sections minSection to maxSection -- the twin of empty_chunk.
-        /// Status is finished, so the game never generates over it; its
+        /// Its status is finished, so the game never generates over it; its
         /// heightmaps are rebuilt from its blocks; and isLightOn is 0 with no
-        /// light stored, which hands the lighting to the game.</summary>
+        /// light stored, which hands the lighting to the game. Built by the
+        /// chunk's own DataVersion: from BlockBiomesDataVersion (26.4) the
+        /// status is under "status", last of its keys, where before it is
+        /// "Status", first -- the game keeps a chunk's keys in a hash map,
+        /// and the renamed key moved from first to last.</summary>
         public static TagCompound EmptyChunk(int chunkX, int chunkZ, int dataVersion,
                                              int minSection, int maxSection, string biome)
         {
@@ -126,7 +182,7 @@ namespace HeatonVoxel.Blocks
                 throw new NbtException(
                     $"no finished chunk of DataVersion {dataVersion} has been read off the "
                     + $"game; an empty chunk is built for {EmptyChunkMinDataVersion} "
-                    + $"(26.2) to {EmptyChunkMaxDataVersion} (26.3), and a newer "
+                    + $"(26.2) to {EmptyChunkMaxDataVersion} (26.4), and a newer "
                     + "world takes the latter, which the game upgrades on load");
             if (minSection > maxSection)
                 throw new NbtException($"no sections between {minSection} and {maxSection}");
@@ -149,28 +205,31 @@ namespace HeatonVoxel.Blocks
                 });
                 postProcessing.Add(new TagList(TagId.End));
             }
-            var data = new TagCompound
+            var status = new TagString("minecraft:full");
+            bool renamed = dataVersion >= BlockBiomesDataVersion;
+            var data = new TagCompound();
+            if (!renamed)
+                data["Status"] = status;
+            data["zPos"] = new TagInt(chunkZ);
+            data["block_entities"] = new TagList(TagId.End);
+            data["yPos"] = new TagInt(minSection);
+            data["LastUpdate"] = new TagLong(0);
+            data["structures"] = new TagCompound
             {
-                ["Status"] = new TagString("minecraft:full"),
-                ["zPos"] = new TagInt(chunkZ),
-                ["block_entities"] = new TagList(TagId.End),
-                ["yPos"] = new TagInt(minSection),
-                ["LastUpdate"] = new TagLong(0),
-                ["structures"] = new TagCompound
-                {
-                    ["References"] = new TagCompound(),
-                    ["starts"] = new TagCompound(),
-                },
-                ["InhabitedTime"] = new TagLong(0),
-                ["xPos"] = new TagInt(chunkX),
-                ["Heightmaps"] = new TagCompound(),      // filled below, in its place
-                ["sections"] = sections,
-                ["isLightOn"] = new TagByte(0),
-                ["block_ticks"] = new TagList(TagId.End),
-                ["PostProcessing"] = postProcessing,
-                ["DataVersion"] = new TagInt(dataVersion),
-                ["fluid_ticks"] = new TagList(TagId.End),
+                ["References"] = new TagCompound(),
+                ["starts"] = new TagCompound(),
             };
+            data["InhabitedTime"] = new TagLong(0);
+            data["xPos"] = new TagInt(chunkX);
+            data["Heightmaps"] = new TagCompound();      // filled below, in its place
+            data["sections"] = sections;
+            data["isLightOn"] = new TagByte(0);
+            data["block_ticks"] = new TagList(TagId.End);
+            data["PostProcessing"] = postProcessing;
+            data["DataVersion"] = new TagInt(dataVersion);
+            data["fluid_ticks"] = new TagList(TagId.End);
+            if (renamed)
+                data["status"] = status;
             new ChunkBlocks(data).RebuildHeightmaps();
             return data;
         }
@@ -262,6 +321,13 @@ namespace HeatonVoxel.Blocks
         /// by the DataVersion the game stamped on it, so an edit writes the
         /// form the game that made the chunk will read back.</summary>
         public readonly bool ModernStates;
+
+        /// <summary>Whether this chunk's sections store a biome a block,
+        /// 4096 of them, rather than one a 4x4x4 cell; see
+        /// <see cref="BlockBiomesDataVersion"/>. Decided once per chunk, by
+        /// its DataVersion, as <see cref="ModernStates"/> is: every read and
+        /// write of its biomes is at that resolution.</summary>
+        public readonly bool BlockBiomes;
         public readonly Dictionary<int, Section> Sections = new Dictionary<int, Section>();
         private readonly Dictionary<string, int[]?> _heightmaps =
             new Dictionary<string, int[]?>(StringComparer.Ordinal);
@@ -274,6 +340,7 @@ namespace HeatonVoxel.Blocks
             _data = data;
             DataVersion = data.Get("DataVersion") is Tag version ? Tag.AsInt(version) : 0;
             ModernStates = DataVersion >= ModernStateDataVersion;
+            BlockBiomes = DataVersion >= BlockBiomesDataVersion;
             Legacy = DataVersion >= LegacyMinDataVersion && DataVersion <= LegacyMaxDataVersion;
             if (DataVersion != 0 && DataVersion < MinDataVersion && !Legacy)
                 throw new NbtException(
@@ -301,9 +368,12 @@ namespace HeatonVoxel.Blocks
                 throw new NbtException(
                     "chunk has no 'sections' list"
                     + (DataVersion == 0 ? " (is this a pre-1.18 chunk?)" : ""));
+            string? pending = PendingBiomes();
             foreach (var tag in raw)
             {
-                var section = new Section((TagCompound)tag, ModernStates);
+                var section = new Section((TagCompound)tag, ModernStates,
+                                          blockBiomes: BlockBiomes,
+                                          biomesPending: pending);
                 Sections[section.Y] = section;
             }
 
@@ -449,9 +519,35 @@ namespace HeatonVoxel.Blocks
 
         /// <summary>Generation stage, e.g. "minecraft:full"; anything else
         /// has no heightmaps or surface yet. As stored: an old chunk records
-        /// its stages without the namespace ("full").</summary>
+        /// its stages without the namespace ("full"). The key is Status
+        /// before 26.4 and status from it, which the game's
+        /// MoveNoiseBiomesFix renamed (<see cref="BlockBiomesDataVersion"/>),
+        /// and is read by the chunk's DataVersion: a 26.4 chunk's Status,
+        /// were one there, is no key the game reads.</summary>
         public string? Status =>
-            _data.Get("Status") is Tag status ? Tag.AsString(status) : null;
+            _data.Get(DataVersion >= BlockBiomesDataVersion ? "status" : "Status") is Tag status
+                ? Tag.AsString(status) : null;
+
+        /// <summary>Why a 26.4 chunk has no biomes a block yet, or null: its
+        /// status is before the game's biomes step.</summary>
+        private string? PendingBiomes()
+        {
+            if (!BlockBiomes)
+                return null;
+            string? status = Status;
+            if (status == null)
+                return null;
+            string name = status.StartsWith("minecraft:", StringComparison.Ordinal)
+                ? status.Substring("minecraft:".Length) : status;
+            if (!BiomelessStatuses.Contains(name))
+                return null;
+            return $"chunk ({WorldX >> 4}, {WorldZ >> 4}) is at status {status}, "
+                + "before the game's biomes step, so it has no biomes a block yet: "
+                + "the game makes them from the noise biomes of it and its "
+                + "neighbors when it generates the chunk on, and until then what it "
+                + "stores under 'biomes', if anything, is a placeholder. Its noise "
+                + "biomes, one a 4x4x4 cell, are GetNoiseBiome's to read";
+        }
 
         /// <summary>Whether the game finished generating this chunk; see
         /// <see cref="ChunkFinished"/>, and for a chunk before 1.14 the
@@ -532,25 +628,105 @@ namespace HeatonVoxel.Blocks
 
         // -- biomes --------------------------------------------------------
 
-        private static int BiomeIndex(int x, int y, int z) =>
+        /// <summary>The index of the 4x4x4 cell holding a chunk-local
+        /// position among a section's 64 cells: y, then z, then x, as blocks
+        /// are ordered.</summary>
+        private static int CellIndex(int x, int y, int z) =>
             ((y & 15) >> 2) * 16 + (z >> 2) * 4 + (x >> 2);
 
-        /// <summary>Biome at a position; biomes live per 4x4x4 cell.</summary>
-        public string GetBiome(int x, int y, int z)
+        /// <summary>The 64 indices, among a section's 4096 blocks, of the
+        /// 4x4x4 cell at section-local cell coordinates (each 0-3),
+        /// ascending: y, then z, then x. What a writer of a cell's biome
+        /// writes in a chunk that stores a biome a block.</summary>
+        internal static int[] CellBlocks(int cellX, int cellY, int cellZ)
         {
-            var (section, _) = Locate(x, y, z);
-            var container = section.Biomes
-                ?? throw new NbtException($"section Y={y >> 4} has no biome data");
-            return container.Get(BiomeIndex(x, y, z));
+            var positions = new int[64];
+            int n = 0;
+            for (int ly = 0; ly < 4; ly++)
+                for (int lz = 0; lz < 4; lz++)
+                    for (int lx = 0; lx < 4; lx++)
+                        positions[n++] = (cellY * 4 + ly) * 256 + (cellZ * 4 + lz) * 16
+                                         + cellX * 4 + lx;
+            return positions;
         }
 
+        /// <summary>The biome container holding a position, and its index
+        /// there at the chunk's own resolution; throws an NbtException
+        /// naming why a section has none to read.</summary>
+        private (PalettedContainer<string> Container, int Index) BiomeSlot(int x, int y, int z)
+        {
+            var (section, index) = Locate(x, y, z);
+            var container = section.Biomes;
+            if (container == null)
+            {
+                if (section.BiomesPending != null)
+                    throw new NbtException(section.BiomesPending);
+                if (section.NoiseBiomes != null)
+                    throw new NbtException(
+                        $"section Y={y >> 4} stores noise_biomes and no biomes, so it "
+                        + "has no biomes a block to read: its noise biomes, one a "
+                        + "4x4x4 cell, are GetNoiseBiome's to read");
+                throw new NbtException($"section Y={y >> 4} has no biome data");
+            }
+            return (container, BlockBiomes ? index : CellIndex(x, y, z));
+        }
+
+        /// <summary>Biome at a position, at the chunk's own resolution: the
+        /// 4x4x4 cell holding it before 26.4, the block itself from it
+        /// (<see cref="BlockBiomes"/>). Throws an NbtException where the
+        /// section has no biomes to read: none stored, or a 26.4 chunk's not
+        /// made yet (Section.BiomesPending), whose noise_biomes it does not
+        /// answer in their place -- the game makes a block's biome from the
+        /// noise biomes of the chunk and its neighbors, so a cell's is not
+        /// always its blocks'. <see cref="GetNoiseBiome"/> reads
+        /// those.</summary>
+        public string GetBiome(int x, int y, int z)
+        {
+            var (container, index) = BiomeSlot(x, y, z);
+            return container.Get(index);
+        }
+
+        /// <summary>The noise biome of the 4x4x4 cell holding a position,
+        /// from the section's noise_biomes (Section.NoiseBiomes): what a
+        /// 26.4 chunk keeps from its noise_biomes step to its features step,
+        /// and what the game's upgrade moved every older chunk's biomes to.
+        /// Throws an NbtException where the section stores none -- every
+        /// chunk before 26.4, and a 26.4 chunk past its features
+        /// step.</summary>
+        public string GetNoiseBiome(int x, int y, int z)
+        {
+            var (section, _) = Locate(x, y, z);
+            var container = section.NoiseBiomes
+                ?? throw new NbtException($"section Y={y >> 4} stores no noise_biomes");
+            return container.Get(CellIndex(x, y, z));
+        }
+
+        /// <summary>Set the biome at a position, at the chunk's own
+        /// resolution: the whole 4x4x4 cell holding it before 26.4, the one
+        /// block from it (<see cref="BlockBiomes"/>).
+        /// <see cref="SetBiomeCell"/> sets the cell in either. Throws where
+        /// <see cref="GetBiome"/> would.</summary>
         public void SetBiome(int x, int y, int z, string biome)
         {
             RefuseLegacy();
-            var (section, _) = Locate(x, y, z);
-            var container = section.Biomes
-                ?? throw new NbtException($"section Y={y >> 4} has no biome data");
-            container.Set(BiomeIndex(x, y, z), biome);
+            var (container, index) = BiomeSlot(x, y, z);
+            container.Set(index, biome);
+        }
+
+        /// <summary>Set the biome of the whole 4x4x4 cell holding a
+        /// position, in either kind of chunk: its one entry before 26.4, its
+        /// 64 blocks' from it. Returns how many entries it wrote, 1 or 64.
+        /// Throws where <see cref="GetBiome"/> would.</summary>
+        public int SetBiomeCell(int x, int y, int z, string biome)
+        {
+            RefuseLegacy();
+            var (container, index) = BiomeSlot(x, y, z);
+            if (!BlockBiomes)
+            {
+                container.Set(index, biome);
+                return 1;
+            }
+            return container.SetMany(CellBlocks(x >> 2, (y & 15) >> 2, z >> 2), biome);
         }
 
         // -- light ---------------------------------------------------------

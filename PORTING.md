@@ -208,6 +208,47 @@ map** — see the first trap below; `Dictionary<K,V>` does not qualify.
   tag is re-emitted only for a legacy entry going back into a legacy chunk,
   never across codecs. `modern.json` and `block_defaults.json` pin all of
   it.
+- **A 26.4 section's biomes are one a block, and its count is the chunk's
+  DataVersion.** From 5116 (`ChunkBlocks.BlockBiomesDataVersion`, 26.4's
+  `MoveNoiseBiomesFix`) `biomes` holds 4096 entries in the blocks' own
+  order (y, then z, then x, index `y*256 + z*16 + x`), where before it held
+  64, one a 4x4x4 cell; what a cell held moved to `noise_biomes`, and the
+  chunk's `Status` became `status`. The chunk's DataVersion decides all
+  three, chunk by chunk (`ChunkBlocks.BlockBiomes`), never the section's
+  array length: a 4096-entry array read as 64 entries reconciles at 33 bits,
+  which the old width search took and answered a biome from. So
+  `Packing.InferBits` tries only the widths a container of that count is
+  ever written at -- from what its palette needs to what `count` distinct
+  entries would need, 4 to 12 for blocks, 1 to 6 a cell, 1 to 12 a block --
+  and refuses anything else. A chunk at `status` empty, structure_starts,
+  structure_references or noise_biomes, the statuses before the game's
+  biomes step (where the game's upgrade leaves every chunk an older game
+  saved), has no biomes a block yet: what it stores under `biomes` is a
+  placeholder, all plains, so every section's `Biomes` is null and
+  `BiomesPending` says why; a read throws and `GetNoiseBiome` reads the
+  cells. `noise_biomes` is read-only, a write throwing
+  `ReadOnlyChunkException`. Every writer keeps its meaning in both kinds of
+  chunk: `SetBiomeCell` and the world's `SetBiome` write the cell's 64
+  blocks, `FillBiome` every block of each covered cell, collapsing a whole
+  section as before, and a paste each block its own -- each counted in
+  cells, each written by ascending block index or first-seen palette slot,
+  a total order. `PalettedContainer.SetMany` unpacks before the palette
+  grows, since the array is packed at the width the palette had.
+  `v26_4.json` pins it over the game's own 26.4 chunks, and its
+  `block_biomes` over a world played across the update.
+- **A chunk built from nothing is built by its own DataVersion, and
+  stamped with one whose chunk the game has written.** `EmptyChunk` builds
+  `EmptyChunkMinDataVersion` (26.2) to `EmptyChunkMaxDataVersion` (26.4):
+  from `BlockBiomesDataVersion` the status is `status`, the last key of the
+  compound, where before it is `Status`, the first -- the game keeps a
+  chunk's keys in a hash map, and the renamed key hashes to the other end
+  -- and a section of one biome is its palette alone at either resolution.
+  `CreateChunks` stamps with `EmptyChunkStamp`, the newest of
+  `EmptyChunkDataVersions` (4903, 5023, 5136, the fixtures' own) not newer
+  than `level.dat`'s: a world between two of them takes the older, and one
+  newer than 26.4 takes 26.4's, which the game upgrades on load; one older
+  than 26.2 is refused. `chunk_creation.json` runs it over all three
+  fixture worlds.
 - **All string comparison and sorting is ordinal.** `BlockState` sorts
   property keys to build its identity and its string form; C#'s
   culture-aware `string.CompareTo` will disagree with the corpus in some
@@ -398,7 +439,19 @@ fixture in `../modern/`: its `chunks` say what each stored palette entry
 looks like and what it decodes to, its `surfaces` read all four heightmaps
 before any edit, its `steps` walk the codec's list transitions, and its
 `palettes_after` and digests check the forms and the bytes the edits left
-behind; run `chunk_deletes.json` over the same world plus the
+behind; run `v26_4.json` the same way over the 26.4 fixture in
+`../v26_4/`, the same four chunks as 26.4 re-saved them, with the same
+script, and check besides that its `region` comes back byte for byte, that
+each chunk's status is stored under the key its `biomes` entry's
+`status_key` names and reads finished, each section's biomes a block, and
+the `biome_reads`; then build its
+`block_biomes` world -- the 26.4 fixture with one chunk replaced by the
+26.3 fixture's and one made by the rule its `assembly` states, at the
+game's noise_biomes step, checked by their `inputs` digests before
+anything is read -- and check each section's biomes at its chunk's
+resolution, the `reads` of each block's biome and each cell's noise biome,
+the `widths` a container is read at, its `steps` and what they leave
+behind, and the bytes; run `chunk_deletes.json` over the same world plus the
 two sidecar files it ships, and check the whole-file digests; load the
 `.schem` goldens against `schem/expected.json`, including the pre-rotated
 golden, and `sample.nbt` and `sample.litematic`, which a port also writes from
@@ -419,7 +472,7 @@ bytes, not just the tree — and the text written back, then write every one
 of its binary tags and compare the text. Its strings are JSON strings but
 for those holding a lone surrogate, which come as code points, since .NET's
 JSON reader refuses an unpaired surrogate escape. Run `chunk_creation.json`'s
-two scripts over copies of the two fixture worlds as their `assembly` says --
+three scripts over copies of the three fixture worlds as their `assembly` says --
 `create_chunks` with every outcome (built, left finished, left unfinished, a
 new region file, a dimension never visited, a world stamped newer and one
 older), a build over what it made -- and check each step's report, the blocks
@@ -489,7 +542,8 @@ reference; a corpus change always appears as a reviewed diff.
 
 The read path a mesher needs is already the library's shape — keep it:
 per-section **palette + packed indices** (`section.blocks.palette`,
-`.indices()`, biomes at 4×4×4, `section.block_light()` / `sky_light()`
+`.indices()`, biomes at 4×4×4 or, in a 26.4 chunk, one a block
+(`BlockBiomes`), `section.block_light()` / `sky_light()`
 returning per-cell levels or null), heightmaps as lookups, and
 `Schematic.indices()` + `palette` for paste previews. Point lookups exist
 for convenience; nothing in the app should iterate a chunk block-by-block

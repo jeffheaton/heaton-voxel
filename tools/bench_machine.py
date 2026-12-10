@@ -144,7 +144,7 @@ the result less its timings and the corner the test server drew for its own
 test, once nothing is found.
 
 **Making the seeded world** (``--make-seeded DIR [--away]``,
-:func:`seeded_world`): a padded copy of ``fixtures/modern/`` holding a
+:func:`seeded_world`): a padded copy of ``fixtures/v26_4/`` holding a
 hopper run written by ``Builder.machine`` at ``run`` and
 ``examples/circuits.py``'s frame-and-cart sample, made in a new directory,
 each box printed with the ``--seeded`` command that runs it -- the one
@@ -159,7 +159,7 @@ asks the game what it makes of them, and is the one
 ``fixtures/machines/seeded/away.json`` is vendored by.
 
 **Making the slices' world** (``--make-slices DIR``, :func:`slices_world`):
-a padded copy of ``fixtures/modern/`` into which the catalog's three
+a padded copy of ``fixtures/v26_4/`` into which the catalog's three
 slices -- ``HopperRun``, ``RetractableBridge`` and ``LampSwitch``, each its
 catalog sample -- are written by ``Builder.machine`` at the default
 ``proof=``, each at ``run`` or refused as the writer refuses, then
@@ -177,7 +177,7 @@ by. It is the one run that hands the game the writer's own bytes of a
 machine that moves, and works it there.
 
 **Making the machines' world** (``--make-machines DIR``,
-:func:`machines_world`): a padded copy of ``fixtures/modern/`` into which
+:func:`machines_world`): a padded copy of ``fixtures/v26_4/`` into which
 the catalog's item sorter of three kinds and its 2x2 piston door are written
 by ``Builder.machine`` at the default ``proof=``, each at ``run`` at an
 interior site or refused as the writer refuses, then ``finish()``, made in a
@@ -194,7 +194,7 @@ vendored by. It reads counts and states and no tick of the sort, so it says
 nothing of the order the game ticks the sorter's hoppers in.
 
 **Making the clocks' world** (``--make-clocks DIR``, :func:`clocks_world`):
-a padded copy of ``fixtures/modern/`` into which the catalog's switched
+a padded copy of ``fixtures/v26_4/`` into which the catalog's switched
 lights of four lamps, repeater clock at delays (4, 4), hopper clock of five
 items, night lights of five lamps and daylight clock are written by
 ``Builder.machine`` at the default ``proof=``, each at ``run`` at an
@@ -213,7 +213,7 @@ sky's machines are read two beats after each change of the clock, never at
 a tick of their own.
 
 **Making the doors' world** (``--make-doors DIR``, :func:`doors_world`): a
-padded copy of ``fixtures/modern/`` into which the catalog's iron hatch of
+padded copy of ``fixtures/v26_4/`` into which the catalog's iron hatch of
 width 1, its hidden door, its 3x3 piston door and its combination lock at
 dial 0 and key 0 are written by ``Builder.machine`` at the default
 ``proof=``, each at ``run`` -- the two piston doors at interior sites,
@@ -235,7 +235,7 @@ its key is ``fixtures/machines/locks.json``'s, whose scenario wakes the
 box; the seeded run shows only that the game keeps it as written.
 
 **Making the farms' world** (``--make-farms DIR``, :func:`farms_world`):
-a padded copy of ``fixtures/modern/`` into which the catalog's smelter
+a padded copy of ``fixtures/v26_4/`` into which the catalog's smelter
 array of three units, its cane farm of three columns and its pumpkin farm
 of one unit are written by ``Builder.machine`` at the default ``proof=``,
 each at ``run`` -- the two farms at interior sites, chosen and checked by
@@ -260,7 +260,7 @@ again need not repeat the one vendored tick for tick, and is held only to
 what the command asks.
 
 **Making the flyers' world** (``--make-flyers DIR``, :func:`flyers_world`):
-a copy of ``fixtures/modern/`` padded wider than the others
+a copy of ``fixtures/v26_4/`` padded wider than the others
 (:data:`FLYERS_PADDING`), a worksite opened over it, and through that
 worksite's ``site.builder()`` the catalog's level flying machine of
 distance 3 in slime, its upright one of distance 3 in honey, resting low,
@@ -286,7 +286,7 @@ after each lever, and its box back at 0 as at ``first``: the one
 ``fixtures/machines/seeded/flyers.json`` is vendored by.
 
 **Making the passages' world** (``--make-passages DIR``,
-:func:`passages_world`): a copy of ``fixtures/modern/`` padded as the
+:func:`passages_world`): a copy of ``fixtures/v26_4/`` padded as the
 others are, and the catalog's Jeb door, vault door, painting door and book
 key's door, with a lamp of the book key's whose dial lectern stands at a
 wrong page, written by ``Builder.machine`` at the default ``proof=``, each
@@ -316,7 +316,7 @@ refuses a wrong page rests on ``fixtures/machines/bookkeys.json``
 (``book_key_p6_k7``, whose scenario wakes it).
 
 **Making the memories' world** (``--make-memories DIR``,
-:func:`memories_world`): a copy of ``fixtures/modern/`` padded with a
+:func:`memories_world`): a copy of ``fixtures/v26_4/`` padded with a
 chunk more round each machine (:data:`MEMORIES_PADDING`), and the
 catalog's flip-flop with its lamp, a latch row of three, the RAM and the
 calculator, written by ``Builder.machine`` at the default ``proof=``, each
@@ -2351,8 +2351,10 @@ AWAY_WAIT = 100
 #: Where each seeded run's result is vendored, from the repository's root.
 SEEDED_VENDOR = "fixtures/machines/seeded/hopper_run.json"
 AWAY_VENDOR = "fixtures/machines/seeded/away.json"
-#: The 26.3 fixture the seeded world is a padded copy of.
-_MODERN = os.path.join(REPO_ROOT, "fixtures", "modern")
+#: The 26.4 fixture the seeded worlds are padded copies of: four chunks
+#: JeffWorld saved, the same four as ``fixtures/modern/`` holds as 26.3
+#: saved them, whose ground every seeded site stands on unchanged.
+_MODERN = os.path.join(REPO_ROOT, "fixtures", "v26_4")
 #: The entity types :func:`stand_away` moves, each an occupant's: the two
 #: item frames, and the minecarts.
 _FRAME_KINDS = tuple(Occupant.item_frame(None, on="north", glow=glow).kind
@@ -2386,7 +2388,7 @@ def _frame_and_cart() -> Circuit:
 def seeded_world(directory, *, away=False) -> tuple:
     """The seeded world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, a
     hopper run cased in stone written by ``Builder.machine`` on
     :data:`SEEDED_RUN_AT` at ``run``, from the shipped table, and
@@ -2604,7 +2606,7 @@ def _slice_cells(name: str, placed) -> dict:
 def slices_world(directory) -> dict:
     """The slices' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh,
     each slice of the catalog -- its sample, ``catalog.samples`` -- written
     by ``Builder.machine`` at the default ``proof=`` on its floor block of
@@ -2851,7 +2853,7 @@ def _machine_cells(name: str, placed, rule) -> dict:
 def machines_world(directory) -> dict:
     """The machines' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     item sorter of :data:`MACHINES_KINDS` kinds and the 2x2 piston door --
     each its catalog sample (:func:`_machine_rule`) -- written by
@@ -3150,7 +3152,7 @@ def _clock_cells(name: str, placed, rule) -> dict:
 def clocks_world(directory) -> dict:
     """The clocks' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     switched lights of four lamps, the repeater clock at delays (4, 4), the
     hopper clock of five items, the night lights of five lamps and the
@@ -3657,7 +3659,7 @@ def _check_sites(save, planned, world: str) -> None:
 def doors_world(directory) -> dict:
     """The doors' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     iron hatch of width 1, the hidden door, the 3x3 piston door and the
     combination lock at dial 0 and key 0 -- each its catalog sample
@@ -3916,7 +3918,7 @@ def _farm_cells(name: str, placed, rule) -> dict:
 def farms_world(directory) -> dict:
     """The farms' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     smelter array of three units, the cane farm of three columns and the
     pumpkin farm of one unit -- each its catalog sample (:func:`_farm_rule`)
@@ -4335,7 +4337,7 @@ def _flyer_cells(placed, rule) -> dict:
 def flyers_world(directory) -> dict:
     """The flyers' world, made in ``directory``, which must not be there or
     must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`FLYERS_PADDING`) and saved; then a worksite,
     :data:`FLYERS_WORKSITE`, opened over the padding, and through its
     ``site.builder()`` the level flyer of distance 3 in slime, the upright
@@ -4685,7 +4687,7 @@ def _passage_finding(line: str, machine) -> str | None:
 def passages_world(directory) -> dict:
     """The passages' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`SEEDED_PADDING`) and saved; then, loaded afresh, the
     Jeb door, the vault door, the painting door, the book key's door and
     the book key's lamp at a wrong page -- each its rule of
@@ -5076,7 +5078,7 @@ def _lamps_box(cells) -> tuple:
 def memories_world(directory) -> dict:
     """The memories' world, made in ``directory``, which must not be there
     or must be an empty directory (``NBTError`` otherwise):
-    ``fixtures/modern/``'s ``level.dat`` and region, padded with finished
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
     air chunks (:data:`MEMORIES_PADDING`) and saved; then, loaded afresh,
     the flip-flop, a latch row of three, the RAM and the calculator --
     each its rule of :func:`memory_rule` -- written by ``Builder.machine``

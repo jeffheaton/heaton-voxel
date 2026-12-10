@@ -55,7 +55,7 @@ from heaton_voxel.nbt import (NBTError, TagByte, TagCompound, TagFloat, TagInt,
 from heaton_voxel.schem import Schematic
 from heaton_voxel.snbt import to_snbt
 
-DV = 5023
+DV = 5136
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: Where the vendored family fixtures are committed.
@@ -797,7 +797,7 @@ class CaseTests(unittest.TestCase):
             (dict(layout="not a schematic"), "Schematic"),
             (dict(layout=entity_layout), "entity 0 does not read"),
             (dict(layout=chest_layout), "the block entity at (0, 1, 0) is a "
-             "minecraft:chest block entity as stored at DataVersion 5023, which no "
+             "minecraft:chest block entity as stored at DataVersion 5136, which no "
              "case here reads"),
             (dict(frames=[("up", False)]), "frame"),
             (dict(frames=[("south", 1)]), "frame"),
@@ -898,7 +898,7 @@ class CaseTests(unittest.TestCase):
             (dict(placed="0" * 64), "digests to"),
             (dict(pin="pin"), "pin"),
             (dict(layout=chest), "the block entity at (0, 0, 0) is a "
-             "minecraft:chest block entity as stored at DataVersion 5023, which no "
+             "minecraft:chest block entity as stored at DataVersion 5136, which no "
              "case here reads"),
             (dict(layout="layout"), "Schematic"),
             (dict(facing="up"), "frame"),
@@ -1040,7 +1040,7 @@ class DigestTests(unittest.TestCase):
         with self.assertRaises(NBTError) as caught:
             sc.schematic_digest(chest)
         self.assertIn("the block entity at (0, 1, 0) is a minecraft:chest block entity "
-                      "as stored at DataVersion 5023, which no case here reads",
+                      "as stored at DataVersion 5136, which no case here reads",
                       str(caught.exception))
         chest.set_block_entity(0, 1, 0, Contents.chest().nbt(DV))
         self.assertNotEqual(sc.schematic_digest(chest), sc.schematic_digest(lamp_line()))
@@ -2148,7 +2148,7 @@ def refusal(test, call, *words) -> str:
 
 class ContentsCaseTests(unittest.TestCase):
     """Layouts holding block entities and entities, built here as the
-    contents values write them at 26.3 (``Contents.nbt``,
+    contents values write them at 26.4 (``Contents.nbt``,
     ``Occupant.nbt``): a layout digests to what its contents hold as the
     game reads them (``Contents.read``, ``Occupant.read``), a raw read or
     one at a DataVersion nothing was read from the game at is refused
@@ -2200,7 +2200,7 @@ class ContentsCaseTests(unittest.TestCase):
         self.assertEqual(layout_text(floor).splitlines()[0], "heaton-voxel circuit layout 1")
 
     def test_the_pin_is_of_what_is_meant_not_of_a_games_bytes(self):
-        """The block entities 26.2 stores, read at 26.2, pin the layout 26.3's
+        """The block entities 26.2 stores, read at 26.2, pin the layout 26.4's
         pin: a layout's digest says what it holds, which both games read
         alike, never the bytes either writes. The renderings differ, which
         ``rendering_digest`` says (below)."""
@@ -2249,9 +2249,9 @@ class ContentsCaseTests(unittest.TestCase):
         layout.entities[0]["unread"] = TagByte(1)
         message = refusal(self, lambda: sc.schematic_digest(layout),
                           "the block entity at (0, 1, 0) is a minecraft:hopper block "
-                          "entity as stored at DataVersion 5023, which no case here reads",
+                          "entity as stored at DataVersion 5136, which no case here reads",
                           "the entity at (1, 1, 1) is a minecraft:item_frame as stored "
-                          "at DataVersion 5023, which no case here reads")
+                          "at DataVersion 5136, which no case here reads")
         self.assertNotIn("(1, 1, 0)", message)
         pig = stocked(entities=False)
         pig.entities.append(TagCompound({"id": TagString("minecraft:pig")}))
@@ -2270,22 +2270,26 @@ class ContentsCaseTests(unittest.TestCase):
                                               frames=FRAMES[:1])), 1)
 
     def test_a_dataversion_nothing_was_read_at_is_refused(self):
-        """What a block entity holds was read from the game at 26.2 and 26.3,
-        and an entity only inside 26.3's test server: anything stored at
-        another DataVersion is refused, naming where it was read."""
+        """What a block entity holds was read from the game at 26.2, 26.3
+        and 26.4, and an entity only inside 26.4's test server: anything
+        stored at another DataVersion is refused, naming where it was read:
+        at 26.3's an entity is refused while the block entities beside it
+        are read."""
         older = stocked(DV, entities=False)
         older.data_version = 4671
         refusal(self, lambda: sc.schematic_digest(older),
                 "the block entity at (0, 1, 0) is a hopper stored at DataVersion "
                 "4671, and what a hopper holds was read from the game only at "
-                "DataVersion 4903 (26.2) and 5023 (26.3)",
+                "DataVersion 4903 (26.2), 5023 (26.3) and 5136 (26.4)",
                 "the block entity at (1, 1, 0) is a chest stored at DataVersion 4671")
-        framed = stocked(4903, entities=False)
+        framed = stocked(5023, entities=False)
         framed.entities.append(frame_holds().nbt(DV, cell=(1, 1, 1)))
-        refusal(self, lambda: sc.schematic_digest(framed),
-                "the entity at (1, 1, 1) is an item frame stored at DataVersion "
-                "4903, and what an item frame holds was read from the game only at "
-                "DataVersion 5023 (26.3), inside its test server")
+        message = refusal(
+            self, lambda: sc.schematic_digest(framed),
+            "the entity at (1, 1, 1) is an item frame stored at DataVersion "
+            "5023, and what an item frame holds was read from the game only at "
+            "DataVersion 5136 (26.4), inside its test server")
+        self.assertNotIn("the block entity at", message)
         framed.entities.clear()
         self.assertEqual(sc.schematic_digest(framed),
                          sc.schematic_digest(stocked(DV, entities=False)))
@@ -3913,7 +3917,7 @@ class VerdictTests(unittest.TestCase):
         grown, = records["bench.random_tick"]
         self.assertEqual((grown.verdict, grown.deterministic, grown.held, grown.copies,
                           grown.wake_changes, grown.measures, grown.game),
-                         ("pass", False, 10, 10, 0, {"grown": 31}, "26.3"))
+                         ("pass", False, 10, 10, 0, {"grown": 31}, "26.4"))
         ungrown, = records["bench.random_tick_twin"]
         self.assertEqual((ungrown.verdict, ungrown.held, ungrown.copies,
                           ungrown.measures), ("fail", 0, 10, {"grown": None}))
@@ -3926,7 +3930,7 @@ class VerdictTests(unittest.TestCase):
                                   record.copies, record.wake_changes, record.measures,
                                   record.scenario, record.game),
                                  ("pass", True, 2720, 2720, 0, {"dark": 6, "lit": 2},
-                                  toggle().digest(), "26.3"))
+                                  toggle().digest(), "26.4"))
         twin, = records["bench.lamp_line_twin"]
         self.assertEqual((twin.verdict, twin.held, twin.copies), ("fail", 0, 2720))
         rest, = records["bench.observer_rest"]
@@ -4366,7 +4370,8 @@ def local_fixture() -> dict:
                    "box": [[0, 60, 0], [10, 62, 11]],
                    "frame": {"origin": [0, 59, 0], "facing": "south",
                              "mirrored": False},
-                   "chunks": {"0,0": 5023}, "level_dat": 5023, "site": [0, 59, 0],
+                   "chunks": {"0,0": proven.DATA_VERSION},
+                   "level_dat": proven.DATA_VERSION, "site": [0, 59, 0],
                    "command": "bench_machine.py FlatWorld --box 0 60 0 10 62 11 "
                               "--record lamp.json"},
         "cases": [fixture_case(rule="lamp", scenario_name="on_off",

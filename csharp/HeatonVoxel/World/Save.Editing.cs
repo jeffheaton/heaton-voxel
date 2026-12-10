@@ -614,9 +614,13 @@ namespace HeatonVoxel.World
                        keepLoaded);
 
         /// <summary>The biome at global coordinates, or null if not
-        /// available. Takes block coordinates, but biomes are stored per
-        /// 4x4x4 cell, so the four blocks either side of any coordinate
-        /// share an answer.</summary>
+        /// available. Takes block coordinates, and answers at the chunk's own
+        /// resolution: before 26.4 biomes are stored per 4x4x4 cell, so the
+        /// blocks of a cell share an answer; from it, per block
+        /// (ChunkBlocks.BlockBiomes), and the blocks of one cell may differ.
+        /// Null too for a 26.4 chunk the game has not made biomes a block
+        /// for yet (Section.BiomesPending): its noise biomes are not
+        /// answered in their place.</summary>
         public string? GetBiome(int x, int y, int z, string? dimension = null)
         {
             var dim = Dimension(dimension);
@@ -639,16 +643,21 @@ namespace HeatonVoxel.World
             {
                 return null;
             }
-            catch (NbtException)  // section carries no biome container
+            catch (NbtException)  // no biome container, or none made yet
             {
                 return null;
             }
         }
 
         /// <summary>Set the biome cell containing a block — a whole 4x4x4
-        /// cell, not one block; there is no finer granularity in the format.
-        /// Use FillBiome when the area matters, so the return value
-        /// describes the real extent. False if it cannot be set.</summary>
+        /// cell, not one block, in every chunk. Before 26.4 there is no finer
+        /// granularity in the format; a 26.4 chunk stores a biome a block,
+        /// and the cell's 64 blocks are written alike
+        /// (ChunkBlocks.SetBiomeCell), so the call means the same in both
+        /// kinds of chunk. Use FillBiome when the area matters, so the return
+        /// value describes the real extent. False if it cannot be set,
+        /// a 26.4 chunk whose biomes the game has not made yet
+        /// included.</summary>
         public bool SetBiome(int x, int y, int z, string biome,
                              string? dimension = null)
         {
@@ -658,7 +667,7 @@ namespace HeatonVoxel.World
                 var accessor = dim.WritableBlocks(x >> 4, z >> 4);
                 if (accessor == null)
                     return false;
-                accessor.SetBiome(x & 15, y, z & 15, biome);
+                accessor.SetBiomeCell(x & 15, y, z & 15, biome);
             }
             catch (ArgumentOutOfRangeException)
             {
@@ -679,7 +688,14 @@ namespace HeatonVoxel.World
         /// covers cells 0 and 1, which is blocks 0 through 7. The box
         /// actually written is reported as WrittenBox rather than left
         /// implicit. This is a genuine 3D box, not a column operation:
-        /// biomes vary with height (that is how cave biomes work).</summary>
+        /// biomes vary with height (that is how cave biomes work).
+        ///
+        /// Every chunk is written at its own resolution and counted the
+        /// same way: a 26.4 chunk stores a biome a block
+        /// (ChunkBlocks.BlockBiomes), and every block of each cell the box
+        /// covers is written, while the counts stay in cells. A 26.4 chunk
+        /// the game has not made biomes for yet is not written, its cells
+        /// counted in CellsOutOfRange (Section.BiomesPending).</summary>
         public BiomeFillResult FillBiome(
             (int X, int Y, int Z) corner1, (int X, int Y, int Z) corner2, string biome,
             string? dimension = null, bool prune = true, bool keepLoaded = false)
@@ -765,8 +781,9 @@ namespace HeatonVoxel.World
                 var container = section?.Biomes;
                 if (container == null)
                 {
-                    // Above or below what this chunk stores, or a section
-                    // that carries blocks but no biome container.
+                    // Above or below what this chunk stores, a section that
+                    // carries blocks but no biome container, or a 26.4
+                    // chunk's whose biomes the game has not made yet.
                     int sectionBase = sectionY * 4;
                     int overlap = Math.Min(cy1, sectionBase + 3)
                                   - Math.Max(cy0, sectionBase) + 1;
@@ -782,7 +799,8 @@ namespace HeatonVoxel.World
                     && lcz0 == 0 && lcz1 == 3)
                 {
                     // The whole section is inside the box: collapse it
-                    // instead of rewriting 64 indices.
+                    // instead of rewriting every index, at either
+                    // resolution.
                     container.FillAll(biome);
                     result.SectionsReplaced++;
                     written += Packing.BiomesPerSection;
@@ -791,11 +809,30 @@ namespace HeatonVoxel.World
 
                 // Cells are ordered y, then z, then x, same as blocks.
                 var positions = new List<int>();
+                int cells = 0;
                 for (int lcy = lcy0; lcy <= lcy1; lcy++)
                     for (int lcz = lcz0; lcz <= lcz1; lcz++)
                         for (int lcx = lcx0; lcx <= lcx1; lcx++)
-                            positions.Add(lcy * 16 + lcz * 4 + lcx);
-                written += container.SetMany(positions, biome);
+                        {
+                            cells++;
+                            if (accessor.BlockBiomes)
+                                positions.AddRange(ChunkBlocks.CellBlocks(lcx, lcy, lcz));
+                            else
+                                positions.Add(lcy * 16 + lcz * 4 + lcx);
+                        }
+                if (accessor.BlockBiomes)
+                {
+                    // A biome a block: every block of each cell, ascending,
+                    // so the order written is the blocks' own. Counted in
+                    // cells.
+                    positions.Sort();
+                    container.SetMany(positions, biome);
+                    written += cells;
+                }
+                else
+                {
+                    written += container.SetMany(positions, biome);
+                }
                 if (prune)
                     container.Prune();
             }
@@ -1445,8 +1482,10 @@ namespace HeatonVoxel.World
         /// a world can be built on past the ground the game has generated --
         /// the twin of create_chunks. y is ignored; a chunk the world holds
         /// is left as it stands and named; a vanilla dimension never visited
-        /// is made; the chunks are stamped with the world's DataVersion, or
-        /// 26.3's for a newer world, and a world older than 26.2 is
+        /// is made; the chunks are stamped with the newest DataVersion of a
+        /// finished chunk the library has read off the game -- 26.2's, 26.3's
+        /// or 26.4's -- not newer than the world's (ChunkBlocks.EmptyChunkStamp),
+        /// 26.4's for a newer world, and a world older than 26.2 is
         /// refused.</summary>
         public ChunkCreateResult CreateChunks(
             (int X, int Y, int Z) corner1, (int X, int Y, int Z) corner2,
@@ -1487,7 +1526,7 @@ namespace HeatonVoxel.World
                     + $"oldest finished chunk this library has read "
                     + $"({ChunkBlocks.EmptyChunkMinDataVersion}, 26.2); open it in a "
                     + "current Minecraft first");
-            int version = Math.Min(stamp, ChunkBlocks.EmptyChunkMaxDataVersion);
+            int version = ChunkBlocks.EmptyChunkStamp(stamp);
 
             int x0 = Math.Min(corner1.X, corner2.X), x1 = Math.Max(corner1.X, corner2.X);
             int z0 = Math.Min(corner1.Z, corner2.Z), z1 = Math.Max(corner1.Z, corner2.Z);

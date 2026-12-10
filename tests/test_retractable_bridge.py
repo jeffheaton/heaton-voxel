@@ -25,7 +25,7 @@ any of them, which reruns its family in the game, fails here by name.
   the frame, one row up, with the frame's turn of each state, its port,
   net, volume and stroke moving with them; the eight are eight layouts and
   one layout digest; the identity of the layout text,
-  ``schematic_digest(c.to_schematic(5023)) == c.layout_digest()``
+  ``schematic_digest(c.to_schematic(5136)) == c.layout_digest()``
   unplaced and ``placed_digest()`` placed; the schematic route laying the
   layout the circuit's own turn places, each case positional; and the feed
   by the static signal model, which is the oracle here and says so: with
@@ -75,14 +75,15 @@ any of them, which reruns its family in the game, fails here by name.
 * ``ShippedTests`` hold what the game answered for the bridge, read from
   the shipped ``proven.py`` and its family's fixture,
   ``fixtures/machines/pistons.json``, which the game's run of 2026-11-29
-  wrote, nothing patched: ``run, 26.3`` in every frame at interior sites
-  of hash classes 0, 137 and 255, and ``static`` at a seamed residue it
-  did not run at, naming the shifts; the twin failed in every frame and
-  every copy, at the deck's cell after ``retracted``; ``extended`` and
-  ``retracted`` each an ``int``, 3, in all eight frames, every copy held
-  and the wake changing nothing; and the rule's declared stroke against
-  the travels each record shows, its piston extending by the pose ``out``
-  and, since it declares its return, retracting by ``back``.
+  wrote and its run in 26.4 wrote again, nothing patched: ``run, 26.4``
+  in every frame at interior sites of hash classes 0, 137 and 255, and
+  ``static`` at a seamed residue it did not run at, naming the shifts;
+  the twin failed in every frame and every copy, at the deck's cell after
+  ``retracted``; ``extended`` and ``retracted`` each an ``int``, 3, in
+  all eight frames, every copy held and the wake changing nothing; and
+  the rule's declared stroke against the travels each record shows, its
+  piston extending by the pose ``out`` and, since it declares its return,
+  retracting by ``back``.
 
 The writer's and the example's tests patch the verdict table, so the
 shipped one, which a rerun of the family moves, is read only by
@@ -112,7 +113,10 @@ sys.path.insert(0, os.path.join(_ROOT, "examples"))
 import lamp_switch  # noqa: E402
 import retractable_bridge  # noqa: E402
 
-from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.blocks import (  # noqa: E402
+    BLOCK_BIOMES_DATA_VERSION,
+    BlockState,
+)
 from heaton_voxel.craft import redstone  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.build import Builder  # noqa: E402
@@ -157,8 +161,8 @@ from tests.test_blocks import SequenceAssertions  # noqa: E402
 #: Where a placement is laid: no origin is special.
 ORIGIN = (-41, 70, 12)
 
-#: The DataVersion its schematics are written at: 26.3's.
-DATA_VERSION = 5023
+#: The DataVersion its schematics are written at: 26.4's.
+DATA_VERSION = 5136
 
 STONE = "minecraft:stone"
 SMOOTH = "minecraft:smooth_stone"
@@ -167,6 +171,14 @@ PLAIN = "minecraft:piston[extended=false,facing=up]"
 DOT = ("minecraft:redstone_wire[east=none,north=none,power=0,south=none,"
        "west=none]")
 LEVER_OFF = "minecraft:lever[face=floor,facing=north,powered=false]"
+
+def _status_key(chunk) -> str:
+    """The key a chunk's status is stored under: ``status`` from 26.4's
+    MoveNoiseBiomesFix (DataVersion 5116) and ``Status`` before it, as the
+    reader reads it by the chunk's own DataVersion."""
+    return ("status" if int(chunk.data["DataVersion"])
+            >= BLOCK_BIOMES_DATA_VERSION else "Status")
+
 
 #: The named cells, local (across, up, out), designed facing south.
 DECK, HOME, PISTON = (0, -1, 0), (0, -2, 0), (0, -3, 0)
@@ -788,7 +800,7 @@ class FrameTests(SequenceAssertions):
                                  .layout_digest(), TWIN_DIGEST)
 
     def test_the_identity_of_the_layout_text_in_eight_frames(self):
-        """``schematic_digest(c.to_schematic(5023))`` is ``c.layout_digest()``
+        """``schematic_digest(c.to_schematic(5136))`` is ``c.layout_digest()``
         unplaced and ``placed_digest()`` placed, in every frame, for the
         bridge and its twin: the digest a verdict is looked up by is the
         digest of the structure the game is given."""
@@ -1085,7 +1097,7 @@ class MotionTests(MachineSceneCase):
         dig_trench(save, placed)
         x, _, z = placed.world_cell(STAND)
         chunk = save.dimension().chunk(x >> 4, z >> 4)
-        chunk.data["Status"] = TagString("minecraft:features")
+        chunk.data[_status_key(chunk)] = TagString("minecraft:features")
         with self.assertRaises(NBTError) as caught:
             self.BRIDGE.crossing(placed, save)
         self.assertEqual(
@@ -1093,7 +1105,7 @@ class MotionTests(MachineSceneCase):
             f"crossing walks blocks that are not there yet, which it would "
             f"read as air: chunk ({x >> 4}, {z >> 4}) is only partly "
             f"generated (minecraft:features)")
-        chunk.data["Status"] = TagString("minecraft:full")
+        chunk.data[_status_key(chunk)] = TagString("minecraft:full")
         self.assertEqual(self.BRIDGE.crossing(placed, save), [])
 
     def test_a_box_over_chunks_that_are_not_there_is_refused(self):
@@ -1552,7 +1564,7 @@ class ExampleTests(_PatchedTables):
 #: The pistons family's fixture, and the command that writes it again.
 PISTONS = os.path.join(_ROOT, "fixtures", "machines", "pistons.json")
 RERUN = ("to run the family again: python tools/probe_machines.py --version "
-         "26.3 --rule RetractableBridge")
+         "26.4 --rule RetractableBridge")
 
 #: The twin's failure, the same in every frame since it is said in the
 #: cells its scenario was written in: after ``retracted`` the deck's cell
@@ -1620,7 +1632,7 @@ class ShippedTests(unittest.TestCase):
     def look(self, made: Circuit, facing: str, mirrored: bool, corner):
         """What the writer looks up for ``made`` placed facing ``facing``,
         mirrored or not, the low corner of its cells at ``corner``, in a
-        26.3 world before it reads a chunk: ``proof_of`` over the shipped
+        26.4 world before it reads a chunk: ``proof_of`` over the shipped
         tables."""
         turned = made.turned(Frame((0, 0, 0), facing, mirrored=mirrored))
         origin = tuple(want - have
@@ -1636,7 +1648,7 @@ class ShippedTests(unittest.TestCase):
 
     def test_the_bridge_is_run_at_classes_0_137_and_255_in_every_frame(self):
         """At an interior site of hash class 0, 137 and 255, in each of the
-        eight frames, the bridge is ``run, 26.3``: its verdict at that
+        eight frames, the bridge is ``run, 26.4``: its verdict at that
         frame passed its one scenario, ``toggle``, at every class, and the
         lookup names the site's."""
         made = self.BRIDGE.circuit()
@@ -1648,7 +1660,7 @@ class ShippedTests(unittest.TestCase):
                      verdict.positional, verdict.rule, verdict.family,
                      verdict.game, verdict.data_version),
                     ("pass", None, proven.ALL_CLASSES, True,
-                     "retractable_bridge", "pistons", "26.3", DATA_VERSION))
+                     "retractable_bridge", "pistons", "26.4", DATA_VERSION))
                 self.assertEqual(verdict.placed, made.turned(
                     Frame((0, 0, 0), facing, mirrored=mirrored))
                     .placed_digest(), RERUN)
@@ -1664,10 +1676,10 @@ class ShippedTests(unittest.TestCase):
                         (found.level, found.game, found.facing, found.mirrored,
                          found.digest, found.site_class, found.classes,
                          found.scenarios, found.failed),
-                        ("run", "26.3", facing, mirrored, LAYOUT_DIGEST,
+                        ("run", "26.4", facing, mirrored, LAYOUT_DIGEST,
                          index, 256, ("toggle",), None), str(found))
                     self.assertTrue(str(found).startswith(
-                        f"run, 26.3: the game ran this exact layout "
+                        f"run, 26.4: the game ran this exact layout "
                         f"{turn_words(facing, mirrored)}, "), str(found))
 
     def test_a_seamed_site_it_did_not_run_at_is_static(self):

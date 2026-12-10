@@ -34,7 +34,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.blocks import (  # noqa: E402
+    BLOCK_BIOMES_DATA_VERSION,
+    BlockState,
+)
 from heaton_voxel.craft.build import Builder  # noqa: E402
 from heaton_voxel.craft.build.machines import hidden, proven  # noqa: E402
 from heaton_voxel.craft.build.machines.circuit import (  # noqa: E402
@@ -105,6 +108,14 @@ TWIN_DIGEST = ("cb38fa1f135882132720b8c078e51657"
 #: The prototype's ``toggle`` for bookshelf leaves (``Scenario.digest``).
 TOGGLE_DIGEST = ("8eb1e15b9b73c80d6f99e4059bf55169"
                  "5befd6ac548282b788e3a1123b21a5fe")
+
+
+def _status_key(chunk) -> str:
+    """The key a chunk's status is stored under: ``status`` from 26.4's
+    MoveNoiseBiomesFix (DataVersion 5116) and ``Status`` before it, as the
+    reader reads it by the chunk's own DataVersion."""
+    return ("status" if int(chunk.data["DataVersion"])
+            >= BLOCK_BIOMES_DATA_VERSION else "Status")
 
 
 def local_cells(face: str = SHELF, leaf: str = SHELF, casing: str = STONE,
@@ -690,7 +701,7 @@ class MotionTests(MachineSceneCase):
         _, save = self.scene()
         x, _, z = placed.world_cell(NEAR)
         chunk = save.dimension().chunk(x >> 4, z >> 4)
-        chunk.data["Status"] = TagString("minecraft:features")
+        chunk.data[_status_key(chunk)] = TagString("minecraft:features")
         with self.assertRaises(NBTError) as caught:
             self.DOOR.passage(placed, save)
         self.assertEqual(

@@ -380,7 +380,7 @@ def _snapshot(world: str, regions: dict[str, str]) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--version", default="26.3", help="installed game version")
+    parser.add_argument("--version", default="26.4", help="installed game version")
     args = parser.parse_args()
     classpath, version_info = game_classpath(args.version)
     work = tempfile.mkdtemp(prefix="old-layout-probe-")

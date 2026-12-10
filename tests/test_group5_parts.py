@@ -45,7 +45,7 @@ from tests.machine_scene import MachineSceneCase  # noqa: E402
 
 PAINTING = "minecraft:painting"
 LECTERN = "minecraft:lectern"
-NEWEST = 5023
+NEWEST = 5136
 STONE = "minecraft:stone"
 AT = (0, 0, 0)
 SIDES = ("north", "south", "east", "west")
@@ -726,7 +726,7 @@ class WriterTests(MachineSceneCase):
     ``Circuit.read`` as the part it is, and verified."""
 
     def write(self, circuit: Circuit, at=(20, 63, 20), **given):
-        """``circuit`` placed at ``at`` and written into a fresh 26.3 scene
+        """``circuit`` placed at ``at`` and written into a fresh 26.4 scene
         at ``proof="static"``: ``(save, placed, result, read)``, ``read``
         the circuit ``Circuit.read`` finds in its box."""
         _, save = self.scene()

@@ -7,7 +7,7 @@ the protected ring, the name guards, the take-out and the exit status are
 that example's and held there; what is held here is what each adds -- the
 rule it makes and the arguments it hands on, its first line and its line
 after the result -- and that each session, over ``tests/machine_scene.py``'s
-5023 stone scene, reads the shipped verdict table as the writer does,
+5136 stone scene, reads the shipped verdict table as the writer does,
 nothing patched. Every site a session here writes at is an interior one
 (``scenario.site_class`` not None), found with ``site_class``; the seamed
 sites are laid at on purpose.
@@ -18,8 +18,8 @@ For each example (one class each, over :class:`_Group6Case`):
   function making the rule of its arguments, its label, its doorstep,
   every other argument handed on, and a ``then`` line made by its ``use``;
   its default ``--name`` is its label hyphenated;
-* a dry run says its first line, its proof -- ``run, 26.3``, but a toggle
-  row of four, ``tiled, 26.3`` -- and its ``use`` line, and leaves the
+* a dry run says its first line, its proof -- ``run, 26.4``, but a toggle
+  row of four, ``tiled, 26.4`` -- and its ``use`` line, and leaves the
   world's files byte for byte;
 * ``--write`` saves and accepts, and read back from disk in a fresh load
   the machine stands as its rule says at rest: ``verify`` finds nothing,
@@ -87,8 +87,8 @@ BRICKS = "minecraft:stone_bricks"
 
 #: What the shipped table says of a session at a count or layout the game
 #: ran, and at a count of a tiling it did not, first in its proof.
-RUN = "run, 26.3"
-TILED = "tiled, 26.3"
+RUN = "run, 26.4"
+TILED = "tiled, 26.4"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -266,7 +266,7 @@ class _Group6Case:
         self.assertLeftAsFound(directory, before)
 
     def test_a_write_reads_back_and_a_second_over_itself_writes_none(self):
-        """``--write``: exit 0, its first line, the proof ``run, 26.3`` and
+        """``--write``: exit 0, its first line, the proof ``run, 26.4`` and
         its ``use`` line said, saved and accepted, the manifest accepted,
         and read back the machine stands at rest as its rule says. Then a
         session over itself, under another name with ``--y`` the floor the
@@ -335,7 +335,7 @@ class _SeamRefusedCase:
         name = self.LABEL.replace(" ", "-")
         self.assertTrue(err.startswith(
             f"error: machine {name!r} has not been run in the game as it "
-            f"would stand here -- static, 26.3: this site is seamed, "
+            f"would stand here -- static, 26.4: this site is seamed, "
             f"residue 0x"), err)
         self.assertIn(f"; moved by {named} it stands on an interior site. ",
                       err)
@@ -346,7 +346,7 @@ class _SeamRefusedCase:
 class _SeamCoveredCase:
     """A rule holding no dust and no piston: its verdict covers every site,
     so a seamed one is laid as any other, its first line naming the
-    residue and saying the verdict covers it, its proof ``run, 26.3``:
+    residue and saying the verdict covers it, its proof ``run, 26.4``:
     nothing is refused, the done-when's "refuses a seamed site" being the
     two rules that hold dust."""
 
@@ -490,7 +490,7 @@ class MemoryArrayExampleTests(_Group6Case, _SeamCoveredCase,
         self.assertEqual(found["problems"], [])
         proof = found["result"].proof
         self.assertEqual((proof.level, proof.game, proof.digest,
-                          proof.scenarios), ("run", "26.3", digest,
+                          proof.scenarios), ("run", "26.4", digest,
                                              ("toggle",)))
         self.assertStandsAtRest(directory, self.placed(rule))
 
@@ -633,7 +633,7 @@ class CalculatorExampleTests(_Group6Case, _SeamRefusedCase, MachineSceneCase):
                                                                 BRICKS)])
         self.assertTrue(err.startswith(
             "error: machine 'calculator' has not been run in the game as it "
-            "would stand here -- static, 26.3: "), err)
+            "would stand here -- static, 26.4: "), err)
         self.assertIn("pass proof='static'", err)
         self.assertLeftAsFound(directory, before)
 

@@ -101,7 +101,11 @@ sys.path.insert(0, os.path.join(_ROOT, "examples"))
 import circuits  # noqa: E402
 from circuits import SAMPLES  # noqa: E402
 from fixtures.contents_cases import read_contents  # noqa: E402
-from heaton_voxel.blocks import AIR_BLOCKS, BlockState  # noqa: E402
+from heaton_voxel.blocks import (  # noqa: E402
+    AIR_BLOCKS,
+    BLOCK_BIOMES_DATA_VERSION,
+    BlockState,
+)
 from heaton_voxel.craft.block_facts import (  # noqa: E402
     FACES,
     block_entity_of,
@@ -3005,15 +3009,23 @@ def occupants_read(schematic) -> dict:
     return found
 
 
+def _status_key(chunk) -> str:
+    """The key a chunk's status is stored under: ``status`` from 26.4's
+    MoveNoiseBiomesFix (DataVersion 5116) and ``Status`` before it, as the
+    reader reads it by the chunk's own DataVersion."""
+    return ("status" if int(chunk.data["DataVersion"])
+            >= BLOCK_BIOMES_DATA_VERSION else "Status")
+
+
 class SchematicTests(MachineSceneCase):
     """A circuit as a schematic: its box, offset, order and volume, and the
     intent its metadata carries."""
 
     def test_the_box_holds_cells_volume_and_voids(self):
         c = lamp_line()
-        s = c.to_schematic(5023)
+        s = c.to_schematic(5136)
         self.assertEqual((s.size, s.offset, s.data_version),
-                         ((3, 2, 2), (0, 0, -1), 5023))
+                         ((3, 2, 2), (0, 0, -1), 5136))
         expected = {}
         for x in range(3):
             for y in range(2):
@@ -3023,7 +3035,7 @@ class SchematicTests(MachineSceneCase):
                                            or (AIR if local in c.volume
                                                else VOID))
         self.assertEqual(cells_of(s), expected)
-        self.assertEqual(cells_of(c.to_schematic(5023, void=True)),
+        self.assertEqual(cells_of(c.to_schematic(5136, void=True)),
                          {**expected, (0, 1, 0): VOID},
                          "void=True leaves the volume a void too")
         # Set in (y, z, x) order: the palette is the layout's alone.
@@ -3042,38 +3054,43 @@ class SchematicTests(MachineSceneCase):
         files = []
         for k, c in enumerate((one, two)):
             path = os.path.join(directory, f"{k}.schem")
-            c.to_schematic(5023).save(path)
+            c.to_schematic(5136).save(path)
             with open(path, "rb") as handle:
                 files.append(handle.read())
         self.assertTrue(files[0] == files[1], "the same bytes, written here")
 
-    #: The sha256 of the gunzipped ``.schem`` that ``to_schematic(5023)``
-    #: saves for two of ``examples/circuits.py``'s samples, taken from the
-    #: checkout at ``1eae6ce`` before phase 3 touched a part or a circuit:
-    #: this library's own bytes, pinned, and no game's answer. Neither
-    #: sample declares a stroke or names a role, so phase 3's strokes and
-    #: roles, which add to a schematic's metadata only where a circuit
-    #: declares them, leave both files as they were. The payload is pinned
-    #: and not the file, since compressed bytes are not promised equal from
-    #: one zlib build to the next.
+    #: The sha256 of the gunzipped ``.schem`` that ``to_schematic(5136)``
+    #: saves for two of ``examples/circuits.py``'s samples: the payload the
+    #: checkout at ``1eae6ce`` wrote at 5023, then the newest DataVersion,
+    #: before phase 3 touched a part or a circuit, with that DataVersion
+    #: 5136, 26.4's, now the newest. It is the one int that differs: set
+    #: back to 5023, each payload written here hashes to the pin taken at
+    #: ``1eae6ce`` (3d84f0ec... and ec613042..., checked 2026-12-10). This
+    #: library's own bytes, pinned, and no game's answer. Neither sample
+    #: declares a stroke or names a role, so phase 3's strokes and roles,
+    #: which add to a schematic's metadata only where a circuit declares
+    #: them, leave both files as they were. The payload is pinned and not
+    #: the file, since compressed bytes are not promised equal from one
+    #: zlib build to the next.
     PAYLOAD_PINS = {
-        "lamp line": (976, "3d84f0ecb4e9aae5e212c6f70380a496"
-                           "efe20eb56caf8117da486c929b731f34"),
-        "frame and cart": (1307, "ec613042cd6b3de905e82a1afd8cd562"
-                                 "5e6d60698026f2ffd4310f7c51ff8e0a"),
+        "lamp line": (976, "a12a4ee5ecc2909ac0867d9fa0b98f7b"
+                           "23fd6f5dd790e51b9f22c97e6031e522"),
+        "frame and cart": (1307, "9b878faf6f1d004419fec2382e0d3e23"
+                                 "89b5ea41538f94396d602c47be71f7aa"),
     }
 
     def test_a_circuit_with_no_stroke_and_no_role_saves_the_bytes_it_did(self):
         """The two samples' saved schematics, gunzipped, are the bytes the
-        library wrote before phase 3 (:data:`PAYLOAD_PINS`, this library's
-        own bytes): the lamp line, five casing cells, ports and a net, and
-        the frame and cart, block entities' format with two entities."""
+        library wrote before phase 3, at the newest DataVersion
+        (:data:`PAYLOAD_PINS`, this library's own bytes): the lamp line,
+        five casing cells, ports and a net, and the frame and cart, block
+        entities' format with two entities."""
         directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         for name, (size, digest) in self.PAYLOAD_PINS.items():
             with self.subTest(name=name):
                 path = os.path.join(directory, "sample.schem")
-                SAMPLES[name].to_schematic(5023).save(path)
+                SAMPLES[name].to_schematic(5136).save(path)
                 with open(path, "rb") as handle:
                     payload = gzip.decompress(handle.read())
                 self.assertEqual(len(payload), size)
@@ -3087,7 +3104,7 @@ class SchematicTests(MachineSceneCase):
             with self.subTest(name=name):
                 c = SAMPLES[name]
                 placed = c.at(*at)
-                s = c.to_schematic(5023)
+                s = c.to_schematic(5136)
                 low = tuple(a + o for a, o in zip(at, s.offset))
                 box = [(low[0] + x, low[1] + y, low[2] + z)
                        for (x, y, z) in cells_of(s)]
@@ -3107,7 +3124,7 @@ class SchematicTests(MachineSceneCase):
     def test_a_placed_circuits_schematic_is_its_layout_as_placed(self):
         frame = Frame((10, 64, -3), "west", mirrored=True)
         placed = SAMPLES["torch inverter"].turned(frame)
-        s = placed.to_schematic(5023)
+        s = placed.to_schematic(5136)
         (x0, y0, z0), (x1, y1, z1) = placed.box()
         self.assertEqual(s.size, (x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1))
         self.assertEqual(s.offset, (x0 - 10, y0 - 64, z0 + 3))
@@ -3129,7 +3146,7 @@ class SchematicTests(MachineSceneCase):
 
     def test_the_metadata_field_by_field(self):
         c = SAMPLES["torch inverter"]
-        s = c.to_schematic(5023)
+        s = c.to_schematic(5136)
         self.assertEqual(list(s.metadata), ["HeatonVoxel"])
         h = s.metadata["HeatonVoxel"]
         self.assertEqual(list(h), ["Kind", "Format", "Name", "Layout", "Size",
@@ -3168,7 +3185,7 @@ class SchematicTests(MachineSceneCase):
              for entry in h["Nets"]],
             [("invert", [(0, 0, 0)], [(1, 0, 0)], 15),
              ("weighed", [(3, 0, 1)], [(3, -1, 1)], None)])
-        bare = SAMPLES["garden corner"].to_schematic(5023)
+        bare = SAMPLES["garden corner"].to_schematic(5136)
         h = bare.metadata["HeatonVoxel"]
         for key in ("Casing", "Ports", "Nets"):
             self.assertEqual(len(h[key]), 0, key)
@@ -3176,7 +3193,7 @@ class SchematicTests(MachineSceneCase):
 
     def test_within_keeps_a_placed_circuits_share_of_a_box(self):
         placed = SAMPLES["lamp line"].at(14, 63, 3)
-        west = placed.to_schematic(5023, within=((15, 0, 15), (14, 100, 0)))
+        west = placed.to_schematic(5136, within=((15, 0, 15), (14, 100, 0)))
         self.assertEqual((west.size, west.offset, west.metadata),
                          ((2, 2, 1), (0, 0, 0), None))
         self.assertEqual(cells_of(west), {
@@ -3184,7 +3201,7 @@ class SchematicTests(MachineSceneCase):
             (1, 0, 0): placed.world_cells()[(15, 63, 3)],
             (0, 1, 0): placed.world_cells()[(14, 64, 3)],
             (1, 1, 0): placed.world_cells()[(15, 64, 3)]})
-        east = placed.to_schematic(5023, within=((16, 0, 0), (31, 100, 15)))
+        east = placed.to_schematic(5136, within=((16, 0, 0), (31, 100, 15)))
         self.assertEqual((east.size, east.offset), ((3, 2, 1), (2, 0, 0)))
         self.assertEqual(east.get_block(2, 1, 0),
                          BlockState.parse("minecraft:redstone_lamp[lit=false]"))
@@ -3200,20 +3217,20 @@ class SchematicTests(MachineSceneCase):
             c.to_schematic(2000)
         self.assertIn("predates the current format", str(caught.exception))
         with self.assertRaises(NBTError):
-            c.to_schematic(5023, void="yes")
+            c.to_schematic(5136, void="yes")
         with self.assertRaises(NBTError) as caught:
-            c.to_schematic(5023, within=((0, 0, 0), (9, 9, 9)))
+            c.to_schematic(5136, within=((0, 0, 0), (9, 9, 9)))
         self.assertIn("circuit 'lamp line' is not placed yet",
                       str(caught.exception))
         placed = c.at(0, 63, 0)
         with self.assertRaises(NBTError) as caught:
-            placed.to_schematic(5023, within=((40, 0, 40), (47, 100, 47)))
+            placed.to_schematic(5136, within=((40, 0, 40), (47, 100, 47)))
         self.assertIn("holds nothing of circuit 'lamp line'",
                       str(caught.exception))
         for within in ((0, 0, 0), ((0, 0), (1, 1, 1)), "box"):
             with self.subTest(within=within):
                 with self.assertRaises(NBTError):
-                    placed.to_schematic(5023, within=within)
+                    placed.to_schematic(5136, within=within)
 
     def test_what_it_holds_is_stored_as_the_game_stores_it(self):
         """Each block entity of a circuit's schematic is the game's own text
@@ -3234,12 +3251,12 @@ class SchematicTests(MachineSceneCase):
         c = stocked()
         for value in (c, c.at(30, 63, -7)):
             with self.subTest(placed=value.frame):
-                s = value.to_schematic(5023)
+                s = value.to_schematic(5136)
                 there = schematic_cells(value)
                 self.assertEqual(
                     {cell: to_snbt(tag)
                      for cell, tag in s.block_entities.items()},
-                    {there(cell): vendored(name, 5023)
+                    {there(cell): vendored(name, 5136)
                      for cell, name in STOCKED.items()})
                 order = sorted(STOCKED_ENTITIES, key=lambda cell: (
                     there(cell)[1], there(cell)[2], there(cell)[0]))
@@ -3249,7 +3266,7 @@ class SchematicTests(MachineSceneCase):
                     self.assertEqual(list(tag["UUID"]), [*PLACEHOLDER, k])
                     self.assertEqual(rebased(tag, there(cell)),
                                      vendored_entity(STOCKED_ENTITIES[cell]))
-                voids = cells_of(value.to_schematic(5023, void=True))
+                voids = cells_of(value.to_schematic(5136, void=True))
                 for cell in STOCKED_ENTITIES:
                     self.assertEqual(s.get_block(*there(cell)), AIR)
                     self.assertEqual(voids[there(cell)], VOID)
@@ -3263,15 +3280,15 @@ class SchematicTests(MachineSceneCase):
         entities are the game's own texts; the placeholders are this
         library's own."""
         placed = stocked().at(13, 63, 3)
-        west = placed.to_schematic(5023, within=((0, -64, 0), (15, 319, 15)))
-        east = placed.to_schematic(5023, within=((16, -64, 0), (31, 319, 15)))
+        west = placed.to_schematic(5136, within=((0, -64, 0), (15, 319, 15)))
+        east = placed.to_schematic(5136, within=((16, -64, 0), (31, 319, 15)))
         self.assertEqual((west.size, west.offset, east.size, east.offset),
                          ((3, 2, 2), (0, 0, 0), (1, 2, 2), (3, 0, 0)))
         self.assertEqual(
             {cell: to_snbt(tag) for cell, tag in west.block_entities.items()},
-            {(0, 1, 0): vendored("hopper.rest", 5023),
-             (1, 1, 0): vendored("chest.one_stack", 5023),
-             (2, 1, 0): vendored("comparator.output_5", 5023)})
+            {(0, 1, 0): vendored("hopper.rest", 5136),
+             (1, 1, 0): vendored("chest.one_stack", 5136),
+             (2, 1, 0): vendored("comparator.output_5", 5136)})
         self.assertEqual(east.block_entities, {})
         self.assertEqual([(str(tag["id"]), list(tag["UUID"]))
                           for tag in west.entities],
@@ -3280,7 +3297,7 @@ class SchematicTests(MachineSceneCase):
                            list(tag["block_pos"])) for tag in east.entities],
                          [("minecraft:item_frame", [*PLACEHOLDER, 1],
                            [0, 1, 0])])
-        alone = placed.to_schematic(5023, void=True,
+        alone = placed.to_schematic(5136, void=True,
                                     within=((16, 64, 3), (16, 64, 3)))
         self.assertEqual((alone.size, cells_of(alone)),
                          ((1, 1, 1), {(0, 0, 0): VOID}))
@@ -3305,7 +3322,7 @@ class SchematicTests(MachineSceneCase):
         self.assertEqual(faults[0], (
             "(0, 0, 0): a hopper cannot be stored at DataVersion 4671: what a "
             "hopper holds was read from the game only at DataVersion 4903 "
-            "(26.2) and 5023 (26.3)"))
+            "(26.2), 5023 (26.3) and 5136 (26.4)"))
         self.assertTrue(str(caught.exception).startswith(
             "circuit 'stocked' cannot be a schematic at DataVersion 4671: 5 "
             "faults, first: (0, 0, 0): a hopper cannot be stored"),
@@ -3315,10 +3332,10 @@ class SchematicTests(MachineSceneCase):
         self.assertEqual(caught.exception.faults, [
             "(33, 64, -7): an item frame cannot be stored at DataVersion "
             "4903: what an item frame holds was read from the game only at "
-            "DataVersion 5023 (26.3), inside its test server",
+            "DataVersion 5136 (26.4), inside its test server",
             "(32, 64, -6): a hopper minecart cannot be stored at DataVersion "
             "4903: what a hopper minecart holds was read from the game only "
-            "at DataVersion 5023 (26.3), inside its test server"])
+            "at DataVersion 5136 (26.4), inside its test server"])
         older = furnaces().to_schematic(4903)
         self.assertEqual(
             {cell: to_snbt(tag) for cell, tag in older.block_entities.items()},
@@ -3333,14 +3350,14 @@ class SchematicTests(MachineSceneCase):
         before nets had kinds, so a schematic of signal nets keeps its
         bytes. The metadata's form is this library's own."""
         c = hopper_line()
-        h = c.to_schematic(5023).metadata["HeatonVoxel"]
+        h = c.to_schematic(5136).metadata["HeatonVoxel"]
         self.assertEqual(int(h["Format"]), CONTENTS_FORMAT)
         self.assertEqual(str(h["Layout"]), c.layout_digest())
         net, = h["Nets"]
         self.assertEqual(list(net), ["Name", "Sources", "Sinks", "Kind"])
         self.assertIsInstance(net["Kind"], TagString)
         self.assertEqual(str(net["Kind"]), "items")
-        signal = SAMPLES["torch inverter"].to_schematic(5023).metadata[
+        signal = SAMPLES["torch inverter"].to_schematic(5136).metadata[
             "HeatonVoxel"]["Nets"]
         self.assertEqual([list(entry) for entry in signal],
                          [["Name", "Sources", "Sinks", "Level"],
@@ -3361,7 +3378,7 @@ class SchematicTests(MachineSceneCase):
         directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         c = self.roled()
-        s = c.to_schematic(5023)
+        s = c.to_schematic(5136)
         meta = s.metadata["HeatonVoxel"]
         self.assertEqual(list(meta), ["Kind", "Format", "Name", "Layout",
                                       "Size", "Offset", "Casing", "Roles",
@@ -3379,10 +3396,10 @@ class SchematicTests(MachineSceneCase):
         self.assertEqual(Circuit.from_schematic(s, intent=False).roles, {},
                          "the cells alone name no role")
         for name, sample in SAMPLES.items():
-            self.assertNotIn("Roles", sample.to_schematic(5023).metadata[
+            self.assertNotIn("Roles", sample.to_schematic(5136).metadata[
                 "HeatonVoxel"], f"{name} names no role")
         placed = c.turned(Frame((10, 64, -3), "north", mirrored=True))
-        again = Circuit.from_schematic(placed.to_schematic(5023))
+        again = Circuit.from_schematic(placed.to_schematic(5136))
         self.assertLessEqual(set(again.roles), again.casing)
         self.assertEqual(sorted(again.roles.values()), ["course", "line"])
         self.assertEqual(again.placed_class_digest(),
@@ -3392,7 +3409,7 @@ class SchematicTests(MachineSceneCase):
         c = self.roled()
 
         def refused(edit, words):
-            s = c.to_schematic(5023)
+            s = c.to_schematic(5136)
             edit(s.metadata["HeatonVoxel"])
             with self.assertRaises(Refused) as caught:
                 Circuit.from_schematic(s)
@@ -3415,7 +3432,7 @@ class SchematicTests(MachineSceneCase):
         refused(twice, "names a role for (0, -1, 0) twice")
         sand = Circuit([Part.block((0, -1, 0), "minecraft:sand", casing=True),
                         Part.lamp((0, 0, 0))], name="sand")
-        s = sand.to_schematic(5023)
+        s = sand.to_schematic(5136)
         s.metadata["HeatonVoxel"]["Roles"] = TagList([TagCompound({
             "Pos": TagIntArray([0, -1, 0]), "Role": TagString("course")})],
             TAG_COMPOUND)
@@ -3442,7 +3459,7 @@ class SchematicTests(MachineSceneCase):
                                                  (BRIDGE_HOME,), False)]),
                           everything)):
             with self.subTest(circuit=c.name, strokes=c.strokes):
-                s = c.to_schematic(5023)
+                s = c.to_schematic(5136)
                 listed = s.metadata["HeatonVoxel"]["Strokes"]
                 self.assertEqual(len(listed), len(c.strokes))
                 entry = listed[0]
@@ -3474,7 +3491,7 @@ class SchematicTests(MachineSceneCase):
                 with self.subTest(circuit=c.name, facing=facing,
                                   mirrored=mirrored):
                     placed = c.turned(frame)
-                    back = Circuit.from_schematic(placed.to_schematic(5023))
+                    back = Circuit.from_schematic(placed.to_schematic(5136))
                     (stroke,), (world,) = back.strokes, placed.world_strokes()
                     origin = frame.origin
                     lifted = (origin[0], origin[1] + 1, origin[2])
@@ -3496,7 +3513,7 @@ class SchematicTests(MachineSceneCase):
         writes no ``Strokes`` key, and reads back with none."""
         for c in (bridge(strokes=()), lamp_line(), SAMPLES["frame and cart"]):
             with self.subTest(circuit=c.name):
-                s = c.to_schematic(5023)
+                s = c.to_schematic(5136)
                 self.assertNotIn("Strokes", s.metadata["HeatonVoxel"])
                 back = Circuit.from_schematic(s)
                 self.assertEqual(back.strokes, ())
@@ -3504,7 +3521,7 @@ class SchematicTests(MachineSceneCase):
 
     def test_a_malformed_stroke_in_the_metadata_is_refused(self):
         def refused(edit, words):
-            s = bridge().to_schematic(5023)
+            s = bridge().to_schematic(5136)
             edit(s.metadata["HeatonVoxel"]["Strokes"][0])
             with self.assertRaises(Refused) as caught:
                 Circuit.from_schematic(s)
@@ -3538,7 +3555,7 @@ class SchematicTests(MachineSceneCase):
                          "has stroke 'deck' push into (0, -2, 0), which "
                          "holds minecraft:oak_planks of the circuit and is "
                          "none of its moves: name it among them")
-        self.assertEqual(Circuit.from_schematic(bridge().to_schematic(5023),
+        self.assertEqual(Circuit.from_schematic(bridge().to_schematic(5136),
                                                 intent=False).strokes, ())
 
 
@@ -3581,7 +3598,7 @@ class RoundTripTests(unittest.TestCase):
             for version in (3, 2):
                 with self.subTest(name=name, version=version):
                     back = Circuit.from_schematic(self.through(
-                        c.to_schematic(5023), version=version))
+                        c.to_schematic(5136), version=version))
                     self.assertEqual(intent(back), intent(c))
                     self.assertEqual(held(back), held(c))
                     self.assertEqual(back, c)
@@ -3591,7 +3608,7 @@ class RoundTripTests(unittest.TestCase):
                     said = (", ".join(taken[:-1]) + " and " + taken[-1])
                     self.assertIn(f"read from a schematic, its {said} with "
                                   f"it", back.describe().splitlines())
-        void = SAMPLES["garden corner"].to_schematic(5023, void=True)
+        void = SAMPLES["garden corner"].to_schematic(5136, void=True)
         self.assertEqual(Circuit.from_schematic(self.through(void)),
                          SAMPLES["garden corner"],
                          "a volume written as voids comes back by its intent")
@@ -3603,7 +3620,7 @@ class RoundTripTests(unittest.TestCase):
                 with self.subTest(name=name, frame=frame):
                     placed = c.turned(frame)
                     back = Circuit.from_schematic(self.through(
-                        placed.to_schematic(5023))).at(*frame.origin)
+                        placed.to_schematic(5136))).at(*frame.origin)
                     for answer in ("world_cells", "world_ports", "world_nets",
                                    "world_volume", "world_block_entities",
                                    "world_entities"):
@@ -3628,7 +3645,7 @@ class RoundTripTests(unittest.TestCase):
             for version in (3, 2):
                 with self.subTest(name=c.name, version=version):
                     back = Circuit.from_schematic(self.through(
-                        c.to_schematic(5023), version=version))
+                        c.to_schematic(5136), version=version))
                     self.assertEqual(intent(back), intent(c))
                     self.assertEqual(held(back), held(c))
                     self.assertEqual(back, c)
@@ -3637,7 +3654,7 @@ class RoundTripTests(unittest.TestCase):
                 with self.subTest(name=c.name, frame=frame):
                     placed = c.turned(frame)
                     back = Circuit.from_schematic(self.through(
-                        placed.to_schematic(5023))).at(*frame.origin)
+                        placed.to_schematic(5136))).at(*frame.origin)
                     for answer in ("world_cells", "world_ports", "world_nets",
                                    "world_volume", "world_block_entities",
                                    "world_entities"):
@@ -3659,7 +3676,7 @@ class RoundTripTests(unittest.TestCase):
         This file is not that one.)"""
         c = stocked()
         back = Circuit.from_schematic(self.through(
-            c.to_schematic(5023), "file.nbt", format="structure"))
+            c.to_schematic(5136), "file.nbt", format="structure"))
         a0, u0, o0 = c.bounds()[0]
 
         def shifted(mapping) -> dict:
@@ -3685,30 +3702,30 @@ class RoundTripTests(unittest.TestCase):
         frame in one cell; an item, which no part puts in a circuit; and a
         fixed frame, which no part writes. The words are this library's
         own."""
-        s = Schematic.new(4, 2, 2, 5023, fill="minecraft:structure_void")
+        s = Schematic.new(4, 2, 2, 5136, fill="minecraft:structure_void")
         for x in range(4):
             for z in range(2):
                 s.set_block(x, 0, z, "minecraft:stone")
                 s.set_block(x, 1, z, "minecraft:air")
         s.set_block(0, 1, 0, "minecraft:chest")
-        s.set_block_entity(0, 1, 0, Contents.hopper(cooldown=0).nbt(5023))
+        s.set_block_entity(0, 1, 0, Contents.hopper(cooldown=0).nbt(5136))
         s.set_block(1, 1, 0, "minecraft:jukebox")
         s.set_block_entity(1, 1, 0, TagCompound({
             "id": TagString("minecraft:jukebox")}))
         s.set_block(2, 1, 0, "minecraft:hopper")
-        bogus = Contents.hopper(cooldown=0).nbt(5023)
+        bogus = Contents.hopper(cooldown=0).nbt(5136)
         bogus["Bogus"] = TagInt(1)
         s.set_block_entity(2, 1, 0, bogus)
         s.set_block(3, 1, 0, "minecraft:hopper")
-        s.set_block_entity(3, 1, 0, Contents.hopper().nbt(5023))
-        s.set_block_entity(0, 1, 1, Contents.chest().nbt(5023))
+        s.set_block_entity(3, 1, 0, Contents.hopper().nbt(5136))
+        s.set_block_entity(0, 1, 1, Contents.chest().nbt(5136))
         frame = Occupant.item_frame(on="down")
         s.entities += [
-            frame.nbt(5023, cell=(1, 1, 1), uuid=(1, 2, 3, 4)),
-            frame.nbt(5023, cell=(1, 1, 1), uuid=(1, 2, 3, 5)),
+            frame.nbt(5136, cell=(1, 1, 1), uuid=(1, 2, 3, 4)),
+            frame.nbt(5136, cell=(1, 1, 1), uuid=(1, 2, 3, 5)),
             stand("minecraft:item", (2.5, 1.0, 1.5)),
             Occupant.item_frame(on="down", fixed=True).nbt(
-                5023, cell=(3, 1, 1), uuid=(1, 2, 3, 6))]
+                5136, cell=(3, 1, 1), uuid=(1, 2, 3, 6))]
         for given in (True, False):
             with self.subTest(intent=given):
                 with self.assertRaises(Refused) as caught:
@@ -3718,12 +3735,13 @@ class RoundTripTests(unittest.TestCase):
                     "(0, 1, 0) holds minecraft:chest[facing=north,type=single,"
                     "waterlogged=false] with a minecraft:hopper block entity "
                     "stored, which only a block of its type keeps",
-                    "(1, 1, 0) holds minecraft:jukebox[has_record=false] with "
-                    "a minecraft:jukebox block entity stored: it holds a block "
-                    "entity, and no part writes one for it yet",
+                    "(1, 1, 0) holds minecraft:jukebox[has_record=false,"
+                    "playlist_mode=false] with a minecraft:jukebox block "
+                    "entity stored: it holds a block entity, and no part "
+                    "writes one for it yet",
                     "(2, 1, 0) holds minecraft:hopper[enabled=true,"
                     "facing=down] with a minecraft:hopper block entity as "
-                    "stored at DataVersion 5023, which no case here reads: a "
+                    "stored at DataVersion 5136, which no case here reads: a "
                     "part holds only what a contents case reads",
                     "the hopper at (3, 1, 0) holds TransferCooldown -1: the "
                     "game has not ticked it since it was written, and its "
@@ -3756,7 +3774,7 @@ class RoundTripTests(unittest.TestCase):
         -- no variant, no facing, no block -- is refused as what no
         contents case reads, as a frame stored so is. The words are this
         library's own."""
-        s = Schematic.new(5, 1, 1, 5023, fill="minecraft:air")
+        s = Schematic.new(5, 1, 1, 5136, fill="minecraft:air")
         nameless = stand("minecraft:pig", (4.5, 0.0, 0.5))
         del nameless["id"]
         s.entities += [stand("minecraft:villager", (0.5, 0.0, 0.5)),
@@ -3768,14 +3786,14 @@ class RoundTripTests(unittest.TestCase):
                 "minecart, a glow item frame, a hopper minecart, an item "
                 "frame, a minecart or a painting there")
         unnamed = ("holds an entity stored in the schematic, at DataVersion "
-                   "5023, which names no type in its id")
+                   "5136, which names no type in its id")
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(s)
         self.assertEqual(caught.exception.faults, [
             f"(0, 0, 0) holds a villager, {puts}, and Part.villager comes "
             f"with phase M4",
             "(1, 0, 0) holds a minecraft:painting as stored at DataVersion "
-            "5023, which no case here reads: an entity part holds only what "
+            "5136, which no case here reads: an entity part holds only what "
             "a contents case reads",
             f"(2, 0, 0) holds a pig, {puts}",
             f"(3, 0, 0) holds a villager, {puts}",
@@ -3791,26 +3809,27 @@ class RoundTripTests(unittest.TestCase):
         26.3 form reads raw and is refused. The words are this library's
         own."""
         s = Circuit([stone((0, -1, 0)), Part.hopper((0, 0, 0), into="down")],
-                    name="hopper").to_schematic(5023)
+                    name="hopper").to_schematic(5136)
         s.data_version = 4671
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(s)
         self.assertEqual(caught.exception.faults, [
             "(0, 1, 0) holds a hopper block entity stored in the schematic, "
             "at DataVersion 4671, and what a hopper holds was read from the "
-            "game only at DataVersion 4903 (26.2) and 5023 (26.3)"])
-        s = frame_and_cart().to_schematic(5023)
+            "game only at DataVersion 4903 (26.2), 5023 (26.3) and 5136 "
+            "(26.4)"])
+        s = frame_and_cart().to_schematic(5136)
         s.data_version = 4903
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(s)
         self.assertEqual(caught.exception.faults, [
             "(1, 1, 0) holds an item frame stored in the schematic, at "
             "DataVersion 4903, and what an item frame holds was read from "
-            "the game only at DataVersion 5023 (26.3), inside its test "
+            "the game only at DataVersion 5136 (26.4), inside its test "
             "server",
             "(2, 1, 0) holds a hopper minecart stored in the schematic, at "
             "DataVersion 4903, and what a hopper minecart holds was read "
-            "from the game only at DataVersion 5023 (26.3), inside its test "
+            "from the game only at DataVersion 5136 (26.4), inside its test "
             "server"])
         older = self.through(furnaces().to_schematic(4903))
         self.assertEqual(Circuit.from_schematic(older), furnaces())
@@ -3828,7 +3847,7 @@ class RoundTripTests(unittest.TestCase):
         for name, c in SAMPLES.items():
             with self.subTest(name=name):
                 back = Circuit.from_schematic(self.through(
-                    c.to_schematic(5023), "file.nbt", format="structure"))
+                    c.to_schematic(5136), "file.nbt", format="structure"))
                 a0, u0, o0 = c.bounds()[0]
 
                 def shifted(mapping) -> dict:
@@ -3854,13 +3873,13 @@ class RoundTripTests(unittest.TestCase):
                 self.assertIn("read from a structure file: no ports, nets, "
                               "casing or name came with it", back.describe())
         named = Circuit.from_schematic(self.through(
-            lamp_line().to_schematic(5023), "file.nbt", format="structure"),
+            lamp_line().to_schematic(5136), "file.nbt", format="structure"),
             name="mine")
         self.assertEqual(named.name, "mine")
 
     def test_an_edited_schem_refuses_its_intent_naming_both_layouts(self):
         c = SAMPLES["lamp line"]
-        s = c.to_schematic(5023)
+        s = c.to_schematic(5136)
         s.set_block(4, 1, 0, "minecraft:glass")
         loaded = self.through(s)
         with self.assertRaises(Refused) as caught:
@@ -3878,7 +3897,7 @@ class RoundTripTests(unittest.TestCase):
 
     def test_a_rotated_schem_refuses_its_intent_and_reads_turned(self):
         c = SAMPLES["switch and lamp"]
-        turned = c.to_schematic(5023).rotated(90)
+        turned = c.to_schematic(5136).rotated(90)
         with self.assertRaises(Refused) as caught:
             Circuit.from_schematic(turned)
         self.assertIn("it was turned or edited after it was written",
@@ -3889,7 +3908,7 @@ class RoundTripTests(unittest.TestCase):
                          c.turned(Frame((0, 0, 0), "west")).world_cells())
 
     def test_a_dust_standing_wrong_is_refused_by_the_replay(self):
-        s = SAMPLES["lamp line"].to_schematic(5023)
+        s = SAMPLES["lamp line"].to_schematic(5136)
         s.set_block(1, 1, 0, "minecraft:redstone_wire")
         for given in (True, False):
             with self.subTest(intent=given):
@@ -3906,7 +3925,7 @@ class RoundTripTests(unittest.TestCase):
 
     def test_metadata_its_cells_do_not_bear_out_is_refused(self):
         def edited(change):
-            s = SAMPLES["torch inverter"].to_schematic(5023)
+            s = SAMPLES["torch inverter"].to_schematic(5136)
             change(s.metadata["HeatonVoxel"], s)
             return s
 
@@ -3944,7 +3963,7 @@ class RoundTripTests(unittest.TestCase):
         refuse is the metadata's fault, refused as the rest of it is: the
         cells alone still make a circuit."""
         def edited(change):
-            s = SAMPLES["torch inverter"].to_schematic(5023)
+            s = SAMPLES["torch inverter"].to_schematic(5136)
             change(s.metadata["HeatonVoxel"])
             return s
 
@@ -3992,7 +4011,7 @@ class RoundTripTests(unittest.TestCase):
             with self.subTest(name=bad):
                 with self.assertRaises(NBTError) as caught:
                     Circuit.from_schematic(
-                        SAMPLES["torch inverter"].to_schematic(5023),
+                        SAMPLES["torch inverter"].to_schematic(5136),
                         name=bad)
                 self.assertNotIsInstance(caught.exception, Refused)
                 self.assertIn("a circuit is named by a non-empty string",
@@ -4020,7 +4039,7 @@ class RoundTripTests(unittest.TestCase):
         for c, arguments, taken, line in cases:
             with self.subTest(circuit=c.name, arguments=arguments):
                 back = Circuit.from_schematic(
-                    self.through(c.to_schematic(5023)), **arguments)
+                    self.through(c.to_schematic(5136)), **arguments)
                 self.assertEqual(back.provenance, Found("a schematic", taken))
                 self.assertEqual([said for said in back.describe().splitlines()
                                   if said.startswith("read from")], [line])
@@ -4034,7 +4053,7 @@ class RoundTripTests(unittest.TestCase):
         part is read with what its block entity holds. With one stored that
         holds no more than an ``id`` it reads raw, and is refused once, as
         stored. The words are this library's own."""
-        s = lamp_line().to_schematic(5023)
+        s = lamp_line().to_schematic(5136)
         s.set_block(2, 0, 1, "minecraft:chest[facing=east]")
         s.set_block(1, 1, 1, "minecraft:hopper")
         for given in (True, False):
@@ -4064,7 +4083,7 @@ class RoundTripTests(unittest.TestCase):
                          "(2, 0, 1) holds minecraft:chest[facing=east,"
                          "type=single,waterlogged=false] with a "
                          "minecraft:chest block entity as stored at "
-                         "DataVersion 5023, which no case here reads: a part "
+                         "DataVersion 5136, which no case here reads: a part "
                          "holds only what a contents case reads",
                          "a stored one is named once, as stored")
         self.assertEqual(len(caught.exception.faults), 2)
@@ -4081,7 +4100,7 @@ class RoundTripTests(unittest.TestCase):
         which the generated facts give it alone among the blocks that keep
         one, under the piston type declared for it, so a game that moved
         either fails here by name."""
-        s = lamp_line().to_schematic(5023)
+        s = lamp_line().to_schematic(5136)
         s.set_block(2, 0, 1, "minecraft:moving_piston[facing=up,type=sticky]")
         for given in (True, False):
             with self.subTest(intent=given):
@@ -4113,7 +4132,7 @@ class RoundTripTests(unittest.TestCase):
                          ("minecraft:piston", -1))
 
     def test_other_metadata_is_no_intent(self):
-        s = lamp_line().to_schematic(5023)
+        s = lamp_line().to_schematic(5136)
         for metadata in (TagCompound({"Author": TagString("someone")}),
                          TagCompound({"HeatonVoxel": TagCompound({
                              "Kind": TagString("machine")})}), None):
@@ -4125,7 +4144,7 @@ class RoundTripTests(unittest.TestCase):
                 self.assertEqual(dict(back.volume), {(0, 0, -1): "clear"})
 
     def test_a_name_given_names_it(self):
-        s = lamp_line().to_schematic(5023)
+        s = lamp_line().to_schematic(5136)
         self.assertEqual(Circuit.from_schematic(s, name="mine").name, "mine")
         self.assertEqual(Circuit.from_schematic(s).name, "lamp line")
 
@@ -4133,7 +4152,7 @@ class RoundTripTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             Circuit.from_schematic("lamp.schem")
         with self.assertRaises(NBTError):
-            Circuit.from_schematic(lamp_line().to_schematic(5023),
+            Circuit.from_schematic(lamp_line().to_schematic(5136),
                                    intent="yes")
 
 
@@ -4152,7 +4171,7 @@ def stamping(test, c: Circuit):
     placed = {}
     for origin, (facing, mirrored) in zip(SLOTS, FRAMES):
         frame = Frame(origin, facing, mirrored=mirrored)
-        b.stamp(c.to_schematic(5023), origin, rotate=90 * frame.quarters,
+        b.stamp(c.to_schematic(5136), origin, rotate=90 * frame.quarters,
                 mirror="x" if mirrored else None)
         placed[frame] = c.turned(frame)
     return directory, save, b, placed
@@ -4307,9 +4326,9 @@ class ReadTests(MachineSceneCase):
         no entity a part puts in a circuit: each refused by its world cell.
         The words are this library's own."""
         directory, save = self.scene()
-        hopper = Schematic.new(1, 1, 1, 5023)
+        hopper = Schematic.new(1, 1, 1, 5136)
         hopper.set_block(0, 0, 0, "minecraft:hopper")
-        hopper.set_block_entity(0, 0, 0, Contents.hopper(cooldown=0).nbt(5023))
+        hopper.set_block_entity(0, 0, 0, Contents.hopper(cooldown=0).nbt(5136))
         b = Builder(save)
         b.stamp(hopper, (3, 64, 3))
         save.set_block(3, 64, 3, "minecraft:air")
@@ -4318,7 +4337,7 @@ class ReadTests(MachineSceneCase):
         self.assertEqual(caught.exception.faults, [
             "(3, 64, 3) holds minecraft:air with a minecraft:hopper block "
             "entity stored, which the game drops when it loads the chunk"])
-        item = Schematic.new(1, 1, 1, 5023)
+        item = Schematic.new(1, 1, 1, 5136)
         item.entities.append(TagCompound({
             "id": TagString("minecraft:item"),
             "Pos": TagList([TagDouble(0.5), TagDouble(0.0), TagDouble(0.5)],
@@ -4382,7 +4401,7 @@ class ReadTests(MachineSceneCase):
         The words are this library's own."""
         directory, save = self.scene()
         p = hopper_line().at(4, 63, 4)
-        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        Builder(save).stamp(p.to_schematic(5136), p.frame.origin)
         self.assertEqual(held(Circuit.read(save, *p.box(), frame=p.frame)),
                          held(hopper_line()), "the line as laid")
         old = p.world_cell((0, 0, 1))
@@ -4405,7 +4424,7 @@ class ReadTests(MachineSceneCase):
         placed = (c.at(2, 63, 2), c.at(6, 63, 2))
         b = Builder(save)
         for p in placed:
-            b.stamp(c.to_schematic(5023), p.frame.origin)
+            b.stamp(c.to_schematic(5136), p.frame.origin)
         self.assertEqual(
             len(save.dimension().entity_chunk(0, 0).data["Entities"]), 4,
             "one entity chunk stores all four")
@@ -4424,7 +4443,7 @@ class ReadTests(MachineSceneCase):
         words are this library's own."""
         directory, save = self.scene()
         p = frame_and_cart().at(4, 63, 4)
-        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        Builder(save).stamp(p.to_schematic(5136), p.frame.origin)
         save.save()
         path = os.path.join(directory, "dimensions", "minecraft",
                             "overworld", "entities", "r.0.0.mca")
@@ -4443,7 +4462,7 @@ class ReadTests(MachineSceneCase):
         self.assertTrue(said.endswith("); entities may be standing there"),
                         said)
         directory, save = self.scene()
-        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        Builder(save).stamp(p.to_schematic(5136), p.frame.origin)
         storage = save.dimension().entity_chunk(0, 0)
         for odd, why in (
                 (TagString("two entities"),
@@ -4567,7 +4586,8 @@ class ReadTests(MachineSceneCase):
         self.assertEqual(caught.exception.faults, [
             "(15, 64, 5) holds a furnace block entity stored in chunk (0, 0), "
             "at DataVersion 4671, and what a furnace holds was read from the "
-            "game only at DataVersion 4903 (26.2) and 5023 (26.3)"])
+            "game only at DataVersion 4903 (26.2), 5023 (26.3) and 5136 "
+            "(26.4)"])
 
     def test_an_entity_at_a_version_nothing_was_read_at_is_refused(self):
         """An entity is read at the DataVersion of the entity chunk that
@@ -4576,10 +4596,10 @@ class ReadTests(MachineSceneCase):
         refused by its world cell. The words are this library's own."""
         directory, save = self.scene()
         p = frame_and_cart().at(4, 63, 4)
-        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        Builder(save).stamp(p.to_schematic(5136), p.frame.origin)
         hung, stood = p.world_cell((1, 0, 0)), p.world_cell((2, 0, 0))
-        clause = ("holds was read from the game only at DataVersion 5023 "
-                  "(26.3), inside its test server")
+        clause = ("holds was read from the game only at DataVersion 5136 "
+                  "(26.4), inside its test server")
         save.dimension().entity_chunk(0, 0).data["DataVersion"] = TagInt(4903)
         with self.assertRaises(Refused) as caught:
             Circuit.read(save, *p.box())
@@ -4686,7 +4706,7 @@ class ReadTests(MachineSceneCase):
             "moving piston with one, holding the block the stroke sets down "
             "there -- so it moves nothing, is invisible and collides with "
             "nothing; a circuit holds none"])
-        stroke = Schematic.new(1, 1, 1, 5023)
+        stroke = Schematic.new(1, 1, 1, 5136)
         stroke.set_block(0, 0, 0, "minecraft:moving_piston[facing=up,"
                                   "type=sticky]")
         stroke.set_block_entity(0, 0, 0, TagCompound({
@@ -4714,8 +4734,8 @@ class ReadTests(MachineSceneCase):
         with self.assertRaises(NBTError) as caught:
             Circuit.read(save, (46, 64, 5), (50, 64, 5))
         self.assertIn("has never been generated", str(caught.exception))
-        save.dimension().chunk(2, 0).data["Status"] = TagString(
-            "minecraft:features")
+        chunk = save.dimension().chunk(2, 0)
+        chunk.data[_status_key(chunk)] = TagString("minecraft:features")
         with self.assertRaises(NBTError) as caught:
             Circuit.read(save, (40, 64, 5), (47, 64, 5))
         self.assertIn("chunk (2, 0) in the box (40, 64, 5)..(47, 64, 5) is "
@@ -4752,7 +4772,7 @@ class ReadTests(MachineSceneCase):
                 (None, None, "an entity naming no type")):
             with self.subTest(pos=pos, kind=kind):
                 directory, save = self.scene()
-                Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+                Builder(save).stamp(p.to_schematic(5136), p.frame.origin)
                 tag = TagCompound()
                 if kind is not None:
                     tag["id"] = TagString(kind)
@@ -4803,7 +4823,7 @@ class ReadTests(MachineSceneCase):
         both cells. The words are this library's own."""
         directory, save = self.scene()
         p = frame_and_cart().at(4, 63, 4)
-        Builder(save).stamp(p.to_schematic(5023), p.frame.origin)
+        Builder(save).stamp(p.to_schematic(5136), p.frame.origin)
         cell = p.world_cell((1, 0, 0))
         tag = self.frame_tag(save, cell)
         tag["Pos"] = TagList([TagDouble(float(value) + step) for value, step
@@ -4815,7 +4835,7 @@ class ReadTests(MachineSceneCase):
             Circuit.read(save, low, high)
         self.assertEqual(caught.exception.faults, [
             f"{spot} holds an item frame stored in the entity chunk (0, 0), "
-            f"at DataVersion 5023 whose block_pos hangs it at {cell}: the "
+            f"at DataVersion 5136 whose block_pos hangs it at {cell}: the "
             f"game moves it there as it loads it, and a circuit reads an "
             f"entity where it is stored"])
 
@@ -6333,11 +6353,11 @@ class FrameTests(MachineSceneCase):
 
     def test_a_turned_circuits_schematic_is_its_schematic_turned(self):
         for name, c in SAMPLES.items():
-            route = c.to_schematic(5023)
+            route = c.to_schematic(5136)
             for facing, mirrored in FRAMES:
                 frame = Frame((7, 64, -2), facing, mirrored=mirrored)
                 with self.subTest(name=name, frame=frame):
-                    own = c.turned(frame).to_schematic(5023)
+                    own = c.turned(frame).to_schematic(5136)
                     turned = turned_route(route, frame)
                     self.assertEqual((own.size, own.offset),
                                      (turned.size, turned.offset))
@@ -6369,7 +6389,7 @@ class FrameTests(MachineSceneCase):
                 box = box_cells(*p.box())
                 for cell in box:
                     save.set_block(*cell, glass)
-                b.stamp(c.to_schematic(5023), origin,
+                b.stamp(c.to_schematic(5136), origin,
                         rotate=90 * frame.quarters,
                         mirror="x" if mirrored else None)
                 with self.subTest(name=name, frame=frame):
@@ -6395,7 +6415,7 @@ class FrameTests(MachineSceneCase):
                                      p.world_block_entities())
                     self.assertEqual(read.world_entities(), standing)
                     again = Circuit.from_schematic(
-                        p.to_schematic(5023), intent=False)
+                        p.to_schematic(5136), intent=False)
                     self.assertEqual(again.at(*frame.origin).world_cells(),
                                      cells, "the wire rule and the "
                                             "connection rule commute with "
@@ -6514,15 +6534,15 @@ class FrameTests(MachineSceneCase):
                          "the identity runs over block entities and entities")
         for name, c in SAMPLES.items():
             with self.subTest(name=name):
-                self.assertEqual(schematic_digest(c.to_schematic(5023)),
+                self.assertEqual(schematic_digest(c.to_schematic(5136)),
                                  c.layout_digest())
             for facing, mirrored in FRAMES:
                 p = c.turned(Frame((-9, 70, 13), facing, mirrored=mirrored))
                 with self.subTest(name=name, frame=p.frame):
-                    self.assertEqual(schematic_digest(p.to_schematic(5023)),
+                    self.assertEqual(schematic_digest(p.to_schematic(5136)),
                                      p.placed_digest())
                     self.assertEqual(p.layout_digest(), c.layout_digest())
-        moved = SAMPLES["lamp line"].to_schematic(5023)
+        moved = SAMPLES["lamp line"].to_schematic(5136)
         moved.set_block(4, 1, 0, "minecraft:glass")
         self.assertNotEqual(schematic_digest(moved),
                             SAMPLES["lamp line"].layout_digest(),
@@ -6538,15 +6558,15 @@ class FrameTests(MachineSceneCase):
         cell is another layout."""
         for c in (holding(), hopper_line(), stocked(), frame_and_cart()):
             with self.subTest(name=c.name):
-                self.assertEqual(schematic_digest(c.to_schematic(5023)),
+                self.assertEqual(schematic_digest(c.to_schematic(5136)),
                                  c.layout_digest())
             for facing, mirrored in FRAMES:
                 p = c.turned(Frame((-9, 70, 13), facing, mirrored=mirrored))
                 with self.subTest(name=c.name, frame=p.frame):
-                    self.assertEqual(schematic_digest(p.to_schematic(5023)),
+                    self.assertEqual(schematic_digest(p.to_schematic(5136)),
                                      p.placed_digest())
                     self.assertEqual(p.layout_digest(), c.layout_digest())
-        moved = frame_and_cart().to_schematic(5023)
+        moved = frame_and_cart().to_schematic(5136)
         cart, = [tag for tag in moved.entities if "Items" in tag]
         cart["Pos"] = TagList([TagDouble(float(cart["Pos"][0])),
                                TagDouble(float(cart["Pos"][1])),
@@ -6567,13 +6587,13 @@ class FrameTests(MachineSceneCase):
         (``ItemFrame.readAdditionalSaveData``) and a cart's as it ticks
         (``OldMinecartBehavior.tick``; javap, 26.3)."""
         for c in (stocked(), handed_holding()):
-            route = c.to_schematic(5023)
+            route = c.to_schematic(5136)
             stored_alike = []
             for facing, mirrored in FRAMES:
                 frame = Frame((7, 64, -2), facing, mirrored=mirrored)
                 with self.subTest(name=c.name, frame=frame):
                     p = c.turned(frame)
-                    own = p.to_schematic(5023)
+                    own = p.to_schematic(5136)
                     turned = turned_route(route, frame)
                     self.assertEqual(
                         {cell: to_snbt(tag)
@@ -6620,7 +6640,7 @@ def stored_holdings(save, placed) -> list:
     for cx, cz in sorted({(x >> 4, z >> 4) for x, _, z in standing}):
         storage = dim.entity_chunk(cx, cz)
         for tag in [] if storage is None else storage.data["Entities"]:
-            cell = Occupant.read(tag, 5023).cell
+            cell = Occupant.read(tag, 5136).cell
             if cell in standing:
                 stood.append((cell, to_snbt(tag)))
     return sorted(found) + sorted(stood)
@@ -6834,22 +6854,22 @@ class SampleContentsTests(unittest.TestCase):
 
     def test_what_a_sample_stores_is_the_games_text_for_its_case(self):
         """What each sample's schematic stores of each block entity is the
-        game's own text for its case at the schematic's DataVersion -- 26.3,
-        and 26.2 too for the containers, which hold no entity -- and of each
-        entity, its ``UUID`` left out and its positions counted from its
-        cell, the game's own text for its case; unplaced, and placed on a
-        floor block. Of that text, a frame's ``Pos`` and ``Rotation`` are
-        what the game computes as it loads the frame, while the cart's
-        ``Pos`` and ``OnGround`` are this library's placement, which the
-        game's load and save, with no tick, keep as given: for the cart it
-        shows only that the game loads it as given, never where the game
-        brings a cart to rest."""
+        game's own text for its case at the schematic's DataVersion -- 26.4,
+        and 26.3 and 26.2 too for the containers, which hold no entity --
+        and of each entity, its ``UUID`` left out and its positions counted
+        from its cell, the game's own text for its case; unplaced, and
+        placed on a floor block. Of that text, a frame's ``Pos`` and
+        ``Rotation`` are what the game computes as it loads the frame, while
+        the cart's ``Pos`` and ``OnGround`` are this library's placement,
+        which the game's load and save, with no tick, keep as given: for
+        the cart it shows only that the game loads it as given, never where
+        the game brings a cart to rest."""
         holding = [name for name, c in SAMPLES.items()
                    if c.block_entities or c.occupants]
         self.assertEqual(holding, ["containers", "frame and cart"])
         for name in holding:
             c = SAMPLES[name]
-            versions = (5023,) if c.occupants else (5023, 4903)
+            versions = (5136,) if c.occupants else (5136, 5023, 4903)
             for value in (c, c.at(30, 63, -7)):
                 there = schematic_cells(value)
                 for version in versions:
@@ -7206,7 +7226,7 @@ class SensorTests(MachineSceneCase):
         for version in (3, 2):
             with self.subTest(version=version):
                 path = os.path.join(self.directory, "sensors.schem")
-                c.to_schematic(5023).save(path, version=version)
+                c.to_schematic(5136).save(path, version=version)
                 back = Circuit.from_schematic(Schematic.load(path))
                 self.assertEqual(back, c)
                 self.assertEqual(held(back), held(c))
@@ -7216,7 +7236,7 @@ class SensorTests(MachineSceneCase):
             with self.subTest(frame=frame):
                 placed = c.turned(frame)
                 path = os.path.join(self.directory, "placed.schem")
-                placed.to_schematic(5023).save(path)
+                placed.to_schematic(5136).save(path)
                 back = Circuit.from_schematic(
                     Schematic.load(path)).at(*frame.origin)
                 for answer in ("world_cells", "world_block_entities",
@@ -7345,13 +7365,13 @@ class TrapdoorTests(MachineSceneCase):
         unturned, ``against`` names another state in every frame that
         turns, so the check is one that can fail."""
         c = hatches()
-        route = c.to_schematic(5023)
+        route = c.to_schematic(5136)
         turned_any = 0
         for facing, mirrored in FRAMES:
             frame = Frame((7, 64, -2), facing, mirrored=mirrored)
             with self.subTest(frame=frame):
                 placed = c.turned(frame)
-                own = placed.to_schematic(5023)
+                own = placed.to_schematic(5136)
                 turned = turned_route(route, frame)
                 self.assertEqual((own.size, own.offset),
                                  (turned.size, turned.offset))
@@ -7383,7 +7403,7 @@ class TrapdoorTests(MachineSceneCase):
         for version in (3, 2):
             with self.subTest(version=version):
                 path = os.path.join(self.directory, "hatches.schem")
-                c.to_schematic(5023).save(path, version=version)
+                c.to_schematic(5136).save(path, version=version)
                 back = Circuit.from_schematic(Schematic.load(path))
                 self.assertEqual(back, c)
                 self.assertEqual(trapdoors_of(back), HATCH_TRAPDOORS)
@@ -7393,7 +7413,7 @@ class TrapdoorTests(MachineSceneCase):
             with self.subTest(frame=frame):
                 placed = c.turned(frame)
                 path = os.path.join(self.directory, "placed.schem")
-                placed.to_schematic(5023).save(path)
+                placed.to_schematic(5136).save(path)
                 back = Circuit.from_schematic(
                     Schematic.load(path)).at(*frame.origin)
                 self.assertEqual(back.world_cells(), placed.world_cells())
@@ -7510,12 +7530,12 @@ class WaterTests(MachineSceneCase):
 
     def test_eight_frames_agree_with_the_schematic_route(self):
         c = pond()
-        route = c.to_schematic(5023)
+        route = c.to_schematic(5136)
         for facing, mirrored in FRAMES:
             frame = Frame((7, 64, -2), facing, mirrored=mirrored)
             with self.subTest(frame=frame):
                 placed = c.turned(frame)
-                own = placed.to_schematic(5023)
+                own = placed.to_schematic(5136)
                 turned = turned_route(route, frame)
                 self.assertEqual((own.size, own.offset),
                                  (turned.size, turned.offset))
@@ -7531,7 +7551,7 @@ class WaterTests(MachineSceneCase):
         for version in (3, 2):
             with self.subTest(version=version):
                 path = os.path.join(self.directory, "pond.schem")
-                c.to_schematic(5023).save(path, version=version)
+                c.to_schematic(5136).save(path, version=version)
                 back = Circuit.from_schematic(Schematic.load(path))
                 self.assertEqual(back, c)
                 self.assertIn(Part.water(WATER_CELL), back.parts)
@@ -7541,7 +7561,7 @@ class WaterTests(MachineSceneCase):
             with self.subTest(frame=frame):
                 placed = c.turned(frame)
                 path = os.path.join(self.directory, "placed.schem")
-                placed.to_schematic(5023).save(path)
+                placed.to_schematic(5136).save(path)
                 back = Circuit.from_schematic(
                     Schematic.load(path)).at(*frame.origin)
                 self.assertEqual(back.world_cells(), placed.world_cells())
@@ -8151,34 +8171,37 @@ def pose_of(cells: dict, name: str) -> Circuit:
 #: it, taken of the uncompressed NBT inside the gzip -- whose header and
 #: deflate stream move with the Python version and platform -- unplaced,
 #: then placed at (20, 70, -4) by each of the eight frames, at DataVersion
-#: 5023, and of each shipped rule's on stone, read off the tree at
-#: ``9e12c8a``, before flights and unwalked ports: a circuit declaring
-#: neither writes the payload it wrote then.
+#: 5136, and of each shipped rule's on stone: the payloads the tree at
+#: ``9e12c8a`` wrote at 5023, then the newest, before flights and
+#: unwalked ports, with that DataVersion 26.4's 5136, the one int of each
+#: file that differs -- set back to 5023, every payload written here
+#: hashes to the pin read off ``9e12c8a`` (checked 2026-12-10). A circuit
+#: declaring neither writes the payload it wrote then.
 SCHEMATIC_BYTES = {
-    "lamp line": "4ce4bfff5ab40bfc9bf2b4cbe269d8eb"
-                 "94575dd5fbd074c0332c70097d50720f",
-    "dust shapes": "691ff539243590c5594f1590ce99cba1"
-                   "07d07a08f9c2c6b0c6f1ff097b5bb757",
-    "garden corner": "d7f16ebc0bfdaa9d58300ca4f5e0f4e8"
-                     "78ac9c1c7477c2494b37d7526f952ceb",
-    "torch inverter": "9282b467dfd92e20bedba679d23a2d95"
-                      "6ba9886cc182394787cd0609c6abb215",
-    "repeater chain": "a1061a1e13ac3d47c3e01f3fa9e70586"
-                      "5657f03fc87ab364e9a987c4b5383ac3",
-    "switch and lamp": "0026de0d28387af1fbdbdacc9bbd0442"
-                       "31db3e5bb0f461b3bd52849176dadf14",
-    "containers": "4a8b46ad65f4d473032afd9b221c0f38"
-                  "e74d575e3bafba6c830490534f1f5987",
-    "frame and cart": "de1acf65f8136e4520c724f3f90ac9e5"
-                      "b674db8775da08ecd41130010c62a9c0",
-    "LampSwitch": "949245438c818a90873a1d4d25682f22"
-                  "f1332f1e256cba0dcfb39d4de28f0338",
-    "HopperRun": "e3e1ca5d65aca87e9d0de26664547b44"
-                 "fcfa197474611243d629de0e2bf820d9",
-    "RetractableBridge": "5b482db23881b5252a03cf8a36809c90"
-                         "1c4907c907dbf9336d64faed5afc747b",
-    "PistonDoor": "9ebe45886b00cbd2f61d51349f14ac23"
-                  "50b6358e24590b48f7558244ef73e19b",
+    "lamp line": "4dd1a6746043194cf8bee220a27a65dd"
+                 "ce53334eb2c2d9ca6133e9e92554efe0",
+    "dust shapes": "2be42e2c401e5f2837dd09db6b1b5bfd"
+                   "b2a657a8212378a5eb01c0857a4f60c5",
+    "garden corner": "39c06fe87f1c1a4f1729a9df85b1fb8e"
+                     "6ac47d42e462062b584f35afa564277c",
+    "torch inverter": "c0389e8150f0e996eeb59382c7bbddf4"
+                      "1d6c6d8729da3c7c6cd5c1dc7c01e8a8",
+    "repeater chain": "0377e3b052e15ce4f4907ad66d833097"
+                      "ccb6e1adb0c45061847e794cc64f1354",
+    "switch and lamp": "80a705acb85220a35facbcf95e678516"
+                       "597d540bf5383aaf3962b7dba0c82515",
+    "containers": "88e6ce83fe72c3dfda05b102dd0243ef"
+                  "01002ebf020a6699517e82e58a4bf08f",
+    "frame and cart": "654f32b58c4e862ed145569e9b773818"
+                      "03e7b1be55a27e53a1758cc593b76279",
+    "LampSwitch": "6af4a396bb847e608a3c35a5409b1302"
+                  "9942be295ebda92ac84768832198eca6",
+    "HopperRun": "895786062555ff13136f7a98657e9ebf"
+                 "d8ebf043f3bf82870ff013bdd94e8e7b",
+    "RetractableBridge": "4a6069f0d9012f60df9f8feb6e69082b"
+                         "99ba77e8ca112fca1d6e329cefdff545",
+    "PistonDoor": "6b450642c36ed0ad536b6d1f262ebaf4"
+                  "f35141c8945f952292fa0c4e5c19b263",
 }
 
 
@@ -8461,7 +8484,7 @@ class FlightTests(unittest.TestCase):
                             pose = c.flight_pose(flight.name, k)
                             route = turned_route(pose_of(
                                 pose, f"{flight.name} {k}").to_schematic(
-                                    5023), frame)
+                                    5136), frame)
                             want = {
                                 tuple(o + s + v for o, s, v
                                       in zip(origin, route.offset, cell)):
@@ -8501,7 +8524,7 @@ class FlightTests(unittest.TestCase):
         # the far pose elsewhere.
         frame = Frame((10, 64, -7), "south")
         route = turned_route(pose_of(flyer().flight_pose("out", 2), "far")
-                             .to_schematic(5023), frame).rotated(90)
+                             .to_schematic(5136), frame).rotated(90)
         more = {tuple(o + s + v for o, s, v in zip(frame.origin, route.offset,
                                                     cell)): state.canonical()
                 for cell, state in cells_of(route).items() if state != VOID}
@@ -8638,7 +8661,7 @@ class FlightTests(unittest.TestCase):
         path = os.path.join(directory, "flyer.schem")
         for c in (flyer(), upright(), flyer(3, sticky="honey")):
             with self.subTest(circuit=c.name):
-                s = c.to_schematic(5023)
+                s = c.to_schematic(5136)
                 out, back = s.metadata["HeatonVoxel"]["Flights"]
                 self.assertEqual(list(out), ["Name", "Port", "Cycle", "Step",
                                              "Cycles", "Carries"])
@@ -8670,7 +8693,7 @@ class FlightTests(unittest.TestCase):
                 with self.subTest(circuit=c.name, facing=facing,
                                   mirrored=mirrored):
                     placed = c.turned(frame)
-                    read = Circuit.from_schematic(placed.to_schematic(5023))
+                    read = Circuit.from_schematic(placed.to_schematic(5136))
                     lifted = (frame.origin[0], frame.origin[1] + 1,
                               frame.origin[2])
 
@@ -8694,7 +8717,7 @@ class FlightTests(unittest.TestCase):
     def test_a_circuit_with_no_flight_writes_no_flights_key(self):
         for c in (flyer(flights=()), bridge(), SAMPLES["frame and cart"]):
             with self.subTest(circuit=c.name):
-                s = c.to_schematic(5023)
+                s = c.to_schematic(5136)
                 self.assertNotIn("Flights", s.metadata["HeatonVoxel"])
                 back = Circuit.from_schematic(s)
                 self.assertEqual(back.flights, ())
@@ -8725,14 +8748,14 @@ class FlightTests(unittest.TestCase):
                         c.turned(Frame((20, 70, -4), facing,
                                        mirrored=mirrored))
                         for facing, mirrored in FRAMES]:
-                    placed.to_schematic(5023).save(path)
+                    placed.to_schematic(5136).save(path)
                     with open(path, "rb") as handle:
                         digest.update(gzip.decompress(handle.read()))
                 self.assertEqual(digest.hexdigest(), SCHEMATIC_BYTES[name])
 
     def test_a_malformed_flight_in_the_metadata_is_refused(self):
         def refused(edit, words, which=0):
-            s = flyer().to_schematic(5023)
+            s = flyer().to_schematic(5136)
             edit(s.metadata["HeatonVoxel"]["Flights"][which])
             with self.assertRaises(Refused) as caught:
                 Circuit.from_schematic(s)
@@ -8772,7 +8795,7 @@ class FlightTests(unittest.TestCase):
         refused(carries, "makes no circuit of its cells: circuit 'flyer' "
                          "gives flight 'out' nothing to carry: name the "
                          "cells of the blocks it carries, carries=(...)")
-        self.assertEqual(Circuit.from_schematic(flyer().to_schematic(5023),
+        self.assertEqual(Circuit.from_schematic(flyer().to_schematic(5136),
                                                 intent=False).flights, ())
 
 
@@ -8860,7 +8883,7 @@ class WalkedPortTests(unittest.TestCase):
         path = os.path.join(directory, "flyer.schem")
         for c in (flyer(), flyer(flights=())):
             with self.subTest(flights=bool(c.flights)):
-                s = c.to_schematic(5023)
+                s = c.to_schematic(5136)
                 entries = {str(entry["Name"]): entry for entry
                            in s.metadata["HeatonVoxel"]["Ports"]}
                 self.assertNotIn("Walked", entries["launch"])
@@ -8876,16 +8899,16 @@ class WalkedPortTests(unittest.TestCase):
                 with self.subTest(flights=bool(c.flights), facing=facing,
                                   mirrored=mirrored):
                     read = Circuit.from_schematic(
-                        c.turned(frame).to_schematic(5023))
+                        c.turned(frame).to_schematic(5136))
                     self.assertIs(read.ports["recall"].walked, False)
                     self.assertIs(read.ports["launch"].walked, True)
-        for entry in bridge().to_schematic(5023).metadata[
+        for entry in bridge().to_schematic(5136).metadata[
                 "HeatonVoxel"]["Ports"]:
             self.assertNotIn("Walked", entry)
 
     def test_a_malformed_walked_in_the_metadata_is_refused(self):
         def refused(value, words):
-            s = flyer().to_schematic(5023)
+            s = flyer().to_schematic(5136)
             for entry in s.metadata["HeatonVoxel"]["Ports"]:
                 if str(entry["Name"]) == "recall":
                     entry["Walked"] = value

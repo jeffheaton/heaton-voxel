@@ -3406,3 +3406,128 @@ class StarvedTests(unittest.TestCase):
     def test_a_source_is_never_starved(self):
         self.save.fill((2, 63, 2), (8, 63, 2), SOURCE)
         self.assertEqual(starved(self.save, [(5, 63, 2)]), [])
+
+
+BLUE_ICE = "minecraft:blue_ice"
+
+
+class BlueIceTests(unittest.TestCase):
+    """From 26.4 a ``minecraft:water`` block with blue ice on one of its
+    four sides becomes brittle ice when it is placed and at its next
+    neighbor update (``LiquidBlock.shouldSpreadLiquid`` 166-245, javap,
+    26.4), and brittle ice breaks to air under whatever stands on it. The
+    water model reads such water as the water it holds, the solid ice it
+    becomes and the air that breaks to, all at once."""
+
+    def setUp(self):
+        self.save = _water_world(self)
+
+    def leaks(self, plan):
+        found = contained(self.save, plan)
+        return ([(leak.cell, leak.kind, leak.source) for leak in found.leaks],
+                [(leak.cell, leak.kind, leak.source) for leak in found.standing])
+
+    def trench(self):
+        """Sources at x 10..12, y=62, z=10, closed by stone on every side."""
+        self.save.fill((9, 62, 9), (13, 62, 11), "minecraft:stone")
+        self.save.fill((10, 62, 10), (12, 62, 10), SOURCE)
+
+    def test_blue_ice_laid_beside_water_freezes_it(self):
+        """The water beside the ice is a leak at the ice, and the sources
+        on either side of it run into the hole its ice breaks to."""
+        self.trench()
+        self.assertEqual(self.leaks({(11, 62, 11): "minecraft:stone"}), ([], []))
+        leaks, standing = self.leaks({(11, 62, 11): BLUE_ICE})
+        self.assertEqual(leaks, [((11, 62, 10), "spreads", (10, 62, 10)),
+                                 ((11, 62, 10), "spreads", (12, 62, 10)),
+                                 ((11, 62, 11), "blue_ice", (11, 62, 10))])
+        self.assertEqual(standing, [])
+        leak = contained(self.save, {(11, 62, 11): BLUE_ICE}).leaks[0]
+        self.assertIn("brittle ice", leak.reason)
+
+    def test_water_laid_beside_blue_ice_freezes(self):
+        self.save.fill((9, 62, 9), (13, 62, 11), "minecraft:stone")
+        self.save.set_block(13, 62, 10, BLUE_ICE)
+        plan = {(x, 62, 10): f"minecraft:water[level={level}]"
+                for x, level in ((10, 0), (11, 0), (12, 1))}
+        self.assertEqual(self.leaks(plan),
+                         ([((12, 62, 10), "spreads", (11, 62, 10)),
+                           ((13, 62, 10), "blue_ice", (12, 62, 10))], []))
+
+    def test_only_the_liquid_block_beside_it_freezes(self):
+        """Waterlogged blocks and the blocks that are water at every state
+        are not ``LiquidBlock``s, and blue ice over or under water freezes
+        nothing."""
+        self.save.fill((9, 62, 9), (13, 62, 11), "minecraft:stone")
+        self.save.set_block(11, 62, 11, BLUE_ICE)
+        for block in ("minecraft:seagrass", "minecraft:kelp",
+                      "minecraft:stone_slab[type=bottom,waterlogged=true]",
+                      "minecraft:oak_stairs[facing=east,waterlogged=true]"):
+            with self.subTest(block=block):
+                self.assertEqual(self.leaks({(11, 62, 10): block}), ([], []))
+        self.save.set_block(11, 62, 11, "minecraft:stone")
+        self.assertEqual(self.leaks({(11, 62, 10): SOURCE,
+                                     (11, 61, 10): BLUE_ICE,
+                                     (11, 63, 10): BLUE_ICE}), ([], []))
+
+    def test_water_already_beside_blue_ice_is_standing(self):
+        self.trench()
+        self.save.set_block(11, 62, 11, BLUE_ICE)
+        leaks, standing = self.leaks({(13, 62, 10): "minecraft:stone"})
+        self.assertEqual(leaks, [])
+        self.assertEqual(standing, [((11, 62, 10), "spreads", (12, 62, 10)),
+                                    ((11, 62, 11), "blue_ice", (11, 62, 10))])
+
+    def test_water_over_water_that_freezes_falls_into_it_and_goes_to_its_sides(self):
+        """A flow over water is over a hole, and goes nowhere else; once the
+        water under it is ice it goes to its sides, and once that ice has
+        broken to air it falls into it."""
+        self.save.fill((17, 62, 17), (23, 63, 23), "minecraft:stone")
+        self.save.set_block(20, 62, 20, SOURCE)
+        self.save.set_block(19, 63, 20, "minecraft:air")
+        plan = {(20, 63, 20): "minecraft:water[level=1]"}
+        self.assertEqual(self.leaks(plan), ([], []), "over a hole")
+        self.save.set_block(21, 62, 20, BLUE_ICE)
+        leaks, standing = self.leaks(plan)
+        self.assertEqual(leaks, [((19, 63, 20), "spreads", (20, 63, 20)),
+                                 ((20, 62, 20), "falls", (20, 63, 20))])
+        self.assertEqual(standing, [((21, 62, 20), "blue_ice", (20, 62, 20))])
+
+    def test_water_that_freezes_under_a_cell_is_solid_to_two_sources(self):
+        """Two sources beside a dry stair over flowing water leave it dry;
+        once the water under it is brittle ice, a solid block, they make
+        its cell a third source, and it is waterlogged."""
+        self.save.fill((14, 62, 14), (18, 62, 18), "minecraft:stone")
+        self.save.set_block(16, 61, 16, "minecraft:water[level=1]")
+        plan = {(15, 62, 16): SOURCE, (17, 62, 16): SOURCE,
+                (16, 62, 16): "minecraft:oak_stairs[facing=north,waterlogged=false]"}
+        self.assertEqual(self.leaks(plan)[0], [])
+        self.save.set_block(16, 61, 17, BLUE_ICE)
+        self.assertEqual(self.leaks(plan)[0],
+                         [((16, 62, 16), "waterlogs", (15, 62, 16)),
+                          ((16, 62, 16), "waterlogs", (17, 62, 16))])
+
+    def stream(self):
+        """A one-wide stream at y=63: a source at x=2, levels 1..7 east."""
+        self.save.fill((0, 62, 0), (31, 63, 31), "minecraft:stone")
+        self.save.set_block(2, 63, 4, SOURCE)
+        for level in range(1, 8):
+            self.save.set_block(2 + level, 63, 4, f"minecraft:water[level={level}]")
+
+    def test_blue_ice_laid_beside_a_feed_starves_what_it_fed(self):
+        self.stream()
+        self.assertEqual(starved(self.save, [], overlay={(2, 63, 5): BLUE_ICE}),
+                         [(x, 63, 4) for x in range(3, 10)])
+        self.assertEqual(starved(self.save, [], overlay={(5, 63, 3): BLUE_ICE}),
+                         [(x, 63, 4) for x in range(6, 10)])
+        self.assertEqual(starved(self.save, [], overlay={(2, 62, 4): BLUE_ICE}),
+                         [], "blue ice under water freezes nothing")
+        self.assertEqual(starved(self.save, [], overlay={(2, 63, 5): "minecraft:stone"}),
+                         [])
+
+    def test_water_the_world_already_leaves_beside_blue_ice_is_not_the_plans(self):
+        self.stream()
+        self.save.set_block(2, 63, 5, BLUE_ICE)
+        self.assertEqual(starved(self.save, [], overlay={(2, 63, 3): BLUE_ICE}), [])
+        self.assertEqual(starved(self.save, [(2, 63, 4)]),
+                         [(x, 63, 4) for x in range(3, 10)])

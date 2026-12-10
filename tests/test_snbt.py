@@ -123,7 +123,7 @@ class GameAgreementTests(unittest.TestCase):
             self.fail(f"{len(failures)} of {total} cases disagree with the game:\n{shown}")
 
     def test_the_fixture_is_the_game_s(self):
-        self.assertEqual(_GAME["game"], "26.3")
+        self.assertEqual(_GAME["game"], "26.4")
         self.assertGreater(len(_GAME["parse"]), 2500)
         self.assertGreater(len(_GAME["print"]), 500)
 

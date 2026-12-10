@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "block_defaults.json": {
-   "bytes": 62667,
-   "sha256": "2f756b193b0f42c5ca167a2a72fb05b1f77d5bbded8a73eba65e1b61a8d68544"
+   "bytes": 64278,
+   "sha256": "688ad40bee7b5e784179ba4a01cb9f6f42d5f280dc49d86cc74a87c045891e82"
   },
   "chunk_creation.json": {
-   "bytes": 11885,
-   "sha256": "1f32b30539e15d2f153814b20d3513c32bf81689662ae542ea1a06749c383fd0"
+   "bytes": 17106,
+   "sha256": "689cc6dd8626274e33764870f7749b6c9ff8e3fa00423379f6f516c5be8e71b1"
   },
   "chunk_deletes.json": {
    "bytes": 18778,
@@ -33,8 +33,8 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "heightmaps.json": {
-   "bytes": 105981,
-   "sha256": "2070200bce746ac63b52c017cd7996e670a5f4e9777ded77e2f72045d948fa2a"
+   "bytes": 108838,
+   "sha256": "7d1d1ac1ae81a5e1c757bc8359fd03fedabd78fde3563f66aa7b652d35b699e9"
   },
   "history.json": {
    "bytes": 1370,
@@ -102,23 +102,27 @@
   },
   "snbt.json": {
    "bytes": 531734,
-   "sha256": "b4fc91c4dbbe0404c4658e380f0a8830b680eeb9252f46fd59cbf34aad5b1e38"
+   "sha256": "153c7e9a48f63d0baf0084c4505790c3015c509cb3c7f646abc1bb7355185dd4"
   },
   "tables.json": {
-   "bytes": 135718,
-   "sha256": "e31b70efb43da6b5b51965010e604ced44bb6dbbfd4a2d46ccbd1bda345f4efc"
+   "bytes": 140680,
+   "sha256": "3fc4b28325cdb4d3c5df7f0369545be7b47803e57c7e2ff376752e6a80abf214"
   },
   "transforms.json": {
    "bytes": 14626,
    "sha256": "28ee26235c930f1c24a412dc248a50e79ed7da1e4effcbe2bacf8f1a6721c44a"
+  },
+  "v26_4.json": {
+   "bytes": 236548,
+   "sha256": "5b924d34398c0aced62b82d52c48ca87901f48a82068144a14dfa37f3fb57613"
   },
   "varints.json": {
    "bytes": 732,
    "sha256": "15ef1b5fb5b37f0ed2aca7a13901ccabda3bd19b8d7e35ff94a12b9b0d1f52a9"
   },
   "wall_cover.json": {
-   "bytes": 56137,
-   "sha256": "e7c85f69a473e614ce86e02aa862854677e8dc96ed0999fed426af64079f0040"
+   "bytes": 57372,
+   "sha256": "324e1b0a862fe0ce28163c5622a830066d8ed99d80e3a530c4ab5270ec42ad8e"
   },
   "world.json": {
    "bytes": 33854,

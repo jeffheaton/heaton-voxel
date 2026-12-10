@@ -947,7 +947,9 @@ def step_kind(name: str, properties=None) -> str:
         return "tall"          # a block and a half: no jump clears it
     if bare.endswith("_pane") or bare.endswith("_bars"):
         return "full"          # a whole block high, and you cannot pass
-    if bare.endswith(("_bud", "_cluster")):
+    if bare.endswith(("_bud", "_cluster")) or bare == "ice_crystal":
+        # a crystal cluster: standing up, under the step; on a wall or
+        # hanging down, a block a body does not step onto
         return "half" if props.get("facing") == "up" else "full"
     if bare == "big_dripleaf":
         return "air" if props.get("tilt") == "full" else "full"
@@ -2361,9 +2363,26 @@ class _Flow(NamedTuple):
     #: Whether the cell is past the world's top or floor: void air, which
     #: water enters and nothing is ever written into.
     void: bool = False
+    #: Whether it is ``minecraft:water`` itself, the ``LiquidBlock``, at any
+    #: level -- the one block blue ice freezes (:data:`_BLUE_ICE`).
+    liquid: bool = False
+    #: Whether it is blue ice.
+    blue_ice: bool = False
 
 
 _VOID_FLOW = _Flow(0, False, True, False, False, False, (0,) * 6, True)
+
+#: What turns water beside it into ice, from 26.4: a ``minecraft:water``
+#: block -- the ``LiquidBlock``, at any level, never a waterlogged block,
+#: kelp, seagrass or a bubble column -- with blue ice on any of its four
+#: sides becomes brittle ice when it is placed and at its next neighbor
+#: update (``LiquidBlock.shouldSpreadLiquid`` 166-245, called from
+#: ``onPlace`` and ``neighborChanged``, javap, 26.4; 26.3 has no such
+#: branch). Brittle ice is a whole block water cannot enter, and breaks
+#: to air -- never water -- under whatever stands on it
+#: (``BrittleIceBlock.stepOn``, ``meltsInto``), so the cell is water, then
+#: ice, then a hole the water round it runs into and freezes in again.
+_BLUE_ICE = "minecraft:blue_ice"
 
 
 def _water_code(name: str, props: dict) -> int:
@@ -2393,7 +2412,8 @@ def _flow(state: BlockState, cache: dict) -> _Flow:
         info = facts(name, props)
         found = cache[state] = _Flow(
             _water_code(name, props), name == _LAVA, info.enters,
-            info.container, info.takes_source, info.solid, info.collision)
+            info.container, info.takes_source, info.solid, info.collision,
+            False, name == _PLAIN_WATER, name == _BLUE_ICE)
     return found
 
 
@@ -2416,7 +2436,7 @@ class _WaterWorld:
     """
 
     __slots__ = ("dim", "plan", "unreadable", "chunks", "missing", "flows",
-                 "codes", "_dry", "_plan_wet")
+                 "codes", "_dry", "_plan_wet", "_ice", "_plan_ice", "_iced")
 
     def __init__(self, save, dimension, plan, *, unreadable: str = "raise"):
         self.dim = save.dimension(dimension)
@@ -2428,6 +2448,9 @@ class _WaterWorld:
         self.codes: dict = {}
         self._dry: dict = {}
         self._plan_wet = None
+        self._ice: dict = {}
+        self._plan_ice = None
+        self._iced: dict = {}
 
     def section_codes(self, key) -> frozenset:
         """Every water code the world's own blocks in section ``key``,
@@ -2471,6 +2494,49 @@ class _WaterWorld:
         return self._plan_wet | {(x >> 4, y >> 4, z >> 4)
                                  for (x, y, z), code in self.codes.items()
                                  if code}
+
+    def ice_section(self, key) -> bool:
+        """Whether section ``key`` may hold blue ice: its palette names it
+        (a palette may keep a state no cell holds any longer, so this may
+        say yes where there is none, never the other way), or a plan cell
+        in it is blue ice."""
+        if self._plan_ice is None:
+            self._plan_ice = frozenset(
+                (x >> 4, y >> 4, z >> 4) for (x, y, z), state
+                in self.plan.items() if _flow(state, self.flows).blue_ice)
+        if key in self._plan_ice:
+            return True
+        found = self._ice.get(key)
+        if found is None:
+            accessor = self.accessor(key[0], key[2])
+            section = (None if accessor is None
+                       else accessor.sections.get(key[1]))
+            container = None if section is None else section.blocks
+            found = self._ice[key] = container is not None and any(
+                _flow(state, self.flows).blue_ice for state in container.palette)
+        return found
+
+    def doomed(self, cell, flow: _Flow) -> bool:
+        """Whether the water at ``cell``, read as ``flow``, is water blue
+        ice freezes (:data:`_BLUE_ICE`): a ``minecraft:water`` block, or
+        water a model has moved into a cell that is no container -- the
+        game places it as one -- with blue ice on one of its four sides."""
+        if not (flow.liquid or (self.codes.get(cell) and not flow.container)):
+            return False
+        found = self._iced.get(cell)
+        if found is None:
+            x, y, z = cell
+            found = False
+            for dx, dz, _, _ in _FLOW_SIDES:
+                near = (x + dx, y, z + dz)
+                if not self.ice_section((near[0] >> 4, y >> 4, near[2] >> 4)):
+                    continue
+                beside = self.flow(*near)
+                if beside is not None and beside.blue_ice:
+                    found = True
+                    break
+            self._iced[cell] = found
+        return found
 
     def accessor(self, chunk_x: int, chunk_z: int):
         key = (chunk_x, chunk_z)
@@ -2525,14 +2591,20 @@ class _WaterWorld:
 _VOID = object()
 
 
-def _new_liquid(world: _WaterWorld, x: int, y: int, z: int, here: _Flow) -> int:
+def _new_liquid(world: _WaterWorld, x: int, y: int, z: int, here: _Flow,
+                frozen: bool = True) -> int:
     """``FlowingFluid.getNewLiquid`` for water at a cell whose block is
     ``here``, as a code: the cell becomes a source where two sources beside
     it reach it through their walls and the block under it is solid or a
     source (``WATER_SOURCE_CONVERSION``, the game rule, taken as on, its
     default); else falling water where water above reaches it; else the
     strongest neighbor that reaches it, less one -- a source and falling
-    water count 8, a flow its amount (javap, 26.3)."""
+    water count 8, a flow its amount (javap, 26.3).
+
+    Water blue ice freezes (:meth:`_WaterWorld.doomed`) is read at the
+    most it may give: as the water it holds beside and over the cell, and,
+    under it, as the solid brittle ice it becomes as well -- unless
+    ``frozen`` is false, which reads it only as the water it holds."""
     sources = best = 0
     for dx, dz, face, back in _FLOW_SIDES:
         cell = (x + dx, y, z + dz)
@@ -2548,7 +2620,9 @@ def _new_liquid(world: _WaterWorld, x: int, y: int, z: int, here: _Flow) -> int:
         cell = (x, y - 1, z)
         under = world.flow(*cell)
         if under is not None and (under.solid
-                                  or world.code(cell, under) == _SOURCE):
+                                  or world.code(cell, under) == _SOURCE
+                                  or (frozen and world.code(cell, under)
+                                      and world.doomed(cell, under))):
             return _SOURCE
     cell = (x, y + 1, z)
     over = world.flow(*cell)
@@ -2564,7 +2638,8 @@ def _first_step(world: _WaterWorld, cell, code: int, here: _Flow):
     into that holds no water now -- ``"falls"``, ``"spreads"`` or, into a
     container, ``"waterlogs"`` -- with the water it would hold there; every
     lava cell touching it (``"lava"``); and every side it could run to
-    whose chunk is not there to read (``"ungenerated"``).
+    whose chunk is not there to read (``"ungenerated"``); and every blue ice
+    on its four sides where it is water blue ice freezes (``"blue_ice"``).
 
     Down first, and only into a container where two sources around it
     make it one (no container takes flowing water). Then the sides: where
@@ -2574,7 +2649,14 @@ def _first_step(world: _WaterWorld, cell, code: int, here: _Flow):
     game then takes only the sides nearest a way down; this reports every
     side its rules let water into, so a side reported may be one the game
     would not feed this tick, and where nothing is reported the game feeds
-    nothing."""
+    nothing.
+
+    Water blue ice freezes is read every way it may stand, all at once, so
+    every mixture of them is covered: as the water it holds, as the solid
+    brittle ice it becomes, and as the air that ice breaks to. Water over
+    it falls into it and goes to its sides as well, and water beside it
+    spreads into it; a refusal the game may not need, never a leak
+    missed."""
     x, y, z = cell
     found = []
     for dx, dy, dz in _STEPS:
@@ -2582,10 +2664,17 @@ def _first_step(world: _WaterWorld, cell, code: int, here: _Flow):
         flow = world.flow(*near)
         if flow is not None and flow.lava:
             found.append((near, "lava", 0))
+    if world.doomed(cell, here):
+        for dx, dz, _, _ in _FLOW_SIDES:
+            near = (x + dx, y, z + dz)
+            flow = world.flow(*near)
+            if flow is not None and flow.blue_ice:
+                found.append((near, "blue_ice", 0))
 
     below = (x, y - 1, z)
     under = world.flow(*below)
     under_code = world.code(below, under)
+    thawing = under_code > 0 and world.doomed(below, under)
     fell = False
     if (under_code != _SOURCE and under.enters
             and _open(here.collision, under.collision, _DOWN, _UP)):
@@ -2596,7 +2685,14 @@ def _first_step(world: _WaterWorld, cell, code: int, here: _Flow):
             if not (under.lava or under.void):
                 found.append((below, "waterlogs" if under.container
                               else "falls", new))
-    if fell:
+    if thawing:
+        # as the air the ice breaks to, water falls into it; as the ice,
+        # it is no hole, and the water goes to its sides
+        if _open(here.collision, under.collision, _DOWN, _UP):
+            found.append((below, "falls",
+                          _new_liquid(world, x, y - 1, z, under)))
+        sides = True
+    elif fell:
         sides = sum(1 for dx, dz, _, _ in _FLOW_SIDES
                     if (flow := world.flow(x + dx, y, z + dz)) is not None
                     and world.code((x + dx, y, z + dz), flow) == _SOURCE) >= 3
@@ -2618,6 +2714,8 @@ def _first_step(world: _WaterWorld, cell, code: int, here: _Flow):
             found.append((near, "ungenerated", 0))
             continue
         near_code = world.code(near, beside)
+        if near_code and world.doomed(near, beside):
+            near_code = 0               # as the air its ice breaks to
         if (near_code or not beside.enters or beside.lava or beside.void
                 or not _open(here.collision, beside.collision, face, back)):
             continue
@@ -2790,7 +2888,8 @@ class Leak(NamedTuple):
     #: What stands at :attr:`cell`, plan first; None where its chunk is not
     #: there to read.
     block: object
-    #: ``"falls"``, ``"spreads"``, ``"waterlogs"``, ``"lava"`` or
+    #: ``"falls"``, ``"spreads"``, ``"waterlogs"``, ``"lava"``,
+    #: ``"blue_ice"`` (the blue ice beside the water, which freezes it) or
     #: ``"ungenerated"``.
     kind: str
     #: Why, in words.
@@ -2829,6 +2928,11 @@ def _leak_reason(world: _WaterWorld, cell, kind: str, source, block) -> str:
     if kind == "lava":
         return (f"lava touches the water at {source}, and turns to obsidian, "
                 f"cobblestone or stone where water meets it")
+    if kind == "blue_ice":
+        return (f"the water at {source} stands beside this blue ice, and the "
+                f"game turns water beside blue ice into brittle ice when it is "
+                f"placed and at its next block update, which breaks to air "
+                f"under whatever stands on it: the water does not stay")
     if kind == "ungenerated":
         chunk = (cell[0] >> 4, cell[2] >> 4)
         state = _NOT_THERE[world.missing.get(chunk, "ungenerated")]
@@ -2841,6 +2945,9 @@ def _leak_reason(world: _WaterWorld, cell, kind: str, source, block) -> str:
     what = f"the {block}"
     if block is not None and not known(_current(_game_reads(block).name)):
         what += ", which the game loads as air"
+    elif block is not None and _flow(block, world.flows).liquid:
+        what = (f"the water at {cell} once the blue ice beside it has frozen "
+                f"it to brittle ice and that has broken to air")
     return f"the water at {source} {way} {what}"
 
 
@@ -2891,6 +2998,19 @@ def contained(save, overlay, *, spill=(), dimension: str | None = None
       at by two more steps.
     * Lava touching water anywhere is a leak (``"lava"``): it turns to
       obsidian, cobblestone or stone.
+    * From 26.4, a ``minecraft:water`` block -- at any level; never a
+      waterlogged block, kelp, seagrass or a bubble column -- with blue ice
+      on one of its four sides is a leak (``"blue_ice"``, the cell the ice,
+      the source the water): the game turns it into brittle ice when it is
+      placed and at its next neighbor update
+      (``LiquidBlock.shouldSpreadLiquid``, javap, 26.4), and brittle ice
+      breaks to air under whatever stands on it. Such water is read every
+      way it may stand, each at once, so any mixture of them is covered:
+      as the water it holds, as solid ice (water over it goes to its sides,
+      and two sources beside a cell over it make a third), and as air
+      (water over it falls into it, water beside it spreads into it). Water
+      the model moves into a cell that is no container is placed as that
+      block, and freezes the same way.
     * A side whose chunk was never generated, or only partly, is a leak
       (``"ungenerated"``): nothing can be said about it. A cell further
       out, read only to count the sources that would make a third, holds
@@ -2986,11 +3106,22 @@ def starved(save, removed, *, overlay=None, dimension: str | None = None
     nothing. A source never is: the game never re-reads one. Returns the
     starved cells, sorted: water that will weaken or dry where it stands,
     which is a dam's damage that no picture shows.
+
+    Water the overlay leaves beside blue ice that was not there before it
+    -- the overlay's own water, or the world's beside the overlay's blue
+    ice -- is removed too, read as the air its brittle ice breaks to, since
+    the game freezes it (see :func:`contained`): from 26.4 a plan that lays
+    blue ice beside a flow's feed starves the flow. Water the world already
+    leaves beside blue ice goes whatever the plan does, and is read as it
+    stands.
     """
     plan = read_overlay(overlay)
     gone = {(int(c[0]), int(c[1]), int(c[2])) for c in removed}
+    frozen = _frozen_by(save, dimension, plan)
     world = _WaterWorld(save, dimension,
-                        {**{cell: _FILLED for cell in gone}, **plan})
+                        {**{cell: _FILLED for cell in gone}, **plan,
+                         **{cell: _AIR_STATE for cell in frozen}})
+    gone |= frozen
     for cell in gone:
         world.codes[cell] = 0
     work = deque()
@@ -3009,7 +3140,7 @@ def starved(save, removed, *, overlay=None, dimension: str | None = None
         code = world.code(cell, flow)
         if not 0 < code < _SOURCE:
             continue
-        new = _new_liquid(world, *cell, flow)
+        new = _new_liquid(world, *cell, flow, frozen=False)
         if new >= code:
             continue
         world.codes[cell] = new
@@ -3027,6 +3158,36 @@ def starved(save, removed, *, overlay=None, dimension: str | None = None
 #: What a removed water cell reads as where the plan says nothing: solid
 #: ground, a wall to water on every face.
 _FILLED = BlockState("minecraft:stone")
+
+
+def _frozen_by(save, dimension, plan: dict) -> set:
+    """The water cells blue ice freezes once ``plan`` is laid that it did
+    not before: each a plan cell, or one beside a plan cell, holding
+    ``minecraft:water`` beside blue ice with the plan laid
+    (:meth:`_WaterWorld.doomed`), and not so without it. A cell in a chunk
+    not there to read is left out, as a flow there is."""
+    if not plan:
+        return set()
+    after = _WaterWorld(save, dimension, plan)
+    # Blue ice two columns from a plan cell at most freezes water beside
+    # one: where no section that near may hold any, nothing is read.
+    near = {((x + dx) >> 4, y >> 4, (z + dz) >> 4) for x, y, z in plan
+            for dx in (-2, 2) for dz in (-2, 2)}
+    if not any(after.ice_section(key) for key in sorted(near)):
+        return set()
+    before = _WaterWorld(save, dimension, {})
+    cells = set(plan)
+    for x, y, z in plan:
+        cells.update((x + dx, y, z + dz) for dx, dz, _, _ in _FLOW_SIDES)
+    found = set()
+    for cell in sorted(cells):
+        flow = after.flow(*cell)
+        if flow is None or not after.doomed(cell, flow):
+            continue
+        was = before.flow(*cell)
+        if was is None or not before.doomed(cell, was):
+            found.add(cell)
+    return found
 
 
 class WaterBody:

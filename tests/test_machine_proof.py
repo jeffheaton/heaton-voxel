@@ -35,7 +35,7 @@ glass, another class, at interior sites of hash classes 0, 137 and 255 in
 each of the eight frames; every class the table opens has two members
 that passed in all eight; each cross case did what its rule's run did,
 measure for measure, under the same scenario; and the writer lays a
-cobblestone switch at the default ``proof=``, ``equivalent, 26.3``.
+cobblestone switch at the default ``proof=``, ``equivalent, 26.4``.
 
 Every sentence pinned here is this library's own words, not anything the
 game answered: the oracle is the lookup's documented order and the tables
@@ -941,7 +941,7 @@ def shipped_placed(rule, facing: str, mirrored: bool, corner):
 
 def shipped_look(placed) -> tuple:
     """``(proof, size)``: what the writer looks up for ``placed`` in a
-    26.3 world before it reads a chunk, ``proof_of`` over the shipped
+    26.4 world before it reads a chunk, ``proof_of`` over the shipped
     verdict and class tables, called as ``Builder.machine`` calls it."""
     low, high = placed.box(volume=False)
     size = tuple(top - bottom + 1 for bottom, top in zip(low, high))
@@ -970,11 +970,11 @@ class ShippedEquivalentTests(MachineSceneCase):
 
     def test_each_casing_is_looked_up_as_the_shipped_table_answers(self):
         """At interior sites of hash classes 0, 137 and 255, in each of the
-        eight frames, LampSwitch and HopperRun are ``run, 26.3`` on stone
-        and on andesite, each its own pinned layout; ``equivalent, 26.3``
+        eight frames, LampSwitch and HopperRun are ``run, 26.4`` on stone
+        and on andesite, each its own pinned layout; ``equivalent, 26.4``
         on cobblestone and on a Mix of stone, cobblestone and andesite,
         naming the rule's run and its cross-run as the two layouts the
-        game ran; and ``static, 26.3`` on glass, for a layout nothing ran.
+        game ran; and ``static, 26.4`` on glass, for a layout nothing ran.
         Every answer names the site's class."""
         picked = set()
         for name, rule in RULES.items():
@@ -1006,7 +1006,7 @@ class ShippedEquivalentTests(MachineSceneCase):
                                 (found.level, found.reason, found.game,
                                  found.facing, found.mirrored,
                                  found.site_class, found.failed),
-                                want + ("26.3", facing, mirrored, index,
+                                want + (GAME, facing, mirrored, index,
                                         None), str(found))
                             if want[0] == "run":
                                 self.assertEqual(found.digest,
@@ -1015,7 +1015,7 @@ class ShippedEquivalentTests(MachineSceneCase):
                                 turn = (f"facing {facing}"
                                         + (" mirrored" if mirrored else ""))
                                 self.assertTrue(str(found).startswith(
-                                    "equivalent, 26.3: the game ran 2 "
+                                    f"equivalent, {GAME}: the game ran 2 "
                                     "layouts equal to this one in every "
                                     "generated record but their casing "
                                     f"{words} {turn}, "), str(found))
@@ -1128,12 +1128,12 @@ class ShippedEquivalentTests(MachineSceneCase):
                             (record.verdict, record.deterministic,
                              record.wake_changes, record.held,
                              record.game),
-                            ("pass", True, 0, record.copies, "26.3"))
+                            ("pass", True, 0, record.copies, GAME))
 
     def test_the_writer_lays_a_cobblestone_switch_at_equivalent(self):
         """``Builder.machine`` writes a cobblestone LampSwitch at the
         default ``proof=`` over the shipped tables, facing south and facing
-        east mirrored, and its result says ``equivalent, 26.3``: the game
+        east mirrored, and its result says ``equivalent, 26.4``: the game
         ran the switch on stone and on andesite in that turn, and this
         casing itself was not run."""
         for frame, door in STANDS:
@@ -1145,12 +1145,12 @@ class ShippedEquivalentTests(MachineSceneCase):
                                                doorstep=door, dig=True)
                 self.assertEqual((result.proof.level, result.proof.reason,
                                   result.proof.game),
-                                 ("equivalent", "", "26.3"))
+                                 ("equivalent", "", GAME))
                 self.assertEqual(result.written, 44)
                 self.assertRegex(str(result.proof), (
-                    r"^equivalent, 26\.3: the game ran 2 layouts equal to "
-                    r"this one in every generated record but their casing "
-                    r"\(lamp_switch and lamp_switch_cross\) "
+                    rf"^equivalent, {re.escape(GAME)}: the game ran 2 "
+                    r"layouts equal to this one in every generated record "
+                    r"but their casing \(lamp_switch and lamp_switch_cross\) "
                     rf"{turn}, at all 256 hash classes \(this site's is "
                     r"\d+\), and its scenario on_off came out as each rule "
                     r"says; this casing itself was not run$"))

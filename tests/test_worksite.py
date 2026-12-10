@@ -2239,8 +2239,8 @@ class SiteBuilderTests(SyntheticSiteCase):
             "a family with no pane": lambda: b.window(
                 5, 65, 5, "x", block=Material("minecraft:stone")),
             "a family with no stairs or slab": lambda: b.gable_roof(
-                2, 2, 6, 6, 68, "x", stair=Material("minecraft:calcite"),
-                slab=Material("minecraft:calcite")),
+                2, 2, 6, 6, 68, "x", stair=Material("minecraft:dripstone_block"),
+                slab=Material("minecraft:dripstone_block")),
             "a material left to the palette": lambda: b.floor(2, 2, 4, 4, 64),
             "a surface left to the palette": lambda: b.road(
                 [(0, 4), (12, 4)], width=3),

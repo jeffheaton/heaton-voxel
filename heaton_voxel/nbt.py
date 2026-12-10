@@ -35,11 +35,14 @@ Pure standard library -- no Minecraft-specific dependencies.
 
 Typical use::
 
-    from heaton_voxel import NBT, TagString
+    from heaton_voxel import NBT, Blocks, TagLong
 
     region = NBT.load("r.0.0.mca")
-    print(region.chunk(0, 0).data["Status"])
-    region.chunk(0, 0).data["Status"] = TagString("minecraft:empty")
+    data = region.chunk(0, 0).data
+    # stored as "status" from 26.4 (DataVersion 5116) and "Status" before
+    # it: Blocks reads the one the chunk's own DataVersion names
+    print(data["DataVersion"], Blocks(data).status)
+    data["InhabitedTime"] = TagLong(0)
     region.save()
 
     level = NBT.load("level.dat")

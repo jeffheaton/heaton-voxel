@@ -329,6 +329,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.lighting.LightEngine;
 import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.redstone.Redstone;
@@ -1688,14 +1689,20 @@ public class ShapeProbe {
                 // flow waterlogs nothing, and a container that took one
                 // would make it wrong, so nothing is written.
                 boolean container = block instanceof LiquidBlockContainer;
+                // Since 26.4 a flow is a state of water's one fluid (source
+                // false, a level), not a fluid of its own, so every such
+                // state is asked.
                 boolean takesSource = container
                     && ((LiquidBlockContainer) block).canPlaceLiquid(
-                        null, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, state, Fluids.WATER);
-                if (container && ((LiquidBlockContainer) block).canPlaceLiquid(
                         null, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, state,
-                        Fluids.FLOWING_WATER))
-                    fail(args[0], name + "[" + props + "] takes flowing water, and the"
-                         + " flow model holds that flowing water waterlogs nothing");
+                        Fluids.WATER.getSource());
+                if (container)
+                    for (FluidState flowing : Fluids.WATER.getStateDefinition().getPossibleStates())
+                        if (!flowing.isSource() && ((LiquidBlockContainer) block).canPlaceLiquid(
+                                null, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, state, flowing))
+                            fail(args[0], name + "[" + props + "] takes flowing water ("
+                                 + flowing + "), and the flow model holds that flowing"
+                                 + " water waterlogs nothing");
                 StringBuilder flow = new StringBuilder(
                     "\\t" + (container ? 1 : 0) + "\\t" + (takesSource ? 1 : 0));
                 long[][] walls = new long[6][];

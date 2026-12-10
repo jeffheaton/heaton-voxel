@@ -242,7 +242,7 @@ LONE_AT = (20, 63, 4)
 
 
 def restamped(test) -> tuple:
-    """``(directory, save, placed)``: :data:`LONE` written in a 26.2 chunk,
+    """``(directory, save, placed)``: :data:`LONE` written in a 26.3 chunk,
     (1, 0), saved, and that chunk then restamped 4671 -- a DataVersion no
     contents case was read at, so ``Contents.read`` gives back what its
     hopper's block entity holds raw -- and read back: a machine block
@@ -416,7 +416,7 @@ def border_file(directory, *, size: float, center=(20.0, 71.0),
     handle = NBT()
     handle.kind = "nbt"
     handle.compression = COMPRESSION_GZIP
-    handle.root = TagCompound({"data": data, "DataVersion": TagInt(5023)})
+    handle.root = TagCompound({"data": data, "DataVersion": TagInt(5136)})
     folder = os.path.join(directory, "dimensions", "minecraft", "overworld",
                           "data", "minecraft")
     os.makedirs(folder, exist_ok=True)
@@ -442,7 +442,7 @@ class ContentsCase(MachineSceneCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def session(self, version: int = 5023, *, older=(), newer=(),
+    def session(self, version: int = 5136, *, older=(), newer=(),
                 old_entities=()):
         """``(directory, save, b)``: a fresh scene and a Builder over it."""
         directory, save = self.scene(version, older=older, newer=newer,
@@ -528,18 +528,20 @@ class PasteTests(ContentsCase):
         self.assertEqual(sorted(b.journal.written()), sorted(written))
 
     def test_each_block_entity_is_in_its_chunks_versions_form(self):
-        """Across a seam of a 26.3 chunk and a 26.2 one (a world played
+        """Across a seam of a 26.3 chunk and a 26.2 one (a 26.3 world played
         across the update), a hopper in the 26.3 chunk and a chest and a
         furnace in the 26.2 one are each stored as the game itself saves
         that case at its chunk's DataVersion -- the furnace's times as
         shorts with no speed multiplier, which its 26.3 form differs from.
-        A 26.2 chunk is static to the lookup, so it is written with
-        ``proof="static"``: nothing in it drives a net."""
+        The seam is 26.3's and 26.2's, not 26.4's and 26.3's, since every
+        case 26.3 saved 26.4 saves alike, so only this seam shows a form
+        that moves. A 26.3 world is static to the lookup, so it is written
+        with ``proof="static"``: nothing in it drives a net."""
         circuit = one(Part.hopper((0, 0, 0), into="down"),
                       Part.chest((2, 0, 0), front="north"),
                       Part.furnace((3, 0, 0), front="north"), name="seam")
         placed = circuit.at(14, 63, 4)
-        directory, save, b = self.session(older=((1, 0),))
+        directory, save, b = self.session(5023, older=((1, 0),))
         result = b.machine(placed, proof="static")
         self.assertEqual(result.block_entities, 3)
         save = self.reloaded(directory, save)
@@ -574,7 +576,7 @@ class PasteTests(ContentsCase):
         """The frame and the cart across the seam of chunks (0, 0) and (1,
         0): the block paste, then two entity pastes in chunk order, all in
         one commit, each a structure void in the one cell its entity stands
-        in -- nothing else of the box written -- stamped 5023 and carrying
+        in -- nothing else of the box written -- stamped 5136 and carrying
         that entity alone, holding the placeholder ``UUID`` of its place
         among the machine's entities in ``(y, z, x)`` order; the journal
         holds the block cells written and no entity's cell, and the two
@@ -594,7 +596,7 @@ class PasteTests(ContentsCase):
         for paste, k in zip(pastes[1:], (1, 2)):
             made = paste.schematic
             self.assertEqual((made.size, made.data_version, paste.states),
-                             ((1, 1, 1), 5023, ()))
+                             ((1, 1, 1), 5136, ()))
             self.assertEqual([state.name for state in made.histogram()],
                              [STRUCTURE_VOID])
             self.assertEqual(made.block_entities, {})
@@ -716,8 +718,8 @@ class VersionContentsTests(ContentsCase):
 
     def test_a_block_entity_into_a_chunk_of_an_unread_version_is_refused(self):
         """A hopper bound for a chunk restamped 4671: what a hopper holds
-        was read from the game at 4903 and 5023 alone, so nothing renders
-        it there. The chest beside it, in that chunk too, is the second
+        was read from the game at 4903, 5023 and 5136 alone, so nothing
+        renders it there. The chest beside it, in that chunk too, is the second
         fault."""
         directory, save = self.scene(older=((1, 0),))
         save.dimension().chunk(1, 0).data["DataVersion"] = TagInt(4671)
@@ -731,12 +733,13 @@ class VersionContentsTests(ContentsCase):
             "machine 'unread' cannot be written: 2 faults, first: the "
             "minecraft:hopper at (19, 64, 4) would be stored in chunk (1, 0), "
             "at DataVersion 4671, and what a hopper holds was read from the "
-            "game only at DataVersion 4903 (26.2) and 5023 (26.3). Nothing "
-            "was written")
+            "game only at DataVersion 4903 (26.2), 5023 (26.3) and 5136 "
+            "(26.4). Nothing was written")
         self.assertEqual(refused.faults[1], (
             "the minecraft:chest at (20, 64, 4) would be stored in chunk (1, "
             "0), at DataVersion 4671, and what a chest holds was read from "
-            "the game only at DataVersion 4903 (26.2) and 5023 (26.3)"))
+            "the game only at DataVersion 4903 (26.2), 5023 (26.3) and 5136 "
+            "(26.4)"))
 
     def test_every_fault_of_the_check_is_in_one_refusal(self):
         """In a 26.2 world holding a chunk newer than it and one restamped
@@ -757,16 +760,17 @@ class VersionContentsTests(ContentsCase):
             "pastes before it had landed",
             "the minecraft:hopper at (14, 64, 4) would be stored in chunk (0, "
             "0), at DataVersion 4671, and what a hopper holds was read from "
-            "the game only at DataVersion 4903 (26.2) and 5023 (26.3)"])
+            "the game only at DataVersion 4903 (26.2), 5023 (26.3) and 5136 "
+            "(26.4)"])
 
     def test_an_item_the_chunks_game_lacks_is_refused_there_alone(self):
-        """A chest holding the first item 26.2 lacks, read off the item
-        registry now: refused in a 26.2 chunk, in the item checks' words
-        after the chest and the chunk; written in a 26.3 chunk, the item
+        """A chest holding the first item 26.3 lacks, read off the item
+        registry now: refused in a 26.3 chunk, in the item checks' words
+        after the chest and the chunk; written in a 26.4 chunk, the item
         stored with it."""
-        lacking = sorted(item_registry.lacks(4903, "item"))[0]
+        lacking = sorted(item_registry.lacks(5023, "item"))[0]
         held = Contents.chest([Stack(lacking)])
-        (fault,) = held.missing(4903)
+        (fault,) = held.missing(5023)
         circuit = one(Part.chest((0, 0, 0), front="north",
                                  items=[Stack(lacking)]), name="new item")
         directory, save, b = self.session(older=((1, 0),))
@@ -782,7 +786,7 @@ class VersionContentsTests(ContentsCase):
         self.assertIn(f'id:"{lacking}"', stored(save, (8, 64, 4)))
 
     def test_the_unread_versions_come_before_the_items_a_game_lacks(self):
-        """A chest in a 26.2 chunk holding the first item 26.2 lacks, and
+        """A chest in a 26.3 chunk holding the first item 26.3 lacks, and
         east of it a hopper bound for a chunk restamped 4671: the hopper's
         fault first, though its cell comes after the chest's, then the
         chest's item -- every fault of the check in one refusal."""
@@ -790,8 +794,8 @@ class VersionContentsTests(ContentsCase):
         save.dimension().chunk(1, 0).data["DataVersion"] = TagInt(4671)
         save = self.reloaded(directory, save)
         b = Builder(save)
-        lacking = sorted(item_registry.lacks(4903, "item"))[0]
-        (fault,) = Contents.chest([Stack(lacking)]).missing(4903)
+        lacking = sorted(item_registry.lacks(5023, "item"))[0]
+        (fault,) = Contents.chest([Stack(lacking)]).missing(5023)
         circuit = one(Part.chest((0, 0, 0), front="north",
                                  items=[Stack(lacking)]),
                       Part.hopper((3, 0, 0), into="down"), name="order")
@@ -803,7 +807,8 @@ class VersionContentsTests(ContentsCase):
         self.assertEqual(refused.faults, [
             "the minecraft:hopper at (17, 64, 4) would be stored in chunk (1, "
             "0), at DataVersion 4671, and what a hopper holds was read from "
-            "the game only at DataVersion 4903 (26.2) and 5023 (26.3)",
+            "the game only at DataVersion 4903 (26.2), 5023 (26.3) and 5136 "
+            "(26.4)",
             f"the minecraft:chest at (14, 64, 4) in chunk (0, 0): {fault}"])
 
     def test_a_block_left_as_it_stands_is_not_asked_its_chunks_version(self):
@@ -824,17 +829,18 @@ class VersionContentsTests(ContentsCase):
             "machine 'old hopper' cannot be written: the minecraft:hopper at "
             "(20, 64, 4) would be stored in chunk (1, 0), at DataVersion "
             "4671, and what a hopper holds was read from the game only at "
-            "DataVersion 4903 (26.2) and 5023 (26.3). Nothing was written")
+            "DataVersion 4903 (26.2), 5023 (26.3) and 5136 (26.4). Nothing "
+            "was written")
 
     #: Where check 6 says what an entity holds was read from the game.
-    INSIDE = ("was read from the game only at DataVersion 5023 (26.3), "
+    INSIDE = ("was read from the game only at DataVersion 5136 (26.4), "
               "inside its test server")
 
-    def test_an_entity_into_an_entity_chunk_of_26_2_is_refused(self):
-        """In a 26.3 world whose entity chunk (1, 0) the game left at 26.2
+    def test_an_entity_into_an_entity_chunk_of_26_3_is_refused(self):
+        """In a 26.4 world whose entity chunk (1, 0) the game left at 26.3
         (``old_entities=``), the cart bound for it is refused, naming the
         entity chunk at its version; the frame, bound for chunk (0, 0),
-        which has no entity chunk yet and gets one at the world's 26.3, is
+        which has no entity chunk yet and gets one at the world's 26.4, is
         no fault."""
         directory, save, b = self.session(old_entities=((1, 0),))
         refused = self.assertRefused(
@@ -843,7 +849,7 @@ class VersionContentsTests(ContentsCase):
                               proof="static"),
             f"machine 'frame and cart' cannot be written: the "
             f"minecraft:hopper_minecart at {CART} would be stored in the "
-            f"entity chunk (1, 0), at DataVersion 4903, and what a hopper "
+            f"entity chunk (1, 0), at DataVersion 5023, and what a hopper "
             f"minecart holds {self.INSIDE}. Nothing was written")
         self.assertEqual(len(refused.faults), 1)
 
@@ -868,14 +874,14 @@ class VersionContentsTests(ContentsCase):
 
     def test_an_entity_chunk_recording_no_version_or_newer_is_refused(self):
         """An entity chunk that records no DataVersion is named as such.
-        One newer than the world's level.dat -- a 26.3 entity chunk in a
-        26.2 world, at the one version entities were read at, so no entity
+        One newer than the world's level.dat -- a 26.4 entity chunk in a
+        26.3 world, at the one version entities were read at, so no entity
         fault of its own -- is refused among the chunks newer than the
         world, where the lower tier would refuse its paste only after the
         pastes ahead of it had landed: the whole machine standing in that
         chunk, the one fault."""
         directory, save = self.scene()
-        save.dimension().entity_chunk(0, 0, create=True, data_version=5023)
+        save.dimension().entity_chunk(0, 0, create=True, data_version=5136)
         del save.dimension().entity_chunk(0, 0).data["DataVersion"]
         save = self.reloaded(directory, save)
         b = Builder(save)
@@ -887,16 +893,16 @@ class VersionContentsTests(ContentsCase):
             f"minecraft:item_frame at {FRAME} would be stored in the entity "
             f"chunk (0, 0), which records no DataVersion, and what an item "
             f"frame holds {self.INSIDE}. Nothing was written")
-        directory, save = self.scene(4903)
-        save.dimension().entity_chunk(0, 0, create=True, data_version=5023)
+        directory, save = self.scene(5023)
+        save.dimension().entity_chunk(0, 0, create=True, data_version=5136)
         save = self.reloaded(directory, save)
         b = Builder(save)
         refused = self.assertRefused(
             b, directory, save,
             lambda: b.machine(frame_and_cart().at(2, 63, 4), proof="static"),
             "machine 'frame and cart' cannot be written: the entity chunk "
-            "(0, 0) is at DataVersion 5023, newer than the world's level.dat "
-            "(4903), and a paste into it would be refused after the pastes "
+            "(0, 0) is at DataVersion 5136, newer than the world's level.dat "
+            "(5023), and a paste into it would be refused after the pastes "
             "before it had landed. Nothing was written")
         self.assertEqual(len(refused.faults), 1)
 
@@ -935,9 +941,9 @@ class VersionContentsTests(ContentsCase):
             self):
         """What an entity's game lacks, in the item checks' words after the
         entity and its entity chunk -- every such fault after every version
-        fault. While entities are read at 26.3 alone no item of a stack
+        fault. While entities are read at 26.4 alone no item of a stack
         built here is one the entity game lacks, so the reading is patched
-        to say one is; the cart, bound for a 26.2 entity chunk, is refused
+        to say one is; the cart, bound for a 26.3 entity chunk, is refused
         by its version first."""
         directory, save, b = self.session(old_entities=((1, 0),))
         with mock.patch.object(Occupant, "missing",
@@ -949,19 +955,19 @@ class VersionContentsTests(ContentsCase):
                                   proof="static"))
         self.assertEqual(refused.faults, [
             f"the minecraft:hopper_minecart at {CART} would be stored in the "
-            f"entity chunk (1, 0), at DataVersion 4903, and what a hopper "
+            f"entity chunk (1, 0), at DataVersion 5023, and what a hopper "
             f"minecart holds {self.INSIDE}",
             f"the minecraft:item_frame at {FRAME} in the entity chunk (0, 0): "
-            f"no minecraft:item_frame at 5023"])
+            f"no minecraft:item_frame at 5136"])
 
     def test_a_block_entitys_items_come_before_an_entitys(self):
-        """A chest in a 26.2 chunk holding the first item 26.2 lacks, beside
+        """A chest in a 26.3 chunk holding the first item 26.3 lacks, beside
         the frame and the cart, whose game is patched to lack what they
         hold, as above: one refusal, the chest's item first, though its
         cell comes after both entities', then the frame's and the cart's,
         each in cell order -- every block entity before every entity."""
-        lacking = sorted(item_registry.lacks(4903, "item"))[0]
-        (fault,) = Contents.chest([Stack(lacking)]).missing(4903)
+        lacking = sorted(item_registry.lacks(5023, "item"))[0]
+        (fault,) = Contents.chest([Stack(lacking)]).missing(5023)
         circuit = Circuit(list(frame_and_cart().parts) + [
             Part.block((3, -1, 0), STONE, casing=True),
             Part.chest((3, 0, 0), front="north", items=[Stack(lacking)])],
@@ -976,33 +982,33 @@ class VersionContentsTests(ContentsCase):
         self.assertEqual(refused.faults, [
             f"the minecraft:chest at (17, 64, 4) in chunk (1, 0): {fault}",
             f"the minecraft:item_frame at {FRAME} in the entity chunk (0, 0): "
-            f"no minecraft:item_frame at 5023",
+            f"no minecraft:item_frame at 5136",
             f"the minecraft:hopper_minecart at {CART} in the entity chunk (1, "
-            f"0): no minecraft:hopper_minecart at 5023"])
+            f"0): no minecraft:hopper_minecart at 5136"])
 
     #: The line a result gives the chest and the furnace of
     #: :meth:`test_the_result_names_what_the_fixer_does_in_an_older_chunk`.
     CARRIED = ("the machine's block entities in chunk (1, 0), at DataVersion "
-               "4903: the 26.3 game's own chunk fixer turned every case of "
+               "5023: the 26.4 game's own chunk fixer turned every case of "
                "minecraft:chest and minecraft:furnace read at that version "
                "into its own (contents_facts.carried); that says nothing of "
                "the chunk's blocks, so it leaves the proof as it is")
 
     def test_the_result_names_what_the_fixer_does_in_an_older_chunk(self):
-        """A hopper in a 26.3 chunk and a chest and a furnace across the
-        seam in a 26.2 one, the game's verdict patched in at its frame: the
-        lookup makes it ``static`` at check 7, for the 26.2 chunk, and the
+        """A hopper in a 26.4 chunk and a chest and a furnace across the
+        seam in a 26.3 one, the game's verdict patched in at its frame: the
+        lookup makes it ``static`` at check 7, for the 26.3 chunk, and the
         result names, after the proof line, the kinds of block entity
-        standing there and whether the 26.3 game's own chunk fixer turned
-        every case of each read at 26.2 into its own -- as
+        standing there and whether the 26.4 game's own chunk fixer turned
+        every case of each read at 26.3 into its own -- as
         ``contents_facts.carried`` says, ``fixtures/contents.json``'s
         ``carried`` as the game answered it, true for both -- which says
         nothing of the chunk's blocks, so the proof is left as it is; of the
-        26.3 chunk it names nothing. With the furnace's answer patched to
+        26.4 chunk it names nothing. With the furnace's answer patched to
         false, the line names the chest alone as turned. The words are this
         library's own, pinned."""
-        self.assertTrue(contents_facts.carried("minecraft:chest", 4903))
-        self.assertTrue(contents_facts.carried("minecraft:furnace", 4903))
+        self.assertTrue(contents_facts.carried("minecraft:chest", 5023))
+        self.assertTrue(contents_facts.carried("minecraft:furnace", 5023))
         circuit = one(Part.hopper((0, 0, 0), into="down"),
                       Part.chest((2, 0, 0), front="north"),
                       Part.furnace((3, 0, 0), front="north"), name="seam")
@@ -1014,7 +1020,7 @@ class VersionContentsTests(ContentsCase):
             result = b.machine(placed, proof="static")
             self.assertEqual(result.proof.level, "static")
             self.assertTrue(result.proof.why.startswith(
-                "chunk (1, 0) is at DataVersion 4903"), result.proof.why)
+                "chunk (1, 0) is at DataVersion 5023"), result.proof.why)
             lines = result.describe().splitlines()
             at = lines.index(f"proof: {result.proof}")
             self.assertTrue(lines[at + 2].startswith("checks made: "),
@@ -1053,11 +1059,12 @@ class OccupancyContentsTests(ContentsCase):
     dropping whichever fails first, or the world border's collision, where
     the border stands or where it moves -- refused."""
 
-    def laid(self, *, older=(), circuit=None, at=LINE_AT):
+    def laid(self, *, version=5136, older=(), circuit=None, at=LINE_AT):
         """``(directory, save, placed)``: ``circuit`` (the line unless told)
-        written at ``at`` in a fresh scene, saved and read back."""
+        written at ``at`` in a fresh scene of ``version``, saved and read
+        back."""
         placed = (circuit or line()).at(*at)
-        directory, save, b = self.session(older=older)
+        directory, save, b = self.session(version, older=older)
         b.machine(placed, proof="static")
         return directory, self.reloaded(directory, save), placed
 
@@ -1097,7 +1104,7 @@ class OccupancyContentsTests(ContentsCase):
         result = b.machine(placed, proof="static", overwrite=True)
         self.assertEqual((result.written, result.kept, result.block_entities,
                           result.removed), (1, 0, 1, {"minecraft:hopper": 1}))
-        self.assertEqual(stored(save, hopper), vendored("hopper.rest", 5023))
+        self.assertEqual(stored(save, hopper), vendored("hopper.rest", 5136))
 
     def test_a_block_with_no_block_entity_or_another_is_written(self):
         """A hopper set with no block entity, and one standing over a chest's
@@ -1119,17 +1126,19 @@ class OccupancyContentsTests(ContentsCase):
                           result.block_entities, result.removed),
                          (4, 4, 4, {}))
         for cell in ((10, 64, 10), (12, 64, 10)):
-            self.assertEqual(stored(save, cell), vendored("hopper.rest", 5023))
+            self.assertEqual(stored(save, cell), vendored("hopper.rest", 5136))
 
     def test_a_26_2_block_entity_holding_the_rules_contents_is_left(self):
-        """A furnace in a 26.2 chunk, standing as an earlier session wrote
-        it in that version's form: read at its chunk's version it holds the
-        rule's contents, so it is already standing and left -- never kept
-        as other contents."""
+        """A furnace in a 26.2 chunk of a 26.3 world, standing as an earlier
+        session wrote it in that version's form: read at its chunk's
+        version it holds the rule's contents, so it is already standing and
+        left -- never kept as other contents. The chunk is 26.2's, under a
+        26.3 level.dat, since 26.4 saves every case 26.3 saved alike, and
+        only 26.2's furnace has a form of its own."""
         circuit = one(Part.furnace((0, 0, 0), front="north"),
                       Part.chest((1, 0, 0), front="north"), name="old")
-        directory, save, placed = self.laid(older=((1, 0),), circuit=circuit,
-                                            at=(20, 63, 4))
+        directory, save, placed = self.laid(version=5023, older=((1, 0),),
+                                            circuit=circuit, at=(20, 63, 4))
         self.assertEqual(stored(save, (20, 64, 4)),
                          vendored("empty.furnace", 4903))
         b = Builder(save)
@@ -1159,13 +1168,13 @@ class OccupancyContentsTests(ContentsCase):
         self.assertFalse(contents_facts.carried("minecraft:hopper", 4671))
         self.assertIn(
             "the machine's block entities in chunk (1, 0), at DataVersion "
-            "4671: nothing here shows the 26.3 game's own chunk fixer turns "
+            "4671: nothing here shows the 26.4 game's own chunk fixer turns "
             "minecraft:hopper stored at that version into its own "
             "(contents_facts.carried); that says nothing of the chunk's "
             "blocks, so it leaves the proof as it is", lines)
 
     def test_one_read_raw_in_a_chunk_of_a_read_version_is_written_over(self):
-        """A hopper of the line given a name in its 26.3 chunk, which no
+        """A hopper of the line given a name in its 26.4 chunk, which no
         case reads, so it reads back raw: counted apart and left; with
         ``overwrite=True`` -- which check 6 lets, the chunk being at a
         version contents were read at -- the rule's contents are written
@@ -1186,7 +1195,7 @@ class OccupancyContentsTests(ContentsCase):
         result = Builder(save).machine(placed, proof="static", overwrite=True)
         self.assertEqual((result.written, result.unread, result.removed),
                          (1, 0, {"minecraft:hopper": 1}))
-        self.assertEqual(stored(save, hopper), vendored("hopper.rest", 5023))
+        self.assertEqual(stored(save, hopper), vendored("hopper.rest", 5136))
 
     #: What check 9 says of an entity in the claim that the rule does not
     #: hold: this library's own words, pinned.
@@ -2562,7 +2571,7 @@ class FinishContentsTests(ContentsCase):
         b.machine(placed, proof="static")
         cells = placed.world_cells()
         b.set(10, 64, 10, STONE)
-        bare = Schematic.new(1, 1, 1, 5023)
+        bare = Schematic.new(1, 1, 1, 5136)
         bare.set_block(0, 0, 0, cells[(11, 64, 10)])
         b.stamp(bare, (11, 64, 10))
         report = b.finish()
@@ -2589,9 +2598,9 @@ class FinishContentsTests(ContentsCase):
         for cell, contents in (((11, 64, 10), Contents.hopper(
                 [Stack("minecraft:iron_ingot")], cooldown=0)),
                                ((12, 64, 10), Contents.chest())):
-            made = Schematic.new(1, 1, 1, 5023)
+            made = Schematic.new(1, 1, 1, 5136)
             made.set_block(0, 0, 0, cells[cell])
-            made.set_block_entity(0, 0, 0, contents.nbt(5023))
+            made.set_block_entity(0, 0, 0, contents.nbt(5136))
             b.stamp(made, cell)
         report = b.finish()
         self.assertIn("machine 'run': (11, 64, 10): its minecraft:hopper "
@@ -2812,7 +2821,7 @@ class LoadAsGivenTests(ContentsCase):
         library's placement kept as given, so for those this holds only
         that the game loads them as given."""
         vendored_entity("frame.item")
-        self.assertEqual(_ENTITY_CORPUS[None], 5023)
+        self.assertEqual(_ENTITY_CORPUS[None], 5136)
         sides = set()
         for case in ENTITY_CASES:
             with self.subTest(case=case.name):
@@ -2954,7 +2963,7 @@ class SignalContentsTests(ContentsCase):
         result = b.machine(line().at(*LINE_AT), proof="static")
         self.assertEqual(repr(result), (
             "<MachineResult 'run': 4 written, 4 already, 0 cleared, 4 block "
-            "entities, 0 entities; static, 26.3; 2 not judged>"))
+            "entities, 0 entities; static, 26.4; 2 not judged>"))
         lines = result.describe().splitlines()
         self.assertEqual(lines[2], "block entities written: 4; entities "
                                    "written: 0 (0 already standing)")
@@ -2974,7 +2983,7 @@ class SignalContentsTests(ContentsCase):
         self.assertEqual(result.unjudged, (_ASPECT, _ENTITIES_ASPECT))
         self.assertEqual(repr(result), (
             "<MachineResult 'frame and cart': 1 written, 6 already, 0 "
-            "cleared, 0 block entities, 2 entities; static, 26.3; 2 not "
+            "cleared, 0 block entities, 2 entities; static, 26.4; 2 not "
             "judged>"))
         self.assertEqual(result.describe().splitlines()[2],
                          "block entities written: 0; entities written: 2 (0 "
@@ -3234,7 +3243,7 @@ class VerdictFileTests(MachineSceneCase):
                         name="old.json")
         _, save = self.scene()
         cases = ((old, "verdicts= holds verdicts of game 26.2 (DataVersion "
-                       "4903), and this library's are 26.3's: a verdict names "
+                       "4903), and this library's are 26.4's: a verdict names "
                        "its game"),
                  (42, "verdicts= is a verdict file tools/probe_machines.py or "
                       "tools/bench_machine.py --record wrote, or a table of "

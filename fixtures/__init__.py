@@ -43,6 +43,21 @@ Provenance -- ``modern/r.-1.0.mca`` and ``modern/level.dat``:
     ``{id, properties}`` compounds wherever one is not. The older fixture
     above holds neither form. ``level.dat`` is that save's, unmodified.
 
+Provenance -- ``v26_4/r.-1.0.mca`` and ``v26_4/level.dat``:
+    The same four chunks as ``modern/``, (-31, 0), (-30, 0), (-13, 19) and
+    (-3, 19), as Minecraft 26.4 (DataVersion 5136) re-saved them: each
+    chunk's compressed payload and timestamp as the game wrote them,
+    packed from sector 2 in slot order as ``modern/r.-1.0.mca`` is. Every
+    block is the 26.3 chunk's; what moved is the 26.4 form -- ``Status``
+    renamed ``status`` (MoveNoiseBiomesFix), and each section's ``biomes``
+    one entry a block, 4096 of them, which the game made from the 26.3
+    cells: every cell whose 64 blocks agree holds the 26.3 cell's biome,
+    and 1,503 of the four chunks' 6,144 cells, where biomes meet, hold
+    two to four (``tests/test_v26_4.py`` counts them). No section keeps
+    ``noise_biomes``; (-13, 19) still stores a section of light alone at
+    Y=-5, below the world. ``level.dat`` is the 26.4 save's own,
+    unmodified.
+
 Provenance -- ``legacy/r.5.-1.mca``, ``legacy/level.dat`` and
 ``legacy/upgraded.nbt``:
     16 chunks lifted from the overworld region of the same name in OldWorld,
@@ -160,6 +175,10 @@ LOCK_HOLDER = (
 #: The 26.3 sample: same region name, newer palette codec.
 MODERN_REGION = os.path.join(_HERE, "modern", "r.-1.0.mca")
 MODERN_LEVEL_DAT = os.path.join(_HERE, "modern", "level.dat")
+
+#: The 26.4 sample: the 26.3 sample's four chunks as 26.4 re-saved them.
+V26_4_REGION = os.path.join(_HERE, "v26_4", "r.-1.0.mca")
+V26_4_LEVEL_DAT = os.path.join(_HERE, "v26_4", "level.dat")
 
 #: The 1.17 sample, read-only, and the game's upgrade of it.
 LEGACY_REGION = os.path.join(_HERE, "legacy", "r.5.-1.mca")

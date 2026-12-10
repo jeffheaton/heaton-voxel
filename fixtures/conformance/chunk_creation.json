@@ -459,7 +459,7 @@
      "data_version": 5100,
      "op": "stamp_level",
      "result": {},
-     "why": "a world newer than any chunk read"
+     "why": "a world between two games whose chunks have been read: the older one's, 26.3's"
     },
     {
      "from": [
@@ -707,6 +707,288 @@
     ]
    ],
    "world": "26.3"
+  },
+  {
+   "assembly": "copy ../v26_4/r.-1.0.mca to dimensions/minecraft/overworld/region/r.-1.0.mca and ../v26_4/level.dat to level.dat, load every dimension, then run the steps in order",
+   "blocks_after": [
+    [
+     -400,
+     70,
+     3,
+     "minecraft:overworld",
+     "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"
+    ],
+    [
+     -400,
+     71,
+     3,
+     "minecraft:overworld",
+     "minecraft:air"
+    ],
+    [
+     704,
+     70,
+     640,
+     "minecraft:overworld",
+     "minecraft:air"
+    ],
+    [
+     -493,
+     70,
+     3,
+     "minecraft:overworld",
+     "minecraft:air"
+    ]
+   ],
+   "chunk_payload_sha256": [
+    {
+     "chunk": [
+      -26,
+      0
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "c54de121825eafe6d7d8d16a65a988950b2d29b8fc9d9547a955c84ea59e59fb",
+     "status": "minecraft:full"
+    },
+    {
+     "chunk": [
+      -25,
+      0
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "38b180f119ccb940452950d725b34b0aa99ba611eda3053dd8117f17150c9220",
+     "status": "minecraft:full"
+    },
+    {
+     "chunk": [
+      44,
+      40
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "36d6fa7225a6a8bffaa71ba58873f026cab8f237f0f64436bc159a4839b2513f",
+     "status": "minecraft:full"
+    },
+    {
+     "chunk": [
+      45,
+      40
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "0899403115b1ebeb4a5e0d12ac59ea97b0c8e9d00a01bc97330069216e7e4d9f",
+     "status": "minecraft:full"
+    },
+    {
+     "chunk": [
+      46,
+      40
+     ],
+     "dimension": "minecraft:overworld",
+     "payload_sha256": "7d5d228559fae1d0af91bd39832c69d8cc7772990d3637f5d63fbc2eacaf4ffc",
+     "status": "minecraft:full"
+    }
+   ],
+   "level": "v26_4/level.dat",
+   "region": "v26_4/r.-1.0.mca",
+   "steps": [
+    {
+     "biome": "minecraft:taiga",
+     "from": [
+      -416,
+      0,
+      0
+     ],
+     "op": "create_chunks",
+     "result": {
+      "biome": "minecraft:taiga",
+      "chunks_created": 2,
+      "complete": true,
+      "created_chunks": [
+       [
+        -26,
+        0
+       ],
+       [
+        -25,
+        0
+       ]
+      ],
+      "data_version": 5136,
+      "existing_chunks": [],
+      "max_y": 319,
+      "min_y": -64,
+      "regions_created": 0,
+      "unfinished_chunks": [],
+      "unreadable_chunks": 0
+     },
+     "to": [
+      -385,
+      0,
+      15
+     ],
+     "why": "beside the 26.4 chunks, in their form: 'status' last, biomes a block"
+    },
+    {
+     "block": "minecraft:oak_stairs[facing=east]",
+     "from": [
+      -410,
+      70,
+      2
+     ],
+     "op": "fill",
+     "result": {
+      "blocks_filled": 63,
+      "chunks_modified": 2
+     },
+     "to": [
+      -390,
+      70,
+      4
+     ]
+    },
+    {
+     "from": [
+      -416,
+      0,
+      0
+     ],
+     "op": "rebuild_heightmaps",
+     "result": {
+      "chunks_rebuilt": 2
+     },
+     "to": [
+      -385,
+      0,
+      15
+     ]
+    },
+    {
+     "data_version": 5200,
+     "op": "stamp_level",
+     "result": {},
+     "why": "a world newer than any chunk read: 26.4's, which the game upgrades on load"
+    },
+    {
+     "from": [
+      704,
+      0,
+      640
+     ],
+     "op": "create_chunks",
+     "result": {
+      "biome": "minecraft:plains",
+      "chunks_created": 1,
+      "complete": true,
+      "created_chunks": [
+       [
+        44,
+        40
+       ]
+      ],
+      "data_version": 5136,
+      "existing_chunks": [],
+      "max_y": 319,
+      "min_y": -64,
+      "regions_created": 1,
+      "unfinished_chunks": [],
+      "unreadable_chunks": 0
+     },
+     "to": [
+      704,
+      0,
+      640
+     ]
+    },
+    {
+     "data_version": 5116,
+     "op": "stamp_level",
+     "result": {},
+     "why": "between 26.3 and 26.4: 26.3's"
+    },
+    {
+     "from": [
+      720,
+      0,
+      640
+     ],
+     "op": "create_chunks",
+     "result": {
+      "biome": "minecraft:plains",
+      "chunks_created": 1,
+      "complete": true,
+      "created_chunks": [
+       [
+        45,
+        40
+       ]
+      ],
+      "data_version": 5023,
+      "existing_chunks": [],
+      "max_y": 319,
+      "min_y": -64,
+      "regions_created": 0,
+      "unfinished_chunks": [],
+      "unreadable_chunks": 0
+     },
+     "to": [
+      720,
+      0,
+      640
+     ]
+    },
+    {
+     "biome": "minecraft:plains",
+     "chunk": [
+      46,
+      40
+     ],
+     "data_version": 5116,
+     "op": "create_chunk",
+     "result": {
+      "refused": false
+     },
+     "why": "a chunk named by its version is built at it, by that version's codec rules"
+    },
+    {
+     "biome": "minecraft:plains",
+     "chunk": [
+      47,
+      40
+     ],
+     "data_version": 5137,
+     "op": "create_chunk",
+     "result": {
+      "refused": true
+     },
+     "why": "but none newer than the newest read"
+    }
+   ],
+   "surfaces_after": [
+    [
+     -400,
+     3,
+     "minecraft:overworld",
+     70
+    ],
+    [
+     -400,
+     3,
+     "minecraft:overworld",
+     70
+    ],
+    [
+     704,
+     640,
+     "minecraft:overworld",
+     null
+    ],
+    [
+     -493,
+     3,
+     "minecraft:overworld",
+     64
+    ]
+   ],
+   "world": "26.4"
   }
  ],
  "version": 1

@@ -56,7 +56,10 @@ from types import MappingProxyType
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
-from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.blocks import (  # noqa: E402
+    BLOCK_BIOMES_DATA_VERSION,
+    BlockState,
+)
 from heaton_voxel.craft import redstone  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.build.machines import pistons  # noqa: E402
@@ -130,6 +133,14 @@ CASING = (tuple((across, -1, 0) for across in range(-3, 4))
 
 #: The lintel line's dust.
 LINE = tuple((across, 3, 0) for across in range(-2, 4))
+
+
+def _status_key(chunk) -> str:
+    """The key a chunk's status is stored under: ``status`` from 26.4's
+    MoveNoiseBiomesFix (DataVersion 5116) and ``Status`` before it, as the
+    reader reads it by the chunk's own DataVersion."""
+    return ("status" if int(chunk.data["DataVersion"])
+            >= BLOCK_BIOMES_DATA_VERSION else "Status")
 
 
 def local_cells(casing: str = STONE, leaf: str = SMOOTH,
@@ -918,7 +929,7 @@ class MotionTests(MachineSceneCase):
         _, save = self.scene()
         x, _, z = placed.world_cell(NEAR)
         chunk = save.dimension().chunk(x >> 4, z >> 4)
-        chunk.data["Status"] = TagString("minecraft:features")
+        chunk.data[_status_key(chunk)] = TagString("minecraft:features")
         with self.assertRaises(NBTError) as caught:
             self.DOOR.passage(placed, save)
         self.assertEqual(
@@ -926,7 +937,7 @@ class MotionTests(MachineSceneCase):
             f"passage walks blocks that are not there yet, which it would "
             f"read as air: chunk ({x >> 4}, {z >> 4}) is only partly "
             f"generated (minecraft:features)")
-        chunk.data["Status"] = TagString("minecraft:full")
+        chunk.data[_status_key(chunk)] = TagString("minecraft:full")
         self.assertEqual(self.DOOR.passage(placed, save), [])
 
     def test_a_box_over_chunks_that_are_not_there_is_refused(self):

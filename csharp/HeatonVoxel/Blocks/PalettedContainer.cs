@@ -1,6 +1,7 @@
 // Twin of heaton_voxel/blocks.py (PalettedContainer). A palette plus a
 // bit-packed index array, as stored in a section; backs both block_states
-// (4096 entries, minimum 4 bits) and biomes (64 entries, minimum 1 bit).
+// (4096 entries, minimum 4 bits) and biomes (64 entries, minimum 1 bit; 4096
+// from 26.4, ChunkBlocks.BlockBiomesDataVersion), and noise_biomes (64).
 // Writes go straight through into the underlying NBT.
 
 using System;
@@ -322,8 +323,10 @@ namespace HeatonVoxel.Blocks
         public int SetMany(IEnumerable<int> positions, T value)
         {
             Writable();
-            int slot = SlotFor(value);
+            // Unpack before the palette grows: the array is packed at the
+            // width the palette had, which a new entry may widen past.
             int[] values = Indices();
+            int slot = SlotFor(value);
             int written = 0;
             foreach (int position in positions)
             {

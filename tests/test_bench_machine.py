@@ -48,7 +48,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from heaton_voxel.blocks import BlockState
+from heaton_voxel.blocks import BLOCK_BIOMES_DATA_VERSION, BlockState
 from heaton_voxel.craft import Builder, block_registry, redstone
 from heaton_voxel.craft import contents as craft_contents
 from heaton_voxel.craft.build.machines import catalog, proven
@@ -95,7 +95,7 @@ from heaton_voxel.schem import Schematic, properties_rotated_cw
 from heaton_voxel.schem.structure import STRUCTURE_VOID
 from heaton_voxel.snbt import parse_snbt, to_snbt
 from heaton_voxel.world import NETHER, OVERWORLD, MinecraftSave
-from tests.machine_scene import FLOOR, PLAYER_FILE, MachineSceneCase
+from tests.machine_scene import AFTER, BEFORE, FLOOR, PLAYER_FILE, MachineSceneCase
 from tests.machine_scene import scene as stone_scene
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -151,6 +151,14 @@ FIRST, ALL = 29, 533
 AIR_CHUNK = (1, 0)
 AIR_BOX = ((20, FLOOR + 1, 4), (22, FLOOR + 1, 6))
 BESIDE_BOX = ((4, FLOOR + 1, 4), (6, FLOOR + 1, 6))
+
+
+def _status_key(chunk) -> str:
+    """The key a chunk's status is stored under: ``status`` from 26.4's
+    MoveNoiseBiomesFix (DataVersion 5116) and ``Status`` before it, as the
+    reader reads it by the chunk's own DataVersion."""
+    return ("status" if int(chunk.data["DataVersion"])
+            >= BLOCK_BIOMES_DATA_VERSION else "Status")
 
 
 def laid(save, circuit, origin, facing="south", data_version=DV):
@@ -304,7 +312,7 @@ class Harness:
         self.answer = answer
         self.calls = []
 
-    def __call__(self, tests, version="26.3", *, repeat=1, keep=False, **_):
+    def __call__(self, tests, version="26.4", *, repeat=1, keep=False, **_):
         self.calls.append([test.id for test in tests])
         results = {}
         for test in tests:
@@ -330,7 +338,7 @@ class Altered(Harness):
         super().__init__(answer)
         self.alter = alter
 
-    def __call__(self, tests, version="26.3", **kwargs):
+    def __call__(self, tests, version="26.4", **kwargs):
         run = super().__call__(tests, version, **kwargs)
         return self.alter(len(self.calls), run) or run
 
@@ -487,19 +495,19 @@ class ReadTests(BenchCase):
         self.assertEqual(harness.calls, [])
 
     def test_a_block_entity_in_a_chunk_the_game_would_upgrade_is_refused(self):
-        """A hopper run laid in a 26.2 chunk of a 26.3 world: its hoppers'
-        block entities are stored at 4903, which the running game's fixer
+        """A hopper run laid in a 26.3 chunk of a 26.4 world: its hoppers'
+        block entities are stored at 5023, which the running game's fixer
         would upgrade before the run, so the read is refused naming the
-        chunk; the same run in a 26.3 chunk reads."""
+        chunk; the same run in a 26.4 chunk reads."""
         directory, save = self.scene(older=[(0, 0)])
-        placed = laid(save, RUN.circuit(), ORIGIN, data_version=4903)
+        placed = laid(save, RUN.circuit(), ORIGIN, data_version=BEFORE[DV])
         low, high = placed.box()
         versions = bm.box_versions(save, low, high)
-        self.assertEqual(versions, {(0, 0): 4903})
+        self.assertEqual(versions, {(0, 0): 5023})
         self.assertEqual(bm.box_faults(save, low, high, None, versions), [
-            "chunk (0, 0) is at DataVersion 4903 and holds a minecraft:hopper block "
-            "entity, which the 26.3 game would upgrade before running: copy the box "
-            "into a 26.3 world"])
+            "chunk (0, 0) is at DataVersion 5023 and holds a minecraft:hopper block "
+            "entity, which the 26.4 game would upgrade before running: copy the box "
+            "into a 26.4 world"])
         save.save()
         code, out, _ = self.run_main([directory, *box_args(placed),
                                       *frame_args(ORIGIN), "--dry-run"])
@@ -519,7 +527,7 @@ class ReadTests(BenchCase):
             f"box as the machine, and a void is a paste's hole, never a block of one"])
 
     def test_an_entity_in_an_entity_chunk_the_game_would_upgrade_is_refused(self):
-        """A hopper minecart stored in a 26.2 entity chunk of a 26.3 world is
+        """A hopper minecart stored in a 26.3 entity chunk of a 26.4 world is
         refused naming the entity chunk, as a block entity is: the running
         game's fixer would upgrade it before the run."""
         directory, save = self.scene(old_entities=[(0, 0)])
@@ -529,9 +537,9 @@ class ReadTests(BenchCase):
         low, high = (4, FLOOR + 3, 4), (8, FLOOR + 3, 8)
         self.assertEqual(bm.box_faults(save, low, high, None,
                                        bm.box_versions(save, low, high)), [
-            "entity chunk (0, 0) is at DataVersion 4903 and holds a "
-            "minecraft:hopper_minecart, which the 26.3 game would upgrade before "
-            "running: copy the box into a 26.3 world"])
+            "entity chunk (0, 0) is at DataVersion 5023 and holds a "
+            "minecraft:hopper_minecart, which the 26.4 game would upgrade before "
+            "running: copy the box into a 26.4 world"])
         # A box beside it, where the entity does not stand, reads.
         self.assertEqual(bm.box_faults(save, (9, FLOOR + 3, 4), (12, FLOOR + 3, 8), None,
                                        bm.box_versions(save, (9, FLOOR + 3, 4),
@@ -663,12 +671,12 @@ class ReadTests(BenchCase):
         there; the same chunk finished reads."""
         save = MinecraftSave.load(self.directory)
         stored = save.dimension().chunk(*AIR_CHUNK)
-        stored.data["Status"] = TagString("minecraft:features")
+        stored.data[_status_key(stored)] = TagString("minecraft:features")
         versions = bm.box_versions(save, *AIR_BOX)
         self.assertEqual(bm.box_faults(save, *AIR_BOX, None, versions), [
             "chunk (1, 0) is one the game has not finished generating (its status is "
             "minecraft:features), whose blocks are no machine"])
-        stored.data["Status"] = TagString("minecraft:full")
+        stored.data[_status_key(stored)] = TagString("minecraft:full")
         self.assertEqual(bm.box_faults(save, *AIR_BOX, None, versions), [])
 
     def test_a_chunk_older_than_26_2_is_refused(self):
@@ -676,7 +684,7 @@ class ReadTests(BenchCase):
         palette form) is older than any game whose block entities and items
         this library read, and refused naming the game to copy the box into;
         a 26.2 chunk of the same world holding no block entity reads beside
-        the 26.3 game."""
+        the 26.4 game."""
         directory, save = self.scene(4903)
         save.dimension().chunk(*AIR_CHUNK).data["DataVersion"] = TagInt(3955)
         versions = bm.box_versions(save, *AIR_BOX)
@@ -684,7 +692,7 @@ class ReadTests(BenchCase):
         self.assertEqual(bm.box_faults(save, *AIR_BOX, None, versions), [
             "chunk (1, 0) is at DataVersion 3955, older than 26.2's 4903, the oldest "
             "game whose block entities and items this library read: copy the box into "
-            "a 26.3 world"])
+            "a 26.4 world"])
         self.assertEqual(bm.box_faults(save, *BESIDE_BOX, None,
                                        bm.box_versions(save, *BESIDE_BOX)), [])
 
@@ -694,7 +702,7 @@ class ReadTests(BenchCase):
         same world reads."""
         directory, save = self.scene(4903, newer=(AIR_CHUNK,))
         versions = bm.box_versions(save, *AIR_BOX)
-        self.assertEqual(versions, {AIR_CHUNK: DV})
+        self.assertEqual(versions, {AIR_CHUNK: AFTER[4903]})
         self.assertEqual(bm.box_faults(save, *AIR_BOX, None, versions, data_version=4903), [
             "chunk (1, 0) is at DataVersion 5023, newer than the 26.2 game's 4903, which "
             "cannot load it as it stands"])
@@ -2821,7 +2829,7 @@ class SeededRunTests(MachineSceneCase):
         vendor = os.path.join(files, "seeded", "run.json")
         handed = {}
 
-        def run(cases, version="26.3", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["steps"] = case.steps
             handed["files"] = sorted(os.path.relpath(os.path.join(root, name), seed)
@@ -2879,7 +2887,7 @@ class SeededRunTests(MachineSceneCase):
         intake = placed.world_cell(HopperRun.INTAKE)
         handed = {}
 
-        def run(cases, version="26.3", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["steps"] = case.steps
             return gh.HarnessRun(returncode=0, seconds=0.0, workdir="",
@@ -2943,7 +2951,7 @@ class SeededRunTests(MachineSceneCase):
         chest = placed.world_cell(HopperRun.CHEST)
         handed = {}
 
-        def run(cases, version="26.3", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["instance"] = case.instance()
             handed["files"] = sorted(os.path.relpath(os.path.join(root, name), seed)
@@ -3043,7 +3051,7 @@ class SeededStepTests(MachineSceneCase):
         was not run."""
         handed = {}
 
-        def run(cases, version="26.3", *, seed=None, keep=False, **_):
+        def run(cases, version="26.4", *, seed=None, keep=False, **_):
             (case,) = cases
             handed["steps"] = case.steps
             return gh.HarnessRun(returncode=0, seconds=0.0, workdir="",
@@ -3408,7 +3416,7 @@ def seeded_copy(directory, *, away=False) -> tuple:
 class SeededTests(MachineSceneCase):
     """The seeded read-back the game ran, judged again. A world this library
     wrote -- a hopper run and the frame-and-cart sample, each written by
-    ``Builder.machine`` into a copy of the 26.3 fixture -- was seeded into
+    ``Builder.machine`` into a copy of the 26.4 fixture -- was seeded into
     the game's test server and run in place: its chunks awaited until they
     ticked, a snapshot and an entity read of each machine's box, a stack of
     64 iron ingots put into the run's intake as a player puts one, a wait,
@@ -4680,7 +4688,7 @@ SLICES_RESULT = os.path.join(_ROOT, *bm.SLICES_VENDOR.split("/"))
 
 class SeededSlicesTests(unittest.TestCase):
     """The slices' seeded run the game made, judged again. The world
-    ``bm.slices_world`` makes -- a padded copy of the 26.3 fixture into
+    ``bm.slices_world`` makes -- a padded copy of the 26.4 fixture into
     which ``Builder.machine`` wrote ``HopperRun``, ``RetractableBridge`` and
     ``LampSwitch`` at the default ``proof=``, ``finish()`` run -- was seeded
     into the game's test server by the command ``--make-slices`` printed and
@@ -5460,7 +5468,7 @@ MACHINES_RESULT = os.path.join(_ROOT, *bm.MACHINES_VENDOR.split("/"))
 
 class SeededMachinesTests(unittest.TestCase):
     """The machines' seeded run the game made, judged again. The world
-    ``bm.machines_world`` makes -- a padded copy of the 26.3 fixture into
+    ``bm.machines_world`` makes -- a padded copy of the 26.4 fixture into
     which ``Builder.machine`` wrote the item sorter of three kinds and the
     2x2 piston door at the default ``proof=``, ``finish()`` run -- was
     seeded into the game's test server by the command ``--make-machines``
@@ -6275,7 +6283,7 @@ class ClocksWorldTests(unittest.TestCase):
 
 class SeededClocksTests(unittest.TestCase):
     """The clocks' seeded run the game made, judged again. The world
-    ``bm.clocks_world`` makes -- a padded copy of the 26.3 fixture into
+    ``bm.clocks_world`` makes -- a padded copy of the 26.4 fixture into
     which ``Builder.machine`` wrote the switched lights, the repeater clock,
     the hopper clock, the night lights and the daylight clock at the default
     ``proof=``, ``finish()`` run -- was seeded into the game's test server
@@ -7105,7 +7113,7 @@ class DoorsWorldTests(unittest.TestCase):
 
 class SeededDoorsTests(unittest.TestCase):
     """The doors' seeded run the game made, judged again. The world
-    ``bm.doors_world`` makes -- a padded copy of the 26.3 fixture into which
+    ``bm.doors_world`` makes -- a padded copy of the 26.4 fixture into which
     ``Builder.machine`` wrote the iron hatch of width 1, the hidden door,
     the 3x3 piston door and the combination lock at dial 0 and key 0 at the
     default ``proof=``, ``finish()`` run -- was seeded into the game's test
@@ -7860,7 +7868,7 @@ class FarmsWorldTests(unittest.TestCase):
 
 class SeededFarmsTests(unittest.TestCase):
     """The farms' seeded run the game made, judged again. The world
-    ``bm.farms_world`` makes -- a padded copy of the 26.3 fixture into which
+    ``bm.farms_world`` makes -- a padded copy of the 26.4 fixture into which
     ``Builder.machine`` wrote the smelter array of three units, the cane
     farm of three columns and the pumpkin farm of one unit at the default
     ``proof=``, ``finish()`` run -- was seeded into the game's test server by
@@ -8792,7 +8800,7 @@ class FlyerSchematicTests(unittest.TestCase):
 
 class SeededFlyersTests(unittest.TestCase):
     """The flyers' seeded run the game made, judged again. The world
-    ``bm.flyers_world`` makes -- a padded copy of the 26.3 fixture into
+    ``bm.flyers_world`` makes -- a padded copy of the 26.4 fixture into
     which, through the builder of a worksite opened over it,
     ``Builder.machine`` wrote the level flyer of distance 3 in slime, the
     upright flyer of distance 3 in honey and the seven-segment display at
@@ -9806,7 +9814,7 @@ def _without_uuid(tag) -> str:
 
 class SeededPassagesTests(unittest.TestCase):
     """The passages' seeded run the game made, judged again. The world
-    ``bm.passages_world`` makes -- a copy of the 26.3 fixture into which
+    ``bm.passages_world`` makes -- a copy of the 26.4 fixture into which
     ``Builder.machine`` wrote the Jeb door, the vault door, the painting
     door, the book key's door and the book key's lamp a page before its
     key, each its catalog sample, at the default ``proof=``, ``finish()``

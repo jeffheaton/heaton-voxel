@@ -41,7 +41,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from heaton_voxel.blocks import BlockState  # noqa: E402
+from heaton_voxel.blocks import (  # noqa: E402
+    BLOCK_BIOMES_DATA_VERSION,
+    BlockState,
+)
 from heaton_voxel.craft import block_registry  # noqa: E402
 from heaton_voxel.craft._plan import PlanView  # noqa: E402
 from heaton_voxel.craft.block_facts import facts  # noqa: E402
@@ -126,6 +129,14 @@ TOGGLE_DIGESTS = {
     1: "43f743e88ca1ba82fbc1c5a82358d43d493b17a7ffce7008df3e51b02ee273b5",
     2: "6903be9e50494d3a8505262aca1422e67b693b3172df8a5b811f938f6ddd7ce4",
 }
+
+
+def _status_key(chunk) -> str:
+    """The key a chunk's status is stored under: ``status`` from 26.4's
+    MoveNoiseBiomesFix (DataVersion 5116) and ``Status`` before it, as the
+    reader reads it by the chunk's own DataVersion."""
+    return ("status" if int(chunk.data["DataVersion"])
+            >= BLOCK_BIOMES_DATA_VERSION else "Status")
 
 
 def trapdoor_text(block: str, *, facing: str = "south", open_: bool = False) -> str:
@@ -924,7 +935,7 @@ class PassageTests(MachineSceneCase):
         _, save = self.scene()
         x, _, z = placed.world_cell(NEAR)
         chunk = save.dimension().chunk(x >> 4, z >> 4)
-        chunk.data["Status"] = TagString("minecraft:features")
+        chunk.data[_status_key(chunk)] = TagString("minecraft:features")
         with self.assertRaises(NBTError) as caught:
             made.passage(placed, save)
         self.assertEqual(

@@ -809,7 +809,7 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(slippery, {
             "minecraft:ice": 0.98, "minecraft:packed_ice": 0.98,
             "minecraft:frosted_ice": 0.98, "minecraft:blue_ice": 0.989,
-            "minecraft:slime_block": 0.8})
+            "minecraft:brittle_ice": 0.98, "minecraft:slime_block": 0.8})
 
     def test_an_unknown_id_is_a_plain_cube_as_facts_has_it(self):
         self.assertEqual(block_facts.mechanics(UNKNOWN),

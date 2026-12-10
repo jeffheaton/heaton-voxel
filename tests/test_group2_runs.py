@@ -14,8 +14,8 @@ and shared with ``PinTests``. Nothing here starts the game; the fixtures
 and ``proven.py`` are read, never written.
 
 * ``RecordTests``: each family as the catalog's samples compile it, every
-  case in eight frames, pinned to its circuit, run in 26.3 at DataVersion
-  5023 with the shipped bench; every rule passing in every frame, every
+  case in eight frames, pinned to its circuit, run in 26.4 at DataVersion
+  5136 with the shipped bench; every rule passing in every frame, every
   copy holding, its wake changing nothing; every twin failing, no copy
   holding.
 * ``HatchTests``: every hatch case. Each trapdoor opened and powered in
@@ -113,7 +113,7 @@ POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 ONE_A_RUN = pm.LAUNCHES * pm.REPEATS
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.3", 5023
+GAME, DATA_VERSION = "26.4", 5136
 
 #: The trapdoors the hatch's samples hang, whose play the shipped table
 #: learned from their traces: each trapdoor's ``open`` and ``powered``,
@@ -198,7 +198,7 @@ def outputs_of(case, snapshot) -> dict:
 
 class RecordTests(unittest.TestCase):
     """The three families as the catalog's samples compile them: every
-    case recorded in eight frames, pinned to its circuit, in 26.3; the
+    case recorded in eight frames, pinned to its circuit, in 26.4; the
     rules passing and their twins failing in every copy."""
 
     def test_each_family_records_its_rules_cases_in_eight_frames(self):
@@ -239,10 +239,10 @@ class RecordTests(unittest.TestCase):
             "hatch_entrance_iron_2", "hatch_entrance_iron_2_twin", "hidden_door",
             "hidden_door_twin", "piston_door_3x3", "piston_door_3x3_twin"})
 
-    def test_every_record_ran_in_26_3_with_the_shipped_bench(self):
-        """Each fixture names 26.3 at DataVersion 5023, the shipped table's
+    def test_every_record_ran_in_26_4_with_the_shipped_bench(self):
+        """Each fixture names 26.4 at DataVersion 5136, the shipped table's
         game, its bench the shipped driver's digest and protocol 2; and
-        every record, read through ``scenario.read_cases``, names 26.3."""
+        every record, read through ``scenario.read_cases``, names 26.4."""
         for family in FAMILIES:
             with self.subTest(family=family):
                 data = document(family)
@@ -260,9 +260,9 @@ class RecordTests(unittest.TestCase):
         frames, every copy holding, its wake changing nothing and its trace
         one; every twin's failed, no copy holding. Its verdicts, read off
         the fixture and the shipped table alike, are one a frame in
-        ``FRAMES`` order, each run in 26.3 at DataVersion 5023, two launches
+        ``FRAMES`` order, each run in 26.4 at DataVersion 5136, two launches
         of five repeats -- so a rule's sample written at an interior site of
-        a 26.3 world is ``run``."""
+        a 26.4 world is ``run``."""
         for rule, made in sorted(cases_by_rule().items()):
             family = GROUP2[rule]
             table = sc.read_verdicts(os.path.join(MACHINES, f"{family}.json"))
@@ -675,13 +675,13 @@ class Door3RuleRecordTests(unittest.TestCase):
     """PistonDoor3 at family ``doors3``: its shipped verdicts, and what
     ``doors3.json`` keeps of the game's runs, in all eight frames."""
 
-    def test_the_shipped_table_names_the_3x3_door_at_doors3_at_26_3(self):
+    def test_the_shipped_table_names_the_3x3_door_at_doors3_at_26_4(self):
         """Every case the door's catalog sample compiles, in each of the
         eight frames, finds by its pin and frame the shipped verdict of
         ``piston_door_3x3`` and family ``doors3`` -- never ``doors``, the
         2x2's -- its turned layout placed and its one scenario, a pass,
         positional at every class and sixteen seamed residues, two launches
-        of five repeats, run in 26.3 at DataVersion 5023. (``PinTests``
+        of five repeats, run in 26.4 at DataVersion 5136. (``PinTests``
         chooses the 2x2 door by its exact rule names, which this door's
         share as a prefix.)"""
         found = 0

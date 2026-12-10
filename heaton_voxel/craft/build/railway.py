@@ -49,7 +49,9 @@ _OPPOSITE = OPPOSITE
 #: rail from anything else at its next block update. Leaves, fences, walls,
 #: panes, path blocks, farmland, chests and a bottom slab all hold a player
 #: and none of them holds a rail. Matched exactly or by whole suffix, never
-#: by bare substring: ``crimson_stem`` is a log and holds one fine.
+#: by bare substring: ``crimson_stem`` is a log and holds one fine. A honey
+#: block was on the list until 26.4 gave it a full support shape
+#: (``HoneyBlock.getBlockSupportShape``, javap): it holds a rail now.
 _NO_RAIL_SUFFIX = (
     "_fence", "_wall", "_pane", "_bars", "_leaves", "_chest", "_shelf",
     "_cake", "_head", "_skull", "_anvil", "_campfire", "_wall_fan",
@@ -61,7 +63,7 @@ _NO_RAIL_SUFFIX = (
 
 
 _NO_RAIL = frozenset("""
-cactus cactus_flower dirt_path farmland honey_block enchanting_table
+cactus cactus_flower dirt_path farmland enchanting_table
 end_portal_frame brewing_stand grindstone stonecutter lectern bell conduit
 decorated_pot heavy_core frogspawn dried_ghast chorus_plant chorus_flower
 cocoa comparator repeater pointed_dripstone sulfur_spike resin_clump
@@ -70,7 +72,7 @@ wheat carrots potatoes beetroots nether_wart melon_stem pumpkin_stem
 attached_melon_stem attached_pumpkin_stem golden_dandelion red_shrub
 mangrove_propagule big_dripleaf_stem torch fire lava end_gateway
 structure_void moving_piston chest cake anvil campfire candle bamboo
-end_rod lightning_rod lantern soul_lantern copper_lantern
+end_rod lightning_rod lantern soul_lantern copper_lantern ice_crystal icicle
 """.split())
 
 
@@ -84,7 +86,7 @@ def _holds_rail_top(name: str, properties=None) -> bool:
     """Whether a rail can stand on this block -- the game's ``RIGID`` up face.
 
     Held to the game's own ``isFaceSturdy(UP, RIGID)`` on every one of the
-    35,723 block states of 26.3, in both directions, by
+    37,840 block states of 26.4, in both directions, by
     ``tests/test_railway.py`` against ``fixtures/block_shapes.json``. A
     block the tables have never heard of is taken for a full cube, which
     most blocks are -- the same default
@@ -620,8 +622,8 @@ class RailwayMixin:
           whole on every face to water, that water can neither enter nor
           waterlog -- not leaves, a slab, a grate, roots or a chest -- and
           that stays a wall, so not sand, gravel or concrete powder, which
-          fall, ice or frosted ice, which melt, nor a sponge, which soaks
-          the water up
+          fall, ice or frosted ice, which melt, brittle ice, which breaks
+          under a step, nor a sponge, which soaks the water up
         * **a plan that does not verify**. The whole plan is checked with
           :meth:`Railway.verify` -- shapes, supports, head room, water,
           and the walk both ways -- before a block of it is written

@@ -66,7 +66,7 @@ from heaton_voxel.world import WorldBorder  # noqa: E402
 from tests.machine_scene import MachineSceneCase  # noqa: E402
 
 PAINTING = "minecraft:painting"
-NEWEST = 5023
+NEWEST = 5136
 OLDER = 4903
 SIDES = ("north", "south", "west", "east")
 OPPOSITE = {"north": "south", "south": "north", "west": "east",
@@ -348,7 +348,7 @@ class ProbeTemplateTests(unittest.TestCase):
             found.append({"name": case.name, "once": text, "twice": text,
                           "saved": True, "problems": [],
                           "signal": case.make().signal(), "error": None})
-        return {"game": "26.3", "data_version": NEWEST, "protocol": 2,
+        return {"game": "26.4", "data_version": NEWEST, "protocol": 2,
                 "bench": "ab" * 32, "answers": found}
 
     def templates(self):
@@ -385,13 +385,13 @@ class ProbeTemplateTests(unittest.TestCase):
                 answer["once"] = answer["twice"] = answer["once"].replace(
                     "Invulnerable:0b", "Invulnerable:1b")
         faults = self.probe.entity_faults(
-            types.SimpleNamespace(game="26.3", data_version=NEWEST), entities)
+            types.SimpleNamespace(game="26.4", data_version=NEWEST), entities)
         self.assertTrue(any(fault.startswith(
             "C9: the empty cases of minecraft:painting give different "
             "templates") and "painting.bomb.west" in fault for fault in faults),
             faults)
         clean = self.probe.entity_faults(
-            types.SimpleNamespace(game="26.3", data_version=NEWEST),
+            types.SimpleNamespace(game="26.4", data_version=NEWEST),
             self.answers(templates))
         self.assertFalse([fault for fault in clean if "painting" in fault],
                          clean)

@@ -3799,7 +3799,8 @@ class InferredTests(unittest.TestCase):
                  "waterlogged=false]", TRAPPED_CHEST_WORDS),
                 ("minecraft:copper_chest[facing=north,type=single,"
                  "waterlogged=false]", NO_PART_WORDS),
-                ("minecraft:jukebox[has_record=false]", NO_PART_WORDS)):
+                ("minecraft:jukebox[has_record=false,playlist_mode=false]",
+                 NO_PART_WORDS)):
             with self.subTest(state=state):
                 self.assertRefusedIn(
                     NBTError, lambda: _inferred(AT, state),

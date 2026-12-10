@@ -68,9 +68,12 @@ from .nbt import (
 
 __all__ = [
     "MODERN_STATE_DATA_VERSION",
+    "BLOCK_BIOMES_DATA_VERSION",
+    "EMPTY_CHUNK_DATA_VERSIONS",
     "EMPTY_CHUNK_MIN_DATA_VERSION",
     "EMPTY_CHUNK_MAX_DATA_VERSION",
     "empty_chunk",
+    "empty_chunk_stamp",
     "LEGACY_MIN_DATA_VERSION",
     "LEGACY_MAX_DATA_VERSION",
     "AIR_BLOCKS",
@@ -175,15 +178,39 @@ def _unpack_run_on(longs, count: int, bits: int) -> list[int]:
 # by the game in both halves.
 MODERN_STATE_DATA_VERSION = 5006
 
+# 26.4, whose MoveNoiseBiomesFix targets schema 5116: from here a section's
+# ``biomes`` hold one entry a block, 4096 of them in the order its blocks
+# take (y, then z, then x), where before they held one a 4x4x4 cell, 64.
+# What a cell held is now ``noise_biomes``, the generator's input, which the
+# game writes from its noise_biomes step and drops at its features step, and
+# which the fix moved every older section's ``biomes`` to. The same fix
+# renamed the chunk's ``Status`` to ``status``. Decided per chunk by its
+# DataVersion, as the state codec is: a world played across the update holds
+# both kinds of chunk side by side.
+BLOCK_BIOMES_DATA_VERSION = 5116
+
+# The statuses a 26.4 chunk has no biomes a block at, the ones before the
+# game's biomes step: MoveNoiseBiomesFix's STATUSES_WITHOUT_BIOMES (javap,
+# 26.4). Until that step the game stores a placeholder under ``biomes``, all
+# plains, which is no biome of the chunk's.
+_BIOMELESS_STATUSES = frozenset(
+    ("empty", "structure_starts", "structure_references", "noise_biomes"))
+
 #: The DataVersions of the finished chunks this library has read off the
-#: game -- 26.2's (``fixtures/r.-1.0.mca``) and 26.3's
-#: (``fixtures/modern/``) -- and so the range :func:`empty_chunk` builds a
-#: chunk for. A world newer than the last is given chunks stamped with it,
-#: which the game upgrades on load as it upgrades every older chunk; one
-#: older than the first is refused, since its chunks may carry fields these
-#: do not.
-EMPTY_CHUNK_MIN_DATA_VERSION = 4903
-EMPTY_CHUNK_MAX_DATA_VERSION = 5023
+#: game, oldest first -- 26.2's (``fixtures/r.-1.0.mca``), 26.3's
+#: (``fixtures/modern/``) and 26.4's (``fixtures/v26_4/``) -- and the
+#: ends of the range :func:`empty_chunk` builds a chunk for, a version
+#: between two of them by the codec rules each has (the state codec from
+#: :data:`MODERN_STATE_DATA_VERSION`, biomes a block and ``status`` from
+#: :data:`BLOCK_BIOMES_DATA_VERSION`). ``create_chunks`` stamps a world's
+#: new chunks with the newest of them not newer than the world: its own
+#: where it is one of them, and otherwise one the game upgrades on load as
+#: it upgrades every older chunk -- 26.4's for a world newer than 26.4. A
+#: world older than the first is refused, since its chunks may carry
+#: fields these do not.
+EMPTY_CHUNK_DATA_VERSIONS = (4903, 5023, 5136)
+EMPTY_CHUNK_MIN_DATA_VERSION = EMPTY_CHUNK_DATA_VERSIONS[0]
+EMPTY_CHUNK_MAX_DATA_VERSION = EMPTY_CHUNK_DATA_VERSIONS[-1]
 
 #: What the game calls air: its ``#minecraft:air`` tag
 #: (``data/minecraft/tags/block/air.json``), exactly these three. The
@@ -207,7 +234,9 @@ _SIGN_BIT = 0x8000000000000000
 class ReadOnlyChunk(NBTError):
     """A write to a chunk this library reads but never writes: one saved by
     Minecraft 1.13 to 1.17 (:data:`LEGACY_MIN_DATA_VERSION` ..
-    :data:`LEGACY_MAX_DATA_VERSION`). An :class:`NBTError`, so every writer
+    :data:`LEGACY_MAX_DATA_VERSION`) -- or to the one part of a current
+    chunk it reads and never writes, a section's ``noise_biomes``
+    (:attr:`Section.noise_biomes`). An :class:`NBTError`, so every writer
     that already reports or refuses a chunk it cannot use does the same
     with this one, naming why."""
 
@@ -507,11 +536,32 @@ def heightmap_mask(state: BlockState) -> int:
 
 
 def chunk_finished(status) -> bool:
-    """Whether a chunk's ``Status`` says the game finished generating it:
+    """Whether a chunk's status says the game finished generating it:
     ``minecraft:full``, or the bare ``full`` of a 1.17 chunk or a hand-made
     one. Anything else is a chunk the generator set aside part-way, and the
-    game generates over whatever is written into it."""
+    game generates over whatever is written into it. The value as stored,
+    under ``Status`` before 26.4 and ``status`` from it
+    (:attr:`Blocks.status` reads the right one)."""
     return status is not None and str(status).removeprefix("minecraft:") == "full"
+
+
+def empty_chunk_stamp(data_version: int) -> int:
+    """The DataVersion a world last saved at ``data_version`` has its new
+    chunks stamped with: the newest of :data:`EMPTY_CHUNK_DATA_VERSIONS`
+    not newer than it -- the world's own where a finished chunk of its
+    version has been read off the game, and otherwise the one before it,
+    which the game upgrades on load as it upgrades every older chunk. A
+    world newer than 26.4 takes 26.4's, so its chunks pass through the
+    game's own fixers from there, never through a guess at a format no
+    chunk of has been read. Raises :class:`NBTError` for a world older than
+    26.2's, whose chunks may carry fields these do not."""
+    version = int(data_version)
+    known = [v for v in EMPTY_CHUNK_DATA_VERSIONS if v <= version]
+    if not known:
+        raise NBTError(
+            f"DataVersion {version} is older than the oldest finished chunk "
+            f"this library has read ({EMPTY_CHUNK_MIN_DATA_VERSION}, 26.2)")
+    return known[-1]
 
 
 def empty_chunk(
@@ -527,21 +577,32 @@ def empty_chunk(
     for one, every key it writes and in its order, sections ``min_section``
     to ``max_section``.
 
-    ``Status`` is ``minecraft:full``, so the game loads the chunk as it
+    Its status is ``minecraft:full``, so the game loads the chunk as it
     stands and never generates over it; its four heightmaps are rebuilt from
     its blocks, all air, so they read the floor; and ``isLightOn`` is 0 with
     no light stored, which hands the lighting to the game the way
     :meth:`Blocks.reset_lighting` does -- it lights the chunk when it first
     loads it. No structures, ticks, block entities or entities: nothing
-    stands in it yet. ``tests/test_create_chunks.py`` holds it, key for key
-    and type for type, to the finished chunks of both fixtures.
+    stands in it yet. Each section holds one biome, stored as the game
+    stores a container of one value at either resolution: its palette
+    alone, no array.
+
+    Built by the chunk's own DataVersion, as a chunk is read: air in the
+    26.3 state codec from :data:`MODERN_STATE_DATA_VERSION`, and from
+    :data:`BLOCK_BIOMES_DATA_VERSION` (26.4) the status under ``status``,
+    last of its keys, where before it is ``Status``, first. The game keeps a
+    chunk's keys in a hash map, so their order is the order of the names'
+    hashes, and the one renamed key moved from first to last -- in the
+    game's own chunks of both games alike. ``tests/test_create_chunks.py``
+    holds it, key for key and type for type, to the finished chunks of all
+    three fixtures, 26.2's, 26.3's and 26.4's.
     """
     version = int(data_version)
     if not EMPTY_CHUNK_MIN_DATA_VERSION <= version <= EMPTY_CHUNK_MAX_DATA_VERSION:
         raise NBTError(
             f"no finished chunk of DataVersion {version} has been read off the "
             f"game; an empty chunk is built for {EMPTY_CHUNK_MIN_DATA_VERSION} "
-            f"(26.2) to {EMPTY_CHUNK_MAX_DATA_VERSION} (26.3), and a newer "
+            f"(26.2) to {EMPTY_CHUNK_MAX_DATA_VERSION} (26.4), and a newer "
             f"world takes the latter, which the game upgrades on load")
     if min_section > max_section:
         raise NBTError(f"no sections between {min_section} and {max_section}")
@@ -556,8 +617,10 @@ def empty_chunk(
             "Y": TagByte(y),
         }))
     count = max_section - min_section + 1
-    data = TagCompound({
-        "Status": TagString("minecraft:full"),
+    status = TagString("minecraft:full")
+    renamed = version >= BLOCK_BIOMES_DATA_VERSION
+    data = TagCompound() if renamed else TagCompound({"Status": status})
+    data.update({
         "zPos": TagInt(chunk_z),
         "block_entities": TagList(element_type=TAG_END),
         "yPos": TagInt(min_section),
@@ -574,8 +637,31 @@ def empty_chunk(
         "DataVersion": TagInt(version),
         "fluid_ticks": TagList(element_type=TAG_END),
     })
+    if renamed:
+        data["status"] = status
     Blocks(data).rebuild_heightmaps()
     return data
+
+
+def _biome_cell_index(x: int, y: int, z: int) -> int:
+    """The index of the 4x4x4 cell holding a chunk-local position in a
+    section's 64 cells: y, then z, then x, as blocks are ordered."""
+    return ((y & 15) >> 2) * 16 + (z >> 2) * 4 + (x >> 2)
+
+
+def _biome_cell_blocks(cell_x: int, cell_y: int, cell_z: int) -> list[int]:
+    """The 64 indices, among a section's 4096 blocks, of the 4x4x4 cell at
+    section-local cell coordinates (each 0-3), ascending: y, then z, then
+    x. What a writer of a cell's biome writes in a chunk that stores a
+    biome a block (:data:`BLOCK_BIOMES_DATA_VERSION`)."""
+    if not (0 <= cell_x < 4 and 0 <= cell_y < 4 and 0 <= cell_z < 4):
+        raise IndexError(
+            f"cell coordinates are section-local and must be 0-3, got "
+            f"({cell_x}, {cell_y}, {cell_z})")
+    return [
+        (cell_y * 4 + ly) * 256 + (cell_z * 4 + lz) * 16 + cell_x * 4 + lx
+        for ly in range(4) for lz in range(4) for lx in range(4)
+    ]
 
 
 def _infer_bits(palette_size: int, n_longs: int, count: int, minimum: int) -> int:
@@ -583,19 +669,26 @@ def _infer_bits(palette_size: int, n_longs: int, count: int, minimum: int) -> in
 
     Normally derivable from the palette, but a section whose palette has
     shrunk can still be packed at the wider width the game last wrote, so the
-    array length is the authority when the two disagree.
+    array length is the authority when the two disagree -- among the widths
+    a container of ``count`` entries is ever written at, and no others: from
+    what its palette needs up to what ``count`` distinct entries would (or
+    the palette, if it holds more): 4 to 12 bits for blocks, 1 to 6 for a
+    biome a cell and 1 to 12 for a biome a block. The game's own reader
+    takes the palette's width alone (``PalettedContainer.unpack``). A width
+    outside that is a misread, never a width: the 64 cells of a biome
+    container read off a 26.4 section's 4096 blocks once reconciled at 33
+    bits and answered a biome.
     """
-    expected = bits_for_palette(palette_size, minimum)
-    per_long = 64 // expected
-    if per_long and -(-count // per_long) == n_longs:
-        return expected
-    for bits in range(minimum, 65):
+    lowest = bits_for_palette(palette_size, minimum)
+    highest = bits_for_palette(max(count, palette_size), minimum)
+    for bits in range(lowest, highest + 1):  # the palette's own width first
         per_long = 64 // bits
-        if per_long and -(-count // per_long) == n_longs:
+        if -(-count // per_long) == n_longs:
             return bits
     raise NBTError(
         f"cannot reconcile a {n_longs}-long array with {count} entries "
-        f"and a {palette_size}-entry palette"
+        f"and a {palette_size}-entry palette at any width a container of "
+        f"{count} entries is written at ({lowest} to {highest} bits)"
     )
 
 
@@ -615,7 +708,8 @@ class PalettedContainer:
     """A palette plus a bit-packed index array, as stored in a section.
 
     Backs both ``block_states`` (4096 entries, minimum 4 bits) and ``biomes``
-    (64 entries, minimum 1 bit). When every cell holds the same value the game
+    (64 entries, minimum 1 bit; 4096 from 26.4, :data:`BLOCK_BIOMES_DATA_VERSION`),
+    and ``noise_biomes`` (64). When every cell holds the same value the game
     omits the index array entirely, and this class restores it on demand.
     """
 
@@ -900,8 +994,10 @@ class PalettedContainer:
         fill that is the difference between seconds and minutes.
         """
         self._writable()
-        slot = self._slot_for(value)
+        # Unpack before the palette grows: the array is packed at the width
+        # the palette had, which a new entry may widen past.
         values = self.indices()
+        slot = self._slot_for(value)
         written = 0
         for position in positions:
             values[position] = slot
@@ -995,10 +1091,17 @@ class Section:
     ``BlockStates`` the section stores, a section of the world the chunk
     stores no blocks for -- they left out what was all air -- one entry of
     air, and their biomes built from the chunk's numbered array.
+
+    ``block_biomes`` is whether the section's ``biomes`` hold one entry a
+    block, as a 26.4 chunk's do (:data:`BLOCK_BIOMES_DATA_VERSION`), rather
+    than one a 4x4x4 cell; ``biomes_pending`` is why a 26.4 chunk has none
+    to read yet, or ``None``. :class:`Blocks` decides both for the chunk.
     """
 
-    __slots__ = ("y", "_tag", "_blocks", "_biomes", "_block_light", "_sky_light",
-                 "_modern", "_read_only", "_legacy_biomes", "_run_on")
+    __slots__ = ("y", "_tag", "_blocks", "_biomes", "_noise_biomes",
+                 "_block_light", "_sky_light", "_modern", "_read_only",
+                 "_legacy_biomes", "_run_on", "_block_biomes",
+                 "_biomes_pending")
 
     def __init__(
         self,
@@ -1008,10 +1111,15 @@ class Section:
         legacy: str | None = None,
         legacy_biomes: list[str] | None = None,
         run_on: bool = False,
+        block_biomes: bool = False,
+        biomes_pending: str | None = None,
     ):
         self._tag = tag
         self.y = int(tag["Y"])
         self._modern = bool(modern_states)
+        self._block_biomes = bool(block_biomes)
+        self._biomes_pending = biomes_pending
+        self._noise_biomes: PalettedContainer | None = None
         # An old section's refusal, which is also what marks it as one.
         self._read_only = legacy
         self._legacy_biomes = legacy_biomes
@@ -1072,8 +1180,38 @@ class Section:
         return None  # a section of light alone, past either end of the world
 
     @property
+    def block_biomes(self) -> bool:
+        """Whether :attr:`biomes` holds one entry a block (4096, in the
+        blocks' own order) rather than one a 4x4x4 cell (64): a 26.4
+        chunk's, by its DataVersion (:data:`BLOCK_BIOMES_DATA_VERSION`)."""
+        return self._block_biomes
+
+    @property
+    def biomes_pending(self) -> str | None:
+        """Why this section has no biomes to read yet, or ``None``.
+
+        A 26.4 chunk has biomes a block only from the game's biomes step
+        on, which makes them from the noise biomes of the chunk and its
+        neighbors. Before it -- at status ``empty``, ``structure_starts``,
+        ``structure_references`` or ``noise_biomes``, which is where the
+        game's upgrade leaves every chunk an older game saved -- what the
+        section stores under ``biomes``, if anything, is the game's
+        placeholder, all plains, and :attr:`biomes` is ``None`` rather than
+        answer it. Its :attr:`noise_biomes` are there to read.
+        """
+        return self._biomes_pending
+
+    @property
     def biomes(self) -> PalettedContainer | None:
-        """Biome container at 4x4x4 resolution, or ``None`` if absent."""
+        """Biome container, or ``None`` if the section has none to read.
+
+        At 4x4x4 resolution, 64 entries, before 26.4; one entry a block,
+        4096 in the blocks' own order, from it (:attr:`block_biomes`).
+        ``None`` where the section stores none, and where the game has not
+        made them yet (:attr:`biomes_pending` says why).
+        """
+        if self._biomes_pending is not None:
+            return None
         if self._biomes is None:
             tag: TagCompound | None
             if self._read_only is not None:
@@ -1086,12 +1224,42 @@ class Section:
                 return None
             self._biomes = PalettedContainer(
                 tag,
-                BIOMES_PER_SECTION,
+                BLOCKS_PER_SECTION if self._block_biomes else BIOMES_PER_SECTION,
                 MIN_BIOME_BITS,
                 entries_are_compounds=False,
                 read_only=self._read_only,
             )
         return self._biomes
+
+    @property
+    def noise_biomes(self) -> PalettedContainer | None:
+        """The section's ``noise_biomes``, one entry a 4x4x4 cell, read
+        only; ``None`` where it stores none.
+
+        A 26.4 chunk keeps them from the game's noise_biomes step to its
+        features step, the input its biomes step makes the chunk's biomes
+        a block from, and the game's upgrade moves every older section's
+        ``biomes`` here. The library reads them and never writes them: a
+        write raises :class:`ReadOnlyChunk`. An old chunk stores none.
+        """
+        if self._noise_biomes is None:
+            if self._read_only is not None:
+                return None
+            tag = self._tag.get("noise_biomes")
+            if tag is None:
+                return None
+            self._noise_biomes = PalettedContainer(
+                tag,
+                BIOMES_PER_SECTION,
+                MIN_BIOME_BITS,
+                entries_are_compounds=False,
+                read_only=(
+                    f"section Y={self.y}'s noise_biomes are the game's "
+                    f"generation input, read here and never written: its "
+                    f"biomes step makes the chunk's biomes from them, and "
+                    f"its features step drops them"),
+            )
+        return self._noise_biomes
 
     def block_light(self) -> list[int] | None:
         """Stored block-light levels, one 0-15 value per cell, or ``None``.
@@ -1150,6 +1318,12 @@ class Blocks:
         #: DataVersion the game stamped on it, so an edit writes the form
         #: the game that made the chunk will read back.
         self.modern_states = version >= MODERN_STATE_DATA_VERSION
+        #: Whether this chunk's sections store a biome a block, 4096 of
+        #: them, rather than one a 4x4x4 cell; see
+        #: :data:`BLOCK_BIOMES_DATA_VERSION`. Decided once per chunk, by its
+        #: DataVersion, as :attr:`modern_states` is: every read and write of
+        #: its biomes is at that resolution.
+        self.block_biomes = version >= BLOCK_BIOMES_DATA_VERSION
         #: Whether this is a chunk Minecraft 1.13 to 1.17.1 saved, which
         #: reads like any other and refuses every write (:class:`ReadOnlyChunk`).
         self.legacy = LEGACY_MIN_DATA_VERSION <= version <= LEGACY_MAX_DATA_VERSION
@@ -1178,8 +1352,11 @@ class Blocks:
                 + (" (is this a pre-1.18 chunk?)" if not version else "")
             )
         self.sections: dict[int, Section] = {}
+        pending = self._biomes_pending()
         for tag in raw:
-            section = Section(tag, modern_states=self.modern_states)
+            section = Section(tag, modern_states=self.modern_states,
+                              block_biomes=self.block_biomes,
+                              biomes_pending=pending)
             self.sections[section.y] = section
         self._heightmaps: dict[str, list[int] | None] = {}
 
@@ -1311,10 +1488,32 @@ class Blocks:
         is a chunk the game began generating and set aside. Such a chunk has
         blocks but no heightmaps, and visiting it in game will finish it.
         ``None`` if the chunk does not record a stage. As stored: an old
-        chunk records its stages without the namespace (``"full"``).
+        chunk records its stages without the namespace (``"full"``). The key
+        is ``Status`` before 26.4 and ``status`` from it, which the game's
+        MoveNoiseBiomesFix renamed (:data:`BLOCK_BIOMES_DATA_VERSION`), and
+        is read by the chunk's DataVersion: a 26.4 chunk's ``Status``, were
+        one there, is no key the game reads.
         """
-        found = self._data.get("Status")
+        key = "status" if self.data_version >= BLOCK_BIOMES_DATA_VERSION else "Status"
+        found = self._data.get(key)
         return str(found) if found is not None else None
+
+    def _biomes_pending(self) -> str | None:
+        """Why a 26.4 chunk has no biomes a block yet, or ``None``: its
+        status is before the game's biomes step (``_BIOMELESS_STATUSES``)."""
+        if not self.block_biomes:
+            return None
+        status = self.status
+        if status is None or status.removeprefix("minecraft:") not in _BIOMELESS_STATUSES:
+            return None
+        return (
+            f"chunk ({self.world_x >> 4}, {self.world_z >> 4}) is at status "
+            f"{status}, before the game's biomes step, so it has no biomes a "
+            f"block yet: the game makes them from the noise biomes of it and "
+            f"its neighbors when it generates the chunk on, and until then "
+            f"what it stores under 'biomes', if anything, is a placeholder. "
+            f"Its noise biomes, one a 4x4x4 cell, are get_noise_biome's to read"
+        )
 
     @property
     def finished(self) -> bool:
@@ -1416,21 +1615,74 @@ class Blocks:
 
     # -- biomes ------------------------------------------------------------
 
-    def get_biome(self, x: int, y: int, z: int) -> str:
-        """Biome at a position. Biomes are stored per 4x4x4 cell."""
-        section, _ = self._locate(x, y, z)
+    def _biome_slot(self, x: int, y: int, z: int) -> tuple[PalettedContainer, int]:
+        """The biome container holding a position, and its index there at
+        the chunk's own resolution; raises :class:`NBTError` naming why a
+        section has none to read."""
+        section, index = self._locate(x, y, z)
         container = section.biomes
         if container is None:
+            if section.biomes_pending is not None:
+                raise NBTError(section.biomes_pending)
+            if section.noise_biomes is not None:
+                raise NBTError(
+                    f"section Y={y >> 4} stores noise_biomes and no biomes, so "
+                    f"it has no biomes a block to read: its noise biomes, one a "
+                    f"4x4x4 cell, are get_noise_biome's to read")
             raise NBTError(f"section Y={y >> 4} has no biome data")
-        return container.get(((y & 15) >> 2) * 16 + (z >> 2) * 4 + (x >> 2))
+        if not self.block_biomes:
+            index = _biome_cell_index(x, y, z)
+        return container, index
+
+    def get_biome(self, x: int, y: int, z: int) -> str:
+        """Biome at a position, at the chunk's own resolution: the 4x4x4
+        cell holding it before 26.4, the block itself from it
+        (:attr:`block_biomes`).
+
+        Raises :class:`NBTError` where the section has no biomes to read:
+        none stored, or a 26.4 chunk's not made yet
+        (:attr:`Section.biomes_pending`), whose ``noise_biomes`` it does not
+        answer in their place -- the game makes a block's biome from the
+        noise biomes of the chunk and its neighbors, so a cell's is not
+        always its blocks'. :meth:`get_noise_biome` reads those.
+        """
+        container, index = self._biome_slot(x, y, z)
+        return container.get(index)
+
+    def get_noise_biome(self, x: int, y: int, z: int) -> str:
+        """The noise biome of the 4x4x4 cell holding a position, from the
+        section's ``noise_biomes`` (:attr:`Section.noise_biomes`): what a
+        26.4 chunk keeps from its noise_biomes step to its features step,
+        and what the game's upgrade moved every older chunk's biomes to.
+        Raises :class:`NBTError` where the section stores none -- every
+        chunk before 26.4, and a 26.4 chunk past its features step."""
+        section, _ = self._locate(x, y, z)
+        container = section.noise_biomes
+        if container is None:
+            raise NBTError(f"section Y={y >> 4} stores no noise_biomes")
+        return container.get(_biome_cell_index(x, y, z))
 
     def set_biome(self, x: int, y: int, z: int, biome: str) -> None:
+        """Set the biome at a position, at the chunk's own resolution: the
+        whole 4x4x4 cell holding it before 26.4, the one block from it
+        (:attr:`block_biomes`). :meth:`set_biome_cell` sets the cell in
+        either. Raises :class:`NBTError` where :meth:`get_biome` would."""
         self.refuse_legacy()
-        section, _ = self._locate(x, y, z)
-        container = section.biomes
-        if container is None:
-            raise NBTError(f"section Y={y >> 4} has no biome data")
-        container.set(((y & 15) >> 2) * 16 + (z >> 2) * 4 + (x >> 2), biome)
+        container, index = self._biome_slot(x, y, z)
+        container.set(index, biome)
+
+    def set_biome_cell(self, x: int, y: int, z: int, biome: str) -> int:
+        """Set the biome of the whole 4x4x4 cell holding a position, in
+        either kind of chunk: its one entry before 26.4, its 64 blocks'
+        from it. Returns how many entries it wrote, 1 or 64. Raises
+        :class:`NBTError` where :meth:`get_biome` would."""
+        self.refuse_legacy()
+        container, index = self._biome_slot(x, y, z)
+        if not self.block_biomes:
+            container.set(index, biome)
+            return 1
+        return container.set_many(
+            _biome_cell_blocks(x >> 2, (y & 15) >> 2, z >> 2), biome)
 
     # -- light -------------------------------------------------------------
 

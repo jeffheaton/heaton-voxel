@@ -8,7 +8,8 @@ server and vendored what each copy did under ``fixtures/machines/``:
 and its twin, the corner turned away, in all eight frames;
 ``sorters.json``, ItemSorter's three catalog samples and its twin, in all
 eight frames, which ``python tools/probe_machines.py --version 26.3
---family sorters`` vendored on 2026-11-29; ``parts.json``,
+--family sorters`` vendored on 2026-11-29 and ``--version 26.4 --all``
+vendored again in 26.4; ``parts.json``,
 the 146 part rigs and their twins; and ``bench.json``, the bench's own
 self-tests, the race of two hoppers for one slot among them. Every record
 read here is judged again from the trace it keeps, against the case the
@@ -338,7 +339,7 @@ class ItemRunTests(MachineSceneCase):
         member of its casing's class, andesite for the sample's stone -- in
         each of the eight frames, each the case the catalog's sample
         compiles now -- the unturned layout its pin, three pins in all, its
-        frame's placed, scenario ``carry``, run in 26.3 -- and its verdicts
+        frame's placed, scenario ``carry``, run in 26.4 -- and its verdicts
         one a frame of each pin, none positional, so each covers every
         site: two launches of five repeats, the run's and the cross-run's
         a pass in every frame and the twin's a fail."""
@@ -362,7 +363,7 @@ class ItemRunTests(MachineSceneCase):
                     (record.pin, record.placed, record.scenario_name, record.scenario,
                      record.game, record.copies),
                     (pins[record.rule], case.placed, "carry", case.local.digest(),
-                     "26.3", ONE_A_RUN))
+                     "26.4", ONE_A_RUN))
                 self.assertFalse(case.positional)
         table = sc.read_verdicts(ITEMWAYS)
         self.assertEqual(sorted(table), sorted(pins.values()))
@@ -379,7 +380,7 @@ class ItemRunTests(MachineSceneCase):
                          verdict.repeats, verdict.game, verdict.data_version),
                         (rule, "itemways", outcome, False, proven.ALL_CLASSES,
                          frozenset(), True, ("carry",), pm.LAUNCHES, pm.REPEATS,
-                         "26.3", 5023))
+                         "26.4", 5136))
 
     def test_the_run_passes_in_every_frame_every_copy_holding(self):
         """64 items in, 64 out: in each of the eight frames every copy of
@@ -546,7 +547,7 @@ class SorterRunTests(unittest.TestCase):
         sorter of one, two and three kinds and the one-kind twin in each of
         the eight frames, each the case the catalog's sample compiles now --
         the unturned layout its pin, four pins in all, its frame's placed,
-        scenario ``sort``, run in 26.3 -- positional, so each ran at every
+        scenario ``sort``, run in 26.4 -- positional, so each ran at every
         class and sixteen seamed residues, two launches of five repeats;
         and its verdicts one a frame of each pin, a pass for every sorter
         and a fail for the twin."""
@@ -565,7 +566,7 @@ class SorterRunTests(unittest.TestCase):
                     (record.pin, record.placed, record.scenario_name, record.scenario,
                      record.game, record.copies, case.positional),
                     (self.PINS[record.rule], case.placed, "sort", case.local.digest(),
-                     "26.3", POSITIONAL_COPIES, True))
+                     "26.4", POSITIONAL_COPIES, True))
         table = sc.read_verdicts(SORTERS)
         self.assertEqual(sorted(table), sorted(self.PINS.values()))
         for rule, pin in self.PINS.items():
@@ -580,7 +581,7 @@ class SorterRunTests(unittest.TestCase):
                          verdict.deterministic, verdict.scenarios, verdict.launches,
                          verdict.repeats, verdict.game, verdict.data_version),
                         (rule, "sorters", outcome, True, proven.ALL_CLASSES, pm.SEAMS,
-                         True, ("sort",), pm.LAUNCHES, pm.REPEATS, "26.3", 5023))
+                         True, ("sort",), pm.LAUNCHES, pm.REPEATS, "26.4", 5136))
 
     def test_each_sorter_passes_in_every_frame_every_copy_holding(self):
         """Each of the three sorters, in each of the eight frames: every one

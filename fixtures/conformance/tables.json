@@ -760,6 +760,44 @@
      "west,straight": 4
     }
    },
+   "minecraft:calcite_slab": {
+    "keys": [
+     "type"
+    ],
+    "masks": {
+     "bottom": 0,
+     "double": 15,
+     "top": 0
+    }
+   },
+   "minecraft:calcite_stairs": {
+    "keys": [
+     "facing",
+     "shape"
+    ],
+    "masks": {
+     "east,inner_left": 9,
+     "east,inner_right": 10,
+     "east,outer_left": 0,
+     "east,outer_right": 0,
+     "east,straight": 8,
+     "north,inner_left": 5,
+     "north,inner_right": 9,
+     "north,outer_left": 0,
+     "north,outer_right": 0,
+     "north,straight": 1,
+     "south,inner_left": 10,
+     "south,inner_right": 6,
+     "south,outer_left": 0,
+     "south,outer_right": 0,
+     "south,straight": 2,
+     "west,inner_left": 6,
+     "west,inner_right": 5,
+     "west,outer_left": 0,
+     "west,outer_right": 0,
+     "west,straight": 4
+    }
+   },
    "minecraft:cherry_door": {
     "keys": [
      "facing",
@@ -2749,6 +2787,44 @@
      "west,straight": 4
     }
    },
+   "minecraft:packed_ice_brick_slab": {
+    "keys": [
+     "type"
+    ],
+    "masks": {
+     "bottom": 0,
+     "double": 15,
+     "top": 0
+    }
+   },
+   "minecraft:packed_ice_brick_stairs": {
+    "keys": [
+     "facing",
+     "shape"
+    ],
+    "masks": {
+     "east,inner_left": 9,
+     "east,inner_right": 10,
+     "east,outer_left": 0,
+     "east,outer_right": 0,
+     "east,straight": 8,
+     "north,inner_left": 5,
+     "north,inner_right": 9,
+     "north,outer_left": 0,
+     "north,outer_right": 0,
+     "north,straight": 1,
+     "south,inner_left": 10,
+     "south,inner_right": 6,
+     "south,outer_left": 0,
+     "south,outer_right": 0,
+     "south,straight": 2,
+     "west,inner_left": 6,
+     "west,inner_right": 5,
+     "west,outer_left": 0,
+     "west,outer_right": 0,
+     "west,straight": 4
+    }
+   },
    "minecraft:pale_oak_door": {
     "keys": [
      "facing",
@@ -3045,6 +3121,82 @@
     }
    },
    "minecraft:polished_blackstone_stairs": {
+    "keys": [
+     "facing",
+     "shape"
+    ],
+    "masks": {
+     "east,inner_left": 9,
+     "east,inner_right": 10,
+     "east,outer_left": 0,
+     "east,outer_right": 0,
+     "east,straight": 8,
+     "north,inner_left": 5,
+     "north,inner_right": 9,
+     "north,outer_left": 0,
+     "north,outer_right": 0,
+     "north,straight": 1,
+     "south,inner_left": 10,
+     "south,inner_right": 6,
+     "south,outer_left": 0,
+     "south,outer_right": 0,
+     "south,straight": 2,
+     "west,inner_left": 6,
+     "west,inner_right": 5,
+     "west,outer_left": 0,
+     "west,outer_right": 0,
+     "west,straight": 4
+    }
+   },
+   "minecraft:polished_calcite_brick_slab": {
+    "keys": [
+     "type"
+    ],
+    "masks": {
+     "bottom": 0,
+     "double": 15,
+     "top": 0
+    }
+   },
+   "minecraft:polished_calcite_brick_stairs": {
+    "keys": [
+     "facing",
+     "shape"
+    ],
+    "masks": {
+     "east,inner_left": 9,
+     "east,inner_right": 10,
+     "east,outer_left": 0,
+     "east,outer_right": 0,
+     "east,straight": 8,
+     "north,inner_left": 5,
+     "north,inner_right": 9,
+     "north,outer_left": 0,
+     "north,outer_right": 0,
+     "north,straight": 1,
+     "south,inner_left": 10,
+     "south,inner_right": 6,
+     "south,outer_left": 0,
+     "south,outer_right": 0,
+     "south,straight": 2,
+     "west,inner_left": 6,
+     "west,inner_right": 5,
+     "west,outer_left": 0,
+     "west,outer_right": 0,
+     "west,straight": 4
+    }
+   },
+   "minecraft:polished_calcite_slab": {
+    "keys": [
+     "type"
+    ],
+    "masks": {
+     "bottom": 0,
+     "double": 15,
+     "top": 0
+    }
+   },
+   "minecraft:polished_calcite_stairs": {
     "keys": [
      "facing",
      "shape"
@@ -3983,6 +4135,44 @@
      "6": 0,
      "7": 0,
      "8": 15
+    }
+   },
+   "minecraft:snow_brick_slab": {
+    "keys": [
+     "type"
+    ],
+    "masks": {
+     "bottom": 0,
+     "double": 15,
+     "top": 0
+    }
+   },
+   "minecraft:snow_brick_stairs": {
+    "keys": [
+     "facing",
+     "shape"
+    ],
+    "masks": {
+     "east,inner_left": 9,
+     "east,inner_right": 10,
+     "east,outer_left": 0,
+     "east,outer_right": 0,
+     "east,straight": 8,
+     "north,inner_left": 5,
+     "north,inner_right": 9,
+     "north,outer_left": 0,
+     "north,outer_right": 0,
+     "north,straight": 1,
+     "south,inner_left": 10,
+     "south,inner_right": 6,
+     "south,outer_left": 0,
+     "south,outer_right": 0,
+     "south,straight": 2,
+     "west,inner_left": 6,
+     "west,inner_right": 5,
+     "west,outer_left": 0,
+     "west,outer_right": 0,
+     "west,straight": 4
     }
    },
    "minecraft:spruce_door": {
@@ -5013,6 +5203,7 @@
    "minecraft:bookshelf",
    "minecraft:brain_coral_block",
    "minecraft:bricks",
+   "minecraft:brittle_ice",
    "minecraft:brown_concrete",
    "minecraft:brown_concrete_powder",
    "minecraft:brown_glazed_terracotta",
@@ -5024,6 +5215,7 @@
    "minecraft:bubble_coral_block",
    "minecraft:budding_amethyst",
    "minecraft:calcite",
+   "minecraft:calcite_pillar",
    "minecraft:cartography_table",
    "minecraft:carved_pumpkin",
    "minecraft:chain_command_block",
@@ -5035,11 +5227,13 @@
    "minecraft:chiseled_copper",
    "minecraft:chiseled_deepslate",
    "minecraft:chiseled_nether_bricks",
+   "minecraft:chiseled_packed_ice",
    "minecraft:chiseled_polished_blackstone",
    "minecraft:chiseled_quartz_block",
    "minecraft:chiseled_red_sandstone",
    "minecraft:chiseled_resin_bricks",
    "minecraft:chiseled_sandstone",
+   "minecraft:chiseled_soulshale",
    "minecraft:chiseled_stone_bricks",
    "minecraft:chiseled_sulfur",
    "minecraft:chiseled_tuff",
@@ -5145,6 +5339,7 @@
    "minecraft:green_terracotta",
    "minecraft:green_wool",
    "minecraft:hay_block",
+   "minecraft:honey_block",
    "minecraft:honeycomb_block",
    "minecraft:horn_coral_block",
    "minecraft:ice",
@@ -5235,6 +5430,7 @@
    "minecraft:oxidized_copper_grate",
    "minecraft:oxidized_cut_copper",
    "minecraft:packed_ice",
+   "minecraft:packed_ice_bricks",
    "minecraft:packed_mud",
    "minecraft:pale_moss_block",
    "minecraft:pale_oak_log",
@@ -5253,6 +5449,8 @@
    "minecraft:polished_basalt",
    "minecraft:polished_blackstone",
    "minecraft:polished_blackstone_bricks",
+   "minecraft:polished_calcite",
+   "minecraft:polished_calcite_bricks",
    "minecraft:polished_cinnabar",
    "minecraft:polished_deepslate",
    "minecraft:polished_diorite",
@@ -5317,6 +5515,7 @@
    "minecraft:smooth_sandstone",
    "minecraft:smooth_stone",
    "minecraft:snow_block",
+   "minecraft:snow_bricks",
    "minecraft:soul_sand",
    "minecraft:soul_soil",
    "minecraft:spawner",
@@ -5518,6 +5717,9 @@
   "minecraft:bubble_coral",
   "minecraft:bubble_coral_fan",
   "minecraft:bubble_coral_wall_fan",
+  "minecraft:calcite_slab",
+  "minecraft:calcite_stairs",
+  "minecraft:calcite_wall",
   "minecraft:calibrated_sculk_sensor",
   "minecraft:campfire",
   "minecraft:candle",
@@ -5650,6 +5852,8 @@
   "minecraft:horn_coral",
   "minecraft:horn_coral_fan",
   "minecraft:horn_coral_wall_fan",
+  "minecraft:ice_crystal",
+  "minecraft:icicle",
   "minecraft:iron_bars",
   "minecraft:iron_chain",
   "minecraft:iron_trapdoor",
@@ -5745,6 +5949,9 @@
   "minecraft:oxidized_cut_copper_slab",
   "minecraft:oxidized_cut_copper_stairs",
   "minecraft:oxidized_lightning_rod",
+  "minecraft:packed_ice_brick_slab",
+  "minecraft:packed_ice_brick_stairs",
+  "minecraft:packed_ice_brick_wall",
   "minecraft:pale_oak_fence",
   "minecraft:pale_oak_hanging_sign",
   "minecraft:pale_oak_leaves",
@@ -5771,6 +5978,12 @@
   "minecraft:polished_blackstone_slab",
   "minecraft:polished_blackstone_stairs",
   "minecraft:polished_blackstone_wall",
+  "minecraft:polished_calcite_brick_slab",
+  "minecraft:polished_calcite_brick_stairs",
+  "minecraft:polished_calcite_brick_wall",
+  "minecraft:polished_calcite_slab",
+  "minecraft:polished_calcite_stairs",
+  "minecraft:polished_calcite_wall",
   "minecraft:polished_cinnabar_slab",
   "minecraft:polished_cinnabar_stairs",
   "minecraft:polished_cinnabar_wall",
@@ -5847,6 +6060,9 @@
   "minecraft:smooth_sandstone_slab",
   "minecraft:smooth_sandstone_stairs",
   "minecraft:smooth_stone_slab",
+  "minecraft:snow_brick_slab",
+  "minecraft:snow_brick_stairs",
+  "minecraft:snow_brick_wall",
   "minecraft:soul_campfire",
   "minecraft:soul_lantern",
   "minecraft:spruce_fence",

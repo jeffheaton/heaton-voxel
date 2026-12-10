@@ -370,7 +370,7 @@ class GenerationTests(unittest.TestCase):
 
     def test_pushable_asks_every_state_of_the_registry_once_in_order(self):
         cases = probe.pushable_cases()
-        self.assertEqual(len(cases), 35723)
+        self.assertEqual(len(cases), 37840)
         texts = [redstone_cases.state_text(case.cells.get(O, "minecraft:air"))
                  for case in cases]
         self.assertEqual(len(set(texts)), len(texts))
@@ -2014,7 +2014,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual([case.name for case in found.cases], ["a", "b", None])
         self.assertEqual(found.cases[2].world, lc.NETHER.name)
         self.assertEqual(found.cases[0].cells, {(1, 0, 0): pr._state(probe.STONE)})
-        self.assertEqual(len(lc.expand_pushable(found.pushable)), 35723)
+        self.assertEqual(len(lc.expand_pushable(found.pushable)), 37840)
         self.assertEqual(set(found.older), {"26.2"})
 
     def test_each_refusal_names_what_it_cannot_read(self):

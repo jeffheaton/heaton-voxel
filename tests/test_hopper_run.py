@@ -29,7 +29,7 @@ family in the game, fails here by name.
   the frame, one row up, with the frame's turn of each state, its port,
   its net and what its blocks hold moving with them and nothing it holds
   turning; the eight are eight layouts; the identity of the layout text,
-  ``schematic_digest(c.to_schematic(5023)) == c.layout_digest()`` unplaced
+  ``schematic_digest(c.to_schematic(5136)) == c.layout_digest()`` unplaced
   and ``placed_digest()`` placed; the structure the game is given, its 12
   cells, voids elsewhere, and at its five hoppers and its chest the game's
   own texts for an idle hopper and an empty chest, as
@@ -60,7 +60,7 @@ family in the game, fails here by name.
 * ``ShippedTests`` hold the writer over the shipped table, nothing
   patched: the family's fixture holding twenty-four cases on three pins,
   the cross-run on andesite among them; the run written in every frame at
-  ``run, 26.3``, at a seamed
+  ``run, 26.4``, at a seamed
   site as at an interior one, and by the example; and the twin, which the
   game failed in every frame, refused as failed whatever ``proof=`` says.
 
@@ -920,9 +920,9 @@ class RuleTests(SequenceAssertions):
 # Its frames, its writes and its example
 # --------------------------------------------------------------------------
 
-#: The game's 26.3 DataVersion, which a layout that runs is stamped with,
+#: The game's 26.4 DataVersion, which a layout that runs is stamped with,
 #: and 26.2's, a world the run is written into on the static checks alone.
-DATA_VERSION = 5023
+DATA_VERSION = 5136
 OLD_DATA_VERSION = 4903
 
 #: The eight frames: the four facings, each mirrored or not.
@@ -1360,11 +1360,11 @@ class FrameTests(SequenceAssertions):
                                  .layout_digest(), TWIN_DIGEST)
 
     def test_the_identity_of_the_layout_text_in_eight_frames(self):
-        """``schematic_digest(c.to_schematic(5023))`` is ``c.layout_digest()``
+        """``schematic_digest(c.to_schematic(5136))`` is ``c.layout_digest()``
         unplaced and ``placed_digest()`` placed, in every frame, for the
         run, its twin and the run in another casing: the digest a verdict
         is looked up by is the digest of the structure the game is given,
-        its block entities read back at 26.3 by ``Contents.read``."""
+        its block entities read back at 26.4 by ``Contents.read``."""
         for rule in (self.RUN.circuit(), self.RUN.twin(),
                      HopperRun(casing="minecraft:glass").circuit()):
             casing = str(rule.blocks[CASING[0]])
@@ -1386,7 +1386,7 @@ class FrameTests(SequenceAssertions):
         cells' box, 3 by 2 by 4 or, a quarter turned, 4 by 2 by 3; its 12
         cells and a structure void in each of its 12 others, which the game
         leaves as its fresh box's air; at each of the five hoppers the
-        game's own text for an idle hopper at 26.3 -- ``hopper.rest`` in
+        game's own text for an idle hopper at 26.4 -- ``hopper.rest`` in
         ``fixtures/contents.json``, TransferCooldown 0 -- and at the chest
         the game's own for an empty chest, ``empty.chest``; and no
         entity."""
@@ -1524,7 +1524,7 @@ class WriteTests(_PatchedTables):
     def test_every_frame_is_written_at_run_and_stands_as_planned(self):
         """In each frame: written at ``run``, its five hoppers and its
         chest on the scene's own stone, which is its casing already, each
-        with its block entity, stored as the game stored its case at 26.3;
+        with its block entity, stored as the game stored its case at 26.4;
         ``verify`` finds nothing at rest or in play; and ``finish()`` finds
         nothing and leaves every cell and every block entity as written."""
         self.verdicts.update(run_verdicts(self.RUN.circuit()))
@@ -1582,7 +1582,7 @@ class WriteTests(_PatchedTables):
 
     def test_a_26_2_world_is_refused_by_default_and_written_statically(self):
         """A 26.2 world is refused at the default proof -- the game ran the
-        run in 26.3 chunks, so here it is static -- and nothing is written.
+        run in 26.4 chunks, so here it is static -- and nothing is written.
         Written with ``proof="static"``, every check passes: the static
         checks judge every cell of it and its items net, leaving nothing
         unjudged, which a static write would refuse. Each block entity is
@@ -1596,7 +1596,7 @@ class WriteTests(_PatchedTables):
         drawn = b.rng.getstate()
         with self.assertRaises(Refused) as caught:
             b.machine(placed)
-        self.assertIn("static, 26.3: the world was last saved by DataVersion "
+        self.assertIn("static, 26.4: the world was last saved by DataVersion "
                       "4903", str(caught.exception))
         self.assertNothingWritten(directory, save, b, before=before,
                                   drawn=drawn)
@@ -2052,7 +2052,7 @@ class ExampleTests(_PatchedTables):
                                "piston, so a verdict of it covers every "
                                "site\n")
         self.assertIn("error: machine 'glass-run' has not been run in the "
-                      "game as it would stand here -- static, 26.3: nothing "
+                      "game as it would stand here -- static, 26.4: nothing "
                       "here has run this layout in the game", err)
         self.assertLeftAsFound(directory, before)
         for argv, words in (
@@ -2087,7 +2087,7 @@ class ShippedTests(MachineSceneCase):
     game answered for the run and its twin, which
     ``fixtures/machines/itemways.json`` vendors and the shipped table is
     composed from. The run is written in each of the eight frames at its
-    default proof, ``run, 26.3`` -- at an interior site and at a seamed one
+    default proof, ``run, 26.4`` -- at an interior site and at a seamed one
     alike, since it holds no dust and no piston -- and so by the example;
     the twin, which the game failed in every frame, is refused as failed
     whatever ``proof=`` says, and nothing is written. The run's vendored
@@ -2106,15 +2106,15 @@ class ShippedTests(MachineSceneCase):
     #: room for the run every way.
     AT = WriteTests.AT
 
-    def test_every_frame_is_written_at_run_26_3(self):
-        """Each of the eight frames, at an interior site of a 26.3 scene,
+    def test_every_frame_is_written_at_run_26_4(self):
+        """Each of the eight frames, at an interior site of a 26.4 scene,
         is written by ``Builder.machine`` at its default proof: its lookup
-        in the shipped table is ``run, 26.3``, the verdict for that turn
+        in the shipped table is ``run, 26.4``, the verdict for that turn
         and hand covering every class -- this site's among them -- and
         every site alike, the run passing its one scenario, ``carry``; its
         five hoppers and its chest written on the scene's own stone, each
         with its block entity. And the run laid at a site whose footprint
-        crosses a hash seam is ``run, 26.3`` too, the verdict not being
+        crosses a hash seam is ``run, 26.4`` too, the verdict not being
         positional."""
         for frame in frames(self.AT):
             with self.subTest(frame=frame):
@@ -2128,10 +2128,10 @@ class ShippedTests(MachineSceneCase):
                     (found.level, found.game, found.facing, found.mirrored,
                      found.digest, found.site_class, found.classes,
                      found.scenarios, found.failed),
-                    ("run", "26.3", frame.facing, frame.mirrored,
+                    ("run", "26.4", frame.facing, frame.mirrored,
                      LAYOUT_DIGEST, index, 256, ("carry",), None), str(found))
                 self.assertTrue(str(found).startswith(
-                    f"run, 26.3: the game ran this exact layout "
+                    f"run, 26.4: the game ran this exact layout "
                     f"{turn_words(frame.facing, frame.mirrored)}, at every "
                     f"site alike, "), str(found))
                 self.assertEqual(
@@ -2143,11 +2143,11 @@ class ShippedTests(MachineSceneCase):
         _, save = self.scene()
         found = Builder(save).machine(seamed).proof
         self.assertEqual((found.level, found.game, found.site_class),
-                         ("run", "26.3", None), str(found))
+                         ("run", "26.4", None), str(found))
 
-    def test_the_examples_write_is_at_run_26_3(self):
+    def test_the_examples_write_is_at_run_26_4(self):
         """``examples/hopper_run.py`` writes the run at its default proof,
-        which the shipped table gives as ``run, 26.3`` at its site of class
+        which the shipped table gives as ``run, 26.4`` at its site of class
         1; it prints that proof, finds nothing, saves and accepts, and the
         run read back from disk stands as its rule says at rest and in
         play."""
@@ -2157,9 +2157,9 @@ class ShippedTests(MachineSceneCase):
                                out=printed.append)
         proof = found["result"].proof
         self.assertEqual((proof.level, proof.game, proof.site_class,
-                          proof.classes), ("run", "26.3", 1, 256))
+                          proof.classes), ("run", "26.4", 1, 256))
         self.assertTrue(str(proof).startswith(
-            "run, 26.3: the game ran this exact layout facing south, at "
+            "run, 26.4: the game ran this exact layout facing south, at "
             "every site alike, "), str(proof))
         self.assertTrue(any(f"\nproof: {proof}\n" in said for said in printed),
                         "describe() prints the proof line")
@@ -2187,7 +2187,7 @@ class ShippedTests(MachineSceneCase):
         and its twin alone, sixteen cases on two pins, fails the pins and
         the records here."""
         rerun = ("to run the family again: python tools/probe_machines.py "
-                 "--version 26.3 --rule HopperRun")
+                 "--version 26.4 --rule HopperRun")
         entry, = [found for found in catalog.RULES
                   if found.rule == "HopperRun"]
         fixture = os.path.join(_ROOT, "fixtures", "machines",
@@ -2248,7 +2248,7 @@ class ShippedTests(MachineSceneCase):
                 self.assertEqual(proven.VERDICTS.get(pin), table[pin],
                                  "the shipped table answers as the fixture")
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION),
-                         ("26.3", DATA_VERSION))
+                         ("26.4", DATA_VERSION))
 
     def test_the_twin_is_refused_as_failed_whatever_proof_says(self):
         """In each of the eight frames, at each of the five proof levels --

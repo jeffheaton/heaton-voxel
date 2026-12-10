@@ -75,7 +75,7 @@ BRAIN = "minecraft:dead_brain_coral_wall_fan"
 FAN = f"{TUBE}[facing=east,waterlogged=false]"
 REPEATER = ("minecraft:repeater[delay=1,facing=west,locked=false,"
             "powered=false]")
-NEWEST = 5023
+NEWEST = 5136
 
 #: Where a placement is laid: no origin is special.
 ORIGIN = (-41, 70, 12)

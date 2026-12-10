@@ -77,7 +77,7 @@ class ColorTableTests(unittest.TestCase):
         cls.names = sorted({name for name, _, _ in block_shapes()})
 
     def test_colormap_draws_what_the_public_tables_say(self):
-        self.assertEqual(len(self.names), 1286, "every block the game has")
+        self.assertEqual(len(self.names), 1311, "every block the game has")
         drawn = ColorMap()
         disagree = [name for name in (*self.names, *_MODDED)
                     if drawn(name) != _as_generated(name)]
@@ -245,7 +245,7 @@ class BiomeCompatTests(unittest.TestCase):
         for name in (*sorted(colors.BIOME_COLORS), *_MODDED_BIOMES):
             with self.subTest(name=name):
                 self.assertEqual(biomes.color_for(name), colors.biome_color(name))
-        self.assertEqual(len(colors.BIOME_COLORS), 66)
+        self.assertEqual(len(colors.BIOME_COLORS), 67)
 
 
 if __name__ == "__main__":

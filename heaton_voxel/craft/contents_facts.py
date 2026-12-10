@@ -1,14 +1,14 @@
 """What every block entity and entity a contents value writes holds empty,
 as the game itself saves it, by kind and DataVersion. GENERATED.
 
-Written by tools/probe_contents.py from Minecraft 26.2 (DataVersion 4903)
-and 26.3 (DataVersion 5023): what each of the 18 block entity kinds holds
-empty, loaded and saved by each game, each container's slots, and whether
-26.3's own chunk fixer turns each older game's cases into its own; and what
-each of the 6 entity kinds holds empty, saved inside 26.3's test server
-through tools/gametest/Bench.java, whose digest is BENCH. Regenerate rather
-than edit: rerun the probe after a game update, and after any change to
-tools/gametest/Bench.java.
+Written by tools/probe_contents.py from Minecraft 26.2 (DataVersion 4903),
+26.3 (DataVersion 5023) and 26.4 (DataVersion 5136): what each of the 18
+block entity kinds holds empty, loaded and saved by each game, each
+container's slots, and whether 26.4's own chunk fixer turns each older
+game's cases into its own; and what each of the 6 entity kinds holds empty,
+saved inside 26.4's test server through tools/gametest/Bench.java, whose
+digest is BENCH. Regenerate rather than edit: rerun the probe after a game
+update, and after any change to tools/gametest/Bench.java.
 
 Templates are SNBT text, parsed once a process and copied on every call, so
 a caller may change what it is given. A leaf over the SNBT reader.
@@ -25,18 +25,20 @@ from ..snbt import parse_snbt
 GAMES: tuple = (
     (4903, '26.2'),
     (5023, '26.3'),
+    (5136, '26.4'),
 )
 #: Every DataVersion a block entity's contents were read at, ascending.
 PROBED_VERSIONS: tuple = (
     4903,
     5023,
+    5136,
 )
 #: The newest DataVersion read: the one the older cases are fixed toward,
 #: and the game whose test server the entities were read in.
-NEWEST = 5023
+NEWEST = 5136
 #: Every DataVersion an entity was read at.
 ENTITY_VERSIONS: tuple = (
-    5023,
+    5136,
 )
 #: sha256 of ``tools/gametest/Bench.java`` as the entity answers were read
 #: through it; None until they are.
@@ -111,78 +113,115 @@ _SLOTS: dict = {
 _EMPTY: dict = {
     ('minecraft:barrel', 4903): '{Items:[],components:{},id:"minecraft:barrel"}',
     ('minecraft:barrel', 5023): '{Items:[],components:{},id:"minecraft:barrel"}',
+    ('minecraft:barrel', 5136): '{Items:[],components:{},id:"minecraft:barrel"}',
     ('minecraft:beehive', 4903): '{bees:[],components:{},id:"minecraft:beehive"}',
     ('minecraft:beehive', 5023): '{bees:[],components:{},id:"minecraft:beehive"}',
+    ('minecraft:beehive', 5136): '{bees:[],components:{},id:"minecraft:beehive"}',
     ('minecraft:bell', 4903): '{components:{},id:"minecraft:bell"}',
     ('minecraft:bell', 5023): '{components:{},id:"minecraft:bell"}',
+    ('minecraft:bell', 5136): '{components:{},id:"minecraft:bell"}',
     ('minecraft:blast_furnace', 4903): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:"minecraft:blast_furnace",lit_time_remaining:0s,lit_total_time:0s}',
     ('minecraft:blast_furnace', 5023): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:"minecraft:blast_furnace",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}',
+    ('minecraft:blast_furnace', 5136): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:"minecraft:blast_furnace",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}',
     ('minecraft:brewing_stand', 4903): '{BrewTime:0s,Fuel:0b,Items:[],components:{},id:"minecraft:brewing_stand"}',
     ('minecraft:brewing_stand', 5023): '{BrewTime:0,Fuel:0,Items:[],components:{},id:"minecraft:brewing_stand",speed_multiplier:1.0f,total_brew_time:400,total_fuel:20}',
+    ('minecraft:brewing_stand', 5136): '{BrewTime:0,Fuel:0,Items:[],components:{},id:"minecraft:brewing_stand",speed_multiplier:1.0f,total_brew_time:400,total_fuel:20}',
     ('minecraft:chest', 4903): '{Items:[],components:{},id:"minecraft:chest"}',
     ('minecraft:chest', 5023): '{Items:[],components:{},id:"minecraft:chest"}',
+    ('minecraft:chest', 5136): '{Items:[],components:{},id:"minecraft:chest"}',
     ('minecraft:chiseled_bookshelf', 4903): '{Items:[],components:{},id:"minecraft:chiseled_bookshelf",last_interacted_slot:-1}',
     ('minecraft:chiseled_bookshelf', 5023): '{Items:[],components:{},id:"minecraft:chiseled_bookshelf",last_interacted_slot:-1}',
+    ('minecraft:chiseled_bookshelf', 5136): '{Items:[],components:{},id:"minecraft:chiseled_bookshelf",last_interacted_slot:-1}',
     ('minecraft:comparator', 4903): '{OutputSignal:0,components:{},id:"minecraft:comparator"}',
     ('minecraft:comparator', 5023): '{OutputSignal:0,components:{},id:"minecraft:comparator"}',
+    ('minecraft:comparator', 5136): '{OutputSignal:0,components:{},id:"minecraft:comparator"}',
     ('minecraft:crafter', 4903): '{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:"minecraft:crafter",triggered:0}',
     ('minecraft:crafter', 5023): '{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:"minecraft:crafter",triggered:0}',
+    ('minecraft:crafter', 5136): '{Items:[],components:{},crafting_ticks_remaining:0,disabled_slots:[I;],id:"minecraft:crafter",triggered:0}',
     ('minecraft:daylight_detector', 4903): '{components:{},id:"minecraft:daylight_detector"}',
     ('minecraft:daylight_detector', 5023): '{components:{},id:"minecraft:daylight_detector"}',
+    ('minecraft:daylight_detector', 5136): '{components:{},id:"minecraft:daylight_detector"}',
     ('minecraft:dispenser', 4903): '{Items:[],components:{},id:"minecraft:dispenser"}',
     ('minecraft:dispenser', 5023): '{Items:[],components:{},id:"minecraft:dispenser"}',
+    ('minecraft:dispenser', 5136): '{Items:[],components:{},id:"minecraft:dispenser"}',
     ('minecraft:dropper', 4903): '{Items:[],components:{},id:"minecraft:dropper"}',
     ('minecraft:dropper', 5023): '{Items:[],components:{},id:"minecraft:dropper"}',
+    ('minecraft:dropper', 5136): '{Items:[],components:{},id:"minecraft:dropper"}',
     ('minecraft:furnace', 4903): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:"minecraft:furnace",lit_time_remaining:0s,lit_total_time:0s}',
     ('minecraft:furnace', 5023): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:"minecraft:furnace",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}',
+    ('minecraft:furnace', 5136): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:"minecraft:furnace",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}',
     ('minecraft:hopper', 4903): '{Items:[],TransferCooldown:-1,components:{},id:"minecraft:hopper"}',
     ('minecraft:hopper', 5023): '{Items:[],TransferCooldown:-1,components:{},id:"minecraft:hopper"}',
+    ('minecraft:hopper', 5136): '{Items:[],TransferCooldown:-1,components:{},id:"minecraft:hopper"}',
     ('minecraft:lectern', 4903): '{components:{},id:"minecraft:lectern"}',
     ('minecraft:lectern', 5023): '{components:{},id:"minecraft:lectern"}',
+    ('minecraft:lectern', 5136): '{components:{},id:"minecraft:lectern"}',
     ('minecraft:skull', 4903): '{components:{},id:"minecraft:skull"}',
     ('minecraft:skull', 5023): '{components:{},id:"minecraft:skull"}',
+    ('minecraft:skull', 5136): '{components:{},id:"minecraft:skull"}',
     ('minecraft:smoker', 4903): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0s,cooking_total_time:0s,id:"minecraft:smoker",lit_time_remaining:0s,lit_total_time:0s}',
     ('minecraft:smoker', 5023): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:"minecraft:smoker",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}',
+    ('minecraft:smoker', 5136): '{Items:[],RecipesUsed:{},components:{},cooking_time_spent:0,cooking_total_time:0,id:"minecraft:smoker",lit_time_remaining:0,lit_total_time:0,speed_multiplier:1.0f}',
     ('minecraft:trapped_chest', 4903): '{Items:[],components:{},id:"minecraft:trapped_chest"}',
     ('minecraft:trapped_chest', 5023): '{Items:[],components:{},id:"minecraft:trapped_chest"}',
+    ('minecraft:trapped_chest', 5136): '{Items:[],components:{},id:"minecraft:trapped_chest"}',
 }
 #: ``{(kind, DataVersion): SNBT}``: a block entity the game made fresh, only
 #: where it saves otherwise than the one it read.
 _FRESH: dict = {
     ('minecraft:brewing_stand', 5023): '{BrewTime:0,Fuel:0,Items:[],components:{},id:"minecraft:brewing_stand",speed_multiplier:1.0f,total_brew_time:0,total_fuel:0}',
+    ('minecraft:brewing_stand', 5136): '{BrewTime:0,Fuel:0,Items:[],components:{},id:"minecraft:brewing_stand",speed_multiplier:1.0f,total_brew_time:0,total_fuel:0}',
 }
 #: ``{(kind, DataVersion): bool}``, for every older DataVersion: whether the
 #: newest game's fixer turned every case of the kind into its own.
 _CARRIED: dict = {
     ('minecraft:barrel', 4903): True,
+    ('minecraft:barrel', 5023): True,
     ('minecraft:beehive', 4903): True,
+    ('minecraft:beehive', 5023): True,
     ('minecraft:bell', 4903): True,
+    ('minecraft:bell', 5023): True,
     ('minecraft:blast_furnace', 4903): True,
+    ('minecraft:blast_furnace', 5023): True,
     ('minecraft:brewing_stand', 4903): True,
+    ('minecraft:brewing_stand', 5023): True,
     ('minecraft:chest', 4903): True,
+    ('minecraft:chest', 5023): True,
     ('minecraft:chiseled_bookshelf', 4903): True,
+    ('minecraft:chiseled_bookshelf', 5023): True,
     ('minecraft:comparator', 4903): True,
+    ('minecraft:comparator', 5023): True,
     ('minecraft:crafter', 4903): True,
+    ('minecraft:crafter', 5023): True,
     ('minecraft:daylight_detector', 4903): True,
+    ('minecraft:daylight_detector', 5023): True,
     ('minecraft:dispenser', 4903): True,
+    ('minecraft:dispenser', 5023): True,
     ('minecraft:dropper', 4903): True,
+    ('minecraft:dropper', 5023): True,
     ('minecraft:furnace', 4903): True,
+    ('minecraft:furnace', 5023): True,
     ('minecraft:hopper', 4903): True,
+    ('minecraft:hopper', 5023): True,
     ('minecraft:lectern', 4903): True,
+    ('minecraft:lectern', 5023): True,
     ('minecraft:skull', 4903): True,
+    ('minecraft:skull', 5023): True,
     ('minecraft:smoker', 4903): True,
+    ('minecraft:smoker', 5023): True,
     ('minecraft:trapped_chest', 4903): True,
+    ('minecraft:trapped_chest', 5023): True,
 }
 #: ``{(kind, DataVersion): SNBT}``: the game's own save of an empty entity
 #: of ``kind``, less the keys its placement writes and the intent every
 #: value of its kind writes (a painting's ``variant``).
 _ENTITY_EMPTY: dict = {
-    ('minecraft:chest_minecart', 5023): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:chest_minecart"}',
-    ('minecraft:glow_item_frame', 5023): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:glow_item_frame"}',
-    ('minecraft:hopper_minecart', 5023): '{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:hopper_minecart"}',
-    ('minecraft:item_frame', 5023): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:item_frame"}',
-    ('minecraft:minecart', 5023): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:minecart"}',
-    ('minecraft:painting', 5023): '{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:painting"}',
+    ('minecraft:chest_minecart', 5136): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:chest_minecart"}',
+    ('minecraft:glow_item_frame', 5136): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:glow_item_frame"}',
+    ('minecraft:hopper_minecart', 5136): '{Air:300s,Enabled:1b,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Items:[],Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:hopper_minecart"}',
+    ('minecraft:item_frame', 5136): '{Air:300s,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:item_frame"}',
+    ('minecraft:minecart', 5136): '{Air:300s,Fire:0s,FlippedRotation:0b,HasTicked:0b,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],PortalCooldown:0,Rotation:[0.0f,0.0f],fall_distance:0.0d,id:"minecraft:minecart"}',
+    ('minecraft:painting', 5136): '{Air:300s,Fire:0s,Invulnerable:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,fall_distance:0.0d,id:"minecraft:painting"}',
 }
 #: ``{kind: slots}``: an entity's container size, None for one that is none.
 _ENTITY_SLOTS: dict = {

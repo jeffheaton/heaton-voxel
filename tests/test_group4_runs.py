@@ -16,7 +16,7 @@ shared with ``PinTests``. Nothing here starts the game; the fixtures and
 
 * ``RecordTests``: each family as the catalog's samples compile it, every
   case in eight frames, pinned to its circuit, at every hash class and
-  sixteen seamed residues, run in 26.3 at DataVersion 5023 with the shipped
+  sixteen seamed residues, run in 26.4 at DataVersion 5136 with the shipped
   bench; every rule passing in every frame, every copy holding, its wake
   changing nothing; every twin failing, no copy holding.
 * ``FlyerTests``: every flying machine record held in all 2,720 copies with
@@ -96,7 +96,7 @@ FAMILIES = {"flyers": 152, "displays": 16}
 POSITIONAL_COPIES = pm.LAUNCHES * pm.REPEATS * (256 + pm.SEAMS)
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.3", 5023
+GAME, DATA_VERSION = "26.4", 5136
 
 #: The flying machine's samples: each heading and sticky block at each
 #: distance the catalog asks the game of.
@@ -223,7 +223,7 @@ def step_index(failure) -> int:
 
 class RecordTests(unittest.TestCase):
     """The two families as the catalog's samples compile them: every case
-    recorded in eight frames, pinned to its circuit, in 26.3; the rules
+    recorded in eight frames, pinned to its circuit, in 26.4; the rules
     passing and their twins failing in every copy."""
 
     def test_each_family_records_its_rules_cases_in_eight_frames(self):
@@ -257,10 +257,10 @@ class RecordTests(unittest.TestCase):
                         (pins[record["rule"]], case.placed, POSITIONAL_COPIES, True,
                          "all", pm.SEAMS, family, True), record["rule"])
 
-    def test_every_record_ran_in_26_3_with_the_shipped_bench(self):
-        """Each fixture names 26.3 at DataVersion 5023, the shipped table's
+    def test_every_record_ran_in_26_4_with_the_shipped_bench(self):
+        """Each fixture names 26.4 at DataVersion 5136, the shipped table's
         game, its bench the shipped driver's digest and protocol 2; and
-        every record, read through ``scenario.read_cases``, names 26.3."""
+        every record, read through ``scenario.read_cases``, names 26.4."""
         for family in FAMILIES:
             with self.subTest(family=family):
                 data = document(family)
@@ -278,10 +278,10 @@ class RecordTests(unittest.TestCase):
         frames, every copy holding, its wake changing nothing, with one
         trace; every twin's failed, no copy holding, with one trace. Its
         verdicts, read off the fixture and the shipped table alike, are one
-        a frame in ``FRAMES`` order, each naming its scenario, run in 26.3
-        at DataVersion 5023, two launches of five repeats, at every class
+        a frame in ``FRAMES`` order, each naming its scenario, run in 26.4
+        at DataVersion 5136, two launches of five repeats, at every class
         and sixteen seamed residues -- so a rule's sample written at an
-        interior site of a 26.3 world is ``run``."""
+        interior site of a 26.4 world is ``run``."""
         twins = []
         for rule, made in sorted(cases_by_rule().items()):
             family = GROUP4[rule]

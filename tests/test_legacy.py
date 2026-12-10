@@ -129,12 +129,30 @@ class AgainstTheGameTests(unittest.TestCase):
         self.assertGreater(renamed, 0, "the fixture holds 1.17 grass")
 
     def test_every_biome_is_the_name_the_game_gives_it(self):
+        # 26.4's upgrade (MoveNoiseBiomesFix) moves a section's 64 cells to
+        # its noise_biomes, which is what the reader's cells are held to;
+        # the biomes a block are the game's to make once it generates on.
         for key, legacy, upgraded in self.pairs:
             for y in range(16):
                 self.assertEqual(
                     [legacy.sections[y].biomes.get(i) for i in range(64)],
-                    [upgraded.sections[y].biomes.get(i) for i in range(64)],
+                    [upgraded.sections[y].noise_biomes.get(i) for i in range(64)],
                     f"chunk {_world_chunk(key)} section {y}")
+
+    def test_the_upgrade_has_no_biomes_a_block_to_read_yet(self):
+        # The game's upgrade leaves each chunk at a status before its biomes
+        # step: a per-block read is refused, naming it, never answered from
+        # the noise biomes or a placeholder.
+        for key, _, upgraded in self.pairs:
+            self.assertTrue(upgraded.block_biomes)
+            self.assertIsNone(upgraded.sections[4].biomes)
+            self.assertIn("before the game's biomes step",
+                          upgraded.sections[4].biomes_pending)
+            with self.assertRaisesRegex(NBTError, "get_noise_biome"):
+                upgraded.get_biome(0, 64, 0)
+            self.assertEqual(upgraded.get_noise_biome(0, 64, 0),
+                             upgraded.sections[4].noise_biomes.get(0),
+                             f"chunk {_world_chunk(key)}")
 
     def test_every_surface_is_where_the_game_puts_it(self):
         # The game shifts each 1.17 entry by 64 for the deeper world; read
@@ -235,11 +253,13 @@ class OlderAgainstTheGameTests(unittest.TestCase):
         self.assertGreater(changed, 0, "renamed and reshaped blocks, held to the game")
 
     def test_every_biome_is_the_name_the_game_gives_it(self):
+        # As AgainstTheGameTests': the game's 26.4 upgrade keeps the cells
+        # as noise_biomes.
         for name, legacy, upgraded, *_ in self.cases:
             for y in range(16):
                 self.assertEqual(
                     [legacy.sections[y].biomes.get(i) for i in range(64)],
-                    [upgraded.sections[y].biomes.get(i) for i in range(64)],
+                    [upgraded.sections[y].noise_biomes.get(i) for i in range(64)],
                     f"{name} section {y}")
 
     def test_every_surface_is_where_the_game_puts_it(self):

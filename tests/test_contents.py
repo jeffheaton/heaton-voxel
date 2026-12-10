@@ -2509,7 +2509,7 @@ class ReadTests(unittest.TestCase):
         entity at ``version`` (``fixtures/contents.json``) with what
         ``value`` holds, and what its kind keeps of what it burned
         (:data:`BURNED`) at the game's own width, a short in 26.2 and an
-        int in 26.3."""
+        int from 26.3 on."""
         recipe, _, lit, cook, speed = self.BURNED[value.kind]
         tag = parse_snbt(vendored().kinds[value.kind].empty[version])
         width = type(tag["lit_total_time"])
@@ -2579,7 +2579,8 @@ class ReadTests(unittest.TestCase):
                       (version, "RecipesUsed", parse_snbt(
                           '{"minecraft:iron_ingot_from_blasting_raw_iron":1b}')),
                       (version, "speed_multiplier",
-                       TagDouble(2.0) if version == 5023 else TagFloat(2.0))]
+                       TagDouble(2.0) if "speed_multiplier" in self.burned(value, version)
+                       else TagFloat(2.0))]
         for version, key, given in cases:
             with self.subTest(version=version, key=key, given=to_snbt(given)):
                 tag = self.burned(value, version)

@@ -832,7 +832,7 @@ class RuleTests(unittest.TestCase):
                           "minecraft:brick_stairs"))
         with self.assertRaises(IllegalBlock):
             Roof(rings="square", block=STONE, slab=None,
-                 stair=Material("minecraft:calcite"))
+                 stair=Material("minecraft:dripstone_block"))
 
     def test_a_mix_is_picked_at_the_world_cell(self):
         """A whole-block role may be a Mix, picked at each world cell as

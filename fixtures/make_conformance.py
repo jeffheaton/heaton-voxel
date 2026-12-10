@@ -1728,7 +1728,7 @@ def heightmap_cases():
     from heaton_voxel import heightmap_blocks as table
     from heaton_voxel.block_defaults import BLOCK_DEFAULTS
     from heaton_voxel.blocks import (HEIGHTMAP_NAMES, MIN_DATA_VERSION,
-                                     BlockState, chunk_finished, heightmap_mask)
+                                     BlockState, Blocks, heightmap_mask)
     from heaton_voxel.nbt import NBT
     from heaton_voxel.schem import Schematic
     from heaton_voxel.world import OVERWORLD, MinecraftSave
@@ -1742,13 +1742,16 @@ def heightmap_cases():
                 state = BlockState(name, {"waterlogged": value})
                 masks[str(state)] = heightmap_mask(state)
 
+    # Every finished chunk the game wrote, 26.2's, 26.3's and 26.4's: its
+    # status read as every reader reads it, under the name its own
+    # DataVersion gives it.
     regions = []
-    for fixture in (".", "modern"):
+    for fixture in (".", "modern", "v26_4"):
         region = NBT.load(os.path.join(_HERE, fixture, "r.-1.0.mca"))
         finished = sorted(
             [region.region_x * 32 + x, region.region_z * 32 + z]
             for (x, z), chunk in region.chunks.items()
-            if chunk_finished(chunk.data.get("Status")))
+            if Blocks(chunk).finished)
         regions.append({"fixture": fixture, "finished": finished})
 
     x, z = -392, 20
@@ -1861,17 +1864,51 @@ def modern_cases():
     a chunk's bottom section, so its floor is the ``yPos`` it records and
     not the lowest section it stores.
     """
+    from heaton_voxel.blocks import MODERN_STATE_DATA_VERSION
+
+    return dict(_real_world_cases("modern", ((-31, 0), (-13, 19))), **{
+        "assembly": "copy ../modern/r.-1.0.mca to dimensions/minecraft/"
+                    "overworld/region/ and ../modern/level.dat to "
+                    "level.dat; every chunk is DataVersion >= "
+                    f"{MODERN_STATE_DATA_VERSION}, so the 26.3 codec "
+                    "applies throughout",
+        "note": _REAL_WORLD_NOTE,
+    })
+
+
+_REAL_WORLD_NOTE = (
+    "'chunks' is the fixture as read: each stored palette "
+    "entry's form and the state it decodes to, defaults "
+    "restored and properties in name order. 'reads' are "
+    "point reads and 'surfaces' all four heightmaps, both "
+    "before any edit; a read outside the chunk's "
+    "min_y..max_y is null even where a section of light "
+    "alone is stored. 'steps' run in order on "
+    "the same world (fills, connects and thaws with "
+    "keep_loaded); then 'blocks_after', 'palettes_after' "
+    "and the per-chunk digests of the UNCOMPRESSED NBT must "
+    "all match.")
+
+
+def _real_world_cases(fixture: str, digest_chunks, before_edits=None) -> dict:
+    """The fixture world in ``fixtures/<fixture>/`` read, edited and
+    digested, as ``modern_cases`` describes: its chunks' palettes as stored
+    and decoded, point reads and the four surface maps, the edit script and
+    what it leaves -- the same script over the same four chunks whichever
+    game wrote them. ``before_edits(save, dim, keys)`` adds what it returns,
+    read before the first edit; ``digest_chunks`` are the chunks digested
+    after the last."""
     from heaton_voxel.blocks import HEIGHTMAP_NAMES, MODERN_STATE_DATA_VERSION
     from heaton_voxel.world import OVERWORLD, MinecraftSave
 
-    directory = tempfile.mkdtemp(prefix="conformance-modern-")
+    directory = tempfile.mkdtemp(prefix=f"conformance-{fixture}-")
     try:
         region_dir = os.path.join(
             directory, "dimensions", "minecraft", "overworld", "region")
         os.makedirs(region_dir)
-        shutil.copyfile(os.path.join(_HERE, "modern", "r.-1.0.mca"),
+        shutil.copyfile(os.path.join(_HERE, fixture, "r.-1.0.mca"),
                         os.path.join(region_dir, "r.-1.0.mca"))
-        shutil.copyfile(os.path.join(_HERE, "modern", "level.dat"),
+        shutil.copyfile(os.path.join(_HERE, fixture, "level.dat"),
                         os.path.join(directory, "level.dat"))
         save = MinecraftSave.load(directory, dimensions=[OVERWORLD])
         dim = save.dimension(OVERWORLD)
@@ -1923,6 +1960,8 @@ def modern_cases():
                 for name in HEIGHTMAP_NAMES:
                     column[name] = save.surface_y(ox + dx, oz + dx, name)
                 surfaces.append(column)
+
+        before = {} if before_edits is None else before_edits(save, dim, keys)
 
         # 3. Edits, chosen for the codec's four transitions: a default
         # state joining a string list (stays strings), a non-default state
@@ -2117,32 +2156,16 @@ def modern_cases():
                 **_palette_report(container)))
 
         digests = []
-        for chunk_x, chunk_z in ((-31, 0), (-13, 19)):
+        for chunk_x, chunk_z in digest_chunks:
             chunk = dim.chunk(chunk_x, chunk_z)
             digests.append({
                 "chunk": [chunk_x, chunk_z],
                 "payload_sha256": sha256(encode(chunk.data, chunk.data_name)),
             })
 
-        return {
+        return dict(before, **{
             "version": CORPUS_VERSION,
             "modern_state_data_version": MODERN_STATE_DATA_VERSION,
-            "assembly": "copy ../modern/r.-1.0.mca to dimensions/minecraft/"
-                        "overworld/region/ and ../modern/level.dat to "
-                        "level.dat; every chunk is DataVersion >= "
-                        f"{MODERN_STATE_DATA_VERSION}, so the 26.3 codec "
-                        "applies throughout",
-            "note": "'chunks' is the fixture as read: each stored palette "
-                    "entry's form and the state it decodes to, defaults "
-                    "restored and properties in name order. 'reads' are "
-                    "point reads and 'surfaces' all four heightmaps, both "
-                    "before any edit; a read outside the chunk's "
-                    "min_y..max_y is null even where a section of light "
-                    "alone is stored. 'steps' run in order on "
-                    "the same world (fills, connects and thaws with "
-                    "keep_loaded); then 'blocks_after', 'palettes_after' "
-                    "and the per-chunk digests of the UNCOMPRESSED NBT must "
-                    "all match.",
             "chunks": chunks,
             "reads": reads,
             "surfaces": surfaces,
@@ -2151,6 +2174,421 @@ def modern_cases():
             "palettes_after": palettes_after,
             "block_entities_after": _block_entity_report(dim, (-13, 19)),
             "chunk_payload_sha256": digests,
+        })
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+# 26.4 (DataVersion 5136): the game's own chunks in fixtures/v26_4/, the
+# 26.3 fixture's four as 26.4 re-saved them.
+_V26_4 = 5136
+_BLOCK_CHUNK, _CELL_CHUNK, _NOISE_CHUNK = (-31, 0), (-30, 0), (-13, 19)
+_V26_4_CHUNKS = ((-31, 0), (-30, 0), (-13, 19), (-3, 19))
+
+
+def _make_noise_biomes(data: TagCompound, cells_from: TagCompound) -> None:
+    """A 26.4 chunk before its biomes step, made from the game's own
+    finished one: 'status' set to minecraft:noise_biomes where it stands,
+    and in each section holding 'biomes' that compound removed, the 26.3
+    chunk's 'biomes' of the same section -- what the game's upgrade moves
+    -- appended as 'noise_biomes', then the game's all-plains placeholder
+    appended as 'biomes'."""
+    data["status"] = TagString("minecraft:noise_biomes")
+    cells = {int(section["Y"]): section.get("biomes")
+             for section in cells_from["sections"]}
+    for section in data["sections"]:
+        if section.pop("biomes", None) is None:
+            continue
+        section["noise_biomes"] = nbt.decode(nbt.encode(TagCompound(
+            {"v": cells[int(section["Y"])]})))[1]["v"]
+        section["biomes"] = TagCompound({"palette": TagList(
+            [TagString("minecraft:plains")], element_type=nbt.TAG_STRING)})
+
+
+def _biome_container_report(container) -> dict:
+    values = [container.get(i) for i in range(len(container.indices()))]
+    data = container._tag.get("data")
+    return {
+        "count": len(values),
+        "palette": [str(v) for v in container.palette],
+        "bits": container.bits,
+        "longs": 0 if data is None else len(data),
+        "values_sha256": _text_sha256(values),
+    }
+
+
+def _biomes_decoded(dim, keys) -> list:
+    """Each chunk's status, as read and under which key, and each section
+    with biome data: its biomes at the chunk's resolution, whether they
+    are pending, and its noise biomes."""
+    decoded = []
+    for key in keys:
+        accessor = dim.blocks(*key)
+        data = dim.chunk(*key).data
+        sections = []
+        for section_y in sorted(accessor.sections):
+            section = accessor.sections[section_y]
+            biomes, noise = section.biomes, section.noise_biomes
+            if biomes is None and noise is None and section.biomes_pending is None:
+                continue
+            sections.append({
+                "y": section_y,
+                "pending": section.biomes_pending is not None,
+                "biomes": None if biomes is None else _biome_container_report(biomes),
+                "noise_biomes": None if noise is None else _biome_container_report(noise),
+            })
+        decoded.append({
+            "chunk": list(key),
+            "data_version": accessor.data_version,
+            "block_biomes": accessor.block_biomes,
+            "status_key": [k for k in ("Status", "status") if k in data],
+            "status": accessor.status,
+            "finished": accessor.finished,
+            "sections": sections,
+        })
+    return decoded
+
+
+def _split_cells(blocks, first: int) -> list:
+    """The first ``first`` 4x4x4 cells, in y, z, x order, whose 64 blocks
+    the game gave more than one biome, by their low corner."""
+    found = []
+    for y0 in range(blocks.min_y, blocks.max_y + 1, 4):
+        for z0 in range(0, 16, 4):
+            for x0 in range(0, 16, 4):
+                biomes = {blocks.get_biome(x0 + dx, y0 + dy, z0 + dz)
+                          for dy in range(4) for dz in range(4) for dx in range(4)}
+                if len(biomes) > 1:
+                    found.append((x0, y0, z0))
+                    if len(found) == first:
+                        return found
+    return found
+
+
+def _v26_4_before_edits(save, dim, keys) -> dict:
+    """What a 26.4 chunk adds to the real world's reads, before any edit:
+    each chunk's status and every section's biomes a block, and the
+    biome at each point read -- the points ``reads`` samples, and every
+    block of the first two cells of each chunk that the game split
+    between biomes."""
+    points = []
+    for local_x, local_z in keys:
+        ox, oz = (-32 + local_x) * 16, local_z * 16
+        for y in (-65, -64, -60, -20, 0, 40, 60, 62, 63, 66, 70, 100, 319, 320):
+            for dx, dz in ((1, 1), (8, 8), (14, 3), (3, 14)):
+                points.append((ox + dx, y, oz + dz))
+        for x0, y0, z0 in _split_cells(dim.blocks(-32 + local_x, local_z), 2):
+            for dy in range(4):
+                for dz in range(4):
+                    for dx in range(4):
+                        points.append((ox + x0 + dx, y0 + dy, oz + z0 + dz))
+    return {
+        "biomes": _biomes_decoded(dim, [(-32 + x, z) for x, z in keys]),
+        "biome_reads": [[x, y, z, save.get_biome(x, y, z)] for x, y, z in points],
+    }
+
+
+def _v26_4_region() -> dict:
+    """The region file as the game wrote it: loaded and saved untouched it
+    comes back byte for byte."""
+    from heaton_voxel.blocks import Blocks
+    from heaton_voxel.nbt import NBT
+
+    path = os.path.join(_HERE, "v26_4", "r.-1.0.mca")
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    region = NBT.load(path)
+    chunks = []
+    for (x, z), chunk in sorted(region.chunks.items()):
+        blocks = Blocks(chunk)
+        chunks.append({
+            "x": x, "z": z,
+            "compression": chunk.compression,
+            "timestamp": chunk.timestamp,
+            "payload_sha256": sha256(encode(chunk.data, chunk.data_name)),
+            "data_version": blocks.data_version,
+            "status": str(blocks.status),
+        })
+    return {
+        "file": "../v26_4/r.-1.0.mca",
+        "file_sha256": sha256(raw),
+        "untouched_roundtrip": "loading this file and saving it unmodified "
+                               "must reproduce it byte for byte, as must "
+                               "decoding every chunk and releasing it",
+        "chunks": chunks,
+    }
+
+
+def v26_4_cases():
+    """Real 26.4 output read back, then edited, then digested.
+
+    ``fixtures/v26_4/`` is the 26.3 fixture's four chunks as Minecraft 26.4
+    (DataVersion 5136) re-saved them, with that save's level.dat. Every
+    claim ``modern_cases`` makes of the 26.3 chunks is made of these, by
+    the same reads and the same edit script: the blocks are the 26.3
+    chunks', so where the answers differ it is the 26.4 form that moved
+    them. Beside those, what is new in 26.4: the region file comes back
+    byte for byte; each chunk's status is under ``status`` and finished;
+    each section's biomes are one a block, 4096, which the game made from
+    the 26.3 cells and split between biomes where they meet, each read
+    with its palette, width and every value digested, and the biome read
+    at every point and at every block of two split cells a chunk; and
+    ``block_biomes``, the edits at each chunk's own resolution in a world
+    played across the update.
+    """
+    from heaton_voxel.blocks import BLOCK_BIOMES_DATA_VERSION
+
+    return dict(_real_world_cases("v26_4", _V26_4_CHUNKS, _v26_4_before_edits), **{
+        "data_version": _V26_4,
+        "block_biomes_data_version": BLOCK_BIOMES_DATA_VERSION,
+        "assembly": "copy ../v26_4/r.-1.0.mca to dimensions/minecraft/"
+                    "overworld/region/ and ../v26_4/level.dat to level.dat; "
+                    f"every chunk is DataVersion {_V26_4}: the 26.3 state "
+                    "codec, biomes a block, and its status under 'status'",
+        "note": _REAL_WORLD_NOTE + " Before the edits too, 'biomes' is "
+                "each chunk's status -- 'status_key' the keys that hold one "
+                "-- and each section's biomes, and 'biome_reads' [x, y, z, "
+                "the world's get_biome], null outside the chunk's range. "
+                "'region' is the file untouched.",
+        "region": _v26_4_region(),
+        "block_biomes": block_biome_cases(),
+    })
+
+
+def block_biome_cases():
+    """Biomes a block: 26.4's sections, beside 26.3's, in one world.
+
+    From DataVersion 5116 (26.4's MoveNoiseBiomesFix) a section's biomes
+    hold one entry a block, 4096 in the blocks' own order, and what a 4x4x4
+    cell held moved to noise_biomes; the chunk's Status became status. The
+    world is a world played across the update: the 26.4 fixture, its own
+    level.dat, with two of its chunks as they would stand had the game
+    never finished them in 26.4. (-31, 0) and (-3, 19) are the game's own
+    26.4 chunks, finished, biomes a block and split where biomes meet.
+    (-30, 0) is the 26.3 fixture's chunk, as an older game saved it and
+    26.4 has not loaded it since: biomes a cell. (-13, 19) is the one chunk
+    made by rule, since no finished chunk can stand for it: a chunk at the
+    game's noise_biomes step, its 26.3 cells under noise_biomes and the
+    game's all-plains placeholder under biomes -- where the game's upgrade
+    leaves every chunk an older game saved. A port builds the same and
+    checks the digests of the two it changed before anything else. It must
+    hold: what each section decodes to at its chunk's resolution; that a
+    placeholder or a noise biome is never read as the biome; the widths a
+    container is read at; every edit, at the chunk's own resolution and
+    counted in cells; and the bytes.
+    """
+    from heaton_voxel.blocks import (
+        BLOCK_BIOMES_DATA_VERSION,
+        _infer_bits,
+    )
+    from heaton_voxel.nbt import NBT, NBTError
+    from heaton_voxel.world import OVERWORLD, MinecraftSave
+
+    directory = tempfile.mkdtemp(prefix="conformance-block-biomes-")
+    try:
+        region_dir = os.path.join(
+            directory, "dimensions", "minecraft", "overworld", "region")
+        os.makedirs(region_dir)
+        shutil.copyfile(os.path.join(_HERE, "v26_4", "r.-1.0.mca"),
+                        os.path.join(region_dir, "r.-1.0.mca"))
+        shutil.copyfile(os.path.join(_HERE, "v26_4", "level.dat"),
+                        os.path.join(directory, "level.dat"))
+        save = MinecraftSave.load(directory, dimensions=[OVERWORLD])
+        dim = save.dimension(OVERWORLD)
+        older = NBT.load(os.path.join(_HERE, "modern", "r.-1.0.mca"))
+        dim.chunk(*_CELL_CHUNK).data = older.chunk(_CELL_CHUNK[0] & 31, _CELL_CHUNK[1] & 31).data
+        _make_noise_biomes(dim.chunk(*_NOISE_CHUNK).data,
+                           older.chunk(_NOISE_CHUNK[0] & 31, _NOISE_CHUNK[1] & 31).data)
+        everything = _V26_4_CHUNKS
+        for key in everything:
+            dim.release(*key)
+
+        def payload(key):
+            chunk = dim.chunk(*key)
+            return sha256(encode(chunk.data, chunk.data_name))
+
+        inputs = [{"chunk": list(key), "payload_sha256": payload(key)}
+                  for key in (_CELL_CHUNK, _NOISE_CHUNK)]
+
+        # 1. Every section's biomes as decoded, at its chunk's resolution.
+        decoded = _biomes_decoded(dim, everything)
+
+        # 2. Point reads: the world's (null where there is none to read) and
+        # the chunk's noise biome (null where it stores none).
+        def chunk_read(method, key, x, y, z):
+            try:
+                return getattr(dim.blocks(*key), method)(x & 15, y, z & 15)
+            except (IndexError, NBTError):
+                return None
+
+        def reads():
+            out = []
+            for key in everything:
+                ox, oz = key[0] * 16, key[1] * 16
+                for y in (-65, -64, 47, 48, 63, 64, 65, 79, 80, 95, 319):
+                    for dx, dz in ((0, 0), (1, 0), (1, 1), (5, 9), (15, 15), (3, 12)):
+                        x, z = ox + dx, oz + dz
+                        out.append([x, y, z, save.get_biome(x, y, z),
+                                    chunk_read("get_noise_biome", key, x, y, z)])
+            return out
+
+        reads_before = reads()
+
+        # 3. The widths a container is read at, given its palette, its
+        # longs, its count and its minimum: null where none reconciles.
+        widths = []
+        for palette, longs, count, minimum in (
+                (2, 64, 64, 1), (3, 128, 64, 1), (4, 128, 64, 1), (5, 196, 64, 1),
+                (2, 64, 4096, 1), (3, 128, 4096, 1), (4, 128, 4096, 1),
+                (5, 196, 4096, 1), (2, 1, 64, 1), (2, 2, 64, 1), (64, 11, 64, 1),
+                (65, 10, 64, 1), (2, 1, 4096, 1), (3, 9, 100, 4),
+                (1, 256, 4096, 4), (5, 1, 64, 1), (2, 820, 4096, 1)):
+            try:
+                bits = _infer_bits(palette, longs, count, minimum)
+            except NBTError:
+                bits = None
+            widths.append({"palette": palette, "longs": longs, "count": count,
+                           "minimum": minimum, "bits": bits})
+
+        # 4. Edits.
+        script = [
+            {"op": "set_biome", "why": "the world's call writes a whole cell "
+                                       "in a 26.4 chunk: its 64 blocks",
+             "at": [-490, 66, 6], "biome": "minecraft:jungle"},
+            {"op": "set_biome", "why": "and in a 26.3 chunk its one entry",
+             "at": [-470, 66, 6], "biome": "minecraft:jungle"},
+            {"op": "chunk_set_biome", "why": "the chunk's call writes the one "
+                                             "block in a 26.4 chunk",
+             "chunk": [-31, 0], "at": [2, 70, 3], "biome": "minecraft:badlands"},
+            {"op": "chunk_set_biome", "why": "and the cell in a 26.3 one",
+             "chunk": [-30, 0], "at": [2, 70, 3], "biome": "minecraft:badlands"},
+            {"op": "chunk_set_biome_cell", "chunk": [-31, 0], "at": [9, 90, 9],
+             "biome": "minecraft:cherry_grove"},
+            {"op": "chunk_set_biome_cell", "chunk": [-30, 0], "at": [9, 90, 9],
+             "biome": "minecraft:cherry_grove"},
+            {"op": "chunk_set_biome_cell", "why": "over a cell the game split "
+                                                  "between four biomes",
+             "chunk": [-3, 19], "at": [4, 60, 4], "biome": "minecraft:meadow"},
+            {"op": "fill_biome", "why": "across both chunks: every block of "
+                                        "each covered cell in the 26.4 one, "
+                                        "counted in cells",
+             "from": [-486, 65, 3], "to": [-475, 70, 9],
+             "biome": "minecraft:mushroom_fields"},
+            {"op": "fill_biome", "why": "a whole section of the 26.4 chunk "
+                                        "collapses to one entry",
+             "from": [-496, 80, 0], "to": [-481, 95, 15], "biome": "minecraft:desert"},
+            {"op": "fill_biome", "why": "a chunk with no biomes a block yet "
+                                        "is not written",
+             "from": [-200, 64, 304], "to": [-197, 67, 307], "biome": "minecraft:desert"},
+            {"op": "set_biome", "why": "nor by the world's call",
+             "at": [-200, 64, 304], "biome": "minecraft:desert"},
+            {"op": "noise_set", "why": "noise biomes are read, never written",
+             "chunk": [-13, 19], "section": 4},
+            {"op": "export_paste", "why": "a schematic carries each block's "
+                                          "biome out of both kinds of chunk and "
+                                          "into a 26.4 one, counted in cells",
+             "from": [-486, 60, 0], "to": [-475, 83, 5], "at": [-495, 60, 8]},
+        ]
+        results = []
+        for step in script:
+            op = step["op"]
+            if op == "set_biome":
+                x, y, z = step["at"]
+                results.append({"set": save.set_biome(x, y, z, step["biome"])})
+            elif op in ("chunk_set_biome", "chunk_set_biome_cell"):
+                accessor = dim.blocks(*step["chunk"])
+                x, y, z = step["at"]
+                if op == "chunk_set_biome":
+                    accessor.set_biome(x, y, z, step["biome"])
+                    results.append({})
+                else:
+                    results.append({"written": accessor.set_biome_cell(
+                        x, y, z, step["biome"])})
+            elif op == "fill_biome":
+                r = save.fill_biome(tuple(step["from"]), tuple(step["to"]),
+                                    step["biome"], keep_loaded=True)
+                results.append({
+                    "cells_filled": r.cells_filled,
+                    "sections_replaced": r.sections_replaced,
+                    "chunks_modified": r.chunks_modified,
+                    "cells_out_of_range": r.cells_out_of_range,
+                    "written_box": [list(r.written_box[0]), list(r.written_box[1])],
+                    "complete": r.complete,
+                })
+            elif op == "noise_set":
+                container = dim.blocks(*step["chunk"]).sections[step["section"]].noise_biomes
+                try:
+                    container.set(0, "minecraft:desert")
+                    results.append({"refused": False})
+                except NBTError:
+                    results.append({"refused": True})
+            elif op == "export_paste":
+                exported = save.export_schem(
+                    tuple(step["from"]), tuple(step["to"]),
+                    os.path.join(directory, "box.schem"), biomes=True,
+                    keep_loaded=True)
+                schematic = exported.schematic
+                width, height, length = schematic.size
+                names = [schematic.get_biome(x, y, z) for y in range(height)
+                         for z in range(length) for x in range(width)]
+                pasted = save.import_schem(
+                    schematic, tuple(step["at"]), anchor="min", biomes=True,
+                    paste_air=False, relight=False, heightmaps=False,
+                    keep_loaded=True)
+                results.append({
+                    "exported_biomes_sha256": _text_sha256(names),
+                    "biome_cells_absent": exported.biome_cells_absent,
+                    "biome_cells_set": pasted.biome_cells_set,
+                    "biome_cells_out_of_range": pasted.biome_cells_out_of_range,
+                })
+            else:
+                raise AssertionError(f"unknown op {op!r}")
+        steps = [dict(step, result=result) for step, result in zip(script, results)]
+
+        containers_after = []
+        for key, section_y in ((_BLOCK_CHUNK, 3), (_BLOCK_CHUNK, 4), (_BLOCK_CHUNK, 5),
+                               (_BLOCK_CHUNK, 6), (_CELL_CHUNK, 4), (_CELL_CHUNK, 5),
+                               ((-3, 19), 3)):
+            containers_after.append(dict(
+                {"chunk": list(key), "y": section_y},
+                **_biome_container_report(dim.blocks(*key).sections[section_y].biomes)))
+
+        return {
+            "block_biomes_data_version": BLOCK_BIOMES_DATA_VERSION,
+            "assembly": "the 26.4 world as above, read afresh; then chunk "
+                        "(-30, 0)'s compound replaced whole by the same "
+                        "chunk's from ../modern/r.-1.0.mca, as 26.3 saved "
+                        "it; and chunk (-13, 19) at status noise_biomes: its "
+                        "'status' set to 'minecraft:noise_biomes' where it "
+                        "stands, and in each section holding 'biomes' that "
+                        "compound removed, a copy of the 26.3 chunk's "
+                        "'biomes' of the same Y (../modern/r.-1.0.mca) "
+                        "appended as 'noise_biomes', then {palette: "
+                        "['minecraft:plains']} appended as 'biomes'. "
+                        "'inputs' are the two chunks' payload digests before "
+                        "anything else is read.",
+            "note": "'decoded' is each chunk's status and each section with "
+                    "biome data: its biomes at its chunk's resolution (count "
+                    "64 or 4096; values digested as the names in index "
+                    "order, joined by newlines) or null where there are "
+                    "none to read, 'pending' where the chunk's status is "
+                    "before the game's biomes step, and its noise_biomes. "
+                    "'reads' are [x, y, z, the world's get_biome, the "
+                    "chunk's get_noise_biome], null where refused, once "
+                    "before and once after the 'steps', which run in order "
+                    "on the same world (fills keep_loaded). 'widths' are "
+                    "the bits a container is read at, null where it "
+                    "refuses. Then 'containers_after' and the digests of "
+                    "the UNCOMPRESSED NBT.",
+            "inputs": inputs,
+            "decoded": decoded,
+            "reads": reads_before,
+            "widths": widths,
+            "steps": steps,
+            "reads_after": reads(),
+            "containers_after": containers_after,
+            "chunk_payload_sha256": [{"chunk": list(key), "payload_sha256": payload(key)}
+                                     for key in everything],
         }
     finally:
         shutil.rmtree(directory, ignore_errors=True)
@@ -3826,7 +4264,9 @@ def chunk_creation_cases():
              "paste_voids": True,
              "cells": [[0, 0, 0, "minecraft:gold_block"],
                        [1, 0, 0, "minecraft:structure_void"]]},
-            {"op": "stamp_level", "why": "a world newer than any chunk read",
+            {"op": "stamp_level", "why": "a world between two games whose "
+                                         "chunks have been read: the older "
+                                         "one's, 26.3's",
              "data_version": 5100},
             {"op": "create_chunks", "from": [704, 0, 640], "to": [704, 0, 640]},
             {"op": "stamp_level", "why": "a world older than any", "data_version": 4440},
@@ -3848,6 +4288,30 @@ def chunk_creation_cases():
             {"op": "rebuild_heightmaps", "from": [-416, 0, 0], "to": [-385, 0, 15]},
         ], [[-26, 0, "minecraft:overworld"], [-25, 0, "minecraft:overworld"]],
          [[-400, 70, 3, "minecraft:overworld"], [-400, 71, 3, "minecraft:overworld"]]),
+        ("26.4", "v26_4/r.-1.0.mca", "v26_4/level.dat", [
+            {"op": "create_chunks", "why": "beside the 26.4 chunks, in their form: "
+                                           "'status' last, biomes a block",
+             "from": [-416, 0, 0], "to": [-385, 0, 15], "biome": "minecraft:taiga"},
+            {"op": "fill", "from": [-410, 70, 2], "to": [-390, 70, 4],
+             "block": "minecraft:oak_stairs[facing=east]"},
+            {"op": "rebuild_heightmaps", "from": [-416, 0, 0], "to": [-385, 0, 15]},
+            {"op": "stamp_level", "why": "a world newer than any chunk read: 26.4's, "
+                                         "which the game upgrades on load",
+             "data_version": 5200},
+            {"op": "create_chunks", "from": [704, 0, 640], "to": [704, 0, 640]},
+            {"op": "stamp_level", "why": "between 26.3 and 26.4: 26.3's",
+             "data_version": 5116},
+            {"op": "create_chunks", "from": [720, 0, 640], "to": [720, 0, 640]},
+            {"op": "create_chunk", "why": "a chunk named by its version is built "
+                                          "at it, by that version's codec rules",
+             "chunk": [46, 40], "data_version": 5116, "biome": "minecraft:plains"},
+            {"op": "create_chunk", "why": "but none newer than the newest read",
+             "chunk": [47, 40], "data_version": 5137, "biome": "minecraft:plains"},
+        ], [[-26, 0, "minecraft:overworld"], [-25, 0, "minecraft:overworld"],
+            [44, 40, "minecraft:overworld"], [45, 40, "minecraft:overworld"],
+            [46, 40, "minecraft:overworld"]],
+         [[-400, 70, 3, "minecraft:overworld"], [-400, 71, 3, "minecraft:overworld"],
+          [704, 70, 640, "minecraft:overworld"], [-31 * 16 + 3, 70, 3, "minecraft:overworld"]]),
     ]
     for label, region, level, script, digest_chunks, samples in plans:
         directory = tempfile.mkdtemp(prefix="conformance-create-")
@@ -4161,6 +4625,7 @@ def build_corpus():
             "world.json": dump_json(world_samples()),
             "world_edits.json": dump_json(world_edit_script()),
             "modern.json": dump_json(modern_cases()),
+            "v26_4.json": dump_json(v26_4_cases()),
             "legacy.json": dump_json(legacy_cases()),
             "older_chunks.json": dump_json(older_chunk_cases()),
             "old_layout.json": dump_json(old_layout_cases()),

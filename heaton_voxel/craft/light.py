@@ -199,7 +199,10 @@ _DYES = ("white orange magenta light_blue yellow lime pink gray light_gray "
 #: unpowers, extinguishes, weathers or empties it unless a player or a mob
 #: does. A lit redstone torch is here because with nothing powering its
 #: base it stays lit; a lit candle or campfire stays lit until something
-#: puts it out; a copper lantern weathers and keeps its 15.
+#: puts it out; a copper lantern weathers and keeps its 15; 26.4's ice
+#: crystal gives off 4 in every state and has no tick of its own
+#: (``Blocks``' light lambda a constant, ``IceCrystalBlock`` and
+#: ``AbstractCrystalClusterBlock`` no ``tick`` or ``randomTick``, javap).
 _LASTING = frozenset(
     ["minecraft:candle", "minecraft:candle_cake"]
     + [f"minecraft:{dye}_candle" for dye in _DYES]
@@ -217,7 +220,8 @@ _LASTING = frozenset(
         copper_torch copper_wall_torch soul_torch soul_wall_torch
         redstone_torch redstone_wall_torch crying_obsidian dragon_egg
         enchanting_table end_gateway end_portal end_portal_frame end_rod
-        ender_chest firefly_bush glow_lichen glowstone jack_o_lantern lantern
+        ender_chest firefly_bush glow_lichen glowstone ice_crystal
+        jack_o_lantern lantern
         soul_lantern lava_cauldron light magma_block nether_portal
         ochre_froglight pearlescent_froglight verdant_froglight
         respawn_anchor sea_lantern sea_pickle shroomlight soul_fire

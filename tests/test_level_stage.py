@@ -203,13 +203,13 @@ class FixtureTests(unittest.TestCase):
     def test_every_sweep_counts_what_it_asked(self):
         sweeps = _stage().sweeps
         self.assertEqual(list(sweeps), list(lc.SWEEPS))
-        for sweep, count in (("pushable", 35723), ("rows", 312), ("resolver", 20480),
+        for sweep, count in (("pushable", 37840), ("rows", 312), ("resolver", 20480),
                              ("piston", 4096), ("hand", 48)):
             with self.subTest(sweep=sweep):
                 self.assertEqual(sweeps[sweep]["count"], count)
                 self.assertEqual(sweeps[sweep]["asked"], ["grid", "level"])
-        self.assertEqual(len(lc.expand_pushable(_stage().pushable)), 35723)
-        self.assertEqual(sweeps["pushable"]["asks"], 35723 * len(probe.PUSH_ASKS))
+        self.assertEqual(len(lc.expand_pushable(_stage().pushable)), 37840)
+        self.assertEqual(sweeps["pushable"]["asks"], 37840 * len(probe.PUSH_ASKS))
         self.assertEqual(sweeps["pushable"]["real"], sweeps["pushable"]["asks"])
         # The run's own figures for the sampled sweeps: the questions each
         # put and how many of them the game itself answered, the rest being
@@ -348,7 +348,7 @@ class ModelTests(unittest.TestCase):
     the oracle is the game's own answer, never the model's earlier one.
     Here the committed sample and, of the ``pushable`` table, the first
     state of every block and every state of a block whose states part, each
-    under the 24 questions (1,308 states and 31,392 answers in 26.3's
+    under the 24 questions (1,333 states and 31,992 answers in 26.4's
     table); every state of every sweep is held by the tool's own run, which
     compared each with the model before it wrote, not here."""
 
@@ -440,14 +440,19 @@ class OlderTests(unittest.TestCase):
     """What an older game was asked: the three values ``isPushable`` reads
     of every state it has, held by the tool's run to the generated facts
     before it was recorded. Its figures are pinned as the run gave them,
-    26.2's 32,366 states among them. The fixture's ``premises``, the
+    26.2's 32,366 states and 26.3's 35,723 among them. 26.3 names no
+    block, the four 26.2 names having been made ``IMMOVEABLE`` by their
+    push reaction, and none of its states reads otherwise than 26.4's
+    facts in the three values. The fixture's ``premises``, the
     digests of what the tool read out of each jar's bytecode, are the
     tool's to hold at run time against the game itself; with no game they
     are held by nothing here."""
 
     #: ``{game: (states, raw_differ, reactions)}`` as the run recorded them.
     FIGURES = {"26.2": (32366, 8, {"IMMOVEABLE": 91, "POPPED": 6869, "PUSH": 64,
-                                   "PUSH_PULL": 25342})}
+                                   "PUSH_PULL": 25342}),
+               "26.3": (35723, 0, {"IMMOVEABLE": 99, "POPPED": 7071, "PUSH": 64,
+                                   "PUSH_PULL": 28489})}
 
     def test_its_figures_are_the_runs(self):
         older = _stage().older

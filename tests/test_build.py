@@ -4408,15 +4408,17 @@ class ContainPlanTests(BuilderBase):
     def test_a_seal_that_would_not_stay_a_wall_is_refused(self):
         """Whole on every face, and nothing water enters, but no wall for
         long: sand, gravel and concrete powder fall, standing where the
-        water stood; ice and frosted ice melt back into water; a sponge
-        soaks the pond up. Each is refused, naming why, before the plan is
-        read -- here a plan nothing can read. Packed ice, which never
-        melts, and a wet sponge, which soaks up nothing, are seals."""
+        water stood; ice and frosted ice melt back into water; 26.4's
+        brittle ice breaks to air under a step; a sponge soaks the pond up.
+        Each is refused, naming why, before the plan is read -- here a plan
+        nothing can read. Packed ice, which never melts, and a wet sponge,
+        which soaks up nothing, are seals."""
         for seal, why in (("minecraft:sand", "falls"),
                           ("minecraft:gravel", "falls"),
                           ("minecraft:red_concrete_powder", "falls"),
                           ("minecraft:ice", "melts"),
                           ("minecraft:frosted_ice", "melts"),
+                          ("minecraft:brittle_ice", "breaks to air"),
                           ("minecraft:sponge", "soaks up")):
             with self.subTest(seal=seal):
                 with self.assertRaises(NBTError) as caught:

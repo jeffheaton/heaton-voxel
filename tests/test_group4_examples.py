@@ -7,7 +7,7 @@ the protected ring, the name guards, the take-out and the exit status are
 that example's and held there; what is held here is what each adds -- the
 rule it makes and the arguments it hands on, its first line and its line
 after the result -- and that each session, over ``tests/machine_scene.py``'s
-5023 stone scene, reads the shipped verdict table as the writer does,
+5136 stone scene, reads the shipped verdict table as the writer does,
 nothing patched. Both are positional, and every site either is laid at
 here is an interior one (``scenario.site_class`` not None), but the one the
 display's seam test lays on purpose.
@@ -20,8 +20,8 @@ For the flying machine, at the column (8, 8):
 * its session is the lamp switch's, with ``allow_destruction=True``, its
   first line ending with the compass heading it flies, and its line after
   the result made by ``use`` of the result;
-* a dry run, level and up, at distance 3 says ``proof: run, 26.3`` and at
-  8 ``proof: tiled, 26.3``, and leaves the world's files byte for byte;
+* a dry run, level and up, at distance 3 says ``proof: run, 26.4`` and at
+  8 ``proof: tiled, 26.4``, and leaves the world's files byte for byte;
   up, the writer names the top lever as not walked to;
 * ``--write``, level at 8 and up at 3, saves and accepts, and read back
   from disk in a fresh load the machine stands as its rule says at rest;
@@ -35,7 +35,7 @@ For the flying machine, at the column (8, 8):
 For the display, at the column (8, 24):
 
 * its session is the lamp switch's;
-* a dry run says ``proof: run, 26.3`` and leaves the world as it was;
+* a dry run says ``proof: run, 26.4`` and leaves the world as it was;
 * ``--write`` saves and accepts, and read back it stands as its rule says;
 * at a seamed site no verdict covers, (8, 12), the writer's refusal, exit
   2, naming the shifts onto an interior site, nothing written;
@@ -78,8 +78,8 @@ STONE = "minecraft:stone"
 
 #: What the shipped table says of a session at a distance the game ran,
 #: and at one it did not, first in its proof.
-RUN = "run, 26.3"
-TILED = "tiled, 26.3"
+RUN = "run, 26.4"
+TILED = "tiled, 26.4"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -87,7 +87,7 @@ DRY = "dry run: nothing was saved"
 #: How the writer's refusal of a layout the game has not run begins, after
 #: the machine's name.
 NOT_RUN = ("has not been run in the game as it would stand here -- static, "
-           "26.3: ")
+           "26.4: ")
 
 
 def _site(placed):

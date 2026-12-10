@@ -134,12 +134,16 @@ def _copy_out(
                     if bio is None:
                         result.biome_cells_absent += column * (ly1 - ly0 + 1)
                         if not allow_incomplete:
+                            pending = (
+                                section.biomes_pending if section is not None else None
+                            )
                             raise NBTError(
                                 f"chunk ({chunk_x}, {chunk_z}) stores no biome "
-                                f"data for section y={section_y}; the export "
-                                f"cannot say what the climate there is. Pass "
-                                f"allow_incomplete=True to write "
-                                f"minecraft:plains there instead."
+                                f"data for section y={section_y}"
+                                + (f" ({pending})" if pending else "")
+                                + "; the export cannot say what the climate "
+                                "there is. Pass allow_incomplete=True to write "
+                                "minecraft:plains there instead."
                             )
                     else:
                         bio_palette = bio.palette
@@ -148,6 +152,9 @@ def _copy_out(
                             schematic._intern_biome(str(name))
                             for name in bio_palette
                         ]
+                        # A 26.4 chunk stores a biome a block, indexed as its
+                        # blocks are; an older one a biome a 4x4x4 cell.
+                        per_block = accessor.block_biomes
                         for ly in range(ly0, ly1 + 1):
                             sy = base_y + ly - y0
                             cell_y = (ly >> 2) * 16
@@ -156,6 +163,13 @@ def _copy_out(
                                 dst = (sy * length + (base_z + lz - z0)) * width + (
                                     base_x + lx0 - x0
                                 )
+                                if per_block:
+                                    src = ly * 256 + lz * 16 + lx0
+                                    for _ in range(lx0, lx1 + 1):
+                                        biome_values[dst] = bio_map[bio_indices[src]]
+                                        src += 1
+                                        dst += 1
+                                    continue
                                 for lx in range(lx0, lx1 + 1):
                                     biome_values[dst] = bio_map[
                                         bio_indices[cell_yz + (lx >> 2)]
@@ -515,13 +529,19 @@ def _paste_chunk_blocks(
 def _paste_chunk_biomes(
     schematic, accessor, place, top, base, local, result
 ) -> None:
-    """Apply the schematic's per-block biomes at the world's 4x4x4 grain.
+    """Apply the schematic's per-block biomes at the chunk's own grain.
 
-    Every world cell the pasted box touches is set from the schematic's
-    entry at the overlap's minimum corner. A box that starts mid-cell
-    therefore recolors the whole cell -- the format has no finer
-    granularity, the same trade :meth:`MinecraftSave.fill_biome` documents.
+    In a chunk before 26.4, every world cell the pasted box touches is set
+    from the schematic's entry at the overlap's minimum corner. A box that
+    starts mid-cell therefore recolors the whole cell -- the format has no
+    finer granularity, the same trade :meth:`MinecraftSave.fill_biome`
+    documents. A 26.4 chunk stores a biome a block, and every block of the
+    box is given its own (:func:`_paste_block_biomes`). Either way the
+    counts are in cells.
     """
+    if accessor.block_biomes:
+        _paste_block_biomes(schematic, accessor, place, top, base, local, result)
+        return
     px, py, pz = place
     (y1,) = top
     base_x, base_z = base
@@ -545,6 +565,52 @@ def _paste_chunk_biomes(
                     result.biome_cells_out_of_range += 1
                 else:
                     result.biome_cells_set += 1
+
+
+def _paste_block_biomes(
+    schematic, accessor, place, top, base, local, result
+) -> None:
+    """A 26.4 chunk's share of the paste's biomes: each block of the box
+    given the schematic's own entry for it, a section at a time, written by
+    the schematic's palette slot in the order each first appears going up,
+    then along z, then x -- a total order, so the bytes do not depend on a
+    set's. Counted in the 4x4x4 cells the box touches, as an older chunk's
+    are, so a paste over both kinds of chunk adds up in one unit; a section
+    with no biomes to write, or none made yet, counts its cells out of
+    range."""
+    px, py, pz = place
+    (y1,) = top
+    base_x, base_z = base
+    lx0, lx1, lz0, lz1 = local
+    width, _, length = schematic.size
+    biome_palette = schematic._biome_palette
+    biome_cells = schematic._biomes
+    columns = (
+        (((base_x + lx1) >> 2) - ((base_x + lx0) >> 2) + 1)
+        * (((base_z + lz1) >> 2) - ((base_z + lz0) >> 2) + 1)
+    )
+    for section_y in range(py >> 4, (y1 >> 4) + 1):
+        base_y = section_y * 16
+        wy0, wy1 = max(py, base_y), min(y1, base_y + 15)
+        cells = columns * ((wy1 >> 2) - (wy0 >> 2) + 1)
+        section = accessor.sections.get(section_y)
+        container = section.biomes if section is not None else None
+        if container is None or not accessor.min_y <= base_y <= accessor.max_y:
+            result.biome_cells_out_of_range += cells
+            continue
+        groups: dict[int, list[int]] = {}
+        for wy in range(wy0, wy1 + 1):
+            row = (wy - py) * length
+            for lz in range(lz0, lz1 + 1):
+                src = (row + (base_z + lz - pz)) * width + (base_x + lx0 - px)
+                dst = (wy - base_y) * 256 + lz * 16 + lx0
+                for _ in range(lx0, lx1 + 1):
+                    groups.setdefault(biome_cells[src], []).append(dst)
+                    src += 1
+                    dst += 1
+        for slot, positions in groups.items():
+            container.set_many(positions, biome_palette[slot])
+        result.biome_cells_set += cells
 
 
 def _paste_chunk_block_entities(

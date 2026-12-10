@@ -146,7 +146,13 @@ public class LegacyProbe {
                 CompoundTag section = sections.getCompoundOrEmpty(i);
                 int y = section.getIntOr("Y", -99);
                 if (y < 0 || y > 15) continue;
-                ListTag palette = section.getCompoundOrEmpty("biomes").getListOrEmpty("palette");
+                // From 26.4 (MoveNoiseBiomesFix, 5116) the upgrade keeps an
+                // old chunk's 4x4x4 biomes as the section's noise_biomes, for
+                // the biomes stage it reruns on load to work out from them.
+                CompoundTag held = section.contains("biomes")
+                    ? section.getCompoundOrEmpty("biomes")
+                    : section.getCompoundOrEmpty("noise_biomes");
+                ListTag palette = held.getListOrEmpty("palette");
                 if (palette.size() != 1)
                     throw new IllegalStateException("biome " + id + ": section " + y
                         + " has " + palette.size() + " biomes, not one");
@@ -445,7 +451,7 @@ namespace HeatonVoxel.Blocks
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--version", default="26.3", help="installed game version")
+    parser.add_argument("--version", default="26.4", help="installed game version")
     args = parser.parse_args()
 
     classpath, version_info = game_classpath(args.version)

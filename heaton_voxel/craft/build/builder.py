@@ -1573,7 +1573,8 @@ class Builder(LightingMixin, SiteMixin, WaterMixin, ShellsMixin, WallsMixin,
         wash away, which leaves none holding a fluid -- and one that stays
         a wall: nothing that falls (sand, gravel, concrete powder: a seal
         stands where water stood) and none of ``_SEAL_GIVES_WAY``, ice and
-        frosted ice, which melt, and a sponge, which soaks the water up; an
+        frosted ice, which melt, brittle ice, which breaks under a step, and
+        a sponge, which soaks the water up; an
         ``NBTError`` naming why otherwise. What the seals then stand beside,
         and whether they stand in a keep-out, is the caller's to check, with
         :meth:`_audit_plan` and :meth:`_keep_out`. The game rule

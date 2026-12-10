@@ -16,8 +16,8 @@ shared with ``PinTests``. Nothing here starts the game; the fixtures and
 ``proven.py`` are read, never written.
 
 * ``RecordTests``: each family as the catalog's samples compile it, every
-  case in eight frames, pinned to its circuit, run in 26.3 at DataVersion
-  5023 with the shipped bench; every rule passing in every frame, every
+  case in eight frames, pinned to its circuit, run in 26.4 at DataVersion
+  5136 with the shipped bench; every rule passing in every frame, every
   copy holding, its wake changing nothing; every twin failing, no copy
   holding; the shipped table holding the group's 104 verdicts over 13
   layouts.
@@ -130,7 +130,7 @@ TWINS = {"t_flip_flop_twin", "memory_array_latch_1_twin", "ram_twin",
          "calculator_twin"}
 
 #: The game and DataVersion every record of the group ran at.
-GAME, DATA_VERSION = "26.3", 5023
+GAME, DATA_VERSION = "26.4", 5136
 
 #: What each passing case's record says it played, written out here: the
 #: flip-flop and the toggle rows a lamp and a bulb; the latch rows a lamp,
@@ -518,7 +518,7 @@ def traced(family: str, record: dict) -> tuple:
 
 class RecordTests(unittest.TestCase):
     """The four families as the catalog's samples compile them: every case
-    recorded in eight frames, pinned to its circuit, in 26.3; the rules
+    recorded in eight frames, pinned to its circuit, in 26.4; the rules
     passing and their twins failing in every copy."""
 
     def test_each_family_records_its_rules_cases_in_eight_frames(self):
@@ -564,10 +564,10 @@ class RecordTests(unittest.TestCase):
                                          (ONE_A_RUN, []), record["rule"])
         self.assertEqual(positional, POSITIONAL)
 
-    def test_every_record_ran_in_26_3_with_the_shipped_bench(self):
-        """Each fixture names 26.3 at DataVersion 5023, the shipped table's
+    def test_every_record_ran_in_26_4_with_the_shipped_bench(self):
+        """Each fixture names 26.4 at DataVersion 5136, the shipped table's
         game, its bench the shipped driver's digest and protocol 2; and
-        every record, read through ``scenario.read_cases``, names 26.3."""
+        every record, read through ``scenario.read_cases``, names 26.4."""
         for family in FAMILIES:
             with self.subTest(family=family):
                 data = document(family)
@@ -586,8 +586,8 @@ class RecordTests(unittest.TestCase):
         and no measure named; every twin's failed, no copy holding, its wake
         changing nothing, with one trace. Its verdicts, read off the fixture
         and the shipped table alike, are one a frame in ``FRAMES`` order,
-        each run in 26.3 at DataVersion 5023, two launches of five repeats
-        -- so a rule's sample written in a 26.3 world, at an interior site
+        each run in 26.4 at DataVersion 5136, two launches of five repeats
+        -- so a rule's sample written in a 26.4 world, at an interior site
         where it is positional, is ``run``."""
         twins = []
         for rule, made in sorted(cases_by_rule().items()):
@@ -1004,7 +1004,7 @@ def _seeded_words() -> list:
 
 class SeededTests(unittest.TestCase):
     """The memories' seeded run the game made, judged again. The world
-    ``bm.memories_world`` makes -- a copy of the 26.3 fixture into which
+    ``bm.memories_world`` makes -- a copy of the 26.4 fixture into which
     ``Builder.machine`` wrote the flip-flop, a latch row of three, the RAM
     and the calculator, each its catalog sample, at the default
     ``proof=``, ``finish()`` run -- was seeded into the game's test

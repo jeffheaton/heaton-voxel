@@ -27,9 +27,9 @@ from .colors import (  # noqa: F401 -- the older names, kept answering
 def pretty(name: str) -> str:
     """``minecraft:snowy_taiga`` -> ``Snowy Taiga``.
 
-    Verified exact against the game's own ``en_us.json`` for all 66 vanilla
-    biomes -- every ``biome.minecraft.*`` string is byte-identical to
-    title-casing the id -- so no name table is carried, and a modded id
+    Verified exact against the game's own ``en_us.json`` for all 68 of
+    26.4's biomes -- every ``biome.minecraft.*`` string is byte-identical
+    to title-casing the id -- so no name table is carried, and a modded id
     degrades to something readable rather than to nothing.
     """
     short = name.split(":", 1)[-1]
@@ -43,7 +43,9 @@ def pretty(name: str) -> str:
 #: is under that, **plus** the two carrying ``temperature_modifier: frozen``,
 #: which is position-dependent and cold regardless of the base value.
 #: ``deep_frozen_ocean`` is the one that matters there: its base temperature
-#: is 0.5, and a set built from the number alone would leave it out.
+#: is 0.5, and a set built from the number alone would leave it out. 26.4
+#: reads it the same way (``warmEnoughToRain``, javap), and its new
+#: ``ice_caves``, at a temperature of 0.0, is in by the number.
 #:
 #: **Altitude is not in here, and cannot be.** ``getTemperature`` drops with
 #: height above y=80, so a mountain top in a temperate biome freezes too.
@@ -59,6 +61,7 @@ FREEZING_BIOMES = frozenset((
     "minecraft:frozen_peaks",
     "minecraft:frozen_river",
     "minecraft:grove",
+    "minecraft:ice_caves",
     "minecraft:ice_spikes",
     "minecraft:jagged_peaks",
     "minecraft:snowy_beach",
@@ -108,6 +111,7 @@ VILLAGER_TYPES = {
     "minecraft:frozen_peaks": "minecraft:snow",
     "minecraft:frozen_river": "minecraft:snow",
     "minecraft:grove": "minecraft:snow",
+    "minecraft:ice_caves": "minecraft:snow",
     "minecraft:ice_spikes": "minecraft:snow",
     "minecraft:jagged_peaks": "minecraft:snow",
     "minecraft:snowy_beach": "minecraft:snow",

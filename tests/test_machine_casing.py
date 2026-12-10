@@ -398,7 +398,7 @@ class SweepTests(unittest.TestCase):
     """Every state the game has, once a role."""
 
     def test_there_are_the_games_states(self):
-        self.assertEqual(len(every_state()), 35723)
+        self.assertEqual(len(every_state()), 37840)
 
     def test_line_says_what_the_lamp_switch_said_and_refuses_twelve_more(self):
         """Wherever ``LampSwitch``'s own check refused, ``line`` refuses in

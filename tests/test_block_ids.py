@@ -59,7 +59,6 @@ NOT_BLOCKS = (set(BIOME_COLORS) | set(FREEZING_BIOMES) | set(VILLAGER_KINDS)
               | {OVERWORLD, NETHER, END})
 OTHER_IDS = {
     "minecraft:full": "a chunk status",
-    "minecraft:empty": "a chunk status",
     "minecraft:biomes": "a chunk status",
     "minecraft:carvers": "a chunk status",
     "minecraft:freeze_top_layer": "a placed feature",

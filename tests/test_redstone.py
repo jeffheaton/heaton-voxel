@@ -2343,7 +2343,7 @@ class StoredItemsUseTests(_SceneCase):
         self.assertEqual(view.chunk_version((3, 64, 2)), 4671)
         self.assertReadsUnknown(view, (
             "a container in a chunk at DataVersion 4671: stored items are read only "
-            "at 4903 (26.2), 5023 (26.3)"))
+            "at 4903 (26.2), 5023 (26.3), 5136 (26.4)"))
 
     def test_the_same_container_read_at_its_own_version(self):
         """The twin of each: the hopper read where its chunk's version is one

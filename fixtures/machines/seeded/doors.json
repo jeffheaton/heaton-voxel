@@ -107,7 +107,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -116,7 +116,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -192,7 +192,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -201,7 +201,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -267,7 +267,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -276,7 +276,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -352,7 +352,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -361,7 +361,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -427,7 +427,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -436,7 +436,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -512,7 +512,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -521,7 +521,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -587,7 +587,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -596,7 +596,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -672,7 +672,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -681,7 +681,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -757,7 +757,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -766,7 +766,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -842,7 +842,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -851,7 +851,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -917,7 +917,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -926,7 +926,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -992,7 +992,7 @@
    "entities": [
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;1901901471,1841122574,-1834245856,-1413455586],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:2b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,3.96875d],Rotation:[180.0f,0.0f],UUID:[I;-164888029,-2079635786,-1254173106,104778614],block_pos:[I;-468,74,3],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,
@@ -1001,7 +1001,7 @@
     },
     {
      "id": "minecraft:item_frame",
-     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-1747154810,-1113699278,-1404507634,2002658229],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
+     "nbt": "{Air:300s,Facing:3b,Fire:0s,Fixed:0b,Invisible:0b,Invulnerable:0b,Item:{count:1,id:\"minecraft:stick\"},ItemDropChance:1.0f,ItemRotation:0b,Motion:[0.0d,0.0d,0.0d],OnGround:0b,PortalCooldown:0,Pos:[-467.5d,74.5d,13.03125d],Rotation:[0.0f,0.0f],UUID:[I;-698173048,-1670886296,-1791855691,99153518],block_pos:[I;-468,74,13],fall_distance:0.0d,id:\"minecraft:item_frame\"}",
      "pos": [
       -467.5,
       74.5,

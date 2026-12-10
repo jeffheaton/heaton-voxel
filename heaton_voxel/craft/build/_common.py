@@ -194,7 +194,7 @@ def _state(block) -> BlockState:
 #: enter, that do not stay a wall, so are no seal for
 #: :meth:`~heaton_voxel.craft.build.Builder._contain_plan` or a
 #: :meth:`~heaton_voxel.craft.build.Builder.railway`: each with what
-#: becomes of it (javap, 26.3). A block that falls
+#: becomes of it (javap, 26.3; brittle ice, 26.4's). A block that falls
 #: (:func:`~heaton_voxel.craft.blockinfo.falls`: sand, gravel, concrete
 #: powder) is no seal either, since a seal stands where water stood, over
 #: whatever that water stood on (:func:`_seal_gives_way`).
@@ -205,6 +205,8 @@ _SEAL_GIVES_WAY = {
                              "or lamplight (FrostedIceBlock.tick)",
     "minecraft:sponge": "a sponge soaks up the water round it the first time "
                         "a neighbor updates (SpongeBlock.neighborChanged)",
+    "minecraft:brittle_ice": "brittle ice cracks under whatever stands on it "
+                             "and breaks to air (BrittleIceBlock.stepOn)",
 }
 
 

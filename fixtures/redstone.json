@@ -1,8 +1,8 @@
 {
   "generated_by": "tools/probe_redstone.py",
-  "game": "26.3",
-  "data_version": 5023,
-  "facts_game": "26.3",
+  "game": "26.4",
+  "data_version": 5136,
+  "facts_game": "26.4",
   "stages": {"getter":{"ran":true,"level":"grid","block_entities":"loaded by the game's BlockEntity.loadStatic from each case's tags, item components bound as a server binds them","entities":"none: every entity query answers an empty list, recorded where it was asked","why":"Level-taking methods asked over a Level generated at run time that answers the case's blocks, block entities the game loaded from the case's tags, and every entity query with none, recording where each was asked; every other read throws. No server. tools/probe_level.py re-asks the committed update, item_update and analog cases inside the test server."},"level":{"ran":false,"why":"asked by tools/probe_level.py, which records it in fixtures/level_stage.json: the motion questions, and this fixture's committed update, item_update and analog cases asked again inside the test server"}},
   "premises": {
     "net.minecraft.util.Mth.lerpDiscrete(FII)I": "03b6ce8d68c7e23f1c970f9e03384af0064a2c9c1d6ab9b9de7750cb83888028",
@@ -52,7 +52,7 @@
     "net.minecraft.world.level.block.DaylightDetectorBlock.getTicker(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntityType;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker;": "f314df6aa5650605705e2e3abfbaaa243679113ecf21f691355b477af408b14c",
     "net.minecraft.world.level.block.DaylightDetectorBlock.ownSignal(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)I": "ae125485003330075cf414e1400c438d8c45f0b78af4c065e31854d6c07995d5",
     "net.minecraft.world.level.block.DaylightDetectorBlock.tickEntity(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/DaylightDetectorBlockEntity;)V": "305f6825aefb6e595fcf891dd30653fdd85fddcd3702fce16f6dbd7d3ada38c7",
-    "net.minecraft.world.level.block.DaylightDetectorBlock.updateSignalStrength(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)V": "3e84f0a01c64fc51b9c72e2f6d00cbcdb595d1c2025b8b7e95b92309c6e6652f",
+    "net.minecraft.world.level.block.DaylightDetectorBlock.updateSignalStrength(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)V": "6635fbde8a8ba24b56b335155c97c474639e003fb3b562d93713a5da4fd85de3",
     "net.minecraft.world.level.block.DiodeBlock.canSurvive(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z": "c3e36588314fa63fd95466b6dc11e8a8fba0956df87195b5cf24d59dfa2b40b8",
     "net.minecraft.world.level.block.DiodeBlock.canSurviveOn(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z": "47258db27906cf06161c3065b89ab5cf26062192057c53876889fdb2165b885f",
     "net.minecraft.world.level.block.DiodeBlock.checkTickOnNeighbor(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V": "cdbccf0f4e5f592f8b00efb3f60b9f3e41d6033acdad81ca0cdce06f2e4a9e89",
@@ -144,7 +144,7 @@
     "net.minecraft.world.level.block.entity.LecternBlockEntity.getPageCount(Lnet/minecraft/world/item/ItemStack;)I": "2ab3b994152e18e55f22636effc82da1d21bc00ac4ed5afa0fb7a44737b83c39",
     "net.minecraft.world.level.block.entity.LecternBlockEntity.getRedstoneSignal()I": "645f064407a5459885be826e9c7e6e12a28a53328d4228e3f500a57d31220e4e",
     "net.minecraft.world.level.block.entity.LecternBlockEntity.hasBook()Z": "2231cf85f1f9758fb985d836f075c6bf8dae83997aa9d965e80f336b73564c18",
-    "net.minecraft.world.level.block.entity.LecternBlockEntity.loadAdditional(Lnet/minecraft/world/level/storage/ValueInput;)V": "dd809ddf66d20e97976a69fd75985c2b1658af68c3bb7f87b6c64c7cb767a509",
+    "net.minecraft.world.level.block.entity.LecternBlockEntity.loadAdditional(Lnet/minecraft/world/level/storage/ValueInput;)V": "6798eb7eeb36d9bc8be03e00141935a581da571bbf72d73bd594c975291cdff6",
     "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.canSurvive(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z": "789dff3940efef9607e6d87a4a740a735278a1cd7d8e4dd1122dca882ffc741a",
     "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.getDirectSignal(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I": "2c213cab8b68f0bb8638f9b40f4c4040bba02f192953bd749a4fc8a4b5a12d0d",
     "net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.getSignal(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I": "ecbfa45141fcaab89e58fcc507b2c170340c353fe6fee9d8ed4a908cb712a490",
@@ -156,7 +156,7 @@
     "net.minecraft.world.level.block.state.BlockBehaviour.shouldRedstoneWireConnectTo(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z": "58d1d41b429d1e6544fb900c902dbf63212886d0df1c3c2c559ce526ef34d0c4",
     "net.minecraft.world.level.block.state.BlockBehaviour.updateShape(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/world/level/ScheduledTickAccess;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/util/RandomSource;)Lnet/minecraft/world/level/block/state/BlockState;": "656250d0e69f9b1642dd1faa31a8506dab546cb46537f1770c43551fd5e2f0f3",
     "net.minecraft.world.level.redstone.DefaultRedstoneWireEvaluator.calculateTargetStrength(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I": "46260a5922dbb4bb93af9c47453bbb12a90be3538f7efed7e9aea8fa0f705de4",
-    "net.minecraft.world.level.redstone.DefaultRedstoneWireEvaluator.updatePowerStrength(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/redstone/Orientation;Z)V": "527630b879b48fd5df8bd7521f95114d2c55bbd825bda441b7ed25a0e7b5f09d",
+    "net.minecraft.world.level.redstone.DefaultRedstoneWireEvaluator.updatePowerStrength(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/redstone/Orientation;Z)V": "ce06769a23089b2af452e0683c19a4e0494712d6c13b167abf872e207af6c55e",
     "net.minecraft.world.level.redstone.RedstoneWireEvaluator.getBlockSignal(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I": "5513166a53feb8f3384a9f0d36d8085801da6b5e1550e0eb2bfc66bbdcfa0ad2",
     "net.minecraft.world.level.redstone.RedstoneWireEvaluator.getIncomingWireSignal(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)I": "95bcd53abb86d95c9739c00b9a125c7bd9fb2991c52611fa23eb821dab5f4654",
     "net.minecraft.world.level.redstone.RedstoneWireEvaluator.getWireSignal(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)I": "7e3ba2f2ceda111a63238eb946701c05923d016ff27112055cb9d6a76360dfcc"

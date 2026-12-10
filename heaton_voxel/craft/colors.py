@@ -15,8 +15,8 @@ This module imports nothing from the package, on purpose: it is a leaf of
 literals, which render can stand on without the reverse ever being possible,
 and which the repo split can vendor whole or export as data.
 
-**Blocks.** A best-effort table, drifting as Minecraft adds blocks: 125
-literal entries, which the sixteen dye families expand to 302 names, then an
+**Blocks.** A best-effort table, drifting as Minecraft adds blocks: 143
+literal entries, which the sixteen dye families expand to 352 names, then an
 ordered substring chain (:func:`block_heuristics`, first match wins), then
 the wood fallback for anything named after a tree species no earlier rule
 caught, then :data:`BLOCK_UNKNOWN`. Between the table and the chain, a stair,
@@ -167,6 +167,18 @@ _EXACT = {
     "minecraft:polished_granite": (154, 108, 90), "minecraft:polished_diorite": (192, 192, 194),
     "minecraft:polished_andesite": (140, 141, 138), "minecraft:smooth_stone": (158, 158, 158),
     "minecraft:stone_bricks": (122, 122, 122), "minecraft:mossy_cobblestone": (110, 122, 100),
+    # 26.4's blocks, each the mean of its texture's pixels that are not
+    # clear, truncated -- the default state's texture, its top where it has
+    # one -- the rule that gives 31 of the 63 entries above with a texture
+    # of their own exactly and 40 within one (read off the 26.4 jar). Their
+    # stairs, slabs and walls are drawn as these by cut_shapes.
+    "minecraft:brittle_ice": (145, 183, 253), "minecraft:calcite_pillar": (220, 221, 219),
+    "minecraft:chiseled_packed_ice": (137, 168, 237),
+    "minecraft:chiseled_soulshale": (33, 78, 78), "minecraft:ice_crystal": (165, 195, 251),
+    "minecraft:icicle": (181, 205, 251), "minecraft:packed_ice_bricks": (133, 165, 237),
+    "minecraft:polished_calcite": (217, 218, 217),
+    "minecraft:polished_calcite_bricks": (212, 213, 212),
+    "minecraft:snow_bricks": (238, 248, 248),
 }
 
 # Checked in order; first substring that appears in the block name wins.
@@ -235,11 +247,12 @@ def block_heuristics() -> list[tuple[str, RGB]]:
 #: reads as "no answer" rather than as a plausible wrong one.
 BIOME_UNKNOWN: RGB = (150, 150, 150)
 
-#: The 66 vanilla biomes of Minecraft 26.2, keyed as the save stores them.
-#: This table trails 26.3 by one: ``dappled_forest`` is new there and has
-#: no color of its own yet -- the heuristics give it the plain forest's --
-#: so the Unity app's biome palette generator refuses its own audit against
-#: the 26.3 jar until somebody chooses one.
+#: The 66 vanilla biomes of Minecraft 26.2 and 26.4's ``ice_caves``,
+#: keyed as the save stores them. This table trails 26.4 by one:
+#: ``dappled_forest``, new in 26.3, has no color of its own yet -- the
+#: heuristics give it the plain forest's -- so the Unity app's biome palette
+#: generator refuses its own audit against the 26.3 and 26.4 jars until
+#: somebody chooses one.
 BIOME_COLORS: dict[str, RGB] = {
     # -- ocean: blue, darker with depth, cyan-ward with warmth ------------
     "minecraft:ocean": (59, 110, 165),
@@ -313,6 +326,9 @@ BIOME_COLORS: dict[str, RGB] = {
     "minecraft:lush_caves": (79, 154, 74),
     "minecraft:deep_dark": (30, 36, 48),
     "minecraft:sulfur_caves": (186, 172, 70),
+    # glacier blue, as saturated as no surface water is and as dark as a
+    # cave: the river, 23 apart in CIELAB, is the nearest color here
+    "minecraft:ice_caves": (62, 118, 220),
 
     # -- reserved hues nothing else uses -----------------------------------
     "minecraft:mushroom_fields": (184, 124, 176),

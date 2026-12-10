@@ -20,7 +20,7 @@ here starts the game.
 
 * ``RecordTests``: each family as the catalog's samples compile it, every
   case in eight frames, pinned to its circuit; every rule passing in every
-  frame, every copy holding, its verdict run in 26.3; every twin failing,
+  frame, every copy holding, its verdict run in 26.4; every twin failing,
   no copy holding.
 * ``LeverClockTests``: each lever clock's sampled wave, read off its
   trace -- the lamp's rises one period apart from the first the rule's
@@ -238,7 +238,7 @@ class RecordTests(unittest.TestCase):
         """Each family holds exactly the cases its rules' catalog samples
         make -- each case id, every scenario of it, in all eight frames --
         each record pinned to the unturned circuit it was compiled from,
-        run in 26.3, and standing as many copies as its layout asks: 2,720
+        run in 26.4, and standing as many copies as its layout asks: 2,720
         where it holds dust, ten where it holds none."""
         compiled = compiled_cases()
         wanted = {family: set() for family in FAMILIES}
@@ -270,9 +270,9 @@ class RecordTests(unittest.TestCase):
         """Every case a rule is expected to pass passed in each of the eight
         frames, in every scenario, every copy holding; every twin's failed,
         no copy holding. Its verdicts, read off the fixture and the shipped
-        table alike, are one a frame in ``FRAMES`` order, each run in 26.3
-        at DataVersion 5023, two launches of five repeats -- so a rule's
-        sample written at an interior site of a 26.3 world is ``run``."""
+        table alike, are one a frame in ``FRAMES`` order, each run in 26.4
+        at DataVersion 5136, two launches of five repeats -- so a rule's
+        sample written at an interior site of a 26.4 world is ``run``."""
         for rule, made in sorted(cases_by_rule().items()):
             family = GROUP1[rule]
             table = sc.read_verdicts(os.path.join(MACHINES, f"{family}.json"))
@@ -295,7 +295,7 @@ class RecordTests(unittest.TestCase):
                                  verdict.data_version, verdict.launches,
                                  verdict.repeats),
                                 (case_id, family, expect,
-                                 sorted(s.name for s in scenarios), "26.3", 5023,
+                                 sorted(s.name for s in scenarios), "26.4", 5136,
                                  pm.LAUNCHES, pm.REPEATS))
 
 

@@ -7,7 +7,7 @@ the protected ring, the name guards, the take-out and the exit status are
 that example's and held there; what is held here is what each adds -- the
 rule it makes and the arguments it hands on, its first line and its line
 after the result, written out literally -- over ``tests/machine_scene.py``'s
-5023 stone scene at the column (8, 8), where every one of them stands on an
+5136 stone scene at the column (8, 8), where every one of them stands on an
 interior site (``scenario.site_class`` not None).
 
 The verdict table is the shipped one, with a pass made here for each
@@ -16,7 +16,7 @@ shipped table has none for its layout: until the game's runs are vendored
 (``jebs``, ``vaults``, ``paintings``, ``bookkeys``), a pass made here stands
 in for each, and once they are, the shipped verdict is the one read. No
 number of the game's is in a pass made here, so what the proof line says
-after ``run, 26.3`` is not held.
+after ``run, 26.4`` is not held.
 
 For each example (one class each, over :class:`_Group5Case`):
 
@@ -25,7 +25,7 @@ For each example (one class each, over :class:`_Group5Case`):
   every other argument handed on, and a ``then`` line made by its ``use``;
   its default ``--name`` is its label hyphenated;
 * ``--write`` saves and accepts, saying its first line, its proof ``run,
-  26.3`` and its ``use`` line, and read back from disk the machine stands
+  26.4`` and its ``use`` line, and read back from disk the machine stands
   as its rule says at rest: ``verify == []`` and every cell, and its
   passage over the world as saved holds;
 * a second ``--write`` over itself, under another name with ``--y`` the
@@ -79,7 +79,7 @@ SHELF = "minecraft:bookshelf"
 PAINTING = "minecraft:painting"
 
 #: What the table says of each session here, first in its proof.
-RUN = "run, 26.3"
+RUN = "run, 26.4"
 
 #: The eight frames a pass made here covers.
 FRAMES = tuple((facing, mirrored)
@@ -284,7 +284,7 @@ class _Group5Case:
         self.assertIn(f": hash class {index}", self.FIRST)
 
     def test_a_write_says_its_proof_and_use_and_reads_back(self):
-        """``--write``: exit 0, its first line, the proof ``run, 26.3`` and
+        """``--write``: exit 0, its first line, the proof ``run, 26.4`` and
         its ``use`` line said, and last that it saved and accepted, the
         manifest accepted; read back from disk in a fresh load the machine
         stands as its rule says at rest -- ``verify`` finds nothing, and
@@ -500,7 +500,7 @@ class JebDoorExampleTests(_Group5Case, _PassageCase, MachineSceneCase):
                 f"site, which a verdict can cover"), first)
             self.assertTrue(err.startswith(
                 "error: machine 'jeb-door' has not been run in the game as "
-                "it would stand here -- static, 26.3: this site is seamed"),
+                "it would stand here -- static, 26.4: this site is seamed"),
                 err)
             self.assertEqual(regions(directory), before)
             # The first shift that keeps the door's box in the scene's
@@ -671,7 +671,7 @@ class PaintingDoorExampleTests(_Group5Case, _PassageCase, MachineSceneCase):
         self.assertEqual((code, err), (0, ""))
         lines = said.splitlines()
         self.assertEqual(lines[0], f"{self.FIRST}; {painting_door.STATIC}")
-        self.assertIn("proof: static, 26.3", said)
+        self.assertIn("proof: static, 26.4", said)
         rule = PaintingDoor(casing=STONE, low="bomb", high="plant")
         placed = self.placed(rule)
         self.assertEqual(placed.verify(MinecraftSave.load(directory),

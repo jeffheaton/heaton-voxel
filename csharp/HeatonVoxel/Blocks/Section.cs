@@ -5,7 +5,11 @@
 // section stores (repacked once, before 1.16, where the indices run on
 // across longs), a section of the world the chunk stores no blocks for --
 // they left out what was all air -- one entry of air, and their biomes
-// built from the chunk's numbered array.
+// built from the chunk's numbered array. BlockBiomes is whether the
+// section's biomes hold one entry a block, as a 26.4 chunk's do
+// (ChunkBlocks.BlockBiomesDataVersion), rather than one a 4x4x4 cell;
+// BiomesPending is why a 26.4 chunk has none to read yet, or null.
+// ChunkBlocks decides both for the chunk.
 
 using System.Collections.Generic;
 using HeatonVoxel.Nbt;
@@ -24,6 +28,7 @@ namespace HeatonVoxel.Blocks
         private readonly bool _runOn;
         private PalettedContainer<BlockState>? _blocks;
         private PalettedContainer<string>? _biomes;
+        private PalettedContainer<string>? _noiseBiomes;
         private int[]? _blockLight;
         private int[]? _skyLight;
 
@@ -32,7 +37,8 @@ namespace HeatonVoxel.Blocks
         /// container and never the biomes.</summary>
         public Section(TagCompound tag, bool modernStates = false,
                        string? legacy = null, string[]? legacyBiomes = null,
-                       bool runOn = false)
+                       bool runOn = false, bool blockBiomes = false,
+                       string? biomesPending = null)
         {
             _tag = tag;
             Y = Tag.AsInt(tag.Get("Y")
@@ -41,7 +47,27 @@ namespace HeatonVoxel.Blocks
             _readOnly = legacy;
             _legacyBiomes = legacyBiomes;
             _runOn = runOn;
+            BlockBiomes = blockBiomes;
+            BiomesPending = biomesPending;
         }
+
+        /// <summary>Whether <see cref="Biomes"/> holds one entry a block
+        /// (4096, in the blocks' own order) rather than one a 4x4x4 cell
+        /// (64): a 26.4 chunk's, by its DataVersion
+        /// (ChunkBlocks.BlockBiomesDataVersion).</summary>
+        public bool BlockBiomes { get; }
+
+        /// <summary>Why this section has no biomes to read yet, or null. A
+        /// 26.4 chunk has biomes a block only from the game's biomes step
+        /// on, which makes them from the noise biomes of the chunk and its
+        /// neighbors. Before it -- at status empty, structure_starts,
+        /// structure_references or noise_biomes, which is where the game's
+        /// upgrade leaves every chunk an older game saved -- what the
+        /// section stores under biomes, if anything, is the game's
+        /// placeholder, all plains, and <see cref="Biomes"/> is null rather
+        /// than answer it. Its <see cref="NoiseBiomes"/> are there to
+        /// read.</summary>
+        public string? BiomesPending { get; }
 
         internal TagCompound RawTag => _tag;
 
@@ -67,11 +93,18 @@ namespace HeatonVoxel.Blocks
             }
         }
 
-        /// <summary>Biome container at 4x4x4 resolution, or null.</summary>
+        /// <summary>Biome container, or null if the section has none to
+        /// read: at 4x4x4 resolution, 64 entries, before 26.4; one entry a
+        /// block, 4096 in the blocks' own order, from it
+        /// (<see cref="BlockBiomes"/>). Null where the section stores none,
+        /// and where the game has not made them yet
+        /// (<see cref="BiomesPending"/> says why).</summary>
         public PalettedContainer<string>? Biomes
         {
             get
             {
+                if (BiomesPending != null)
+                    return null;
                 if (_biomes == null)
                 {
                     TagCompound? tag;
@@ -82,10 +115,40 @@ namespace HeatonVoxel.Blocks
                     if (tag == null)
                         return null;
                     _biomes = new PalettedContainer<string>(
-                        tag, Packing.BiomesPerSection, Packing.MinBiomeBits,
-                        BiomeCodec.Instance, TagId.String, readOnly: _readOnly);
+                        tag, BlockBiomes ? Packing.BlocksPerSection : Packing.BiomesPerSection,
+                        Packing.MinBiomeBits, BiomeCodec.Instance, TagId.String,
+                        readOnly: _readOnly);
                 }
                 return _biomes;
+            }
+        }
+
+        /// <summary>The section's noise_biomes, one entry a 4x4x4 cell, read
+        /// only; null where it stores none. A 26.4 chunk keeps them from the
+        /// game's noise_biomes step to its features step, the input its
+        /// biomes step makes the chunk's biomes a block from, and the game's
+        /// upgrade moves every older section's biomes here. The library
+        /// reads them and never writes them: a write throws
+        /// ReadOnlyChunkException. An old chunk stores none.</summary>
+        public PalettedContainer<string>? NoiseBiomes
+        {
+            get
+            {
+                if (_noiseBiomes == null)
+                {
+                    if (_readOnly != null)
+                        return null;
+                    if (_tag.Get("noise_biomes") is not TagCompound tag)
+                        return null;
+                    _noiseBiomes = new PalettedContainer<string>(
+                        tag, Packing.BiomesPerSection, Packing.MinBiomeBits,
+                        BiomeCodec.Instance, TagId.String,
+                        readOnly: $"section Y={Y}'s noise_biomes are the game's "
+                                  + "generation input, read here and never written: its "
+                                  + "biomes step makes the chunk's biomes from them, and "
+                                  + "its features step drops them");
+                }
+                return _noiseBiomes;
             }
         }
 

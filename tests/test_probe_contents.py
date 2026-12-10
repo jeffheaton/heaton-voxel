@@ -62,7 +62,8 @@ import unittest
 from unittest import mock
 
 from fixtures import contents_cases
-from heaton_voxel.craft import block_facts, contents, item_registry, redstone
+from heaton_voxel.craft import block_facts, contents, redstone
+from heaton_voxel.craft import item_registry as _item_registry_read
 from heaton_voxel.nbt import (
     TAG_FLOAT,
     NBTError,
@@ -98,6 +99,66 @@ _REAL_WRITE_ALL = probe.write_all
 #: The games installed here, by version, with the DataVersion each
 #: ``version.json`` gives; ``26.3-copy`` is a second install of one game.
 _INSTALLED = {"26.1": 4786, "26.2": 4903, "26.3": 5023, "26.3-copy": 5023}
+
+
+class _RegistryAsRead:
+    """The item registry as a run whose newest game is DataVersion
+    ``newest`` would have written it, read off the committed one: its own
+    answers at each game it read up to ``newest``, the ids ``newest`` has,
+    and what each older game lacks of those. The game written in the test
+    below is two games, 26.2 and 26.3, and its gates are held to the
+    registry those two games would give, never to the committed one, which
+    moves to the newer game each update reads: so a game update changes
+    nothing here, so long as ``generate_item_registry.py`` still reads the
+    two (its ``--also``). It answers what the probe and this file ask of a
+    registry, and nothing else."""
+
+    def __init__(self, newest: int):
+        read = _item_registry_read
+        if newest not in read.VERSIONS:
+            raise AssertionError(f"the item registry was not read at DataVersion "
+                                 f"{newest}: rerun python tools/generate_item_registry.py "
+                                 f"with that game's --also")
+        dropped = {kind: sorted(name for name, last in read._LAST_HELD[kind].items()
+                                if last >= newest) for kind in read.KINDS}
+        if any(dropped.values()):
+            raise AssertionError(f"ids DataVersion {newest} had and the committed "
+                                 f"registry's game does not, whose stacks it cannot "
+                                 f"give: {dropped}")
+        self.DATA_VERSION = newest
+        self.GAME_VERSION = read.game_of(newest)
+        self.VERSIONS = tuple(version for version in read.VERSIONS if version <= newest)
+        self.KINDS = read.KINDS
+        self._newer = {kind: read.lacks(newest, kind) for kind in read.KINDS}
+        self.ITEM_IDS = read.ITEM_IDS - self._newer["item"]
+
+    def lacks(self, data_version: int, kind: str):
+        if data_version == self.DATA_VERSION:
+            return frozenset()
+        if data_version not in self.VERSIONS:
+            return None
+        return _item_registry_read.lacks(data_version, kind) - self._newer[kind]
+
+    def max_stack_size(self, item: str, data_version: int | None = None):
+        version = self.DATA_VERSION if data_version is None else data_version
+        if version not in self.VERSIONS or item in self._newer["item"]:
+            return None
+        return _item_registry_read.max_stack_size(item, version)
+
+
+#: The registry the game written here is held to: as read at its newest
+#: game, 26.3. ``setUpModule`` hands it to the probe for this module's run,
+#: and ``tearDownModule`` takes it back.
+item_registry = _RegistryAsRead(_INSTALLED["26.3"])
+_HANDED = mock.patch.object(probe, "item_registry", item_registry)
+
+
+def setUpModule():
+    _HANDED.start()
+
+
+def tearDownModule():
+    _HANDED.stop()
 
 
 def _installed(version):

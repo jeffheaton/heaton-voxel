@@ -75,7 +75,7 @@ family's fixture, and patch nothing:
   (:func:`vendored`), and that memo is held to the loaders it stands in
   for.
 * ``ShippedTests`` hold the writer to them: a write in each of the eight
-  frames, and the example's write, at ``run, 26.3``; and the line the
+  frames, and the example's write, at ``run, 26.4``; and the line the
   game ran, snapshotted at rest and at work, laid as the rule laid it and
   standing so at work under the shipped ``PLAYED``, as the static model
   settles it. The twin refused as failed, and a running switch read as
@@ -172,8 +172,8 @@ from heaton_voxel.world import MinecraftSave  # noqa: E402
 from tests.machine_scene import MachineSceneCase, regions  # noqa: E402
 from tests.test_blocks import SequenceAssertions  # noqa: E402
 
-#: The game's 26.3 DataVersion, which a layout that runs is stamped with.
-DATA_VERSION = 5023
+#: The game's 26.4 DataVersion, which a layout that runs is stamped with.
+DATA_VERSION = 5136
 
 #: The eight frames: the four facings, each mirrored or not.
 FACINGS = ("south", "west", "north", "east")
@@ -1220,7 +1220,7 @@ class WriteTests(_PatchedTables):
     """``Builder.machine`` writing the switch: in each of the eight frames
     at a site of the scene that is interior, at ``run`` where the patched
     table has its verdicts; the twin refused by its unreached lamp; and a
-    26.2 world refused, since the game ran it in 26.3 chunks."""
+    26.2 world refused, since the game ran it in 26.4 chunks."""
 
     SWITCH = LampSwitch(casing=STONE)
 
@@ -1296,7 +1296,7 @@ class WriteTests(_PatchedTables):
         drawn = b.rng.getstate()
         with self.assertRaises(Refused) as caught:
             b.machine(placed, doorstep=placed.world_cell((0, -1, -3)))
-        self.assertIn("static, 26.3: the world was last saved by DataVersion "
+        self.assertIn("static, 26.4: the world was last saved by DataVersion "
                       "4903", str(caught.exception))
         self.assertNothingWritten(directory, save, b, before=before,
                                   drawn=drawn)
@@ -2164,7 +2164,7 @@ class ExampleTests(_PatchedTables):
             "[(0, 0, -3), (0, 0, 12), (0, -66, 0), (0, 342, 0), (-2027, 0, "
             "0), (10572, 0, 0)] it stands on an interior site, which a "
             "verdict can cover"])
-        self.assertIn("static, 26.3", str(caught.exception))
+        self.assertIn("static, 26.4", str(caught.exception))
 
     def test_a_log_of_both_streams_says_the_class_before_the_refusal(self):
         """Run into one log, as a report or CI captures a run, stdout is
@@ -2225,12 +2225,12 @@ class ExampleTests(_PatchedTables):
 # --------------------------------------------------------------------------
 
 #: Where the game's answers for the switch and its twin are vendored, by
-#: ``python tools/probe_machines.py --version 26.3 --rule LampSwitch``.
+#: ``python tools/probe_machines.py --version 26.4 --rule LampSwitch``.
 AMENITIES = os.path.join(_ROOT, "fixtures", "machines", "amenities.json")
 
 #: What a pin that no longer holds says: how to run the family again.
 RERUN = ("to run the family again: python tools/probe_machines.py --version "
-         "26.3 --rule LampSwitch")
+         "26.4 --rule LampSwitch")
 
 #: The twin's failure, the same in every frame since it is said in the
 #: cells its scenario was written in: four ticks after the lever's pull,
@@ -2351,7 +2351,7 @@ class ProofTests(MachineSceneCase):
              corner) -> Proof:
         """What the writer looks up for ``made`` placed facing ``facing``,
         mirrored or not, the low corner of its cells at ``corner``, in a
-        26.3 world before it reads a chunk: ``proof_of`` over the shipped
+        26.4 world before it reads a chunk: ``proof_of`` over the shipped
         table, called as ``Builder.machine`` calls it."""
         placed = placed_at(made, facing, mirrored, corner)
         self.assertEqual(placed.corner(), tuple(corner))
@@ -2471,11 +2471,11 @@ class ProofTests(MachineSceneCase):
                 self.assertEqual(proven.VERDICTS.get(pin), table[pin],
                                  "the shipped table answers as the fixture")
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION),
-                         ("26.3", DATA_VERSION))
+                         ("26.4", DATA_VERSION))
 
     def test_the_switch_is_run_at_classes_0_137_and_255_in_every_frame(self):
         """At an interior site of hash class 0, 137 and 255, in each of the
-        eight frames, the switch is ``run, 26.3``: its verdict at that
+        eight frames, the switch is ``run, 26.4``: its verdict at that
         frame covers every class, and names the site's."""
         made = self.SWITCH.circuit()
         for facing, mirrored in FRAMES:
@@ -2490,10 +2490,10 @@ class ProofTests(MachineSceneCase):
                         (found.level, found.game, found.facing, found.mirrored,
                          found.digest, found.site_class, found.classes,
                          found.scenarios, found.failed),
-                        ("run", "26.3", facing, mirrored, LAYOUT_DIGEST,
+                        ("run", "26.4", facing, mirrored, LAYOUT_DIGEST,
                          index, 256, ("on_off",), None), str(found))
                     self.assertTrue(str(found).startswith(
-                        f"run, 26.3: the game ran this exact layout "
+                        f"run, 26.4: the game ran this exact layout "
                         f"{turn_words(facing, mirrored)}, "), str(found))
 
     def test_each_switch_verdict_ran_its_scenario_at_every_class(self):
@@ -2516,7 +2516,7 @@ class ProofTests(MachineSceneCase):
                                  ((asked.name,), (asked.digest(),)), RERUN)
                 self.assertEqual((verdict.rule, verdict.family, verdict.game,
                                   verdict.data_version),
-                                 ("lamp_switch", "amenities", "26.3",
+                                 ("lamp_switch", "amenities", "26.4",
                                   DATA_VERSION))
 
     def test_every_verdicts_placed_is_the_turned_layouts(self):
@@ -2620,14 +2620,14 @@ class ProofTests(MachineSceneCase):
             f"lamp_switch facing south, layout {pin[:12]}...: no verdict "
             f"pins this layout, so nothing in the game has run it at any "
             f"frame; to run it: python tools/probe_machines.py --version "
-            f"26.3 --rule lamp_switch")
+            f"26.4 --rule lamp_switch")
         for facing, mirrored in FRAMES:
             with self.subTest(facing=facing, mirrored=mirrored):
                 self.assertIsNone(verdict_for(pin, facing, mirrored))
                 self.assertEqual(
                     str(self.look(moved, facing, mirrored,
                                   interior_site(137))),
-                    f"static, 26.3: nothing here has run this layout in the "
+                    f"static, 26.4: nothing here has run this layout in the "
                     f"game (layout {pin[:12]}...)")
         directory, save = self.scene()
         b = Builder(save)
@@ -2636,7 +2636,7 @@ class ProofTests(MachineSceneCase):
         drawn = b.rng.getstate()
         with self.assertRaises(Refused) as caught:
             b.machine(placed, doorstep=placed.world_cell((0, -1, -3)))
-        self.assertIn(f"static, 26.3: nothing here has run this layout in "
+        self.assertIn(f"static, 26.4: nothing here has run this layout in "
                       f"the game (layout {pin[:12]}...). Run it with "
                       f"tools/probe_machines.py, or pass proof='static'",
                       str(caught.exception))
@@ -2698,7 +2698,7 @@ class ProofTests(MachineSceneCase):
 class ShippedTests(MachineSceneCase):
     """The writer over the shipped ``proven.py``, nothing patched: the
     switch written in each of the eight frames, and by the example, at
-    ``run, 26.3``; and the line as the game ran it, at rest and at work,
+    ``run, 26.4``; and the line as the game ran it, at rest and at work,
     held to the rule, to the static model and to the shipped play table.
     The twin refused as failed whatever ``proof=`` says, and a running
     switch the writer finds standing, are ``tests/test_machine.py``'s
@@ -2713,10 +2713,10 @@ class ShippedTests(MachineSceneCase):
     #: room for the switch every way, at an interior site in every frame.
     AT = WriteTests.AT
 
-    def test_every_frame_is_written_at_run_26_3(self):
-        """Each of the eight frames, at an interior site of a 26.3 scene,
+    def test_every_frame_is_written_at_run_26_4(self):
+        """Each of the eight frames, at an interior site of a 26.4 scene,
         is written by ``Builder.machine`` at its default proof: its lookup
-        in the shipped table is ``run, 26.3``, at every class and this
+        in the shipped table is ``run, 26.4``, at every class and this
         site's, its 22 line cells written on the scene's own stone."""
         for frame in frames(self.AT):
             with self.subTest(frame=frame):
@@ -2730,16 +2730,16 @@ class ShippedTests(MachineSceneCase):
                 found = result.proof
                 self.assertEqual((found.level, found.game, found.site_class,
                                   found.classes, found.digest),
-                                 ("run", "26.3", index, 256, LAYOUT_DIGEST))
+                                 ("run", "26.4", index, 256, LAYOUT_DIGEST))
                 self.assertTrue(str(found).startswith(
-                    f"run, 26.3: the game ran this exact layout "
+                    f"run, 26.4: the game ran this exact layout "
                     f"{turn_words(frame.facing, frame.mirrored)}, "),
                     str(found))
                 self.assertEqual((result.written, result.already), (22, 22))
 
-    def test_the_examples_write_is_at_run_26_3(self):
+    def test_the_examples_write_is_at_run_26_4(self):
         """``examples/lamp_switch.py`` writes the switch at its default
-        proof, which the shipped table gives as ``run, 26.3`` at its site
+        proof, which the shipped table gives as ``run, 26.4`` at its site
         of class 1; it prints that proof, finds nothing, saves and
         accepts, and the switch read back from disk stands as planned."""
         directory, _ = self.scene()
@@ -2748,9 +2748,9 @@ class ShippedTests(MachineSceneCase):
                                 out=printed.append)
         proof = found["result"].proof
         self.assertEqual((proof.level, proof.game, proof.site_class,
-                          proof.classes), ("run", "26.3", 1, 256))
+                          proof.classes), ("run", "26.4", 1, 256))
         self.assertTrue(str(proof).startswith(
-            "run, 26.3: the game ran this exact layout facing south, "),
+            "run, 26.4: the game ran this exact layout facing south, "),
             str(proof))
         self.assertTrue(any(f"\nproof: {proof}\n" in said for said in printed),
                         "describe() prints the proof line")

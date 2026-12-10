@@ -64,9 +64,11 @@ namespace HeatonVoxel.World
     }
 
     /// <summary>What a <c>FillBiome</c> managed to do. Deliberately separate
-    /// from FillResult rather than reusing it: biomes are stored per 4x4x4
-    /// cell, so every count here is in cells, and naming them BlocksFilled
-    /// would understate the affected volume by a factor of 64.</summary>
+    /// from FillResult rather than reusing it: a fill writes whole 4x4x4
+    /// cells, so every count here is in cells, and naming them BlocksFilled
+    /// would understate the affected volume by a factor of 64. That holds
+    /// in a 26.4 chunk too, which stores a biome a block: the fill writes
+    /// each covered cell's 64 blocks, and counts the cell once.</summary>
     public sealed class BiomeFillResult
     {
         public int CellsFilled;
@@ -75,8 +77,9 @@ namespace HeatonVoxel.World
         public readonly List<(int X, int Z)> MissingChunks = new List<(int, int)>();
         public readonly List<((int X, int Z) Chunk, string Reason)> UnreadableChunks =
             new List<((int, int), string)>();
-        /// <summary>Cells in sections this chunk does not store, or that
-        /// carry no biome container at all.</summary>
+        /// <summary>Cells in sections this chunk does not store, that carry
+        /// no biome container at all, or whose biomes a 26.4 chunk has not
+        /// made yet.</summary>
         public int CellsOutOfRange;
         /// <summary>The block-coordinate box actually written, cell-aligned.
         /// The box asked for is in block coordinates, but the smallest thing

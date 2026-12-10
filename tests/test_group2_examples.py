@@ -7,9 +7,9 @@ the protected ring, the name guards, the take-out and the exit status are
 that example's and held there; what is held here is what each adds -- the
 rule it makes and the arguments it hands on, its first line and its line
 after the result, written out literally -- and that each session, over
-``tests/machine_scene.py``'s 5023 stone scene at the column (8, 8), reads
+``tests/machine_scene.py``'s 5136 stone scene at the column (8, 8), reads
 the shipped verdict table as the writer does, nothing patched: ``proof:
-run, 26.3``. Every positional machine laid here stands at an interior site
+run, 26.4``. Every positional machine laid here stands at an interior site
 (``scenario.site_class`` not None), but the one the 3x3's seam test lays
 on purpose.
 
@@ -21,7 +21,7 @@ For each example (one class each, over :class:`_Group2Case`):
   -- for the three with a passage, walking it over a fresh read of the
   world it was handed, in the session's dimension; its default ``--name``
   is its label hyphenated;
-* a dry run exits 0, says its first line, the proof ``run, 26.3``, its
+* a dry run exits 0, says its first line, the proof ``run, 26.4``, its
   ``use`` line and that nothing was saved, and leaves the world's files
   byte for byte;
 * ``--write`` saves and accepts, and read back from disk the machine
@@ -78,7 +78,7 @@ IRON = "minecraft:iron_trapdoor"
 OAK = "minecraft:oak_trapdoor"
 
 #: What the shipped table says of each session here, first in its proof.
-RUN = "run, 26.3"
+RUN = "run, 26.4"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -86,7 +86,7 @@ DRY = "dry run: nothing was saved"
 #: How the writer's refusal of a layout the game has not run begins, after
 #: the machine's name.
 NOT_RUN = ("has not been run in the game as it would stand here -- static, "
-           "26.3: ")
+           "26.4: ")
 
 
 def _site(placed):

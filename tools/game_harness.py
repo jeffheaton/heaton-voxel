@@ -823,7 +823,7 @@ def log_faults(path: str, memory: str) -> list[str]:
     return []
 
 
-def run(cases, version: str = "26.3", *, tests: str | None = None,
+def run(cases, version: str = "26.4", *, tests: str | None = None,
         repeat: int = 1, seed: str | None = None, keep: bool = False,
         timeout: float = TIMEOUT, memory: str = "4G",
         environments: dict | None = None) -> HarnessRun:

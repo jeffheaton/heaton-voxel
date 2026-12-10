@@ -3,7 +3,8 @@
 shipped ``proven.py``, composed from ``fixtures/machines/sorters.json``
 and ``fixtures/machines/doors.json``, which ``python
 tools/probe_machines.py --version 26.3 --family doors`` and ``--family
-sorters`` vendored on 2026-11-29, nothing patched.
+sorters`` vendored on 2026-11-29 and ``--version 26.4 --all`` vendored
+again in 26.4, nothing patched.
 
 The four samples are the catalog's: the sorter of one, two and three kinds
 (``ItemSorter.SAMPLE[:n]``) and the door, each on stone, the door's leaves
@@ -12,14 +13,14 @@ turned round and the door with its lower west piston not sticky.
 
 * ``ProofTests`` hold ``proof_of`` over the shipped tables, called as the
   writer calls it, for each sample placed so the low corner of its cells
-  is the site asked about: ``run, 26.3`` in every frame at interior sites
+  is the site asked about: ``run, 26.4`` in every frame at interior sites
   of hash classes 0, 137 and 255, the verdict there passing the sample's
   one scenario at every class; and ``static`` at a seamed residue the game
   did not run at, naming every shift onto an interior site, while each of
   the sixteen seamed residues it did run at is ``run``.
 * ``WriteTests`` hold ``Builder.machine`` writing each sample into a stone
   scene at its default proof, in two frames, one of them mirrored, every
-  frame written by one sample or another: ``run, 26.3`` at the site's
+  frame written by one sample or another: ``run, 26.4`` at the site's
   class, every cell as planned and every block entity its rule's, standing
   at rest; ``finish()`` changes no cell of it, finds no fault, finds it at
   rest, and says what the static checks do not judge of its net -- the
@@ -34,7 +35,7 @@ turned round and the door with its lower west piston not sticky.
   default proof in the proof's words, nothing written. And the sorter's
   tiles: a fourth kind is no longer refused as the sorter is made, and
   under the shipped verdicts and a tiling table made here from them -- the
-  table ``python tools/probe_machines.py --version 26.3 --family sorters``
+  table ``python tools/probe_machines.py --version 26.4 --family sorters``
   records once its records carry their tiling -- a sorter of four kinds is
   written at ``tiled`` and one of another kind or order at
   ``equivalent``, left as written through ``finish()``; with no tiling in
@@ -67,8 +68,8 @@ from heaton_voxel.craft.geometry import Frame
 from heaton_voxel.nbt import NBTError
 from tests.machine_scene import FLOOR, MachineSceneCase, regions
 
-#: The DataVersion of a 26.3 world, which the scenes' level.dat names.
-DATA_VERSION = 5023
+#: The DataVersion of a 26.4 world, which the scenes' level.dat names.
+DATA_VERSION = 5136
 
 STONE = "minecraft:stone"
 
@@ -172,7 +173,7 @@ def turn_words(facing: str, mirrored: bool) -> str:
 def rerun(rule: str) -> str:
     """The command that runs a rule's family again."""
     return (f"to run the family again: python tools/probe_machines.py "
-            f"--version 26.3 --rule {rule}")
+            f"--version 26.4 --rule {rule}")
 
 
 def write(b: Builder, placed: Circuit, **kwargs):
@@ -191,7 +192,7 @@ def texts(cells) -> list:
 
 class ProofTests(unittest.TestCase):
     """``proof_of`` over the shipped tables for each sample, as the writer
-    looks one up before it reads a chunk of a 26.3 world. A layout no
+    looks one up before it reads a chunk of a 26.4 world. A layout no
     verdict pins at a frame fails by name, with the command that runs it
     (``scenario.pin_message``)."""
 
@@ -216,7 +217,7 @@ class ProofTests(unittest.TestCase):
     def look(self, made: Circuit, facing: str, mirrored: bool, corner):
         """What the writer looks up for ``made`` placed facing ``facing``,
         mirrored or not, the low corner of its cells at ``corner``, in a
-        26.3 world before it reads a chunk: ``proof_of`` over the shipped
+        26.4 world before it reads a chunk: ``proof_of`` over the shipped
         tables, handed the placed circuit's digests (:func:`turned_once`)
         and the site."""
         layout, placed, klass, placed_class, size, _ = turned_once(made, facing, mirrored)
@@ -227,7 +228,7 @@ class ProofTests(unittest.TestCase):
 
     def test_each_sample_is_run_at_classes_0_137_and_255_in_every_frame(self):
         """At an interior site of hash class 0, 137 and 255, in each of the
-        eight frames, each of the four samples is ``run, 26.3``: its verdict
+        eight frames, each of the four samples is ``run, 26.4``: its verdict
         at that frame, its family's, passed its one scenario at every class,
         its placed layout the one the frame lays, and the lookup names the
         site's class."""
@@ -242,7 +243,7 @@ class ProofTests(unittest.TestCase):
                          verdict.positional, verdict.rule, verdict.family,
                          verdict.scenarios, verdict.game, verdict.data_version),
                         ("pass", None, proven.ALL_CLASSES, True, rule, family,
-                         (scenario,), "26.3", DATA_VERSION))
+                         (scenario,), "26.4", DATA_VERSION))
                     self.assertEqual(verdict.placed, made.turned(
                         Frame((0, 0, 0), facing, mirrored=mirrored)).placed_digest(),
                         rerun(type(sample).__name__))
@@ -265,10 +266,10 @@ class ProofTests(unittest.TestCase):
                             (found.level, found.game, found.facing, found.mirrored,
                              found.digest, found.site_class, found.classes,
                              found.scenarios, found.failed),
-                            ("run", "26.3", facing, mirrored, made.layout_digest(),
+                            ("run", "26.4", facing, mirrored, made.layout_digest(),
                              index, 256, (scenario,), None), str(found))
                         self.assertTrue(str(found).startswith(
-                            f"run, 26.3: the game ran this exact layout "
+                            f"run, 26.4: the game ran this exact layout "
                             f"{turn_words(facing, mirrored)}, "), str(found))
 
     def test_a_seamed_site_it_did_not_run_at_is_static(self):
@@ -330,8 +331,8 @@ class WriteTests(MachineSceneCase):
     def test_each_sample_is_written_at_run_and_left_as_written_through_finish(self):
         """Each of the four samples, in its two frames of
         :data:`SAMPLE_FRAMES` -- every frame written by one sample or
-        another -- at an interior site of a 26.3 scene: written by ``Builder.machine`` at its
-        default proof, ``run, 26.3`` at the site's class, the game having
+        another -- at an interior site of a 26.4 scene: written by ``Builder.machine`` at its
+        default proof, ``run, 26.4`` at the site's class, the game having
         run its one scenario at every class; every one of its cells written
         or found standing -- the floor course's stone the door's sill and
         the sorter's plinth stand in -- none cleared, every block entity its
@@ -359,7 +360,7 @@ class WriteTests(MachineSceneCase):
                         (found.level, found.game, found.facing, found.mirrored,
                          found.digest, found.site_class, found.classes,
                          found.scenarios, found.failed),
-                        ("run", "26.3", facing, mirrored,
+                        ("run", "26.4", facing, mirrored,
                          sample.circuit().layout_digest(), index, 256, (scenario,),
                          None), str(found))
                     planned = placed.world_cells()
@@ -410,7 +411,7 @@ class WriteTests(MachineSceneCase):
                     rule, facing, mirrored, twin.layout_digest())))
                 self.assertEqual((shipped.outcome, shipped.rule, shipped.family,
                                   shipped.classes, shipped.game),
-                                 ("fail", rule, family, proven.ALL_CLASSES, "26.3"))
+                                 ("fail", rule, family, proven.ALL_CLASSES, "26.4"))
                 self.assertTrue(shipped.failed.startswith(TWIN_FAILED[rule]),
                                 shipped.failed)
                 placed = twin.turned(Frame(AT, facing, mirrored=mirrored))

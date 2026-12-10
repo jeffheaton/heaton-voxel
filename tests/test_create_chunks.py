@@ -1,14 +1,15 @@
 """Chunks built from nothing, held to the chunks the game builds.
 
 ``empty_chunk`` makes a finished chunk of air the way the game writes one,
-and these hold it to the game's own finished chunks in both fixtures -- 26.2
-in ``fixtures/r.-1.0.mca``, 26.3 in ``fixtures/modern/`` -- key for key, in
-the game's order, type for type, an all-air section tag for tag. Then
+and these hold it to the game's own finished chunks in all three fixtures --
+26.2 in ``fixtures/r.-1.0.mca``, 26.3 in ``fixtures/modern/`` and 26.4 in
+``fixtures/v26_4/`` -- key for key, in the game's order, type for type, an
+all-air section tag for tag, a section of one biome tag for tag. Then
 ``create_chunks`` over a copy of each: it builds only where the world has no
 chunk, names what it leaves, makes the region files and the dimension it
-needs, stamps the world's own DataVersion (26.3's for a newer world), and
-what it builds saves, reloads and takes a build like any chunk the game
-made.
+needs, stamps the newest DataVersion read off the game not newer than the
+world's (its own for each of the three, 26.4's for a newer world), and what
+it builds saves, reloads and takes a build like any chunk the game made.
 """
 
 from __future__ import annotations
@@ -24,11 +25,14 @@ sys.path.insert(0, _ROOT)
 
 from heaton_voxel import nbt  # noqa: E402
 from heaton_voxel.blocks import (  # noqa: E402
+    BLOCK_BIOMES_DATA_VERSION,
+    EMPTY_CHUNK_DATA_VERSIONS,
     EMPTY_CHUNK_MAX_DATA_VERSION,
     EMPTY_CHUNK_MIN_DATA_VERSION,
     MODERN_STATE_DATA_VERSION,
     Blocks,
     empty_chunk,
+    empty_chunk_stamp,
 )
 from heaton_voxel.nbt import NBT, NBTError, TagCompound, TagInt, TagList  # noqa: E402
 from heaton_voxel.world import END, NETHER, OVERWORLD, MinecraftSave  # noqa: E402
@@ -40,17 +44,25 @@ WORLDS = {
     4903: (os.path.join(FIXTURES, "r.-1.0.mca"), os.path.join(FIXTURES, "level.dat")),
     5023: (os.path.join(FIXTURES, "modern", "r.-1.0.mca"),
            os.path.join(FIXTURES, "modern", "level.dat")),
+    5136: (os.path.join(FIXTURES, "v26_4", "r.-1.0.mca"),
+           os.path.join(FIXTURES, "v26_4", "level.dat")),
 }
+
+
+def _game_chunks(version: int) -> list[TagCompound]:
+    """Every finished chunk the game wrote at ``version``, in key order;
+    its status read as the library reads it, by the chunk's DataVersion."""
+    region = NBT.load(WORLDS[version][0])
+    found = [region.chunks[key].data for key in sorted(region.chunks)]
+    return [data for data in found if data is not None and Blocks(data).finished]
 
 
 def _game_chunk(version: int) -> TagCompound:
     """A finished chunk the game wrote at ``version``."""
-    region = NBT.load(WORLDS[version][0])
-    for key in sorted(region.chunks):
-        data = region.chunks[key].data
-        if data is not None and str(data.get("Status")) == "minecraft:full":
-            return data
-    raise AssertionError(f"no finished chunk in the {version} fixture")
+    chunks = _game_chunks(version)
+    if not chunks:
+        raise AssertionError(f"no finished chunk in the {version} fixture")
+    return chunks[0]
 
 
 def _shape(tag):
@@ -129,6 +141,51 @@ class EmptyChunkShapeTests(unittest.TestCase):
                 self.assertEqual(nbt.encode(TagCompound({"v": ours["sections"][-1]["block_states"]})),
                                  nbt.encode(TagCompound({"v": top["block_states"]})))
                 self.assertEqual(int(ours["sections"][-1]["Y"]), int(top["Y"]))
+
+    def test_the_fixtures_are_the_versions_read(self):
+        self.assertEqual(tuple(WORLDS), EMPTY_CHUNK_DATA_VERSIONS)
+        self.assertEqual((EMPTY_CHUNK_MIN_DATA_VERSION, EMPTY_CHUNK_MAX_DATA_VERSION),
+                         (4903, 5136))
+        for version in WORLDS:
+            with self.subTest(version=version):
+                self.assertEqual(int(_game_chunk(version)["DataVersion"]), version)
+                level = NBT.load(WORLDS[version][1])
+                self.assertEqual(int(level.root["Data"]["DataVersion"]), version)
+
+    def test_the_status_is_under_the_name_the_game_reads(self):
+        # 26.4's MoveNoiseBiomesFix renamed it, and the game's hash map put
+        # the new name last where the old one stood first
+        for version in WORLDS:
+            with self.subTest(version=version):
+                ours = self.built(version)
+                renamed = version >= BLOCK_BIOMES_DATA_VERSION
+                self.assertEqual(list(ours)[-1 if renamed else 0],
+                                 "status" if renamed else "Status")
+                self.assertNotIn("Status" if renamed else "status", ours)
+                self.assertEqual(Blocks(ours).status, "minecraft:full")
+
+    def test_a_section_of_one_biome_is_the_game_s_section_of_one_biome(self):
+        # Stored the same at either resolution: the palette alone. Each
+        # fixture's first finished chunk holding such a section, with ours
+        # built under its biome
+        for version in WORLDS:
+            with self.subTest(version=version):
+                game = next(
+                    section["biomes"]
+                    for data in _game_chunks(version) for section in data["sections"]
+                    if "biomes" in section and "data" not in section["biomes"])
+                biome = str(game["palette"][0])
+                ours = empty_chunk(0, 0, data_version=version, min_section=-4,
+                                   max_section=19, biome=biome)
+                for section in ours["sections"]:
+                    self.assertEqual(nbt.encode(TagCompound({"v": section["biomes"]})),
+                                     nbt.encode(TagCompound({"v": game})))
+                chunk = Blocks(ours)
+                self.assertEqual(chunk.block_biomes, version >= BLOCK_BIOMES_DATA_VERSION)
+                self.assertEqual(len(chunk.sections[0].biomes.indices()),
+                                 4096 if chunk.block_biomes else 64)
+                self.assertEqual({chunk.get_biome(x, y, z) for x in (0, 7, 15)
+                                  for y in (-64, 0, 319) for z in (0, 9, 15)}, {biome})
 
     def test_it_is_finished_unlit_and_air_throughout(self):
         for version in WORLDS:
@@ -216,14 +273,25 @@ class CreateChunksTests(unittest.TestCase):
         dim = self.save.dimension(OVERWORLD)
         self.assertEqual(dim.section_range(), (-4, 19))
 
-    def test_the_stamp_is_the_world_s_own_or_26_3_s(self):
+    def test_the_stamp_is_the_newest_read_not_newer_than_the_world(self):
         result = self.save.create_chunks((640, 0, 640), (640, 0, 640))
         self.assertEqual(result.data_version, 4903)
-        newer = _world(4903)
-        self.addCleanup(shutil.rmtree, newer, ignore_errors=True)
-        _restamp(newer, 5100)
-        built = MinecraftSave.load(newer).create_chunks((640, 0, 640), (640, 0, 640))
-        self.assertEqual(built.data_version, EMPTY_CHUNK_MAX_DATA_VERSION)
+        # a world between two games read, or past the last, takes the one
+        # before it, which the game upgrades on load: never a version no
+        # finished chunk of has been read
+        for world, stamped in ((4950, 4903), (5100, 5023), (5116, 5023),
+                               (5200, EMPTY_CHUNK_MAX_DATA_VERSION)):
+            with self.subTest(world=world):
+                self.assertEqual(empty_chunk_stamp(world), stamped)
+                newer = _world(4903)
+                self.addCleanup(shutil.rmtree, newer, ignore_errors=True)
+                _restamp(newer, world)
+                built = MinecraftSave.load(newer).create_chunks((640, 0, 640), (640, 0, 640))
+                self.assertEqual(built.data_version, stamped)
+        for version in EMPTY_CHUNK_DATA_VERSIONS:
+            self.assertEqual(empty_chunk_stamp(version), version)
+        with self.assertRaisesRegex(NBTError, "older than the oldest finished chunk"):
+            empty_chunk_stamp(EMPTY_CHUNK_MIN_DATA_VERSION - 1)
         older = _world(4903)
         self.addCleanup(shutil.rmtree, older, ignore_errors=True)
         _restamp(older, 4440)
@@ -238,6 +306,38 @@ class CreateChunksTests(unittest.TestCase):
         self.assertEqual((result.chunks_created, result.data_version), (1, 5023))
         palette = save.dimension().chunk(-26, 0).data["sections"][0]["block_states"]["palette"]
         self.assertEqual(list(palette), ["minecraft:air"])     # the bare-id codec
+
+    def test_a_26_4_world_gets_26_4_chunks(self):
+        directory = _world(5136)
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        save = MinecraftSave.load(directory)
+        result = save.create_chunks((-416, 0, 0), (-401, 0, 15), biome="minecraft:taiga")
+        self.assertEqual((result.chunks_created, result.data_version), (1, 5136))
+        data = save.dimension().chunk(-26, 0).data
+        self.assertEqual(data["status"], "minecraft:full")
+        self.assertNotIn("Status", data)
+        built = save.dimension().blocks(-26, 0)
+        self.assertTrue(built.finished and built.block_biomes and built.modern_states)
+        self.assertEqual(built.get_biome(5, 70, 11), "minecraft:taiga")
+        self.assertEqual(len(built.sections[4].biomes.indices()), 4096)
+        save.fill((-410, 62, 2), (-404, 62, 8), "minecraft:stone")
+        save.set_biome(-410, 63, 2, "minecraft:river")     # the cell's 64 blocks
+        save.rebuild_heightmaps((-416, 0, 0), (-401, 0, 15))
+        save.save()
+        path = os.path.join(directory, "dimensions", "minecraft", "overworld",
+                            "region", "r.-1.0.mca")
+        with open(path, "rb") as handle:
+            self.assertEqual(NBT.load(path).to_bytes(), handle.read())
+        again = MinecraftSave.load(directory)
+        self.assertEqual(again.dimension().chunk_status(-26, 0), "minecraft:full")
+        self.assertEqual(again.surface_y(-407, 5), 62)
+        # the cell is x -412..-409, y 60..63, z 0..3
+        self.assertEqual(again.get_biome(-409, 60, 3), "minecraft:river")
+        self.assertEqual(again.get_biome(-408, 60, 3), "minecraft:taiga")
+        self.assertEqual(again.get_biome(-409, 64, 3), "minecraft:taiga")
+        # the game's own chunks beside it are left as it found them
+        self.assertEqual(again.dimension().chunk_status(-31, 0), "minecraft:full")
+        self.assertEqual(int(again.dimension().chunk(-31, 0).data["DataVersion"]), 5136)
 
     def test_one_chunk_is_refused_where_one_stands(self):
         dim = self.save.dimension(OVERWORLD)

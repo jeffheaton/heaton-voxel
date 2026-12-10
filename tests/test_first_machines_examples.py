@@ -8,7 +8,7 @@ rule it makes and the arguments it hands on, its first line and its line
 after the result, written out literally -- and that each session, over a
 stone scene (``tests/machine_scene.py``) at an interior site, reads the
 shipped verdict table as the writer does, nothing patched: ``proof: run,
-26.3``.
+26.4``.
 
 * ``ItemSorterExampleTests``: its session is the lamp switch's, with no
   doorstep, its rule ``ItemSorter(ItemSorter.SAMPLE[:kinds], casing=)``,
@@ -58,7 +58,7 @@ STONE = "minecraft:stone"
 SMOOTH = "minecraft:smooth_stone"
 
 #: What the shipped table says of each session here, first in its proof.
-RUN = "run, 26.3"
+RUN = "run, 26.4"
 
 
 class _ExampleCase(MachineSceneCase):
@@ -111,7 +111,7 @@ class _ExampleCase(MachineSceneCase):
             self.assertIsNotNone(json.load(handle).get("accepted"))
 
     def assertRun(self, result):
-        """The session's proof is the shipped table's ``run`` at 26.3."""
+        """The session's proof is the shipped table's ``run`` at 26.4."""
         self.assertEqual(result.proof.level, "run")
         self.assertTrue(str(result.proof).startswith(RUN), str(result.proof))
         self.assertIn(f"proof: {RUN}", result.describe())

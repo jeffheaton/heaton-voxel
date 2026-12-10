@@ -9,9 +9,9 @@ rule it makes and the arguments it hands on, its doorstep at each count,
 its first line and its line after the result, written out literally where
 it names world cells and read from the rule's own ``describe()`` where it
 says what is by hand -- and that each session, over
-``tests/machine_scene.py``'s 5023 stone scene at the column (8, 8), reads
+``tests/machine_scene.py``'s 5136 stone scene at the column (8, 8), reads
 the shipped verdict table as the writer does, nothing patched: ``proof:
-run, 26.3`` at the counts the game ran and ``proof: tiled, 26.3`` at four.
+run, 26.4`` at the counts the game ran and ``proof: tiled, 26.4`` at four.
 Both farms are positional, and every site either is laid at here is an
 interior one (``scenario.site_class`` not None) at every count it is laid
 at.
@@ -22,14 +22,14 @@ For each example (one class each, over :class:`_Group3Case`):
   function making the rule of its arguments, its label, its doorstep for
   the count asked, every other argument handed on, and a ``then`` line
   made by its ``use``; its default ``--name`` is its label hyphenated;
-* a dry run exits 0, says its first line, the proof ``run, 26.3``, its
+* a dry run exits 0, says its first line, the proof ``run, 26.4``, its
   ``use`` line and that nothing was saved, and leaves the world's files
   byte for byte;
 * ``--write`` saves and accepts, and read back from disk the machine
   stands as its rule says at rest: ``verify == []`` and every cell;
 * one refusal exits 2 in the writer's words -- a casing the game did not
   run -- the world as it was;
-* at four units a dry run exits 0 at ``proof: tiled, 26.3``;
+* at four units a dry run exits 0 at ``proof: tiled, 26.4``;
 * its ``use`` line names the world cells of what it speaks of in another
   frame, and ends with the rule's own ``describe()``.
 
@@ -75,8 +75,8 @@ PLANKS = "minecraft:oak_planks"
 
 #: What the shipped table says of each session here at a count it ran,
 #: first in its proof, and at four units.
-RUN = "run, 26.3"
-TILED = "tiled, 26.3"
+RUN = "run, 26.4"
+TILED = "tiled, 26.4"
 
 #: What a dry run says last.
 DRY = "dry run: nothing was saved"
@@ -84,7 +84,7 @@ DRY = "dry run: nothing was saved"
 #: How the writer's refusal of a layout the game has not run begins, after
 #: the machine's name.
 NOT_RUN = ("has not been run in the game as it would stand here -- static, "
-           "26.3: nothing here has run this layout in the game")
+           "26.4: nothing here has run this layout in the game")
 
 
 def _site(placed):

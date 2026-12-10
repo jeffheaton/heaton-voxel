@@ -1298,6 +1298,15 @@
     },
     {
      "copy": "c085",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c085",
      "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
      "observed": "minecraft:daylight_detector[inverted=false,power=0]",
@@ -1306,65 +1315,36 @@
      "tick": 21
     },
     {
-     "copy": "c085",
-     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #7 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
      "copy": "c122",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 4,
      "scenario": "midnight",
      "tick": 21
+    },
+    {
+     "copy": "c122",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 4,
+     "scenario": "midnight",
+     "tick": null
     }
    ],
    "groups": [
-    {
-     "classes": [
-      85,
-      88
-     ],
-     "copies": 2,
-     "executions": [
-      [
-       1,
-       3
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
-    },
     {
      "classes": [
       11,
       14,
       48,
       51,
-      122,
-      159,
+      85,
       196,
       233
      ],
-     "copies": 8,
+     "copies": 7,
      "executions": [
       [
        1,
@@ -1376,11 +1356,7 @@
       ],
       [
        1,
-       4
-      ],
-      [
-       1,
-       5
+       3
       ],
       [
        2,
@@ -1401,6 +1377,30 @@
      ],
      "seams": [],
      "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
+    },
+    {
+     "classes": [
+      88,
+      122,
+      159
+     ],
+     "copies": 3,
+     "executions": [
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "f2deb448cb35f6e305e23438935d99d10b9b7c6dc3dab0288d5416ec21d92180"
     }
    ],
    "held": 0,
@@ -1625,9 +1625,1134 @@
     233
    ],
    "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "deterministic": false,
+   "expect": "fail",
+   "facing": "west",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": null
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #7 asked every cell as snapshot night held it",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 63
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "midnight",
+     "tick": 21
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 9,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
+    },
+    {
+     "classes": [
+      48
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       1,
+       2
+      ]
+     ],
+     "seams": [],
+     "trace": "f2deb448cb35f6e305e23438935d99d10b9b7c6dc3dab0288d5416ec21d92180"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "scenario_name": "midnight",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": {},
+   "trace": null,
+   "verdict": "fail",
+   "wake_changes": 1
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
    "deterministic": true,
    "expect": "fail",
    "facing": "west",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
+   "scenario_name": "noon",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "deterministic": false,
+   "expect": "fail",
+   "facing": "north",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 4,
+     "scenario": "midnight",
+     "tick": 21
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      196
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       2,
+       1
+      ]
+     ],
+     "seams": [],
+     "trace": "8c9c22b403ab9350add2f01831d58dc54aadc9bd25288e8e84b6367be7fcc842"
+    },
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      233
+     ],
+     "copies": 9,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "scenario_name": "midnight",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": {},
+   "trace": null,
+   "verdict": "fail",
+   "wake_changes": 1
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "north",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
+   "scenario_name": "noon",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "deterministic": false,
+   "expect": "fail",
+   "facing": "east",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": null
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #7 asked every cell as snapshot night held it",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 63
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "midnight",
+     "tick": 21
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      159,
+      233
+     ],
+     "copies": 2,
+     "executions": [
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     "seams": [],
+     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
+    },
+    {
+     "classes": [
+      48
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       1,
+       2
+      ]
+     ],
+     "seams": [],
+     "trace": "8c9c22b403ab9350add2f01831d58dc54aadc9bd25288e8e84b6367be7fcc842"
+    },
+    {
+     "classes": [
+      11,
+      14,
+      51,
+      85,
+      88,
+      122
+     ],
+     "copies": 6,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
+    },
+    {
+     "classes": [
+      196
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       2,
+       1
+      ]
+     ],
+     "seams": [],
+     "trace": "f2deb448cb35f6e305e23438935d99d10b9b7c6dc3dab0288d5416ec21d92180"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "scenario_name": "midnight",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": {},
+   "trace": null,
+   "verdict": "fail",
+   "wake_changes": 1
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "east",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": false,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
+   "scenario_name": "noon",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "deterministic": true,
+   "expect": "fail",
+   "facing": "south",
    "failures": [
     {
      "copy": "c011",
@@ -1765,7 +2890,7 @@
    ],
    "held": 0,
    "measures": {},
-   "mirrored": false,
+   "mirrored": true,
    "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
    "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
    "played": null,
@@ -1807,248 +2932,221 @@
    "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
    "deterministic": true,
    "expect": "fail",
+   "facing": "south",
+   "failures": [
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 4,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c159",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 5,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c196",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c233",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 2,
+     "scenario": "noon",
+     "tick": 42
+    },
+    {
+     "copy": "c014",
+     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
+     "launch": 2,
+     "observed": "minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "noon",
+     "tick": 42
+    }
+   ],
+   "groups": [
+    {
+     "classes": [
+      11,
+      14,
+      48,
+      51,
+      85,
+      88,
+      122,
+      159,
+      196,
+      233
+     ],
+     "copies": 10,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
+    }
+   ],
+   "held": 0,
+   "measures": {},
+   "mirrored": true,
+   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
+   "played": null,
+   "positional": false,
+   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
+   "rule": "night_lights_1_twin",
+   "runs": {
+    "copies": 10,
+    "launches": 2,
+    "repeats": 5
+   },
+   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
+   "scenario_name": "noon",
+   "seams": [],
+   "size": [
+    1,
+    2,
+    1
+   ],
+   "spread": null,
+   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
+   "verdict": "fail",
+   "wake_changes": 0
+  },
+  {
+   "build_changes": null,
+   "classes": [
+    11,
+    14,
+    48,
+    51,
+    85,
+    88,
+    122,
+    159,
+    196,
+    233
+   ],
+   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
+   "deterministic": false,
+   "expect": "fail",
    "facing": "west",
    "failures": [
     {
      "copy": "c011",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 4,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c159",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 5,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c196",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c233",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c014",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      11,
-      14,
-      48,
-      51,
-      85,
-      88,
-      122,
-      159,
-      196,
-      233
-     ],
-     "copies": 10,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": false,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "scenario_name": "noon",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": null,
-   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "deterministic": false,
-   "expect": "fail",
-   "facing": "north",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #7 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #7 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
-     "copy": "c085",
      "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
      "launch": 1,
      "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 3,
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 2,
      "scenario": "midnight",
      "tick": 21
     },
@@ -2060,410 +3158,50 @@
      "repeat": 3,
      "scenario": "midnight",
      "tick": 21
+    },
+    {
+     "copy": "c085",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": null
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #7 asked every cell as snapshot night held it",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 63
+    },
+    {
+     "copy": "c122",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 4,
+     "scenario": "midnight",
+     "tick": 21
     }
    ],
    "groups": [
     {
      "classes": [
-      48
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       1,
-       2
-      ]
-     ],
-     "seams": [],
-     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
-    },
-    {
-     "classes": [
-      122
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       1,
-       4
-      ]
-     ],
-     "seams": [],
-     "trace": "8c9c22b403ab9350add2f01831d58dc54aadc9bd25288e8e84b6367be7fcc842"
-    },
-    {
-     "classes": [
-      14,
-      51,
       85,
-      159,
-      196,
-      233
-     ],
-     "copies": 6,
-     "executions": [
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ]
-     ],
-     "seams": [],
-     "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
-    },
-    {
-     "classes": [
-      11,
-      88
+      159
      ],
      "copies": 2,
      "executions": [
       [
        1,
-       1
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "f2deb448cb35f6e305e23438935d99d10b9b7c6dc3dab0288d5416ec21d92180"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": false,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "scenario_name": "midnight",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": {},
-   "trace": null,
-   "verdict": "fail",
-   "wake_changes": 1
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "north",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 4,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c159",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 5,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c196",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c233",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c014",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      11,
-      14,
-      48,
-      51,
-      85,
-      88,
-      122,
-      159,
-      196,
-      233
-     ],
-     "copies": 10,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
        3
       ],
       [
        1,
-       4
-      ],
-      [
-       1,
        5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": false,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "scenario_name": "noon",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": null,
-   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "deterministic": false,
-   "expect": "fail",
-   "facing": "east",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 4,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 4,
-     "scenario": "midnight",
-     "tick": 21
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      14,
-      51
-     ],
-     "copies": 2,
-     "executions": [
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
       ]
      ],
      "seams": [],
@@ -2472,11 +3210,11 @@
     {
      "classes": [
       11,
+      14,
       48,
-      85,
+      51,
       88,
       122,
-      159,
       196,
       233
      ],
@@ -2492,15 +3230,7 @@
       ],
       [
        1,
-       3
-      ],
-      [
-       1,
        4
-      ],
-      [
-       1,
-       5
       ],
       [
        2,
@@ -2509,6 +3239,14 @@
       [
        2,
        2
+      ],
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
       ],
       [
        2,
@@ -2521,7 +3259,7 @@
    ],
    "held": 0,
    "measures": {},
-   "mirrored": false,
+   "mirrored": true,
    "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
    "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
    "played": null,
@@ -2563,7 +3301,7 @@
    "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
    "deterministic": true,
    "expect": "fail",
-   "facing": "east",
+   "facing": "west",
    "failures": [
     {
      "copy": "c011",
@@ -2701,7 +3439,7 @@
    ],
    "held": 0,
    "measures": {},
-   "mirrored": false,
+   "mirrored": true,
    "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
    "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
    "played": null,
@@ -2743,7 +3481,7 @@
    "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
    "deterministic": false,
    "expect": "fail",
-   "facing": "south",
+   "facing": "north",
    "failures": [
     {
      "copy": "c011",
@@ -2801,38 +3539,24 @@
     },
     {
      "copy": "c122",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
      "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 4,
      "scenario": "midnight",
      "tick": 21
     },
     {
      "copy": "c122",
-     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
-     "observed": null,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 4,
      "scenario": "midnight",
-     "tick": null
+     "tick": 21
     }
    ],
    "groups": [
-    {
-     "classes": [
-      233
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       2,
-       2
-      ]
-     ],
-     "seams": [],
-     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
-    },
     {
      "classes": [
       159
@@ -2854,381 +3578,8 @@
       48,
       51,
       85,
-      88
-     ],
-     "copies": 6,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
-    },
-    {
-     "classes": [
-      122,
-      196
-     ],
-     "copies": 2,
-     "executions": [
-      [
-       1,
-       4
-      ],
-      [
-       2,
-       1
-      ]
-     ],
-     "seams": [],
-     "trace": "f2deb448cb35f6e305e23438935d99d10b9b7c6dc3dab0288d5416ec21d92180"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": true,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "scenario_name": "midnight",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": {},
-   "trace": null,
-   "verdict": "fail",
-   "wake_changes": 1
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "south",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 4,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c159",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 5,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c196",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c233",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c014",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      11,
-      14,
-      48,
-      51,
-      85,
       88,
       122,
-      159,
-      196,
-      233
-     ],
-     "copies": 10,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": true,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "scenario_name": "noon",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": null,
-   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "deterministic": false,
-   "expect": "fail",
-   "facing": "west",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c085",
-     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #7 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 4,
-     "scenario": "midnight",
-     "tick": 21
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      85
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       1,
-       3
-      ]
-     ],
-     "seams": [],
-     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
-    },
-    {
-     "classes": [
-      11,
-      14,
-      48,
-      51,
-      88,
-      122,
-      159,
       196,
       233
      ],
@@ -3244,11 +3595,11 @@
       ],
       [
        1,
-       4
+       3
       ],
       [
        1,
-       5
+       4
       ],
       [
        2,
@@ -3261,384 +3612,6 @@
       [
        2,
        3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "cdc56f259591e12752776e73d8228114637a0b98cf51e6cd360a9c23cc146d9b"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": true,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "scenario_name": "midnight",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": {},
-   "trace": null,
-   "verdict": "fail",
-   "wake_changes": 1
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "deterministic": true,
-   "expect": "fail",
-   "facing": "west",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 4,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c159",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 5,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c196",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c233",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "noon",
-     "tick": 42
-    },
-    {
-     "copy": "c014",
-     "expect": "expect #3 at (0, 0, 0) asked {lit: false}",
-     "launch": 2,
-     "observed": "minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "noon",
-     "tick": 42
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      11,
-      14,
-      48,
-      51,
-      85,
-      88,
-      122,
-      159,
-      196,
-      233
-     ],
-     "copies": 10,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ],
-      [
-       2,
-       2
-      ],
-      [
-       2,
-       3
-      ],
-      [
-       2,
-       4
-      ],
-      [
-       2,
-       5
-      ]
-     ],
-     "seams": [],
-     "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad"
-    }
-   ],
-   "held": 0,
-   "measures": {},
-   "mirrored": true,
-   "pin": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "placed": "7138ac54083f4660b94e2f7147fc17365412a2f3d20d433e5a262cacd068fe08",
-   "played": null,
-   "positional": false,
-   "rendered": "ca8237a03e6858deda7fea46fd9d859e5b1741f392561626e8fcfc501bd3e862",
-   "rule": "night_lights_1_twin",
-   "runs": {
-    "copies": 10,
-    "launches": 2,
-    "repeats": 5
-   },
-   "scenario": "6a6f9195dd24baf63ee5fcc433fee5d3fbad5231ce3979a708f651962690219d",
-   "scenario_name": "noon",
-   "seams": [],
-   "size": [
-    1,
-    2,
-    1
-   ],
-   "spread": null,
-   "trace": "a0c5c8488feacc640bff4374fe787169ea1ab84862eee22c48dd2cda8b3558ad",
-   "verdict": "fail",
-   "wake_changes": 0
-  },
-  {
-   "build_changes": null,
-   "classes": [
-    11,
-    14,
-    48,
-    51,
-    85,
-    88,
-    122,
-    159,
-    196,
-    233
-   ],
-   "compiled": "823fb9046e7434212523a6ae5ca9c490ca4b57533c7ac63d4fb15460ebf3fe80",
-   "deterministic": false,
-   "expect": "fail",
-   "facing": "north",
-   "failures": [
-    {
-     "copy": "c011",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c085",
-     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c085",
-     "expect": "expect #7 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 3,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 4,
-     "scenario": "midnight",
-     "tick": 21
-    }
-   ],
-   "groups": [
-    {
-     "classes": [
-      85,
-      159,
-      196
-     ],
-     "copies": 3,
-     "executions": [
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ]
-     ],
-     "seams": [],
-     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
-    },
-    {
-     "classes": [
-      14
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       2,
-       3
-      ]
-     ],
-     "seams": [],
-     "trace": "8c9c22b403ab9350add2f01831d58dc54aadc9bd25288e8e84b6367be7fcc842"
-    },
-    {
-     "classes": [
-      11,
-      48,
-      51,
-      88,
-      122,
-      233
-     ],
-     "copies": 6,
-     "executions": [
-      [
-       1,
-       1
-      ],
-      [
-       1,
-       2
-      ],
-      [
-       1,
-       4
-      ],
-      [
-       2,
-       2
       ],
       [
        2,
@@ -3917,36 +3890,36 @@
     },
     {
      "copy": "c085",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 3,
      "scenario": "midnight",
      "tick": 21
     },
     {
      "copy": "c085",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
+     "expect": "the wake changed 1 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
      "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "observed": null,
      "repeat": 3,
      "scenario": "midnight",
-     "tick": 21
+     "tick": null
+    },
+    {
+     "copy": "c085",
+     "expect": "expect #7 asked every cell as snapshot night held it",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "repeat": 3,
+     "scenario": "midnight",
+     "tick": 63
     },
     {
      "copy": "c122",
      "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
      "launch": 1,
      "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 4,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c122",
-     "expect": "expect #3 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 4,
      "scenario": "midnight",
      "tick": 21
@@ -3955,11 +3928,30 @@
    "groups": [
     {
      "classes": [
+      88
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       2,
+       5
+      ]
+     ],
+     "seams": [],
+     "trace": "681d86ee0a0dc5d4ac2bfc648259972e08ff8df6b46c3867381800bfd5cee755"
+    },
+    {
+     "classes": [
       14,
+      85,
       233
      ],
-     "copies": 2,
+     "copies": 3,
      "executions": [
+      [
+       1,
+       3
+      ],
       [
        2,
        2
@@ -3976,13 +3968,11 @@
      "classes": [
       11,
       48,
-      51,
-      85,
-      88,
       122,
-      159
+      159,
+      196
      ],
-     "copies": 7,
+     "copies": 5,
      "executions": [
       [
        1,
@@ -3994,10 +3984,6 @@
       ],
       [
        1,
-       3
-      ],
-      [
-       1,
        4
       ],
       [
@@ -4006,11 +3992,7 @@
       ],
       [
        2,
-       4
-      ],
-      [
-       2,
-       5
+       1
       ]
      ],
      "seams": [],
@@ -4018,13 +4000,13 @@
     },
     {
      "classes": [
-      196
+      51
      ],
      "copies": 1,
      "executions": [
       [
        2,
-       1
+       4
       ]
      ],
      "seams": [],
@@ -5499,89 +5481,84 @@
    "failures": [
     {
      "copy": "c011",
-     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #11 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
-     "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
-     "launch": 1,
-     "observed": null,
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": null
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #11 asked every cell as snapshot night held it",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 63
-    },
-    {
-     "copy": "c085",
      "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
      "launch": 1,
      "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 3,
+     "repeat": 1,
      "scenario": "midnight",
      "tick": 21
     },
     {
-     "copy": "c085",
+     "copy": "c011",
      "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
      "launch": 1,
      "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 3,
+     "repeat": 1,
      "scenario": "midnight",
      "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": null
     }
    ],
    "groups": [
     {
      "classes": [
-      11,
       48
      ],
-     "copies": 2,
+     "copies": 1,
      "executions": [
-      [
-       1,
-       1
-      ],
       [
        1,
        2
@@ -5592,19 +5569,20 @@
     },
     {
      "classes": [
+      11,
       14,
       51,
-      85,
       88,
       122,
       159,
-      196
+      196,
+      233
      ],
-     "copies": 7,
+     "copies": 8,
      "executions": [
       [
        1,
-       3
+       1
       ],
       [
        1,
@@ -5617,6 +5595,10 @@
       [
        2,
        1
+      ],
+      [
+       2,
+       2
       ],
       [
        2,
@@ -5636,17 +5618,17 @@
     },
     {
      "classes": [
-      233
+      85
      ],
      "copies": 1,
      "executions": [
       [
-       2,
-       2
+       1,
+       3
       ]
      ],
      "seams": [],
-     "trace": "4312b6ef8364d766b7a9e137811fb5f1a9f978eae936ec5977681a629b2a5f93"
+     "trace": "4e142b6e85a2ed7a9245d91c6b4e0bb6811a5f62370a18d175ecbb41a85c7a70"
     }
    ],
    "held": 0,
@@ -5951,32 +5933,13 @@
    "groups": [
     {
      "classes": [
-      159,
-      196
-     ],
-     "copies": 2,
-     "executions": [
-      [
-       1,
-       5
-      ],
-      [
-       2,
-       1
-      ]
-     ],
-     "seams": [],
-     "trace": "2357e5e2886ee29a4b5956fbbd345cb8fb1fce7e1d5266256b572f37b4e65c26"
-    },
-    {
-     "classes": [
       11,
       14,
       48,
       51,
       85,
       88,
-      122,
+      159,
       233
      ],
      "copies": 8,
@@ -5995,7 +5958,7 @@
       ],
       [
        1,
-       4
+       5
       ],
       [
        2,
@@ -6016,6 +5979,25 @@
      ],
      "seams": [],
      "trace": "8e280d8ded00152d7d07f638c432a3d9ad42dd9ef971d3386a860f0de15a24e9"
+    },
+    {
+     "classes": [
+      122,
+      196
+     ],
+     "copies": 2,
+     "executions": [
+      [
+       1,
+       4
+      ],
+      [
+       2,
+       1
+      ]
+     ],
+     "seams": [],
+     "trace": "e7e17c11cca3ff8fb5a194eccd8e1a52c09595be2ab255ea8fa04ebc2aff3bc6"
     }
    ],
    "held": 0,
@@ -6246,57 +6228,30 @@
    "failures": [
     {
      "copy": "c011",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
      "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
      "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 1,
      "scenario": "midnight",
      "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": null
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #11 asked every cell as snapshot night held it",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 63
     },
     {
      "copy": "c048",
@@ -6310,6 +6265,33 @@
     {
      "copy": "c048",
      "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
      "launch": 1,
      "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 2,
@@ -6320,13 +6302,27 @@
    "groups": [
     {
      "classes": [
-      233
+      122
      ],
      "copies": 1,
      "executions": [
       [
-       2,
-       2
+       1,
+       4
+      ]
+     ],
+     "seams": [],
+     "trace": "1da355d8261015185b680a0cfc25c0b16c908bf5f900cc0b0d52f934ee69b3c3"
+    },
+    {
+     "classes": [
+      11
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       1,
+       1
       ]
      ],
      "seams": [],
@@ -6334,22 +6330,17 @@
     },
     {
      "classes": [
-      11,
       14,
       48,
       51,
       85,
       88,
-      122,
       159,
-      196
+      196,
+      233
      ],
-     "copies": 9,
+     "copies": 8,
      "executions": [
-      [
-       1,
-       1
-      ],
       [
        1,
        2
@@ -6360,15 +6351,15 @@
       ],
       [
        1,
-       4
-      ],
-      [
-       1,
        5
       ],
       [
        2,
        1
+      ],
+      [
+       2,
+       2
       ],
       [
        2,
@@ -6669,31 +6660,45 @@
     },
     {
      "copy": "c048",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
+     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 2,
      "scenario": "midnight",
      "tick": 21
     },
     {
      "copy": "c048",
-     "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
+     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
      "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
+     "observed": null,
      "repeat": 2,
      "scenario": "midnight",
-     "tick": 21
+     "tick": null
     }
    ],
    "groups": [
     {
      "classes": [
+      48
+     ],
+     "copies": 1,
+     "executions": [
+      [
+       1,
+       2
+      ]
+     ],
+     "seams": [],
+     "trace": "291e43c47bf3947d42919ab5d21ac3cd55252d2bca9dff12db5fe5e8172b01b3"
+    },
+    {
+     "classes": [
       11,
       14,
-      48,
+      51,
+      85,
       88,
-      122,
       159,
       196,
       233
@@ -6706,11 +6711,7 @@
       ],
       [
        1,
-       2
-      ],
-      [
-       1,
-       4
+       3
       ],
       [
        1,
@@ -6730,6 +6731,10 @@
       ],
       [
        2,
+       4
+      ],
+      [
+       2,
        5
       ]
      ],
@@ -6738,17 +6743,12 @@
     },
     {
      "classes": [
-      51,
-      85
+      122
      ],
-     "copies": 2,
+     "copies": 1,
      "executions": [
       [
        1,
-       3
-      ],
-      [
-       2,
        4
       ]
      ],
@@ -6984,30 +6984,57 @@
    "failures": [
     {
      "copy": "c011",
-     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
      "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 1,
      "scenario": "midnight",
      "tick": 21
     },
     {
      "copy": "c011",
-     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
      "launch": 1,
-     "observed": null,
+     "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 1,
      "scenario": "midnight",
-     "tick": null
+     "tick": 21
     },
     {
      "copy": "c011",
-     "expect": "expect #11 asked every cell as snapshot night held it",
+     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
      "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 1,
      "scenario": "midnight",
-     "tick": 63
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
+     "launch": 1,
+     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 21
     },
     {
      "copy": "c048",
@@ -7026,50 +7053,18 @@
      "repeat": 2,
      "scenario": "midnight",
      "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c048",
-     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 2,
-     "scenario": "midnight",
-     "tick": 21
     }
    ],
    "groups": [
     {
      "classes": [
-      14,
-      122
+      196
      ],
-     "copies": 2,
+     "copies": 1,
      "executions": [
       [
-       1,
-       4
-      ],
-      [
        2,
-       3
+       1
       ]
      ],
      "seams": [],
@@ -7077,29 +7072,21 @@
     },
     {
      "classes": [
-      11
+      11,
+      14,
+      48,
+      85,
+      88,
+      122,
+      159,
+      233
      ],
-     "copies": 1,
+     "copies": 8,
      "executions": [
       [
        1,
        1
-      ]
-     ],
-     "seams": [],
-     "trace": "3a06e6760634afac13d4047b5387cc50e2eff2fc1ca29be291142edb9b2d6b93"
-    },
-    {
-     "classes": [
-      48,
-      51,
-      85,
-      159,
-      196,
-      233
-     ],
-     "copies": 6,
-     "executions": [
+      ],
       [
        1,
        2
@@ -7110,11 +7097,11 @@
       ],
       [
        1,
-       5
+       4
       ],
       [
-       2,
-       1
+       1,
+       5
       ],
       [
        2,
@@ -7122,7 +7109,11 @@
       ],
       [
        2,
-       4
+       3
+      ],
+      [
+       2,
+       5
       ]
      ],
      "seams": [],
@@ -7130,13 +7121,13 @@
     },
     {
      "classes": [
-      88
+      51
      ],
      "copies": 1,
      "executions": [
       [
        2,
-       5
+       4
       ]
      ],
      "seams": [],
@@ -7425,21 +7416,21 @@
     },
     {
      "copy": "c048",
-     "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
+     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
      "launch": 1,
-     "observed": "minecraft:daylight_detector[inverted=false,power=0]",
+     "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 2,
      "scenario": "midnight",
      "tick": 21
     },
     {
      "copy": "c048",
-     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
      "launch": 1,
-     "observed": null,
+     "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 2,
      "scenario": "midnight",
-     "tick": null
+     "tick": 21
     }
    ],
    "groups": [
@@ -7447,18 +7438,27 @@
      "classes": [
       11,
       14,
+      48,
       51,
-      88,
+      85,
       122,
       159,
       196,
       233
      ],
-     "copies": 8,
+     "copies": 9,
      "executions": [
       [
        1,
        1
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       1,
+       3
       ],
       [
        1,
@@ -7483,10 +7483,6 @@
       [
        2,
        4
-      ],
-      [
-       2,
-       5
       ]
      ],
      "seams": [],
@@ -7494,22 +7490,17 @@
     },
     {
      "classes": [
-      48,
-      85
+      88
      ],
-     "copies": 2,
+     "copies": 1,
      "executions": [
       [
-       1,
-       2
-      ],
-      [
-       1,
-       3
+       2,
+       5
       ]
      ],
      "seams": [],
-     "trace": "705b9441999374d727e0a1d87f224ca65b5d47d47b30f9a649051726ce8485c2"
+     "trace": "cff070720db8c64b53a4005849d8605a4caae0a20422e10047887fc93af63bd6"
     }
    ],
    "held": 0,
@@ -7734,7 +7725,7 @@
     233
    ],
    "compiled": "bce211cdbc26a1dc98290a1421b386ed967d2f0e9c801115fad34407be0b9262",
-   "deterministic": false,
+   "deterministic": true,
    "expect": "fail",
    "facing": "north",
    "failures": [
@@ -7814,21 +7805,8 @@
    "groups": [
     {
      "classes": [
-      14
-     ],
-     "copies": 1,
-     "executions": [
-      [
-       2,
-       3
-      ]
-     ],
-     "seams": [],
-     "trace": "2a9f1595b0817d55a49e170983a26385cf72c90700fe189220664216ee7d793b"
-    },
-    {
-     "classes": [
       11,
+      14,
       48,
       51,
       85,
@@ -7838,7 +7816,7 @@
       196,
       233
      ],
-     "copies": 9,
+     "copies": 10,
      "executions": [
       [
        1,
@@ -7867,6 +7845,10 @@
       [
        2,
        2
+      ],
+      [
+       2,
+       3
       ],
       [
        2,
@@ -7903,10 +7885,10 @@
     2,
     3
    ],
-   "spread": {},
-   "trace": null,
+   "spread": null,
+   "trace": "9caa72e74ac4ba60dc2ac876aecf1b2f02081abd476807964c42177ee712535c",
    "verdict": "fail",
-   "wake_changes": 5
+   "wake_changes": 0
   },
   {
    "build_changes": null,
@@ -8109,57 +8091,30 @@
    "failures": [
     {
      "copy": "c011",
-     "expect": "expect #2 at (0, 0, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
-     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
-     "launch": 1,
-     "observed": "minecraft:redstone_lamp[lit=false]",
-     "repeat": 1,
-     "scenario": "midnight",
-     "tick": 21
-    },
-    {
-     "copy": "c011",
      "expect": "expect #7 at (0, 1, 0) asked {power: 11}",
      "launch": 1,
      "observed": "minecraft:daylight_detector[inverted=false,power=0]",
      "repeat": 1,
      "scenario": "midnight",
      "tick": 21
+    },
+    {
+     "copy": "c011",
+     "expect": "the wake changed 5 cells, first (0, 0, 0) from minecraft:redstone_lamp[lit=true] to minecraft:redstone_lamp[lit=false]",
+     "launch": 1,
+     "observed": null,
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": null
+    },
+    {
+     "copy": "c011",
+     "expect": "expect #11 asked every cell as snapshot night held it",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false] at (0, 0, 0), where it held minecraft:redstone_lamp[lit=true]",
+     "repeat": 1,
+     "scenario": "midnight",
+     "tick": 63
     },
     {
      "copy": "c048",
@@ -8173,6 +8128,33 @@
     {
      "copy": "c048",
      "expect": "expect #3 at (1, 1, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #4 at (-1, 1, 0) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #5 at (0, 1, 1) asked {lit: true}",
+     "launch": 1,
+     "observed": "minecraft:redstone_lamp[lit=false]",
+     "repeat": 2,
+     "scenario": "midnight",
+     "tick": 21
+    },
+    {
+     "copy": "c048",
+     "expect": "expect #6 at (0, 1, -1) asked {lit: true}",
      "launch": 1,
      "observed": "minecraft:redstone_lamp[lit=false]",
      "repeat": 2,
@@ -8183,47 +8165,56 @@
    "groups": [
     {
      "classes": [
-      88
+      11,
+      85,
+      122
+     ],
+     "copies": 3,
+     "executions": [
+      [
+       1,
+       1
+      ],
+      [
+       1,
+       3
+      ],
+      [
+       1,
+       4
+      ]
+     ],
+     "seams": [],
+     "trace": "53248c23645db081f8b14ea044ca766c2445b74ce168a2c91425271d528ed3e2"
+    },
+    {
+     "classes": [
+      51
      ],
      "copies": 1,
      "executions": [
       [
        2,
-       5
+       4
       ]
      ],
      "seams": [],
-     "trace": "d28b48df39e3c1ec5b9dc2cb5fc4dffee52d4549e70dd8ded2df00cc7ab91e34"
+     "trace": "9b1b51babeb1755c11e072efd8585190370184c5f755bcb972cabc6bf61f42eb"
     },
     {
      "classes": [
-      11,
       14,
       48,
-      51,
-      85,
-      122,
+      88,
       159,
       196,
       233
      ],
-     "copies": 9,
+     "copies": 6,
      "executions": [
       [
        1,
-       1
-      ],
-      [
-       1,
        2
-      ],
-      [
-       1,
-       3
-      ],
-      [
-       1,
-       4
       ],
       [
        1,
@@ -8243,7 +8234,7 @@
       ],
       [
        2,
-       4
+       5
       ]
      ],
      "seams": [],
@@ -8501,103 +8492,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     133911,
+     296704,
      5,
-     1082
+     1049
     ],
     [
-     133916,
+     296709,
      5,
-     1082
+     1049
     ],
     [
-     133921,
+     296714,
      5,
-     1082
+     1049
     ],
     [
-     133926,
+     296719,
      5,
-     1082
+     1049
     ],
     [
-     133931,
+     296724,
      5,
-     1082
+     1049
     ],
     [
-     133936,
+     296729,
      5,
-     1082
+     1049
     ],
     [
-     133941,
+     296734,
      5,
-     1082
+     1049
     ],
     [
-     133946,
+     296739,
      5,
-     1082
+     1049
     ],
     [
-     133951,
+     296744,
      5,
-     1082
+     1049
     ],
     [
-     133956,
+     296749,
      5,
-     1082
+     1049
     ],
     [
-     133961,
+     296754,
      5,
-     1082
+     1049
     ],
     [
-     133966,
+     296759,
      5,
-     1082
+     1049
     ],
     [
-     133911,
+     296704,
      5,
-     1157
+     1124
     ],
     [
-     133916,
+     296709,
      5,
-     1157
+     1124
     ],
     [
-     133921,
+     296714,
      5,
-     1157
+     1124
     ],
     [
-     133926,
+     296719,
      5,
-     1157
+     1124
     ]
    ],
    "seams": [
-    125292,
-    125297,
-    125302,
-    125307,
-    125312,
-    125317,
-    125322,
-    125327,
-    125332,
-    125337,
-    125342,
-    125347,
-    197367,
-    197372,
-    197377,
-    197382
+    256372,
+    256377,
+    256382,
+    256387,
+    256392,
+    256397,
+    256402,
+    256407,
+    256412,
+    256417,
+    256422,
+    256427,
+    328447,
+    328452,
+    328457,
+    328462
    ],
    "size": [
     1,
@@ -8653,103 +8644,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     134117,
+     296969,
      5,
-     1087
+     1054
     ],
     [
-     134126,
+     296978,
      5,
-     1087
+     1054
     ],
     [
-     134135,
+     296987,
      5,
-     1087
+     1054
     ],
     [
-     134144,
+     296996,
      5,
-     1087
+     1054
     ],
     [
-     134153,
+     297005,
      5,
-     1087
+     1054
     ],
     [
-     134162,
+     297014,
      5,
-     1087
+     1054
     ],
     [
-     134171,
+     297023,
      5,
-     1087
+     1054
     ],
     [
-     134180,
+     297032,
      5,
-     1087
+     1054
     ],
     [
-     134189,
+     297041,
      5,
-     1087
+     1054
     ],
     [
-     134198,
+     297050,
      5,
-     1087
+     1054
     ],
     [
-     134207,
+     297059,
      5,
-     1087
+     1054
     ],
     [
-     134216,
+     297068,
      5,
-     1087
+     1054
     ],
     [
-     134117,
+     296969,
      5,
-     1156
+     1123
     ],
     [
-     134126,
+     296978,
      5,
-     1156
+     1123
     ],
     [
-     134135,
+     296987,
      5,
-     1156
+     1123
     ],
     [
-     134144,
+     296996,
      5,
-     1156
+     1123
     ]
    ],
    "seams": [
-    130303,
-    130312,
-    130321,
-    130330,
-    130339,
-    130348,
-    130357,
-    130366,
-    130375,
-    130384,
-    130393,
-    130402,
-    196612,
-    196621,
-    196630,
-    196639
+    261442,
+    261451,
+    261460,
+    261469,
+    261478,
+    261487,
+    261496,
+    261505,
+    261514,
+    261523,
+    261532,
+    261541,
+    327751,
+    327760,
+    327769,
+    327778
    ],
    "size": [
     6,
@@ -8805,103 +8796,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     134437,
+     297264,
      5,
-     1082
+     1049
     ],
     [
-     134442,
+     297269,
      5,
-     1082
+     1049
     ],
     [
-     134447,
+     297274,
      5,
-     1082
+     1049
     ],
     [
-     134452,
+     297279,
      5,
-     1082
+     1049
     ],
     [
-     134457,
+     297284,
      5,
-     1082
+     1049
     ],
     [
-     134462,
+     297289,
      5,
-     1082
+     1049
     ],
     [
-     134467,
+     297294,
      5,
-     1082
+     1049
     ],
     [
-     134472,
+     297299,
      5,
-     1082
+     1049
     ],
     [
-     134477,
+     297304,
      5,
-     1082
+     1049
     ],
     [
-     134482,
+     297309,
      5,
-     1082
+     1049
     ],
     [
-     134487,
+     297314,
      5,
-     1082
+     1049
     ],
     [
-     134492,
+     297319,
      5,
-     1082
+     1049
     ],
     [
-     134437,
+     297264,
      5,
-     1156
+     1123
     ],
     [
-     134442,
+     297269,
      5,
-     1156
+     1123
     ],
     [
-     134447,
+     297274,
      5,
-     1156
+     1123
     ],
     [
-     134452,
+     297279,
      5,
-     1156
+     1123
     ]
    ],
    "seams": [
-    125818,
-    125823,
-    125828,
-    125833,
-    125838,
-    125843,
-    125848,
-    125853,
-    125858,
-    125863,
-    125868,
-    125873,
-    196932,
-    196937,
-    196942,
-    196947
+    256932,
+    256937,
+    256942,
+    256947,
+    256952,
+    256957,
+    256962,
+    256967,
+    256972,
+    256977,
+    256982,
+    256987,
+    328046,
+    328051,
+    328056,
+    328061
    ],
    "size": [
     1,
@@ -8957,103 +8948,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     134643,
+     297533,
      5,
-     1087
+     1053
     ],
     [
-     134652,
+     297542,
      5,
-     1087
+     1053
     ],
     [
-     134661,
+     297551,
      5,
-     1087
+     1053
     ],
     [
-     134670,
+     297560,
      5,
-     1087
+     1053
     ],
     [
-     134679,
+     297569,
      5,
-     1087
+     1053
     ],
     [
-     134688,
+     297578,
      5,
-     1087
+     1053
     ],
     [
-     134697,
+     297587,
      5,
-     1087
+     1053
     ],
     [
-     134706,
+     297596,
      5,
-     1087
+     1053
     ],
     [
-     134715,
+     297605,
      5,
-     1087
+     1053
     ],
     [
-     134724,
+     297614,
      5,
-     1087
+     1053
     ],
     [
-     134733,
+     297623,
      5,
-     1087
+     1053
     ],
     [
-     134742,
+     297632,
      5,
-     1087
+     1053
     ],
     [
-     134643,
+     297533,
      5,
-     1156
+     1123
     ],
     [
-     134652,
+     297542,
      5,
-     1156
+     1123
     ],
     [
-     134661,
+     297551,
      5,
-     1156
+     1123
     ],
     [
-     134670,
+     297560,
      5,
-     1156
+     1123
     ]
    ],
    "seams": [
-    130829,
-    130838,
-    130847,
-    130856,
-    130865,
-    130874,
-    130883,
-    130892,
-    130901,
-    130910,
-    130919,
-    130928,
-    197138,
-    197147,
-    197156,
-    197165
+    261045,
+    261054,
+    261063,
+    261072,
+    261081,
+    261090,
+    261099,
+    261108,
+    261117,
+    261126,
+    261135,
+    261144,
+    328315,
+    328324,
+    328333,
+    328342
    ],
    "size": [
     6,
@@ -9109,103 +9100,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     134914,
+     297828,
      5,
-     1081
+     1048
     ],
     [
-     134919,
+     297833,
      5,
-     1081
+     1048
     ],
     [
-     134924,
+     297838,
      5,
-     1081
+     1048
     ],
     [
-     134929,
+     297843,
      5,
-     1081
+     1048
     ],
     [
-     134934,
+     297848,
      5,
-     1081
+     1048
     ],
     [
-     134939,
+     297853,
      5,
-     1081
+     1048
     ],
     [
-     134944,
+     297858,
      5,
-     1081
+     1048
     ],
     [
-     134949,
+     297863,
      5,
-     1081
+     1048
     ],
     [
-     134954,
+     297868,
      5,
-     1081
+     1048
     ],
     [
-     134959,
+     297873,
      5,
-     1081
+     1048
     ],
     [
-     134964,
+     297878,
      5,
-     1081
+     1048
     ],
     [
-     134969,
+     297883,
      5,
-     1081
+     1048
     ],
     [
-     134914,
+     297859,
      5,
-     1156
+     1122
     ],
     [
-     134919,
+     297864,
      5,
-     1156
+     1122
     ],
     [
-     134924,
+     297869,
      5,
-     1156
+     1122
     ],
     [
-     134929,
+     297874,
      5,
-     1156
+     1122
     ]
    ],
    "seams": [
-    125334,
-    125339,
-    125344,
-    125349,
-    125354,
-    125359,
-    125364,
-    125369,
-    125374,
-    125379,
-    125384,
-    125389,
-    197409,
-    197414,
-    197419,
-    197424
+    256535,
+    256540,
+    256545,
+    256550,
+    256555,
+    256560,
+    256565,
+    256570,
+    256575,
+    256580,
+    256585,
+    256590,
+    327680,
+    327685,
+    327690,
+    327695
    ],
    "size": [
     1,
@@ -9261,103 +9252,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     135166,
+     298034,
      5,
-     1086
+     1053
     ],
     [
-     135175,
+     298043,
      5,
-     1086
+     1053
     ],
     [
-     135184,
+     298052,
      5,
-     1086
+     1053
     ],
     [
-     135193,
+     298061,
      5,
-     1086
+     1053
     ],
     [
-     135202,
+     298070,
      5,
-     1086
+     1053
     ],
     [
-     135211,
+     298079,
      5,
-     1086
+     1053
     ],
     [
-     135220,
+     298088,
      5,
-     1086
+     1053
     ],
     [
-     135229,
+     298097,
      5,
-     1086
+     1053
     ],
     [
-     135238,
+     298106,
      5,
-     1086
+     1053
     ],
     [
-     135247,
+     298115,
      5,
-     1086
+     1053
     ],
     [
-     135256,
+     298124,
      5,
-     1086
+     1053
     ],
     [
-     135265,
+     298133,
      5,
-     1086
+     1053
     ],
     [
-     135166,
+     298034,
      5,
-     1155
+     1122
     ],
     [
-     135175,
+     298043,
      5,
-     1155
+     1122
     ],
     [
-     135184,
+     298052,
      5,
-     1155
+     1122
     ],
     [
-     135193,
+     298061,
      5,
-     1155
+     1122
     ]
    ],
    "seams": [
-    130391,
-    130400,
-    130409,
-    130418,
-    130427,
-    130436,
-    130445,
-    130454,
-    130463,
-    130472,
-    130481,
-    130490,
-    196700,
-    196709,
-    196718,
-    196727
+    261546,
+    261555,
+    261564,
+    261573,
+    261582,
+    261591,
+    261600,
+    261609,
+    261618,
+    261627,
+    261636,
+    261645,
+    327855,
+    327864,
+    327873,
+    327882
    ],
    "size": [
     6,
@@ -9413,103 +9404,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     135440,
+     298305,
      5,
-     1081
+     1048
     ],
     [
-     135445,
+     298310,
      5,
-     1081
+     1048
     ],
     [
-     135450,
+     298315,
      5,
-     1081
+     1048
     ],
     [
-     135455,
+     298320,
      5,
-     1081
+     1048
     ],
     [
-     135460,
+     298325,
      5,
-     1081
+     1048
     ],
     [
-     135465,
+     298330,
      5,
-     1081
+     1048
     ],
     [
-     135470,
+     298335,
      5,
-     1081
+     1048
     ],
     [
-     135475,
+     298340,
      5,
-     1081
+     1048
     ],
     [
-     135480,
+     298345,
      5,
-     1081
+     1048
     ],
     [
-     135485,
+     298350,
      5,
-     1081
+     1048
     ],
     [
-     135490,
+     298355,
      5,
-     1081
+     1048
     ],
     [
-     135495,
+     298360,
      5,
-     1081
+     1048
     ],
     [
-     135440,
+     298305,
      5,
-     1155
+     1122
     ],
     [
-     135445,
+     298310,
      5,
-     1155
+     1122
     ],
     [
-     135450,
+     298315,
      5,
-     1155
+     1122
     ],
     [
-     135455,
+     298320,
      5,
-     1155
+     1122
     ]
    ],
    "seams": [
-    125860,
-    125865,
-    125870,
-    125875,
-    125880,
-    125885,
-    125890,
-    125895,
-    125900,
-    125905,
-    125910,
-    125915,
-    196974,
-    196979,
-    196984,
-    196989
+    257012,
+    257017,
+    257022,
+    257027,
+    257032,
+    257037,
+    257042,
+    257047,
+    257052,
+    257057,
+    257062,
+    257067,
+    328126,
+    328131,
+    328136,
+    328141
    ],
    "size": [
     1,
@@ -9565,103 +9556,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     135709,
+     298536,
      5,
-     1085
+     1052
     ],
     [
-     135718,
+     298545,
      5,
-     1085
+     1052
     ],
     [
-     135727,
+     298554,
      5,
-     1085
+     1052
     ],
     [
-     135736,
+     298563,
      5,
-     1085
+     1052
     ],
     [
-     135745,
+     298572,
      5,
-     1085
+     1052
     ],
     [
-     135754,
+     298581,
      5,
-     1085
+     1052
     ],
     [
-     135763,
+     298590,
      5,
-     1085
+     1052
     ],
     [
-     135772,
+     298599,
      5,
-     1085
+     1052
     ],
     [
-     135781,
+     298608,
      5,
-     1085
+     1052
     ],
     [
-     135790,
+     298617,
      5,
-     1085
+     1052
     ],
     [
-     135799,
+     298626,
      5,
-     1085
+     1052
     ],
     [
-     135808,
+     298635,
      5,
-     1085
+     1052
     ],
     [
-     135709,
+     298536,
      5,
-     1155
+     1122
     ],
     [
-     135718,
+     298545,
      5,
-     1155
+     1122
     ],
     [
-     135727,
+     298554,
      5,
-     1155
+     1122
     ],
     [
-     135736,
+     298563,
      5,
-     1155
+     1122
     ]
    ],
    "seams": [
-    129973,
-    129982,
-    129991,
-    130000,
-    130009,
-    130018,
-    130027,
-    130036,
-    130045,
-    130054,
-    130063,
-    130072,
-    197243,
-    197252,
-    197261,
-    197270
+    261087,
+    261096,
+    261105,
+    261114,
+    261123,
+    261132,
+    261141,
+    261150,
+    261159,
+    261168,
+    261177,
+    261186,
+    328357,
+    328366,
+    328375,
+    328384
    ],
    "size": [
     6,
@@ -9802,22 +9793,22 @@
       ]
      ],
      "seams": [
-      125463,
-      125468,
-      125473,
-      125478,
-      125483,
-      125488,
-      125493,
-      125498,
-      125503,
-      125508,
-      125513,
-      125518,
-      196608,
-      196613,
-      196618,
-      196623
+      256553,
+      256558,
+      256563,
+      256568,
+      256573,
+      256578,
+      256583,
+      256588,
+      256593,
+      256598,
+      256603,
+      256608,
+      327680,
+      327685,
+      327690,
+      327695
      ],
      "trace": "8bc0f17a23342bd9eb54ddcdf4e0e2d132778442001d16c17eac112cdb6b050c"
     }
@@ -9840,103 +9831,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     136004,
+     298807,
      5,
-     1080
+     1047
     ],
     [
-     136009,
+     298812,
      5,
-     1080
+     1047
     ],
     [
-     136014,
+     298817,
      5,
-     1080
+     1047
     ],
     [
-     136019,
+     298822,
      5,
-     1080
+     1047
     ],
     [
-     136024,
+     298827,
      5,
-     1080
+     1047
     ],
     [
-     136029,
+     298832,
      5,
-     1080
+     1047
     ],
     [
-     136034,
+     298837,
      5,
-     1080
+     1047
     ],
     [
-     136039,
+     298842,
      5,
-     1080
+     1047
     ],
     [
-     136044,
+     298847,
      5,
-     1080
+     1047
     ],
     [
-     136049,
+     298852,
      5,
-     1080
+     1047
     ],
     [
-     136054,
+     298857,
      5,
-     1080
+     1047
     ],
     [
-     136059,
+     298862,
      5,
-     1080
+     1047
     ],
     [
-     136035,
+     298820,
      5,
-     1154
+     1121
     ],
     [
-     136040,
+     298825,
      5,
-     1154
+     1121
     ],
     [
-     136045,
+     298830,
      5,
-     1154
+     1121
     ],
     [
-     136050,
+     298835,
      5,
-     1154
+     1121
     ]
    ],
    "seams": [
-    125463,
-    125468,
-    125473,
-    125478,
-    125483,
-    125488,
-    125493,
-    125498,
-    125503,
-    125508,
-    125513,
-    125518,
-    196608,
-    196613,
-    196618,
-    196623
+    256553,
+    256558,
+    256563,
+    256568,
+    256573,
+    256578,
+    256583,
+    256588,
+    256593,
+    256598,
+    256603,
+    256608,
+    327680,
+    327685,
+    327690,
+    327695
    ],
    "size": [
     1,
@@ -10077,22 +10068,22 @@
       ]
      ],
      "seams": [
-      130474,
-      130483,
-      130492,
-      130501,
-      130510,
-      130519,
-      130528,
-      130537,
-      130546,
-      130555,
-      130564,
-      130573,
-      196783,
-      196792,
-      196801,
-      196810
+      261564,
+      261573,
+      261582,
+      261591,
+      261600,
+      261609,
+      261618,
+      261627,
+      261636,
+      261645,
+      261654,
+      261663,
+      327873,
+      327882,
+      327891,
+      327900
      ],
      "trace": "dbde29f8172f1adaec26fd150af9edb317d2f06132bf1c0006a09b0088240580"
     }
@@ -10115,103 +10106,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     136210,
+     299013,
      5,
-     1085
+     1052
     ],
     [
-     136219,
+     299022,
      5,
-     1085
+     1052
     ],
     [
-     136228,
+     299031,
      5,
-     1085
+     1052
     ],
     [
-     136237,
+     299040,
      5,
-     1085
+     1052
     ],
     [
-     136246,
+     299049,
      5,
-     1085
+     1052
     ],
     [
-     136255,
+     299058,
      5,
-     1085
+     1052
     ],
     [
-     136264,
+     299067,
      5,
-     1085
+     1052
     ],
     [
-     136273,
+     299076,
      5,
-     1085
+     1052
     ],
     [
-     136282,
+     299085,
      5,
-     1085
+     1052
     ],
     [
-     136291,
+     299094,
      5,
-     1085
+     1052
     ],
     [
-     136300,
+     299103,
      5,
-     1085
+     1052
     ],
     [
-     136309,
+     299112,
      5,
-     1085
+     1052
     ],
     [
-     136210,
+     299013,
      5,
-     1154
+     1121
     ],
     [
-     136219,
+     299022,
      5,
-     1154
+     1121
     ],
     [
-     136228,
+     299031,
      5,
-     1154
+     1121
     ],
     [
-     136237,
+     299040,
      5,
-     1154
+     1121
     ]
    ],
    "seams": [
-    130474,
-    130483,
-    130492,
-    130501,
-    130510,
-    130519,
-    130528,
-    130537,
-    130546,
-    130555,
-    130564,
-    130573,
-    196783,
-    196792,
-    196801,
-    196810
+    261564,
+    261573,
+    261582,
+    261591,
+    261600,
+    261609,
+    261618,
+    261627,
+    261636,
+    261645,
+    261654,
+    261663,
+    327873,
+    327882,
+    327891,
+    327900
    ],
    "size": [
     6,
@@ -10352,22 +10343,22 @@
       ]
      ],
      "seams": [
-      125940,
-      125945,
-      125950,
-      125955,
-      125960,
-      125965,
-      125970,
-      125975,
-      125980,
-      125985,
-      125990,
-      125995,
-      197054,
-      197059,
-      197064,
-      197069
+      257078,
+      257083,
+      257088,
+      257093,
+      257098,
+      257103,
+      257108,
+      257113,
+      257118,
+      257123,
+      257128,
+      257133,
+      328192,
+      328197,
+      328202,
+      328207
      ],
      "trace": "dd19616d993d9043f8fe95665d5649e19597beb750a45e83b6705ac13dd64799"
     }
@@ -10390,103 +10381,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     136481,
+     299332,
      5,
-     1080
+     1047
     ],
     [
-     136486,
+     299337,
      5,
-     1080
+     1047
     ],
     [
-     136491,
+     299342,
      5,
-     1080
+     1047
     ],
     [
-     136496,
+     299347,
      5,
-     1080
+     1047
     ],
     [
-     136501,
+     299352,
      5,
-     1080
+     1047
     ],
     [
-     136506,
+     299357,
      5,
-     1080
+     1047
     ],
     [
-     136511,
+     299362,
      5,
-     1080
+     1047
     ],
     [
-     136516,
+     299367,
      5,
-     1080
+     1047
     ],
     [
-     136521,
+     299372,
      5,
-     1080
+     1047
     ],
     [
-     136526,
+     299377,
      5,
-     1080
+     1047
     ],
     [
-     136531,
+     299382,
      5,
-     1080
+     1047
     ],
     [
-     136536,
+     299387,
      5,
-     1080
+     1047
     ],
     [
-     136481,
+     299332,
      5,
-     1154
+     1121
     ],
     [
-     136486,
+     299337,
      5,
-     1154
+     1121
     ],
     [
-     136491,
+     299342,
      5,
-     1154
+     1121
     ],
     [
-     136496,
+     299347,
      5,
-     1154
+     1121
     ]
    ],
    "seams": [
-    125940,
-    125945,
-    125950,
-    125955,
-    125960,
-    125965,
-    125970,
-    125975,
-    125980,
-    125985,
-    125990,
-    125995,
-    197054,
-    197059,
-    197064,
-    197069
+    257078,
+    257083,
+    257088,
+    257093,
+    257098,
+    257103,
+    257108,
+    257113,
+    257118,
+    257123,
+    257128,
+    257133,
+    328192,
+    328197,
+    328202,
+    328207
    ],
    "size": [
     1,
@@ -10627,22 +10618,22 @@
       ]
      ],
      "seams": [
-      130015,
-      130024,
-      130033,
-      130042,
-      130051,
-      130060,
-      130069,
-      130078,
-      130087,
-      130096,
-      130105,
-      130114,
-      197285,
-      197294,
-      197303,
-      197312
+      261128,
+      261137,
+      261146,
+      261155,
+      261164,
+      261173,
+      261182,
+      261191,
+      261200,
+      261209,
+      261218,
+      261227,
+      328398,
+      328407,
+      328416,
+      328425
      ],
      "trace": "336a88b20e85694a2c48067dc3bf4556f7a3c12bfcc4f5848b7d87efa2e14263"
     }
@@ -10665,103 +10656,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     136712,
+     299538,
      5,
-     1084
+     1051
     ],
     [
-     136721,
+     299547,
      5,
-     1084
+     1051
     ],
     [
-     136730,
+     299556,
      5,
-     1084
+     1051
     ],
     [
-     136739,
+     299565,
      5,
-     1084
+     1051
     ],
     [
-     136748,
+     299574,
      5,
-     1084
+     1051
     ],
     [
-     136757,
+     299583,
      5,
-     1084
+     1051
     ],
     [
-     136766,
+     299592,
      5,
-     1084
+     1051
     ],
     [
-     136775,
+     299601,
      5,
-     1084
+     1051
     ],
     [
-     136784,
+     299610,
      5,
-     1084
+     1051
     ],
     [
-     136793,
+     299619,
      5,
-     1084
+     1051
     ],
     [
-     136802,
+     299628,
      5,
-     1084
+     1051
     ],
     [
-     136811,
+     299637,
      5,
-     1084
+     1051
     ],
     [
-     136712,
+     299538,
      5,
-     1154
+     1121
     ],
     [
-     136721,
+     299547,
      5,
-     1154
+     1121
     ],
     [
-     136730,
+     299556,
      5,
-     1154
+     1121
     ],
     [
-     136739,
+     299565,
      5,
-     1154
+     1121
     ]
    ],
    "seams": [
-    130015,
-    130024,
-    130033,
-    130042,
-    130051,
-    130060,
-    130069,
-    130078,
-    130087,
-    130096,
-    130105,
-    130114,
-    197285,
-    197294,
-    197303,
-    197312
+    261128,
+    261137,
+    261146,
+    261155,
+    261164,
+    261173,
+    261182,
+    261191,
+    261200,
+    261209,
+    261218,
+    261227,
+    328398,
+    328407,
+    328416,
+    328425
    ],
    "size": [
     6,
@@ -10902,22 +10893,22 @@
       ]
      ],
      "seams": [
-      125481,
-      125486,
-      125491,
-      125496,
-      125501,
-      125506,
-      125511,
-      125516,
-      125521,
-      125526,
-      125531,
-      125536,
-      196608,
-      196613,
-      196618,
-      196623
+      256594,
+      256599,
+      256604,
+      256609,
+      256614,
+      256619,
+      256624,
+      256629,
+      256634,
+      256639,
+      256644,
+      256649,
+      327708,
+      327713,
+      327718,
+      327723
      ],
      "trace": "8bc0f17a23342bd9eb54ddcdf4e0e2d132778442001d16c17eac112cdb6b050c"
     }
@@ -10940,103 +10931,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     136983,
+     299809,
      5,
-     1079
+     1046
     ],
     [
-     136988,
+     299814,
      5,
-     1079
+     1046
     ],
     [
-     136993,
+     299819,
      5,
-     1079
+     1046
     ],
     [
-     136998,
+     299824,
      5,
-     1079
+     1046
     ],
     [
-     137003,
+     299829,
      5,
-     1079
+     1046
     ],
     [
-     137008,
+     299834,
      5,
-     1079
+     1046
     ],
     [
-     137013,
+     299839,
      5,
-     1079
+     1046
     ],
     [
-     137018,
+     299844,
      5,
-     1079
+     1046
     ],
     [
-     137023,
+     299849,
      5,
-     1079
+     1046
     ],
     [
-     137028,
+     299854,
      5,
-     1079
+     1046
     ],
     [
-     137033,
+     299859,
      5,
-     1079
+     1046
     ],
     [
-     137038,
+     299864,
      5,
-     1079
+     1046
     ],
     [
-     136996,
+     299809,
      5,
-     1153
+     1120
     ],
     [
-     137001,
+     299814,
      5,
-     1153
+     1120
     ],
     [
-     137006,
+     299819,
      5,
-     1153
+     1120
     ],
     [
-     137011,
+     299824,
      5,
-     1153
+     1120
     ]
    ],
    "seams": [
-    125481,
-    125486,
-    125491,
-    125496,
-    125501,
-    125506,
-    125511,
-    125516,
-    125521,
-    125526,
-    125531,
-    125536,
-    196608,
-    196613,
-    196618,
-    196623
+    256594,
+    256599,
+    256604,
+    256609,
+    256614,
+    256619,
+    256624,
+    256629,
+    256634,
+    256639,
+    256644,
+    256649,
+    327708,
+    327713,
+    327718,
+    327723
    ],
    "size": [
     1,
@@ -11177,22 +11168,22 @@
       ]
      ],
      "seams": [
-      130492,
-      130501,
-      130510,
-      130519,
-      130528,
-      130537,
-      130546,
-      130555,
-      130564,
-      130573,
-      130582,
-      130591,
-      196801,
-      196810,
-      196819,
-      196828
+      261651,
+      261660,
+      261669,
+      261678,
+      261687,
+      261696,
+      261705,
+      261714,
+      261723,
+      261732,
+      261741,
+      261750,
+      327960,
+      327969,
+      327978,
+      327987
      ],
      "trace": "dbde29f8172f1adaec26fd150af9edb317d2f06132bf1c0006a09b0088240580"
     }
@@ -11215,103 +11206,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     137189,
+     300061,
      5,
-     1084
+     1051
     ],
     [
-     137198,
+     300070,
      5,
-     1084
+     1051
     ],
     [
-     137207,
+     300079,
      5,
-     1084
+     1051
     ],
     [
-     137216,
+     300088,
      5,
-     1084
+     1051
     ],
     [
-     137225,
+     300097,
      5,
-     1084
+     1051
     ],
     [
-     137234,
+     300106,
      5,
-     1084
+     1051
     ],
     [
-     137243,
+     300115,
      5,
-     1084
+     1051
     ],
     [
-     137252,
+     300124,
      5,
-     1084
+     1051
     ],
     [
-     137261,
+     300133,
      5,
-     1084
+     1051
     ],
     [
-     137270,
+     300142,
      5,
-     1084
+     1051
     ],
     [
-     137279,
+     300151,
      5,
-     1084
+     1051
     ],
     [
-     137288,
+     300160,
      5,
-     1084
+     1051
     ],
     [
-     137189,
+     300061,
      5,
-     1153
+     1120
     ],
     [
-     137198,
+     300070,
      5,
-     1153
+     1120
     ],
     [
-     137207,
+     300079,
      5,
-     1153
+     1120
     ],
     [
-     137216,
+     300088,
      5,
-     1153
+     1120
     ]
    ],
    "seams": [
-    130492,
-    130501,
-    130510,
-    130519,
-    130528,
-    130537,
-    130546,
-    130555,
-    130564,
-    130573,
-    130582,
-    130591,
-    196801,
-    196810,
-    196819,
-    196828
+    261651,
+    261660,
+    261669,
+    261678,
+    261687,
+    261696,
+    261705,
+    261714,
+    261723,
+    261732,
+    261741,
+    261750,
+    327960,
+    327969,
+    327978,
+    327987
    ],
    "size": [
     6,
@@ -11452,22 +11443,22 @@
       ]
      ],
      "seams": [
-      126006,
-      126011,
-      126016,
-      126021,
-      126026,
-      126031,
-      126036,
-      126041,
-      126046,
-      126051,
-      126056,
-      126061,
-      197120,
-      197125,
-      197130,
-      197135
+      256222,
+      256227,
+      256232,
+      256237,
+      256242,
+      256247,
+      256252,
+      256257,
+      256262,
+      256267,
+      256272,
+      256277,
+      328234,
+      328239,
+      328244,
+      328249
      ],
      "trace": "dd19616d993d9043f8fe95665d5649e19597beb750a45e83b6705ac13dd64799"
     }
@@ -11490,103 +11481,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     137508,
+     300398,
      5,
-     1079
+     1045
     ],
     [
-     137513,
+     300403,
      5,
-     1079
+     1045
     ],
     [
-     137518,
+     300408,
      5,
-     1079
+     1045
     ],
     [
-     137523,
+     300413,
      5,
-     1079
+     1045
     ],
     [
-     137528,
+     300418,
      5,
-     1079
+     1045
     ],
     [
-     137533,
+     300423,
      5,
-     1079
+     1045
     ],
     [
-     137538,
+     300428,
      5,
-     1079
+     1045
     ],
     [
-     137543,
+     300433,
      5,
-     1079
+     1045
     ],
     [
-     137548,
+     300438,
      5,
-     1079
+     1045
     ],
     [
-     137553,
+     300443,
      5,
-     1079
+     1045
     ],
     [
-     137558,
+     300448,
      5,
-     1079
+     1045
     ],
     [
-     137563,
+     300453,
      5,
-     1079
+     1045
     ],
     [
-     137508,
+     300335,
      5,
-     1153
+     1120
     ],
     [
-     137513,
+     300340,
      5,
-     1153
+     1120
     ],
     [
-     137518,
+     300345,
      5,
-     1153
+     1120
     ],
     [
-     137523,
+     300350,
      5,
-     1153
+     1120
     ]
    ],
    "seams": [
-    126006,
-    126011,
-    126016,
-    126021,
-    126026,
-    126031,
-    126036,
-    126041,
-    126046,
-    126051,
-    126056,
-    126061,
-    197120,
-    197125,
-    197130,
-    197135
+    256222,
+    256227,
+    256232,
+    256237,
+    256242,
+    256247,
+    256252,
+    256257,
+    256262,
+    256267,
+    256272,
+    256277,
+    328234,
+    328239,
+    328244,
+    328249
    ],
    "size": [
     1,
@@ -11727,22 +11718,22 @@
       ]
      ],
      "seams": [
-      130056,
-      130065,
-      130074,
-      130083,
-      130092,
-      130101,
-      130110,
-      130119,
-      130128,
-      130137,
-      130146,
-      130155,
-      197326,
-      197335,
-      197344,
-      197353
+      261233,
+      261242,
+      261251,
+      261260,
+      261269,
+      261278,
+      261287,
+      261296,
+      261305,
+      261314,
+      261323,
+      261332,
+      328503,
+      328512,
+      328521,
+      328530
      ],
      "trace": "336a88b20e85694a2c48067dc3bf4556f7a3c12bfcc4f5848b7d87efa2e14263"
     }
@@ -11765,103 +11756,103 @@
    "scenario_name": "on_off",
    "seam_refs": [
     [
-     137714,
+     300604,
      5,
-     1083
+     1050
     ],
     [
-     137723,
+     300613,
      5,
-     1083
+     1050
     ],
     [
-     137732,
+     300622,
      5,
-     1083
+     1050
     ],
     [
-     137741,
+     300631,
      5,
-     1083
+     1050
     ],
     [
-     137750,
+     300640,
      5,
-     1083
+     1050
     ],
     [
-     137759,
+     300649,
      5,
-     1083
+     1050
     ],
     [
-     137768,
+     300658,
      5,
-     1083
+     1050
     ],
     [
-     137777,
+     300667,
      5,
-     1083
+     1050
     ],
     [
-     137786,
+     300676,
      5,
-     1083
+     1050
     ],
     [
-     137795,
+     300685,
      5,
-     1083
+     1050
     ],
     [
-     137804,
+     300694,
      5,
-     1083
+     1050
     ],
     [
-     137813,
+     300703,
      5,
-     1083
+     1050
     ],
     [
-     137714,
+     300604,
      5,
-     1153
+     1120
     ],
     [
-     137723,
+     300613,
      5,
-     1153
+     1120
     ],
     [
-     137732,
+     300622,
      5,
-     1153
+     1120
     ],
     [
-     137741,
+     300631,
      5,
-     1153
+     1120
     ]
    ],
    "seams": [
-    130056,
-    130065,
-    130074,
-    130083,
-    130092,
-    130101,
-    130110,
-    130119,
-    130128,
-    130137,
-    130146,
-    130155,
-    197326,
-    197335,
-    197344,
-    197353
+    261233,
+    261242,
+    261251,
+    261260,
+    261269,
+    261278,
+    261287,
+    261296,
+    261305,
+    261314,
+    261323,
+    261332,
+    328503,
+    328512,
+    328521,
+    328530
    ],
    "size": [
     6,
@@ -11874,7 +11865,7 @@
    "wake_changes": 0
   }
  ],
- "data_version": 5023,
+ "data_version": 5136,
  "disabled": [
   "minecart_improvements",
   "redstone_experiments"
@@ -11885,7 +11876,7 @@
   "vanilla"
  ],
  "format": 1,
- "game": "26.3",
+ "game": "26.4",
  "protocol": 2,
  "traces": {
   "07564c7d4266d546d1cbe68d33eae5148f33fe167808f228b4deebdf5ecdf0ab": {
@@ -14551,6 +14542,385 @@
     }
    }
   },
+  "1da355d8261015185b680a0cfc25c0b16c908bf5f900cc0b0d52f934ee69b3c3": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 18000
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "label": "_expect_2",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_3",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "_expect_4",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_5",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "label": "_expect_6",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       1
+      ],
+      "be": "{components:{}}",
+      "label": "_expect_7",
+      "state": "minecraft:daylight_detector[inverted=false,power=0]"
+     }
+    ],
+    [
+     21,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": [
+       {
+        "at": [
+         1,
+         0,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         0
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         0,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         2,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         2
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       }
+      ]
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_11": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=false]"
+     ],
+     "tick": 63
+    },
+    "night": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=true]"
+     ],
+     "tick": 21
+    }
+   }
+  },
   "1dbbaa28c8b04f06849dc5a74351384a584d407dea62051d529e8cb9278b6a59": {
    "events": [
     [
@@ -15406,385 +15776,6 @@
     }
    }
   },
-  "2357e5e2886ee29a4b5956fbbd345cb8fb1fce7e1d5266256b572f37b4e65c26": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 18000
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       0,
-       1
-      ],
-      "label": "_expect_2",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       2
-      ],
-      "label": "_expect_3",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       0
-      ],
-      "label": "_expect_4",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       0,
-       1,
-       1
-      ],
-      "label": "_expect_5",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "_expect_6",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       1
-      ],
-      "be": "{components:{}}",
-      "label": "_expect_7",
-      "state": "minecraft:daylight_detector[inverted=false,power=0]"
-     }
-    ],
-    [
-     21,
-     "wake",
-     {
-      "immediate": [],
-      "pending": 0,
-      "settle": [
-       {
-        "at": [
-         1,
-         0,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 23,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         0
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 23,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         0,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 23,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         2,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 23,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         2
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 23,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       }
-      ]
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {
-    "_unchanged_11": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=false]"
-     ],
-     "tick": 63
-    },
-    "night": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=true]"
-     ],
-     "tick": 21
-    }
-   }
-  },
   "275a6ca97279f6e66181fabf33b3a14379401cfe78d59085811edc27bbbc2618": {
    "events": [
     [
@@ -16092,7 +16083,7 @@
     }
    }
   },
-  "2a9f1595b0817d55a49e170983a26385cf72c90700fe189220664216ee7d793b": {
+  "291e43c47bf3947d42919ab5d21ac3cd55252d2bca9dff12db5fe5e8172b01b3": {
    "events": [
     [
      0,
@@ -16119,37 +16110,11 @@
      "record",
      {
       "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "_expect_3",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       0,
-       1,
-       1
-      ],
-      "label": "_expect_4",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
        1,
        1,
        0
       ],
-      "label": "_expect_5",
+      "label": "_expect_3",
       "state": "minecraft:redstone_lamp[lit=true]"
      }
     ],
@@ -16161,6 +16126,32 @@
        1,
        1,
        2
+      ],
+      "label": "_expect_4",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "_expect_5",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
       ],
       "label": "_expect_6",
       "state": "minecraft:redstone_lamp[lit=true]"
@@ -16194,7 +16185,7 @@
          1
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 22,
+        "tick": 24,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -16204,7 +16195,7 @@
          0
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 22,
+        "tick": 24,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -16214,7 +16205,7 @@
          1
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 22,
+        "tick": 24,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -16224,7 +16215,7 @@
          1
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 22,
+        "tick": 24,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -16234,7 +16225,7 @@
          2
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 22,
+        "tick": 24,
         "was": "minecraft:redstone_lamp[lit=true]"
        }
       ]
@@ -17325,385 +17316,6 @@
     }
    }
   },
-  "3a06e6760634afac13d4047b5387cc50e2eff2fc1ca29be291142edb9b2d6b93": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 18000
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       0,
-       1
-      ],
-      "label": "_expect_2",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       0,
-       1,
-       1
-      ],
-      "label": "_expect_3",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "_expect_4",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       2
-      ],
-      "label": "_expect_5",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       0
-      ],
-      "label": "_expect_6",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       1
-      ],
-      "be": "{components:{}}",
-      "label": "_expect_7",
-      "state": "minecraft:daylight_detector[inverted=false,power=0]"
-     }
-    ],
-    [
-     21,
-     "wake",
-     {
-      "immediate": [],
-      "pending": 0,
-      "settle": [
-       {
-        "at": [
-         1,
-         0,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         0
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         0,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         2,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         2
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       }
-      ]
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {
-    "_unchanged_11": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=false]"
-     ],
-     "tick": 63
-    },
-    "night": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=true]"
-     ],
-     "tick": 21
-    }
-   }
-  },
   "3d28df58cf3b182c325e5e4d7b131543fd9c8b24dd36cad891b6d4d42cecd540": {
    "events": [
     [
@@ -18355,385 +17967,6 @@
       "minecraft:air",
       "minecraft:daylight_detector[inverted=false,power=0]",
       "minecraft:redstone_lamp[lit=false]"
-     ],
-     "tick": 21
-    }
-   }
-  },
-  "4312b6ef8364d766b7a9e137811fb5f1a9f978eae936ec5977681a629b2a5f93": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 18000
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       0,
-       1
-      ],
-      "label": "_expect_2",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "_expect_3",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       0,
-       1,
-       1
-      ],
-      "label": "_expect_4",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       2
-      ],
-      "label": "_expect_5",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       0
-      ],
-      "label": "_expect_6",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       1
-      ],
-      "be": "{components:{}}",
-      "label": "_expect_7",
-      "state": "minecraft:daylight_detector[inverted=false,power=0]"
-     }
-    ],
-    [
-     21,
-     "wake",
-     {
-      "immediate": [],
-      "pending": 0,
-      "settle": [
-       {
-        "at": [
-         1,
-         0,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         0
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         0,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         2,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         2
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       }
-      ]
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {
-    "_unchanged_11": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=false]"
-     ],
-     "tick": 63
-    },
-    "night": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=true]"
      ],
      "tick": 21
     }
@@ -19678,6 +18911,385 @@
       "minecraft:redstone_lamp[lit=false]"
      ],
      "tick": 0
+    }
+   }
+  },
+  "4e142b6e85a2ed7a9245d91c6b4e0bb6811a5f62370a18d175ecbb41a85c7a70": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 18000
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "label": "_expect_2",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "_expect_3",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_4",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "label": "_expect_5",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_6",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       1
+      ],
+      "be": "{components:{}}",
+      "label": "_expect_7",
+      "state": "minecraft:daylight_detector[inverted=false,power=0]"
+     }
+    ],
+    [
+     21,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": [
+       {
+        "at": [
+         1,
+         0,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         0
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         0,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         2,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         2
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       }
+      ]
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_11": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=false]"
+     ],
+     "tick": 63
+    },
+    "night": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=true]"
+     ],
+     "tick": 21
     }
    }
   },
@@ -20747,6 +20359,385 @@
       "minecraft:redstone_lamp[lit=true]"
      ],
      "tick": 0
+    }
+   }
+  },
+  "53248c23645db081f8b14ea044ca766c2445b74ce168a2c91425271d528ed3e2": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 18000
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "label": "_expect_2",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "label": "_expect_3",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "_expect_5",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_6",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       1
+      ],
+      "be": "{components:{}}",
+      "label": "_expect_7",
+      "state": "minecraft:daylight_detector[inverted=false,power=0]"
+     }
+    ],
+    [
+     21,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": [
+       {
+        "at": [
+         1,
+         0,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         0
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         0,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         2,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         2
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       }
+      ]
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_11": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=false]"
+     ],
+     "tick": 63
+    },
+    "night": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=true]"
+     ],
+     "tick": 21
     }
    }
   },
@@ -23528,385 +23519,6 @@
       "minecraft:redstone_lamp[lit=true]"
      ],
      "tick": 0
-    }
-   }
-  },
-  "705b9441999374d727e0a1d87f224ca65b5d47d47b30f9a649051726ce8485c2": {
-   "events": [
-    [
-     0,
-     "time",
-     {
-      "set": 18000
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       0,
-       1
-      ],
-      "label": "_expect_2",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       0
-      ],
-      "label": "_expect_3",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       2
-      ],
-      "label": "_expect_4",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       0,
-       1,
-       1
-      ],
-      "label": "_expect_5",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       2,
-       1,
-       1
-      ],
-      "label": "_expect_6",
-      "state": "minecraft:redstone_lamp[lit=true]"
-     }
-    ],
-    [
-     21,
-     "record",
-     {
-      "at": [
-       1,
-       1,
-       1
-      ],
-      "be": "{components:{}}",
-      "label": "_expect_7",
-      "state": "minecraft:daylight_detector[inverted=false,power=0]"
-     }
-    ],
-    [
-     21,
-     "wake",
-     {
-      "immediate": [],
-      "pending": 0,
-      "settle": [
-       {
-        "at": [
-         1,
-         0,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         0
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         0,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         2,
-         1,
-         1
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       },
-       {
-        "at": [
-         1,
-         1,
-         2
-        ],
-        "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
-        "was": "minecraft:redstone_lamp[lit=true]"
-       }
-      ]
-     }
-    ]
-   ],
-   "samples": {},
-   "snapshots": {
-    "_unchanged_11": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=false]"
-     ],
-     "tick": 63
-    },
-    "night": {
-     "block_entities": {
-      "1,1,1": "{components:{}}"
-     },
-     "cells": [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      2,
-      1,
-      2,
-      0,
-      0,
-      0,
-      2,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0
-     ],
-     "palette": [
-      "minecraft:air",
-      "minecraft:daylight_detector[inverted=false,power=0]",
-      "minecraft:redstone_lamp[lit=true]"
-     ],
-     "tick": 21
     }
    }
   },
@@ -28625,6 +28237,385 @@
     }
    }
   },
+  "9b1b51babeb1755c11e072efd8585190370184c5f755bcb972cabc6bf61f42eb": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 18000
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "label": "_expect_2",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "label": "_expect_3",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "_expect_5",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_6",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       1
+      ],
+      "be": "{components:{}}",
+      "label": "_expect_7",
+      "state": "minecraft:daylight_detector[inverted=false,power=0]"
+     }
+    ],
+    [
+     21,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": [
+       {
+        "at": [
+         1,
+         0,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         0
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         0,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         2,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         2
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 23,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       }
+      ]
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_11": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=false]"
+     ],
+     "tick": 63
+    },
+    "night": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=true]"
+     ],
+     "tick": 21
+    }
+   }
+  },
   "9caa72e74ac4ba60dc2ac876aecf1b2f02081abd476807964c42177ee712535c": {
    "events": [
     [
@@ -30390,7 +30381,7 @@
     }
    }
   },
-  "d28b48df39e3c1ec5b9dc2cb5fc4dffee52d4549e70dd8ded2df00cc7ab91e34": {
+  "cff070720db8c64b53a4005849d8605a4caae0a20422e10047887fc93af63bd6": {
    "events": [
     [
      0,
@@ -30419,7 +30410,7 @@
       "at": [
        1,
        1,
-       2
+       0
       ],
       "label": "_expect_3",
       "state": "minecraft:redstone_lamp[lit=true]"
@@ -30432,7 +30423,7 @@
       "at": [
        1,
        1,
-       0
+       2
       ],
       "label": "_expect_4",
       "state": "minecraft:redstone_lamp[lit=true]"
@@ -30443,7 +30434,7 @@
      "record",
      {
       "at": [
-       2,
+       0,
        1,
        1
       ],
@@ -30456,7 +30447,7 @@
      "record",
      {
       "at": [
-       0,
+       2,
        1,
        1
       ],
@@ -30492,7 +30483,7 @@
          1
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
+        "tick": 22,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -30502,7 +30493,7 @@
          0
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
+        "tick": 22,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -30512,7 +30503,7 @@
          1
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
+        "tick": 22,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -30522,7 +30513,7 @@
          1
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
+        "tick": 22,
         "was": "minecraft:redstone_lamp[lit=true]"
        },
        {
@@ -30532,7 +30523,7 @@
          2
         ],
         "now": "minecraft:redstone_lamp[lit=false]",
-        "tick": 24,
+        "tick": 22,
         "was": "minecraft:redstone_lamp[lit=true]"
        }
       ]
@@ -34671,6 +34662,385 @@
       "minecraft:stone"
      ],
      "tick": 0
+    }
+   }
+  },
+  "e7e17c11cca3ff8fb5a194eccd8e1a52c09595be2ab255ea8fa04ebc2aff3bc6": {
+   "events": [
+    [
+     0,
+     "time",
+     {
+      "set": 18000
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       0,
+       1
+      ],
+      "label": "_expect_2",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       2
+      ],
+      "label": "_expect_3",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       0
+      ],
+      "label": "_expect_4",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       0,
+       1,
+       1
+      ],
+      "label": "_expect_5",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       2,
+       1,
+       1
+      ],
+      "label": "_expect_6",
+      "state": "minecraft:redstone_lamp[lit=true]"
+     }
+    ],
+    [
+     21,
+     "record",
+     {
+      "at": [
+       1,
+       1,
+       1
+      ],
+      "be": "{components:{}}",
+      "label": "_expect_7",
+      "state": "minecraft:daylight_detector[inverted=false,power=0]"
+     }
+    ],
+    [
+     21,
+     "wake",
+     {
+      "immediate": [],
+      "pending": 0,
+      "settle": [
+       {
+        "at": [
+         1,
+         0,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         0
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         0,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         2,
+         1,
+         1
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       },
+       {
+        "at": [
+         1,
+         1,
+         2
+        ],
+        "now": "minecraft:redstone_lamp[lit=false]",
+        "tick": 22,
+        "was": "minecraft:redstone_lamp[lit=true]"
+       }
+      ]
+     }
+    ]
+   ],
+   "samples": {},
+   "snapshots": {
+    "_unchanged_11": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=false]"
+     ],
+     "tick": 63
+    },
+    "night": {
+     "block_entities": {
+      "1,1,1": "{components:{}}"
+     },
+     "cells": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "palette": [
+      "minecraft:air",
+      "minecraft:daylight_detector[inverted=false,power=0]",
+      "minecraft:redstone_lamp[lit=true]"
+     ],
+     "tick": 21
     }
    }
   },

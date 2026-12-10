@@ -280,7 +280,7 @@ class LoadsAsTests(unittest.TestCase):
         part only where a value is one the block does not take. Every
         block's default state, bare and namespaced, and one state per value
         of each of its properties, the rest left out, and the retired
-        names: 10,001 states."""
+        names: 10,249 states in 26.4."""
         def older(state):
             read = _plan._game_reads(state)
             name = _current(read.name)
@@ -296,7 +296,7 @@ class LoadsAsTests(unittest.TestCase):
         states += [BlockState(old) for old in RENAMED]
         disagree = [(state, older(state), loads_as(state)) for state in states
                     if older(state) != loads_as(state)]
-        self.assertEqual(len(states), 10001)
+        self.assertEqual(len(states), 10249)
         self.assertEqual(disagree[:1], [], f"{len(disagree)} states disagree")
         delegated = [state for state in states
                      if survey._loads_as(state) != loads_as(state)]
@@ -990,7 +990,7 @@ class OfTests(unittest.TestCase):
 #: was not read at: this library's own text.
 def _unprobed(version) -> str:
     return (f"a container in a chunk at DataVersion {version}: stored items "
-            f"are read only at 4903 (26.2), 5023 (26.3)")
+            f"are read only at 4903 (26.2), 5023 (26.3), 5136 (26.4)")
 
 
 #: The words for a stack stored in the form before item components: this
@@ -1415,15 +1415,15 @@ class StoredItemsTests(unittest.TestCase):
 
     def test_a_version_the_registry_was_not_read_at_is_not_read(self):
         """A chunk at a DataVersion outside ``item_registry.VERSIONS`` --
-        26.2's 4903 and 26.3's 5023 -- is not read, its words this library's
-        own; at either, or for a plan alone, it is."""
+        26.2's 4903, 26.3's 5023 and 26.4's 5136 -- is not read, its words
+        this library's own; at any of them, or for a plan alone, it is."""
         snbt = '{Items:[{Slot:0b,id:"minecraft:stone",count:3}]}'
-        self.assertEqual(item_registry.VERSIONS, (4903, 5023))
+        self.assertEqual(item_registry.VERSIONS, (4903, 5023, 5136))
         for version in (4671, 2730, 5100, 0):
             with self.subTest(version=version):
                 self.assertEqual(self.read(snbt, data_version=version),
                                  StoredItems(5, (), (), (_unprobed(version),)))
-        for version in (None, 4903, 5023):
+        for version in (None, 4903, 5023, 5136):
             with self.subTest(version=version):
                 self.assertEqual(self.read(snbt, data_version=version),
                                  StoredItems(5, (StoredStack(0, "minecraft:stone",

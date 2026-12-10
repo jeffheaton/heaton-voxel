@@ -287,9 +287,11 @@ class BiomeFillResult:
     """What a :meth:`MinecraftSave.fill_biome` actually managed to do.
 
     Deliberately separate from :class:`FillResult` rather than reusing it:
-    biomes are stored per 4x4x4 cell, so every count here is in cells, and
+    a fill writes whole 4x4x4 cells, so every count here is in cells, and
     naming them ``blocks_filled`` would understate the affected volume by a
-    factor of 64.
+    factor of 64. That holds in a 26.4 chunk too, which stores a biome a
+    block: the fill writes each covered cell's 64 blocks, and counts the
+    cell once.
 
     ``written_box`` is the part that matters for trusting a fill. The box asked
     for is in block coordinates, but the smallest thing that can be written is
@@ -317,8 +319,8 @@ class BiomeFillResult:
         # Chunks that exist but could not be read. Kept separate from
         # `missing_chunks` for the same reason as in FillResult.
         self.unreadable_chunks: list[tuple[tuple[int, int], str]] = []
-        # Cells in sections this chunk does not store, or that carry no biome
-        # container at all.
+        # Cells in sections this chunk does not store, that carry no biome
+        # container at all, or whose biomes a 26.4 chunk has not made yet.
         self.cells_out_of_range = 0
         # The block-coordinate box actually written, cell-aligned. None if the
         # fill never got as far as writing anything.

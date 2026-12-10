@@ -100,7 +100,7 @@ class AgainstTheGameTests(unittest.TestCase):
             case[side], os.path.join(self.directory, f"{side}{index}")))
 
     def test_the_fixture_is_the_game_s(self):
-        self.assertEqual(_GAME["game"], "26.3")
+        self.assertEqual(_GAME["game"], "26.4")
         versions = [case["data_version"] for case in _GAME["cases"]]
         self.assertEqual(versions, [1631, 2586, 4189, 4556, 4671])
         self.assertTrue(all(v < DIMENSION_STORAGE_DATA_VERSION for v in versions))

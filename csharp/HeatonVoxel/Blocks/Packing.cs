@@ -11,7 +11,7 @@ namespace HeatonVoxel.Blocks
     public static class Packing
     {
         public const int BlocksPerSection = 16 * 16 * 16;
-        public const int BiomesPerSection = 4 * 4 * 4;
+        public const int BiomesPerSection = 4 * 4 * 4;  // one a 4x4x4 cell
         public const int MinBlockBits = 4;
         public const int MinBiomeBits = 1;
         public const int ColumnsPerChunk = 256;
@@ -83,22 +83,28 @@ namespace HeatonVoxel.Blocks
         /// <summary>Bits per entry, cross-checked against the array's actual
         /// length: a section whose palette has shrunk can still be packed at
         /// the wider width the game last wrote, so the length is the
-        /// authority when the two disagree.</summary>
+        /// authority when the two disagree -- among the widths a container
+        /// of count entries is ever written at, and no others: from what its
+        /// palette needs up to what count distinct entries would (or the
+        /// palette, if it holds more), 4 to 12 bits for blocks, 1 to 6 for a
+        /// biome a cell and 1 to 12 for a biome a block. Any other width is
+        /// a misread: the 64 cells of a biome container read off a 26.4
+        /// section's 4096 blocks once reconciled at 33 bits and answered a
+        /// biome.</summary>
         public static int InferBits(int paletteSize, int longCount, int count, int minimum)
         {
-            int expected = BitsForPalette(paletteSize, minimum);
-            int perLong = 64 / expected;
-            if (perLong > 0 && (count + perLong - 1) / perLong == longCount)
-                return expected;
-            for (int bits = minimum; bits <= 64; bits++)
+            int lowest = BitsForPalette(paletteSize, minimum);
+            int highest = BitsForPalette(Math.Max(count, paletteSize), minimum);
+            for (int bits = lowest; bits <= highest; bits++)  // the palette's own first
             {
-                perLong = 64 / bits;
-                if (perLong > 0 && (count + perLong - 1) / perLong == longCount)
+                int perLong = 64 / bits;
+                if ((count + perLong - 1) / perLong == longCount)
                     return bits;
             }
             throw new Nbt.NbtException(
                 $"cannot reconcile a {longCount}-long array with {count} entries "
-                + $"and a {paletteSize}-entry palette");
+                + $"and a {paletteSize}-entry palette at any width a container of "
+                + $"{count} entries is written at ({lowest} to {highest} bits)");
         }
 
         /// <summary>Light arrays: one 0-15 level per cell in y,z,x order,
