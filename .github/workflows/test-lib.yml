@@ -48,7 +48,11 @@ jobs:
   test:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The run that measures coverage traces every line under Python 3.11,
+    # several times slower than a plain run: 40 minutes at 7,341 tests, and
+    # stopped by the old limit of 45 at 87% of 7,626, while the plain runs
+    # took 7 to 18 (2026-12-10).
+    timeout-minutes: ${{ (matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11') && 90 || 45 }}
     strategy:
       # Finish every combination, so one failure doesn't hide another.
       fail-fast: false
