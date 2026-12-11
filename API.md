@@ -5071,6 +5071,23 @@ was left as it grew (`tests/test_group3_examples.py` writes the farms
 again so). The floor to name is one under the low corner of the box the
 first session's first line printed.
 
+That rule is not the elevator's, the 4x4 door's or the bolt's, each of
+which stands cells below its floor or in it. On the suite's 26.4 scene on
+2026-12-10, each written at `--at 8 8` over a floor of 63 and run again
+there under another `--name` with no `--y`, the elevator at rise 3 read
+the ground at 70 (75 at rise 8), the door at 70 and the bolt at 66 -- the
+floor plus the rise plus 4, plus 7 and plus 3 -- and each was refused,
+exit 2 and nothing written, its cells taken by the first machine (5, 34
+and 1, the first of each a dust of the first machine's); with `--y 63`
+each wrote none, every cell already standing (51, 61 at rise 8, 220 and
+98, and the bolt's cart). So the floor to name is two above the low
+corner of the elevator's box, whose engine's observers and dust stand
+under its floor; five above the door's, whose lower pistons and their
+wiring are buried; and the bolt's low corner itself, its box beginning at
+its floor course. The bolt's `use()` line names that `--y`, since a bolt
+is sent again by laying it again over itself
+(`tests/test_group7_examples.py` writes all three over themselves so).
+
 **`--name` is the worksite's directory**, so it must be one plain directory
 directly under the world's `worksites` on every system the world is copied
 to (`worksite_directory(world, name, *, example="lamp-switch",
@@ -6020,17 +6037,29 @@ whose layout is `TFlipFlop`'s with its lamp; `RuleEntry("Ram", "ram",
 request; and `RuleEntry("Calculator", "adders", "adders", ((("bits", 4),
 ("casing", "minecraft:stone")),), "F", ("calculators",))` ("Memory and
 arithmetic", below). Every row names its class, so `ANSWERS` gains
-nothing. `RULES` holds twenty-eight entries. `rule_class(entry)` and
+nothing. The later track's seventh group adds three, each in a family of
+its own: `RuleEntry("PistonElevator", "lifts", "lifts", ...)`, its samples
+rises 1, 2 and 3 on `minecraft:stone` with a deck of
+`minecraft:smooth_stone`, at depth `F (tiled)`, `("piston elevators",)`;
+`RuleEntry("PistonDoor4", "door4", "doors4", ((("casing",
+"minecraft:stone"), ("leaf", "minecraft:smooth_stone")),), "F", ("piston
+door 4×4",))`, whose row writes it `PistonDoor(4,4)`; and
+`RuleEntry("PistonBolt", "bolts", "bolts", ...)`, its samples lengths 8,
+12 and 16 on `minecraft:stone`, at depth `F (tiled)`, `("piston
+bolts",)` ("Elevators, bolts and the big door", below). `RULES` holds
+thirty-one entries. `rule_class(entry)` and
 `samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
 owner's decision, and none has.
 
 **`ANSWERS`** is where a written rule answers a row that writes it under
-another name: `{"PistonDoor3": ("PistonDoor(3,3)",), "CombinationLock":
-("FrameLock",)}`, a read-only mapping of a class name to the row's rule
+another name: `{"PistonDoor3": ("PistonDoor(3,3)",), "PistonDoor4":
+("PistonDoor(4,4)",), "CombinationLock": ("FrameLock",)}`, a read-only
+mapping of a class name to the row's rule
 expressions it is. `CATALOG` is the plan's text and does not move, so the
-3×3 row still writes `PistonDoor(3,3)` and the "item-frame keys" row
+3×3 row still writes `PistonDoor(3,3)`, the 4×4 row `PistonDoor(4,4)` and
+the "item-frame keys" row
 `FrameLock`; an entry's request is a row that names its class or one of its
 `ANSWERS` expressions, and `row(name)` finds a class no row names by its
 first `ANSWERS` expression -- `row("PistonDoor3")` is the 3×3 row. Every
@@ -6552,14 +6581,20 @@ did not do the same thing: <what>`) -- and `TILINGS` (`{tiling digest:
 Tiling(counts, placed, fillings)}`, "The tiled path", below), written
 wherever a record carries a tiling. As it ships -- written on 2026-12-10
 by `python tools/probe_machines.py --version 26.4 --all --heap 24G`, which
-ran all twenty-seven families at 26.4, 941,206 bytes -- it names 26.4 at
-DataVersion 5136 and holds 1,341 verdicts over 347 layouts, each verdict,
-held count, measure, class set, pin and placed digest as the families'
-runs at 26.3 left it: only the game, the seamed residues, which each run
-plans anew, and what is chance (spreads, and five NightLights twins'
-fields at `midnight`) moved. `PLAYED` holds eighteen entries, `CLASSES`
-two classes and `TILINGS` thirteen tilings. The runs of the fourth, fifth
-and sixth groups, at 26.3, are recorded under each rule below. As the core
+ran all twenty-seven families at 26.4, 941,206 bytes, and recomposed that
+night by the later track's seventh group's runs, `--family lifts`,
+`--family doors4` and `--family bolts`, to 1,003,046 bytes -- it names
+26.4 at DataVersion 5136 and holds 1,421 verdicts over 357 layouts. Of
+them, the `--all`'s 1,341 over 347 hold each verdict, held count, measure,
+class set, pin and placed digest as the families' runs at 26.3 left it:
+only the game, the seamed residues, which each run plans anew, and what is
+chance (spreads, and five NightLights twins' fields at `midnight`) moved.
+The seventh group's are `lifts`' 32 over 4, `doors4`' 16 over 2 and
+`bolts`' 32 over 4, each run at 26.4, and none of the 1,341 moved under
+them. `PLAYED` holds eighteen entries, as before the seventh group,
+`CLASSES` two classes and `TILINGS` fifteen tilings, the elevator's and
+the bolt's new. The runs of the fourth, fifth and sixth groups, at 26.3,
+are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
 tools/probe_machines.py --version 26.3 --all`, which ran the fourteen
 committed families again under the driver its growth step changed, then
@@ -8613,8 +8648,9 @@ light block, a cobweb, powder snow -- is taken by the role `course`, which
 
 A doorway three wide and three high, shut by nine sticky pistons at the
 pull of a lever and opened by its push back: the catalog's "piston door
-3×3", which `PistonDoor(3, 3, ...)` refuses naming, every other size of
-`PistonDoor` refused in the words it always was. `PistonDoor3(*, casing,
+3×3", which `PistonDoor(3, 3, ...)` refuses naming, as `PistonDoor(4, 4,
+...)` names `PistonDoor4` since the later track's seventh group, every
+other size of `PistonDoor` refused in the words it always was. `PistonDoor3(*, casing,
 leaf)`: the fifty casing cells, role `line`, a conductor; the eight leaves,
 role `leaf`, with a full top, since a walker crosses the bottom row's. The
 honey (`HONEY`), the four obsidian anchors (`ANCHOR`) and one glass floor
@@ -10145,6 +10181,303 @@ way, 1 to 8 from the left, so lay it unmirrored, facing any way, for
 numbers that read; it holds dust, so a seamed site is refused at the
 default proof naming the shifts; and another casing is written at
 `proof="static"`, whose checks judge every net of it.
+
+### Elevators, bolts and the big door: the later track's seventh group
+
+Three rules, three families: `PistonElevator` (`machines/lifts.py`, family
+`lifts`, `fixtures/machines/lifts.json`), `PistonDoor4`
+(`machines/door4.py`, family `doors4`, `fixtures/machines/doors4.json`)
+and `PistonBolt` (`machines/bolts.py`, family `bolts`,
+`fixtures/machines/bolts.json`), each exported from `machines` as well as
+its module. The group's design made the door and the bolt conditional --
+the door on drawing its one-lever wiring, the bolt on beating a
+powered-rail diagonal -- and both stood, so nothing of the group was
+dropped. Each family by `python tools/probe_machines.py --version 26.4
+--family <family>` on 2026-12-10, in the order `lifts`, `doors4`, `bolts`,
+at the default heap. No driver step was added -- a button is pressed, a
+lever used, an item dropped and a hopper read by steps the bench had -- so
+each left the twenty-seven committed families byte for byte. Each is a
+value in `ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`,
+`cases()`, `at(x, y, z)` and `turned(frame)` -- immutable and hashable, a
+copy the value itself and a pickle rebuilt through its constructor; the
+elevator and the bolt say what they are honest about in `describe()`, the
+door in its docstring and its example's `use()` line. No new part carries
+them.
+
+```python
+from heaton_voxel.craft.build.machines import (
+    PistonBolt, PistonDoor4, PistonElevator)
+
+PistonElevator(3, casing="minecraft:stone", deck="minecraft:smooth_stone")
+PistonDoor4(casing="minecraft:stone", leaf="minecraft:smooth_stone")
+PistonBolt(8, casing="minecraft:stone")            # 8, 12, 16 run; 20 tiled
+```
+
+**What the static checks judge, and what they do not.** None of the three
+is judged statically. The elevator declares no net, since what starts each
+of its travels is an observer's pulse; the door's net, from its lever to
+its sixteen pistons, and the bolt's, from its lever to every pusher, are
+left unjudged by the writer's net check, since another piston of the
+machine's may travel as the circuit settles, and the door's front pistons
+and the bolt's east pushers after the first are fired by an observer's
+pulse besides. So each is written only where the game ran its layout, at
+`run`, the elevator and the bolt at `tiled` too at a size the game did
+not run, and `proof="static"` refuses each; in another casing, deck or
+leaf each is `static`, refused at the default proof. All three hold dust
+and pistons, so each ran at all 256 hash classes and 16 seamed residues,
+2,720 copies a case, and a site at any other residue is `static`, the
+refusal naming the shifts onto an interior one.
+
+#### `PistonElevator`
+
+`PistonElevator(rise, *, casing, deck)`: a deck carried `rise` blocks
+between two floors on `FlyingMachine`'s upright slime engine, sent up and
+down by stone buttons, two at each floor -- the catalog's "piston
+elevators". `rise` is 1 or more, `RISES` (1, 2 and 3) the ones the game
+ran; `casing`, the block under every dust and button and of the two
+landings, plays the roles `line` and `course` and is a conductor; `deck`
+plays the role `leaf`, has a full top, and is never slime or honey,
+refused by name. Slime only. **The mechanism**: the flyer's engine of
+eight blocks with a ninth, the deck, stuck to its lowest slime in the
+plane behind it, flying between an obsidian dock under it and one over
+it, 10 ticks a block. Each dock has a trigger observer the engine's end
+observer watches when it rests there. `go_low`, a floor button at the
+lower floor, powers dust the low trigger watches, and the engine climbs;
+`call_high`, a wall button at the upper floor, sends its pulse down a
+wire of observers to the same dust. `go_high`, a ceiling button at the
+upper floor, powers dust a relay observer watches, and `call_low`, a wall
+button at the lower floor, sends its pulse up a wire of observers to the
+same dust; the engine comes down. Every button powers a block of casing,
+and the block a dust, so no observer watches a button. A press where the
+engine does not stand runs to an empty dock and does nothing. 51 blocks
+at rise 3 and 61 at rise 8, each of its two wires an observer longer a
+block of rise. The two floor cells beside the resting slime are obsidian plugs, so
+the lower floor has no hole, and slime, which drags what stands beside it
+only where it can move, leaves them. Four hand ports, the two at the
+upper floor not walked to (`walked=False`), and two flights, `up` by
+`go_low` and `down` by `go_high`, carrying the engine and the deck, so it
+is destructive: written only with `allow_destruction=True` from a
+worksite's builder. Its tiling is one slice of shaft staggered by height,
+with a tail that moves on with the rise, one tiling digest at every rise.
+**Below rise 3** the upper landing stands over the lower one -- in a
+body's feet cell at rise 1 and its head cell at rise 2 -- so there the
+deck is boarded from the side, which the walk from the doorstep reaches
+with no jump; the rule keeps rises 1 and 2, since the rises the game is
+asked are the tiling's counts 1, 2 and 3. **The twin** is the same layout
+with a deck of white glazed terracotta, which a piston pushes and never
+pulls: the engine flies and leaves the deck, and the motion check refuses
+it, its flight's pose having the deck carried.
+
+**Its legs** (`arithmetic()`): from rise 2 on `go_up` is `6 + 10 d`
+ticks from the press to still, `go_down` `8 + 10 d`, `called_up` `10 + 12
+d` and `called_down` `12 + 12 d`; at rise 1, held by the button's own 20
+ticks, 24, 26, 30 and 32. Its scenario, `trip`, drops a `stock.CARGO` on
+the deck, sends it up and down, calls it from the floor it stands at to no
+change, sends it up again, calls it where it stands, calls it down and up
+and down again, and ends at rest; each moving leg's pose is taken after
+its `Still`, six poses, which gate 8 replays as the flights they are.
+**The game answered** in `--family lifts` on 2026-12-10: 32 cases, rises
+1, 2 and 3 and the twin at 3, in all eight turns and hands at every class
+and residue. Every rule case held in 2,720 copies of 2,720, wake 0, one
+trace a case, at these ticks in every frame:
+
+| rise | `go_up` | `go_down` | `called_up` | `called_down` | `idle_low` | `idle_high` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 24 | 26 | 30 | 32 | 32 | 30 |
+| 2 | 26 | 28 | 34 | 36 | 34 | 32 |
+| 3 | 36 | 38 | 46 | 48 | 36 | 34 |
+
+The item was aboard 20 ticks after it was dropped, at the upper floor a
+tick after each leg up was still and at the lower floor 11 after each leg
+down. The twin held in none, its engine flying at the same ticks and its
+deck left at the lower floor; and gate 8 printed `0 travels of 32 cases
+replayed, 192 flights, 0 still poses with none`. `proven.TILINGS` gained
+the shaft's tiling at counts 1, 2 and 3, so a lift of any other rise is
+`tiled` at an interior site. **A press while it moves**: a development
+sweep of 2026-12-10 pressed `go_low` at each of the last ten ticks of a
+descent at rise 3, 32 copies a frame in all eight, and in every copy the
+lift came to rest whole at a floor -- pressed 5 or 6 ticks before it
+landed it stayed at the lower floor, and at any other of those ticks it
+landed and went back up (`PRESS_WHILE_MOVING`). That is play, and no
+verdict holds it. **The seamed share** (`seamed()`, over the built
+circuit's `box(volume=False)`, 6 across by `rise + 7` up by 4 out, the
+plugs and the landings making it 4 deep): at rise 3, 7.86% of sites
+facing south or north and 10.79% facing east or west. **What it is honest
+about** (`describe()`): at the upper floor the cell east of the deck,
+before it is turned, is open shaft down to the lower floor,
+since it is beside the slime's path, and a step that way is a fall of the
+rise; the upper
+landing floats until a story is built to it; a call from the floor it
+stands at does nothing; a rider is an item in the game's runs, and a
+player's ride is not judged; a press while it moves, as above; and a
+chunk border in its shaft is not judged.
+
+#### `PistonDoor4`
+
+`PistonDoor4(*, casing, leaf)`: a doorway four wide and four high, shut
+by sixteen sticky pistons at the pull of a lever and opened by its push
+back, open at rest -- the catalog's "piston door 4×4", whose row writes it
+`PistonDoor(4,4)`, so `ANSWERS` gains `"PistonDoor4":
+("PistonDoor(4,4)",)`, and `PistonDoor(4, 4, ...)` refuses naming it.
+`casing` is the block of its fifty-three casing cells, role `line`, a
+conductor; `leaf` the block of its twelve leaves, role `leaf`, with a
+full top. The two honey and two slime carriers, the twenty-six obsidian
+cells and the twenty-eight glass steps are the mechanism's. 220 blocks in
+a box 11 across, 15 up and 5 out. **The scheme**: the doorway's west and
+east columns are filled by eight side pistons, rows 1 and 3 fed and rows
+0 and 2 following by quasi-connectivity; its middle columns, two cells
+from each jamb, by four double extenders in `PistonDoor3`'s way, two from
+over the doorway and two from under it, each carrying a carrier into the
+top or bottom row and a leaf into the row inside it. The carriers
+alternate so that no two side by side stick, and beside each carrier's
+two cells stands obsidian, which neither drags: eight anchors in the
+door's plane, and sixteen before and behind it -- the threshold under the
+middle columns and the lintel's face over them -- with the block under
+each bottom back piston obsidian too (`BASES`). Each piston is held by
+one cell no other powers (the power map, in the docstring), and each
+front piston at home is pulled by an observer's pulse. The lever stands
+behind the door, and its power climbs both jambs on glass. **Its
+timing** (`arithmetic()`): repeaters total 2 before each side block, 3
+before each hold anchor and 5 before each back piston, so the door is
+shut 15 ticks after the pull and open 16 after the push back. **No
+strokes**: each front piston travels twice, so none is declared, its
+scenario's `Expect`s are its proof, check 13 names its pistons not
+judged, and `verify` reads the door as its rule only open. **The twin**:
+the lower east front piston not sticky, which pushes its carrier and leaf
+in and leaves them; no static check refuses it.
+
+**The game answered** in `--family doors4` on 2026-12-10: the door and its
+twin in all eight turns and hands, 16 cases at all 256 hash classes and
+16 seamed residues, 2,720 copies a case. The door held in every copy,
+wake 0, one trace a case, shut at 15 and open at 16 in every frame; the
+twin in none, the bottom honey and its leaf left in the doorway at
+`opened`. Before the vendoring run its layout ran in development runs of
+32 copies a frame both standing free and boxed in stone in every empty
+cell of its box grown by one that is no volume cell, and passed in every
+frame either way. **The seamed share**: its cells' box is 11 by 15 by 5,
+so 9.6% of sites facing south or north and 18.4% facing east or west.
+**What it is honest about** (its docstring): it is open at rest and the
+lever shuts it;
+its lever stands behind the door, so set in a wall the door is worked from
+its far side; four of the sixteen cells of its shut face are the carriers,
+two honey and two slime; the threshold under its middle columns, the face
+over them and the blocks under its bottom back pistons are obsidian
+whatever the casing, since honey and slime drag any other block there and
+a floor replaced with another block is carried off with the door; its
+works reach five blocks under the floor course and five over the
+doorway's top, a box 15 high; its
+walk (`passage()`) answers for the doorway's four columns alone; and a
+hillside against its upper works, which leaves some of its box open and
+some not, has not been run.
+
+#### `PistonBolt`
+
+`PistonBolt(length, *, casing)`: a chest minecart holding one
+`stock.CARGO` pushed `length` blocks down a diagonal staircase of plain
+pistons on a floor of casing, a block east and a block south in turn
+before it is turned, one pusher a game tick from one floor lever, a hopper
+under the last cell taking the item -- the catalog's "piston bolts",
+rail-less. `length` is 8 or more and a multiple of 4, `LENGTHS` (8, 12
+and 16) the ones the game ran; `casing`, every casing cell, plays the role
+`line` and is a conductor. 98 blocks and the cart at length 8 in a box 10
+across, 4 up and 9 out, and 186 blocks at 16. **How it moves**: the first
+east pusher, fed by the lever's own dust, goes out a tick after the pull;
+the south pushers are fed through repeaters on the even ticks, and an
+observer watching the first pusher starts the east pushers' chain on the
+odd ones; each arm carries the cart a block in 2 ticks, and the next arm
+enters the cell it is arriving in a tick behind. So the pushers go out at
+1, 2, 3, ... ticks after the pull and the hopper takes the item `length +
+1` ticks after it, against the `1.25 length` a powered-rail diagonal's
+0.8 block a tick gives. Its tiling is four pushers and their wire, moved
+`(2, 0, 2)` a tile, with a head and a tail: lengths 8, 12 and 16 are its
+counts 1, 2 and 3. One port and one net, `go`, the lever to every pusher.
+Each south pusher declares a stroke that moves nothing, out at the pose
+`out` and home at `home`; no east pusher declares one, since the first's
+arm enters the cart's own cell and the others go out and back on a pulse
+between two poses, so check 13 names each. **The twin**: the second east
+pusher turned away from the track, at length 8; the cart is left a block
+along and the hopper never takes the item.
+
+**The game answered** in `--family bolts` on 2026-12-10: 32 cases,
+lengths 8, 12 and 16 and the twin at 8, in all eight turns and hands at
+every class and residue, 2,720 copies a case. Every rule case held in
+every copy, wake 0, one trace a case, the item in the hopper at 9, 13 and
+17 ticks after the pull and each pusher out at its tick in every frame;
+the twin in none, every pusher out at its tick and the hopper empty; and
+gate 8 printed `416 travels of 32 cases replayed, 0 still poses with
+none`. A layout holding an entity is judged on its assertions alone and
+gate 5 holds its trace on every later run, so before the vendoring run its
+cases ran twice in development, one launch of five repeats each, and no
+case's trace moved. `proven.TILINGS` gained the track's tiling, fifteen in
+all, so a bolt of any other length is `tiled` at an interior site.
+**The seamed share** over its cells' box, which grows with the track:
+14.9% of sites facing south or north and 16.4% facing east or west at
+length 8, and 20.8% and 22.3% at 16. **What it is honest about**: it goes
+one way, once -- the lever left on holds the first pusher and every south
+pusher out, and pushing it back draws them in, fires the east pushers out
+and back once more and leaves the cart where it stopped, the hopper
+keeping what it took; a minecart is set down only on a rail
+(`MinecartItem.useOn`, javap 26.4), and the start cell has none, so it is
+sent again by breaking the spent cart and laying the machine again over
+itself, which writes a fresh cart holding the item; the track must be
+kept empty, since an arm that meets a block there pushes it and a cart
+that meets one stops; and a rider is not judged.
+
+**The examples** are `examples/piston_elevator.py`,
+`piston_door_4x4.py` and `piston_bolt.py`, each `lamp_switch.lay`'s with a
+`use()` line ("The example", under the writer, above) -- the elevator's a
+`then_result=` on the writer's result, the door's and the bolt's a
+`then=` -- none taking a `--proof`. `piston_elevator.py <world> --at X Z [--y Y] [--rise
+R] [--casing BLOCK] [--deck BLOCK] [--facing F] [--mirrored] [--name
+NAME] [--write]`, name `piston-elevator`, `--at` the column of the
+engine's lowest slime, `--rise` 3 by default, passing
+`allow_destruction=True`, its line a `then_result=` on the writer's
+result; `piston_door_4x4.py
+<world> --at X Z [--y Y] [--facing F] [--mirrored] [--casing BLOCK]
+[--leaf BLOCK] [--name NAME] [--write]`, name `piston-door-4x4`, `--at`
+the doorway's low west cell, walking its passage open and shut before it
+says its line; and `piston_bolt.py <world> --at X Z [--y Y] [--length N]
+[--facing F] [--mirrored] [--casing BLOCK] [--name NAME] [--write]`, name
+`piston-bolt`, `--at` the cart's start cell, `--length` 8 by default, its
+line naming the `--y` to lay it again by. `tests/test_group7_examples.py`
+holds each on the suite's 26.4 stone scene at `--at 8 8` -- the elevator
+at class 0, the door at class 1 and the bolt at class 9, each `proof: run,
+26.4` at its sampled size, the elevator `tiled` at rise 8 and the bolt
+`tiled` at length 20 -- a write read back from disk, a second session over
+itself that writes no block, and a refusal at the seamed `--at 8 -1`
+naming the shifts onto an interior site.
+
+**In place.** `fixtures/machines/seeded/lifts.json` is the game's own
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+padded with finished air chunks, holding the elevator of rise 3, written
+at `run`, the same rule at rise 8, written at `tiled` on its tiling's
+verdicts, and the 4x4 door at `run`, each at an interior class -- 7, 3 and
+6 -- checked by `scenario.site_class` before anything is written, and
+written through the worksite `seeded-lifts`, since a lift declares flights
+and the writer refuses one from a Builder no worksite made; then
+`finish()`, which left 49 findings not judged, each lift's buttons and its
+nets (5 a lift) and the door's net and its pistons (39), and the save
+(`tools/bench_machine.py --make-lifts`, `lifts_world`). The `--seeded`
+command it prints (`lifts_command`, `lifts_steps`) presses each lift's
+four buttons in turn by `--then press` -- sent up, sent down, called where
+it stands, up again, called where it stands, called down, up and down --
+which is exact for them, since each powers the block it hangs on and no
+observer watches one, and reads the engine and the deck at the floor each
+leg leaves them at: the lift of rise 3 at `lifts.json`'s measures, and the
+lift of rise 8, which no record holds, at its rule's `arithmetic()`,
+`go_up` 86 and `go_down` 88, so the seeded run is what holds that
+arithmetic in the game at rise 8. Then it uses the door's lever and reads
+the door shut at its `closed`, 15 ticks, and open at its `opened`, 16, and
+reads every box at `last` as at `first`. **The piston bolt is not
+seeded**: its cart leaves the cell it stands in and gives up its item, and
+a seeded run holds every entity a box stores to its cell and its contents
+at `first` and at `last`, so the bolt's run is `bolts.json`'s alone. It
+was vendored on 2026-12-10: one launch, the server 5.0 s, 3 boxes over 1
+region file and 54 steps after no puts, 20 reads of each box, every block
+and sameness asked holding, 317,722 bytes, which a second run over a
+second world made the same way gave byte for byte
+(`tests/test_bench_machine.py`'s `LiftsWorldTests`,
+`tests/test_group7_runs.py`'s `SeededTests`).
 
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 

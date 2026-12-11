@@ -312,6 +312,71 @@ fails. It is honest that a lamp may blink while a carry ripples, and that
 there is no carry-in lever and no subtraction. :data:`ANSWERS` gains
 nothing for it: its row names its class.
 
+The later track's group 7 adds ``PistonElevator``, in the module
+``lifts`` and the family ``lifts``, which answers "piston elevators",
+whose row names it: :class:`~.flying.FlyingMachine`'s upright slime engine
+with a deck stuck to its lowest slime, flown between two floors ``rise``
+blocks apart by stone buttons, a go and a call at each floor. Its samples
+are rises 1, 2 and 3, its :attr:`~.lifts.PistonElevator.RISES`, each cased
+in stone with a deck of smooth stone; its twin, at rise 3 alone, has a deck
+of white glazed terracotta, which slime does not drag, so the engine flies
+and leaves it. It is built as a tiling of one slice of shaft, so its
+entry's depth is ``"F (tiled)"`` where the row keeps the plan's "F", and a
+lift of any other rise is ``tiled`` at an interior site. Rise 1 is kept,
+and with it the rises the game is asked: below rise 3 the upper landing
+stands in the lower one's way -- in the feet cell of a body on it at rise
+1, in the head cell at rise 2 -- and the rule says so and boards the deck
+from the side there, where a rule refusing a rise under 3 would have asked
+the game 3, 4 and 5. It declares no net, what starts a travel being an
+observer's pulse, so it is written only at ``run`` or ``tiled``, and it
+declares two flights, so it is destructive: written only with
+``allow_destruction=True``, from a worksite's builder. Slime only.
+:data:`ANSWERS` gains nothing for it: its row names its class.
+
+The same group adds ``PistonDoor4``, in the module ``door4`` and the
+family ``doors4``, which answers "piston door 4×4", whose row writes it
+``PistonDoor(4,4)``: :class:`~.door3.PistonDoor3`'s double extender four
+times over and eight side pistons, one lever shutting a doorway four wide
+and four high, open at rest. Its layout shares nothing with
+``PistonDoor``'s 2x2, so it is a class of its own, and :data:`ANSWERS`
+records it as that row's ``PistonDoor(4,4)``, which ``PistonDoor(4, 4,
+...)`` refuses naming it. It is built at that one size, casing stone and
+leaves of smooth stone, its four carriers two honey and two slime, and the
+threshold and face round its middle columns obsidian whatever the casing,
+since honey and slime drag any other block there. Its one sample's cases
+are the door and its twin, the lower east front piston not sticky; the
+door's pistons and dust make it positional, so the game is asked it at all
+256 hash classes and 16 seamed residues, and its development runs shut it
+15 ticks after the pull and opened it 16 after the push back. It is
+written only at ``run``: the static checks leave its net unjudged, since
+another piston of the door's may travel as the circuit settles and each
+front piston's second feed is an observer's pulse, so ``proof="static"``
+refuses it; and it declares no stroke, the scenario's ``Expect`` lines its
+proof.
+
+The same group adds ``PistonBolt``, in the module ``bolts`` and the family
+``bolts``, which answers "piston bolts", whose row names it, rail-less: a
+chest minecart holding one item pushed down a diagonal staircase of plain
+pistons on a floor of casing, a block east and a block south in turn, each
+by its own arm, one pusher a game tick from one floor lever, a hopper
+under the last cell taking the item ``length + 1`` ticks after the pull,
+where a powered-rail diagonal's 0.8 block a tick would take ``1.25
+length``. It is built as a tiling of four pushers, so its lengths 8, 12
+and 16, its :attr:`~.bolts.PistonBolt.LENGTHS`, are the tiling's counts
+1, 2 and 3, and its samples are those three lengths cased in stone: the
+8 and the 16 the design asked the game to run are among them, so the
+tick that admitted it is a vendored record and not a ``tiled`` promise,
+and a bolt of any other length is ``tiled`` at an interior site. Its
+twin, at length 8 alone, has its second east pusher turned away from the
+track, and leaves the cart a block along it. Its dust makes it
+positional, and the cart it holds makes each case judged on its
+assertions alone. It declares one net, the lever to every pusher, which
+the writer's net check leaves unjudged, since every pusher may travel as
+the circuit settles and every east pusher after the first is fired by an
+observer's pulse: so it is written only at ``run`` or ``tiled``, and
+``proof="static"`` refuses it. :data:`ANSWERS` gains nothing for it: its
+row names its class.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -651,6 +716,19 @@ RULES = (
     RuleEntry("Calculator", "adders", "adders",
               ((("bits", 4), ("casing", "minecraft:stone")),), "F",
               ("calculators",)),
+    RuleEntry("PistonElevator", "lifts", "lifts",
+              tuple((("rise", rise), ("casing", "minecraft:stone"),
+                     ("deck", "minecraft:smooth_stone"))
+                    for rise in (1, 2, 3)), "F (tiled)",
+              ("piston elevators",)),
+    RuleEntry("PistonDoor4", "door4", "doors4",
+              ((("casing", "minecraft:stone"),
+                ("leaf", "minecraft:smooth_stone")),), "F",
+              ("piston door 4×4",)),
+    RuleEntry("PistonBolt", "bolts", "bolts",
+              tuple((("length", length), ("casing", "minecraft:stone"))
+                    for length in (8, 12, 16)), "F (tiled)",
+              ("piston bolts",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another
@@ -660,6 +738,7 @@ RULES = (
 #: class.
 ANSWERS = MappingProxyType({
     "PistonDoor3": ("PistonDoor(3,3)",),
+    "PistonDoor4": ("PistonDoor(4,4)",),
     "CombinationLock": ("FrameLock",),
 })
 

@@ -337,6 +337,36 @@ RAM's and the calculator's whole boxes are read only at ``first`` and
 ``last`` (``--box-ends``), and each read between asks the box round
 their lamps alone, which keeps the file small.
 
+**Making the lifts' world** (``--make-lifts DIR``, :func:`lifts_world`): a
+copy of ``fixtures/v26_4/`` padded as the memories' world is
+(:data:`LIFTS_PADDING`), a worksite opened over it, and through that
+worksite's ``site.builder()`` the catalog's piston elevator of rise 3,
+written at ``run``, the same rule at rise 8, written at ``tiled`` on its
+tiling's verdicts, and the 4x4 piston door, written at ``run``, each by
+``Builder.machine`` at the default ``proof=`` at an interior site, chosen
+and checked by ``scenario.site_class``, in air and apart -- the lifts with
+``allow_destruction=True``, since a lift declares flights and the writer
+refuses one from a Builder no worksite made -- or refused as the writer
+refuses, then ``finish()``, the save and the worksite accepted, made in a
+new directory. The piston bolt is not among them: its cart leaves the cell
+it stands in and gives up its item, and a seeded run holds every entity a
+box stores to its cell and its contents at ``first`` and at ``last``
+(:data:`LIFTS_NO_BOLT`). Each box, the cells its run works and its site
+are printed, with the ``--seeded`` command that works them in place
+(:func:`lifts_command`, :func:`lifts_steps`): each lift through its rule's
+``trip`` with no rider -- every one of its four buttons pressed by
+``--then press``, sent up, sent down, called where it stands, up again,
+called where it stands, called down, up and down -- the engine and the
+deck read whole at the floor each leg leaves them at, and air where they
+were, at each leg's measure, the vendored records' for the lift of rise 3
+and its rule's ``arithmetic()`` for the lift of rise 8, which the game's
+records of its tiling met to the tick at rises 1, 2 and 3; and the door's
+lever used and the door read shut at its vendored ``closed`` and open at
+its ``opened``; then every box at ``last`` as at ``first``: the one
+``fixtures/machines/seeded/lifts.json`` is vendored by. No observer
+watches any of the lifts' buttons -- each powers the block it hangs on --
+so a press's stand-in lever is exact for them (:func:`press_steps`).
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -363,6 +393,7 @@ Usage::
     python tools/bench_machine.py --make-flyers DIR
     python tools/bench_machine.py --make-passages DIR
     python tools/bench_machine.py --make-memories DIR
+    python tools/bench_machine.py --make-lifts DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -371,9 +402,9 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
-``--make-passages``, ``--make-memories``: a directory that is there and
-holds something, or a
-refusal while the world was made).
+``--make-passages``, ``--make-memories``, ``--make-lifts``: a directory
+that is there and holds something, or a refusal while the world was
+made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -423,8 +454,9 @@ from heaton_voxel.craft.build.machines.pistons import (  # noqa: E402
 from heaton_voxel.craft.build.machines.ram import (  # noqa: E402
     RECALL_DATA as RAM_RECALL_DATA, Ram)
 from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
-    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Grow, Holds, Put, Sample, Scenario, Snapshot,
-    Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells, read_local_verdicts)
+    FACINGS, FRAMES, LOCAL_FAMILY, Drop, Expect, Grow, Holds, Lying, Press, Put, Sample,
+    Scenario, Snapshot, Still, Unchanged, Use, Wait, Wake, hash_class, layout_cells,
+    read_local_verdicts)
 from heaton_voxel.craft.build.machines.displays import GRAY, LEVER_VALUES  # noqa: E402
 from heaton_voxel.craft.build.machines.timing import DaylightClock  # noqa: E402
 from heaton_voxel.craft.contents import (  # noqa: E402
@@ -5370,6 +5402,397 @@ def memories_command(directory, made) -> str:
 
 
 # --------------------------------------------------------------------------
+# The lifts' world: two piston elevators and the 4x4 piston door as the
+# writer writes them through a worksite's builder, worked in place
+# --------------------------------------------------------------------------
+
+#: Each machine the lifts' world holds, in the order it is written and
+#: worked, by the label it is written under (``Builder.machine(name=)``),
+#: with the floor block it stands on, unturned. The two lifts are one rule
+#: whose circuits share a name, so each is written under a label of its
+#: own, which ``finish()`` names it by. Every one floats in air over the
+#: padding north of the 26.4 fixture's ground (:data:`LIFTS_PADDING`): each
+#: box lies at z 19 to 25, in chunks the fixture does not hold, at y 67 or
+#: more; each stands 16 blocks or more inside the chunks the copy stores,
+#: since the writer reads that far round a machine whose lever or button a
+#: calibrated sculk sensor could hear; each inside one chunk; three cells
+#: of air or more lie between the boxes; and each, holding pistons, stands
+#: at an interior hash class -- the lift of rise 3's 7, the lift of rise
+#: 8's 3 and the door's 6 -- where its verdicts, run at all 256, cover it,
+#: the lift of rise 8 by its tiling's. Every box lies in the region
+#: ``r.-1.0``, the one file a run seeds.
+LIFTS_AT = (("lift of rise 3", (-500, 72, 20)),
+            ("lift of rise 8", (-488, 72, 20)),
+            ("4x4 door", (-472, 72, 22)))
+#: The rule each label writes, by its catalog name, and the rise of each
+#: lift: the lift of rise 3 the catalog's sample, the longest rise the game
+#: ran, and the lift of rise 8 the same rule in that sample's casing and
+#: deck at a rise the game did not run, which the writer writes at
+#: ``tiled``; the door its one sample, on stone.
+LIFT_RULES = {"lift of rise 3": ("PistonElevator", 3),
+              "lift of rise 8": ("PistonElevator", 8),
+              "4x4 door": ("PistonDoor4", None)}
+#: The proof each machine is written at, by label: ``run`` where the game
+#: ran its layout, and ``tiled`` for the lift of rise 8, whose tiling the
+#: game ran at rises 1, 2 and 3 (``proven.TILINGS``). No record holds the
+#: lift of rise 8, so its legs are read at its rule's ``arithmetic()``
+#: (:func:`lifts_measures`), not at a vendored measure: the seeded run is
+#: what holds that arithmetic in the game at rise 8.
+LIFTS_LEVELS = {"lift of rise 3": "run", "lift of rise 8": "tiled", "4x4 door": "run"}
+#: The prefix of the reads each machine's steps take, by label.
+LIFTS_PREFIXES = {"lift of rise 3": "lift3", "lift of rise 8": "lift8",
+                  "4x4 door": "door"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_passage_finding`): each lift its four buttons, which no rest
+#: rule judges, and its saying it declares no net, an observer's pulse
+#: carrying its signal; the door its net and the pistons that declare no
+#: stroke or move through one cell.
+LIFTS_LEFT = {"lift of rise 3": ("button", "nets"), "lift of rise 8": ("button", "nets"),
+              "4x4 door": ("net", "piston")}
+#: The finished air chunks the lifts' world is padded with round the
+#: fixture's own: as the memories' world's, so each box stands 16 blocks or
+#: more inside them. Its chunks lie in the regions ``r.-2.-1``, ``r.-2.0``,
+#: ``r.-1.-1`` and ``r.-1.0``; the worksite is opened over all of it.
+LIFTS_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: The worksite the lifts' world is written under. A lift is destructive
+#: -- it declares flights -- and the writer refuses a destructive circuit
+#: from a Builder no worksite made; its snapshot sits under
+#: ``worksites/``, which a seeded run does not seed (:func:`seed_files`
+#: names region, entity and POI files alone).
+LIFTS_WORKSITE = "seeded-lifts"
+#: Why the lifts' world holds no piston bolt, though the group built one:
+#: the bolt sends its chest minecart from the cell it stands in to the far
+#: end of its track and its hopper takes the cart's item, and every seeded
+#: run holds each entity a box stores to its cell and its contents at
+#: ``first`` and at ``last`` (:func:`seeded_faults`), which a cart that has
+#: moved and been emptied fails however the run goes. The bolt's run is
+#: ``fixtures/machines/bolts.json``'s.
+LIFTS_NO_BOLT = ("the piston bolt is not seeded: its cart leaves the cell it "
+                 "stands in and gives up its item, and a seeded run holds every "
+                 "entity a box stores to its cell and its contents at first and "
+                 "at last")
+#: Where the lifts' seeded run is vendored, from the repository's root.
+LIFTS_VENDOR = "fixtures/machines/seeded/lifts.json"
+
+
+def lift_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`LIFT_RULES`), and the rule -- for the door its one catalog
+    sample, for a lift the catalog's sample of rise 3 at the rise
+    :data:`LIFT_RULES` names, in that sample's casing and deck. Refused
+    (``NBTError``): an entry with no such sample, or more than one."""
+    rule_name, rise = LIFT_RULES[label]
+    entry = next(entry for entry in catalog.RULES if entry.rule == rule_name)
+    found = catalog.samples(entry)
+    if rise is not None:
+        found = [rule for rule in found if rule.rise == 3]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {rule_name} the "
+                       f"lifts' world could write as its {label}, and it writes one")
+    (rule,) = found
+    if rise is not None and rise != rule.rise:
+        rule = type(rule)(rise, casing=rule.casing, deck=rule.deck)
+    return entry, rule
+
+
+def _lift_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the lifts' world its seeded
+    run names, by role: a lift's four ``buttons`` -- ``go_low``,
+    ``call_low``, ``go_high`` and ``call_high``, in that order -- and its
+    engine's eight cells and its deck at rest (``rest``) and at the upper
+    floor (``top``), the deck last; the door's ``lever``, its sixteen
+    doorway cells, its sixteen pistons and its twelve leaves' homes, in the
+    rule's order. ``buttons`` names every button a machine has, which
+    :func:`_passage_finding` reads. A role of several cells is a tuple."""
+    if LIFT_RULES[label][0] == "PistonElevator":
+        local = {"buttons": (rule.GO_LOW, rule.CALL_LOW, rule.go_high(),
+                             rule.call_high()),
+                 "rest": rule.engine(0) + (rule.deck_at(0),),
+                 "top": rule.engine(rule.rise) + (rule.deck_at(rule.rise),)}
+    else:
+        local = {"lever": rule.LEVER, "doorway": rule.DOORWAY,
+                 "pistons": tuple(rule.PISTONS.values()),
+                 "homes": tuple(rule.HOMES.values())}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def lifts_world(directory) -> dict:
+    """The lifts' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`LIFTS_PADDING`) and saved; then a worksite,
+    :data:`LIFTS_WORKSITE`, opened over the padding, and through its
+    ``site.builder()`` the piston elevator of rise 3, the one of rise 8 and
+    the 4x4 piston door -- each its rule of :func:`lift_rule` -- written by
+    ``Builder.machine`` at the default ``proof=`` on its floor block of
+    :data:`LIFTS_AT`, unturned, under its label (``name=``), each lift
+    with ``allow_destruction=True``, since a lift declares flights and the
+    writer refuses one without it or from a Builder no worksite made; its
+    walk left out (the walk to a button, onto the deck and through the
+    door is the hand test's question, and the upper floor's buttons have no
+    stand); the session finished, saved, and the worksite accepted. The
+    worksite's snapshot stays under ``worksites/``, which the seeded run
+    does not seed. No piston bolt (:data:`LIFTS_NO_BOLT`).
+
+    Gives ``{label: machine}`` in :data:`LIFTS_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, ``cells`` the world cells its seeded run
+    names (:func:`_lift_cells`), ``positional`` whether it holds dust or a
+    piston, ``site`` its site's hash class, and ``unjudged`` what
+    ``finish()`` left not judged of it, each finding in words, of the kinds
+    :data:`LIFTS_LEFT` names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and as the worksite's
+    ``open`` refuses; and, as an ``NBTError``, before any machine is
+    written: one holding dust or a piston at a seamed site, naming the
+    shifts onto an interior one, and one whose box overlaps another's,
+    reaches a chunk the copy does not store or holds anything but air there
+    (:func:`_check_sites`); then a machine written at another level than
+    :data:`LIFTS_LEVELS` names, naming the family to vendor, since the run
+    that works it in place asks the game of what the game ran -- the lift
+    of rise 8 of its tiling; and anything ``finish()`` found but what it
+    leaves not judged of a kind :data:`LIFTS_LEFT` names: a block the game
+    will not keep, a machine fault, one not at rest -- a lift away from its
+    lower floor among them -- and any other finding not judged. A refusal
+    leaves what was made before it in ``directory`` -- the padded world,
+    and the worksite's snapshot once it is opened -- no machine saved, and
+    the worksite not accepted."""
+    fault = _not_new(directory, "the lifts' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*LIFTS_PADDING, dimension=OVERWORLD)
+    save.save()
+    (x0, _, z0), (x1, _, z1) = LIFTS_PADDING
+    worksite = Worksite.open(directory, (x0, z0), (x1, z1), name=LIFTS_WORKSITE,
+                             dimension=OVERWORLD)
+    save = worksite.save
+    rules = {label: lift_rule(label) for label, _ in LIFTS_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at)) for label, at in LIFTS_AT],
+                 "the lifts' world")
+    b = worksite.builder()
+    made = {}
+    for label, at in LIFTS_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label,
+                           allow_destruction=placed.destructive)
+        wanted = LIFTS_LEVELS[label]
+        if result.proof.level != wanted:
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"lifts' seeded run asks it of the game only written at "
+                           f"{wanted}: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _lift_cells(label, placed, rule),
+                       "positional": positional, "site": site, "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in LIFTS_AT
+                      if _passage_finding(line, made[label]) in LIFTS_LEFT[label]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a lifts' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    worksite.accept()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def lifts_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for each machine of the lifts' world
+    (:func:`lifts_world` gave ``made``) the ticks its steps wait by: for
+    the lift of rise 3 and the door, what the vendored record of its
+    layout, at the turn and hand it stands at, measured of its own scenario
+    -- each leg of the lift's ``trip``, its rule's ``arithmetic()``, and
+    the door's ``closed`` and ``opened``; for the lift of rise 8, written
+    at ``tiled``, which no record holds, its rule's own ``arithmetic()``,
+    the figures the game's records of its tiling at rises 1, 2 and 3 each
+    met to the tick. Refused (``NBTError``) as :func:`machine_measures`
+    refuses, a family not vendored among it."""
+    found = {}
+    for label, _ in LIFTS_AT:
+        machine = made[label]
+        rule = machine["rule"]
+        (scenario,) = rule.scenarios()
+        if LIFT_RULES[label][0] != "PistonElevator":
+            wanted = _still_names(scenario)
+        elif LIFTS_LEVELS[label] == "run":
+            wanted = tuple(rule.arithmetic())
+        else:
+            found[label] = dict(rule.arithmetic())
+            continue
+        found[label] = _vendored_measures(label, machine["placed"], scenario,
+                                          machine["family"], wanted)
+    return found
+
+
+def _lift_steps(machine, measures, prefix: str, then, expects, same) -> None:
+    """A lift's steps: its rule's ``trip`` (:meth:`PistonElevator.
+    scenarios`), each ``Press`` a ``--then press`` of the button's world
+    cell, held as long as the button holds itself, and each leg read at
+    its ``Still``'s measure of ``measures`` -- a read ``<prefix>_<k>``
+    there, once the press is past, with the scenario's own expectations of
+    the engine and the deck whole where the leg leaves them and air where
+    they rested, and air too in each cell of the other floor's pose that
+    they left; then ``Unchanged("rest", name="restored")``, its box at the
+    last read as at ``first``. The item's steps -- its drop, the waits for
+    it to settle and its readings -- are left out: no seeded verb drops an
+    item, and the rider's ride is the vendored records' (``lifts.json``).
+    Refused (``NBTError``): the lift turned or mirrored, a ``Still``
+    ``measures`` does not name, an expectation that waits or names no
+    block, an ``Unchanged`` of no snapshot the run takes, and any other
+    step."""
+    rule, placed = machine["rule"], machine["placed"]
+    frame = placed.frame
+    if (frame.facing, frame.mirrored) != ("south", False):
+        raise NBTError(f"a lift's steps are its scenario's, in the cells of the "
+                       f"unturned lift: {placed.name!r} stands "
+                       f"{_frame_words(frame.facing, frame.mirrored)}")
+    (scenario,) = rule.scenarios()
+    states = placed.world_cells()
+    rest = tuple(machine["cells"]["rest"])
+    top = tuple(machine["cells"]["top"])
+    air = "minecraft:air"
+    legs = []
+    for step in scenario.steps:
+        if isinstance(step, Press):
+            legs.append(["press", placed.world_cell(step.at), None, []])
+        elif isinstance(step, Still):
+            if step.name not in measures:
+                raise NBTError(f"the {prefix} scenario {scenario.name}'s still "
+                               f"{step.name!r} is no measure the run waits by: it "
+                               f"has {', '.join(sorted(measures))}")
+            if not legs or legs[-1][0] != "press" or legs[-1][2] is not None:
+                raise NBTError(f"the {prefix} scenario {scenario.name}'s still "
+                               f"{step.name!r} follows no press")
+            legs[-1][2] = measures[step.name]
+        elif isinstance(step, Expect):
+            if not legs or legs[-1][2] is None:
+                continue
+            if step.within or not step.block:
+                raise NBTError(f"the {prefix} scenario {scenario.name} expects "
+                               f"{step.at} by tick {step.within} or of no block, and "
+                               f"a seeded read is taken at one tick of a named block")
+            cell = placed.world_cell(step.at)
+            legs[-1][3].append((cell, _expected(BlockState.parse(step.block),
+                                                dict(step.props or {}))))
+        elif isinstance(step, Unchanged):
+            if step.since != "rest":
+                raise NBTError(f"the {prefix} scenario {scenario.name} holds its box "
+                               f"to the snapshot {step.since!r}, and the run holds it "
+                               f"only to first")
+            if legs:
+                legs.append(["restored", None, None, []])
+        elif not isinstance(step, (Snapshot, Wake, Drop, Wait, Lying)):
+            raise NBTError(f"the {prefix} scenario {scenario.name} takes a "
+                           f"{type(step).__name__} step, which the lifts' seeded run "
+                           f"does not take")
+    count = 0
+    for kind, cell, measure, asked in legs:
+        if kind == "restored":
+            same.append(("first", f"{prefix}_{count}", _box(*machine["box"])))
+            continue
+        if measure is None:
+            raise NBTError(f"the {prefix} scenario {scenario.name} presses {cell} and "
+                           f"waits for no still after it")
+        named = {at for at, _ in asked}
+        low = set(rest) <= named
+        left = [at for at in (top if low else rest) if at not in named
+                and at not in (rest if low else top)]
+        asked = asked + [(at, air) for at in left]
+        then.append(("press", cell))
+        count = _timed_reads(prefix, count, button_hold(states[cell]),
+                             [(measure, asked)], then, expects)
+
+
+def lifts_steps(made, measures) -> tuple:
+    """``(then, expects, same)`` of the lifts' run, each machine of
+    :data:`LIFTS_AT` worked in turn, its reads prefixed by
+    :data:`LIFTS_PREFIXES`: each lift through its rule's ``trip``
+    (:func:`_lift_steps`), every button pressed by ``--then press`` and
+    each leg read at its measure (:func:`lifts_measures`); the door through
+    its own scenario (:func:`clock_steps`), its lever used and the door
+    read at its vendored ``closed``, used again and read at its
+    ``opened``, its box as at ``first`` -- every cell the scenario asks
+    after ``closed`` naming its block, so no pose of the shut door is
+    handed in (``PistonDoor4.shut``, which the lifts' tests hold those
+    blocks to); then every box held to ``first`` at ``last``. Refused
+    (``NBTError``) as :func:`_lift_steps` and :func:`clock_steps`
+    refuse."""
+    then, expects, same = [], [], []
+    for label, _ in LIFTS_AT:
+        machine = made[label]
+        rule, placed = machine["rule"], machine["placed"]
+        if LIFT_RULES[label][0] == "PistonElevator":
+            _lift_steps(machine, measures[label], LIFTS_PREFIXES[label], then, expects,
+                        same)
+            continue
+        (scenario,) = rule.scenarios()
+        steps = clock_steps(LIFTS_PREFIXES[label], placed, scenario,
+                            measures=measures.get(label), run="lifts'")
+        if steps[3]:
+            raise NBTError(f"the {label} scenario {scenario.name} counts what a "
+                           f"container holds, which the lifts' run does not ask")
+        then += steps[0]
+        expects += steps[1]
+        same += steps[2]
+    same += [("first", "last", _box(*made[label]["box"])) for label, _ in LIFTS_AT]
+    return then, expects, same
+
+
+def lifts_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the lifts' run over the world in
+    ``directory`` (:func:`lifts_world` gave ``made``;
+    :func:`lifts_measures` ``measures``): every machine's box; the steps of
+    :func:`lifts_steps` -- each lift sent up by ``go_low``, down by
+    ``go_high``, called where it stands by ``call_low``, up again, called
+    where it stands by ``call_high``, called down by ``call_low``, up by
+    ``call_high`` and down by ``call_low``, every button pressed by
+    ``--then press`` and the engine and deck read whole at the floor each
+    leg leaves them at, at its measure, and each box at the end as at
+    ``first``; the door shut and opened by its lever and read at its
+    ``closed`` and ``opened`` -- with their expectations; a wait of
+    :data:`SEEDED_WAIT` and every box at ``last`` as at ``first``; vendored
+    at :data:`LIFTS_VENDOR`. Beside the verbs every seeded run uses it
+    presses the lifts' buttons (``--then press``): each button powers the
+    block it hangs on and no observer watches one, so a press's stand-in
+    lever is exact for them (:func:`press_steps`)."""
+    then, expects, same = lifts_steps(made, measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", LIFTS_VENDOR]
+    return _seeded_command(directory, [made[label]["box"] for label, _ in LIFTS_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -5500,6 +5923,12 @@ def _parser() -> argparse.ArgumentParser:
                              "print the --seeded command that presses the flip-flop "
                              "and the latch row, writes and reads the RAM and sets "
                              "the calculator in place")
+    parser.add_argument("--make-lifts", metavar="DIR",
+                        help="make the lifts' world in DIR, a new directory, through "
+                             "a worksite's builder, and print the --seeded command "
+                             "that rides the two piston elevators between their "
+                             "floors by their buttons and shuts and opens the 4x4 "
+                             "piston door in place")
     return parser
 
 
@@ -6267,6 +6696,71 @@ def run_make_memories(args, parser) -> int:
     return 0
 
 
+def run_make_lifts(args, parser) -> int:
+    """``--make-lifts DIR``: the lifts' world made in ``DIR``
+    (:func:`lifts_world`), through a worksite's builder, each machine's
+    box, the cells its run works, its site and what ``finish()`` left to
+    the game printed, and the ``--seeded`` command that works them in place
+    (:func:`lifts_command`), from the repository's root, its ticks each
+    machine's measures (:func:`lifts_measures`). It goes with no other mode
+    or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_lifts"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-lifts makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_lifts
+    fault = _not_new(directory, "the lifts' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = lifts_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = lifts_measures(made)
+        command = lifts_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the lifts' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in LIFTS_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in LIFTS_AT)
+    print(f"made the lifts' world in {directory} through worksite "
+          f"{LIFTS_WORKSITE!r}, accepted: {levels}; finish() found nothing it "
+          f"refuses, and left {_count(unjudged, 'finding', 'findings')} not judged: "
+          f"a lift's buttons and its nets, which an observer's pulse carries, and "
+          f"the door's net and its pistons, which the seeded run asks of the game; "
+          f"the worksite's snapshot is not seeded; {LIFTS_NO_BOLT}")
+    for label, _ in LIFTS_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures.get(label, {}).items())
+        source = ("its rule's arithmetic" if LIFTS_LEVELS[label] == "tiled"
+                  else "measured")
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; hash class {machine['site']}; {source} {ticks} ticks; "
+              f"{left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -6544,6 +7038,8 @@ def main(argv=None) -> int:
         return run_make_passages(args, parser)
     if args.make_memories is not None:
         return run_make_memories(args, parser)
+    if args.make_lifts is not None:
+        return run_make_lifts(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

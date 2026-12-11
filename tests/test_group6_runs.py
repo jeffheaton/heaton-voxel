@@ -894,14 +894,21 @@ class TilingTests(unittest.TestCase):
         self.tiling(samples, ("memories",) * 3)
 
     def test_the_table_holds_thirteen_tilings_two_of_them_the_groups(self):
-        """Thirteen tilings in all: the eleven before the group and its two,
-        which no twin and no flip-flop without its lamp is a count of."""
+        """Thirteen tilings of the families named up to this group: the
+        eleven before it and its two, which no twin and no flip-flop without
+        its lamp is a count of. Counted over those families by name, never
+        as the whole table, so a tiling a later group vendors -- group 7's
+        lift shaft and bolt -- moves nothing here."""
         stone = "minecraft:stone"
         ours = {TFlipFlop(stone).circuit().tiling_digest(),
                 MemoryArray(1, stone, cell="latch").circuit().tiling_digest()}
         self.assertEqual(len(ours), 2)
-        self.assertLessEqual(ours, set(proven.TILINGS))
-        self.assertEqual(len(proven.TILINGS), 13)
+        named = probe_tests.FAMILIES_BEFORE_GROUP6 | set(probe_tests.GROUP6_FAMILIES)
+        upto = {digest for digest, tiling in proven.TILINGS.items()
+                if {verdict.family for _, pin in tiling.counts
+                    for verdict in proven.VERDICTS[pin]} <= named}
+        self.assertLessEqual(ours, upto)
+        self.assertEqual(len(upto), 13)
         counted = {pin for tiling in proven.TILINGS.values() for _, pin in tiling.counts}
         for case_id in sorted(TWINS | {"t_flip_flop_no_lamp", "ram", "calculator"}):
             with self.subTest(case=case_id):

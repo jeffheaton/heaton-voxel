@@ -25,7 +25,9 @@ and the rest of the doors of the later track's fifth group,
 :class:`JebDoor`, :class:`VaultDoor`, :class:`PaintingDoor` and
 :class:`BookKey`, and the memory and arithmetic of its sixth group,
 :class:`TFlipFlop`, :class:`MemoryArray`, :class:`Ram` and
-:class:`Calculator`)
+:class:`Calculator`, and the elevator, the 4x4 door and the bolt of its
+seventh, :class:`PistonElevator`, :class:`PistonDoor4` and
+:class:`PistonBolt`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -78,6 +80,11 @@ exported from here; the rest is imported from its module:
 * ``ram`` -- four words of four bits, set by levers and a write button
   and shown on four lamps: ``Ram``.
 * ``adders`` -- the machine that adds two numbers: ``Calculator``.
+* ``lifts`` -- the machines that carry a rider between floors:
+  ``PistonElevator``.
+* ``door4`` -- the 4x4 piston door: ``PistonDoor4``.
+* ``bolts`` -- the machines that send a cart down a track fast:
+  ``PistonBolt``.
 
 Where each design came from
 ---------------------------
@@ -434,11 +441,51 @@ Where each design came from
 |                        | four times, drawn from the game's facts; fixture   |
 |                        | ``fixtures/machines/adders.json``                  |
 +------------------------+----------------------------------------------------+
+| ``PistonElevator``     | an upright slime flying engine with a deck stuck   |
+|                        | to its lowest slime, flown between two obsidian    |
+|                        | docks; a moving block carries what stands on it    |
+|                        | (the game's ``PistonBaseBlock``,                   |
+|                        | ``PistonStructureResolver``,                       |
+|                        | ``PistonMovingBlockEntity``, ``ObserverBlock``,    |
+|                        | ``ButtonBlock``); ours: the engine                 |
+|                        | (``FlyingMachine``'s), the deck, the dock          |
+|                        | triggers, the observer wires, the buttons and the  |
+|                        | plugs; fixture ``fixtures/machines/lifts.json``    |
++------------------------+----------------------------------------------------+
+| ``PistonDoor4``        | a doorway four wide and four high: eight side      |
+|                        | sticky pistons filling its west and east columns,  |
+|                        | and four double extenders, two from above and two  |
+|                        | from below, each carrying a leaf on a honey or a   |
+|                        | slime carrier between obsidian anchors it cannot   |
+|                        | drag, an observer watching each back piston        |
+|                        | pulsing its front one out and back to fetch them;  |
+|                        | obsidian before and behind each carrier, since     |
+|                        | honey and slime drag any other block (the game's   |
+|                        | ``PistonBaseBlock``, ``PistonStructureResolver``,  |
+|                        | ``HoneyBlock``, ``SlimeBlock``, ``ObserverBlock``, |
+|                        | ``RedstoneWireBlock``); ours: ``PistonDoor3``'s    |
+|                        | extender four times over, the power map, the       |
+|                        | threshold and face, the delays and the one lever's |
+|                        | wiring; fixture ``fixtures/machines/doors4.json``  |
++------------------------+----------------------------------------------------+
+| ``PistonBolt``         | a diagonal staircase of plain pistons pushing a    |
+|                        | chest minecart a block a tick, an observer over    |
+|                        | the first arm firing the east pushers between the  |
+|                        | lever's own; a moving block carries what it meets  |
+|                        | by its own progress, and a cart's own speed is     |
+|                        | clamped to 0.4 a tick (the game's                  |
+|                        | ``PistonMovingBlockEntity``, ``ObserverBlock``,    |
+|                        | ``OldMinecartBehavior``, ``AbstractMinecart``);    |
+|                        | ours: the staircase, its two wires, its feeds and  |
+|                        | its timing; fixture                                |
+|                        | ``fixtures/machines/bolts.json``                   |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
 from .adders import Calculator  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
+from .bolts import PistonBolt  # noqa: F401
 from .bookkey import BookKey  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
 from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
@@ -446,6 +493,7 @@ from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
                       Stroke, Tiled, Tiles, casing_class, casing_members)
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
+from .door4 import PistonDoor4  # noqa: F401
 from .flipflops import TFlipFlop  # noqa: F401
 from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
@@ -454,6 +502,7 @@ from .gourds import GourdFarm  # noqa: F401
 from .hatches import HatchEntrance  # noqa: F401
 from .hidden import HiddenDoor  # noqa: F401
 from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
+from .lifts import PistonElevator  # noqa: F401
 from .locks import CombinationLock  # noqa: F401
 from .memory import MemoryArray  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
@@ -473,8 +522,9 @@ __all__ = ["BookKey", "Calculator", "CaneFarm", "Circuit",
            "ItemSorter", "JebDoor", "Joined", "LAYOUT_FORMAT", "LampSwitch",
            "MemoryArray",
            "NET_KINDS", "Net", "NightLights", "ObserverTap", "PART_KINDS",
-           "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonDoor",
-           "PistonDoor3", "Port", "Proof", "Ram", "RepeaterClock",
+           "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonBolt",
+           "PistonDoor", "PistonDoor3", "PistonDoor4", "PistonElevator",
+           "Port", "Proof", "Ram", "RepeaterClock",
            "RetractableBridge", "SevenSegment", "SmelterArray", "Stroke",
            "SwitchedLights", "TFlipFlop", "Tiled", "Tiles", "VOLUMES",
            "VaultDoor",

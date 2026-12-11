@@ -591,9 +591,16 @@ class TilingTests(unittest.TestCase):
         item -- and the later track's group 6's two, the toggle row's and
         the latch row's, every count of each a layout of the ``flipflops``
         or ``memories`` family (``tests/test_group6_runs.py`` holds them).
-        No twin is among them: the flying machine's twin and the digit's
-        declare no tiles, and neither's layout is a count of any."""
-        self.assertEqual(len(proven.TILINGS), 13)
+        Counted over the families named up to group 6, never as the whole
+        table, so a tiling a later group vendors -- group 7's -- moves
+        nothing here. No twin is among them: the flying machine's twin and
+        the digit's declare no tiles, and neither's layout is a count of
+        any."""
+        named = probe_tests.FAMILIES_BEFORE_GROUP6 | set(probe_tests.GROUP6_FAMILIES)
+        upto = {digest for digest, tiling in proven.TILINGS.items()
+                if {verdict.family for _, pin in tiling.counts
+                    for verdict in proven.VERDICTS[pin]} <= named}
+        self.assertEqual(len(upto), 13)
         keys = set()
         for heading, sticky in TILED:
             with self.subTest(heading=heading, sticky=sticky):
@@ -619,7 +626,8 @@ class TilingTests(unittest.TestCase):
                   for made, _ in group3.tiled_samples().values()}
         self.assertEqual(len(theirs), 5)
         self.assertFalse(keys & theirs)
-        later = set(proven.TILINGS) - keys - theirs
+        self.assertLessEqual(keys | theirs, upto)
+        later = upto - keys - theirs
         self.assertEqual(len(later), 2)
         for digest in sorted(later):
             with self.subTest(tiling=digest):

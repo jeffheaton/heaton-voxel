@@ -74,6 +74,7 @@ from heaton_voxel.craft.build.machines.scenario import (  # noqa: E402
     Scenario,
     SetTime,
     Snapshot,
+    Still,
     Wait,
     Wake,
 )
@@ -1455,10 +1456,358 @@ class RuleEntryTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, doc)
         group = doc[doc.index("The later track's group 6"):
-                    doc.index(":data:`ANSWERS` is where a written rule")]
+                    doc.index("The later track's group 7")]
         self.assertEqual(
             group.count(":data:`ANSWERS` gains nothing for it: its row names "
                         "its class"), 4)
+
+    #: The later track's group 7 elevator (its design, sections 4.1 and
+    #: 5): in the module ``lifts`` and a family of its own, sampled at the
+    #: rises the rule keeps for the game -- 1, 2 and 3, since the rule
+    #: keeps rise 1 and says that below rise 3 the upper landing stands in
+    #: the lower one's way -- each cased in stone with a smooth stone deck.
+    ELEVATOR = RuleEntry("PistonElevator", "lifts", "lifts",
+                         tuple((("rise", rise), ("casing", "minecraft:stone"),
+                                ("deck", "minecraft:smooth_stone"))
+                               for rise in (1, 2, 3)), "F (tiled)",
+                         ("piston elevators",))
+
+    def test_the_elevator_entry(self):
+        """The elevator follows the adder, in a family no other entry
+        writes to, answering "piston elevators", whose row names it, so
+        :data:`ANSWERS` gains nothing; built tiled, it is written at
+        "F (tiled)" under the row's "F". Its samples are the rule's own
+        :attr:`RISES`, which are the tiling's counts: the rule keeps rise 1
+        and says what the low landing is below rise 3, so the game is asked
+        1, 2 and 3 and not 3, 4 and 5."""
+        from heaton_voxel.craft.build.machines.lifts import PistonElevator
+        from heaton_voxel.craft.build.machines.proof import TILED_COUNTS
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("PistonElevator"),
+                         names.index("Calculator") + 1)
+        entry, = [found for found in RULES if found.rule == "PistonElevator"]
+        self.assertEqual(entry, self.ELEVATOR)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "lifts"], ["PistonElevator"])
+        self.assertNotIn("PistonElevator", ANSWERS)
+        found = row("PistonElevator")
+        self.assertEqual(found.requested, "piston elevators")
+        self.assertEqual(found.rules, ("PistonElevator",))
+        self.assertEqual(found.depth, "F")
+        self.assertIs(rule_class(entry), PistonElevator)
+        self.assertEqual(PistonElevator.RISES, TILED_COUNTS)
+        self.assertEqual(
+            samples(entry),
+            tuple(PistonElevator(rise, casing="minecraft:stone",
+                                 deck="minecraft:smooth_stone")
+                  for rise in PistonElevator.RISES))
+        said = [" ".join(sample.describe().split())
+                for sample in samples(entry)]
+        for rise, words in zip(PistonElevator.RISES, said):
+            with self.subTest(rise=rise):
+                self.assertEqual(
+                    "the lower landing cannot be stood on" in words,
+                    rise < 3)
+
+    def test_the_elevator_cases_and_tiles(self):
+        """What the probe runs of the elevator: each rise its own case to
+        pass, asked ``trip``, and at rise 3 its twin beside it to fail, so
+        the family is 32 cases in eight frames over four layouts; each
+        rise's circuit declares the one tiling at a count of its rise, and
+        the twin none."""
+        entry = self.ELEVATOR
+        made = [case for sample in samples(entry) for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made],
+            [("piston_elevator_1", "pass", ("trip",)),
+             ("piston_elevator_2", "pass", ("trip",)),
+             ("piston_elevator_3", "pass", ("trip",)),
+             ("piston_elevator_3_twin", "fail", ("trip",))])
+        tilings = set()
+        for case, circuit, _, expect in made:
+            with self.subTest(case=case):
+                if expect == "fail":
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(circuit.tiles.count, int(case[-1]))
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled() if case.family == "lifts"]
+        self.assertEqual(len(compiled), 32)
+        self.assertEqual(len({case.pin for case in compiled}), 4)
+        self.assertEqual(
+            {(case.facing, case.mirrored) for case in compiled
+             if case.rule == "piston_elevator_1"},
+            {(case.facing, case.mirrored) for case in compiled
+             if case.rule == "piston_elevator_3_twin"})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertEqual(
+            Counter(case.expect for case in compiled),
+            {"pass": 24, "fail": 8})
+        self.assertTrue(all(case.positional for case in compiled))
+        self.assertEqual({case.local.name for case in compiled}, {"trip"})
+
+    def test_the_package_lists_the_lifts_module(self):
+        """The machines package imports the elevator and exports it, and
+        its docstring lists the module with its rule."""
+        from heaton_voxel.craft.build.machines import lifts
+
+        self.assertIn("PistonElevator", machines.__all__)
+        self.assertIs(machines.PistonElevator, lifts.PistonElevator)
+        self.assertRegex(" ".join(machines.__doc__.split()),
+                         r"\* ``lifts`` -- [^*]*``PistonElevator``")
+
+    def test_the_module_docstring_says_what_the_elevator_answers(self):
+        """What the elevator answers, its samples and twin, why rise 1 is
+        kept, at what proof it is written, that it is destructive, and that
+        ANSWERS gains nothing."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 7 adds ``PistonElevator``, in the "
+                "module ``lifts`` and the family ``lifts``, which answers "
+                '"piston elevators"',
+                "Its samples are rises 1, 2 and 3",
+                "its twin, at rise 3 alone, has a deck of white glazed "
+                "terracotta",
+                "a lift of any other rise is ``tiled``",
+                "Rise 1 is kept",
+                "where a rule refusing a rise under 3 would have asked the "
+                "game 3, 4 and 5",
+                "so it is written only at ``run`` or ``tiled``",
+                "``allow_destruction=True``, from a worksite's builder"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 7"):
+                    doc.index(":data:`ANSWERS` is where a written rule")]
+        self.assertIn(":data:`ANSWERS` gains nothing for it: its row names "
+                      "its class", group)
+
+    #: The later track's group 7 4x4 door (its design, sections 4.2 and
+    #: 5): one sample, casing stone and leaves of smooth stone, in the
+    #: module ``door4`` and a family of its own.
+    DOOR4 = RuleEntry("PistonDoor4", "door4", "doors4",
+                      ((("casing", "minecraft:stone"),
+                        ("leaf", "minecraft:smooth_stone")),), "F",
+                      ("piston door 4×4",))
+
+    #: The 4x4 door's layout digest, the verdicts' key: what its
+    #: development runs at 26.4 ran in all eight frames, 32 copies of 32,
+    #: shut at ``closed`` 15 and open at ``opened`` 16, and what the
+    #: family ``doors4``'s run asks again at every hash class and seamed
+    #: residue. A change to the layout moves it, and that is a rerun.
+    DOOR4_PIN = ("41c7a5fad0e0ea3878fcb61972919afd84b7790df302ad8d1bd35e7b"
+                 "58598e74")
+
+    def test_the_piston_door_4x4_entry(self):
+        """The 4x4 door follows the elevator, in a family no other entry
+        writes to. It answers the row "piston door 4×4", which writes it
+        ``PistonDoor(4,4)`` -- the row's own text, no space, as the 3x3's
+        is -- and which :data:`ANSWERS` says it is, at that row's depth,
+        and :func:`row` finds that row by its class name; its sample builds
+        the rule, whose cases are the door and its twin."""
+        from heaton_voxel.craft.build.machines.door4 import PistonDoor4
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("PistonDoor4"),
+                         names.index("PistonElevator") + 1)
+        entry, = [found for found in RULES if found.rule == "PistonDoor4"]
+        self.assertEqual(entry, self.DOOR4)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "doors4"], ["PistonDoor4"])
+        self.assertEqual(ANSWERS["PistonDoor4"], ("PistonDoor(4,4)",))
+        self.assertIs(row("PistonDoor4"), row("PistonDoor(4,4)"))
+        self.assertEqual(row("PistonDoor4").requested, "piston door 4×4")
+        self.assertEqual(row("PistonDoor4").depth, entry.depth)
+        self.assertIs(rule_class(entry), PistonDoor4)
+        self.assertEqual(samples(entry), (PistonDoor4(
+            casing="minecraft:stone", leaf="minecraft:smooth_stone"),))
+        self.assertEqual([(case, expect) for case, _, _, expect
+                          in samples(entry)[0].cases()],
+                         [("piston_door_4x4", "pass"),
+                          ("piston_door_4x4_twin", "fail")])
+
+    def test_the_door4_cases_pin_the_run_layout(self):
+        """What the probe runs of the 4x4 door: the door and its twin in
+        eight frames, 16 cases over two layouts, the door's pinned at the
+        digest its development runs ran, asked ``toggle`` and measured at
+        ``closed`` 15 and ``opened`` 16 by the rule's arithmetic; every
+        case positional, so the family's run stands all 256 hash classes."""
+        from heaton_voxel.craft.build.machines.door4 import PistonDoor4
+
+        sample, = samples(self.DOOR4)
+        self.assertEqual(sample.circuit().layout_digest(), self.DOOR4_PIN)
+        self.assertNotEqual(sample.twin().layout_digest(), self.DOOR4_PIN)
+        timing = PistonDoor4.arithmetic()
+        self.assertEqual((timing["closed"], timing["opened"]), (15, 16))
+        self.assertEqual([[step.name for step in scenario.steps
+                           if isinstance(step, Still)]
+                          for scenario in sample.scenarios()],
+                         [["closed", "opened"]])
+        compiled = [case for case in _compiled() if case.family == "doors4"]
+        self.assertEqual(len(compiled), 16)
+        self.assertEqual({case.pin for case in compiled},
+                         {self.DOOR4_PIN, sample.twin().layout_digest()})
+        self.assertEqual(
+            Counter((case.rule, case.expect) for case in compiled),
+            {("piston_door_4x4", "pass"): 8,
+             ("piston_door_4x4_twin", "fail"): 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.positional for case in compiled))
+        self.assertEqual({case.local.name for case in compiled}, {"toggle"})
+
+    def test_the_package_lists_the_door4_module(self):
+        """The machines package imports the 4x4 door and exports it, and
+        its docstring lists the module with its rule."""
+        from heaton_voxel.craft.build.machines import door4
+
+        self.assertIn("PistonDoor4", machines.__all__)
+        self.assertIs(machines.PistonDoor4, door4.PistonDoor4)
+        self.assertRegex(" ".join(machines.__doc__.split()),
+                         r"\* ``door4`` -- [^*]*``PistonDoor4``")
+
+    def test_the_module_docstring_says_what_the_4x4_door_answers(self):
+        """What the 4x4 door answers and under which name, why it is a
+        class of its own, its obsidian, its cases and measures, and at what
+        proof it is written."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The same group adds ``PistonDoor4``, in the module "
+                "``door4`` and the family ``doors4``, which answers "
+                '"piston door 4×4", whose row writes it ``PistonDoor(4,4)``',
+                ":data:`ANSWERS` records it as that row's "
+                "``PistonDoor(4,4)``, which ``PistonDoor(4, 4, ...)`` "
+                "refuses naming it",
+                "the threshold and face round its middle columns obsidian "
+                "whatever the casing",
+                "the lower east front piston not sticky",
+                "all 256 hash classes and 16 seamed residues",
+                "shut it 15 ticks after the pull and opened it 16 after "
+                "the push back",
+                'so ``proof="static"`` refuses it'):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+
+    #: The later track's group 7 bolt (its design, sections 4.3 and 5): in
+    #: the module ``bolts`` and a family of its own, sampled at the rule's
+    #: :attr:`LENGTHS`, 8, 12 and 16, cased in stone. Its tile is four
+    #: pushers, so those lengths are the tiling's counts 1, 2 and 3, and the
+    #: lengths 8 and 16 the design asks the game to run are among them:
+    #: four layouts with the twin and 32 cases, where the design's count,
+    #: three counts and two lengths besides, was six and 48.
+    BOLT = RuleEntry("PistonBolt", "bolts", "bolts",
+                     tuple((("length", length), ("casing", "minecraft:stone"))
+                           for length in (8, 12, 16)), "F (tiled)",
+                     ("piston bolts",))
+
+    #: The bolt's tiling digest, one at every length, as
+    #: ``tests/test_piston_bolt.py`` pins it.
+    BOLT_TILING = ("512763379a921627f30dee9a233c646577a9d35417e5e1058add67f6"
+                   "5a3b456e")
+
+    def test_the_bolt_entry(self):
+        """The bolt follows the 4x4 door, in a family no other entry writes
+        to, answering "piston bolts", whose row names it, so
+        :data:`ANSWERS` gains nothing; built tiled, it is written at
+        "F (tiled)" under the row's "F". Its samples are the rule's own
+        :attr:`LENGTHS`, the tiling's counts 1, 2 and 3, and hold the
+        lengths 8 and 16 the design asks the game to run."""
+        from heaton_voxel.craft.build.machines.bolts import PistonBolt
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("PistonBolt"),
+                         names.index("PistonDoor4") + 1)
+        entry, = [found for found in RULES if found.rule == "PistonBolt"]
+        self.assertEqual(entry, self.BOLT)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "bolts"], ["PistonBolt"])
+        self.assertNotIn("PistonBolt", ANSWERS)
+        found = row("PistonBolt")
+        self.assertEqual(found.requested, "piston bolts")
+        self.assertEqual(found.rules, ("PistonBolt",))
+        self.assertEqual(found.depth, "F")
+        self.assertIs(rule_class(entry), PistonBolt)
+        self.assertEqual(PistonBolt.LENGTHS, (8, 12, 16))
+        self.assertTrue({8, 16} <= set(PistonBolt.LENGTHS))
+        self.assertEqual(
+            samples(entry),
+            tuple(PistonBolt(length, casing="minecraft:stone")
+                  for length in PistonBolt.LENGTHS))
+
+    def test_the_bolt_cases_and_tiles(self):
+        """What the probe runs of the bolt: each length its own case to
+        pass, asked ``bolt``, and at length 8 its twin beside it to fail,
+        so the family is 32 cases in eight frames over four layouts; each
+        length's circuit declares the one tiling at a count of a quarter of
+        its length less one, and the twin none."""
+        made = [case for sample in samples(self.BOLT)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for case, _, scenarios, expect in made],
+            [("piston_bolt_8", "pass", ("bolt",)),
+             ("piston_bolt_8_twin", "fail", ("bolt",)),
+             ("piston_bolt_12", "pass", ("bolt",)),
+             ("piston_bolt_16", "pass", ("bolt",))])
+        tilings = set()
+        for case, circuit, _, expect in made:
+            with self.subTest(case=case):
+                if expect == "fail":
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                length = int(case.rsplit("_", 1)[1])
+                self.assertEqual(circuit.tiles.count, length // 4 - 1)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        self.assertEqual(tilings, {self.BOLT_TILING})
+        compiled = [case for case in _compiled() if case.family == "bolts"]
+        self.assertEqual(len(compiled), 32)
+        self.assertEqual(len({case.pin for case in compiled}), 4)
+        self.assertEqual(
+            Counter(case.expect for case in compiled),
+            {"pass": 24, "fail": 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.positional for case in compiled))
+        self.assertEqual({case.local.name for case in compiled}, {"bolt"})
+
+    def test_the_package_lists_the_bolts_module(self):
+        """The machines package imports the bolt and exports it, and its
+        docstring lists the module with its rule."""
+        from heaton_voxel.craft.build.machines import bolts
+
+        self.assertIn("PistonBolt", machines.__all__)
+        self.assertIs(machines.PistonBolt, bolts.PistonBolt)
+        self.assertRegex(" ".join(machines.__doc__.split()),
+                         r"\* ``bolts`` -- [^*]*``PistonBolt``")
+
+    def test_the_module_docstring_says_what_the_bolt_answers(self):
+        """What the bolt answers, its samples and twin, that the lengths it
+        was admitted at are run samples, at what proof it is written, and
+        that ANSWERS gains nothing."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The same group adds ``PistonBolt``, in the module "
+                "``bolts`` and the family ``bolts``, which answers "
+                '"piston bolts", whose row names it, rail-less',
+                "its lengths 8, 12 and 16, its "
+                ":attr:`~.bolts.PistonBolt.LENGTHS`, are the tiling's "
+                "counts 1, 2 and 3",
+                "the tick that admitted it is a vendored record and not a "
+                "``tiled`` promise",
+                "Its twin, at length 8 alone, has its second east pusher "
+                "turned away from the track",
+                'so it is written only at ``run`` or ``tiled``, and '
+                '``proof="static"`` refuses it'):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The same group adds ``PistonBolt``"):
+                    doc.index(":data:`ANSWERS` is where a written rule")]
+        self.assertIn(":data:`ANSWERS` gains nothing for it: its row names "
+                      "its class", group)
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog

@@ -18,7 +18,8 @@ door is held where its family's fixture is.
 * ``RuleTests`` hold the rule as a value: its cells against the table of
   its docstring, its layout text and digest and its twin's, its port, net,
   volume, strokes and casing marks; the twin differing in the low west
-  piston's block alone; its size, 2 by 2, every other refused naming M2;
+  piston's block alone; its size, 2 by 2, 3 by 3 and 4 by 4 refused
+  naming their own rules and every other naming M2;
   every refusal of a casing and of a leaf in its words, the role's row
   said before the door's own; its value semantics; and its scenario,
   ``toggle``, step for step, the mid-stroke ``Expect`` kept, its two poses
@@ -351,7 +352,8 @@ class RuleTests(SequenceAssertions):
         self.assertEqual((self.DOOR.width, self.DOOR.height), (2, 2))
         self.assertEqual(door(width=2, height=2), self.DOOR)
         self.assertEqual(PistonDoor(casing=STONE, leaf=SMOOTH), self.DOOR)
-        for width, height in ((3, 2), (2, 3), (1, 1), (4, 4), (2, 1)):
+        for width, height in ((3, 2), (2, 3), (1, 1), (4, 3), (3, 4),
+                              (5, 5), (2, 1)):
             with self.subTest(width=width, height=height):
                 self.refused(f"PistonDoor is built 2 wide and 2 high: a "
                              f"doorway {width} wide and {height} high comes "
@@ -367,6 +369,17 @@ class RuleTests(SequenceAssertions):
                  "leaf=), from heaton_voxel.craft.build.machines.door3")
         self.refused(words, width=3, height=3)
         self.refused(words, width=3, height=3, casing="minecraft:glass",
+                     leaf="minecraft:obsidian")
+
+    def test_4_wide_and_4_high_names_the_rule_of_its_own(self):
+        """The 4x4 door is ``PistonDoor4``, whose layout shares nothing
+        with this one's: ``PistonDoor(4, 4)`` refuses naming it, before the
+        casing and the leaf are read."""
+        words = ("PistonDoor is built 2 wide and 2 high: the doorway 4 wide "
+                 "and 4 high is a rule of its own, PistonDoor4(casing=, "
+                 "leaf=), from heaton_voxel.craft.build.machines.door4")
+        self.refused(words, width=4, height=4)
+        self.refused(words, width=4, height=4, casing="minecraft:glass",
                      leaf="minecraft:obsidian")
 
     def test_a_size_that_is_no_whole_number_of_1_or_more_says_so(self):

@@ -259,7 +259,15 @@ STAYS_PRESSED = 20
 #: what their traces show played is a lever's ``powered``, a lamp's
 #: ``lit``, a bulb's ``lit`` and ``powered``, a comparator's and a
 #: repeater's ``powered``, which the table already held
-#: (``tests/test_group6_runs.py``).
+#: (``tests/test_group6_runs.py``). The seventh group's, ``lifts``,
+#: ``doors4`` and ``bolts``, are walked too and show none of the three: the
+#: elevator presses stone buttons, but no trace of its reads a button's
+#: cell, only the engine's, the deck's and the item's; the door holds no
+#: hopper, dropper or button; and the bolt's hopper under its last cell
+#: stands enabled throughout, taking the cart's item, with no lock to
+#: show. What their traces show played is a lever's ``powered``, a
+#: piston's ``extended``, a dust's ``power`` and a repeater's ``powered``,
+#: which the table already held (``tests/test_group7_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

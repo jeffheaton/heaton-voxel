@@ -48,6 +48,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from heaton_voxel.blocks import AIR_BLOCKS as AIR_IDS
 from heaton_voxel.blocks import BLOCK_BIOMES_DATA_VERSION, BlockState
 from heaton_voxel.craft import Builder, block_registry, redstone
 from heaton_voxel.craft import contents as craft_contents
@@ -63,6 +64,7 @@ from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.displays import SevenSegment
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
+from heaton_voxel.craft.build.machines.door4 import PistonDoor4
 from heaton_voxel.craft.build.machines.flipflops import TFlipFlop
 from heaton_voxel.craft.build.machines.flush import JebDoor
 from heaton_voxel.craft.build.machines.flying import FlyingMachine
@@ -71,6 +73,7 @@ from heaton_voxel.craft.build.machines.hatches import HatchEntrance
 from heaton_voxel.craft.build.machines.hidden import HiddenDoor
 from heaton_voxel.craft.build.machines.itemways import HopperClock, HopperRun, ItemSorter
 from heaton_voxel.craft.build.machines.layout import state_text
+from heaton_voxel.craft.build.machines.lifts import PistonElevator
 from heaton_voxel.craft.build.machines.locks import CombinationLock
 from heaton_voxel.craft.build.machines.memory import MemoryArray
 from heaton_voxel.craft.build.machines.parts import Part
@@ -3356,13 +3359,16 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: :class:`SeededFlyersTests`, ``passages.json``, the run of the world
 #: ``bm.passages_world`` makes, by :class:`SeededPassagesTests`, and
 #: ``memories.json``, the run of the world ``bm.memories_world`` makes, by
-#: ``tests/test_group6_runs.py``'s ``SeededTests``.
+#: ``tests/test_group6_runs.py``'s ``SeededTests``, and ``lifts.json``, the
+#: run of the world ``bm.lifts_world`` makes, by
+#: ``tests/test_group7_runs.py``'s ``SeededTests``.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
                 os.path.basename(bm.FARMS_VENDOR), os.path.basename(bm.FLYERS_VENDOR),
                 os.path.basename(bm.PASSAGES_VENDOR),
-                os.path.basename(bm.MEMORIES_VENDOR))
+                os.path.basename(bm.MEMORIES_VENDOR),
+                os.path.basename(bm.LIFTS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -10664,6 +10670,567 @@ def _memories_buttons(given) -> dict:
     return {cell: given[label]["placed"].world_cells()[cell]
             for label, _ in bm.MEMORIES_AT
             for cell in given[label]["cells"].get("buttons", ())}
+
+
+_LIFTS: dict = {}
+
+
+def _lifts_made() -> tuple:
+    """``(listing, given)``, made once a process, with ``_LIFTS["calls"]``
+    what each ``Builder.machine`` call of the making was handed: whether
+    its Builder has a worksite's guard, and its ``name=``,
+    ``allow_destruction=`` and ``walk=``."""
+    if not _LIFTS:
+        made = tempfile.mkdtemp(prefix="bench-lifts-made-")
+        calls = []
+        real = Builder.machine
+
+        def recorded(builder, placed, **kwargs):
+            calls.append((builder.guard is not None, kwargs.get("name"),
+                          kwargs.get("allow_destruction"), kwargs.get("walk")))
+            return real(builder, placed, **kwargs)
+
+        try:
+            world = os.path.join(made, "world")
+            with mock.patch.object(Builder, "machine", recorded):
+                given = bm.lifts_world(world)
+            _LIFTS["made"] = (_listing(world), given)
+            _LIFTS["calls"] = tuple(calls)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _LIFTS["made"]
+
+
+def lifts_copy(directory) -> dict:
+    """The lifts' world, as ``bm.lifts_world`` makes it under the shipped
+    tables, worksite and all, written into ``directory``, and what that
+    call gave; made once a process and written out afresh for every
+    caller."""
+    (folders, files), given = _lifts_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+#: The rule each machine of the lifts' world is, by label.
+LIFT_RULES = {
+    "lift of rise 3": PistonElevator(3, casing="minecraft:stone",
+                                     deck="minecraft:smooth_stone"),
+    "lift of rise 8": PistonElevator(8, casing="minecraft:stone",
+                                     deck="minecraft:smooth_stone"),
+    "4x4 door": PistonDoor4(casing="minecraft:stone", leaf="minecraft:smooth_stone")}
+#: Each lift's legs in its ``trip``, in order: the button pressed and the
+#: ``Still`` that ends the leg, and whether the leg leaves the engine at the
+#: upper floor.
+LIFT_LEGS = (("go_low", "go_up", True), ("go_high", "go_down", False),
+             ("call_low", "idle_low", False), ("go_low", "go_up_2", True),
+             ("call_high", "idle_high", True), ("call_low", "called_down", False),
+             ("call_high", "called_up", True), ("call_low", "called_down_2", False))
+
+
+def _lift_buttons(rule) -> dict:
+    """A lift's four buttons' local cells, by port name."""
+    return {"go_low": rule.GO_LOW, "call_low": rule.CALL_LOW,
+            "go_high": rule.go_high(), "call_high": rule.call_high()}
+
+
+class LiftsWorldTests(unittest.TestCase):
+    """``lifts_world`` and ``--make-lifts``, under the shipped tables, which
+    hold the lifts' and the doors4 verdicts: the piston elevator of rise 3
+    written at ``run``, the one of rise 8 at ``tiled`` and the 4x4 piston
+    door at ``run``, through a worksite's builder -- each lift with
+    ``allow_destruction=True`` -- at interior sites, in air and apart, the
+    worksite accepted, and no piston bolt; ``finish()`` leaving every
+    machine cell as written, each verifying clean as its rule; the
+    ``--seeded`` command printed -- each lift's four buttons pressed through
+    its ``trip`` and the lift read whole at the floor each leg leaves it at,
+    at its measure, the door shut and opened by its lever and read at its
+    ``closed`` and ``opened`` -- taken by the bench's own readers of each
+    argument, and its dry form planned with no game; and refused as the
+    writer refuses, or in this code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-lifts-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_three_are_written_through_a_worksites_builder_at_interior_sites(self):
+        """Each machine is written by ``Builder.machine`` from the builder of a
+        worksite over the copy -- a Builder with a guard -- under its label,
+        the lifts with ``allow_destruction=True`` and the door without it,
+        the lift of rise 3 and the door at ``run`` and the lift of rise 8 at
+        ``tiled``, each at an interior hash class; the boxes three cells
+        apart or more, each inside one chunk and the one region file a run
+        seeds, 16 blocks or more inside the padding; what ``finish()`` left
+        of each kept by machine; the worksite accepted; and no bolt among
+        them, the reason said."""
+        world = os.path.join(self.directory, "world")
+        given = lifts_copy(world)
+        self.assertEqual(_LIFTS["calls"], ((True, "lift of rise 3", True, False),
+                                           (True, "lift of rise 8", True, False),
+                                           (True, "4x4 door", False, False)))
+        self.assertEqual(list(given), list(LIFT_RULES))
+        self.assertEqual(list(given), [label for label, _ in bm.LIFTS_AT])
+        self.assertNotIn("PistonBolt", {rule for rule, _ in bm.LIFT_RULES.values()})
+        self.assertIn("its cart leaves the cell it stands in", bm.LIFTS_NO_BOLT)
+        levels = {"lift of rise 3": "run", "lift of rise 8": "tiled", "4x4 door": "run"}
+        self.assertEqual(bm.LIFTS_LEVELS, levels)
+        families = {"lift of rise 3": "lifts", "lift of rise 8": "lifts",
+                    "4x4 door": "doors4"}
+        left = {"lift of rise 3": ["button"] * 4 + ["nets"],
+                "lift of rise 8": ["button"] * 4 + ["nets"],
+                "4x4 door": ["net"] * 16 + ["piston"] * 23}
+        sample = next(rule for rule in catalog.samples(
+            next(e for e in catalog.RULES if e.rule == "PistonElevator"))
+            if rule.rise == 3)
+        for label, at in bm.LIFTS_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                self.assertEqual(made["label"], label)
+                self.assertEqual(made["rule"], LIFT_RULES[label])
+                self.assertEqual(made["family"], families[label])
+                if label != "lift of rise 8":
+                    entry = next(e for e in catalog.RULES
+                                 if e.rule == type(LIFT_RULES[label]).__name__)
+                    self.assertIn(made["rule"], catalog.samples(entry))
+                else:
+                    self.assertEqual((made["rule"].casing, made["rule"].deck),
+                                     (sample.casing, sample.deck))
+                self.assertEqual(made["placed"], LIFT_RULES[label].at(*at))
+                self.assertEqual(made["placed"].destructive, label != "4x4 door")
+                self.assertEqual(made["result"].proof.level, levels[label])
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                self.assertTrue(made["positional"])
+                self.assertTrue(site.interior)
+                self.assertEqual(made["site"], site.index)
+                prefix = f"machine {label!r}: not judged: "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._passage_finding(line, made)
+                                        for line in made["unjudged"]), left[label])
+                (x0, _, z0), (x1, _, z1) = made["box"]
+                self.assertEqual(len({(x0 >> 4, z0 >> 4), (x1 >> 4, z1 >> 4)}), 1)
+                self.assertEqual((x0 >> 9, x1 >> 9, z0 >> 9, z1 >> 9), (-1, -1, 0, 0))
+                (px0, _, pz0), (px1, _, pz1) = bm.LIFTS_PADDING
+                self.assertGreaterEqual(x0 - 16, px0)
+                self.assertLessEqual(x1 + 16, px1)
+                self.assertGreaterEqual(z0 - 16, pz0)
+                self.assertLessEqual(z1 + 16, pz1)
+        boxes = [given[label]["box"] for label, _ in bm.LIFTS_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        (summary,) = list_worksites(world)
+        self.assertEqual(summary.name, bm.LIFTS_WORKSITE)
+        self.assertIsNone(summary.problem)
+        self.assertTrue(summary.accepted)
+        save = MinecraftSave.load(world)
+        self.assertEqual(bm.seed_files(save, boxes, OVERWORLD),
+                         [os.path.join("dimensions", "minecraft", "overworld", "region",
+                                       "r.-1.0.mca")])
+        for label in ("lift of rise 3", "lift of rise 8"):
+            rule, placed = LIFT_RULES[label], given[label]["placed"]
+            buttons = _lift_buttons(rule)
+            self.assertEqual(given[label]["cells"], {
+                "buttons": tuple(placed.world_cell(buttons[name]) for name in
+                                 ("go_low", "call_low", "go_high", "call_high")),
+                "rest": tuple(placed.world_cell(cell)
+                              for cell in rule.engine(0) + (rule.DECK,)),
+                "top": tuple(placed.world_cell(cell) for cell in
+                             rule.engine(rule.rise) + (rule.deck_at(rule.rise),))})
+            # Every button is one a seeded press can stand a lever in for:
+            # a stone button no observer watches.
+            for cell in given[label]["cells"]["buttons"]:
+                state = save.get_block(*cell, dimension=OVERWORLD)
+                self.assertIsNone(bm.press_fault(state), cell)
+                self.assertEqual(state.name, "minecraft:stone_button")
+                self.assertEqual(bm.press_watchers(save, cell, OVERWORLD), [], cell)
+        door, placed = LIFT_RULES["4x4 door"], given["4x4 door"]["placed"]
+        self.assertEqual(given["4x4 door"]["cells"], {
+            "lever": placed.world_cell(door.LEVER),
+            "doorway": tuple(placed.world_cell(cell) for cell in door.DOORWAY),
+            "pistons": tuple(placed.world_cell(cell) for cell in door.PISTONS.values()),
+            "homes": tuple(placed.world_cell(cell) for cell in door.HOMES.values())})
+
+    def test_each_stands_as_written_and_verifies_clean(self):
+        """Read back from what was saved, every cell of each box is the state
+        the circuit settled, air where it writes none; no block entity and
+        no entity in any box; and each verifies clean as its rule, at rest
+        and as it stands."""
+        given = lifts_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for label, _ in bm.LIFTS_AT:
+            placed = given[label]["placed"]
+            low, high = given[label]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=label):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), _AIR).canonical(),
+                                             (x, y, z))
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual((len(found), unplaced), (0, []))
+                self.assertEqual(save.entities_in(low, high, dimension=OVERWORLD).entities,
+                                 [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD), [])
+
+    def test_the_measures_are_the_vendored_records_or_the_rules_arithmetic(self):
+        """The lift of rise 3's eight legs and the door's ``closed`` and
+        ``opened`` are the vendored records of their layouts facing south --
+        the lift's its rule's arithmetic, 36 to 48 ticks a leg, and the
+        door's 15 and 16; the lift of rise 8, which no record holds, its
+        rule's arithmetic, 86 ticks up from its floor button; refused, in
+        this code's words, where a family is not vendored."""
+        given = lifts_copy(self.directory)
+        measures = bm.lifts_measures(given)
+        three, eight = LIFT_RULES["lift of rise 3"], LIFT_RULES["lift of rise 8"]
+        self.assertEqual(measures["lift of rise 3"], {
+            "go_up": 36, "go_down": 38, "idle_low": 36, "go_up_2": 36, "idle_high": 34,
+            "called_down": 48, "called_up": 46, "called_down_2": 48})
+        self.assertEqual(measures["lift of rise 3"], dict(three.arithmetic()))
+        self.assertEqual(measures["lift of rise 8"], dict(eight.arithmetic()))
+        self.assertEqual(measures["lift of rise 8"]["go_up"], 86)
+        self.assertEqual(measures["4x4 door"], {"closed": 15, "opened": 16})
+        for label, family, name in (("lift of rise 3", "lifts", "trip"),
+                                    ("4x4 door", "doors4", "toggle")):
+            pin = LIFT_RULES[label].circuit().layout_digest()
+            (record,) = [record for record in sc.read_cases(
+                os.path.join(_ROOT, "fixtures", "machines", f"{family}.json"))
+                if record.pin == pin and record.scenario_name == name
+                and (record.facing, record.mirrored) == ("south", False)]
+            self.assertEqual(measures[label],
+                             {key: record.measures[key] for key in measures[label]})
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.lifts_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/lifts.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family lifts)"))
+
+    def make_lifts(self, *more):
+        # The world is made before ``lifts_world`` is patched, or the mock's
+        # ``lifts_copy`` would call the mock again from ``_lifts_made``.
+        _lifts_made()
+        with quiet() as out, \
+                mock.patch.object(bm, "lifts_world", side_effect=lifts_copy) as made:
+            code = bm.main(["--make-lifts", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the lifts' world written to a
+        directory, and the command ``--make-lifts`` printed for it, read by
+        the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_lifts(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = lifts_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.lifts_command(world, given, bm.lifts_measures(given)))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_lifts_presses_each_button_and_reads_each_floor(self):
+        """The printed command: the three boxes; each lift's buttons pressed
+        in its ``trip``'s order -- go_low, go_high, call_low, go_low,
+        call_high, call_low, call_high, call_low -- each by ``--then press``
+        and read at its leg's measure, the press's 20 ticks counted in it;
+        every read it expects named: the engine's eight cells and the deck
+        as the rule's pose at the floor the leg leaves them at, each state's
+        properties as the pose holds them, and the other floor's cells air;
+        each lift's box at its last read as at ``first``; the door's lever
+        used, read at 15 in its shut pose -- each doorway cell the leaf or
+        the carrier the rule lays there -- and used again and read at 16,
+        the doorway air and every leaf home, its box as at ``first``; a
+        wait of 20 and every box at ``last`` as at ``first``; vendored at
+        ``lifts.json``. Every press and use lies in a box the run reads."""
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor, args.wait),
+                         (world, True, bm.LIFTS_VENDOR, bm.SEEDED_WAIT))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/lifts.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "lifts.json")))
+        self.assertEqual(boxes, [given[label]["box"] for label, _ in bm.LIFTS_AT])
+        self.assertEqual((args.put, args.holds, args.holds_at), ([], [], []))
+        self.assertFalse(args.box_ends)
+        measures = bm.lifts_measures(given)
+        wanted_then = []
+        wanted = {}
+        for label, prefix in (("lift of rise 3", "lift3"), ("lift of rise 8", "lift8")):
+            rule, placed = LIFT_RULES[label], given[label]["placed"]
+            buttons = _lift_buttons(rule)
+            d = rule.rise
+            rest = set(rule.engine(0)) | {rule.DECK}
+            top = set(rule.engine(d)) | {rule.deck_at(d)}
+            pose = rule.circuit().flight_pose("up", d)
+            for k, (button, still, high) in enumerate(LIFT_LEGS, 1):
+                wait = measures[label][still] - 20
+                self.assertGreater(wait, 0)
+                wanted_then += [("press", placed.world_cell(buttons[button])),
+                                ("wait", wait), ("read", f"{prefix}_{k}")]
+                cells = {}
+                for cell in (top if high else rest):
+                    state = (pose if high else rule.circuit().blocks)[cell]
+                    cells[placed.world_cell(cell)] = state
+                for cell in (rest - top if high else top - rest):
+                    cells[placed.world_cell(cell)] = _AIR
+                wanted[f"{prefix}_{k}"] = cells
+        door, placed = LIFT_RULES["4x4 door"], given["4x4 door"]["placed"]
+        lever = placed.world_cell(door.LEVER)
+        wanted_then += [("use", lever), ("wait", 15), ("read", "door_1"),
+                        ("use", lever), ("wait", 16), ("read", "door_2")]
+        self.assertEqual(then, wanted_then)
+        shut = door.shut(placed)
+        found = {}
+        for name, cell, state in bm._expects(args.expect, names, parser):
+            found.setdefault(name, {})[cell] = state
+        for name, cells in wanted.items():
+            with self.subTest(read=name):
+                self.assertEqual(set(found[name]), set(cells))
+                for cell, state in cells.items():
+                    got = found[name][cell]
+                    self.assertEqual(got.name, state.name, cell)
+                    self.assertTrue(all(state.properties.get(key) == value
+                                        for key, value in got.properties.items()),
+                                    (cell, got, state))
+                    self.assertEqual(set(got.properties),
+                                     set(state.properties) - {"waterlogged"}, cell)
+        doorway = [placed.world_cell(cell) for cell in door.DOORWAY]
+        self.assertEqual({cell: found["door_1"][cell].name for cell in doorway},
+                         {cell: shut[cell].name for cell in doorway})
+        self.assertEqual(set(found["door_1"]), set(doorway))
+        self.assertEqual({found["door_2"][cell].name for cell in doorway},
+                         {"minecraft:air"})
+        for cell in door.HOMES.values():
+            self.assertEqual(found["door_2"][placed.world_cell(cell)].name,
+                             "minecraft:smooth_stone")
+        same = bm._sames(args.same, names, parser)
+        self.assertEqual(same, [
+            ("first", "lift3_8", boxes[0]), ("first", "lift8_8", boxes[1]),
+            ("first", "door_2", boxes[2]),
+            *(("first", "last", box) for box in boxes)])
+        uses = [value for verb, value in then if verb in ("use", "press")]
+        self.assertTrue(all(bm._box_index(boxes, cell) is not None for cell in uses))
+        for name, cell, _ in bm._expects(args.expect, names, parser):
+            self.assertIsNotNone(bm._box_index(boxes, cell), (name, cell))
+        self.assertIn("the lift of rise 3 at run, the lift of rise 8 at tiled, the 4x4 "
+                      "door at run; finish() found nothing it refuses, and left 49 "
+                      "findings not judged", out)
+        self.assertIn(bm.LIFTS_NO_BOLT, out)
+        self.assertIn(f"hash class {given['lift of rise 8']['site']}; its rule's "
+                      f"arithmetic go_up 86, ", out)
+        self.assertIn(f"hash class {given['4x4 door']['site']}; measured closed 15, "
+                      f"opened 16 ticks; 39 findings not judged", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed, each press a stand-in lever of the
+        button's face and facing, and nothing launched or written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.lifts_command(world, given, bm.lifts_measures(given))
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        buttons = {cell: given[label]["placed"].world_cells()[cell]
+                   for label in ("lift of rise 3", "lift of rise 8")
+                   for cell in given[label]["cells"]["buttons"]}
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait,
+                                                  buttons=buttons))
+        presses = sum(1 for verb, _ in then if verb == "press")
+        self.assertEqual(presses, 16)
+        self.assertEqual(sum(1 for step in printed if step["op"] == "place_abs"),
+                         2 * presses)
+        self.assertIn(f"seeded: 3 boxes in {OVERWORLD}, 1 file seeded, 0 puts, "
+                      f"{len(then)} steps after them, a wait of 20 ticks", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_the_lifts_steps_refuse_what_the_run_cannot_take(self):
+        """``_lift_steps`` refuses, in this code's words: a lift turned; a
+        ``Still`` its measures do not name; and a step no seeded verb takes."""
+        given = lifts_copy(self.directory)
+        machine = dict(given["lift of rise 3"])
+        measures = bm.lifts_measures(given)["lift of rise 3"]
+        turned = dict(machine, placed=LIFT_RULES["lift of rise 3"].turned(
+            Frame((-500, 72, 20), "east")))
+        with self.assertRaises(NBTError) as caught:
+            bm._lift_steps(turned, measures, "lift3", [], [], [])
+        self.assertIn("a lift's steps are its scenario's, in the cells of the unturned "
+                      "lift", str(caught.exception))
+        short = {key: value for key, value in measures.items() if key != "idle_low"}
+        with self.assertRaises(NBTError) as caught:
+            bm._lift_steps(machine, short, "lift3", [], [], [])
+        self.assertIn("the lift3 scenario trip's still 'idle_low' is no measure the run "
+                      "waits by", str(caught.exception))
+        (trip,) = machine["rule"].scenarios()
+        odd = Scenario("trip", trip.steps + (Holds((0, 0, 0), "minecraft:iron_ingot", 0),))
+        with mock.patch.object(PistonElevator, "scenarios", lambda self: (odd,)), \
+                self.assertRaises(NBTError) as caught:
+            bm._lift_steps(machine, measures, "lift3", [], [], [])
+        self.assertEqual(str(caught.exception), "the lift3 scenario trip takes a Holds "
+                                                "step, which the lifts' seeded run does "
+                                                "not take")
+
+    def test_a_lift_from_a_builder_no_worksite_made_is_refused(self):
+        """What the worksite is for: written by a plain Builder over the copy,
+        the lift of rise 3 is refused by the writer, and nothing is written."""
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(bm.Worksite, "builder",
+                               lambda site: Builder(site.save, dimension=OVERWORLD)), \
+                self.assertRaises(Refused) as caught:
+            bm.lifts_world(world)
+        self.assertIn("a destructive machine is built only from a worksite's "
+                      "site.builder(), so restore() can take it back", str(caught.exception))
+        save = MinecraftSave.load(world)
+        for label, at in bm.LIFTS_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in LIFT_RULES[label].at(*at).world_cells()), label)
+
+    def test_a_machine_written_at_another_level_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="static")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.lifts_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the lift of rise 3 machine was written at static, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the lifts' seeded run asks it of the game only written at run: vendor "
+            f"its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family lifts)"))
+        (summary,) = list_worksites(world)
+        self.assertFalse(summary.accepted)
+
+    def test_a_site_that_is_seamed_or_taken_is_refused_before_a_write(self):
+        """Before any machine is written: the lift of rise 3 at a seamed site,
+        naming the shifts onto an interior one, and the door's box over the
+        lift of rise 8's. Nothing of any machine is written, and the
+        worksite is not accepted."""
+        at = dict(bm.LIFTS_AT)
+        seamed = (-500, 72, 0)
+        placed = LIFT_RULES["lift of rise 3"].at(*seamed)
+        low, high = placed.box(volume=False)
+        size = tuple(b - a + 1 for a, b in zip(low, high))
+        self.assertIsNone(sc.site_class(placed.corner(), size))
+        shifts = ", ".join(str(shift)
+                           for shift in sc.nearest_interior(placed.corner(), size)[:3])
+        cases = (
+            ({"lift of rise 3": seamed},
+             (f"the lift of rise 3 machine holds dust or a piston and stands at "
+              f"{seamed}, a seamed site, and every such machine of the lifts' world "
+              f"stands at an interior hash class: shift it by one of {shifts}",)),
+            ({"4x4 door": (-486, 72, 22)},
+             ("the 4x4 door machine's box", "overlaps the lift of rise 8 machine's")))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((label, moved.get(label, at[label])) for label, _ in bm.LIFTS_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with mock.patch.object(bm, "LIFTS_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.lifts_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for label, site in bm.LIFTS_AT:
+                    self.assertTrue(all(
+                        save.get_block(*cell, dimension=OVERWORLD).name in AIR_IDS
+                        for cell in LIFT_RULES[label].at(*site).world_cells()), label)
+                (summary,) = list_worksites(world)
+                self.assertFalse(summary.accepted)
+
+    def test_what_finish_finds_is_refused_nothing_is_saved_or_accepted(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a lift away from its lower floor, a finding not judged
+        of no machine's, and one of a lift's of a kind it may not leave (a
+        net) -- is refused in this code's words; nothing is saved and the
+        worksite is not accepted."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'lift of rise 3': not judged: net up: elsewhere")
+            found.machines_not_at_rest.append("machine 'lift of rise 3': 3 blocks up")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                mock.patch.object(bm, "LIFTS_AT", bm.LIFTS_AT[:1]), \
+                self.assertRaises(NBTError) as caught:
+            bm.lifts_world(world)
+        self.assertEqual(str(caught.exception), (
+            "finish() found what a lifts' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: machine 'lift "
+            "of rise 3': 3 blocks up; not judged: a cell nobody judged; not judged: "
+            "machine 'lift of rise 3': not judged: net up: elsewhere"))
+        save = MinecraftSave.load(world)
+        for label, at in bm.LIFTS_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in LIFT_RULES[label].at(*at).world_cells()), label)
+        (summary,) = list_worksites(world)
+        self.assertFalse(summary.accepted)
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_lifts(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"lifts' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--wait", "100"], [self.directory],
+                     ["--make-memories", new]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-lifts", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
 
 
 if __name__ == "__main__":
