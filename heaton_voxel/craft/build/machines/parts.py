@@ -116,7 +116,12 @@ direction by intent, and a raw property keyword (``facing=``, ``face=``,
   player placing it looks, javap 26.3);
 * ``Part.bulb(at, block=b, lit=False)``: a waxed copper bulb ``b``, any of
   the four waxed stages and ``minecraft:waxed_copper_bulb`` when left out,
-  ``lit`` or not, ``powered=false``.
+  ``lit`` or not, ``powered=false``;
+* ``Part.note(at, pitch=p, instrument=i)``: ``minecraft:note_block`` at
+  ``note`` ``p``, 0 to 24, its ``instrument`` ``i``, one of the twenty the
+  block under a note block gives, and ``powered=false``. A head's
+  instrument is refused: a note block sounds one only with the head
+  standing over it, a cell the rule keeps clear.
 
 A piston is written retracted, at rest, always: no argument names its
 ``extended``, and no part writes a piston's arm or a moving piston. Its arm
@@ -138,6 +143,13 @@ that is not waxed is refused: its own class,
 ``WeatheringCopperBulbBlock``, is none the signal model judges, and each
 stage of it but the oxidized one turns into the next on a random tick, so
 its waxed form is the one to name.
+A note block is written unpowered, always: the game sets its ``powered`` to
+the signal that reaches it at its neighbor update, in that tick and with no
+tick scheduled (``NoteBlock.neighborChanged``, javap 26.4), so no argument
+names it. Its ``instrument`` is what the block under it gives
+(``NoteBlock.setInstrument``), which one cell cannot see: a rule lays the
+right block under each note, and a note block stored with another
+instrument is not at rest, which the writer's rest check refuses.
 A detector's ``power`` is what the sky and the clock give it, re-read every
 20 game ticks (``DaylightDetectorBlock.tickEntity``), so it is declared as
 a lamp's ``lit`` is, and it needs the sky over it (:attr:`.Circuit.needs`).
@@ -210,7 +222,7 @@ writes yet); one that holds fluid, a waterlogged state included, still
 water sent to ``Part.water`` and lava and every other wet state refused,
 naming it; a block a
 part here writes -- a piston, slime, honey and an observer among them; any
-other block that reads a signal -- a door, TNT, a rail, a note block --
+other block that reads a signal -- a door, TNT, a rail --
 which is a part with a rest rule of its own when its phase brings one; a
 signal source the game aims (a lightning rod, a tripwire hook); a target
 holding the power a hit leaves it, which only a scheduled tick takes away
@@ -235,7 +247,8 @@ opened by a lever, and nothing else; and for the lectern, the waxed copper
 bulb and the painting, which no rig holds and which meet the game in group
 5's rules: the bulb in ``JebDoor``, the lectern in ``BookKey`` and the
 painting in ``PaintingDoor``, besides the contents cases the probe asks of
-the lectern and the painting.
+the lectern and the painting; and for the note block, which no rig holds
+and which meets the game in group 8's ``NoteSequencer``.
 
 A part read off a world or a schematic is the part its state is, with its
 contents where its block keeps a block entity (:func:`_inferred`), and an
@@ -259,8 +272,9 @@ from ....nbt import NBTError
 from ....schem.structure import STRUCTURE_VOID
 from ..._plan import as_state, refuse_many
 from ...block_facts import (block_entity_of, classes_of, family_of,
-                            holds_fluid, mechanics)
-from ...block_registry import properties_of
+                            holds_fluid, instrument_of, mechanics,
+                            works_above_note_block)
+from ...block_registry import BLOCK_IDS, properties_of
 from ...blockinfo import check_state
 from ...contents import (MINECART_KINDS, Contents, Occupant, Stack, kind_of,
                          noun)
@@ -281,7 +295,8 @@ PART_KINDS = ("block", "dust", "repeater", "torch", "lever", "button",
               "observer", "detector",
               "trapdoor",
               "water",
-              "lectern", "bulb", "painting")
+              "lectern", "bulb", "painting",
+              "note")
 
 #: What a torch stands or hangs on: the block below it, or one beside it.
 _TORCH_ON = ("down", "north", "south", "east", "west")
@@ -462,6 +477,11 @@ _TAKES = {
         "the block, a waxed copper bulb, and lit=, its rest value",
         "a copper bulb has no side to aim",
         "the block and lit="),
+    "note": (
+        "pitch=, its note, and instrument=, the instrument the block under "
+        "it gives",
+        "a note block has no side to aim",
+        "pitch= and instrument="),
 }
 
 #: Each intent argument at the default a part's repr leaves out: the rest
@@ -522,6 +542,7 @@ _PART_CLASSES = MappingProxyType({
     "ObserverBlock": "observer",
     "TrapDoorBlock": "trapdoor",
     "CopperBulbBlock": "bulb",
+    "NoteBlock": "note",
 })
 
 #: A trapdoor's own class: the blocks :meth:`Part.trapdoor` writes. Only by
@@ -603,10 +624,29 @@ _SOURCE = BlockState(_WATER, {"level": "0"}).canonical()
 #: Lava, which no part writes, ever.
 _LAVA = "minecraft:lava"
 
+#: The block :meth:`Part.note` writes, and its class.
+_NOTE_BLOCK = "minecraft:note_block"
+_NOTE_CLASS = "NoteBlock"
+
+#: The instruments a note block sounds a head's, from a head standing over
+#: it (``worksAboveNoteBlock``), derived from the generated facts: no part
+#: writes one, since a rule keeps the cell over a note clear.
+_HEAD_INSTRUMENTS = frozenset(instrument_of(name) for name in BLOCK_IDS
+                              if works_above_note_block(name))
+
+#: The instruments :meth:`Part.note` takes, in the order the game's
+#: registry lists a note block's ``instrument`` values: every one but a
+#: head's, the twenty a block under a note block gives it.
+_NOTE_INSTRUMENTS = tuple(
+    value for value in properties_of(_NOTE_BLOCK)["instrument"]
+    if value not in _HEAD_INSTRUMENTS)
+
+#: The pitches a note block holds, its ``note``: two octaves of semitones.
+_PITCHES = range(25)
+
 #: The signal readers a later phase brings a part for, by a class in each
 #: one's chain: the part and the phase.
 _READERS_PLANNED = MappingProxyType({
-    "NoteBlock": "Part.note, phase M1",
     "TntBlock": "Part.tnt, phase M6",
     "BaseRailBlock": "Part.rails, phase M4",
     "DoorBlock": "doors and gates, phase M1",
@@ -998,8 +1038,8 @@ class Part:
     :meth:`dispenser`, :meth:`chest`, :meth:`barrel`, :meth:`furnace`,
     :meth:`comparator`, :meth:`frame`, :meth:`cart`, :meth:`piston`,
     :meth:`slime`, :meth:`honey`, :meth:`observer`, :meth:`detector`,
-    :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb` and
-    :meth:`painting` -- each writing
+    :meth:`trapdoor`, :meth:`water`, :meth:`lectern`, :meth:`bulb`,
+    :meth:`painting` and :meth:`note` -- each writing
     exactly one cell, ``at``, a local ``(across, up, out)`` of the circuit,
     with one complete canonical state, or, for :meth:`frame`,
     :meth:`painting` and :meth:`cart`, putting one entity in that cell and
@@ -1047,7 +1087,7 @@ class Part:
                         "Part.frame, Part.cart, Part.piston, Part.slime, "
                         "Part.honey, Part.observer, Part.detector, "
                         "Part.trapdoor, Part.water, Part.lectern, "
-                        "Part.bulb or Part.painting")
+                        "Part.bulb, Part.painting or Part.note")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Part is immutable")
@@ -1250,6 +1290,9 @@ class Part:
         if kind == "bulb":
             text = f"{_bare(intent['block'])} at {at}"
             return f"{text}, lit" if intent["lit"] else text
+        if kind == "note":
+            return (f"note block at {at}, {intent['instrument']}, pitch "
+                    f"{intent['pitch']}")
         return f"{_bare(intent['state'])} at {at}, as found"
 
     def __repr__(self) -> str:
@@ -1941,6 +1984,60 @@ class Part:
                                         "powered": "false"}).canonical()
         return _made("bulb", cell, state, {"block": given.name, "lit": lit})
 
+    @classmethod
+    def note(cls, at, *, pitch=_NEEDED, instrument=_NEEDED,
+             **raw) -> "Part":
+        """A note block at ``at``: ``minecraft:note_block`` holding
+        ``pitch``, 0 to 24, as its ``note``, and ``instrument``, one of
+        :data:`_NOTE_INSTRUMENTS` -- the twenty instruments the block under
+        a note block gives it -- written ``powered=false``.
+
+        There is no ``powered=``: the game sets a note block's ``powered``
+        to the signal that reaches it at its neighbor update, in that tick
+        with no tick scheduled (``NoteBlock.neighborChanged``, javap 26.4),
+        so a machine writes one unpowered and the writer's rest check
+        judges it; and no ``note=``, which is ``pitch``. A head's
+        instrument is refused: a note block sounds one only with the head
+        standing over it (``setInstrument`` reads the block above first
+        where it ``worksAboveNoteBlock``), and a rule keeps the cell over a
+        note clear. A part knows one cell, so it cannot see the block under
+        it: the rule lays the block that gives ``instrument`` there, and a
+        note block stored with another instrument is not at rest, which the
+        writer refuses (``redstone``'s rest rule for the note block)."""
+        unsaid = sorted(key for key in ("note", "powered") if key in raw)
+        if unsaid:
+            named = " or ".join(f"{key}=" for key in unsaid)
+            raise TypeError(f"Part.note takes no {named}: its note is "
+                            f"pitch=, and a note block is written unpowered, "
+                            f"since the game sets powered from the signal "
+                            f"that reaches it")
+        _refuse_raw("note", raw)
+        _needed(pitch, "note", "pitch", "its note, 0 to 24")
+        _needed(instrument, "note", "instrument",
+                "the instrument the block under it gives")
+        cell = _cell(at, "a part's cell")
+        if isinstance(pitch, bool) or not isinstance(pitch, int) \
+                or pitch not in _PITCHES:
+            raise NBTError(f"a note block's pitch is its note, 0 to 24 -- two "
+                           f"octaves of semitones -- not {pitch!r}")
+        if isinstance(instrument, str) and instrument in _HEAD_INSTRUMENTS:
+            raise NBTError(f"Part.note's instrument is one the block under a "
+                           f"note block gives, and {instrument!r} is a "
+                           f"head's: a note block sounds it only with the "
+                           f"head standing over it, a cell a rule keeps "
+                           f"clear")
+        if (not isinstance(instrument, str)
+                or instrument not in _NOTE_INSTRUMENTS):
+            raise NBTError(f"Part.note's instrument is one of "
+                           f"{', '.join(_NOTE_INSTRUMENTS)} -- the "
+                           f"instrument the block under it gives -- not "
+                           f"{instrument!r}")
+        state = BlockState(_NOTE_BLOCK, {
+            "instrument": instrument, "note": str(pitch),
+            "powered": "false"}).canonical()
+        return _made("note", cell, state,
+                     {"pitch": pitch, "instrument": instrument})
+
 
 def _sticky(kind: str, block: str, at, raw: dict) -> Part:
     """A slime or a honey block (``kind``, writing ``block``): the one
@@ -2072,8 +2169,8 @@ def _hanging(properties: dict) -> dict:
 def _named_part(cell, state: BlockState, classes) -> Part | None:
     """The part a constructor makes of ``state`` (canonical), or None for
     a block no part between the repeater and the lamp, nor the piston, the
-    slime, the honey, the observer, the trapdoor or the bulb writes -- or
-    one whose
+    slime, the honey, the observer, the trapdoor, the bulb or the note
+    block writes -- or one whose
     state that
     part's constructor will not write, a pressed button or a pressed
     plate. An observer is named by the side it watches whether it is
@@ -2088,7 +2185,11 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
     and :func:`_inferred` keeps it as found. A copper bulb is named by its
     block and its ``lit``, by its own class only, so one that is not waxed
     is none; a powered one names a part that writes another state, and
-    :func:`_inferred` keeps it as found."""
+    :func:`_inferred` keeps it as found. A note block is named by its
+    pitch and its instrument, by its own class, ``NoteBlock``; a powered
+    one names a part that writes another state, and one holding a head's
+    instrument is refused by :meth:`Part.note`, so :func:`_inferred` keeps
+    both as found."""
     p = state.properties
     if "RepeaterBlock" in classes:
         return Part.repeater(cell, toward=OPPOSITE[p["facing"]],
@@ -2124,6 +2225,9 @@ def _named_part(cell, state: BlockState, classes) -> Part | None:
                              top=p["half"] == "top")
     if classes and classes[0] == _BULB_CLASS:
         return Part.bulb(cell, state.name, lit=p["lit"] == "true")
+    if classes and classes[0] == _NOTE_CLASS:
+        return Part.note(cell, pitch=int(p["note"]),
+                         instrument=p["instrument"])
     return None
 
 
@@ -2289,12 +2393,15 @@ def _inferred(at, state, contents=None) -> Part:
     4. to 10. a repeater, a wall torch, a standing torch, a lever, an
        unpressed button, an unpressed plate, a lamp, a retracted piston,
        slime, honey, an unpowered observer, a shut, unpowered, dry
-       trapdoor whose own class is ``TrapDoorBlock`` or an unpowered copper
-       bulb whose own class is ``CopperBulbBlock``: the constructor that
+       trapdoor whose own class is ``TrapDoorBlock``, an unpowered copper
+       bulb whose own class is ``CopperBulbBlock`` or an unpowered note
+       block whose own class is ``NoteBlock`` and whose instrument is no
+       head's: the constructor that
        writes it, its intent read off the state -- taken only when what the
        constructor writes is ``state`` exactly, so a state no constructor
        writes, a powered observer and an open trapdoor among them, is kept
-       as found, never forced -- a powered bulb among them. A copper
+       as found, never forced -- a powered bulb among them, and a powered
+       note block or one holding a head's instrument. A copper
        trapdoor or a copper bulb that is not waxed is turned away by its own
        class before this (:func:`_weathering`), and :func:`_plain` refuses
        it for the same reason, so it is kept as found too, never inferred a

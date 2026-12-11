@@ -41,8 +41,10 @@ written.
   in all 2,720 copies a frame, its opening air.
 * ``PlayTests``: the one new play, the waxed copper bulb's ``lit`` and
   ``powered``, which JebDoor's records taught the table.
-* ``SweepTests``: ``fixtures/redstone.json`` holding all seventeen sweeps
-  the code names, the lectern's and the bulb's three among them.
+* ``SweepTests``: ``fixtures/redstone.json`` holding the seventeen sweeps
+  vendored before the note block's, the lectern's and the bulb's three
+  last of them, and the code's nineteen, held with ``NEW_SWEEPS`` naming
+  the two note sweeps and with it empty.
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ import functools
 import json
 import os
 import unittest
+from unittest import mock
 
 from heaton_voxel.blocks import BlockState
 from heaton_voxel.craft.build.machines import catalog, proven
@@ -738,10 +741,12 @@ class PlayTests(unittest.TestCase):
     def test_the_one_new_play_is_the_copper_bulbs_lit_and_powered(self):
         """``proven.PLAYED`` holds the seventeen entries the third group
         left and one more, the waxed copper bulb's ``lit`` and ``powered``
-        -- the Jeb door's toggle, which a press flips -- and every block any
-        passing record of the four families played is in the table with
-        what it played."""
-        self.assertEqual(set(proven.PLAYED), group3.PLAYED_BEFORE | {group3.CANE, BULB})
+        -- the Jeb door's toggle, which a press flips -- besides what later
+        groups added (``group3.PLAYED_LATER`` less the bulb, the one set a
+        later group moves); and every block any passing record of the four
+        families played is in the table with what it played."""
+        self.assertEqual(set(proven.PLAYED) - (group3.PLAYED_LATER - {BULB}),
+                         group3.PLAYED_BEFORE | {group3.CANE, BULB})
         self.assertEqual(proven.PLAYED[BULB], frozenset({"lit", "powered"}))
         self.assertIn(BULB, group3.PLAYED_LATER)
         played: dict = {}
@@ -754,28 +759,56 @@ class PlayTests(unittest.TestCase):
             self.assertLessEqual(names, proven.PLAYED[block], block)
 
 
+#: The two sweeps that ask of the note block, last, which ``NEW_SWEEPS``
+#: names until ``python tools/probe_redstone.py --version 26.4`` vendors
+#: them, and which the tests hold in both states.
+NOTE_SWEEPS = ("note_update", "note_settle")
+#: The lectern's and the bulb's three, just before them.
+GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
+
+
 class SweepTests(unittest.TestCase):
     """The committed signal-model fixture, holding every sweep."""
 
-    def test_the_committed_fixture_holds_all_seventeen_sweeps(self):
-        """``NEW_SWEEPS`` is empty: ``fixtures/redstone.json`` holds the
-        seventeen sweeps the code names, in their order, each with cases --
+    def test_the_committed_fixture_holds_every_sweep_but_the_note_sweeps_it_lacks(self):
+        """``fixtures/redstone.json`` holds the seventeen sweeps vendored
+        before the note block's, in the code's order, each with cases --
         the lectern's two and the bulb's, ``lectern_analog``,
-        ``lectern_settle`` and ``bulb_update``, last -- so the probe's gate
-        4 lets no sweep be new."""
-        self.assertEqual(redstone_cases.NEW_SWEEPS, ())
-        self.assertEqual(len(redstone_cases.SWEEPS), 17)
-        self.assertEqual(redstone_cases.SWEEPS[-3:],
-                         ("lectern_analog", "lectern_settle", "bulb_update"))
+        ``lectern_settle`` and ``bulb_update``, last of them. The code names
+        nineteen, those three just before the note block's two, which
+        ``NEW_SWEEPS`` names until the run that vendors them and not after:
+        held in both states, so the probe's gate 4 lets no other sweep be
+        new."""
+        self.assertIn(redstone_cases.NEW_SWEEPS, (NOTE_SWEEPS, ()))
+        sweeps = redstone_cases.SWEEPS
+        self.assertEqual(len(sweeps), 19)
+        self.assertEqual(sweeps[-5:-2], GROUP5_SWEEPS)
+        self.assertEqual(sweeps[-2:], NOTE_SWEEPS)
+        self.assertEqual(sweeps[14:17], GROUP5_SWEEPS)
         with open(redstone_cases.FIXTURE_REDSTONE, encoding="utf-8") as handle:
-            data = json.load(handle)
-        self.assertEqual(tuple(data["sweeps"]), redstone_cases.SWEEPS)
-        counted = {name: 0 for name in redstone_cases.SWEEPS}
-        for case in data["cases"]:
+            document = json.load(handle)
+        held = tuple(document["sweeps"])
+        counted = {name: 0 for name in held}
+        for case in document["cases"]:
             counted[case["sweep"]] += 1
         self.assertEqual([name for name, count in counted.items() if not count], [])
-        self.assertEqual(redstone_cases.expected_sweeps(data["sweeps"]),
-                         redstone_cases.SWEEPS)
+        self.assertEqual(held[:17], sweeps[:17])
+        # The fixture as it stands against ``NEW_SWEEPS`` as it stands,
+        # unpatched: the note sweeps named while it holds seventeen, or once
+        # it holds them; emptied only once it holds all nineteen.
+        self.assertEqual(redstone_cases.expected_sweeps(held), held)
+        # Both states of ``NEW_SWEEPS``: naming the note sweeps, the fixture
+        # as committed is what it is expected to hold; emptied, the fixture
+        # the run that vendors them writes -- this one with the two added,
+        # last -- is every sweep.
+        vendored = held + tuple(name for name in NOTE_SWEEPS if name not in held)
+        self.assertEqual(vendored, sweeps)
+        for new, fixture in ((NOTE_SWEEPS, held), ((), vendored)):
+            with self.subTest(new=new), \
+                    mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
+                self.assertEqual(redstone_cases.expected_sweeps(fixture), fixture)
+                self.assertEqual(redstone_cases.expected_sweeps(()),
+                                 tuple(name for name in sweeps if name not in new))
 
 
 if __name__ == "__main__":

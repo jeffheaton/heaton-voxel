@@ -435,7 +435,7 @@ class MainTests(_Scratch):
         self.assertSameText(self.read(self.fixture), _composed_text()[0])
         self.assertSameText(self.read(self.facts), _composed_text()[1])
         self.assertIn("asking 26.2 (DataVersion 4903), then 26.3 (DataVersion 5023)", printed)
-        self.assertIn("carried from 4903: 54 of 54", printed)
+        self.assertIn("carried from 4903: 82 of 82", printed)
         code, printed = self._run(self._BOTH)
         self.assertEqual(code, 0, printed)
         self.assertIn("every committed answer as it stood", printed)
@@ -1857,7 +1857,7 @@ class GateTests(_Long):
         self.assertEqual(faults, [])
         self.assertEqual([path for path, _text in outputs],
                          [probe.FIXTURE_CONTENTS, probe.FACTS_OUT])
-        self.assertIn("block entity cases: 54 at each game; carried from 4903: 54 of 54",
+        self.assertIn("block entity cases: 82 at each game; carried from 4903: 82 of 82",
                       printed)
         self.assertIn("no committed fixture of these games", printed)
 

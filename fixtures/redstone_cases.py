@@ -139,11 +139,12 @@ SEEING = frozenset(("neighbor", "input", "cout", "con", "tick", "analog", "cont"
 #: droppers and the containers they read, then the two that ask of the
 #: observer and the daylight detector, then the two that ask of the
 #: trapdoor, then the three that ask of the lectern and the waxed copper
-#: bulb.
+#: bulb, then the two that ask of the note block.
 SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
           "hand_items", "analog", "item_update", "containers", "item_settle",
           "sensor_update", "sensor_settle", "trapdoor_update", "trapdoor_settle",
-          "lectern_analog", "lectern_settle", "bulb_update")
+          "lectern_analog", "lectern_settle", "bulb_update",
+          "note_update", "note_settle")
 
 #: The sweeps of :data:`SWEEPS` the committed fixture may not hold yet: added
 #: to the probe before the run that vendors them. The probe's gate 4 lets a
@@ -157,8 +158,10 @@ SWEEPS = ("hand", "wire_shape", "signal", "update", "settle",
 #: ``trapdoor_settle``, until the same command vendored both later that
 #: day, and the three that ask of the lectern and the waxed copper bulb,
 #: ``lectern_analog``, ``lectern_settle`` and ``bulb_update``, until the
-#: same command vendored all three on 2026-12-03; so every sweep is held
-#: now, all seventeen.
+#: same command vendored all three on 2026-12-03, and the two that ask of
+#: the note block, ``note_update`` and ``note_settle``, until ``python
+#: tools/probe_redstone.py --version 26.4`` vendored both on 2026-12-11;
+#: so every sweep is held now, all nineteen.
 NEW_SWEEPS = ()
 
 #: The sweeps whose cases a person wrote down, each with the answers it
@@ -168,7 +171,7 @@ HAND_SWEEPS = ("hand", "hand_items")
 #: The sweeps whose cases are the configurations of a circuit (``circuit``,
 #: ``kind``, ``driver``, ``written`` and ``loads``).
 SETTLE_SWEEPS = ("settle", "item_settle", "sensor_settle", "trapdoor_settle",
-                 "lectern_settle")
+                 "lectern_settle", "note_settle")
 
 
 def expected_sweeps(held) -> tuple:

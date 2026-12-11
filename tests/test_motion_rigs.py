@@ -22,7 +22,8 @@ vendored ``canes`` and ``gourds`` records lay it in every layout; and
 group 5's three, the waxed copper bulb in ``JebDoor``, the lectern in
 ``BookKey`` and the painting in ``PaintingDoor``, whose vendored
 ``jebs``, ``bookkeys`` and ``paintings`` records lay each in every
-layout.
+layout; and group 8's note block, met in ``NoteSequencer``, whose
+``notes`` records lay it in every layout once that family is vendored.
 
 The tables are held to the rigs: ``MOTION_TRAVELS`` names every pose of
 every rig and only pistons; ``MOTION_HELD`` names a rig and its partner;
@@ -87,7 +88,8 @@ IDS = (
 #: ``CaneFarm`` (``canes``) and ``GourdFarm`` (``gourds``, core set, group
 #: 3), every layout of which lays one; and group 5's three, the waxed copper
 #: bulb in ``JebDoor`` (``jebs``), the lectern in ``BookKey``
-#: (``bookkeys``) and the painting in ``PaintingDoor`` (``paintings``). A
+#: (``bookkeys``) and the painting in ``PaintingDoor`` (``paintings``);
+#: and group 8's note block in ``NoteSequencer`` (``notes``). A
 #: rig would make the parts family's 146 cases be vendored again. ``tests/test_machine_parts.py``
 #: reads it too, and each family's vendored fixture is held to it (group
 #: 1's segment S10 for its three; group 2's S9 for ``entrances``, whose
@@ -99,7 +101,8 @@ SLICE_MET = MappingProxyType({"observer": ("ObserverTap",),
                               "water": ("CaneFarm", "GourdFarm"),
                               "bulb": ("JebDoor",),
                               "lectern": ("BookKey",),
-                              "painting": ("PaintingDoor",)})
+                              "painting": ("PaintingDoor",),
+                              "note": ("NoteSequencer",)})
 
 #: The six faces, in the order the rigs take them.
 FACES = ("down", "up", "north", "south", "west", "east")
@@ -477,7 +480,8 @@ class MotionRigTests(unittest.TestCase):
         part meets it, every kind but the plain block, whose rig is the
         lever's on east, through a rig -- but the observer, the daylight
         detector, the trapdoor, still water, the waxed copper bulb, the
-        lectern and the painting, which no rig of either family holds:
+        lectern, the painting and the note block, which no rig of either
+        family holds:
         they are met in the catalog slices ``SLICE_MET`` names, and are the
         only kinds so met. A piston's every side and both of its kinds meet it
         in a rig that holds."""
@@ -488,7 +492,8 @@ class MotionRigTests(unittest.TestCase):
         self.assertEqual({case.part for case in every if case.outcome == "pass"},
                          set(PART_KINDS) - {"found", "block"} - sliced)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
-                                  "water", "bulb", "lectern", "painting"})
+                                  "water", "bulb", "lectern", "painting",
+                                  "note"})
         self.assertLessEqual(sliced, set(PART_KINDS))
         self.assertEqual(dict(SLICE_MET),
                          {"observer": ("ObserverTap",),
@@ -497,7 +502,8 @@ class MotionRigTests(unittest.TestCase):
                           "water": ("CaneFarm", "GourdFarm"),
                           "bulb": ("JebDoor",),
                           "lectern": ("BookKey",),
-                          "painting": ("PaintingDoor",)})
+                          "painting": ("PaintingDoor",),
+                          "note": ("NoteSequencer",)})
         self.assertEqual({case.part for case in self.cases
                           if case.outcome == "pass"},
                          {"piston", "slime", "honey"})

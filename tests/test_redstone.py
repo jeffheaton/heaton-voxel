@@ -1,9 +1,10 @@
 """The static signal model, held to the game's own rules with no game.
 
-``craft.redstone`` ports the game's signal code for eleven families -- the
+``craft.redstone`` ports the game's signal code for twelve families -- the
 nine of phase 2, the piston (``PistonBaseBlock``), with its arm
 (``PistonHeadBlock``) and the moving piston (``MovingPistonBlock``) in a
-table of their own, and the trapdoor (``TrapDoorBlock``) -- and the rest
+table of their own, the trapdoor (``TrapDoorBlock``) and the note block
+(``NoteBlock``, held in ``tests/test_note_signal.py``) -- and the rest
 rules of five containers beside them.
 What is held here:
 :class:`Unknown`, a value that refuses to be read as a number; the compass
@@ -472,7 +473,7 @@ class ConstantTests(unittest.TestCase):
 
 
 class FamilyTests(unittest.TestCase):
-    """The eleven families, the trapdoor among them, the five containers
+    """The twelve families, the trapdoor and the note block among them, the five containers
     judged at rest beside them, and the arm and the moving piston in a
     table of their own, each by its block's own class."""
 
@@ -486,7 +487,8 @@ class FamilyTests(unittest.TestCase):
         trapdoor's is the second: ``TrapDoorBlock`` is the own class of the
         iron trapdoor, the wooden ones and the four waxed copper ones, which
         one rule judges; the four copper ones that are not waxed have a
-        class of their own (``test_no_other_block_is_made_by_a_family_class``)."""
+        class of their own (``test_no_other_block_is_made_by_a_family_class``).
+        The note block's, the last, makes the note block alone."""
         found = {}
         for name in sorted(BLOCK_IDS):
             chain = classes_of(name)
@@ -509,11 +511,13 @@ class FamilyTests(unittest.TestCase):
                 + [f"minecraft:{wood}_trapdoor" for wood in WOODEN_TRAPDOORS]
                 + [f"minecraft:waxed_{age}copper_trapdoor"
                    for age in ("", "exposed_", "weathered_", "oxidized_")]),
+            "NoteBlock": ["minecraft:note_block"],
         })
-        self.assertEqual(len(FAMILIES), 12)
-        self.assertEqual(len(set(FAMILIES.values())), 12)
+        self.assertEqual(len(FAMILIES), 13)
+        self.assertEqual(len(set(FAMILIES.values())), 13)
         self.assertEqual(FAMILIES["PistonBaseBlock"], "piston")
         self.assertEqual(FAMILIES["TrapDoorBlock"], "trapdoor")
+        self.assertEqual(FAMILIES["NoteBlock"], "note")
         self.assertEqual(redstone.PISTONS, tuple(found["PistonBaseBlock"]))
         self.assertIn("DispenserBlock", classes_of("minecraft:dropper"))
         held = {cell_state.name for case in _committed().document.cases
@@ -4007,7 +4011,8 @@ class UpdateTests(unittest.TestCase):
                       "a comparator, a hopper, a dispenser, a dropper, a chest, a "
                       "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                       "piston arm, a moving piston, an observer, a daylight "
-                      "detector, a trapdoor, a lectern or a waxed copper bulb",
+                      "detector, a trapdoor, a lectern, a waxed copper bulb or a "
+                      "note block",
                       next_update(view, O).reason)
         for cell in ((1, 0, 0), (2, 0, 0)):
             found = next_update(view, cell)
@@ -4891,7 +4896,8 @@ class SettleTests(unittest.TestCase):
                   [Trial("push", (Driver(O, _worked_lever()),), ((1, -1, 0),))])
         self.assertTrue(str(caught.exception).endswith(
             "a load is dust, a lamp, a redstone torch, a repeater, a comparator, a "
-            "hopper, a dispenser, a dropper, a piston or a trapdoor"),
+            "hopper, a dispenser, a dropper, a piston, a trapdoor or a note "
+            "block"),
             str(caught.exception))
 
     def test_unreached_passes_a_piston_powered_through_the_cell_above_it(self):
@@ -6417,8 +6423,8 @@ class SensorTests(unittest.TestCase):
 
     def test_a_table_of_their_own(self):
         """Each class the own class of one block, neither a signal reader
-        (``family_of`` None, so no family), FAMILIES its twelve classes, the
-        trapdoor's the last, and no class or word in two of the four
+        (``family_of`` None, so no family), FAMILIES its thirteen classes,
+        the note block's the last, and no class or word in two of the four
         tables."""
         found = {}
         for name in sorted(BLOCK_IDS):
@@ -6434,8 +6440,9 @@ class SensorTests(unittest.TestCase):
             SENSOR_RESTS["ObserverBlock"] = "dust"
         for name in ("minecraft:observer", "minecraft:daylight_detector"):
             self.assertIsNone(family_of(name), name)
-        self.assertEqual(len(FAMILIES), 12)
-        self.assertEqual(len(set(FAMILIES.values())), 12)
+        self.assertEqual(len(FAMILIES), 13)
+        self.assertEqual(len(set(FAMILIES.values())), 13)
+        self.assertEqual(list(FAMILIES)[-1], "NoteBlock")
         tables = (FAMILIES, CONTAINER_RESTS, ARM_RESTS, SENSOR_RESTS)
         classes = [key for table in tables for key in table]
         words = [word for table in tables for word in set(table.values())]
@@ -7603,7 +7610,8 @@ class ExampleTests(unittest.TestCase):
                    "wall torch": "redstone torches", "lamp": "lamps", "lever": "levers",
                    "comparator": "comparators", "hopper": "hoppers",
                    "dispenser": "dispensers", "dropper": "droppers",
-                   "piston": "pistons", "trapdoor": "trapdoors"}
+                   "piston": "pistons", "trapdoor": "trapdoors",
+                   "note": "note blocks"}
         self.assertEqual(sorted(set(FAMILIES.values())), sorted(plurals))
         for family, plural in plurals.items():
             with self.subTest(family=family):
@@ -7785,8 +7793,8 @@ class RefusalTests(unittest.TestCase):
                  (torch_fed, (1, 0, 0), "not a redstone torch"),
                  (survives, O, "not dust, a repeater, a redstone torch, a lamp, a "
                                "lever, a comparator, a hopper, a dispenser, a "
-                               "dropper, a piston, a trapdoor, a piston arm, an "
-                               "observer or a daylight detector"),
+                               "dropper, a piston, a trapdoor, a note block, a "
+                               "piston arm, an observer or a daylight detector"),
                  (survives, (5, 0, 0), "not dust"),
                  (survives, (4, 0, 0), "not dust"),
                  (comparator_output, (3, 0, 0), "not a comparator"),
@@ -7928,9 +7936,14 @@ class CommittedSampleTests(unittest.TestCase):
         block entities ``tiles``, names every cell's state and every
         comparator's output, finds no loop and nothing outside the cells it
         settled, judges every cell but a dispenser or a dropper that fires
-        as the circuit settles -- what it fires is not followed -- and a
-        daylight detector, whose power is the world's, and comes to ``case``'s cells, each comparator's output in ``case``'s
-        tiles and every other tile as it was."""
+        as the circuit settles -- what it fires is not followed -- a
+        daylight detector, whose power is the world's, and a mob head
+        standing straight over or under a note block, which a
+        ``note_settle`` circuit stands there to give the note block its
+        instrument and which no rest rule judges (its own family,
+        ``AbstractSkullBlock``, is none of ``FAMILIES``), and comes to
+        ``case``'s cells, each comparator's output in ``case``'s tiles and
+        every other tile as it was."""
         unknown = {cell: value for cell, value in found.states.items()
                    if isinstance(value, Unknown)}
         unknown.update((cell, value) for cell, value in found.outputs
@@ -7945,8 +7958,18 @@ class CommittedSampleTests(unittest.TestCase):
         # A daylight detector is never judged: its power is the world's.
         detectors = [cell for cell, state in start.items()
                      if _sensor_rest(state) and "power" in state.properties]
+        # A head beside a note block along y is never judged: no rest rule
+        # reads a head, and the model says so by name.
+        heads = [cell for cell, state in start.items()
+                 if family_of(state.name) == "AbstractSkullBlock"
+                 and any((cell[0], cell[1] + dy, cell[2]) in start
+                         and _family(start[(cell[0], cell[1] + dy, cell[2])]) == "note"
+                         for dy in (-1, 1))]
         self.assertEqual(sorted(each.cell for each in found.unjudged),
-                         sorted(fired + detectors), what)
+                         sorted(fired + detectors + heads), what)
+        for each in found.unjudged:
+            if each.cell in heads:
+                self.assertIn("no rest rule for a", str(each), what)
         _assert_same(self, _ordered_items(settled), _ordered_items(case.cells), what)
         laid = {**(tiles or {}), **{cell: output(value) for cell, value in found.outputs}}
         _assert_same(self, _tile_texts(laid), _tile_texts(case.tiles), f"{what}: tiles")
@@ -8014,6 +8037,11 @@ class CommittedSampleTests(unittest.TestCase):
         # (``TRAPDOOR_PREMISES``).
         if not {"trapdoor_update", "trapdoor_settle"} <= set(document.sweeps):
             named -= {f"{owner}.{method}" for owner, methods in _probe().TRAPDOOR_PREMISES
+                      for method in methods}
+        # And one vendored before the note sweeps none of the note block's
+        # (``GROUP8_PREMISES``).
+        if not {"note_update", "note_settle"} <= set(document.sweeps):
+            named -= {f"{owner}.{method}" for owner, methods in _probe().GROUP8_PREMISES
                       for method in methods}
         self.assertEqual(sorted({key.split("(")[0] for key in premises}), sorted(named))
         for key, found in sorted(premises.items()):
@@ -8094,6 +8122,20 @@ class CommittedSampleTests(unittest.TestCase):
             "stage line dust", "stage line relay", "stage line relay turned round",
             "stage core compare", "stage core subtract", "stage side dust",
             "stage side relay", "stage side relay turned round",
+            "spines 1", "unreached"}
+        # A note circuit is one spine too: a lever beside its repeater or
+        # dust before it, the repeater at each delay, each note block under
+        # air, a head or a block, standing on each of the twenty instruments'
+        # blocks of ``probe.NOTE_UNDER`` or on a head, and the repeater
+        # behind it reading it or turned round, which leaves its lamp
+        # unreached: 37 features.
+        expected["note_settle"] = {
+            "stage dust before", "stage lever beside",
+            *(f"stage relay {delay}" for delay in range(1, 5)),
+            *(f"stage {word} under {what}" for word in ("note", "beside")
+              for what in ("air", "a head", "a block")),
+            *(f"stage under {probe.instrument_of(block)}" for block in probe.NOTE_UNDER),
+            "stage under a head", "stage behind", "stage behind turned round",
             "spines 1", "unreached"}
         self.assertEqual(sorted(expected), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(expected):
@@ -8210,7 +8252,8 @@ class CommittedSampleTests(unittest.TestCase):
                           "item_settle": probe.item_settle_cases,
                           "sensor_settle": probe.sensor_settle_cases,
                           "trapdoor_settle": probe.trapdoor_settle_cases,
-                          "lectern_settle": probe.lectern_settle_cases}
+                          "lectern_settle": probe.lectern_settle_cases,
+                          "note_settle": probe.note_settle_cases}
         self.assertEqual(sorted(configurations), sorted(redstone_cases.SETTLE_SWEEPS))
         for sweep in _held(configurations):
             configured = configurations[sweep]
@@ -8265,7 +8308,8 @@ class CommittedSampleTests(unittest.TestCase):
         ``Unknown`` naming the trapdoor, and the game, asked whether the
         dust survives with the trapdoor open, said no (its ``stood``
         case). A lectern circuit's driver is no lever but its first lectern,
-        forced as its configuration holds it."""
+        forced as its configuration holds it. A lectern circuit and a note
+        circuit each have one driver, so each is thrown exactly once."""
         for sweep in _held(redstone_cases.SETTLE_SWEEPS):
             if sweep == "sensor_settle":
                 self.assertEqual([case.index for case in _sweep(sweep)
@@ -8304,7 +8348,9 @@ class CommittedSampleTests(unittest.TestCase):
                                        f"{number}, the lever at {case.driver} thrown",
                                        rest.tiles)
                     thrown += 1
-            if sweep == "lectern_settle":
+            if sweep in ("lectern_settle", "note_settle"):
+                # One driver a circuit, each worked once: a lectern circuit's
+                # first lectern, a note circuit's one lever.
                 self.assertEqual(thrown, len(circuits), sweep)
             else:
                 self.assertGreater(thrown, len(circuits) - stood, sweep)

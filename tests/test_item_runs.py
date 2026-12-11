@@ -267,7 +267,15 @@ STAYS_PRESSED = 20
 #: stands enabled throughout, taking the cart's item, with no lock to
 #: show. What their traces show played is a lever's ``powered``, a
 #: piston's ``extended``, a dust's ``power`` and a repeater's ``powered``,
-#: which the table already held (``tests/test_group7_runs.py``).
+#: which the table already held (``tests/test_group7_runs.py``). The
+#: eighth group's, ``notes``, ``shows`` and ``bamboos``, are walked too and
+#: show none of the three: the sequencer holds none of them; the show's
+#: dispensers are no droppers, and what its traces show played is a
+#: lever's ``powered`` and a dispenser's ``triggered``; and the farm's
+#: hoppers stand enabled throughout, its passing records keeping no trace,
+#: a ``Grow`` making it chance. What that group taught the table is the
+#: note block's ``powered`` and the dispenser's ``triggered``
+#: (``tests/test_group8_runs.py``).
 TAUGHT = {
     ("minecraft:hopper", "enabled"): frozenset(
         {("part_hopper_locked", "south", False)}

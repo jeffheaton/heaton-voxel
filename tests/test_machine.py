@@ -600,12 +600,12 @@ class PlayTableTests(unittest.TestCase):
     #: these cells change after its wake: each watches its control and what
     #: its part acts on, and a furnace only as it is filled, before it
     #: lights. A comparator's ``powered`` stood here until HopperClock's runs
-    #: showed it (:attr:`GROUP1_SHOWN`).
+    #: showed it (:attr:`GROUP1_SHOWN`), and a dispenser's ``triggered``
+    #: until FireworkShow's did (:attr:`GROUP8_SHOWN`).
     CONTAINER_CHOICES = {
         ("minecraft:barrel", "open"): "BarrelBlockEntity.updateBlockState",
         ("minecraft:blast_furnace", "lit"):
             "AbstractFurnaceBlockEntity.serverTick",
-        ("minecraft:dispenser", "triggered"): "DispenserBlock.neighborChanged",
         ("minecraft:furnace", "lit"): "AbstractFurnaceBlockEntity.serverTick",
         ("minecraft:smoker", "lit"): "AbstractFurnaceBlockEntity.serverTick",
     }
@@ -657,6 +657,18 @@ class PlayTableTests(unittest.TestCase):
         ("minecraft:oak_trapdoor", "powered"): "TrapDoorBlock.neighborChanged",
     }
 
+    #: The play the game's runs of the later track's eighth group showed,
+    #: after each case's wake, vendored on 2026-12-11, with the game's method
+    #: that moves it (javap 26.4): a dispenser triggered while the show's
+    #: line powers it, as it fires its rocket (FireworkShow, ``shows.json``).
+    #: It was named among the choices until then, and is the shipped
+    #: table's since. The note block's ``powered`` the same runs taught the
+    #: table (NoteSequencer, ``notes.json``) was never a choice: a note
+    #: block was no part before the group.
+    GROUP8_SHOWN = {
+        ("minecraft:dispenser", "triggered"): "DispenserBlock.neighborChanged",
+    }
+
     #: The play of a piston's base, ``extended`` while its arm is out, set
     #: by the game's method named (javap 26.3): named among the choices
     #: until the game's runs of the motion rigs and the retractable bridge
@@ -670,19 +682,21 @@ class PlayTableTests(unittest.TestCase):
 
     def test_the_choices_are_the_slices_and_the_containers(self):
         """The one play of the model's slice no vendored trace observes --
-        a repeater's lock -- and the five of the blocks that hold something
-        whose play none observes (:attr:`CONTAINER_CHOICES`): six in all;
+        a repeater's lock -- and the four of the blocks that hold something
+        whose play none observes (:attr:`CONTAINER_CHOICES`): five in all;
         never the hopper's or the dropper's (:attr:`CONTAINER_SHOWN`), a
         piston's or a sticky piston's ``extended`` (:attr:`PISTON_SHOWN`),
         nor the five the first group's runs showed (:attr:`GROUP1_SHOWN`),
-        nor the four the second group's showed (:attr:`GROUP2_SHOWN`), which
-        the game's runs showed. A choice the shipped table comes to cover is
-        stale, and goes once the game's runs show it."""
+        nor the four the second group's showed (:attr:`GROUP2_SHOWN`), nor
+        the dispenser's the eighth group's showed (:attr:`GROUP8_SHOWN`),
+        which the game's runs showed. A choice the shipped table comes to
+        cover is stale, and goes once the game's runs show it."""
         self.assertEqual(sorted(_PLAY_CHOICES), sorted(
             [("minecraft:repeater", "locked"), *self.CONTAINER_CHOICES]))
-        self.assertEqual(len(_PLAY_CHOICES), 6)
+        self.assertEqual(len(_PLAY_CHOICES), 5)
         for shown in sorted({**self.CONTAINER_SHOWN, **self.PISTON_SHOWN,
-                             **self.GROUP1_SHOWN, **self.GROUP2_SHOWN}):
+                             **self.GROUP1_SHOWN, **self.GROUP2_SHOWN,
+                             **self.GROUP8_SHOWN}):
             with self.subTest(shown=shown):
                 self.assertNotIn(shown, _PLAY_CHOICES)
 
@@ -822,12 +836,43 @@ class PlayTableTests(unittest.TestCase):
                     self.assertFalse(_same_standing(found, laid, played(block)))
         self.assertEqual(played("minecraft:spruce_trapdoor"), frozenset())
 
+    def test_each_play_the_eighth_group_showed_is_the_shipped_tables(self):
+        """The one of :attr:`GROUP8_SHOWN`, a dispenser's ``triggered``, is
+        a property its block has, none of the build's (``NEVER_PLAY``), no
+        named choice now, and the shipped ``proven.PLAYED``'s, from the
+        game's runs; so under the shipped table a dispenser found triggered
+        stands as the one its rule laid at rest, while one facing another
+        way does not; and over a table patched empty it is another block,
+        since no choice keeps it played now. A choice put back would pass
+        the last half, and fails
+        :meth:`test_no_choice_is_play_the_shipped_table_holds` by name."""
+        for (block, prop), method in sorted(self.GROUP8_SHOWN.items()):
+            with self.subTest(block=block, prop=prop):
+                self.assertIn(block, BLOCK_IDS)
+                self.assertIn(prop, properties_of(block))
+                self.assertNotIn(prop, NEVER_PLAY)
+                self.assertNotIn((block, prop), _PLAY_CHOICES)
+                self.assertTrue(method.strip())
+                self.assertIn(prop, proven.PLAYED.get(block, frozenset()),
+                              f"the game's runs vendored {block}'s {prop}")
+        found = BlockState.parse("minecraft:dispenser[facing=up,triggered=true]")
+        laid = BlockState.parse("minecraft:dispenser[facing=up,triggered=false]")
+        other = BlockState.parse("minecraft:dispenser[facing=down,triggered=false]")
+        with self.subTest(table="shipped"):
+            self.assertTrue(_same_standing(found, laid, played(laid.name)))
+            self.assertFalse(_same_crown(found, laid),
+                             "at rest, play is no part of the rule")
+            self.assertFalse(_same_standing(other, laid, played(laid.name)))
+        with mock.patch.object(proven, "PLAYED", {}):
+            with self.subTest(table="empty"):
+                self.assertFalse(_same_standing(found, laid, played(laid.name)))
+
     def test_each_container_choice_names_the_method_that_plays_it(self):
-        """Each of the five is a property its block has, none of the
-        build's (``NEVER_PLAY``), a play its own block moves -- a dispenser
-        triggered, a furnace of any kind lit while it burns, a barrel
-        opened -- and its reason names the game's method that moves it."""
-        self.assertEqual(len(self.CONTAINER_CHOICES), 5)
+        """Each of the four is a property its block has, none of the
+        build's (``NEVER_PLAY``), a play its own block moves -- a furnace
+        of any kind lit while it burns, a barrel opened -- and its reason
+        names the game's method that moves it."""
+        self.assertEqual(len(self.CONTAINER_CHOICES), 4)
         for (block, prop), method in sorted(self.CONTAINER_CHOICES.items()):
             with self.subTest(block=block, prop=prop):
                 self.assertIn(block, BLOCK_IDS)
@@ -836,18 +881,18 @@ class PlayTableTests(unittest.TestCase):
                 self.assertIn(method, _PLAY_CHOICES[(block, prop)])
 
     def test_a_container_choice_lets_its_play_stand_and_nothing_else(self):
-        """With nothing traced, a triggered dispenser stands as one at
-        rest, a lit smoker as an unlit one and an open barrel as a shut
-        one -- and a hopper turned another way, or a barrel's lid on
-        another side, is another block. So is a hopper a lever locks,
-        beside the hopper a rule laid enabled, a triggered dropper, beside
-        one at rest, and a powered comparator, beside one that is not:
+        """With nothing traced, a lit smoker stands as an unlit one and an
+        open barrel as a shut one -- and a hopper turned another way, or a
+        barrel's lid on another side, is another block. So is a hopper a
+        lever locks, beside the hopper a rule laid enabled, a triggered
+        dropper or dispenser, beside one at rest, and a powered comparator,
+        beside one that is not:
         their play is no choice now, and stands only where the table says
         the game changed it, as the shipped table does
         (:meth:`test_no_play_is_lost_as_the_runs_take_choices_over`)."""
         pairs = (
             ("minecraft:dispenser[facing=down,triggered=true]",
-             "minecraft:dispenser[facing=down,triggered=false]", True),
+             "minecraft:dispenser[facing=down,triggered=false]", False),
             ("minecraft:smoker[facing=north,lit=true]",
              "minecraft:smoker[facing=north,lit=false]", True),
             ("minecraft:barrel[facing=up,open=true]",
@@ -894,8 +939,10 @@ class PlayTableTests(unittest.TestCase):
         with mock.patch.object(proven, "PLAYED", self.TRACED):
             self.assertEqual(played("minecraft:repeater"),
                              frozenset({"powered", "locked"}))
-            self.assertEqual(played("minecraft:dispenser"),
-                             frozenset({"triggered"}))
+            # A dispenser's triggered is the shipped table's since the
+            # eighth group's runs, and no choice: a table without it plays
+            # none.
+            self.assertEqual(played("minecraft:dispenser"), frozenset())
             # A torch's lit is the shipped table's since the first group's
             # runs, and no choice: a table that does not hold it plays none.
             self.assertEqual(played("minecraft:redstone_torch"), frozenset())
@@ -940,21 +987,22 @@ class PlayTableTests(unittest.TestCase):
         the two those runs showed (:attr:`CONTAINER_SHOWN`) -- the two a
         piston's base took on in phase 3 and the motion runs showed
         (:attr:`PISTON_SHOWN`), and the two sensors' the first group named,
-        fifteen in all, is still played under the shipped table: the six
+        fifteen in all, is still played under the shipped table: the five
         by the choices that stand, and a hopper's ``enabled``, a dropper's
-        ``triggered``, the two pistons' ``extended`` and the five of
+        ``triggered``, the two pistons' ``extended``, the five of
         :attr:`GROUP1_SHOWN` -- the torches', the comparator's and the two
-        sensors' -- by the shipped ``proven.PLAYED`` alone, since no choice
-        names them now. So a hopper a lever locks stands as the
+        sensors' -- and a dispenser's ``triggered`` (:attr:`GROUP8_SHOWN`)
+        by the shipped ``proven.PLAYED`` alone, since no choice names them
+        now. So a hopper a lever locks stands as the
         hopper a rule laid enabled, and a triggered dropper as one at
         rest, wherever the writer or ``verify`` finds one played, while at
         rest neither is the rule's. A choice taken out takes nothing out
         of :func:`played` only where the shipped table holds it: shown on a
-        scratch copy, the dispenser's ``triggered`` taken out of the
-        choices fails this, naming it."""
+        scratch copy, the barrel's ``open`` taken out of the choices fails
+        this, naming it."""
         named = [("minecraft:repeater", "locked"),
                  *self.CONTAINER_CHOICES, *self.CONTAINER_SHOWN,
-                 *self.PISTON_SHOWN, *self.GROUP1_SHOWN]
+                 *self.PISTON_SHOWN, *self.GROUP1_SHOWN, *self.GROUP8_SHOWN]
         self.assertEqual(len(set(named)), 15)
         for block, prop in sorted(named):
             with self.subTest(block=block, prop=prop):
@@ -990,7 +1038,10 @@ class PlayTableTests(unittest.TestCase):
         showed five, an observer's ``powered``, a daylight detector's
         ``power``, a torch's and a wall torch's ``lit`` and a comparator's
         ``powered`` (:attr:`GROUP1_SHOWN`), which were taken out as well;
-        none shows any of the six that stand
+        and those of the later track's eighth group, vendored on
+        2026-12-11, showed a dispenser's ``triggered``
+        (:attr:`GROUP8_SHOWN`), which was taken out too; none shows any of
+        the five that stand
         (``test_the_choices_are_the_slices_and_the_containers``).
         Shown on a scratch copy: the repeater's ``locked`` added to the
         shipped table fails it, naming that entry."""

@@ -85,6 +85,7 @@ from heaton_voxel.craft.build.machines.catalog import (  # noqa: E402
     CATEGORIES,
     DEPTHS,
     OPTIONAL_BLOCKS,
+    Own,
     PHASES,
     READ_RULES,
     row,
@@ -833,14 +834,14 @@ class RuleEntryTests(unittest.TestCase):
 
     def test_the_module_docstring_says_what_the_third_group_answers(self):
         """What each answers and at what proof it is written, what a melon
-        verdict shows, that bamboo is not built, and that the sorter
+        verdict shows, that CaneFarm builds no bamboo, and that the sorter
         declares its tiles."""
         doc = " ".join(catalog.__doc__.split())
         for words in (
                 '``SmelterArray`` answers "auto-smelters"',
                 '``CaneFarm`` answers "sugar cane, bamboo", which names it, '
                 'for sugar cane alone',
-                "bamboo is not built",
+                "``CaneFarm`` builds no bamboo",
                 '``GourdFarm`` answers "melon, pumpkin"',
                 "At the writer's default proof each is written only at "
                 "``run`` or ``tiled``",
@@ -1808,6 +1809,381 @@ class RuleEntryTests(unittest.TestCase):
                     doc.index(":data:`ANSWERS` is where a written rule")]
         self.assertIn(":data:`ANSWERS` gains nothing for it: its row names "
                       "its class", group)
+
+    #: The later track's group 8 sequencer (its design, sections 4.1 and
+    #: 5): in the module ``music`` and the family ``notes``, its one sample
+    #: the rule's own ``SAMPLE`` tune, named by :class:`Own` since the
+    #: catalog imports no rule, cased in stone, at the row's own depth.
+    NOTES = RuleEntry("NoteSequencer", "music", "notes",
+                      ((("tune", Own("SAMPLE")),
+                        ("casing", "minecraft:stone")),),
+                      "F for timing; sound is unobservable",
+                      ("note block music",))
+
+    #: The group's firework show (its design, sections 4.2 and 5): in the
+    #: module ``fireworks`` and the family ``shows``, its one sample the
+    #: rule's own ``SAMPLE`` show, cased in stone.
+    SHOWS = RuleEntry("FireworkShow", "fireworks", "shows",
+                      ((("volleys", Own("SAMPLE")),
+                        ("casing", "minecraft:stone")),), "F",
+                      ("fireworks displays",))
+
+    def test_the_note_sequencer_entry(self):
+        """The sequencer follows the bolt, in a family no other entry
+        writes to, answering "note block music", whose row names it, so
+        :data:`ANSWERS` gains nothing; its depth is the row's own, "F for
+        timing; sound is unobservable". Its one sample is the rule's own
+        :attr:`SAMPLE` tune on stone, read off the class as the sample is
+        built, so the catalog spells no tune of its own."""
+        from heaton_voxel.craft.build.machines.music import NoteSequencer
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("NoteSequencer"),
+                         names.index("PistonBolt") + 1)
+        entry, = [found for found in RULES if found.rule == "NoteSequencer"]
+        self.assertEqual(entry, self.NOTES)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "notes"], ["NoteSequencer"])
+        self.assertNotIn("NoteSequencer", ANSWERS)
+        found = row("NoteSequencer")
+        self.assertEqual(found.requested, "note block music")
+        self.assertEqual(found.rules, ("NoteSequencer",))
+        self.assertEqual(found.depth, entry.depth)
+        self.assertIs(rule_class(entry), NoteSequencer)
+        sample, = samples(entry)
+        self.assertEqual(sample, NoteSequencer(NoteSequencer.SAMPLE,
+                                               casing="minecraft:stone"))
+        self.assertEqual(sample.tune, NoteSequencer.SAMPLE)
+        self.assertEqual(sample.ticks, (2, 6, 14, 20, 32, 34, 50, 60))
+
+    def test_the_firework_show_entry(self):
+        """The show follows the sequencer, in a family no other entry
+        writes to, answering "fireworks displays", whose row names it, so
+        :data:`ANSWERS` gains nothing, at the row's "F". Its one sample is
+        the rule's own :attr:`SAMPLE` show on stone, whose rockets are
+        contents values the catalog cannot spell."""
+        from heaton_voxel.craft.build.machines.fireworks import FireworkShow
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("FireworkShow"),
+                         names.index("NoteSequencer") + 1)
+        entry, = [found for found in RULES if found.rule == "FireworkShow"]
+        self.assertEqual(entry, self.SHOWS)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "shows"], ["FireworkShow"])
+        self.assertNotIn("FireworkShow", ANSWERS)
+        found = row("FireworkShow")
+        self.assertEqual(found.requested, "fireworks displays")
+        self.assertEqual(found.rules, ("FireworkShow",))
+        self.assertEqual(found.depth, entry.depth)
+        self.assertIs(rule_class(entry), FireworkShow)
+        sample, = samples(entry)
+        self.assertEqual(sample, FireworkShow(FireworkShow.SAMPLE,
+                                              casing="minecraft:stone"))
+        self.assertEqual(sample.volleys, FireworkShow.SAMPLE)
+        self.assertEqual(sample.ticks, (4, 10, 20, 28, 42))
+        self.assertEqual(sample.unmeasured, ())
+
+    def test_the_sequencer_and_show_cases(self):
+        """What the probe runs of each: its sample and its twin in eight
+        frames, 16 cases over two layouts a family, the sample's layout its
+        own circuit's and the twin's its twin's; neither holds dust or a
+        piston, so no case is positional and one copy an execution covers
+        every site. The sequencer is asked ``play`` and its twin fails at
+        beat 4; the show is asked ``show`` and its twin fails at volley
+        3."""
+        for entry, family, name, scenario in (
+                (self.NOTES, "notes", "note_sequencer", "play"),
+                (self.SHOWS, "shows", "firework_show", "show")):
+            with self.subTest(family=family):
+                sample, = samples(entry)
+                self.assertEqual(
+                    [(case, expect, tuple(found.name for found in scenarios))
+                     for case, _, scenarios, expect in sample.cases()],
+                    [(name, "pass", (scenario,)),
+                     (f"{name}_twin", "fail", (scenario,))])
+                compiled = [case for case in _compiled()
+                            if case.family == family]
+                self.assertEqual(len(compiled), 16)
+                self.assertEqual({case.pin for case in compiled},
+                                 {sample.circuit().layout_digest(),
+                                  sample.twin().layout_digest()})
+                self.assertEqual(
+                    Counter((case.rule, case.expect) for case in compiled),
+                    {(name, "pass"): 8, (f"{name}_twin", "fail"): 8})
+                self.assertEqual(len({(case.facing, case.mirrored)
+                                      for case in compiled}), 8)
+                self.assertFalse(any(case.positional for case in compiled))
+                self.assertEqual({case.local.name for case in compiled},
+                                 {scenario})
+                for _, circuit, _, _ in sample.cases():
+                    self.assertIsNone(circuit.tiles)
+        notes, = samples(self.NOTES)
+        shows, = samples(self.SHOWS)
+        self.assertEqual(notes.twin_beat, 4)
+        self.assertEqual(shows.twin_volley, 3)
+
+    def test_the_groups_three_families_are_72_cases_over_9_layouts(self):
+        """The group's catalog adds three families, ``notes``, ``shows``
+        and ``bamboos``, written to by no other entry: 16, 16 and 40 cases,
+        72 in all, over 2, 2 and 5 layouts, 9 in all -- the counts the
+        group's design gives its runs."""
+        families = ("notes", "shows", "bamboos")
+        compiled = [case for case in _compiled() if case.family in families]
+        self.assertEqual(Counter(case.family for case in compiled),
+                         {"notes": 16, "shows": 16, "bamboos": 40})
+        self.assertEqual(len(compiled), 72)
+        self.assertEqual(len({case.pin for case in compiled}), 9)
+        self.assertEqual(
+            {family: [entry.rule for entry in RULES
+                      if entry.family == family] for family in families},
+            {"notes": ["NoteSequencer"], "shows": ["FireworkShow"],
+             "bamboos": ["BambooFarm"]})
+        self.assertEqual([entry.rule for entry in RULES][-3:],
+                         ["NoteSequencer", "FireworkShow", "BambooFarm"])
+
+    def test_the_package_lists_the_groups_modules(self):
+        """The machines package imports the sequencer and the show and
+        exports each, and its docstring lists each module with its rule,
+        and the spine they share beside them."""
+        doc = " ".join(machines.__doc__.split())
+        for module, rule in (("music", "NoteSequencer"),
+                             ("fireworks", "FireworkShow")):
+            with self.subTest(module=module):
+                self.assertIn(rule, machines.__all__)
+                self.assertIs(getattr(machines, rule), getattr(
+                    importlib.import_module(
+                        f"heaton_voxel.craft.build.machines.{module}"), rule))
+                self.assertRegex(doc, rf"\* ``{module}`` -- [^*]*``{rule}``")
+        self.assertRegex(doc, r"\* ``sequence`` -- the spine two rules "
+                              r"share")
+
+    def test_the_module_docstring_says_what_the_sequencer_and_show_answer(
+            self):
+        """What the sequencer and the show answer, that each sample is the
+        rule's own, named by :class:`Own`, what each twin does, at what
+        proof each is written, that the sequencer has no ``read`` though
+        :data:`READ_RULES` lists it, and that ANSWERS gains nothing."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The later track's group 8 adds ``NoteSequencer``, in the "
+                "module ``music`` and the family ``notes``, which answers "
+                '"note block music"',
+                ":attr:`~.music.NoteSequencer.SAMPLE`, an original figure "
+                "of eight beats",
+                'its entry names as ``Own("SAMPLE")`` (:class:`Own`), '
+                "since the catalog imports no rule",
+                "the line with the repeater before beat 4 turned round",
+                'the row\'s, "F for timing; sound is unobservable"',
+                "It gets no ``read``, as no rule of the program has one, "
+                "though :data:`READ_RULES`, the plan's text, lists it",
+                "The same group adds ``FireworkShow``, in the module "
+                "``fireworks`` and the family ``shows``, which answers "
+                '"fireworks displays"',
+                "the line with the repeater before volley 3 turned round",
+                "the rockets in the air are not counted",
+                'any other show at ``proof="static"``'):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
+        group = doc[doc.index("The later track's group 8"):
+                    doc.index("The same group adds ``BambooFarm``")]
+        self.assertEqual(
+            group.count(":data:`ANSWERS` gains nothing for it: its row names "
+                        "its class"), 2)
+        self.assertIn("NoteSequencer", READ_RULES)
+
+    def test_an_own_value_is_read_off_the_rule(self):
+        """A sample's :class:`Own` value is the rule's class attribute of
+        that name, read as the sample is built; any other value is passed
+        as it is, and an :class:`Own` the class does not hold is an
+        ``NBTError`` naming the rule."""
+        name = f"{catalog.__package__}._catalog_test_own"
+        module = types.ModuleType(name)
+
+        class Sample:
+            TUNE = ("a", "b")
+            _HIDDEN = ("d",)
+            __slots__ = ("made",)
+
+            class Nested:
+                pass
+
+            def __init__(self, *, tune=(), casing="minecraft:smooth_stone"):
+                self.made = (tune, casing)
+
+            def cases(self):
+                return ()
+
+            @property
+            def shown(self):
+                return ()
+
+        module.Sample = Sample
+        entry = RuleEntry("Sample", "_catalog_test_own", "samples",
+                          ((("tune", Own("TUNE")),
+                            ("casing", "minecraft:stone")),
+                           (("tune", ("c",)),)), "F", ())
+        with mock.patch.dict(sys.modules, {name: module}):
+            self.assertEqual([made.made for made in samples(entry)],
+                             [(("a", "b"), "minecraft:stone"),
+                              (("c",), "minecraft:smooth_stone")])
+            for missing in (Own("NOPE"), Own("not a name"), Own(3)):
+                with self.subTest(missing=missing):
+                    with self.assertRaises(NBTError) as caught:
+                        samples(entry._replace(
+                            samples=((("tune", missing),),)))
+                    self.assertIn("'Sample'", str(caught.exception))
+                    self.assertIn("no attribute of its class",
+                                  str(caught.exception))
+            for unfit in (Own("_HIDDEN"), Own("__init__"), Own("cases"),
+                          Own("Nested"), Own("made"), Own("shown")):
+                with self.subTest(unfit=unfit):
+                    with self.assertRaises(NBTError) as caught:
+                        samples(entry._replace(
+                            samples=((("tune", unfit),),)))
+                    self.assertIn("'Sample'", str(caught.exception))
+                    self.assertIn("no public data attribute of its class",
+                                  str(caught.exception))
+        self.assertIn("Own", catalog.__all__)
+        hash(self.NOTES.samples)
+
+    #: The later track's group 8 bamboo farm (its design, sections 4.3 and
+    #: 5): in the module ``bamboo`` and the family ``bamboos``, sampled at
+    #: the rule's :attr:`UNITS`, 1, 2, 3 and 7, cased in stone.
+    BAMBOO = RuleEntry("BambooFarm", "bamboo", "bamboos",
+                       tuple((("count", count), ("casing", "minecraft:stone"))
+                             for count in (1, 2, 3, 7)), "F (tiled)",
+                       ("sugar cane, bamboo",))
+
+    def test_the_bamboo_farm_entry(self):
+        """The bamboo farm follows the show, in a family no other entry
+        writes to. It answers "sugar cane, bamboo" for bamboo, beside the
+        cane farm: the row names ``CaneFarm`` alone and its text does not
+        move, so :data:`ANSWERS` records ``BambooFarm`` as that row's
+        ``CaneFarm``, and :func:`row` finds the one row by either name.
+        Built tiled, it is written at "F (tiled)", the row's depth; its
+        samples are the rule's own :attr:`UNITS`, the far end 7, its
+        :attr:`MOST`, among them."""
+        from heaton_voxel.craft.build.machines.bamboo import BambooFarm
+
+        names = [entry.rule for entry in RULES]
+        self.assertEqual(names.index("BambooFarm"),
+                         names.index("FireworkShow") + 1)
+        entry, = [found for found in RULES if found.rule == "BambooFarm"]
+        self.assertEqual(entry, self.BAMBOO)
+        self.assertEqual([found.rule for found in RULES
+                          if found.family == "bamboos"], ["BambooFarm"])
+        self.assertEqual(ANSWERS["BambooFarm"], ("CaneFarm",))
+        self.assertIs(row("BambooFarm"), row("CaneFarm"))
+        found = row("BambooFarm")
+        self.assertEqual(found.requested, "sugar cane, bamboo")
+        self.assertEqual(found.rules, ("CaneFarm",))
+        self.assertEqual(found.depth, entry.depth)
+        self.assertEqual([found.rule for found in RULES
+                          if "sugar cane, bamboo" in found.requested],
+                         ["CaneFarm", "BambooFarm"])
+        self.assertIs(rule_class(entry), BambooFarm)
+        self.assertEqual(BambooFarm.UNITS, (1, 2, 3, 7))
+        self.assertEqual(BambooFarm.UNITS[-1], BambooFarm.MOST)
+        self.assertEqual(
+            samples(entry),
+            tuple(BambooFarm(count, casing="minecraft:stone")
+                  for count in BambooFarm.UNITS))
+
+    def test_the_bamboo_farm_cases_take_the_rules_own(self):
+        """What the probe runs of the farm are each sample's own
+        ``cases()``: each count its case to pass, asked ``harvest`` with a
+        pose of every arm out and home in each of its three rounds, and at
+        1 unit its twin beside it to fail, asked the rule's
+        ``twin_scenarios()`` -- the same steps less the six poses -- and
+        never its ``scenarios()``, whose poses would show the stalk's
+        growth with no piston seen to travel, which gate 8 refuses. Each
+        count's circuit declares the one tiling at a count of its units,
+        and the twin none."""
+        made = [(sample, case) for sample in samples(self.BAMBOO)
+                for case in sample.cases()]
+        self.assertEqual(
+            [(case, expect, tuple(found.name for found in scenarios))
+             for _, (case, _, scenarios, expect) in made],
+            [("bamboo_farm_1", "pass", ("harvest",)),
+             ("bamboo_farm_1_twin", "fail", ("harvest",)),
+             ("bamboo_farm_2", "pass", ("harvest",)),
+             ("bamboo_farm_3", "pass", ("harvest",)),
+             ("bamboo_farm_7", "pass", ("harvest",))])
+        poses = [f"{kind}_{r}" for r in range(3) for kind in ("out", "home")]
+        tilings = set()
+        for sample, (case, circuit, scenarios, expect) in made:
+            with self.subTest(case=case):
+                taken = [step.name for scenario in scenarios
+                         for step in scenario.steps
+                         if isinstance(step, Snapshot)]
+                if expect == "fail":
+                    self.assertEqual(scenarios, sample.twin_scenarios())
+                    self.assertNotEqual(scenarios, sample.scenarios())
+                    self.assertEqual(taken, ["rest"])
+                    self.assertEqual(circuit.layout_digest(),
+                                     sample.twin().layout_digest())
+                    self.assertIsNone(circuit.tiles)
+                    continue
+                self.assertEqual(scenarios, sample.scenarios())
+                self.assertEqual(taken, ["rest"] + poses)
+                self.assertEqual(circuit.tiles.count, sample.count)
+                tilings.add(circuit.tiling_digest())
+        self.assertEqual(len(tilings), 1)
+        compiled = [case for case in _compiled() if case.family == "bamboos"]
+        self.assertEqual(len(compiled), 40)
+        self.assertEqual(len({case.pin for case in compiled}), 5)
+        self.assertEqual(
+            Counter(case.expect for case in compiled),
+            {"pass": 32, "fail": 8})
+        self.assertEqual(len({(case.facing, case.mirrored)
+                              for case in compiled}), 8)
+        self.assertTrue(all(case.positional for case in compiled))
+        self.assertEqual({case.local.name for case in compiled}, {"harvest"})
+        twin = [case for case in compiled
+                if case.rule == "bamboo_farm_1_twin"]
+        self.assertEqual(len(twin), 8)
+        for case in twin:
+            self.assertEqual([step.name for step in case.local.steps
+                              if isinstance(step, Snapshot)], ["rest"])
+
+    def test_the_package_lists_the_bamboo_module(self):
+        """The machines package imports the bamboo farm and exports it, and
+        its docstring lists the module with its rule."""
+        from heaton_voxel.craft.build.machines import bamboo
+
+        self.assertIn("BambooFarm", machines.__all__)
+        self.assertIs(machines.BambooFarm, bamboo.BambooFarm)
+        self.assertRegex(" ".join(machines.__doc__.split()),
+                         r"\* ``bamboo`` -- [^*]*``BambooFarm``")
+
+    def test_the_module_docstring_says_what_the_bamboo_farm_answers(self):
+        """What the bamboo farm answers and under which name, its samples,
+        that its cases are the rule's own and its twin asked the twin's
+        scenarios, at what proof it is written, and that the observer farm
+        was measured and is not built."""
+        doc = " ".join(catalog.__doc__.split())
+        for words in (
+                "The same group adds ``BambooFarm``, in the "
+                "module ``bamboo`` and the family ``bamboos``, which "
+                'answers "sugar cane, bamboo" for bamboo, beside '
+                "``CaneFarm``",
+                ":data:`ANSWERS` records ``BambooFarm`` as that row's "
+                "``CaneFarm``",
+                "its samples the rule's :attr:`~.bamboo.BambooFarm.UNITS`, "
+                "1, 2, 3 and 7 units cased in stone",
+                "4, 5 and 6 are ``tiled``",
+                "Each sample's cases are the rule's own ``cases()``",
+                "asked ``twin_scenarios()``, the same steps less the six "
+                "poses",
+                '``proof="static"`` writes it at 1 unit only',
+                "The farm fired by an observer watching each stalk",
+                "was measured by the group's prototype",
+                "and is not built",
+                "``CaneFarm`` builds no bamboo -- the row's \"bamboo\" is "
+                "left to a rule of its own, ``BambooFarm``"):
+            with self.subTest(words=words):
+                self.assertIn(words, doc)
 
     def test_a_request_an_entry_answers_names_its_rule(self):
         """Each request an entry says it answers is a row of the catalog

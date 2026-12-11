@@ -180,16 +180,16 @@ __all__ = ["MotionCheck", "SignalCheck", "flight_poses", "motion_check",
 #: ``lights``, and DaylightClock's ``dusk`` and ``dawn``), a torch's and
 #: a wall torch's ``lit`` (SwitchedLights' ``on_off``), and a comparator's
 #: ``powered`` (HopperClock's ``run``, family ``clocks``); proven.PLAYED
-#: holds them now. A repeater's ``locked``, a dispenser's ``triggered``, a
+#: holds them now. A dispenser's ``triggered`` stood here until the game's
+#: runs of the eighth group, vendored on 2026-12-11, showed it after its
+#: wake (FireworkShow, family ``shows``, every dispenser triggered as the
+#: show fires); proven.PLAYED holds it now. A repeater's ``locked``, a
 #: furnace's, smoker's and blast furnace's ``lit`` and a barrel's ``open``
 #: stand: no vendored trace sees those cells change after its wake.
 _PLAY_CHOICES = {
     ("minecraft:repeater", "locked"):
         "a repeater locks while a diode powers its side "
         "(RepeaterBlock.updateShape, isLocked)",
-    ("minecraft:dispenser", "triggered"):
-        "a dispenser is triggered while it is powered, and fires as it is "
-        "(DispenserBlock.neighborChanged)",
     ("minecraft:furnace", "lit"):
         "a furnace is lit while it burns fuel "
         "(AbstractFurnaceBlockEntity.serverTick)",

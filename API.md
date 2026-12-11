@@ -4471,7 +4471,7 @@ them:
 12. its signals, over the world with the plan laid, each block entity and
     entity it writes laid as it will be stored
     (`machines.standing.signal_check`): the surroundings rule, below; then
-    rest, every cell of the model's eleven families, the five containers, the
+    rest, every cell of the model's twelve families, the five containers, the
     arm, the moving piston, the observer and the daylight detector judged at rest as its next update leaves it
     (`redstone.rest_state`), and **a jammed piston of the machine's own**
     refused: `<jammed>: a piston held back at rest extends at its next
@@ -5284,6 +5284,7 @@ property keyword -- `facing=`, `face=`, `axis=`, `rotation=`,
 | `Part.lectern(at, *, contents, reader)` | `minecraft:lectern` holding `contents`, a `Contents` -- `Contents.lectern(book, page)`, or `Contents.empty("minecraft:lectern")` for none -- its `has_book` written from them -- a comparator reads the book only where the state says it holds one (`LecternBlock.getAnalogOutputSignal`) -- and `powered=false`, its `facing` `reader`: `reader`, one of the four sides, is the side its reader stands on, which is the game's own `facing`, since a lectern placed faces the player placing it (`LecternBlock.getStateForPlacement`). Contents that are no `Contents` are a `TypeError`, another kind's or one read raw an `NBTError`. There is no `powered=`: a page turn powers a lectern and schedules the tick that clears it (`LecternBlock.signalPageChange`, `changePowered`; javap 26.3), and one stored powered with no tick scheduled is never cleared, so it is written unpowered, as an observer is |
 | `Part.bulb(at, block="minecraft:waxed_copper_bulb", *, lit=False)` | a waxed copper bulb, any of the four, its own class `CopperBulbBlock`, `lit` as declared and `powered=false`. There is no `powered=`: the game sets a bulb's `powered` to the signal that reaches it, in the same update that flips its light where the signal rises (`CopperBulbBlock.checkAndFlip`, javap 26.3), so `lit` is its rest value, the toggle's state, and the writer's rest check judges `powered`. A copper bulb that is not waxed is refused by its own class, `WeatheringCopperBulbBlock`, which no rest here judges and each stage of which but the oxidized one weathers into the next on a random tick, the refusal naming its waxed form |
 | `Part.painting(at, *, variant, on)` | a painting one block square, `variant` one of `contents.PAINTING_VARIANTS` by id or bare name, hanging in `at` on the block to its side `on`, one of the four sides, facing away from it: no block. It hangs where `HangingEntity.survives` keeps it -- nothing colliding in its cell, and the block behind it solid or a repeater or a comparator -- which the circuit holds as it holds a frame's, and the writer over the world |
+| `Part.note(at, *, pitch, instrument)` | `minecraft:note_block` holding `pitch`, 0 to 24, as its `note`, and `instrument`, one of the twenty instruments the block under a note block gives it, written `powered=false`. There is no `powered=`: the game sets a note block's `powered` to the signal that reaches it at its neighbor update, in that tick with no tick scheduled (`NoteBlock.neighborChanged`, javap 26.4), so a machine writes one unpowered and the writer's rest check judges it; and no `note=`, which is `pitch` (`TypeError` naming the one to use). A head's instrument is refused: a note block sounds one only with the head standing over it, a cell a rule keeps clear. A part knows one cell, so it cannot see the block under it: the rule lays the block that gives `instrument`, and a note block stored with another instrument is not at rest, which the writer refuses. It meets the game in `NoteSequencer`, no rig of its own |
 
 `on=` is the block a part stands or hangs on. `handle=` is which way a lever
 or button on a floor or ceiling lies, north when left out (its block's own
@@ -5333,8 +5334,9 @@ to `Part.observer` and `Part.detector`, and a trapdoor to `Part.trapdoor`,
 a copper one that is not waxed told by its own class why no part writes it,
 and a lectern and a waxed copper bulb to `Part.lectern` and `Part.bulb`, a
 copper bulb that is not waxed told by its own class as the trapdoor is; any
-other block that reads a signal -- a door, TNT, a rail, a note block --
-named with the part and phase that bring it where one is planned; a signal
+other block that reads a signal -- a door, TNT, a rail --
+named with the part and phase that bring it where one is planned, and a
+note block to `Part.note`; a signal
 source the game aims (a lightning rod, a tripwire hook); a
 target holding the power a hit leaves it, which only a scheduled tick takes
 away again, so a target is written at power 0; a sticky block no part
@@ -5363,7 +5365,7 @@ that is not waxed, turned away by its own class before a part is looked up.
 "plate", "lamp", "found", "hopper", "dropper", "dispenser", "chest",
 "barrel", "furnace", "comparator", "frame", "cart", "piston", "slime",
 "honey", "observer", "detector", "trapdoor", "water", "lectern", "bulb",
-"painting")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
+"painting", "note")`, append-only. A part has `.kind`, `.at`, `.cells` (`{at: state}`,
 empty for an entity part), `.casing`, `.role` (the casing role named, None
 for `casing=True`, for no casing and for every other kind), `.intent` (as
 given and defaulted, a role kept as `intent["role"]` only where one is
@@ -6046,16 +6048,37 @@ rises 1, 2 and 3 on `minecraft:stone` with a deck of
 door 4×4",))`, whose row writes it `PistonDoor(4,4)`; and
 `RuleEntry("PistonBolt", "bolts", "bolts", ...)`, its samples lengths 8,
 12 and 16 on `minecraft:stone`, at depth `F (tiled)`, `("piston
-bolts",)` ("Elevators, bolts and the big door", below). `RULES` holds
-thirty-one entries. `rule_class(entry)` and
-`samples(entry)` reach a rule's module only when asked. `UNPROVEN` is a
+bolts",)` ("Elevators, bolts and the big door", below). The later track's
+eighth group adds three, each in a family of its own, every sample on
+`minecraft:stone`: `RuleEntry("NoteSequencer", "music", "notes",
+((("tune", Own("SAMPLE")), ("casing", "minecraft:stone")),), "F for
+timing; sound is unobservable", ("note block music",))`;
+`RuleEntry("FireworkShow", "fireworks", "shows", ((("volleys",
+Own("SAMPLE")), ("casing", "minecraft:stone")),), "F", ("fireworks
+displays",))`; and `RuleEntry("BambooFarm", "bamboo", "bamboos", ...)`,
+its samples counts 1, 2, 3 and 7, at depth `F (tiled)`, `("sugar cane,
+bamboo",)`, the row `CaneFarm` answers for sugar cane ("Music, fireworks
+and bamboo", below). `RULES` holds thirty-four entries. `rule_class(entry)` and
+`samples(entry)` reach a rule's module only when asked. A value among a
+sample's keyword arguments may be an `Own(name)`, a value its rule holds
+as a class attribute -- `("tune", Own("SAMPLE"))` builds the sample with
+`tune=NoteSequencer.SAMPLE` -- which `samples(entry)` reads off the class
+as it builds the sample: a value such as a stack of firework rockets is
+made of the judged tier's contents, which the catalog does not import,
+and a value spelled twice could drift from the one the rule's tests hold.
+So a raw `RuleEntry.samples` may hold an `Own` where a value goes, and a
+caller reads the samples through `samples(entry)`, never off the entry;
+an `Own` naming no public data attribute of the class -- one it does not
+hold, a private name, or a method, a class or a descriptor -- is an
+`NBTError` naming the entry. `UNPROVEN` is a
 requested rule the game has not passed, refused by name with its last trace
 (`Unproven(rule, decided, reason, trace)`): a row goes there only by the
 owner's decision, and none has.
 
 **`ANSWERS`** is where a written rule answers a row that writes it under
 another name: `{"PistonDoor3": ("PistonDoor(3,3)",), "PistonDoor4":
-("PistonDoor(4,4)",), "CombinationLock": ("FrameLock",)}`, a read-only
+("PistonDoor(4,4)",), "CombinationLock": ("FrameLock",), "BambooFarm":
+("CaneFarm",)}`, a read-only
 mapping of a class name to the row's rule
 expressions it is. `CATALOG` is the plan's text and does not move, so the
 3×3 row still writes `PistonDoor(3,3)`, the 4×4 row `PistonDoor(4,4)` and
@@ -6067,7 +6090,10 @@ key is an entry of `RULES`, every expression a rule expression of a row,
 and every pair is needed by a request of its entry, or the suite calls it
 stale. No `FrameLock` of its own is built. The lock row's `BookKey` is
 built by the later track's fifth group, a lectern for a dial, and both
-rows it answers name it, so `ANSWERS` gains nothing for it.
+rows it answers name it, so `ANSWERS` gains nothing for it. The "sugar
+cane, bamboo" row writes `CaneFarm` alone, and the eighth group's
+`BambooFarm` answers its bamboo, so `ANSWERS` gives `BambooFarm` the row's
+`CaneFarm`.
 
 `machines.rigs.cases()` gives the 146 rig cases the game runs for the parts,
 each a `RigCase(id, part, intent, circuit, steps, outcome)`: the smallest
@@ -6583,17 +6609,22 @@ wherever a record carries a tiling. As it ships -- written on 2026-12-10
 by `python tools/probe_machines.py --version 26.4 --all --heap 24G`, which
 ran all twenty-seven families at 26.4, 941,206 bytes, and recomposed that
 night by the later track's seventh group's runs, `--family lifts`,
-`--family doors4` and `--family bolts`, to 1,003,046 bytes -- it names
-26.4 at DataVersion 5136 and holds 1,421 verdicts over 357 layouts. Of
+`--family doors4` and `--family bolts`, to 1,003,046 bytes, and on
+2026-12-11 by the eighth group's, `--family notes`, `--family shows` and
+`--family bamboos`, to 1,053,964 bytes -- it names 26.4 at DataVersion
+5136 and holds 1,493 verdicts over 366 layouts. Of
 them, the `--all`'s 1,341 over 347 hold each verdict, held count, measure,
 class set, pin and placed digest as the families' runs at 26.3 left it:
 only the game, the seamed residues, which each run plans anew, and what is
 chance (spreads, and five NightLights twins' fields at `midnight`) moved.
 The seventh group's are `lifts`' 32 over 4, `doors4`' 16 over 2 and
 `bolts`' 32 over 4, each run at 26.4, and none of the 1,341 moved under
-them. `PLAYED` holds eighteen entries, as before the seventh group,
-`CLASSES` two classes and `TILINGS` fifteen tilings, the elevator's and
-the bolt's new. The runs of the fourth, fifth and sixth groups, at 26.3,
+them; the eighth group's are `notes`' 16 over 2, `shows`' 16 over 2 and
+`bamboos`' 40 over 5, and none of the 1,421 moved under them. `PLAYED`
+holds twenty entries, a note block's `powered` and a dispenser's
+`triggered` the eighth group's, `CLASSES` two classes and `TILINGS`
+sixteen tilings, the elevator's, the bolt's and the bamboo farm's the
+last. The runs of the fourth, fifth and sixth groups, at 26.3,
 are recorded under each rule below. As the core
 set's third group shipped it -- written on 2026-12-01 by `python
 tools/probe_machines.py --version 26.3 --all`, which ran the fourteen
@@ -6677,8 +6708,11 @@ over 61 layouts, and `PLAYED` a lever's `powered`, a lamp's `lit`, a dust's
 test may patch them. **`standing.played(block)`** is that block's `PLAYED`
 entry with the named choices of `standing._PLAY_CHOICES` -- properties the
 game changes in play that no vendored trace has observed yet, each failing as
-stale once one does: six, a repeater's `locked`, a dispenser's `triggered`,
-a furnace's, a smoker's and a blast furnace's `lit`, and a barrel's `open`.
+stale once one does: five, a repeater's `locked`, a furnace's, a
+smoker's and a blast furnace's `lit`, and a barrel's `open`. A
+dispenser's `triggered` was a sixth until FireworkShow's runs (family
+`shows`, 2026-12-11) showed the game arming it, and `PLAYED` holds it
+since.
 Five more were choices until the runs of the core set's first group,
 vendored on 2026-11-30, showed the game changing each after its wake, and
 `PLAYED` holds them since: an observer's `powered` (ObserverTap's `pulse`,
@@ -6697,9 +6731,8 @@ hopper's `enabled` and a dropper's `triggered` were choices until the
 traces vendored on 2026-11-28 showed the game changing each after its wake
 -- a hopper's in `part_hopper_locked` and `bench.ticker_race`, a dropper's
 in `part_dropper_spills` -- and `PLAYED` holds them now. The rest stay
-choices because no trace watches them change: the dispenser rigs watch the
-lever and the cell they fire into, the smelting rigs see the furnace only
-before it lights, and no trace sees a repeater locked or a barrel opened
+choices because no trace watches them change: the smelting rigs see the
+furnace only before it lights, and no trace sees a repeater locked or a barrel opened
 after its wake.
 
 ### Proof: what the game was asked
@@ -9032,7 +9065,8 @@ chest 61 to 84 ticks after its `Grow` at one column, 76 to 103 at two and
 about**: one cane a column; the dust behind the observers is one line, so
 a cane grown in one column fires every piston within 15 dust of it,
 cutting its neighbors at two high, and they yield one each; a row longer
-than three is `tiled`; bamboo is not built; the farm is six high and the
+than three is `tiled`; bamboo is `BambooFarm`'s ("Music, fireworks and
+bamboo", below); the farm is six high and the
 cane shows through its wall; break a column's first cane or its mud and
 that column grows nothing until a cane is planted there by hand.
 
@@ -10479,6 +10513,246 @@ second world made the same way gave byte for byte
 (`tests/test_bench_machine.py`'s `LiftsWorldTests`,
 `tests/test_group7_runs.py`'s `SeededTests`).
 
+### Music, fireworks and bamboo: the later track's eighth group
+
+Three rules, three families: `NoteSequencer` (`machines/music.py`, family
+`notes`, `fixtures/machines/notes.json`), `FireworkShow`
+(`machines/fireworks.py`, family `shows`, `fixtures/machines/shows.json`)
+and `BambooFarm` (`machines/bamboo.py`, family `bamboos`,
+`fixtures/machines/bamboos.json`), each exported from `machines` as well
+as its module; the first two stand on `machines/sequence.py`, the spine
+they share, which is no rule. Each family by `python
+tools/probe_machines.py --version 26.4 --family <family>` on 2026-12-11,
+in the order `notes`, `shows`, `bamboos`, at the default heap. No driver
+step was added -- a lever is used, a box is grown, a dispenser's contents
+and the items lying in a box are read by steps the bench had -- so each
+left the thirty committed families byte for byte. Each is a value in
+`ItemSorter`'s mold -- `circuit()`, `twin()`, `scenarios()`, `cases()`,
+`at(x, y, z)` and `turned(frame)` -- immutable and hashable, and each says
+what it is honest about in `describe()`. One part is new, `Part.note`
+(above), and one contents value, the rocket's `Fireworks` and its `Star`s
+(`craft.contents`, below).
+
+```python
+from heaton_voxel.craft import Stack
+from heaton_voxel.craft.contents import Fireworks, Star
+from heaton_voxel.craft.build.machines import (
+    BambooFarm, FireworkShow, NoteSequencer)
+from heaton_voxel.craft.build.machines.fireworks import Volley
+from heaton_voxel.craft.build.machines.music import Beat, Note
+
+NoteSequencer(NoteSequencer.SAMPLE)                 # run; any other tune static
+NoteSequencer([Beat(2, (Note(6, "harp"),)), Beat(4, (Note(13, "bell"),))])
+rocket = Stack("firework_rocket", 16,
+               fireworks=Fireworks(2, (Star("large_ball", ("red", "blue")),)))
+FireworkShow(FireworkShow.SAMPLE)                   # run; any other show static
+FireworkShow([Volley(2, (rocket,)), Volley(3, (rocket, rocket))])
+BambooFarm(3, casing="minecraft:stone")             # 1, 2, 3, 7 run; 4 to 6 tiled
+```
+
+**The spine** (`sequence.py`): a floor lever, the port `start`, and one
+line of repeaters along across, designed facing south; each beat or
+volley `after` redstone ticks behind the one before (behind the lever, for
+the first) is `ceil(after / 4)` repeaters whose delays sum to it, then its
+**station**, the line's next block, and up to two more beside it. A
+repeater facing a block powers it strongly, so the repeater before a
+station powers it, the stations beside it read that in the same tick, and
+the repeater after it takes it as its input: the line carries through each
+station, and station `k` changes `T_k = 2 (after_0 + ... + after_k)` game
+ticks after the lever (`ticks`), rising at the pull and falling at the
+push back. No dust, no torch and no piston: a layout of the spine is not
+positional, so one copy an execution covers every site, and a verdict
+every hash class. Its casing plays the roles `line` and `course`, on stone
+in every sample.
+
+**What the static checks judge, and what they do not.** The sequencer's
+and the show's one net, `start`, the lever to every station, is judged
+and reached by the static model, every cell of them a family it knows, so
+any tune or show is written at `proof="static"`, the result leaving out
+that no tick is counted, nothing hears a note and nothing sees a rocket
+fly, and each twin is refused as a net no lever reaches. The farm's net,
+from its lever to its pistons, is judged at one unit and left unjudged
+from two on, since another piston of the machine's stands in it, so
+`proof="static"` writes the farm of one unit alone; the farm holds dust
+and pistons, so it ran at all 256 hash classes and 16 seamed residues,
+2,720 copies a case, and a site at any other residue is `static`, the
+refusal naming the shifts onto an interior one.
+
+#### `NoteSequencer`
+
+`NoteSequencer(tune, *, casing="minecraft:stone")`, "note block music": a
+tune of `Beat(after, notes)`, `after` 1 or more redstone ticks and `notes`
+one to three `Note(pitch, instrument)`, `pitch` 0 to 24 and `instrument`
+one of the twenty a block under a note block gives (`INSTRUMENTS`, the
+block the rule lays for each: waxed copper for the trumpets, since copper
+that is not waxed weathers into the next trumpet; soul sand, the one
+block of them that is no full cube, for the cow bell; sand, which falls,
+on a block of casing for the snare). No head's instrument: a head sounds
+from over a note block, the cell the rule keeps clear, since a note block
+sounds only where the cell over it is air. `SAMPLE` is eight beats of
+eleven note blocks, `after` 1, 2, 4, 3, 6, 1, 8 and 5, harp, bass, bass
+drum, bell, snare and pling, 47 cells. `ticks` gives each beat's tick,
+`notes` each note block's local cell, `measures` what a run reads, and
+`twin()` turns the repeater before beat 4 round, so that beat and every
+one after it never play (`TWIN_BEAT`). A note block stored with another
+instrument than the block under it gives is no rest: the bench's wake
+corrects it, the static model calls it a fault, and the writer refuses it.
+
+**The game answered** in `--family notes` on 2026-12-11: 16 cases over 2
+layouts, the sample and its twin in eight turns, two launches of five
+repeats, 10 copies a case at classes 11, 14, 48, 51, 85, 88, 122, 159, 196
+and 233, a verdict covering all 256. The sample held in 10 of 10 in every
+frame, its wake changing nothing, one trace a frame: every note block of
+beat `k` powered at `beat_<k>` -- 2, 6, 14, 20, 32, 34, 50 and 60 ticks
+after the pull -- and unpowered at `off_<k>`, the same ticks after the
+push back. The twin failed in every copy at `beat_4`, its beats 4 to 7
+never measured. The command took 40.7 s, launches of 19.8 s and 19.3 s,
+and wrote `notes.json` (519,509 bytes); `proven.PLAYED` gained a note
+block's `powered`. **What it is honest about**: nobody hears a note in a
+run -- the scenario reads `powered`; each note's instrument is the block
+under it and its pitch is stored in the block, so a block broken or
+swapped, or a note block used by hand, plays another tune, which
+`verify()` names; anything else that powers a note block or a repeater of
+the line plays it too; and a sculk sensor within 8 blocks of a note block
+(16 for a calibrated one) hears it and answers with a signal of its own.
+
+#### `FireworkShow`
+
+`FireworkShow(volleys, *, casing="minecraft:stone")`, "fireworks
+displays": the spine with a dispenser, firing up, where a note block
+would stand, a show of `Volley(after, loads)`, `loads` one to three stacks
+of firework rockets, `Stack("firework_rocket", n, fireworks=...)`, one a
+dispenser, all fired together. A dispenser arms at its neighbor update and
+shoots on a tick scheduled 4 on, drawing its one filled slot, the rocket
+shot and its stack one fewer (`DispenserBlock`, javap 26.4). `SAMPLE` is
+five volleys, `after` 2, 3, 5, 4 and 7, of 1, 1, 3, 2 and 3 dispensers,
+ten in all, each holding 16 rockets of flight 1 to 3, every shape among
+them, 36 cells. `CLEAR` is the 3 cells kept clear over each dispenser, the
+rocket's way out of the machine; `pulls` the pulls the show holds before a
+dispenser is empty, 16 for the sample; `twin()` turns the repeater before
+volley 3 round (`TWIN_VOLLEY`). **A volley 1 or 2 redstone ticks behind
+the one before** (`unmeasured`) has armed before the scenario asks, since
+its step starts once the volley before has fired, at `T_{k-1} + 4`: such a
+show is written and its rockets counted, carries no measure of that
+volley's arming, and is refused as a sample of the game's (`cases()`).
+
+**The game answered** in `--family shows` on 2026-12-11: 16 cases over 2
+layouts, 10 copies a case. The sample held in 10 of 10 in every frame,
+wake 0, one trace a frame, on each of two pulls: every dispenser of volley
+`k` triggered at `arm_<k>` -- 4, 10, 20, 28 and 42 ticks after the pull
+-- holding one rocket fewer at `shot_<k>`, 8, 14, 24, 32 and 46, and
+disarmed at `off_<k>`, the arming ticks after the push back
+(`arm2_<k>`, `shot2_<k>`, `off2_<k>` the same on the second pull). The
+twin failed in every copy at `arm_3`, volleys 3 and 4 never armed. The
+command took 41.5 s, launches of 17.7 s and 21.9 s, and wrote
+`shows.json` (867,585 bytes); `proven.PLAYED` gained a dispenser's
+`triggered`. **What it is honest about**: no run sees a rocket in the air
+or its burst -- a scenario counts item entities, and a shot rocket is an
+entity of its own -- so what the game was asked is each dispenser
+triggered at its tick and holding one rocket fewer 4 ticks later; where a
+rocket bursts in the open, about 10 to 16 blocks up at flight 1, 15 to 21
+at 2 and 20 to 26 at 3, and that a burst with stars hurts anything living
+within 5 blocks in line of sight, are the bytecode's
+(`FireworkRocketEntity`, javap 26.4), read and never run; the sky must be
+open over every dispenser all the way up, since a rocket with stars
+bursts on the first block it meets, which the rule's 3 clear cells do not check past;
+each pull fires one rocket a dispenser, so a dispenser is filled again by
+hand; and a sculk sensor hears the lever, each rocket as it leaves and
+every burst within its reach.
+
+#### `BambooFarm`
+
+`BambooFarm(count, *, casing="minecraft:stone")`, the bamboo half of
+"sugar cane, bamboo", beside `CaneFarm` and not inside it (`ANSWERS`):
+`count` columns of bamboo, 1 to 7 (`MOST`), each two high under a glass
+cap, so one piece a column grows; one floor lever's line of dust on glass
+runs over a piston a column, powered by quasi-connectivity, and the arms
+pop each upper piece in the tick the stroke starts and push it into a drop
+shaft over one serpentine line of hoppers to one chest; a glowstone lamp a
+unit (`LAMP`) against spawns. `36 count + 18` cells, 126 at three units.
+The lever stands on the farm's roof, five blocks over the ground, its port
+`cut` one nobody walks to. Its strokes are `cut<i>`, one a piston, and it
+declares a tiling of one unit, step `(0, 0, 2)`, run at counts 1, 2, 3 and
+7 (`UNITS`). `twin()` leaves the line's last dust, beside the lever, out,
+so column 0's piston never fires; it declares no tiles. Every cell of the
+line's bed is glass, the casing never reaching it, and a conductor
+horizontally beside a piston's quasi cell is refused naming the cell:
+one there leaves its piston out and armed, by hash class, as the line
+depowers (the module's docstring).
+**Seven units at most**: the dust over column 0's piston has `16 - 2
+count`, 0 at eight units, so a count above 7 is refused in words that say
+to lay two rows.
+
+**The game answered** in `--family bamboos` on 2026-12-11: 40 cases over
+5 layouts, the farm of 1, 2, 3 and 7 units and its twin at 1, in eight
+turns, two launches of five repeats at all 256 classes and 16 seamed
+residues, 2,720 copies a case, its scenario `harvest` three rounds of a
+`Grow` of 120 ticks, a cut and a harvest. Every sample held in 2,720 of
+2,720 in every frame, wake 0, each stroke out at `cut_<r>` and back at
+`back_<r>`, 3 ticks after each throw, and the chest gaining every piece
+inside `60 + 32 count` ticks of each push back -- its tick a spread, 29 to
+39 at one unit and 197 to 207 at seven, where a piece lands being the
+level's random, so the traces differ -- and nothing lying loose at
+`loose_<r>`. The twin failed in every copy, its pistons never out and its
+chest empty. Gate 8 printed `624 travels of 32 cases replayed, 0 still
+poses with none`. The command took 1,644.6 s, launches of 746.2 s and
+764.4 s under bounds of 3,242 s and 3,243 s, 9 batches each, 46,547 and
+46,594 chunks, and wrote `bamboos.json` (304,047 bytes);
+`proven.TILINGS` gained the farm's tiling, sixteen in all, so a farm of 4,
+5 or 6 is `tiled` at an interior site. **What it is honest about**: wait
+for every stalk to stand two high before pulling; nothing is planted by
+hand, each base written with the farm and growing again, but a base or the
+mud under it broken leaves its column bare until bamboo is planted on its
+mud by hand; the lever is reached from the farm's glass roof, a walk the
+writer names not judged; the observer-fired farm, which lost about one
+piece in 1,940 harvests, is not built; and a later earthwork does not take
+the bamboo without `overwrite=`, craft reading it as built, while its mud
+is natural ground an earthwork takes.
+
+**The examples** are `examples/note_sequencer.py`, `firework_show.py` and
+`bamboo_farm.py`, each `lamp_switch.lay`'s with a `use()` line ("The
+example", under the writer, above). `note_sequencer.py <world> --at X Z
+[--y Y] [--facing F] [--mirrored] [--tune AFTER:INSTRUMENT/PITCH[+...]
+...] [--name NAME] [--write]`, name `note-sequencer`, `--at` the lever's
+column, the tune the sample by default; `firework_show.py <world> --at X Z
+[--y Y] [--facing F] [--mirrored] [--show AFTER:FLIGHT/SHAPE/COLOR[+...]
+...] [--name NAME] [--write]`, name `firework-show`, refusing before its
+first line a site with anything over a dispenser; each of the two passes
+`proof="static"` itself for a tune or a show not the sample's, its first
+line saying so. `bamboo_farm.py <world> --at X Z [--y Y] [--facing F]
+[--mirrored] [--count N] [--casing BLOCK] [--name NAME] [--write]`, name
+`bamboo-farm`, `--at` the column of the first column's east hopper,
+`--count` 3 by default, no `--proof`, a casing the game did not run
+refused, its line naming the `--y` to lay it again by.
+`tests/test_group8_examples.py` holds each on the suite's 26.4 stone scene
+at `--at 8 8` -- the sequencer and the show `proof: run, 26.4` with the
+sample and `proof: static, 26.4` otherwise, the farm at class 13 `proof:
+run, 26.4` at three and seven units and `tiled` at four, eight refused --
+a write read back from disk, and for the farm a second session over
+itself, a grown piece left standing, that writes nothing.
+
+**In place.** `fixtures/machines/seeded/shows.json` is the game's own
+read-back of a world `Builder.machine` wrote: a copy of `fixtures/v26_4/`
+padded with finished air chunks, holding the sample sequencer, the sample
+show and the farm of three units, each written at `run`, the farm at
+interior class 7, checked before anything is written; then `finish()`,
+which left 3 findings not judged, the farm's net, and the save
+(`tools/bench_machine.py --make-shows`, `shows_world`). The `--seeded`
+command it prints (`shows_command`, `shows_steps`) pulls and pushes back
+the sequencer's lever and reads every note block powered and unpowered;
+pulls the show's lever twice, reading every dispenser triggered and
+holding 15 rockets after the first pull and 14 after the second; grows
+the farm by `--then grow`, cuts it by its lever and reads each piston out,
+each cut cell air and the chest's pieces, 3 after the first harvest and 6
+after the second; and reads the sequencer's box at `last` as at `first`.
+Its reads of the farm's cuts store the pieces falling to the hoppers,
+which no step judges, so the record differs from run to run in four entity
+reads alone. It was vendored on 2026-12-11: one launch, the server 5.4 s,
+3 boxes over 1 region file and 41 steps after no puts, its 80 `--expect`s
+and every count and sameness asked holding, 180,396 bytes
+(`tests/test_bench_machine.py`'s `ShowsWorldTests`,
+`tests/test_group8_runs.py`'s `SeededTests`).
+
 ## `heaton_voxel.craft.contents` — items, and what a block or an entity holds
 
 ```python
@@ -10517,18 +10791,23 @@ scenarios all build on it.
 **The game keeps what it reads and nothing else, without a word.** Given a
 block entity, it drops a key it does not read, a stack of an item it lacks
 and a slot past its container, and keeps a stack past its size -- 64 ender
-pearls in one hopper slot (the witnesses of `fixtures/contents.json`). So
-these values refuse first: a kind or a component no case read from the
-game, an item the game lacks, a slot past the container, a stack past its
-size, and a DataVersion nothing was read at.
+pearls in one hopper slot (the witnesses of `fixtures/contents.json`); and
+of a rocket it drops a flight of 256 and every star past the 256th
+(`w.flight_past_byte`, `w.stars_past_cap`, read from 26.2, 26.3 and 26.4
+on 2026-12-11). So these values refuse first: a kind or a component no
+case read from the game, an item the game lacks, a slot past the
+container, a stack past its size, a flight past 3 or a star past 256, and
+a DataVersion nothing was read at.
 
 ### Stacks
 
-`Stack(item, count=1, *, components=None)`: `item` a whole id or a bare
-one, which is minecraft's; `count` 1 to its size, `max_size` -- the item's
-default `max_stack_size`, 1, 16 or 64 in 26.4 as in 26.3, what a
-comparator divides its count by; `components` only `minecraft:custom_name` (`COMPONENTS`), as
-text. It has `.item`, `.count`, `.components` and `.name`, `named(text)` and
+`Stack(item, count=1, *, components=None, fireworks=None)`: `item` a whole
+id or a bare one, which is minecraft's; `count` 1 to its size, `max_size`
+-- the item's default `max_stack_size`, 1, 16 or 64 in 26.4 as in 26.3,
+what a comparator divides its count by; `components` None or `{id:
+value}`, `minecraft:custom_name` as text and `minecraft:fireworks` as a
+`Fireworks`; and `fireworks`, the same component given by name, which a
+`minecraft:firework_rocket` carries and no other item. It has `.item`, `.count`, `.components` and `.name`, `named(text)` and
 `with_count(count)` for the same stack named or holding another count,
 `describe()` (`"64 iron_ingot"`, `"1 stick named 'Filter'"`), `canonical()`
 -- `{count:64,id:"minecraft:iron_ingot"}`, the same at every DataVersion --
@@ -10543,6 +10822,33 @@ of `slots` slots, full stacks from slot 0 and the rest last:
 here holds no more than its size, though the game keeps 64 ender pearls in
 one slot: no player makes that stack, and a sorter counted for stacks of 16
 would misread it.
+
+**A firework rocket** (since the later track's eighth group) carries a
+`Fireworks(flight=1, stars=())`, its `minecraft:fireworks` component:
+`flight` one of `FIREWORK_FLIGHTS`, `(1, 2, 3)`, how long it climbs before
+it bursts, and `stars` none or more `Star(shape, colors, fade=(),
+trail=False, twinkle=False)` values in order, at most `ROCKET_STARS`, 256
+-- `shape` one of `FIREWORK_SHAPES` (`"small_ball"`, `"large_ball"`,
+`"star"`, `"creeper"`, `"burst"`), `colors` one or more dyes' colors and
+`fade` none or more, each a dye's name or its RGB int, held as the ints
+(`FIREWORK_COLORS`, the sixteen dyes' firework colors, read off each game:
+`DyeColor.getFireworkColor` in 26.2 and 26.3, `FireworkExplosion`'s
+`DEFAULT_COLOR_TINTS` in 26.4, the same ints). A rocket's `.fireworks` is
+always a value, `Fireworks()` where none was given -- flight 1 and no
+star, the rocket item's own default -- and a stack writes the component
+only where it differs from that, as the game's stack codec writes a stack,
+so `Stack("firework_rocket", 16).canonical()` is
+`{count:16,id:"minecraft:firework_rocket"}`. The component is written as
+`Fireworks.CODEC` writes it, `flight_duration` a byte and `explosions` left
+out where there are none, and each star as `FireworkExplosion.CODEC`
+writes one, `shape`, `colors` and `fade_colors` lists of ints and
+`has_trail` and `has_twinkle` bytes, each key left out at the codec's own
+default: `{components:{"minecraft:fireworks":{explosions:[{colors:[11743532,2437522],fade_colors:[15790320],has_trail:1b,shape:"large_ball"}],flight_duration:2b}},count:16,id:"minecraft:firework_rocket"}`.
+Both values are immutable and hashable, with `canonical()`, `describe()`
+(`"flight 2, 1 star: a star of red"`) and `read(tag)`; a stack of rockets
+describes itself whole (`"16 firework_rocket of flight 2, 1 star: a
+large_ball of red and blue fading to white, with a trail"`). A rocket is
+no item once it is shot: what a dispenser holds is what a machine counts.
 
 ### What a block entity holds
 
@@ -10710,7 +11016,12 @@ or a painting is refused in a world 26.3 saved; `NEWEST`; `KINDS`, `ENTITY_KINDS
 `COMPONENTS`; each kind's empty block entity and entity at each version,
 its slots, and `carried(kind, data_version)`, whether the newest game's own
 chunk fixer turns every case of a kind at an older version into the newest
-game's own; and `BENCH`, the sha256 of the `tools/gametest/Bench.java` the
+game's own -- 82 block-entity cases at each of the three, 28 of them
+dispensers holding rockets since the eighth group (no star at each flight,
+one of each shape, a fade, a trail and a twinkle, three stars, a stack of
+64 and each of the sixteen colors), every one carried from 26.2 and 26.3
+into 26.4's own (`python tools/probe_contents.py --version 26.4 --version
+26.3 --version 26.2`, 2026-12-11, 13 s); and `BENCH`, the sha256 of the `tools/gametest/Bench.java` the
 entity answers were read through. `version_fault(data_version, what)` and
 `entity_version_fault(data_version, what)` are None where something was
 read at that version, and otherwise the clause a writer completes -- `what
@@ -10727,7 +11038,15 @@ an item, entity type or component id is held by the item checks
 (`heaton_voxel.craft.iteminfo`), whose `IllegalItem` passes through
 unchanged, the empty stack's air among them; a count that is no whole
 number (`TypeError`), below 1 or past the stack's size; a component other
-than a custom name, or a custom name that is no text (`TypeError`); items
+than a custom name or a rocket's fireworks, or a custom name that is no
+text (`TypeError`); fireworks that are no `Fireworks` (`TypeError`), given
+both ways, or given to any item but a firework rocket; a flight that is no
+whole number (`TypeError`) or not 1 to 3, stars that are no list or tuple
+of `Star` values (`TypeError`) or more than 256; a star's shape that is no
+name of the codec's, colors that are no list or tuple (`TypeError`) or
+none at all, a color that is no dye's name or RGB int -- the codec takes
+any int, and the probe read no other -- and flags that are not `True` or
+`False` (`TypeError`); items
 that are no `Stack` values or slots that are no whole numbers (`TypeError`),
 a slot past the container, more stacks than slots, more than three bottles;
 `empty` of a block that holds no block entity, a kind outside `KINDS`
@@ -12305,7 +12624,7 @@ print(report.text())                         # ends: This says it sits as writte
 ```
 
 What the game's own redstone code says of a plan laid over a world, worked
-out without running the game. Eleven families are modeled, each by its
+out without running the game. Twelve families are modeled, each by its
 block's own class (`FAMILIES`): dust (`RedstoneWireBlock`), the repeater,
 the standing and the wall redstone torch, the redstone lamp, the lever, the
 comparator, the hopper, the dispenser and the dropper, whose own class
@@ -12314,7 +12633,16 @@ shadows the dispenser's it extends, the piston and the sticky piston
 `"trapdoor"`: the iron trapdoor, the wooden ones and the four waxed
 copper ones; the four copper trapdoors that are not waxed have
 `WeatheringCopperTrapDoorBlock` for their own class, with `TrapDoorBlock`
-behind it, and stay unjudged, as the copper chests do beside the chest). Five containers are judged at rest
+behind it, and stay unjudged, as the copper chests do beside the chest),
+and the note block (`NoteBlock`, `"note"`, since the later track's eighth
+group): **a note block** is at rest where its `powered` is what reaches it
+and its `instrument` the one the blocks over and under it give it, a head
+over it, else the block under it; otherwise its next neighbor update sets
+`powered`, in that tick and with no tick scheduled, sounding its note
+(`playNote`) only where the signal rises and the cell over it is air or its
+instrument a head's -- the sound play, never followed -- and a shape update
+from above or below sets its `instrument`, so one stored with another is a
+`RestFault`. Five containers are judged at rest
 beside them, each by its own class too, in a table of their own and never
 among the families (`CONTAINER_RESTS`: the chest, the barrel, the furnace,
 the smoker and the blast furnace), so no block whose classes hold
@@ -12533,7 +12861,7 @@ read, so a full container still takes items here.
 
 **One update, and rest** -- a machine is at rest when no block changes
 without a stimulus. `next_update(view, cell)` is what one round of updates
-does to a cell of the eleven families, the five containers, the arm, the
+does to a cell of the twelve families, the five containers, the arm, the
 moving piston, the observer or the daylight detector -- a shape update from
 each of its six sides and one neighbor update -- as an `Update(cell,
 stored, shape, neighbor, after, more, block_entity, note, watch)` with
@@ -12574,7 +12902,7 @@ which says the jammed pistons under `jammed` only where there are any, so a
 report with no piston reads byte for byte as it did.
 Stone, glass and air are counted in `read` and nothing else; there is no
 yes-or-no "at rest" on the report, and consumers read `.cell` and `.reason`
-by attribute. A block outside the eleven families, the five containers, the
+by attribute. A block outside the twelve families, the five containers, the
 arm, the moving piston, the observer and the daylight detector is named
 with the phase that brings its rule: phase 4. A container's contents moving at rest is the one change the report
 excepts: `ticker` says which block entities tick by themselves, and where a
@@ -12712,7 +13040,7 @@ a furnace that is lit, holds both what it smelts and its fuel, or counts a
 time down; a block entity of another type than its block holds; anything in
 a chunk not read; what a daylight detector will read, and an observer's
 pulse and anything else timed; what a bulb's flip
-does, and a lectern's page-turn pulse; any block but the eleven families,
+does, and a lectern's page-turn pulse; any block but the twelve families,
 the five containers, the arm, the moving piston, the observer, the daylight
 detector, the lectern and the waxed copper bulb, which a later phase names
 rather than judges quietly; a
@@ -12740,7 +13068,12 @@ tools/probe_redstone.py --version 26.4`, 34 s), the same 73,745 cases,
 every answer agreeing, a sample of 2,064, the run printing that
 `DaylightDetectorBlock.updateSignalStrength`, which no sweep asks, had
 changed since the fixture, so the rules' game runs decide it -- and the
-night lights and the daylight clock passed at 26.4 in every case.
+night lights and the daylight clock passed at 26.4 in every case; and on
+2026-12-11, with two sweeps of the note block added, 78,609 cases in
+nineteen, every answer asked agreeing, the seventeen committed sweeps as
+committed (`python tools/probe_redstone.py --version 26.4 --check`, 37 s,
+then the same without `--check`, 36.9 s), a sample of 2,216, 80 and 72 of
+them the new sweeps'.
 `lectern_analog` is 2,400 cases, a lectern of every
 facing, `has_book` and `powered` with no book, written books of 1 to 100
 pages, writable ones as `craft.contents.Book` writes them and books at the
@@ -12759,7 +13092,26 @@ and what a comparator reads -- **and never its neighbor update**, since
 grid is not: of the 4,096, 1,370 rise and would flip, 678 fall and would
 only clear `powered`, and 2,048 rest, which the run counts and prints by
 the pose the model gives each. The flip is held by the premises' digests
-of the bulb's methods and by `JebDoor`'s game runs. `trapdoor_update` is 4,096 cells, an
+of the bulb's methods and by `JebDoor`'s game runs. `note_update` is 4,096
+cells, a note block at the center of a ball in all four of its `powered`
+and its `instrument` the one the blocks over and under it give it or
+another, asked its six shape updates and `hasNeighborSignal` at every cell
+-- **and its neighbor update only where the model reads it at rest**:
+where `powered` would move, `NoteBlock.neighborChanged` writes it through
+`Level.setBlockAndUpdate`, which the grid does not answer, and a rise whose
+stored instrument is a head's, or under air, sounds the note first through
+`Level.blockEvent`, which it refuses. Of the 4,096, 2,048 rest and are
+asked, and 1,302 rise and 746 fall, left unasked, which the run counts and
+prints. A model that misread the signal would ask a changing pose, which
+the grid refuses naming the case, so the signal is held in full and the
+instrument by the shape updates; the note block's write -- `powered` set in
+the tick of its neighbor update, with no tick scheduled -- is asked of no
+grid, and is held by the premises' digests of `NoteBlock.neighborChanged`,
+`playNote`, `updateShape`, `setInstrument` and `triggerEvent` and by the
+`notes` family's game run. `note_settle` is 256 circuits, 768
+configurations, of a lever, a repeater, a note block read by a second one
+beside it and a repeater behind it, and a lamp, each twin's lamp flipped,
+never a note block. `trapdoor_update` is 4,096 cells, an
 iron or an oak trapdoor at the center of a ball of the signal pool in all
 four of `open` and `powered`, asked its six shape updates, whether it
 survives and its neighbor update -- **but not the neighbor update that
@@ -12803,7 +13155,7 @@ level stage's (`fixtures/level_stage.json`'s `piston` and `hand` sweeps,
 `craft.motion` below), and `tests/test_redstone.py` names the piston as the
 one family `redstone.json` does not hold. `python examples/redstone_rest.py
 <world> --box X0 Y0 Z0 X1 Y1 Z1 [--dimension ID]` prints `rest_state` over a
-box of a world, the eleven families -- the trapdoor among them -- the five
+box of a world, the twelve families -- the trapdoor among them -- the five
 containers, the arm, the moving piston, the observer, the lectern and the
 waxed copper bulb judged, the
 daylight detector named as the world's, a jammed piston named as such, every other signal

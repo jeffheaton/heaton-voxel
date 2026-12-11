@@ -1,16 +1,17 @@
 """The static signal model: what the game's own redstone code says of a plan
 laid over a world, worked out without running the game.
 
-Eleven families are modeled, each by its block's own class
+Twelve families are modeled, each by its block's own class
 (:data:`FAMILIES`): dust (``RedstoneWireBlock``), the repeater, the
 standing and the wall redstone torch, the redstone lamp, the lever, the
 comparator, the hopper, the dispenser and the dropper (whose own class is a
 family's, shadowing the dispenser's it extends), the piston and the sticky
-piston (``PistonBaseBlock``), and the trapdoor (``TrapDoorBlock``: the iron
+piston (``PistonBaseBlock``), the trapdoor (``TrapDoorBlock``: the iron
 trapdoor, the wooden ones and the four waxed copper ones; the four copper
 trapdoors that are not waxed, each stage of which but the oxidized one
 weathers on a random tick, have ``WeatheringCopperTrapDoorBlock`` for their
-own class and stay unjudged, as the copper chests do). Five containers are
+own class and stay unjudged, as the copper chests do), and the note block
+(``NoteBlock``). Five containers are
 judged at rest beside them, each by its own class too, in a table of their
 own (:data:`CONTAINER_RESTS`: the chest, the barrel, the furnace, the
 smoker and the blast furnace), so no block whose classes hold
@@ -55,9 +56,12 @@ dust of a region comes to, whatever order the game updates it in.
 (``canSurvive``, by the generated footing). A lamp is lit by
 :func:`powered`, a hopper locked by it, a trapdoor opened by it -- its
 ``open`` and ``powered`` set to it wherever its ``powered`` is not, so one a
-hand opened rests open while nothing powers it -- and a dispenser or a
-dropper fired by it at its own cell or the cell above it; a lever reads
-nothing.
+hand opened rests open while nothing powers it -- a note block's
+``powered`` set to it, sounding its note where the signal rises and the
+cell over it is air or its instrument a head's, its
+``instrument`` the one the blocks above and below give it (a head over it,
+else the block under it), and a dispenser or a dropper fired by it at its
+own cell or the cell above it; a lever reads nothing.
 
 **The container arithmetic** is the game's own, with no world in it:
 :func:`container_strength` is what a comparator reads of a container
@@ -93,7 +97,7 @@ up -- an entity standing within a block there makes the answer an
 
 **One update, and rest**: a machine is at rest when no block changes
 without a stimulus. :func:`next_update` is what one round of updates
-does to a cell of the eleven families, the five containers, the arm, the
+does to a cell of the twelve families, the five containers, the arm, the
 moving piston, the observer or the daylight detector -- a shape update
 from each side (``updateShape``) and a
 neighbor update (``handleNeighborChanged``) -- as an :class:`Update`, the
@@ -232,12 +236,14 @@ slots take items by side; a double or a waterlogged chest's rest; a block
 entity of another type than its block holds; anything in a chunk not
 read; what a piston's travel moves, which :mod:`~heaton_voxel.craft.motion`
 answers; what a daylight detector will read, and an observer's pulse and
-anything else timed; any block but the eleven families, the five containers,
+anything else timed; any block but the twelve families, the five containers,
 the arm, the moving piston, the observer and the daylight detector, which a
 later phase names rather than judges quietly; a trapdoor's sound and the
 game event it sends as it opens or shuts, which a sculk sensor hears, and
 what the game does to a block standing on, hanging on or joining a trapdoor
-that moves as a circuit settles, which :func:`settle` names as unknown.
+that moves as a circuit settles, which :func:`settle` names as unknown; a
+note block's note, its sound and the game event it sends as it sounds,
+which a sculk sensor hears, and the pitch a hand tunes it to.
 """
 
 from __future__ import annotations
@@ -265,9 +271,11 @@ from .block_facts import (
     facts,
     family_of,
     footing,
+    instrument_of,
     mechanics,
+    works_above_note_block,
 )
-from .block_registry import properties_of
+from .block_registry import BLOCK_IDS, properties_of
 from .errors import Refused
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -385,7 +393,7 @@ CLOCKWISE = MappingProxyType({
     "north": "east", "south": "west", "west": "north", "east": "south",
 })
 
-#: The eleven families, by their block's own class (``classes_of(name)[0]``):
+#: The twelve families, by their block's own class (``classes_of(name)[0]``):
 #: in 26.3 each of the first ten classes makes exactly one block --
 #: ``redstone_wire``, ``repeater``, ``redstone_torch``,
 #: ``redstone_wall_torch``, ``redstone_lamp``, ``lever``, ``comparator``,
@@ -403,7 +411,9 @@ CLOCKWISE = MappingProxyType({
 #: dispenser's rule; ``WeatheringCopperTrapDoorBlock``, the own class of
 #: the trapdoors that are not waxed (each stage but the oxidized one
 #: weathers on a random tick), is no family, so they stay unjudged, as the
-#: copper chests do beside the chest. The piston's arm and a moving piston read no
+#: copper chests do beside the chest. ``NoteBlock``, the last, makes the
+#: note block alone (``neighborChanged``, ``updateShape`` and
+#: ``setInstrument``, javap, 26.4). The piston's arm and a moving piston read no
 #: signal and are no family (:data:`ARM_RESTS`).
 FAMILIES = MappingProxyType({
     "RedstoneWireBlock": "dust",
@@ -418,6 +428,7 @@ FAMILIES = MappingProxyType({
     "DropperBlock": "dropper",
     "PistonBaseBlock": "piston",
     "TrapDoorBlock": "trapdoor",
+    "NoteBlock": "note",
 })
 
 #: The containers judged at rest beside the families, by their block's own
@@ -2149,7 +2160,7 @@ def torch_fed(view: PlanView, cell):
     return _torch_fed(view, cell, state)
 
 
-#: What :func:`survives` is asked of: the eleven families, the arm, the
+#: What :func:`survives` is asked of: the twelve families, the arm, the
 #: observer and the daylight detector.
 _SURVIVING = _FAMILY_WORDS + ("piston arm", "observer", "daylight detector")
 
@@ -2161,22 +2172,22 @@ def survives(view: PlanView, cell):
     or a hopper, a repeater or a comparator on a rigid top, a torch on a
     top sturdy at its middle, a wall torch or a lever on a whole sturdy
     face, a lamp, a hopper, a dispenser, a dropper, a piston, a trapdoor,
-    an observer and a daylight detector anywhere (none of the last three,
-    nor a class between it and ``BlockBehaviour``, overrides
-    ``canSurvive``: javap, 26.3; and each one's generated footing is ``()``
-    in every state);
+    a note block, an observer and a daylight detector anywhere (none of the
+    last four, nor a class between it and ``BlockBehaviour``, overrides
+    ``canSurvive``: javap, 26.3 and 26.4; and each one's generated footing
+    is ``()`` in every state);
     and a piston's arm by ``PistonHeadBlock.canSurvive`` (javap, 26.3,
     0-69), whose footing the generated facts leave unmodeled: behind it, a
     piston of its type, extended and facing its way, or a moving piston
-    facing its way. ``NBTError`` for a block that is none of the eleven
+    facing its way. ``NBTError`` for a block that is none of the twelve
     families, no arm, no observer and no daylight detector."""
     _refuse_experimental(view)
     cell = _cell(cell)
     state = _of_family(view, cell, _SURVIVING,
                        "dust, a repeater, a redstone torch, a lamp, a lever, a "
                        "comparator, a hopper, a dispenser, a dropper, a piston, "
-                       "a trapdoor, a piston arm, an observer or a daylight "
-                       "detector")
+                       "a trapdoor, a note block, a piston arm, an observer or "
+                       "a daylight detector")
     if isinstance(state, Unknown):
         return Unknown(state.reasons, cells=state.cells, high=1)
     if _arm_rest(state) == "piston arm":
@@ -3490,7 +3501,7 @@ def _blocked_words(view, piston, facing: str, extending: bool, reason: str,
 
 
 class Update(NamedTuple):
-    """What one round of updates does to a cell of the eleven families, the
+    """What one round of updates does to a cell of the twelve families, the
     five containers, the arm, the moving piston, the observer or the
     daylight detector: the game's answer to a shape update from each of its
     six sides (``BlockState.updateShape``, the neighbor on that side as it
@@ -3758,6 +3769,87 @@ def _next_trapdoor(view, cell, state: BlockState):
         return Update(cell, state, (), (), state)
     after = state.with_properties(open=_text(signal), powered=_text(signal))
     return Update(cell, state, (), ("set", after), after)
+
+
+def _note_instrument(view, cell):
+    """``NoteBlock.setInstrument`` (javap, 26.4, 0-81): ``(instrument,
+    words)`` for the instrument the blocks above and below give the note
+    block at ``cell`` -- the block above's where a note block sounds it from
+    above (a head, ``worksAboveNoteBlock``), else the block below's, or the
+    harp (``DEFAULT_INSTRUMENT``) where that one is sounded only from above
+    -- with what gives it in words; or an :class:`Unknown` where a cell it
+    reads was not read. The cell above is read first, and the cell below
+    only where it gives nothing."""
+    above = _at(cell, "up")
+    over = view.state(above)
+    if over is None:
+        return _unread(view, above, high=1)
+    if works_above_note_block(over.name):
+        return (instrument_of(over.name),
+                f"{_the(over)} over it gives it: a note block sounds a head "
+                f"from above")
+    below = _at(cell, "down")
+    under = view.state(below)
+    if under is None:
+        return _unread(view, below, high=1)
+    if works_above_note_block(under.name):
+        return ("harp", f"{_the(under)} under it gives its instrument only "
+                        f"from above, so it takes the harp")
+    return instrument_of(under.name), f"{_the(under)} under it gives it"
+
+
+# The instruments a note block sounds a head's from above
+# (``worksAboveNoteBlock``), derived from the generated facts.
+_HEAD_INSTRUMENTS = frozenset(instrument_of(name) for name in BLOCK_IDS
+                              if works_above_note_block(name))
+
+
+def _note_sounds(view, cell, state: BlockState):
+    """Whether the note block ``state`` at ``cell`` sounds its note when
+    a rising signal reaches it (``NoteBlock.playNote``, javap, 26.4, 0-50:
+    its stored instrument a head's, ``worksAboveNoteBlock``, or the block
+    above it one of the game's airs, ``isAir``), or None where it would
+    read the cell above and that was not read."""
+    if _properties(state)["instrument"] in _HEAD_INSTRUMENTS:
+        return True
+    over = view.state(_at(cell, "up"))
+    if over is None:
+        return None
+    return over.name in AIR_BLOCKS
+
+
+def _next_note(view, cell, state: BlockState):
+    """:func:`next_update` for a note block, or an :class:`Unknown` (javap,
+    26.4): ``NoteBlock.updateShape`` (0-49) along y alone sets its
+    ``instrument`` to what the blocks above and below give it
+    (:func:`_note_instrument`), from below and from above alike, and from
+    the four sides changes nothing; the class declares no ``canSurvive``,
+    so it stands anywhere. ``neighborChanged`` (0-59) reads
+    ``hasNeighborSignal`` (:func:`powered`) and, where that is not its
+    ``powered``, sets ``powered`` to it through ``setBlockAndUpdate`` -- in
+    the tick of the update, with no tick scheduled -- sounding its note
+    first where the signal rises and the cell over it is air or its stored
+    instrument a head's (``playNote`` 0-50, :func:`_note_sounds`), which is
+    play and is not followed. So
+    one whose ``powered`` is what reaches it and whose ``instrument`` is
+    what the blocks above and below give rests whatever its ``note``; one
+    stored with another instrument is stale at its next shape update from
+    above or below."""
+    props = _properties(state)
+    found = _note_instrument(view, cell)
+    if isinstance(found, Unknown):
+        return found
+    signal = _powered(view, cell)
+    if isinstance(signal, Unknown):
+        return signal
+    tuned = (state if props["instrument"] == found[0]
+             else state.with_properties(instrument=found[0]))
+    shape = () if tuned == state else (("down", tuned), ("up", tuned))
+    if (props["powered"] == "true") == signal:
+        return Update(cell, state, shape, (), tuned)
+    return Update(cell, state, shape,
+                  ("set", state.with_properties(powered=_text(signal))),
+                  tuned.with_properties(powered=_text(signal)))
 
 
 def _next_lever(view, cell, state: BlockState):
@@ -4188,11 +4280,11 @@ _NEXT = {"dust": _next_dust, "repeater": _next_repeater, "torch": _next_torch,
          "piston": _next_piston, "piston arm": _next_arm,
          "moving piston": _next_moving, "observer": _next_observer,
          "daylight detector": _next_detector, "trapdoor": _next_trapdoor,
-         "lectern": _next_lectern, "bulb": _next_bulb}
+         "lectern": _next_lectern, "bulb": _next_bulb, "note": _next_note}
 
 
 def _next(view, cell, state: BlockState):
-    """:func:`next_update` for a cell of the eleven families, the five
+    """:func:`next_update` for a cell of the twelve families, the five
     containers, the arm, the moving piston, the observer or the daylight
     detector: an :class:`Update`, or the :class:`Unknown` an answer it
     needed is."""
@@ -4218,7 +4310,7 @@ def _phase_of(state: BlockState) -> int:
 
 
 def _no_rest_rule(state: BlockState) -> str:
-    """Why a block outside the eleven families, the five containers, the arm,
+    """Why a block outside the twelve families, the five containers, the arm,
     the moving piston, the observer and the daylight detector is not
     judged."""
     return f"no rest rule for {_named_block(state)} before phase {_phase_of(state)}"
@@ -4229,7 +4321,8 @@ _JUDGED_WORDS = ("dust, a repeater, a redstone torch, a lamp, a lever, a "
                  "comparator, a hopper, a dispenser, a dropper, a chest, a "
                  "barrel, a furnace, a smoker, a blast furnace, a piston, a "
                  "piston arm, a moving piston, an observer, a daylight "
-                 "detector, a trapdoor, a lectern or a waxed copper bulb")
+                 "detector, a trapdoor, a lectern, a waxed copper bulb or a "
+                 "note block")
 
 
 def _no_rule(state: BlockState) -> str:
@@ -4245,7 +4338,7 @@ def next_update(view: PlanView, cell):
     stimulus: one shape update from each of its six sides and one neighbor
     update, as an :class:`Update`.
 
-    Asked of the eleven families, the five containers, the arm, the moving
+    Asked of the twelve families, the five containers, the arm, the moving
     piston, the observer and the daylight detector alone. Any other
     block, a cell of them whose rule does not judge it as it stands -- a
     double chest, a lit furnace -- and a cell whose answer reads something
@@ -4422,6 +4515,30 @@ def _because(view, update: Update, changed: tuple) -> str:
             parts.append(f"would set powered={now['powered']} at its next "
                          f"neighbor update, staying "
                          f"{'open' if now['open'] == 'true' else 'shut'}: {why}")
+    elif family == "note":
+        if "instrument" in changed:
+            gives = _note_instrument(view, update.cell)
+            words = gives.reason if isinstance(gives, Unknown) else gives[1]
+            parts.append(f"would take the instrument {now['instrument']} at a "
+                         f"shape update from {first('instrument')} (it holds "
+                         f"{_properties(stored)['instrument']}): {words}")
+        if "powered" in changed:
+            if now["powered"] == "true":
+                sounds = _note_sounds(view, update.cell, stored)
+                if sounds:
+                    how = "sounding its note"
+                elif sounds is None:
+                    how = "sounding its note only if the cell over it is air"
+                else:
+                    how = (f"sounding no note, with "
+                           f"{_the(view.state(_at(update.cell, 'up')))} "
+                           f"over it")
+                parts.append(f"would set powered=true at its next neighbor "
+                             f"update, {how}: something powers it; "
+                             f"the note is not followed")
+            else:
+                parts.append("would set powered=false at its next neighbor "
+                             "update: nothing powers it")
     return "; ".join(parts)
 
 
@@ -4500,6 +4617,7 @@ _COUNTED = (("dust", "dust", "dust"), ("repeater", "repeater", "repeaters"),
             ("trapdoor", "trapdoor", "trapdoors"),
             ("lectern", "lectern", "lecterns"),
             ("bulb", "copper bulb", "copper bulbs"),
+            ("note", "note block", "note blocks"),
             ("observer", "observer", "observers"),
             ("daylight detector", "daylight detector", "daylight detectors"))
 
@@ -4539,7 +4657,7 @@ def _section(title: str, lines) -> list:
 
 class RestReport:
     """What :func:`rest_state` found: ``read`` (the cells it read),
-    ``judged`` (the cells of the eleven families, the five containers, the
+    ``judged`` (the cells of the twelve families, the five containers, the
     arm, the moving piston and the observer whose rule ran and judged them),
     ``faults`` (a :class:`RestFault`
     for each judged cell the game would change with no stimulus, or would
@@ -4613,7 +4731,7 @@ class RestReport:
 
 def rest_state(view: PlanView, cells=None, *, intended=()) -> RestReport:
     """Whether the cells sit at rest: every cell of ``cells`` (the view's
-    plan where none are given) holding one of the eleven families, the five
+    plan where none are given) holding one of the twelve families, the five
     containers, an arm, a moving piston or an observer is judged by
     :func:`next_update`,
     and is at rest where the next round of updates would change nothing
@@ -5063,8 +5181,8 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     them -- dust by identity, any source by its strong signal -- while
     what it reads of a container or past a conductor is contents, which
     no play property moves, but for a copper bulb's light, behind it
-    or past a conductor there, which is play; a hopper and a trapdoor read their six
-    neighbors, as a lamp does, and a dispenser or a dropper those and the
+    or past a conductor there, which is play; a hopper, a trapdoor and a
+    note block read their six neighbors, as a lamp does, and a dispenser or a dropper those and the
     six of the cell above it (``DispenserBlock.neighborChanged``); a
     piston each neighbor but the one it faces, then each neighbor of the
     cell above but the piston itself, the cells ``getNeighborSignal`` reads
@@ -5142,7 +5260,7 @@ def _inputs(view, cell, family: str, nodes, gives) -> set:
     elif family == "wall torch":
         facing = _properties(view.state(cell))["facing"]
         through(_at(cell, OPPOSITE[facing]), facing, False)
-    elif family in ("lamp", "hopper", "trapdoor", "bulb"):
+    elif family in ("lamp", "hopper", "trapdoor", "bulb", "note"):
         for side, _step, back in _AROUND:
             through(_at(cell, side), back, False)
     elif family in ("dispenser", "dropper"):
@@ -6394,8 +6512,9 @@ class Reach(NamedTuple):
     ``"powered"`` or ``"unpowered"`` for dust, a repeater or a comparator,
     ``"locked"`` or ``"unlocked"`` for a hopper, ``"triggered"`` or
     ``"untriggered"`` for a dispenser or a dropper, ``"extended"`` or
-    ``"retracted"`` for a piston, ``"open"`` or ``"shut"`` for a trapdoor
-    -- each an :class:`Unknown` where the settle could not say."""
+    ``"retracted"`` for a piston, ``"open"`` or ``"shut"`` for a trapdoor,
+    ``"powered"`` or ``"unpowered"`` for a note block -- each an
+    :class:`Unknown` where the settle could not say."""
 
     net: str
     driver: tuple
@@ -6429,11 +6548,12 @@ class Finding(NamedTuple):
 
 #: The families a load is read from (:func:`_reading` reads each).
 _READABLE = ("dust", "repeater", "torch", "wall torch", "lamp", "comparator",
-             "hopper", "dispenser", "dropper", "piston", "trapdoor")
+             "hopper", "dispenser", "dropper", "piston", "trapdoor", "note")
 
 #: The loads, in a refusal's words.
 _LOAD_WORDS = ("dust, a lamp, a redstone torch, a repeater, a comparator, a "
-               "hopper, a dispenser, a dropper, a piston or a trapdoor")
+               "hopper, a dispenser, a dropper, a piston, a trapdoor or a note "
+               "block")
 
 
 def _the(state: BlockState) -> str:
@@ -6452,7 +6572,7 @@ def _reading(value):
     family = _family(value)
     if family == "dust":
         return "powered" if props["power"] != "0" else "unpowered"
-    if family in ("repeater", "comparator"):
+    if family in ("repeater", "comparator", "note"):
         return "powered" if props["powered"] == "true" else "unpowered"
     if family == "hopper":
         return "unlocked" if props["enabled"] == "true" else "locked"
@@ -6695,8 +6815,9 @@ def reach(view: PlanView, cells, trials) -> ReachReport:
 
     A load is read as dust, a repeater or a comparator powered or not, a
     lamp or a torch lit or dark, a hopper locked or not, a dispenser or a
-    dropper triggered or not, a piston extended or retracted where it
-    settles, its travel not followed (:func:`settle`); ``NBTError`` for a
+    dropper triggered or not, a trapdoor open or shut, a note block powered
+    or not, a piston extended or retracted where it settles, its travel not
+    followed (:func:`settle`); ``NBTError`` for a
     driver or a load outside ``cells``, and for a load of any other block.
     Exact under the game's
     rules where the circuit holds no loop a driver disturbs; a loop, a

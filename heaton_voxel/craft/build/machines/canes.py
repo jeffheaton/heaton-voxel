@@ -6,7 +6,8 @@ built to fail beside it, and the scenarios the game's test server is asked,
 so the probe (``tools/probe_machines.py --rule <Rule>``) and the writer
 (``Builder.machine``) read one description. One rule stands here,
 :class:`CaneFarm`, which answers the catalog's request "sugar cane,
-bamboo" (``catalog.RULES``) for sugar cane: bamboo is not built.
+bamboo" (``catalog.RULES``) for sugar cane; its bamboo is
+``BambooFarm``'s (:mod:`.bamboo`).
 
 **Where the design came from.** The core is the arrangement any player
 would call the standard sugar cane farm: an observer watching the third

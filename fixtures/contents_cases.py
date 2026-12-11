@@ -15,9 +15,12 @@ the text the game is given is what the code writes:
   ``contents.KINDS`` (``empty.<kind>``), and the filled ones a machine
   writes: hoppers (``hopper.rest`` is the value every machine hopper is
   written at, ``TransferCooldown`` 0), chests, a barrel, a dropper, a
-  dispenser, the three furnaces, a brewing stand, two comparators, and
+  dispenser, the three furnaces, a brewing stand, two comparators,
   lecterns holding a written book of each of :data:`LECTERN_BOOKS` pages
-  at its first, a middle and its last page, and a writable book. The
+  at its first, a middle and its last page, and a writable book, and
+  dispensers holding firework rockets (:data:`ROCKET_CASES`): no star at
+  each flight, one star of each shape, two colors and a fade, a trail and a
+  twinkle, three stars, a stack of 64, and a star of each dye's color. The
   game is given :func:`given`, ``{id: kind}`` laid with the value's intent,
   on the block ``contents`` writes the kind on;
 * :data:`STACK_CASES` -- stacks, given as their canonical text;
@@ -38,7 +41,9 @@ the text the game is given is what the code writes:
   one, and a lectern moving a page past its book to its last, and keeping
   a written book not resolved as it was given, since the probe loads a
   block entity with no ``ServerLevel``, where ``resolveBook`` does nothing
-  (``LecternBlockEntity``, javap, 26.3). An effect is ``(verb, path,
+  (``LecternBlockEntity``, javap, 26.3), and a dispenser's rocket losing a
+  flight past a byte, which the codec loads wrapped to a byte, and its
+  257th star, past the codec's cap, which it drops and keeps the rest. An effect is ``(verb, path,
   value)``: the key path's steps joined by
   ``/``, a list index a number; ``dropped`` the path gone, ``kept`` the
   given value kept, ``set`` the value the game set, values as SNBT;
@@ -96,12 +101,17 @@ from typing import Callable, NamedTuple
 
 from heaton_voxel.craft.contents import (
     ENTITY_KINDS,
+    FIREWORK_COLORS,
+    FIREWORK_FLIGHTS,
+    FIREWORK_SHAPES,
     KINDS,
     Book,
     Contents,
+    Fireworks,
     PAINTING_VARIANTS,
     Occupant,
     Stack,
+    Star,
 )
 from heaton_voxel.craft.redstone import least_count
 from heaton_voxel.nbt import NBTError, TagCompound, TagString
@@ -183,6 +193,45 @@ def _lectern_cases() -> tuple:
                             Book(pages, title=f"Book of {pages}"), page))
         for pages in LECTERN_BOOKS for page in _lectern_pages(pages))
 
+def _rocket(fireworks: Fireworks, count: int = 1) -> Contents:
+    """A dispenser holding ``count`` rockets carrying ``fireworks`` in its
+    first slot, as a show's station holds them."""
+    return Contents.dispenser([Stack("minecraft:firework_rocket", count,
+                                     fireworks=fireworks)])
+
+
+def _one_star(shape: str, *colors, flight: int = 1, **flags) -> Fireworks:
+    return Fireworks(flight, (Star(shape, colors, **flags),))
+
+
+#: The rocket cases, each a dispenser holding rockets: no star at each of
+#: ``FIREWORK_FLIGHTS`` (flight 1 the rocket item's own default, which the
+#: stack leaves out); one red star of each of ``FIREWORK_SHAPES``; two
+#: colors and a fade; a trail and a twinkle; three stars, the trail and
+#: the twinkle each alone among them; a stack of 64; and one star of each
+#: dye's color, ``FIREWORK_COLORS``.
+ROCKET_CASES = (
+    *(BlockEntityCase(f"dispenser.rocket_flight_{flight}",
+                      lambda flight=flight: _rocket(Fireworks(flight)))
+      for flight in FIREWORK_FLIGHTS),
+    *(BlockEntityCase(f"dispenser.rocket_{shape}",
+                      lambda shape=shape: _rocket(_one_star(shape, "red")))
+      for shape in FIREWORK_SHAPES),
+    BlockEntityCase("dispenser.rocket_fade", lambda: _rocket(_one_star(
+        "large_ball", "blue", "yellow", flight=2, fade=("white",)))),
+    BlockEntityCase("dispenser.rocket_trail_twinkle", lambda: _rocket(_one_star(
+        "burst", "orange", trail=True, twinkle=True))),
+    BlockEntityCase("dispenser.rocket_three_stars", lambda: _rocket(Fireworks(3, (
+        Star("small_ball", ("white",)),
+        Star("star", ("yellow", "lime"), fade=("cyan",), trail=True),
+        Star("creeper", ("green",), twinkle=True))))),
+    BlockEntityCase("dispenser.rocket_64", lambda: _rocket(_one_star(
+        "large_ball", "purple", flight=2), 64)),
+    *(BlockEntityCase(f"dispenser.rocket_color_{dye}",
+                      lambda dye=dye: _rocket(_one_star("small_ball", dye)))
+      for dye in FIREWORK_COLORS),
+)
+
 #: Every block entity case: the empty value of each kind, then the filled
 #: ones.
 BLOCK_ENTITY_CASES = (
@@ -223,6 +272,7 @@ BLOCK_ENTITY_CASES = (
     BlockEntityCase("comparator.output_15", lambda: Contents.comparator(15)),
     *_lectern_cases(),
     BlockEntityCase("lectern.writable_15", lambda: Contents.lectern(Book.writable(15), 7)),
+    *ROCKET_CASES,
 )
 
 #: Every stack case.
@@ -345,6 +395,23 @@ WITNESSES += (
             + '},count:1,id:"minecraft:written_book"},Page:3,id:"minecraft:lectern"}',
             ("kept", "Book/components/minecraft:written_book_content", _UNRESOLVED),
             "a written book a lectern holds is resolved, as the game leaves one"),
+)
+
+#: A dispenser's first slot holding one rocket carrying ``%s``, as a rocket
+#: witness gives it.
+_ROCKET_SLOT = ('{Items:[{Slot:0b,components:{"minecraft:fireworks":%s},count:1,'
+                'id:"minecraft:firework_rocket"}],id:"minecraft:dispenser"}')
+WITNESSES += (
+    Witness("w.flight_past_byte", "block_entity", "minecraft:dispenser",
+            _ROCKET_SLOT % "{flight_duration:256}",
+            ("dropped", "Items/0/components/minecraft:fireworks/flight_duration", None),
+            "a rocket's flight is 1 to 3"),
+    Witness("w.stars_past_cap", "block_entity", "minecraft:dispenser",
+            _ROCKET_SLOT % ("{explosions:[" + ",".join(
+                ['{colors:[11743532],shape:"small_ball"}'] * 257)
+                + "],flight_duration:1b}"),
+            ("dropped", "Items/0/components/minecraft:fireworks/explosions/256", None),
+            "a rocket carries at most 256 stars"),
 )
 
 #: The verbs an effect takes.

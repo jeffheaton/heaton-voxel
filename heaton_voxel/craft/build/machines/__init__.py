@@ -27,7 +27,9 @@ and the rest of the doors of the later track's fifth group,
 :class:`TFlipFlop`, :class:`MemoryArray`, :class:`Ram` and
 :class:`Calculator`, and the elevator, the 4x4 door and the bolt of its
 seventh, :class:`PistonElevator`, :class:`PistonDoor4` and
-:class:`PistonBolt`)
+:class:`PistonBolt`, and the music, the fireworks and the bamboo farm of
+its eighth, :class:`NoteSequencer`, :class:`FireworkShow` and
+:class:`BambooFarm`)
 and the proof levels -- are
 exported from here; the rest is imported from its module:
 
@@ -85,6 +87,14 @@ exported from here; the rest is imported from its module:
 * ``door4`` -- the 4x4 piston door: ``PistonDoor4``.
 * ``bolts`` -- the machines that send a cart down a track fast:
   ``PistonBolt``.
+* ``sequence`` -- the spine two rules share: a floor lever and one line
+  of repeaters whose stations change at the ticks its delays say.
+* ``music`` -- a tune played by note blocks standing in the line:
+  ``NoteSequencer``.
+* ``fireworks`` -- a show of rockets fired up by dispensers standing in
+  the line: ``FireworkShow``.
+* ``bamboo`` -- the farm of a plant cut by a lever, a row of pistons at
+  once: ``BambooFarm``.
 
 Where each design came from
 ---------------------------
@@ -480,11 +490,44 @@ Where each design came from
 |                        | its timing; fixture                                |
 |                        | ``fixtures/machines/bolts.json``                   |
 +------------------------+----------------------------------------------------+
+| ``NoteSequencer``      | note blocks along a repeater line, the common      |
+|                        | practice of anyone who has played a tune in the    |
+|                        | game, each note block a block of the line, so the  |
+|                        | repeater before it powers it and the one after it  |
+|                        | reads it (the game's ``NoteBlock``,                |
+|                        | ``RepeaterBlock``, ``LeverBlock``); ours: the      |
+|                        | spine, the stations beside the line, the clear     |
+|                        | cell over each and the sample tune; fixture        |
+|                        | ``fixtures/machines/notes.json``                   |
++------------------------+----------------------------------------------------+
+| ``FireworkShow``       | the same spine with a dispenser firing up where a  |
+|                        | note block would stand, each holding one stack of  |
+|                        | rockets whose fireworks component says the burst   |
+|                        | (the game's ``DispenserBlock``,                    |
+|                        | ``FireworkRocketEntity``, ``RepeaterBlock``,       |
+|                        | ``LeverBlock``); ours: the stations, the three     |
+|                        | clear cells over each and the sample show; fixture |
+|                        | ``fixtures/machines/shows.json``                   |
++------------------------+----------------------------------------------------+
+| ``BambooFarm``         | a row of plain pistons over a row of bamboo        |
+|                        | stalks capped two high by glass, so one piece a    |
+|                        | column grows, every arm fired at once by one floor |
+|                        | lever's dust line lying on glass and popping its   |
+|                        | piece into a drop shaft over hoppers (the game's   |
+|                        | ``BambooStalkBlock``, ``PistonBaseBlock``,         |
+|                        | ``RedstoneWireBlock``, ``HopperBlockEntity``); a   |
+|                        | row of pistons over a row of plants over hoppers   |
+|                        | is the common shape of a player's crop farm; ours: |
+|                        | the cap, the glass bed beside every quasi cell,    |
+|                        | the serpentine hopper line and the seven-unit      |
+|                        | limit; fixture ``fixtures/machines/bamboos.json``  |
++------------------------+----------------------------------------------------+
 """
 
 from . import catalog  # noqa: F401
 from .adders import Calculator  # noqa: F401
 from .amenities import LampSwitch, NightLights, SwitchedLights  # noqa: F401
+from .bamboo import BambooFarm  # noqa: F401
 from .bolts import PistonBolt  # noqa: F401
 from .bookkey import BookKey  # noqa: F401
 from .canes import CaneFarm  # noqa: F401
@@ -494,6 +537,7 @@ from .circuit import (HAND, LAYOUT_FORMAT, NET_KINDS, PORT_KINDS,  # noqa: F401
 from .displays import SevenSegment  # noqa: F401
 from .door3 import PistonDoor3  # noqa: F401
 from .door4 import PistonDoor4  # noqa: F401
+from .fireworks import FireworkShow  # noqa: F401
 from .flipflops import TFlipFlop  # noqa: F401
 from .flush import JebDoor  # noqa: F401
 from .flying import FlyingMachine  # noqa: F401
@@ -505,6 +549,7 @@ from .itemways import HopperClock, HopperRun, ItemSorter  # noqa: F401
 from .lifts import PistonElevator  # noqa: F401
 from .locks import CombinationLock  # noqa: F401
 from .memory import MemoryArray  # noqa: F401
+from .music import NoteSequencer  # noqa: F401
 from .parts import PART_KINDS, Part  # noqa: F401
 from .pistons import PistonDoor, RetractableBridge  # noqa: F401
 from .proof import PROOF_LEVELS, Proof, proof_of  # noqa: F401
@@ -515,13 +560,15 @@ from .staged import VaultDoor  # noqa: F401
 from .standing import played  # noqa: F401
 from .timing import DaylightClock, RepeaterClock  # noqa: F401
 
-__all__ = ["BookKey", "Calculator", "CaneFarm", "Circuit",
+__all__ = ["BambooFarm", "BookKey", "Calculator", "CaneFarm", "Circuit",
            "CombinationLock",
-           "DaylightClock", "Flight", "FlyingMachine", "Found", "GourdFarm",
+           "DaylightClock", "FireworkShow", "Flight", "FlyingMachine",
+           "Found", "GourdFarm",
            "HAND", "HatchEntrance", "HiddenDoor", "HopperClock", "HopperRun",
            "ItemSorter", "JebDoor", "Joined", "LAYOUT_FORMAT", "LampSwitch",
            "MemoryArray",
-           "NET_KINDS", "Net", "NightLights", "ObserverTap", "PART_KINDS",
+           "NET_KINDS", "Net", "NightLights", "NoteSequencer", "ObserverTap",
+           "PART_KINDS",
            "PORT_KINDS", "PROOF_LEVELS", "PaintingDoor", "Part", "PistonBolt",
            "PistonDoor", "PistonDoor3", "PistonDoor4", "PistonElevator",
            "Port", "Proof", "Ram", "RepeaterClock",

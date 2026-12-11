@@ -48,13 +48,18 @@ a sample or an example imports these names and spells no item id itself.
   down (``Painting.dropItem``, javap, 26.3), which a rule hanging one
   names, so that what it reads back after a pop is that item lying in
   its cell.
+* :data:`ROCKET`, what FireworkShow's dispensers hold and fire: a
+  firework rocket, which stacks to 64 and which no block shares its id
+  with.
+* :data:`BAMBOO`, what BambooFarm's chest gathers: bamboo, the item a cut
+  stalk drops, which is also the stalk's own block id.
 
 Imports nothing. Part of :mod:`heaton_voxel.craft.build.machines`.
 """
 
-__all__ = ["BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED", "FUEL",
-           "HELD", "PAINTING", "SMELTABLE", "SMELTED", "SMELTS", "SORTED_FIRST",
-           "SORTED_SECOND",
+__all__ = ["BAMBOO", "BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER",
+           "FRAMED", "FUEL", "HELD", "PAINTING", "ROCKET", "SMELTABLE",
+           "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
            "SORTED_THIRD", "STRAY", "STRAY_ELSE"]
 
 #: What HopperRun carries: stacks to 64, and no block shares its id.
@@ -116,3 +121,9 @@ BOOK = "minecraft:written_book"
 
 #: The item a painting drops where the game takes it down: a painting.
 PAINTING = "minecraft:painting"
+
+#: What FireworkShow's dispensers hold and fire: a firework rocket.
+ROCKET = "minecraft:firework_rocket"
+
+#: What BambooFarm's chest gathers: bamboo, the item a cut stalk drops.
+BAMBOO = "minecraft:bamboo"

@@ -367,6 +367,42 @@ its ``opened``; then every box at ``last`` as at ``first``: the one
 watches any of the lifts' buttons -- each powers the block it hangs on --
 so a press's stand-in lever is exact for them (:func:`press_steps`).
 
+**Making the shows' world** (``--make-shows DIR``, :func:`shows_world`): a
+copy of ``fixtures/v26_4/`` padded as the lifts' world is
+(:data:`SHOWS_PADDING`), and the catalog's note sequencer playing its
+sample tune, its firework show of the sample show and its bamboo farm of
+three units, written by ``Builder.machine`` at the default ``proof=``, each
+at ``run`` -- the farm, which holds dust and pistons, at an interior site,
+its origin checked by ``scenario.site_class`` before anything is written --
+in air and apart, nothing over the show, or refused as the writer refuses,
+then ``finish()`` and the save, made in a new directory. Each box, the
+cells its run works and its site are printed, with the ``--seeded``
+command that works them in place (:func:`shows_command`,
+:func:`shows_steps`): the sequencer's lever pulled and every note block
+read powered at the vendored tick of its last beat, then pushed back after
+its scenario's hold and every note block read unpowered at that beat's
+``off``, its box as at ``first``; the show's lever pulled and pushed back
+twice, every dispenser read triggered and a rocket down the scenario's
+hold after the vendored tick its last volley fires, the lever pushed back
+in that tick, and no longer triggered at that volley's ``off``, each
+dispenser two rockets down and holding nothing else at ``last``; the farm
+grown by ``--then grow`` over every column's base and
+cut cell for its scenario's growth and the wait after it, read with every
+cut cell bamboo, cut by its lever and read with every piston extended at
+the vendored ``cut_<r>``, the lever pushed back and every cut cell read air
+at ``back_<r>``, and its chest read with three pieces and nothing else,
+every hopper empty, at the end of the scenario's window -- twice, six
+pieces at ``last``; then the sequencer's box at ``last`` as at ``first``:
+the one ``fixtures/machines/seeded/shows.json`` is vendored by. No new
+``--then`` verb: a lever, a wait, a read and a growth. No read of the show
+stores a rocket in the air, each read a hold after its volley, by when every
+rocket has left the box. The farm's reads at ``cut_<r>`` and ``back_<r>``
+(``farm_2``, ``farm_3``, ``farm_6`` and ``farm_7``) do store the harvest's
+pieces falling to the hoppers, which no step judges, so ``shows.json``
+differs from run to run in exactly those entity reads, their positions,
+motion and UUIDs being the level's random; ``first`` and ``last``, which
+hold every entity a box stores to what it stores, find none in flight.
+
 Usage::
 
     python tools/bench_machine.py <world> --box X0 Y0 Z0 X1 Y1 Z1 \\
@@ -394,6 +430,7 @@ Usage::
     python tools/bench_machine.py --make-passages DIR
     python tools/bench_machine.py --make-memories DIR
     python tools/bench_machine.py --make-lifts DIR
+    python tools/bench_machine.py --make-shows DIR
 
 Exit 0: every scenario held in every copy and the model agrees with the game
 where it judges (seeded: nothing found); 1: a disagreement (its reproduction
@@ -402,9 +439,9 @@ written), a fault gate 8 found, a scenario that did not hold, or one
 (seeded: what :func:`seeded_faults` found); 2: refused, nothing run or
 nothing judged (``--make-seeded``, ``--make-slices``, ``--make-machines``,
 ``--make-clocks``, ``--make-doors``, ``--make-farms``, ``--make-flyers``,
-``--make-passages``, ``--make-memories``, ``--make-lifts``: a directory
-that is there and holds something, or a refusal while the world was
-made).
+``--make-passages``, ``--make-memories``, ``--make-lifts``,
+``--make-shows``: a directory that is there and holds something, or a
+refusal while the world was made).
 
 Development tooling, as the probes beside it: it needs the game installed,
 and nothing in the test suite or the package runs it; ``--quick`` (one
@@ -5793,6 +5830,430 @@ def lifts_command(directory, made, measures) -> str:
 
 
 # --------------------------------------------------------------------------
+# The shows' world: the note sequencer, the firework show and the bamboo
+# farm as the writer writes them, played, fired and grown in place
+# --------------------------------------------------------------------------
+
+#: Each machine the shows' world holds, in the order it is written and
+#: worked, by the label it is written under (``Builder.machine(name=)``),
+#: with the floor block it stands on, unturned -- for the farm, which writes
+#: nothing at ``up=-1``, the block under column 0's east hopper. Every one
+#: floats in air over the padding south of the 26.4 fixture's ground
+#: (:data:`SHOWS_PADDING`): each box lies at z 19 to 35, in chunks the
+#: fixture does not hold, at y 71 or more; each stands 16 blocks or more
+#: inside the chunks the copy stores, since the writer reads that far round
+#: a machine whose lever a calibrated sculk sensor could hear; three cells
+#: of air or more lie between the boxes, and nothing stands over the show,
+#: whose rockets fly straight up and burst 10 to 26 blocks over it, the
+#: sequencer 9 cells north of it and the farm 8 cells west of the
+#: sequencer. The sequencer and the show hold neither dust nor a piston, so
+#: their verdicts cover every site; the farm holds both and stands at an
+#: interior hash class, 7, where its verdicts, run at all 256, cover it.
+#: Every box lies in the region ``r.-1.0``, the one file a run seeds.
+SHOWS_AT = (("note sequencer", (-490, 72, 22)),
+            ("firework show", (-490, 72, 34)),
+            ("bamboo farm", (-500, 71, 22)))
+#: The rule each label writes, by its catalog name, and for the farm the
+#: count of its catalog sample: the sequencer's and the show's one sample
+#: each, the rule's ``SAMPLE``, and the farm of three units.
+SHOW_RULES = {"note sequencer": ("NoteSequencer", None),
+              "firework show": ("FireworkShow", None),
+              "bamboo farm": ("BambooFarm", 3)}
+#: The prefix of the reads each machine's steps take, by label.
+SHOWS_PREFIXES = {"note sequencer": "notes", "firework show": "show",
+                  "bamboo farm": "farm"}
+#: What ``finish()`` may leave not judged of each machine, by kind
+#: (:func:`_passage_finding`): the sequencer and the show nothing, every
+#: cell of each a family the static model judges and every sink reached;
+#: the farm its net, which from 2 units holds another piston of the
+#: machine's, so the seeded run asks it of the game.
+SHOWS_LEFT = {"note sequencer": (), "firework show": (), "bamboo farm": ("net",)}
+#: The finished air chunks the shows' world is padded with round the
+#: fixture's own: as the lifts' world's, so each box stands 16 blocks or
+#: more inside them.
+SHOWS_PADDING = ((-528, 0, -16), (-433, 0, 63))
+#: How often the seeded run pulls the show's lever, as its scenario does:
+#: every dispenser is read two rockets down at ``last``.
+SHOWS_PULLS = 2
+#: How many harvests the seeded run grows and cuts of the farm: the first
+#: two of its scenario's three, three pieces in the chest after the first
+#: and six after the second.
+SHOWS_ROUNDS = 2
+#: Where the shows' seeded run is vendored, from the repository's root.
+SHOWS_VENDOR = "fixtures/machines/seeded/shows.json"
+
+
+def show_rule(label: str) -> tuple:
+    """``(entry, rule)``: the catalog entry of the rule ``label`` writes
+    (:data:`SHOW_RULES`), and its catalog sample -- for the farm the one of
+    the count :data:`SHOW_RULES` names. Refused (``NBTError``): an entry
+    with no such sample, or more than one."""
+    rule_name, count = SHOW_RULES[label]
+    entry = next(entry for entry in catalog.RULES if entry.rule == rule_name)
+    found = catalog.samples(entry)
+    if count is not None:
+        found = [rule for rule in found if rule.count == count]
+    if len(found) != 1:
+        raise NBTError(f"the catalog has {len(found)} samples of {rule_name} the "
+                       f"shows' world could write as its {label}, and it writes one")
+    return entry, found[0]
+
+
+def _show_cells(label: str, placed, rule) -> dict:
+    """The world cells of a placed machine of the shows' world its seeded
+    run names, by role: the sequencer's ``lever`` and its ``notes``, every
+    note block, beat 0's first, each beat's in the line before the ones
+    beside it; the show's ``lever`` and its ``dispensers`` in the same
+    order; the farm's ``lever``, its ``bases``, ``cuts`` and ``pistons``,
+    unit 0's first, its ``hoppers`` in the order an item passes them and
+    its ``chest``. A role of several cells is a tuple."""
+    rule_name = SHOW_RULES[label][0]
+    if rule_name == "NoteSequencer":
+        local = {"lever": rule.LEVER,
+                 "notes": tuple(cell for cells in rule.notes for cell in cells)}
+    elif rule_name == "FireworkShow":
+        local = {"lever": rule.LEVER,
+                 "dispensers": tuple(cell for cells in rule.dispensers for cell in cells)}
+    else:
+        local = {"lever": rule.lever, "bases": rule.bases, "cuts": rule.cuts,
+                 "pistons": rule.pistons, "hoppers": rule.hoppers,
+                 "chest": rule.chest}
+    return {role: (placed.world_cell(cells) if isinstance(cells[0], int)
+                   else tuple(placed.world_cell(cell) for cell in cells))
+            for role, cells in local.items()}
+
+
+def shows_world(directory) -> dict:
+    """The shows' world, made in ``directory``, which must not be there or
+    must be an empty directory (``NBTError`` otherwise):
+    ``fixtures/v26_4/``'s ``level.dat`` and region, padded with finished
+    air chunks (:data:`SHOWS_PADDING`) and saved; then, loaded afresh, the
+    note sequencer's sample tune, the firework show's sample show and the
+    bamboo farm of three units -- each its rule of :func:`show_rule` --
+    written by ``Builder.machine`` at the default ``proof=`` on its floor
+    block of :data:`SHOWS_AT`, unturned, under its label (``name=``), its
+    walk left out (the walk to a lever, to the farm's lever on its roof
+    among them, is the hand test's question); the session finished, and
+    saved.
+
+    Gives ``{label: machine}`` in :data:`SHOWS_AT` order, each machine a
+    dict: ``label``, ``rule``, ``family`` its catalog family, ``placed``
+    the placed circuit, ``result`` the writer's result, ``box`` the placed
+    circuit's box, volume and all, ``cells`` the world cells its seeded run
+    names (:func:`_show_cells`), ``positional`` whether it holds dust or a
+    piston, ``site`` its site's hash class, and ``unjudged`` what
+    ``finish()`` left not judged of it, each finding in words, of the kinds
+    :data:`SHOWS_LEFT` names.
+
+    Refused as the writer refuses -- a machine the verdict table does not
+    hold at a level the default ``proof=`` takes is the writer's
+    :class:`~heaton_voxel.craft.errors.Refused` -- and, as an ``NBTError``,
+    before any machine is written: one holding dust or a piston at a seamed
+    site -- the farm's origin is checked with ``scenario.site_class`` --
+    naming the shifts onto an interior one, and one whose box overlaps
+    another's, reaches a chunk the copy does not store or holds anything
+    but air there (:func:`_check_sites`); then a machine written at a level
+    below ``run``, naming the family to vendor, since the run that works it
+    in place asks the game of what the game ran; and anything ``finish()``
+    found but what it leaves not judged of a kind :data:`SHOWS_LEFT` names:
+    a block the game will not keep, a machine fault, one not at rest -- a
+    farm found grown or cut among them -- and any other finding not judged.
+    A refusal leaves what was made before it in ``directory``, and no
+    machine saved."""
+    fault = _not_new(directory, "the shows' world")
+    if fault is not None:
+        raise NBTError(fault)
+    region = os.path.join(directory, "dimensions", "minecraft", "overworld", "region")
+    os.makedirs(region)
+    shutil.copyfile(os.path.join(_MODERN, "level.dat"),
+                    os.path.join(directory, "level.dat"))
+    shutil.copyfile(os.path.join(_MODERN, "r.-1.0.mca"),
+                    os.path.join(region, "r.-1.0.mca"))
+    save = MinecraftSave.load(directory)
+    save.create_chunks(*SHOWS_PADDING, dimension=OVERWORLD)
+    save.save()
+    save = MinecraftSave.load(directory)
+    rules = {label: show_rule(label) for label, _ in SHOWS_AT}
+    _check_sites(save, [(label, at, rules[label][1].at(*at)) for label, at in SHOWS_AT],
+                 "the shows' world")
+    b = Builder(save, dimension=OVERWORLD)
+    made = {}
+    for label, at in SHOWS_AT:
+        entry, rule = rules[label]
+        placed = rule.at(*at)
+        result = b.machine(placed, walk=False, name=label)
+        if result.proof.level != "run":
+            raise NBTError(f"the {label} machine was written at {result.proof}, and the "
+                           f"shows' seeded run is asked only of a machine written at "
+                           f"run: vendor its family first (python "
+                           f"tools/probe_machines.py --version {proven.GAME_VERSION} "
+                           f"--family {entry.family})")
+        positional, site = _site_of(placed)
+        made[label] = {"label": label, "rule": rule, "family": entry.family,
+                       "placed": placed, "result": result, "box": placed.box(),
+                       "cells": _show_cells(label, placed, rule),
+                       "positional": positional, "site": site, "unjudged": []}
+    finished = b.finish()
+    found = [*(f"the game will not keep {fault}" for fault in finished.unsupported),
+             *(f"a machine fault: {fault}" for fault in finished.machines),
+             *(f"not at rest: {fault}" for fault in finished.machines_not_at_rest)]
+    for line in (str(fault) for fault in finished.machines_unjudged):
+        owner = next((label for label, _ in SHOWS_AT
+                      if _passage_finding(line, made[label]) in SHOWS_LEFT[label]), None)
+        if owner is None:
+            found.append(f"not judged: {line}")
+        else:
+            made[owner]["unjudged"].append(line)
+    if found:
+        raise NBTError("finish() found what a shows' world must not hold: "
+                       + "; ".join(str(line) for line in found))
+    save.save()
+    for machine in made.values():
+        machine["unjudged"] = tuple(machine["unjudged"])
+    return made
+
+
+def _show_wanted(label: str, rule) -> tuple:
+    """The measures of its own scenario the run of ``label`` waits by: the
+    sequencer's last beat's ``beat_<k>`` and ``off_<k>``; the show's last
+    volley's ``shot_<k>`` and ``off_<k>`` at each of its
+    :data:`SHOWS_PULLS` pulls (the second's with a ``2``); the farm's
+    ``cut_<r>`` and ``back_<r>`` of each of its :data:`SHOWS_ROUNDS`
+    harvests."""
+    rule_name = SHOW_RULES[label][0]
+    if rule_name == "NoteSequencer":
+        last = len(rule.tune) - 1
+        return (f"beat_{last}", f"off_{last}")
+    if rule_name == "FireworkShow":
+        last = len(rule.volleys) - 1
+        marks = ["" if pull == 1 else str(pull) for pull in range(1, SHOWS_PULLS + 1)]
+        return tuple(f"{word}{mark}_{last}" for mark in marks for word in ("shot", "off"))
+    return tuple(f"{word}_{r}" for r in range(SHOWS_ROUNDS) for word in ("cut", "back"))
+
+
+def shows_measures(made) -> dict:
+    """``{label: {measure: ticks}}``: for each machine of the shows' world
+    (:func:`shows_world` gave ``made``), what the vendored record of its
+    layout, at the turn and hand it stands at, measured of its own scenario
+    -- each of :func:`_show_wanted`. Refused (``NBTError``) as
+    :func:`machine_measures` refuses, a family not vendored among it."""
+    found = {}
+    for label, _ in SHOWS_AT:
+        machine = made[label]
+        (scenario,) = machine["rule"].scenarios()
+        found[label] = _vendored_measures(label, machine["placed"], scenario,
+                                          machine["family"],
+                                          _show_wanted(label, machine["rule"]))
+    return found
+
+
+def _unturned(label: str, placed) -> None:
+    """Refuse (``NBTError``) ``placed`` turned or mirrored: a show's steps
+    are read off its rule in the cells of the unturned machine."""
+    frame = placed.frame
+    if (frame.facing, frame.mirrored) != ("south", False):
+        raise NBTError(f"the {label}'s steps are its rule's, in the cells of the "
+                       f"unturned machine: {placed.name!r} stands "
+                       f"{_frame_words(frame.facing, frame.mirrored)}")
+
+
+def _hold_of(label: str, scenario) -> int:
+    """The ticks of ``scenario``'s one ``Wait``, the hold between a pull
+    and the push back. Refused (``NBTError``): none, or more than one
+    length."""
+    holds = {step.ticks for step in scenario.steps if isinstance(step, Wait)}
+    if len(holds) != 1:
+        raise NBTError(f"the {label} scenario {scenario.name} waits "
+                       f"{sorted(holds) or 'never'} between a pull and the push back, "
+                       f"and the shows' run holds its lever one length of ticks")
+    (hold,) = holds
+    return hold
+
+
+def _sequencer_steps(machine, measures, then, expects, same) -> None:
+    """The sequencer's steps: its lever used and the tune read at its last
+    beat's ``beat_<k>``, every note block powered (each beat's held since
+    its own tick, the lever still on); the scenario's hold; the lever used
+    again and the line read at that beat's ``off_<k>``, every note block
+    unpowered and its box as at ``first``."""
+    rule, placed = machine["rule"], machine["placed"]
+    label, prefix = machine["label"], SHOWS_PREFIXES[machine["label"]]
+    _unturned(label, placed)
+    (scenario,) = rule.scenarios()
+    hold = _hold_of(label, scenario)
+    states = placed.world_cells()
+    lever, notes = machine["cells"]["lever"], machine["cells"]["notes"]
+    on, off = _show_wanted(label, rule)
+    then += [("use", lever), ("wait", measures[on]), ("read", f"{prefix}_1"),
+             ("wait", hold), ("use", lever), ("wait", measures[off]),
+             ("read", f"{prefix}_2")]
+    for read, powered in ((f"{prefix}_1", "true"), (f"{prefix}_2", "false")):
+        expects += [(read, cell, _expected(states[cell], {"powered": powered}))
+                    for cell in notes]
+    same.append(("first", f"{prefix}_2", _box(*machine["box"])))
+
+
+def _show_steps(machine, measures, then, expects, counts, holds) -> None:
+    """The show's steps, :data:`SHOWS_PULLS` times over: its lever used and
+    the show read the scenario's hold after its last volley's shot
+    (``shot_<k>``, then ``shot2_<k>``), every dispenser still triggered and
+    holding one rocket fewer for each pull so far; the lever used again in
+    that tick and the show read at that volley's ``off``, every dispenser
+    no longer triggered. At ``last`` each dispenser holds its rockets less
+    :data:`SHOWS_PULLS`, and nothing else. The lever is pushed back at the
+    tick it would be were the show read at the shot; read there, the read
+    would store the last volley's rockets a tick out of their dispensers,
+    each with the level's random in its motion, life and UUID, where the
+    hold later every rocket is above the box (one leaves at half a block a
+    tick and speeds up), so no read of the show stores an entity. Refused
+    (``NBTError``): a dispenser holding fewer rockets than the run fires
+    from it."""
+    rule, placed = machine["rule"], machine["placed"]
+    label, prefix = machine["label"], SHOWS_PREFIXES[machine["label"]]
+    _unturned(label, placed)
+    (scenario,) = rule.scenarios()
+    hold = _hold_of(label, scenario)
+    states = placed.world_cells()
+    lever, dispensers = machine["cells"]["lever"], machine["cells"]["dispensers"]
+    loaded = [load.count for volley in rule.volleys for load in volley.loads]
+    if min(loaded) < SHOWS_PULLS:
+        raise NBTError(f"the {label} fires {SHOWS_PULLS} rockets from every dispenser, "
+                       f"and one holds {min(loaded)}")
+    wanted = iter(_show_wanted(label, rule))
+    rocket = stock.ROCKET
+    for pull in range(1, SHOWS_PULLS + 1):
+        shot, off = next(wanted), next(wanted)
+        fired, idle = f"{prefix}_{2 * pull - 1}", f"{prefix}_{2 * pull}"
+        then += [("use", lever), ("wait", measures[shot] + hold), ("read", fired),
+                 ("use", lever), ("wait", measures[off]), ("read", idle)]
+        for read, triggered in ((fired, "true"), (idle, "false")):
+            expects += [(read, cell, _expected(states[cell], {"triggered": triggered}))
+                        for cell in dispensers]
+        counts += [(fired, cell, rocket, count - pull)
+                   for cell, count in zip(dispensers, loaded)]
+    for cell, count in zip(dispensers, loaded):
+        _uncounted(holds, cell, rocket, count - SHOWS_PULLS)
+        _uncounted(holds, cell, None, count - SHOWS_PULLS)
+
+
+def _farm_steps(machine, measures, then, expects, counts, holds) -> None:
+    """The farm's steps, :data:`SHOWS_ROUNDS` harvests: its scenario's
+    growth over every column's base and cut cell (``--then grow``) and the
+    wait after it, the farm read with every cut cell bamboo; the lever used
+    and the farm read at that harvest's ``cut_<r>``, every piston extended;
+    the lever used again and the farm read at its ``back_<r>``, every cut
+    cell air; then the farm read at the end of the scenario's window for
+    the harvest's pieces (``chest_<r>``), counted from that read as the
+    probe counts it, the chest holding ``count x (r + 1)`` bamboo and
+    nothing else, every hopper empty. At ``last`` the chest holds the
+    ``count x`` :data:`SHOWS_ROUNDS` pieces and nothing else, every hopper
+    empty. The reads at ``cut_<r>`` and ``back_<r>`` store the harvest's
+    pieces in the air on their way to the hoppers, each with the level's
+    random in its position, motion and UUID, which no step judges and no
+    other read can avoid, since each read is the tick a piston's travel
+    ends; the read at the window's end stores none, every piece in the
+    chest. Refused (``NBTError``): a scenario with no growth followed by a
+    wait, or no ``chest_<r>`` count with a window, for a harvest the run
+    reads."""
+    rule, placed = machine["rule"], machine["placed"]
+    label, prefix = machine["label"], SHOWS_PREFIXES[machine["label"]]
+    _unturned(label, placed)
+    (scenario,) = rule.scenarios()
+    steps = scenario.steps
+    grows = [index for index, step in enumerate(steps) if isinstance(step, Grow)]
+    chests = {step.name: step for step in steps
+              if isinstance(step, Holds) and step.within and step.name}
+    if (len(grows) < SHOWS_ROUNDS
+            or any(index + 1 >= len(steps) or not isinstance(steps[index + 1], Wait)
+                   for index in grows[:SHOWS_ROUNDS])
+            or any(f"chest_{r}" not in chests for r in range(SHOWS_ROUNDS))):
+        raise NBTError(f"the {label} scenario {scenario.name} has no growth followed "
+                       f"by a wait, or no chest count with a window, for each of the "
+                       f"{SHOWS_ROUNDS} harvests the shows' run reads")
+    states = placed.world_cells()
+    cells = machine["cells"]
+    lever, chest = cells["lever"], cells["chest"]
+    bamboo = stock.BAMBOO
+    count = 0
+    for r in range(SHOWS_ROUNDS):
+        grow, settle = steps[grows[r]], steps[grows[r] + 1]
+        harvest = chests[f"chest_{r}"]
+        reads = [f"{prefix}_{count + k}" for k in range(1, 5)]
+        count += 4
+        then += [("grow", (placed.world_cell(grow.low), placed.world_cell(grow.high),
+                           grow.ticks, None)),
+                 ("wait", settle.ticks), ("read", reads[0]),
+                 ("use", lever), ("wait", measures[f"cut_{r}"]), ("read", reads[1]),
+                 ("use", lever), ("wait", measures[f"back_{r}"]), ("read", reads[2]),
+                 ("wait", harvest.within), ("read", reads[3])]
+        expects += [(reads[0], cell, "minecraft:bamboo") for cell in cells["cuts"]]
+        expects += [(reads[1], cell, _expected(states[cell], {"extended": "true"}))
+                    for cell in cells["pistons"]]
+        expects += [(reads[2], cell, "minecraft:air") for cell in cells["cuts"]]
+        counts += [(reads[3], chest, bamboo, harvest.count),
+                   (reads[3], chest, None, harvest.count)]
+        counts += [(reads[3], cell, None, 0) for cell in cells["hoppers"]]
+    last = chests[f"chest_{SHOWS_ROUNDS - 1}"].count
+    _uncounted(holds, chest, bamboo, last)
+    _uncounted(holds, chest, None, last)
+    for cell in cells["hoppers"]:
+        _uncounted(holds, cell, None, 0)
+
+
+def shows_steps(made, measures) -> tuple:
+    """``(then, expects, counts, holds, same)`` of the shows' run, each
+    machine of :data:`SHOWS_AT` worked in turn, its reads prefixed by
+    :data:`SHOWS_PREFIXES`, in the forms the bench's readers give
+    (:func:`_then`, :func:`_expects` less the state's parse,
+    :func:`_holds_at`, :func:`_holds`, :func:`_sames`): the sequencer
+    played and silenced (:func:`_sequencer_steps`), the show pulled twice
+    (:func:`_show_steps`) and the farm grown and cut twice
+    (:func:`_farm_steps`), every wait for a measure the vendored record's
+    (:func:`shows_measures`); then the sequencer's box at ``last`` as at
+    ``first``. The show's and the farm's boxes are held to no read, since
+    the show's dispensers are two rockets down and the farm's chest holds
+    its harvest and its stalks have grown. Refused (``NBTError``) as each
+    of the three refuses."""
+    then, expects, counts, holds, same = [], [], [], [], []
+    _sequencer_steps(made["note sequencer"], measures["note sequencer"], then, expects,
+                     same)
+    _show_steps(made["firework show"], measures["firework show"], then, expects, counts,
+                holds)
+    _farm_steps(made["bamboo farm"], measures["bamboo farm"], then, expects, counts,
+                holds)
+    same.append(("first", "last", _box(*made["note sequencer"]["box"])))
+    return then, expects, counts, holds, same
+
+
+def shows_command(directory, made, measures) -> str:
+    """The ``--seeded`` command of the shows' run over the world in
+    ``directory`` (:func:`shows_world` gave ``made``;
+    :func:`shows_measures` ``measures``): every machine's box; the steps of
+    :func:`shows_steps` -- the sequencer's lever pulled and its last note
+    read powered at its tick, then pushed back and every note read
+    unpowered; the show's lever pulled twice, each dispenser read a rocket
+    down at its last volley's shot each time; the farm grown by ``--then
+    grow``, cut and read with three pieces in its chest, twice -- with
+    their counts, expectations and sameness; a wait of
+    :data:`SEEDED_WAIT`; vendored at :data:`SHOWS_VENDOR`. It takes no verb
+    a seeded run did not take before."""
+    then, expects, counts, holds, same = shows_steps(made, measures)
+    words = _then_words(then)
+    words += ["--wait", SEEDED_WAIT]
+    for cell, item, count in holds:
+        words += ["--holds", *cell, "any" if item is None else item, count]
+    for name, cell, item, count in counts:
+        words += ["--holds-at", name, *cell, "any" if item is None else item, count]
+    for name, cell, text in expects:
+        words += ["--expect", name, *cell, text]
+    for name, other, (low, high) in same:
+        words += ["--same", name, other, *low, *high]
+    words += ["--vendor", SHOWS_VENDOR]
+    return _seeded_command(directory, [made[label]["box"] for label, _ in SHOWS_AT],
+                           *words)
+
+
+# --------------------------------------------------------------------------
 # The command line
 # --------------------------------------------------------------------------
 #
@@ -5929,6 +6390,11 @@ def _parser() -> argparse.ArgumentParser:
                              "that rides the two piston elevators between their "
                              "floors by their buttons and shuts and opens the 4x4 "
                              "piston door in place")
+    parser.add_argument("--make-shows", metavar="DIR",
+                        help="make the shows' world in DIR, a new directory, and "
+                             "print the --seeded command that plays the note "
+                             "sequencer, fires the firework show twice and grows and "
+                             "cuts the bamboo farm twice in place")
     return parser
 
 
@@ -6761,6 +7227,67 @@ def run_make_lifts(args, parser) -> int:
     return 0
 
 
+def run_make_shows(args, parser) -> int:
+    """``--make-shows DIR``: the shows' world made in ``DIR``
+    (:func:`shows_world`), each machine's box, the cells its run works, its
+    site and what ``finish()`` left to the game printed, and the
+    ``--seeded`` command that works them in place (:func:`shows_command`),
+    from the repository's root, its ticks each machine's vendored measures
+    (:func:`shows_measures`). It goes with no other mode or option."""
+    for action in parser._actions:
+        if action.dest in ("help", "make_shows"):
+            continue
+        if getattr(args, action.dest) != parser.get_default(action.dest):
+            given = (action.dest if not action.option_strings
+                     else action.option_strings[0])
+            parser.error(f"--make-shows makes a world and goes with nothing else, "
+                         f"not {given}")
+    directory = args.make_shows
+    fault = _not_new(directory, "the shows' world")
+    if fault is not None:
+        return _refused([fault])
+    try:
+        made = shows_world(directory)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"what was made before the refusal is in {directory}; nothing "
+              f"else written")
+        return 2
+    try:
+        measures = shows_measures(made)
+        command = shows_command(directory, made, measures)
+    except (NBTError, Refused) as error:
+        print(f"refused: {error}")
+        print(f"the shows' world is made and saved in {directory}, every machine "
+              f"in it; only the --seeded command, whose ticks are the vendored "
+              f"measures, is not printed")
+        return 2
+    levels = ", ".join(f"the {label} at {made[label]['result'].proof.level}"
+                       for label, _ in SHOWS_AT)
+    unjudged = sum(len(made[label]["unjudged"]) for label, _ in SHOWS_AT)
+    print(f"made the shows' world in {directory}: {levels}; finish() found "
+          f"nothing it refuses, and left {_count(unjudged, 'finding', 'findings')} "
+          f"not judged: the farm's net, which holds more than one of its pistons "
+          f"and which the seeded run asks of the game")
+    for label, _ in SHOWS_AT:
+        machine = made[label]
+        low, high = machine["box"]
+        cells = ", ".join(
+            f"its {role} at {cell}" if isinstance(cell[0], int)
+            else f"its {role} at {', '.join(str(c) for c in cell)}"
+            for role, cell in machine["cells"].items())
+        site = (f"hash class {machine['site']}" if machine["positional"]
+                else "any site, holding no dust and no piston")
+        ticks = ", ".join(f"{measure} {value}"
+                          for measure, value in measures[label].items())
+        left = _count(len(machine["unjudged"]), "finding", "findings")
+        print(f"  the {label}: --box {' '.join(str(v) for v in (*low, *high))}; "
+              f"{cells}; {site}; measured {ticks} ticks; {left} not judged")
+    print("run it in the game's test server, from the repository's root:")
+    print(f"  {command}")
+    return 0
+
+
 def run_seeded(args, parser) -> int:
     """``--seeded``: the world's files seeded into the test world, every box
     read back in place (:func:`seeded_case`), and the result held by
@@ -7040,6 +7567,8 @@ def main(argv=None) -> int:
         return run_make_memories(args, parser)
     if args.make_lifts is not None:
         return run_make_lifts(args, parser)
+    if args.make_shows is not None:
+        return run_make_shows(args, parser)
     if args.seeded:
         return run_seeded(args, parser)
     _check_arguments(args, parser)

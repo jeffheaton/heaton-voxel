@@ -5,16 +5,20 @@
 
 Every cell of the box is read as the game would load it and handed to
 ``craft.redstone.rest_state``. Dust, repeaters, redstone torches, lamps,
-levers, comparators, hoppers, dispensers, droppers, pistons and trapdoors
-are judged by the game's own rules for one round of block updates -- would
-the dust take another power or another shape, a torch go dark, a lamp
-light, a repeater or a hopper lock or unlock, a comparator turn on or set
-another output from what it reads of a container, a dispenser or a dropper
-fire, a piston extend or retract, a trapdoor open or shut, anything break
--- with no stimulus, which is what "at rest" means for a machine written
-into a world. A trapdoor rests whenever its ``powered`` is what reaches it,
-so a wooden one a hand opened rests open; a waterlogged one, and the copper
-ones that are not waxed, are named as not judged. A dry single
+levers, comparators, hoppers, dispensers, droppers, pistons, trapdoors and
+note blocks are judged by the game's own rules for one round of block
+updates -- would the dust take another power or another shape, a torch go
+dark, a lamp light, a repeater or a hopper lock or unlock, a comparator turn
+on or set another output from what it reads of a container, a dispenser or
+a dropper fire, a piston extend or retract, a trapdoor open or shut, a note
+block take another instrument or set its ``powered``, anything break --
+with no stimulus, which is what "at rest" means for a machine written into
+a world. A trapdoor rests whenever its ``powered`` is what reaches it, so a
+wooden one a hand opened rests open; a waterlogged one, and the copper ones
+that are not waxed, are named as not judged. A note block rests whenever
+its ``powered`` is what reaches it and its ``instrument`` is the one the
+blocks above and below give it, whatever pitch it is tuned to; the note it
+sounds is not followed. A dry single
 chest, a barrel, and a furnace, a smoker or a blast furnace standing unlit,
 with no burn or cook time left and its input or its fuel slot empty, are
 judged too: no update changes one, but for the shape update that pairs a

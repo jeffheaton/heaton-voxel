@@ -555,6 +555,32 @@ def every_painting_part(at=AT):
                    Occupant.painting(variant, on=on))
 
 
+#: The note block :meth:`Part.note` writes.
+NOTE_BLOCK = "minecraft:note_block"
+
+#: The twenty instruments :meth:`Part.note` takes, written out here: every
+#: value of a note block's instrument but the seven a head gives it.
+NOTE_INSTRUMENTS = ("banjo", "basedrum", "bass", "bell", "bit", "chime",
+                    "cow_bell", "didgeridoo", "flute", "guitar", "harp",
+                    "hat", "iron_xylophone", "pling", "snare", "trumpet",
+                    "trumpet_exposed", "trumpet_oxidized",
+                    "trumpet_weathered", "xylophone")
+
+
+def every_note_part(at=AT):
+    """One part for every value of every intent argument of group 8's
+    constructor, with the state the parts module's docstring says it
+    writes: every instrument at a pitch of its own, and every pitch at the
+    harp, each note block unpowered."""
+    for k, instrument in enumerate(NOTE_INSTRUMENTS):
+        yield (Part.note(at, pitch=k, instrument=instrument),
+               f"{NOTE_BLOCK}[instrument={instrument},note={k},"
+               f"powered=false]")
+    for pitch in range(25):
+        yield (Part.note(at, pitch=pitch, instrument="harp"),
+               f"{NOTE_BLOCK}[instrument=harp,note={pitch},powered=false]")
+
+
 def every_entity_part(at=AT):
     """One part for every value of every intent argument of the two
     entity parts, with the occupant it puts in its cell, built here from
@@ -666,6 +692,15 @@ class ConstructorTests(unittest.TestCase):
                 self.assertEqual(part.at, AT)
                 self.assertEqual(part.occupant, occupant)
                 self.assertIsNone(part.contents)
+        for part, state in every_note_part():
+            with self.subTest(part=part):
+                seen.add(part.kind)
+                self.assertEqual(list(part.cells), [AT])
+                self.assertEqual(str(part.cells[AT]), state)
+                self.assertIs(part.cells[AT].canonical(), part.cells[AT])
+                self.assertIsNone(part.contents)
+                self.assertIsNone(part.occupant)
+                self.assertFalse(part.casing)
         self.assertEqual(seen, set(PART_KINDS) - {"found"})
 
     def test_a_trapdoor_stands_against_its_side(self):
@@ -844,17 +879,20 @@ class ConstructorTests(unittest.TestCase):
             "observer", "detector",
             "trapdoor",
             "water",
-            "lectern", "bulb", "painting"))
-        self.assertEqual(PART_KINDS[-10:-7], ("piston", "slime", "honey"),
+            "lectern", "bulb", "painting",
+            "note"))
+        self.assertEqual(PART_KINDS[-11:-8], ("piston", "slime", "honey"),
                          "phase 3's three, appended")
-        self.assertEqual(PART_KINDS[-7:-5], ("observer", "detector"),
+        self.assertEqual(PART_KINDS[-8:-6], ("observer", "detector"),
                          "group 1's two, appended after them")
-        self.assertEqual(PART_KINDS[-5:-4], ("trapdoor",),
+        self.assertEqual(PART_KINDS[-6:-5], ("trapdoor",),
                          "group 2's one, appended after those")
-        self.assertEqual(PART_KINDS[-4:-3], ("water",),
+        self.assertEqual(PART_KINDS[-5:-4], ("water",),
                          "group 3's one, appended after that")
-        self.assertEqual(PART_KINDS[-3:], ("lectern", "bulb", "painting"),
+        self.assertEqual(PART_KINDS[-4:-1], ("lectern", "bulb", "painting"),
                          "group 5's three, appended after that")
+        self.assertEqual(PART_KINDS[-1:], ("note",),
+                         "group 8's one, appended after those")
         self.assertEqual(PHASE1_KINDS,
                          PART_KINDS[:PART_KINDS.index("found") + 1])
 
@@ -1349,6 +1387,8 @@ class RefusalTests(unittest.TestCase):
             "bulb": lambda **k: Part.bulb(AT, **k),
             "painting": lambda **k: Part.painting(AT, variant="kebab",
                                                   on="north", **k),
+            "note": lambda **k: Part.note(AT, pitch=0, instrument="harp",
+                                          **k),
         }
         intent = {"block": "casing=", "dust": "dot=", "repeater": "toward=",
                   "torch": "on=", "lever": "on=", "button": "on=",
@@ -1361,7 +1401,7 @@ class RefusalTests(unittest.TestCase):
                   "observer": "watching=", "detector": "inverted=",
                   "trapdoor": "against=", "water": "its cell alone",
                   "lectern": "reader=", "bulb": "lit=",
-                  "painting": "variant="}
+                  "painting": "variant=", "note": "pitch="}
         self.assertEqual(set(calls), set(PART_KINDS) - {"found"})
         for kind, call in calls.items():
             for raw in ("facing", "face", "axis", "rotation", "orientation",
@@ -2056,6 +2096,9 @@ class RefusalTests(unittest.TestCase):
                                     "phase M1")),
             ("minecraft:observer", ("use Part.observer",)),
             ("minecraft:observer[powered=true]", ("use Part.observer",)),
+            ("minecraft:note_block", ("use Part.note",)),
+            ("minecraft:note_block[instrument=zombie,powered=true]",
+             ("use Part.note",)),
             ("minecraft:iron_trapdoor", ("use Part.trapdoor",)),
             ("minecraft:oak_trapdoor[open=true,powered=true]",
              ("use Part.trapdoor",)),
@@ -2131,7 +2174,6 @@ class RefusalTests(unittest.TestCase):
                              ("minecraft:rail", "Part.rails, phase M4"),
                              ("minecraft:powered_rail",
                               "Part.rails, phase M4"),
-                             ("minecraft:note_block", "Part.note, phase M1"),
                              ("minecraft:oak_door", "doors and gates, "
                               "phase M1"),
                              ("minecraft:oak_fence_gate", "doors and gates, "
@@ -2198,7 +2240,8 @@ PART_CLASSES = {"RedstoneWireBlock", "RepeaterBlock", "RedstoneTorchBlock",
                 "RedstoneWallTorchBlock", "LeverBlock", "ButtonBlock",
                 "BasePressurePlateBlock", "RedstoneLampBlock",
                 "PistonBaseBlock", "SlimeBlock", "HoneyBlock",
-                "ObserverBlock", "TrapDoorBlock", "CopperBulbBlock"}
+                "ObserverBlock", "TrapDoorBlock", "CopperBulbBlock",
+                "NoteBlock"}
 #: With its third and tenth: the comparator's class, and a piston arm's.
 PLAIN_REFUSED_CLASSES = PART_CLASSES | {"ComparatorBlock", "PistonHeadBlock"}
 
@@ -2305,8 +2348,17 @@ class PlainTests(unittest.TestCase):
         self.assertEqual(sorted(named - known), [])
         self.assertEqual(set(parts._PART_CLASSES), PART_CLASSES,
                          "the classes phase 1's, phase 3's, group 1's, "
-                         "group 2's and group 5's parts write are _plain's "
-                         "fifth reason")
+                         "group 2's, group 5's and group 8's parts write "
+                         "are _plain's fifth reason")
+        self.assertNotIn("NoteBlock", parts._READERS_PLANNED,
+                         "a note block's part has come")
+        self.assertEqual(dict(parts._READERS_PLANNED),
+                         {"TntBlock": "Part.tnt, phase M6",
+                          "BaseRailBlock": "Part.rails, phase M4",
+                          "DoorBlock": "doors and gates, phase M1",
+                          "FenceGateBlock": "doors and gates, phase M1"},
+                         "the readers a later phase still brings a part "
+                         "for")
         self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,
                          "a copper bulb's part has come")
         self.assertEqual(parts._WEATHERING_BULB, "WeatheringCopperBulbBlock")
@@ -2761,6 +2813,8 @@ def _commuting_parts():
         yield part
     for part, _ in every_painting_part():
         yield part
+    for part, _ in every_note_part():
+        yield part
     for block in TURNING:
         for casing in FLAGS:
             yield Part.block(AT, block, casing=casing)
@@ -2953,8 +3007,8 @@ class CommutationTests(unittest.TestCase):
         reader, a painting's on -- the same words placed unturned
         write another state, or hang the item frame or the painting another
         way; and every kind with a direction meets such a frame, while a
-        minecart, a slime block, a honey block, a daylight detector and a
-        copper bulb, which face nothing, never do."""
+        minecart, a slime block, a honey block, a daylight detector, a
+        copper bulb and a note block, which face nothing, never do."""
         moved = set()
         for part in _commuting_parts():
             base = None
@@ -3167,6 +3221,9 @@ ONE_OF_EACH = (
     (lambda: Part.painting((1, 2, 3), variant="kebab", on="south"),
      "Part.painting((1, 2, 3), variant='minecraft:kebab', on='south')",
      "painting of kebab at (1, 2, 3) on the block to its south"),
+    (lambda: Part.note((1, 2, 3), pitch=12, instrument="bell"),
+     "Part.note((1, 2, 3), pitch=12, instrument='bell')",
+     "note block at (1, 2, 3), bell, pitch 12"),
 )
 
 
@@ -4823,14 +4880,15 @@ class RigTests(unittest.TestCase):
         # tests/test_motion_rigs.py holds: a family of their own, so that
         # these 146 stand as the game ran them.
         # The observer, the daylight detector, the trapdoor, still water,
-        # the lectern, the waxed copper bulb and the painting have no rig at
-        # all: they meet the game in the catalog rules SLICE_MET names, so
-        # that no rig sends these 146 to the game again (core set, groups 1
-        # to 3, and group 5).
+        # the lectern, the waxed copper bulb, the painting and the note
+        # block have no rig at all: they meet the game in the catalog rules
+        # SLICE_MET names, so that no rig sends these 146 to the game again
+        # (core set, groups 1 to 3, and groups 5 and 8).
         motion = {"piston", "slime", "honey"}
         sliced = set(SLICE_MET)
         self.assertEqual(sliced, {"observer", "detector", "trapdoor",
-                                  "water", "lectern", "bulb", "painting"})
+                                  "water", "lectern", "bulb", "painting",
+                                  "note"})
         self.assertEqual({case.part for case in self.cases},
                          set(PART_KINDS) - {"found"} - motion - sliced)
         self.assertEqual({case.part for case in self.cases
@@ -5646,10 +5704,10 @@ class StockTests(unittest.TestCase):
     was read at, what each is for held to the registry's own facts, and a
     file that imports nothing."""
 
-    NAMES = ("BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER", "FRAMED",
-             "FUEL", "HELD", "PAINTING", "SMELTABLE", "SMELTED", "SMELTS",
-             "SORTED_FIRST", "SORTED_SECOND", "SORTED_THIRD", "STRAY",
-             "STRAY_ELSE")
+    NAMES = ("BAMBOO", "BOOK", "CARGO", "COUNTER", "DISPENSED", "FILTER",
+             "FRAMED", "FUEL", "HELD", "PAINTING", "ROCKET", "SMELTABLE",
+             "SMELTED", "SMELTS", "SORTED_FIRST", "SORTED_SECOND",
+             "SORTED_THIRD", "STRAY", "STRAY_ELSE")
 
     def test_it_names_these_items_and_nothing_else(self):
         self.assertEqual(sorted(stock.__all__), sorted(self.NAMES))
@@ -5728,6 +5786,18 @@ class StockTests(unittest.TestCase):
         self.assertEqual(stock.PAINTING, "minecraft:painting")
         for value in (stock.BOOK, stock.PAINTING):
             self.assertNotIn(value, BLOCK_IDS, value)
+        # Group 8's two: what a firework show's dispensers fire, a rocket
+        # stacking to 64 that is no block, and what a bamboo farm's chest
+        # gathers, the item a stalk drops, which is the stalk's own id.
+        self.assertEqual(stock.ROCKET, "minecraft:firework_rocket")
+        self.assertNotIn(stock.ROCKET, BLOCK_IDS)
+        self.assertEqual(stock.BAMBOO, "minecraft:bamboo")
+        self.assertIn(stock.BAMBOO, BLOCK_IDS)
+        self.assertEqual(item_registry.item_of(stock.BAMBOO), stock.BAMBOO)
+        for value in (stock.ROCKET, stock.BAMBOO):
+            for version in item_registry.VERSIONS:
+                self.assertEqual(item_registry.max_stack_size(value, version),
+                                 64, value)
 
     def test_it_imports_nothing(self):
         with open(stock.__file__, encoding="utf-8") as handle:

@@ -59,12 +59,14 @@ from heaton_voxel.craft.build.machines.amenities import (LampSwitch, NightLights
                                                          SwitchedLights)
 from heaton_voxel.craft.build.machines.adders import Calculator
 from heaton_voxel.craft.build.machines.adders import shown as adder_shown
+from heaton_voxel.craft.build.machines.bamboo import BambooFarm
 from heaton_voxel.craft.build.machines.bookkey import BookKey
 from heaton_voxel.craft.build.machines.canes import CaneFarm
 from heaton_voxel.craft.build.machines.circuit import Circuit
 from heaton_voxel.craft.build.machines.displays import SevenSegment
 from heaton_voxel.craft.build.machines.door3 import PistonDoor3
 from heaton_voxel.craft.build.machines.door4 import PistonDoor4
+from heaton_voxel.craft.build.machines.fireworks import FireworkShow
 from heaton_voxel.craft.build.machines.flipflops import TFlipFlop
 from heaton_voxel.craft.build.machines.flush import JebDoor
 from heaton_voxel.craft.build.machines.flying import FlyingMachine
@@ -76,6 +78,7 @@ from heaton_voxel.craft.build.machines.layout import state_text
 from heaton_voxel.craft.build.machines.lifts import PistonElevator
 from heaton_voxel.craft.build.machines.locks import CombinationLock
 from heaton_voxel.craft.build.machines.memory import MemoryArray
+from heaton_voxel.craft.build.machines.music import NoteSequencer
 from heaton_voxel.craft.build.machines.parts import Part
 from heaton_voxel.craft.build.machines.pistons import PistonDoor
 from heaton_voxel.craft.build.machines.proof import proof_of
@@ -83,9 +86,9 @@ from heaton_voxel.craft.build.machines.ram import Ram
 from heaton_voxel.craft.build.machines.smelters import SmelterArray
 from heaton_voxel.craft.build.machines.standing import motion_check
 from heaton_voxel.craft.build.machines.scenario import (
-    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Holds, Put, Sample, Scenario, SetTime, Snapshot,
-    Still, Unchanged, Use, Wait, Wake, hash_class, position_hash, read_local_verdicts,
-    verdict_for, wire_set_order)
+    FACINGS, FRAMES, LOCAL_FAMILY, Expect, Grow, Holds, Put, Sample, Scenario, SetTime,
+    Snapshot, Still, Unchanged, Use, Wait, Wake, hash_class, position_hash,
+    read_local_verdicts, verdict_for, wire_set_order)
 from heaton_voxel.craft.build.machines.timing import DaylightClock, RepeaterClock
 from heaton_voxel.craft.contents import Occupant, Stack, kind_of
 from heaton_voxel.craft.errors import Refused
@@ -3359,16 +3362,19 @@ SEEDED_RESULT = os.path.join(SEEDED_DIR, "hopper_run.json")
 #: :class:`SeededFlyersTests`, ``passages.json``, the run of the world
 #: ``bm.passages_world`` makes, by :class:`SeededPassagesTests`, and
 #: ``memories.json``, the run of the world ``bm.memories_world`` makes, by
-#: ``tests/test_group6_runs.py``'s ``SeededTests``, and ``lifts.json``, the
+#: ``tests/test_group6_runs.py``'s ``SeededTests``, ``lifts.json``, the
 #: run of the world ``bm.lifts_world`` makes, by
-#: ``tests/test_group7_runs.py``'s ``SeededTests``.
+#: ``tests/test_group7_runs.py``'s ``SeededTests``, and ``shows.json``, the
+#: run of the world ``bm.shows_world`` makes, by
+#: ``tests/test_group8_runs.py``'s ``SeededTests``.
 SEEDED_FILES = (os.path.basename(SEEDED_RESULT), os.path.basename(bm.AWAY_VENDOR),
                 os.path.basename(bm.SLICES_VENDOR), os.path.basename(bm.MACHINES_VENDOR),
                 os.path.basename(bm.CLOCKS_VENDOR), os.path.basename(bm.DOORS_VENDOR),
                 os.path.basename(bm.FARMS_VENDOR), os.path.basename(bm.FLYERS_VENDOR),
                 os.path.basename(bm.PASSAGES_VENDOR),
                 os.path.basename(bm.MEMORIES_VENDOR),
-                os.path.basename(bm.LIFTS_VENDOR))
+                os.path.basename(bm.LIFTS_VENDOR),
+                os.path.basename(bm.SHOWS_VENDOR))
 #: What a chunk stores of a block entity beside what the block entity saves
 #: of itself, which is all the driver's snapshot holds of one
 #: (``saveWithoutMetadata``): its id and cell, which
@@ -11227,6 +11233,546 @@ class LiftsWorldTests(unittest.TestCase):
                     contextlib.redirect_stderr(io.StringIO()) as err:
                 with self.assertRaises(SystemExit) as stopped:
                     bm.main(["--make-lifts", new, *more])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("makes a world and goes with nothing else",
+                              err.getvalue())
+            self.assertFalse(os.path.exists(new))
+
+
+
+_SHOWS: dict = {}
+
+
+def _shows_made() -> tuple:
+    """``(listing, given)``, made once a process, with ``_SHOWS["calls"]``
+    what each ``Builder.machine`` call of the making was handed: whether
+    its Builder has a worksite's guard, and its ``name=``,
+    ``allow_destruction=`` and ``walk=``."""
+    if not _SHOWS:
+        made = tempfile.mkdtemp(prefix="bench-shows-made-")
+        calls = []
+        real = Builder.machine
+
+        def recorded(builder, placed, **kwargs):
+            calls.append((builder.guard is not None, kwargs.get("name"),
+                          kwargs.get("allow_destruction"), kwargs.get("walk")))
+            return real(builder, placed, **kwargs)
+
+        try:
+            world = os.path.join(made, "world")
+            with mock.patch.object(Builder, "machine", recorded):
+                given = bm.shows_world(world)
+            _SHOWS["made"] = (_listing(world), given)
+            _SHOWS["calls"] = tuple(calls)
+        finally:
+            shutil.rmtree(made, ignore_errors=True)
+    return _SHOWS["made"]
+
+
+def shows_copy(directory) -> dict:
+    """The shows' world, as ``bm.shows_world`` makes it under the shipped
+    tables, written into ``directory``, and what that call gave; made once
+    a process and written out afresh for every caller."""
+    (folders, files), given = _shows_made()
+    for folder in folders:
+        os.makedirs(os.path.join(directory, folder), exist_ok=True)
+    for relative, data in files:
+        with open(os.path.join(directory, relative), "wb") as handle:
+            handle.write(data)
+    return given
+
+
+#: The rule each machine of the shows' world is, by label.
+SHOW_RULES = {"note sequencer": NoteSequencer(NoteSequencer.SAMPLE),
+              "firework show": FireworkShow(FireworkShow.SAMPLE),
+              "bamboo farm": BambooFarm(3)}
+
+
+class ShowsWorldTests(unittest.TestCase):
+    """``shows_world`` and ``--make-shows``, under the shipped tables, which
+    hold the notes, shows and bamboos verdicts: the note sequencer's sample
+    tune, the firework show's sample show and the bamboo farm of three
+    units, each written at ``run`` by a plain Builder, the farm at an
+    interior site checked before anything is written, in air and apart;
+    ``finish()`` leaving every machine cell as written, each verifying
+    clean as its rule; the ``--seeded`` command printed -- the sequencer
+    played and silenced, the show pulled twice, the farm grown, cut and
+    counted twice, every tick a vendored measure or the scenario's own --
+    taken by the bench's own readers of each argument, and its dry form
+    planned with no game; and refused as the writer refuses, or in this
+    code's words."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="bench-shows-")
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_the_three_are_written_at_run_the_farm_at_an_interior_site(self):
+        """Each machine is written by ``Builder.machine`` from a plain Builder
+        under its label, its walk left out, at ``run``; the sequencer and
+        the show at any site, holding no dust and no piston, the farm at an
+        interior hash class; the boxes three cells apart or more, in the one
+        region file a run seeds, 16 blocks or more inside the padding, and
+        nothing of another box over the show; only the farm's three nets
+        left not judged; the cells each run works named."""
+        world = os.path.join(self.directory, "world")
+        given = shows_copy(world)
+        self.assertEqual(_SHOWS["calls"], ((False, "note sequencer", None, False),
+                                           (False, "firework show", None, False),
+                                           (False, "bamboo farm", None, False)))
+        self.assertEqual(list(given), list(SHOW_RULES))
+        self.assertEqual(list(given), [label for label, _ in bm.SHOWS_AT])
+        families = {"note sequencer": "notes", "firework show": "shows",
+                    "bamboo farm": "bamboos"}
+        left = {"note sequencer": [], "firework show": [], "bamboo farm": ["net"] * 3}
+        for label, at in bm.SHOWS_AT:
+            with self.subTest(machine=label):
+                made = given[label]
+                rule = SHOW_RULES[label]
+                entry = next(e for e in catalog.RULES if e.rule == type(rule).__name__)
+                self.assertEqual(made["label"], label)
+                self.assertEqual(made["rule"], rule)
+                self.assertIn(made["rule"], catalog.samples(entry))
+                self.assertEqual(made["family"], families[label])
+                self.assertEqual(entry.family, families[label])
+                self.assertEqual(made["placed"], rule.at(*at))
+                self.assertFalse(made["placed"].destructive)
+                self.assertEqual(made["result"].proof.level, "run")
+                self.assertEqual(made["result"].proof.reason, "")
+                self.assertEqual(made["box"], made["placed"].box())
+                low, high = made["placed"].box(volume=False)
+                size = tuple(b - a + 1 for a, b in zip(low, high))
+                site = hash_class(made["placed"].corner(), size)
+                self.assertEqual(made["positional"], label == "bamboo farm")
+                if label == "bamboo farm":
+                    self.assertTrue(site.interior)
+                    self.assertEqual(made["site"], site.index)
+                    self.assertEqual(made["site"], 7)
+                prefix = f"machine {label!r}: not judged: "
+                for line in made["unjudged"]:
+                    self.assertTrue(line.startswith(prefix), line)
+                self.assertEqual(sorted(bm._passage_finding(line, made)
+                                        for line in made["unjudged"]), left[label])
+                (x0, _, z0), (x1, _, z1) = made["box"]
+                self.assertEqual((x0 >> 9, x1 >> 9, z0 >> 9, z1 >> 9), (-1, -1, 0, 0))
+                (px0, _, pz0), (px1, _, pz1) = bm.SHOWS_PADDING
+                self.assertGreaterEqual(x0 - 16, px0)
+                self.assertLessEqual(x1 + 16, px1)
+                self.assertGreaterEqual(z0 - 16, pz0)
+                self.assertLessEqual(z1 + 16, pz1)
+        boxes = [given[label]["box"] for label, _ in bm.SHOWS_AT]
+        for i, (a0, a1) in enumerate(boxes):
+            for b0, b1 in boxes[i + 1:]:
+                apart = max(max(b0[k] - a1[k], a0[k] - b1[k]) - 1 for k in range(3))
+                self.assertGreaterEqual(apart, 3, (a0, a1, b0, b1))
+        # Nothing of another box stands over the show, whose rockets fly up.
+        (s0, s1) = given["firework show"]["box"]
+        for label in ("note sequencer", "bamboo farm"):
+            (o0, o1) = given[label]["box"]
+            self.assertFalse(o0[0] <= s1[0] and s0[0] <= o1[0]
+                             and o0[2] <= s1[2] and s0[2] <= o1[2], label)
+        self.assertEqual(list_worksites(world), [])
+        save = MinecraftSave.load(world)
+        self.assertEqual(bm.seed_files(save, boxes, OVERWORLD),
+                         [os.path.join("dimensions", "minecraft", "overworld", "region",
+                                       "r.-1.0.mca")])
+        tune, show, farm = (SHOW_RULES[label] for label in SHOW_RULES)
+        placed = given["note sequencer"]["placed"]
+        self.assertEqual(given["note sequencer"]["cells"], {
+            "lever": placed.world_cell(tune.LEVER),
+            "notes": tuple(placed.world_cell(cell) for cells in tune.notes
+                           for cell in cells)})
+        self.assertEqual(len(given["note sequencer"]["cells"]["notes"]), 11)
+        placed = given["firework show"]["placed"]
+        self.assertEqual(given["firework show"]["cells"], {
+            "lever": placed.world_cell(show.LEVER),
+            "dispensers": tuple(placed.world_cell(cell) for cells in show.dispensers
+                                for cell in cells)})
+        self.assertEqual(len(given["firework show"]["cells"]["dispensers"]), 10)
+        placed = given["bamboo farm"]["placed"]
+        self.assertEqual(given["bamboo farm"]["cells"], {
+            "lever": placed.world_cell(farm.lever),
+            "bases": tuple(placed.world_cell(cell) for cell in farm.bases),
+            "cuts": tuple(placed.world_cell(cell) for cell in farm.cuts),
+            "pistons": tuple(placed.world_cell(cell) for cell in farm.pistons),
+            "hoppers": tuple(placed.world_cell(cell) for cell in farm.hoppers),
+            "chest": placed.world_cell(farm.chest)})
+
+    def test_each_stands_as_written_and_verifies_clean(self):
+        """Read back from what was saved, every cell of each box is the state
+        the circuit settled, air where it writes none; each dispenser holds
+        its sixteen rockets and the farm's chest and hoppers nothing; no
+        entity in any box; and each verifies clean as its rule, at rest and
+        as it stands."""
+        given = shows_copy(self.directory)
+        save = MinecraftSave.load(self.directory)
+        dim = save.dimension(OVERWORLD)
+        for label, _ in bm.SHOWS_AT:
+            placed = given[label]["placed"]
+            low, high = given[label]["box"]
+            written = placed.world_cells()
+            with self.subTest(machine=label):
+                for y in range(low[1], high[1] + 1):
+                    for z in range(low[2], high[2] + 1):
+                        for x in range(low[0], high[0] + 1):
+                            standing = save.get_block(x, y, z, dimension=OVERWORLD)
+                            self.assertEqual(standing.canonical(),
+                                             written.get((x, y, z), _AIR).canonical(),
+                                             (x, y, z))
+                stored = {}
+                for chunk in bm._chunks(low, high):
+                    found, unplaced = bm._stored_block_entities(dim, chunk, low, high)
+                    self.assertEqual(unplaced, [])
+                    stored.update(found)
+                if label == "note sequencer":
+                    self.assertEqual(stored, {})
+                elif label == "firework show":
+                    self.assertEqual(set(stored),
+                                     set(given[label]["cells"]["dispensers"]))
+                    for cell, tag in stored.items():
+                        (stack,) = tag["Items"]
+                        self.assertEqual((str(stack["id"]), int(stack["count"])),
+                                         (stock.ROCKET, 16), cell)
+                else:
+                    cells = given[label]["cells"]
+                    self.assertEqual(set(stored), {*cells["hoppers"], cells["chest"]})
+                    for cell, tag in stored.items():
+                        self.assertEqual(list(tag.get("Items") or []), [], cell)
+                self.assertEqual(save.entities_in(low, high, dimension=OVERWORLD).entities,
+                                 [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD, at_rest=True), [])
+                self.assertEqual(placed.verify(save, dimension=OVERWORLD), [])
+
+    def test_the_measures_are_the_vendored_records(self):
+        """The sequencer's last beat at 60 and its silence at 60; the show's
+        last volley firing at 46 and clearing at 42 on both pulls; the farm
+        still 3 ticks after each throw of its first two harvests -- each the
+        vendored record of its layout facing south; refused, in this code's
+        words, where a family is not vendored."""
+        given = shows_copy(self.directory)
+        measures = bm.shows_measures(given)
+        self.assertEqual(measures, {
+            "note sequencer": {"beat_7": 60, "off_7": 60},
+            "firework show": {"shot_4": 46, "off_4": 42, "shot2_4": 46, "off2_4": 42},
+            "bamboo farm": {"cut_0": 3, "back_0": 3, "cut_1": 3, "back_1": 3}})
+        for label, family, name in (("note sequencer", "notes", "play"),
+                                    ("firework show", "shows", "show"),
+                                    ("bamboo farm", "bamboos", "harvest")):
+            pin = SHOW_RULES[label].circuit().layout_digest()
+            (record,) = [record for record in sc.read_cases(
+                os.path.join(_ROOT, "fixtures", "machines", f"{family}.json"))
+                if record.pin == pin and record.scenario_name == name
+                and (record.facing, record.mirrored) == ("south", False)]
+            self.assertEqual(measures[label],
+                             {key: record.measures[key] for key in measures[label]})
+        self.assertEqual(measures["note sequencer"]["beat_7"],
+                         SHOW_RULES["note sequencer"].ticks[-1])
+        self.assertEqual(measures["firework show"]["shot_4"],
+                         SHOW_RULES["firework show"].ticks[-1] + 4)
+        empty = os.path.join(self.directory, "fixtures")
+        os.makedirs(empty)
+        with mock.patch.object(bm, "_FIXTURES", empty), \
+                self.assertRaises(NBTError) as caught:
+            bm.shows_measures(given)
+        self.assertEqual(str(caught.exception), (
+            f"fixtures/machines/notes.json is not there: the family has not been "
+            f"vendored, so no measure of it is known (python tools/probe_machines.py "
+            f"--version {proven.GAME_VERSION} --family notes)"))
+
+    def make_shows(self, *more):
+        # The world is made before ``shows_world`` is patched, or the mock's
+        # ``shows_copy`` would call the mock again from ``_shows_made``.
+        _shows_made()
+        with quiet() as out, \
+                mock.patch.object(bm, "shows_world", side_effect=shows_copy) as made:
+            code = bm.main(["--make-shows", *more])
+        return code, out.getvalue(), made
+
+    def printed(self):
+        """``(world, given, args, then, out)``: the shows' world written to a
+        directory, and the command ``--make-shows`` printed for it, read by
+        the bench's own parser and ``--then`` reader."""
+        world = os.path.join(self.directory, "made")
+        code, out, made = self.make_shows(world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(made.call_args_list, [mock.call(world)])
+        given = shows_copy(os.path.join(self.directory, "again"))
+        (line,) = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith("python tools/bench_machine.py")]
+        self.assertEqual(line, bm.shows_command(world, given, bm.shows_measures(given)))
+        parser = bm._parser()
+        args = parser.parse_args(shlex.split(line)[2:])
+        return world, given, args, bm._then(args.then, parser), out
+
+    def test_make_shows_plays_fires_and_harvests_in_place(self):
+        """The printed command: the three boxes; the sequencer's lever used,
+        every note block read powered at 60, the lever used again 10 ticks
+        on and every note block read unpowered at 60, its box as at
+        ``first``; the show's lever used and read at 56, its last volley's
+        46 and the hold's 10, every dispenser triggered and 15 rockets, used
+        again in that tick and read at 42, no dispenser triggered -- then
+        the same with 14 rockets; the farm grown
+        over its bases and cut cells for 120 and read after 120 more with
+        every cut cell bamboo, its lever used and read at 3 with every piston
+        extended, used again and read at 3 with every cut cell air, and read
+        156 ticks on with 3 bamboo in the chest and nothing else and every
+        hopper empty -- then again with 6; at ``last`` every dispenser 14
+        rockets and nothing else, the chest 6 bamboo and nothing else, every
+        hopper empty, and the sequencer's box as at ``first``; a wait of 20;
+        vendored at ``shows.json``. No verb but use, wait, read and grow, no
+        put, and every use, growth, count and expectation in a box the run
+        reads."""
+        world, given, args, then, out = self.printed()
+        names = bm.read_names(then)
+        parser = bm._parser()
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual((args.world, args.seeded, args.vendor, args.wait),
+                         (world, True, bm.SHOWS_VENDOR, bm.SEEDED_WAIT))
+        self.assertEqual(args.vendor, "fixtures/machines/seeded/shows.json")
+        self.assertEqual(os.path.normpath(os.path.join(_ROOT, args.vendor)),
+                         os.path.normpath(os.path.join(SEEDED_DIR, "shows.json")))
+        self.assertEqual(boxes, [given[label]["box"] for label, _ in bm.SHOWS_AT])
+        self.assertEqual(args.put, [])
+        self.assertFalse(args.box_ends)
+        self.assertEqual({verb for verb, _ in then}, {"use", "wait", "read", "grow"})
+        tune, show, farm = (given[label]["cells"] for label in SHOW_RULES)
+        farm_placed = given["bamboo farm"]["placed"]
+        grow = (farm_placed.world_cell((0, 2, 0)), farm_placed.world_cell((0, 3, 4)),
+                120, None)
+        wanted_then = [("use", tune["lever"]), ("wait", 60), ("read", "notes_1"),
+                       ("wait", 10), ("use", tune["lever"]), ("wait", 60),
+                       ("read", "notes_2")]
+        for k in (1, 3):
+            wanted_then += [("use", show["lever"]), ("wait", 56), ("read", f"show_{k}"),
+                            ("use", show["lever"]), ("wait", 42),
+                            ("read", f"show_{k + 1}")]
+        for k in (1, 5):
+            wanted_then += [("grow", grow), ("wait", 120), ("read", f"farm_{k}"),
+                            ("use", farm["lever"]), ("wait", 3), ("read", f"farm_{k + 1}"),
+                            ("use", farm["lever"]), ("wait", 3), ("read", f"farm_{k + 2}"),
+                            ("wait", 156), ("read", f"farm_{k + 3}")]
+        self.assertEqual(then, wanted_then)
+        found = {}
+        for name, cell, state in bm._expects(args.expect, names, parser):
+            found.setdefault(name, {})[cell] = str(state)
+        note = "minecraft:note_block[powered={}]"
+        dispenser = "minecraft:dispenser[triggered={}]"
+        wanted = {"notes_1": {cell: note.format("true") for cell in tune["notes"]},
+                  "notes_2": {cell: note.format("false") for cell in tune["notes"]}}
+        for k, triggered in ((1, "true"), (2, "false"), (3, "true"), (4, "false")):
+            wanted[f"show_{k}"] = {cell: dispenser.format(triggered)
+                                   for cell in show["dispensers"]}
+        for k in (1, 5):
+            wanted[f"farm_{k}"] = {cell: "minecraft:bamboo" for cell in farm["cuts"]}
+            wanted[f"farm_{k + 1}"] = {cell: "minecraft:piston[extended=true]"
+                                       for cell in farm["pistons"]}
+            wanted[f"farm_{k + 2}"] = {cell: "minecraft:air" for cell in farm["cuts"]}
+        self.assertEqual(found, wanted)
+        rocket, bamboo = stock.ROCKET, stock.BAMBOO
+        counts = bm._holds_at(args.holds_at, names, parser)
+        wanted_counts = [("show_1", cell, rocket, 15) for cell in show["dispensers"]]
+        wanted_counts += [("show_3", cell, rocket, 14) for cell in show["dispensers"]]
+        for read, pieces in (("farm_4", 3), ("farm_8", 6)):
+            wanted_counts += [(read, farm["chest"], bamboo, pieces),
+                              (read, farm["chest"], None, pieces)]
+            wanted_counts += [(read, cell, None, 0) for cell in farm["hoppers"]]
+        self.assertEqual(counts, wanted_counts)
+        holds = bm._holds(args.holds)
+        wanted_holds = []
+        for cell in show["dispensers"]:
+            wanted_holds += [(cell, rocket, 14), (cell, None, 14)]
+        wanted_holds += [(farm["chest"], bamboo, 6), (farm["chest"], None, 6)]
+        wanted_holds += [(cell, None, 0) for cell in farm["hoppers"]]
+        self.assertEqual(holds, wanted_holds)
+        same = bm._sames(args.same, names, parser)
+        self.assertEqual(same, [("first", "notes_2", boxes[0]),
+                                ("first", "last", boxes[0])])
+        uses = [value for verb, value in then if verb == "use"]
+        self.assertTrue(all(bm._box_index(boxes, cell) is not None for cell in uses))
+        for value in (value for verb, value in then if verb == "grow"):
+            self.assertEqual(bm._box_index(boxes, value[0]), 2)
+            self.assertEqual(bm._box_index(boxes, value[1]), 2)
+        for name, cell, _ in bm._expects(args.expect, names, parser):
+            self.assertIsNotNone(bm._box_index(boxes, cell), (name, cell))
+        for name, cell, _, _ in counts:
+            self.assertIsNotNone(bm._box_index(boxes, cell), (name, cell))
+        self.assertIn("the note sequencer at run, the firework show at run, the bamboo "
+                      "farm at run; finish() found nothing it refuses, and left 3 "
+                      "findings not judged", out)
+        self.assertIn("any site, holding no dust and no piston; measured beat_7 60, "
+                      "off_7 60 ticks; 0 findings not judged", out)
+        self.assertIn("hash class 7; measured cut_0 3, back_0 3, cut_1 3, back_1 3 "
+                      "ticks; 3 findings not judged", out)
+
+    def test_the_dry_form_of_the_printed_command_plans_without_a_game(self):
+        """The printed command with ``--dry-run``, the installed game's
+        version patched to the shipped table's: exit 0, every step of
+        :func:`bm.seeded_steps` printed, two growths among them, and nothing
+        launched or written."""
+        world, given, args, then, _ = self.printed()
+        line = bm.shows_command(world, given, bm.shows_measures(given))
+        listing = _listing(world)
+
+        def launched(*_, **__):
+            raise AssertionError("a dry run launched the game")
+
+        with mock.patch.object(pm, "read_version", return_value=dict(VERSION)), \
+                mock.patch.object(gh, "run", launched), quiet() as out:
+            code = bm.main(shlex.split(line)[2:] + ["--dry-run"])
+        self.assertEqual(code, 0, out.getvalue())
+        printed = [json.loads(text.strip()) for text in out.getvalue().splitlines()
+                   if text.startswith("  {")]
+        boxes = [bm._box(box[:3], box[3:]) for box in args.box]
+        self.assertEqual(printed, bm.seeded_steps(boxes, then=then, wait=args.wait))
+        self.assertEqual(sum(1 for step in printed if step["op"] == "random_tick_abs"), 2)
+        self.assertIn(f"seeded: 3 boxes in {OVERWORLD}, 1 file seeded, 0 puts, "
+                      f"{len(then)} steps after them, a wait of 20 ticks", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("a dry run: nothing run, nothing written\n"))
+        self.assertEqual(_listing(world), listing)
+
+    def test_the_shows_steps_refuse_what_the_run_cannot_take(self):
+        """In this code's words: a machine turned; a show holding fewer
+        rockets in a dispenser than the run fires from it; a farm scenario
+        with no growth followed by a wait for a harvest the run reads; and
+        a scenario with no single hold between a pull and the push back."""
+        given = shows_copy(self.directory)
+        measures = bm.shows_measures(given)
+        turned = dict(given["note sequencer"], placed=SHOW_RULES["note sequencer"].turned(
+            Frame((-490, 72, 22), "east")))
+        with self.assertRaises(NBTError) as caught:
+            bm._sequencer_steps(turned, measures["note sequencer"], [], [], [])
+        self.assertIn("the note sequencer's steps are its rule's, in the cells of the "
+                      "unturned machine", str(caught.exception))
+        with mock.patch.object(bm, "SHOWS_PULLS", 17), \
+                self.assertRaises(NBTError) as caught:
+            bm._show_steps(given["firework show"], {key: 1 for key in (
+                "shot_4", "off_4", *(f"{w}{p}_4" for p in range(2, 18)
+                                     for w in ("shot", "off")))}, [], [], [], [])
+        self.assertEqual(str(caught.exception), "the firework show fires 17 rockets from "
+                                                "every dispenser, and one holds 16")
+        (harvest,) = SHOW_RULES["bamboo farm"].scenarios()
+        bare = Scenario("harvest", tuple(step for step in harvest.steps
+                                         if not isinstance(step, Grow)))
+        with mock.patch.object(BambooFarm, "scenarios", lambda self: (bare,)), \
+                self.assertRaises(NBTError) as caught:
+            bm._farm_steps(given["bamboo farm"], measures["bamboo farm"], [], [], [], [])
+        self.assertEqual(str(caught.exception), (
+            "the bamboo farm scenario harvest has no growth followed by a wait, or no "
+            "chest count with a window, for each of the 2 harvests the shows' run reads"))
+        (play,) = SHOW_RULES["note sequencer"].scenarios()
+        held = Scenario("play", play.steps + (Wait(11),))
+        with mock.patch.object(NoteSequencer, "scenarios", lambda self: (held,)), \
+                self.assertRaises(NBTError) as caught:
+            bm._sequencer_steps(given["note sequencer"], measures["note sequencer"],
+                                [], [], [])
+        self.assertEqual(str(caught.exception), (
+            "the note sequencer scenario play waits [10, 11] between a pull and the "
+            "push back, and the shows' run holds its lever one length of ticks"))
+
+    def test_a_machine_written_below_run_is_refused_naming_its_family(self):
+        real = Builder.machine
+
+        def lowered(builder, placed, **kwargs):
+            result = real(builder, placed, **kwargs)
+            result.proof = result.proof._replace(level="static")
+            return result
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "machine", lowered), \
+                self.assertRaises(NBTError) as caught:
+            bm.shows_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "the note sequencer machine was written at static, "), str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(
+            f"and the shows' seeded run is asked only of a machine written at run: vendor "
+            f"its family first (python tools/probe_machines.py --version "
+            f"{proven.GAME_VERSION} --family notes)"))
+
+    def test_a_farm_at_a_seamed_site_or_a_taken_one_is_refused_before_a_write(self):
+        """Before any machine is written: the farm at a seamed site, its
+        origin checked by ``scenario.site_class``, naming the shifts onto an
+        interior one; and the show's box over the sequencer's. Nothing of
+        any machine is written."""
+        at = dict(bm.SHOWS_AT)
+        seamed = (-500, 71, 0)
+        placed = SHOW_RULES["bamboo farm"].at(*seamed)
+        low, high = placed.box(volume=False)
+        size = tuple(b - a + 1 for a, b in zip(low, high))
+        self.assertIsNone(sc.site_class(placed.corner(), size))
+        self.assertIsNotNone(sc.site_class(SHOW_RULES["bamboo farm"].at(
+            *at["bamboo farm"]).corner(), size))
+        shifts = ", ".join(str(shift)
+                           for shift in sc.nearest_interior(placed.corner(), size)[:3])
+        cases = (
+            ({"bamboo farm": seamed},
+             (f"the bamboo farm machine holds dust or a piston and stands at "
+              f"{seamed}, a seamed site, and every such machine of the shows' world "
+              f"stands at an interior hash class: shift it by one of {shifts}",)),
+            ({"firework show": (-485, 72, 22)},
+             ("the firework show machine's box", "overlaps the note sequencer machine's")))
+        for count, (moved, words) in enumerate(cases):
+            sites = tuple((label, moved.get(label, at[label])) for label, _ in bm.SHOWS_AT)
+            world = os.path.join(self.directory, f"world{count}")
+            with self.subTest(moved=moved):
+                with mock.patch.object(bm, "SHOWS_AT", sites), \
+                        self.assertRaises(NBTError) as caught:
+                    bm.shows_world(world)
+                for word in words:
+                    self.assertIn(word, str(caught.exception))
+                save = MinecraftSave.load(world)
+                for label, site in bm.SHOWS_AT:
+                    self.assertTrue(all(
+                        save.get_block(*cell, dimension=OVERWORLD).name in AIR_IDS
+                        for cell in SHOW_RULES[label].at(*site).world_cells()), label)
+
+    def test_what_finish_finds_is_refused_and_nothing_is_saved(self):
+        """What ``finish()`` finds -- a block the game will not keep, a
+        machine fault, a farm not at rest, a finding not judged of no
+        machine's, and one of the sequencer's, which may leave none -- is
+        refused in this code's words, and nothing is saved."""
+        real = Builder.finish
+
+        def finding(builder, *args, **kwargs):
+            found = real(builder, *args, **kwargs)
+            found.unsupported.append("a torch on air")
+            found.machines.append("a lamp unlit")
+            found.machines_unjudged.append("a cell nobody judged")
+            found.machines_unjudged.append(
+                "machine 'note sequencer': not judged: net start: elsewhere")
+            found.machines_not_at_rest.append("machine 'bamboo farm': a stroke out")
+            return found
+
+        world = os.path.join(self.directory, "world")
+        with mock.patch.object(Builder, "finish", finding), \
+                self.assertRaises(NBTError) as caught:
+            bm.shows_world(world)
+        self.assertTrue(str(caught.exception).startswith(
+            "finish() found what a shows' world must not hold: the game will not keep "
+            "a torch on air; a machine fault: a lamp unlit; not at rest: machine "
+            "'bamboo farm': a stroke out; not judged: a cell nobody judged; not judged: "
+            "machine 'note sequencer': not judged: net start: elsewhere"),
+            str(caught.exception))
+        save = MinecraftSave.load(world)
+        for label, at in bm.SHOWS_AT:
+            self.assertTrue(all(save.get_block(*cell).name == "minecraft:air"
+                                for cell in SHOW_RULES[label].at(*at).world_cells()), label)
+
+    def test_a_directory_that_holds_something_or_another_option_is_refused(self):
+        with open(os.path.join(self.directory, "keep.txt"), "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        listing = _listing(self.directory)
+        code, out, made = self.make_shows(self.directory)
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"refused: {self.directory} is there and is not empty: the "
+                      f"shows' world is made in a new directory", out)
+        self.assertEqual(made.call_args_list, [])
+        self.assertEqual(_listing(self.directory), listing)
+        new = os.path.join(self.directory, "new")
+        for more in (["--seeded"], ["--wait", "100"], [self.directory],
+                     ["--make-lifts", new]):
+            with self.subTest(more=more), quiet(), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stopped:
+                    bm.main(["--make-shows", new, *more])
                 self.assertEqual(stopped.exception.code, 2)
                 self.assertIn("makes a world and goes with nothing else",
                               err.getvalue())

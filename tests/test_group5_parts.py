@@ -140,8 +140,13 @@ class LecternPartTests(unittest.TestCase):
                                      {"contents": held, "reader": reader})
 
     def test_the_kinds_and_the_classes(self):
-        self.assertEqual(PART_KINDS[-3:], ("lectern", "bulb", "painting"),
+        start = PART_KINDS.index("lectern")
+        self.assertEqual(PART_KINDS[start:start + 3],
+                         ("lectern", "bulb", "painting"),
                          "appended after water, in the design's order")
+        self.assertEqual(PART_KINDS[start - 1], "water")
+        self.assertEqual(PART_KINDS[start + 3:], ("note",),
+                         "group 8's note, appended after them")
         self.assertEqual(parts._CONTENTS_CLASSES["LecternBlock"], "lectern")
         self.assertEqual(parts._PART_CLASSES["CopperBulbBlock"], "bulb")
         self.assertNotIn("CopperBulbBlock", parts._READERS_PLANNED,

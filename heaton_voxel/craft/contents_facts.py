@@ -76,6 +76,7 @@ ENTITY_KINDS: tuple = (
 #: The item components a stack carries.
 COMPONENTS: tuple = (
     'minecraft:custom_name',
+    'minecraft:fireworks',
     'minecraft:writable_book_content',
     'minecraft:written_book_content',
 )

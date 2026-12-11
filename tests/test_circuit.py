@@ -687,8 +687,9 @@ class ConstructionTests(unittest.TestCase):
         ``slime`` and ``honey``, whose circuits are the motion rigs'
         (``rigs.motion_cases()``) and the retractable bridge's, and group
         1's ``observer`` and ``detector``, group 2's ``trapdoor``, group
-        3's ``water`` and group 5's ``bulb``, ``lectern`` and ``painting``
-        (the jeb door's, the book key's and the painting door's), whose
+        3's ``water``, group 5's ``bulb``, ``lectern`` and ``painting``
+        (the jeb door's, the book key's and the painting door's) and group
+        8's ``note`` (the note sequencer's), whose
         circuits are the catalog slices built on them, so that no sample's
         layout or schematic moves -- a tiled and a joined circuit,
         an items net, and a circuit holding block entities and one holding
@@ -712,7 +713,7 @@ class ConstructionTests(unittest.TestCase):
                          set(PART_KINDS) - {"found", "piston", "slime",
                                             "honey", "observer", "detector",
                                             "trapdoor", "water", "lectern",
-                                            "bulb", "painting"})
+                                            "bulb", "painting", "note"})
         self.assertIsInstance(SAMPLES["repeater chain"].provenance, Tiled)
         self.assertIsInstance(SAMPLES["switch and lamp"].provenance, Joined)
         self.assertEqual([net.kind for net in SAMPLES["containers"].nets],

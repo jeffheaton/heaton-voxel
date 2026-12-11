@@ -129,10 +129,12 @@ three.
 ``CaneFarm`` answers "sugar cane, bamboo", which names it, for sugar cane
 alone, at 1, 2 and 3 columns, its scenarios ``harvest`` at each count and
 ``staggered`` at 2 and 3, the cane grown by the bench's growth step;
-bamboo is not built -- the row's "bamboo" is left to a rule of its own,
-which the program has not planned. ``GourdFarm`` answers "melon, pumpkin",
-which names it, for a pumpkin and for a melon each at 1, 2 and 3 units,
-the fruit grown by the same step until the stem has fruited; the row's
+``CaneFarm`` builds no bamboo -- the row's "bamboo" is left to a rule of
+its own, ``BambooFarm``, which the later track's group 8 adds below.
+``GourdFarm``
+answers "melon, pumpkin", which names it, for a pumpkin and for a melon
+each at 1, 2 and 3 units, the fruit grown by the same step until the stem
+has fruited; the row's
 depth is the plan's "F" and the entry's ``"F (tiled)"``, since the farm is
 built tiled and the row's text stays the plan's. Its pumpkin verdicts show
 the chest holding exactly one pumpkin a fruit; its melon verdicts show
@@ -377,6 +379,72 @@ observer's pulse: so it is written only at ``run`` or ``tiled``, and
 ``proof="static"`` refuses it. :data:`ANSWERS` gains nothing for it: its
 row names its class.
 
+The later track's group 8 adds ``NoteSequencer``, in the module
+``music`` and the family ``notes``, which answers "note block music",
+whose row names it: a floor lever and one line of repeaters in which every
+note block is a block of the line, up to three notes a beat, each over the
+block that gives its instrument; pull the lever and the tune plays once,
+push it back and it re-arms in silence. Its one sample is the rule's own
+:attr:`~.music.NoteSequencer.SAMPLE`, an original figure of eight beats,
+cased in stone, which its entry names as ``Own("SAMPLE")`` (:class:`Own`),
+since the catalog imports no rule; its cases are the tune and its twin,
+the line with the repeater before beat 4 turned round, so that beat and
+every one after it never play. Its entry's depth is the row's, "F for
+timing; sound is unobservable": the game is asked the tick each note block
+is powered after the pull and unpowered after the push back, and nothing
+here hears a note. It holds no dust and no piston, so one copy an
+execution covers every site. Every cell is a family the static model
+judges, the note block among them, so the sample is written at ``run`` and
+any other tune at ``proof="static"``. It gets no ``read``, as no rule of
+the program has one, though :data:`READ_RULES`, the plan's text, lists it.
+:data:`ANSWERS` gains nothing for it: its row names its class.
+
+The same group adds ``FireworkShow``, in the module ``fireworks`` and the
+family ``shows``, which answers "fireworks displays", whose row names it:
+the sequencer's spine (:mod:`.sequence`) with dispensers firing up in
+place of note blocks, each written holding firework rockets whose
+fireworks component says the burst. Its one sample is the
+rule's own :attr:`~.fireworks.FireworkShow.SAMPLE`, five volleys of ten
+dispensers cased in stone, named ``Own("SAMPLE")`` too, since its rockets
+are contents values the catalog cannot spell; its cases are the show and
+its twin, the line with the repeater before volley 3 turned round, so that
+volley and every one after it never fire. The game is asked, on each of
+two pulls, the tick each dispenser is triggered and the tick it holds one
+rocket fewer, 4 later; the rockets in the air are not counted, since no
+scenario step counts an entity that is not an item. No dust and no
+piston: one copy an execution covers every site. The sample is written at
+``run`` and any other show at ``proof="static"``. :data:`ANSWERS` gains
+nothing for it: its row names its class.
+
+The same group adds ``BambooFarm``, in the module ``bamboo``
+and the family ``bamboos``, which answers "sugar cane, bamboo" for bamboo,
+beside ``CaneFarm``: a row of plain pistons over a row of bamboo stalks
+capped two high, every piston fired at once by one floor lever's dust line
+lying on glass, each arm cutting one piece a column into a drop shaft over
+one line of hoppers to a chest. The row names ``CaneFarm`` alone and its
+text does not move, so :data:`ANSWERS` records ``BambooFarm`` as that
+row's ``CaneFarm``, and the row is answered by the two together; ``row``
+finds it by either name. It is built as a tiling of one unit of two
+columns, its samples the rule's :attr:`~.bamboo.BambooFarm.UNITS`, 1, 2, 3
+and 7 units cased in stone: the units are alike but for the strength of
+the dust over them, so the far end, 7, the most one lever's line carries
+(:attr:`~.bamboo.BambooFarm.MOST`), is a run sample and not argued, and
+4, 5 and 6 are ``tiled``. Each sample's cases are the rule's own
+``cases()``: the farm asked ``harvest``, three rounds of growing and
+cutting with a pose of every arm out and home in each round, and at 1
+unit alone its twin, its line one dust short of the lever, asked
+``twin_scenarios()``, the same steps less the six poses, since a twin's
+arms never move and a pose would show the stalk's growth with no piston
+seen to travel, which gate 8 refuses. Its dust makes every case
+positional, and the ``Grow`` in its scenario makes each judged on its
+assertions alone. ``proof="static"`` writes it at 1 unit only: from 2
+units the static check cannot judge a net with another piston of the
+machine's in it, so it is written only at ``run`` or ``tiled``. The farm
+fired by an observer watching each stalk, which the row's request first
+suggested, was measured by the group's prototype -- a piece lost about
+once in 1,940 harvests, since an observer cannot watch the cell its own
+arm cuts and the second piece falls onto the arm -- and is not built.
+
 :data:`ANSWERS` is where a written rule answers a row that writes it under
 another name: :data:`CATALOG` is the plan's text and does not move, so a
 class a row does not name says there which of the row's expressions it is,
@@ -385,6 +453,13 @@ and :func:`row` finds the class by it.
 :data:`UNPROVEN` is a requested rule the game has not passed, refused by
 name, with its last trace. A row goes there only by the owner's decision,
 recorded with the date and in the owner's words; none has.
+
+:class:`Own` names, in a sample's keyword arguments, a value its rule
+holds as a class attribute -- ``Own("SAMPLE")`` -- which :func:`samples`
+reads off the class when it builds the sample: a value such as a stack of
+firework rockets is made of the judged tier's contents, which the catalog
+does not import, and a value spelled twice could drift from the one the
+rule's tests hold.
 
 :data:`READ_RULES` are the rules the plan gives a ``read``;
 :data:`OPTIONAL_BLOCKS`, the building blocks dropped if their first rig
@@ -404,8 +479,9 @@ from ....nbt import NBTError
 from .stock import SORTED_FIRST, SORTED_SECOND, SORTED_THIRD
 
 __all__ = ["ANSWERS", "CATALOG", "CATEGORIES", "CatalogRow", "DEPTHS",
-           "OPTIONAL_BLOCKS", "PHASES", "READ_RULES", "RULES", "RuleEntry",
-           "UNPROVEN", "Unproven", "row", "rows", "rule_class", "samples"]
+           "OPTIONAL_BLOCKS", "Own", "PHASES", "READ_RULES", "RULES",
+           "RuleEntry", "UNPROVEN", "Unproven", "row", "rows", "rule_class",
+           "samples"]
 
 #: The plan's six categories of request, in its order.
 CATEGORIES = ("Doors and gates", "Item transport and sorting", "Farms",
@@ -578,6 +654,17 @@ OPTIONAL_BLOCKS = ("ComparatorClock", "ObserverClock", "Link.torch_ladder",
                    "Link.wall_column")
 
 
+class Own(NamedTuple):
+    """A sample's keyword argument that is a class attribute of its rule,
+    by name: ``("tune", Own("SAMPLE"))`` builds the sample with
+    ``tune=NoteSequencer.SAMPLE``. :func:`samples` reads it off the class
+    as it builds the sample, so the catalog names the value without
+    importing the rule or spelling the value again."""
+
+    #: The attribute's name: ``"SAMPLE"``.
+    name: str
+
+
 class RuleEntry(NamedTuple):
     """A rule written so far, as the probe and the writer reach it."""
 
@@ -589,7 +676,8 @@ class RuleEntry(NamedTuple):
     #: Its verdict fixture: ``fixtures/machines/<family>.json``.
     family: str
     #: Each sample instance the probe builds, as its keyword arguments
-    #: ``((keyword, value), ...)``.
+    #: ``((keyword, value), ...)``; a value that is an :class:`Own` is the
+    #: rule's class attribute of that name.
     samples: tuple
     #: As :attr:`CatalogRow.depth`.
     depth: str
@@ -729,6 +817,16 @@ RULES = (
               tuple((("length", length), ("casing", "minecraft:stone"))
                     for length in (8, 12, 16)), "F (tiled)",
               ("piston bolts",)),
+    RuleEntry("NoteSequencer", "music", "notes",
+              ((("tune", Own("SAMPLE")), ("casing", "minecraft:stone")),),
+              "F for timing; sound is unobservable", ("note block music",)),
+    RuleEntry("FireworkShow", "fireworks", "shows",
+              ((("volleys", Own("SAMPLE")), ("casing", "minecraft:stone")),),
+              "F", ("fireworks displays",)),
+    RuleEntry("BambooFarm", "bamboo", "bamboos",
+              tuple((("count", count), ("casing", "minecraft:stone"))
+                    for count in (1, 2, 3, 7)), "F (tiled)",
+              ("sugar cane, bamboo",)),
 )
 
 #: A written rule's class where a row of the plan writes it under another
@@ -740,6 +838,7 @@ ANSWERS = MappingProxyType({
     "PistonDoor3": ("PistonDoor(3,3)",),
     "PistonDoor4": ("PistonDoor(4,4)",),
     "CombinationLock": ("FrameLock",),
+    "BambooFarm": ("CaneFarm",),
 })
 
 
@@ -850,6 +949,33 @@ def rule_class(entry: RuleEntry) -> type:
 
 def samples(entry: RuleEntry) -> tuple:
     """Each sample instance of a :class:`RuleEntry`'s rule, built from its
-    keyword arguments, in the entry's order."""
+    keyword arguments, in the entry's order, each :class:`Own` among them
+    read off the rule's class. An ``NBTError`` names an :class:`Own` that
+    is no public data attribute of the class: one it does not hold, a
+    private name, or a method, a class or a descriptor."""
     rule = rule_class(entry)
-    return tuple(rule(**dict(sample)) for sample in entry.samples)
+    return tuple(rule(**{keyword: _own(entry, rule, value)
+                         for keyword, value in sample})
+                 for sample in entry.samples)
+
+
+def _own(entry: RuleEntry, rule: type, value):
+    """``value`` as a sample of ``rule`` is built with it: an
+    :class:`Own`'s attribute of the class, anything else as it is. The
+    attribute must be a public name holding data, so a method, a nested
+    class, a slot or a property is refused here, naming the entry, rather
+    than handed to the rule to refuse in its own words."""
+    if not isinstance(value, Own):
+        return value
+    name = value.name
+    if not isinstance(name, str) or not name.isidentifier() \
+            or not hasattr(rule, name):
+        raise NBTError(f"rule {entry.rule!r} names a sample value "
+                       f"{value!r}, which is no attribute of its class")
+    found = getattr(rule, name)
+    if name.startswith("_") or callable(found) \
+            or hasattr(type(found), "__get__"):
+        raise NBTError(f"rule {entry.rule!r} names a sample value "
+                       f"{value!r}, which is no public data attribute of "
+                       f"its class")
+    return found

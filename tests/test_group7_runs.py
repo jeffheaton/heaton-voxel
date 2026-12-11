@@ -860,10 +860,12 @@ class PlayTests(unittest.TestCase):
     nothing."""
 
     def test_the_play_table_keeps_its_eighteen_entries(self):
-        """``proven.PLAYED`` holds the eighteen entries group 5 left, and
-        every block any passing record of the three families played is in
-        the table with what it played."""
-        self.assertEqual(len(proven.PLAYED), 18)
+        """``proven.PLAYED`` holds the eighteen entries group 5 left, besides
+        those groups after this one added (``group3.PLAYED_LATER`` less the
+        bulb, which is group 5's), and every block any passing record of the
+        three families played is in the table with what it played."""
+        later = group3.PLAYED_LATER - {"minecraft:waxed_copper_bulb"}
+        self.assertEqual(len(set(proven.PLAYED) - later), 18)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         played: dict = {}

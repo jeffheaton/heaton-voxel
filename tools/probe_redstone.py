@@ -247,7 +247,31 @@ written as SNBT and no Java changed:
   ``hasNeighborSignal`` and what a comparator reads from each side, and
   never its neighbor update, which the run counts by the pose the model
   gives it -- rising, falling or resting -- and prints
-  (:data:`BULB_UNASKED`), refusing where the model cannot say.
+  (:data:`BULB_UNASKED`), refusing where the model cannot say;
+* ``note_update`` -- 4,096 cells, 1,024 balls of radius 2 with a note block
+  at the center (:func:`note_update_case`), every other one quiet beside it
+  (:data:`NOTE_QUIET`), the cell over it a head, air or a block
+  (:data:`NOTE_OVER`) and the cell under it an instrument's block, a head
+  or air (:data:`NOTE_BELOW`), in all four of its ``powered`` and its
+  ``instrument`` the one those give it or another (:data:`NOTE_POSES`);
+  asked of the center its six shape updates and ``hasNeighborSignal``,
+  and its neighbor update only where the model reads it at rest: where
+  ``powered`` would move, ``NoteBlock.neighborChanged`` writes it through
+  ``Level.setBlockAndUpdate``, which the grid does not answer, and a rise
+  whose stored instrument is a head's, or under air, sounds the note first
+  through ``Level.blockEvent``, which it refuses, so neither is asked; the
+  run counts the cases at rest,
+  rising and falling by the model's reading, prints the three
+  (:data:`NOTE_UNASKED`), and refuses before asking anything where they do
+  not sum to the cases or match the draw, or where either ``powered`` pose
+  rests in fewer than a quarter of that pose's own cells (:func:`note_faults`);
+* ``note_settle`` -- 256 circuits (:func:`note_circuit`), each a floor
+  lever, dust, and a repeater powering a note block on an instrument's
+  block, a second note block beside it reading it, a repeater behind it
+  reading it -- one time in five turned round -- and a lamp, at three
+  configurations a circuit: at rest, the lever thrown, and a twin, the
+  lamp flipped, never a note block, since a note block away from rest is a
+  pose the grid does not answer.
 
 Never asked, and held instead by the premises and by the game runs of the
 rules built on them: a trapdoor's neighbor update where it moves ``open``,
@@ -258,7 +282,10 @@ its dimension type, which the grid refuses as a world read) and an
 observer's own ``tick`` (it takes a ``ServerLevel``); a lectern's own
 ``tick``, ``signalPageChange`` and ``changePowered``, the pulse a page
 turn sends; and a copper bulb's ``neighborChanged``, ``onPlace`` and
-``checkAndFlip`` (:data:`GROUP5_PREMISES`).
+``checkAndFlip`` (:data:`GROUP5_PREMISES`); a note block's neighbor
+update where it writes ``powered``, which happens in the tick of the update
+with no tick scheduled, its ``playNote`` and its ``triggerEvent``
+(:data:`GROUP8_PREMISES`).
 
 **Agreement or nothing.** Every answer of every case is compared token for
 token (gate 1); the first 20 disagreements are printed with the case's
@@ -280,7 +307,7 @@ again byte for byte, and written atomically.
 
 **Every sweep stands as committed** (gate 4). While the game asked is the
 one the fixture the run would replace was asked of (``--out``,
-``fixtures/redstone.json`` unless told), each of the seventeen sweeps
+``fixtures/redstone.json`` unless told), each of the nineteen sweeps
 (:data:`HELD_SWEEPS`) must come out as that fixture holds it -- its record
 (seed, counts, the ``inputs`` and ``answers`` digests, strata) and every
 committed case read back -- or nothing is written (exit 1), the sweep and
@@ -298,8 +325,9 @@ fifteen it judged when they were, the two that ask of the sensors by
 :data:`GROUP2_FAMILIES`, with the phase 1 six in a settle circuit
 (:data:`TRAPDOOR_FAMILIES`), and the three that ask of the lectern and the
 bulb by :data:`GROUP5_FAMILIES` and :data:`LECTERN_FAMILIES`, what a
-comparator reads drawn by :data:`COMMITTED_ANALOG_RULES`; so a family the
-model gains moves none of them. A
+comparator reads drawn by :data:`COMMITTED_ANALOG_RULES`, and the two that
+ask of the note block by :data:`GROUP8_FAMILIES` and :data:`NOTE_FAMILIES`;
+so a family the model gains moves none of them. A
 fixture there of another game holds nothing (a new game may move any
 answer), and neither does no fixture; one that cannot be read, or that is
 the game's own and does not read back, refuses the run, since a gate that
@@ -354,7 +382,9 @@ from heaton_voxel.craft.block_facts import (  # noqa: E402
     classes_of,
     facts,
     footing,
+    instrument_of,
     mechanics,
+    works_above_note_block,
 )
 from heaton_voxel.craft.block_registry import properties_of  # noqa: E402
 from heaton_voxel.craft.noise import cell_hash  # noqa: E402
@@ -403,7 +433,8 @@ SWEEP_IDS = {"hand": None, "wire_shape": 1, "signal": 2, "update": 3, "settle": 
              "hand_items": None, "analog": 5, "item_update": 6, "containers": 7,
              "item_settle": 8, "sensor_update": 9, "sensor_settle": 10,
              "trapdoor_update": 11, "trapdoor_settle": 12, "lectern_analog": 13,
-             "lectern_settle": 14, "bulb_update": 15}
+             "lectern_settle": 14, "bulb_update": 15, "note_update": 16,
+             "note_settle": 17}
 
 #: How many cases each drawn sweep has; for a settle sweep, how many
 #: circuits.
@@ -411,7 +442,8 @@ COUNTS = {"wire_shape": 19081, "signal": 8192, "update": 16384, "settle": 512,
           "analog": 4096, "item_update": 4096, "containers": 2048, "item_settle": 256,
           "sensor_update": 4096, "sensor_settle": 256,
           "trapdoor_update": 4096, "trapdoor_settle": 256,
-          "lectern_analog": 2400, "lectern_settle": 256, "bulb_update": 4096}
+          "lectern_analog": 2400, "lectern_settle": 256, "bulb_update": 4096,
+          "note_update": 4096, "note_settle": 256}
 
 #: How many cases of each sweep the committed sample keeps (for a settle
 #: sweep, circuits, with all their configurations): tuned to the suite's
@@ -420,7 +452,8 @@ CAPS = {"wire_shape": 256, "signal": 256, "update": 512, "settle": 12,
         "analog": 64, "item_update": 96, "containers": 40, "item_settle": 3,
         "sensor_update": 100, "sensor_settle": 30,
         "trapdoor_update": 96, "trapdoor_settle": 12,
-        "lectern_analog": 100, "lectern_settle": 60, "bulb_update": 80}
+        "lectern_analog": 100, "lectern_settle": 60, "bulb_update": 80,
+        "note_update": 80, "note_settle": 24}
 
 #: How many circuits a settle sweep may keep where its cap does not cover
 #: every feature: ``item_settle``'s three are raised as far as five, and
@@ -3581,6 +3614,384 @@ def lectern_settle_cases(number: int) -> tuple:
     return tuple(out)
 
 
+# --------------------------------------------------------------------------
+# The note block sweeps
+# --------------------------------------------------------------------------
+
+#: The class the two note block sweeps add to what they classify their
+#: cells by, written out here as the other sweeps' tables are, never read
+#: from the model's: the note block, which reads a signal and gives none,
+#: a conductor all the same.
+GROUP8_FAMILIES = MappingProxyType({"NoteBlock": "note"})
+
+#: What a ``note_settle`` configuration asks of: the six classes of phase
+#: 1, whose blocks its line lays, and the note block.
+NOTE_FAMILIES = MappingProxyType({**PHASE1_FAMILIES, **GROUP8_FAMILIES})
+
+NOTE = "minecraft:note_block"
+
+#: One block of each instrument a note block takes from the block under it
+#: (``NoteBlock.setInstrument``; javap, 26.4), in the design's order: the
+#: twenty that do not work above a note block, each read by
+#: ``block_facts.instrument_of`` -- dirt harp, stone basedrum, oak planks
+#: bass, sand snare, glass hat, gold bell, clay flute, packed ice chime,
+#: white wool guitar, bone block xylophone, iron iron_xylophone, soul sand
+#: cow_bell, pumpkin didgeridoo, emerald bit, hay banjo, glowstone pling,
+#: and the four waxed coppers the four trumpets.
+NOTE_UNDER = ("minecraft:dirt", "minecraft:stone", "minecraft:oak_planks",
+              "minecraft:sand", "minecraft:glass", "minecraft:gold_block",
+              "minecraft:clay", "minecraft:packed_ice", "minecraft:white_wool",
+              "minecraft:bone_block", "minecraft:iron_block", "minecraft:soul_sand",
+              "minecraft:pumpkin", "minecraft:emerald_block", "minecraft:hay_block",
+              "minecraft:glowstone", "minecraft:waxed_copper_block",
+              "minecraft:waxed_exposed_copper", "minecraft:waxed_weathered_copper",
+              "minecraft:waxed_oxidized_copper")
+
+#: The seven heads, each a block whose instrument works above a note block
+#: (``worksAboveNoteBlock``): over one, it gives the note block its own;
+#: under one, the harp.
+NOTE_HEADS = ("minecraft:skeleton_skull", "minecraft:wither_skeleton_skull",
+              "minecraft:zombie_head", "minecraft:creeper_head", "minecraft:dragon_head",
+              "minecraft:piglin_head", "minecraft:player_head")
+
+#: The blocks a note settle circuit stands over a note block besides air
+#: and a head: none gives an instrument from above.
+NOTE_LIDS = (STONE, GLASS, "minecraft:white_wool", "minecraft:oak_planks")
+
+#: A note update case's ``(powered, tuned)`` by ``index % 4``: its
+#: ``powered`` stored false or true, its ``instrument`` the one the blocks
+#: above and below give it or another.
+NOTE_POSES = ((False, True), (True, True), (False, False), (True, False))
+
+#: What stands over a note update case's note block, by weight: air, a
+#: head, a block of :data:`NOTE_UNDER`, or a cell of the signal pool.
+NOTE_OVER = (("air", 35), ("head", 25), ("block", 20), ("pool", 20))
+#: What stands under it, by weight: a block of :data:`NOTE_UNDER`, a head,
+#: air, or a cell of the signal pool.
+NOTE_BELOW = (("block", 55), ("head", 15), ("air", 10), ("pool", 20))
+
+#: How many times in a hundred a quiet note neighborhood -- every odd one --
+#: puts one of :data:`BULB_QUIET_BLOCKS` beside its note block on each of
+#: its four sides rather than drawing as the others do, as a quiet bulb
+#: neighborhood does, so that its note block rests unpowered in a fair share
+#: of the sweep as well as powered.
+NOTE_QUIET = 85
+
+#: What a run prints of the note update sweep's neighbor updates: asked
+#: only where the model reads the note block at rest, its stored
+#: ``powered`` what reaches it. Where it is not, ``NoteBlock.neighborChanged``
+#: (javap, 26.4, 0-59) writes ``powered`` through ``Level.setBlockAndUpdate``,
+#: which the grid does not answer, and a rise whose stored instrument is a
+#: head's, or under air, sounds the note first (``playNote`` 0-37: the
+#: stored ``instrument``'s ``worksAboveNoteBlock``, else the cell over it
+#: ``isAir``), through ``Level.blockEvent``, which the grid refuses a line
+#: earlier; so neither is asked, and the write is held by the premises and
+#: by the ``notes`` family's game run.
+NOTE_UNASKED = ("note_update: {cases} cases, {resting} asked their neighbor update, "
+                "where the model reads them at rest; {rising} rise and {falling} fall, "
+                "left unasked: NoteBlock.neighborChanged writes powered through "
+                "Level.setBlockAndUpdate, which the grid does not answer, and a rise "
+                "whose stored instrument is a head's, or under air, is refused a line "
+                "earlier, at blockEvent; held by "
+                "the premises and by the notes game run")
+
+#: The share of a ``powered`` pose's cells a note update sweep must find at
+#: rest, below which a run refuses (:func:`note_faults`): a quarter of that
+#: pose's own cells, 512 of the 2,048 each, not of the whole sweep -- half the
+#: sweep always rests, so a quarter of every cell would ask the two poses to
+#: rest exactly half and half.
+NOTE_REST_SHARE = 4
+
+
+def _given_instrument(over, under) -> str:
+    """The instrument the blocks over and under a note block give it, read
+    from the generated facts as ``NoteBlock.setInstrument`` reads them
+    (javap, 26.4, 0-81): the block over it's where that works above a note
+    block (a head), else the block under it's, or the harp where that one
+    works above. A cell that is None is air. Written here, not read from
+    the model, so the cases a sweep draws do not move with the model."""
+    over = _state(AIR) if over is None else over
+    under = _state(AIR) if under is None else under
+    if works_above_note_block(over.name):
+        return instrument_of(over.name)
+    if works_above_note_block(under.name):
+        return "harp"
+    return instrument_of(under.name)
+
+
+def _note(instrument: str, note: int, powered: bool) -> BlockState:
+    return _state(f"{NOTE}[instrument={instrument},note={note},"
+                  f"powered={str(powered).lower()}]")
+
+
+def _note_cell(dice: Dice, pools: Pools, weights) -> BlockState:
+    """The cell over or under a note update case's note block, by
+    ``weights`` (:data:`NOTE_OVER` or :data:`NOTE_BELOW`)."""
+    kind = weights[dice.weighted([weight for _kind, weight in weights])][0]
+    if kind == "air":
+        return _state(AIR)
+    if kind == "head":
+        return dice.pick(every_state(dice.pick(NOTE_HEADS)))
+    if kind == "block":
+        return dice.pick(every_state(dice.pick(NOTE_UNDER)))
+    return _sensor_draw(dice, pools, far=False)
+
+
+def _note_rests(cells: dict, tiles) -> bool | None:
+    """Whether the model reads the note block at the center of ``cells`` at
+    rest: what reaches it (``redstone.powered``) its stored ``powered``.
+    None where the model cannot say."""
+    signal = redstone.powered(PlanView.of(cells, block_entities=tiles), O)
+    if isinstance(signal, redstone.Unknown):
+        return None
+    return signal == (cells[O].properties["powered"] == "true")
+
+
+def note_update_case(index: int, pools: Pools) -> Generated:
+    """A note block at the center of a ball of radius 2: the neighborhood
+    ``index // 4`` drawn as a bulb update ball is, its four horizontal
+    neighbors from :data:`BULB_BESIDE_BLOCKS` 60 times in a hundred and from
+    the signal pool otherwise -- in every odd neighborhood each first,
+    :data:`NOTE_QUIET` times in a hundred, one of :data:`BULB_QUIET_BLOCKS`
+    -- the cell over it by :data:`NOTE_OVER` and the cell under it by
+    :data:`NOTE_BELOW`, the rest of the ball from the signal pool; its
+    ``note`` drawn, and in each of :data:`NOTE_POSES` by ``index % 4``: its
+    ``powered``, and its ``instrument`` the one the blocks above and below
+    give it (:func:`_given_instrument`) or another drawn. Asked of the
+    center its six shape updates and ``hasNeighborSignal`` at every cell,
+    and its neighbor update only where the model reads it at rest
+    (:func:`_note_rests`): the grid answers no other (:data:`NOTE_UNASKED`).
+    Every block that holds a block entity -- a head's skull among them --
+    is given its bare tile."""
+    neighborhood, pose = divmod(index, len(NOTE_POSES))
+    dice = Dice(SWEEP_IDS["note_update"], neighborhood)
+    powered, tuned = NOTE_POSES[pose]
+    note = dice.below(25)
+    over = _note_cell(dice, pools, NOTE_OVER)
+    under = _note_cell(dice, pools, NOTE_BELOW)
+    cells = {STEP["up"]: over, STEP["down"]: under}
+    quiet = neighborhood % 2 == 1
+    for side in HORIZONTAL:
+        if quiet and dice.below(100) < NOTE_QUIET:
+            cells[STEP[side]] = _state(dice.pick(BULB_QUIET_BLOCKS))
+        elif dice.below(100) < SENSOR_BESIDE:
+            cells[STEP[side]] = _bulb_beside(dice)
+        else:
+            cells[STEP[side]] = _sensor_draw(dice, pools, far=False)
+    for offset in BALL2:
+        if offset != O and offset not in cells:
+            cells[offset] = _sensor_draw(dice, pools, far=sum(map(abs, offset)) == 2)
+    given = _given_instrument(over, under)
+    stale = dice.pick(tuple(value for value in properties_of(NOTE)["instrument"]
+                            if value != given))
+    cells[O] = _note(given if tuned else stale, note, powered)
+    laid = _laid(cells)
+    tiles = _tiles_for(dice, pools, laid, {}, fill=False) or None
+    asks = [*(f"shape:{side}" for side in SIDES), "has"]
+    if _note_rests(laid, tiles):
+        asks.append("neighbor")
+    return Generated("note_update", index, O, laid, tuple(asks), tiles=tiles)
+
+
+def note_poses(updates) -> dict:
+    """How many note update cases the model reads at rest, rising and
+    falling: ``{"resting": n, "rising": n, "falling": n, "unknown": n}``."""
+    found = {"resting": 0, "rising": 0, "falling": 0, "unknown": 0}
+    for made in updates:
+        signal = redstone.powered(PlanView.of(made.cells, block_entities=made.tiles), O)
+        stored = made.cells[O].properties["powered"] == "true"
+        if isinstance(signal, redstone.Unknown):
+            found["unknown"] += 1
+        elif signal == stored:
+            found["resting"] += 1
+        else:
+            found["rising" if signal else "falling"] += 1
+    return found
+
+
+def note_faults(updates) -> list:
+    """What is wrong with a note update sweep's draw, one line each, which
+    refuses a run before the game is asked: a case whose center the model
+    cannot read; a case asking its neighbor update where the model reads it
+    changing, or not asking it where the model reads it at rest; the
+    rising, falling and resting counts (:func:`note_poses`) not summing to
+    the cases, or not matching the draw -- every rise stored unpowered,
+    every fall stored powered, the two ``powered`` poses half the cases
+    each; and either pose found at rest in fewer than a quarter of that
+    pose's own cells (:data:`NOTE_REST_SHARE`)."""
+    faults = []
+    stored = {False: 0, True: 0}
+    resting = {False: 0, True: 0}
+    counted = {"resting": 0, "rising": 0, "falling": 0, "unknown": 0}
+    for made in updates:
+        pose = made.cells[O].properties["powered"] == "true"
+        stored[pose] += 1
+        rests = _note_rests(made.cells, made.tiles)
+        if rests is None:
+            counted["unknown"] += 1
+            faults.append(f"note_update {made.index}: the model cannot say whether its "
+                          f"note block is powered")
+            continue
+        if rests:
+            counted["resting"] += 1
+            resting[pose] += 1
+        else:
+            counted["falling" if pose else "rising"] += 1
+        if rests != ("neighbor" in made.asks):
+            faults.append(
+                f"note_update {made.index}: its neighbor update is "
+                f"{'asked' if 'neighbor' in made.asks else 'left unasked'}, where the "
+                f"model reads it {'at rest' if rests else 'changing'}")
+    if counted != note_poses(updates):
+        faults.append(f"note_update: the poses counted case by case, {counted}, are not "
+                      f"the poses note_poses counts, {note_poses(updates)}")
+    if sum(counted.values()) != len(updates):
+        faults.append(f"note_update: {sum(counted.values())} poses counted of "
+                      f"{len(updates)} cases")
+    if stored[False] != stored[True]:
+        faults.append(f"note_update: {stored[False]} cases stored unpowered and "
+                      f"{stored[True]} powered, where the draw stores each in half")
+    for pose, word in ((False, "unpowered"), (True, "powered")):
+        if resting[pose] * NOTE_REST_SHARE < stored[pose]:
+            faults.append(f"note_update: {resting[pose]} of its {stored[pose]} cases "
+                          f"stored {word} rest, fewer than a quarter of them")
+    return faults
+
+
+def _note_stratum(made: Generated, by_token: dict) -> str:
+    """A note update case's stratum: its ``powered``, whether a shape update
+    from below leaves its instrument, whether the game finds it powered,
+    and what stands over it and under it."""
+    props = made.cells[O].properties
+
+    def kind(cell) -> str:
+        state = made.cells.get(cell)
+        if state is None:
+            return "air"
+        return "a head" if works_above_note_block(state.name) else "a block"
+
+    return (f"{'powered' if props['powered'] == 'true' else 'unpowered'}, instrument "
+            f"{'as given' if by_token['shape:down'] == 'same' else 'stale'}, "
+            f"has {by_token['has']}, over it {kind(STEP['up'])}, under it "
+            f"{kind(STEP['down'])}")
+
+
+def _station(dice: Dice, cells: dict, tiles: dict, cell, kinds: set, word: str) -> None:
+    """A note block at ``cell`` of a note settle circuit, unpowered, its
+    ``note`` drawn: under it a block of :data:`NOTE_UNDER` or, one time in
+    seven, a head; over it air, a head or a block of :data:`NOTE_LIDS`; its
+    ``instrument`` the one they give it (:func:`_given_instrument`). A head
+    is given its bare tile. ``kinds`` gains what stands under it and over
+    it."""
+    x, y, z = cell
+    if dice.below(7) == 0:
+        under = dice.pick(every_state(dice.pick(NOTE_HEADS)))
+        kinds.add("under a head")
+    else:
+        under = _state(dice.pick(NOTE_UNDER))
+        kinds.add(f"under {instrument_of(under.name)}")
+    roll = dice.below(20)
+    if roll < 8:
+        over = None
+        kinds.add(f"{word} under air")
+    elif roll < 13:
+        over = dice.pick(every_state(dice.pick(NOTE_HEADS)))
+        kinds.add(f"{word} under a head")
+    else:
+        over = _state(dice.pick(NOTE_LIDS))
+        kinds.add(f"{word} under a block")
+    cells[(x, y - 1, z)] = under
+    if over is not None:
+        cells[(x, y + 1, z)] = over
+    for at, state in (((x, y - 1, z), under), ((x, y + 1, z), over)):
+        if state is not None and block_entity_of(state.name) is not None:
+            tiles[at] = _tile(_type_of(state.name))
+    cells[cell] = _note(_given_instrument(over, under), dice.below(25), False)
+
+
+def note_circuit(number: int):
+    """Note settle circuit ``number``, one line east along ``z = 0``: a
+    floor lever at ``x = 0``, none to three dust, a repeater facing the line's
+    way into a note block (:func:`_station`), which it powers strongly; a
+    second note block beside that one, north or south, which reads it; a
+    repeater behind the first reading it -- turned round one time in five,
+    so the lamp past it is never lit -- and a lamp. Every block stands on
+    stone but a note block, which stands on what gives its instrument.
+    ``(Circuit, tiles)``: each head's bare tile, or none."""
+    dice = Dice(SWEEP_IDS["note_settle"], number)
+    cells: dict = {(0, 0, 0): LEVER_OFF}
+    tiles: dict = {}
+    kinds: set = set()
+    x = 1
+    run = dice.below(4)
+    for step in range(run):
+        cells[(x + step, 0, 0)] = _dust(0)
+    x += run
+    kinds.add("dust before" if run else "lever beside")
+    delay = 1 + dice.below(4)
+    cells[(x, 0, 0)] = _repeater("west", delay=delay)
+    kinds.add(f"relay {delay}")
+    x += 1
+    _station(dice, cells, tiles, (x, 0, 0), kinds, "note")
+    _station(dice, cells, tiles, (x, 0, dice.pick((-1, 1))), kinds, "beside")
+    if dice.below(5) == 0:
+        cells[(x + 1, 0, 0)] = _repeater("east")
+        kinds.add("behind turned round")
+    else:
+        cells[(x + 1, 0, 0)] = _repeater("west", delay=1 + dice.below(4))
+        kinds.add("behind")
+    lamp = (x + 2, 0, 0)
+    cells[lamp] = LAMP
+    laid = _laid(_floored(cells))
+    spine = Spine((0, 0, 0), lamp, (lamp,), laid, frozenset(kinds))
+    ordered = {cell: tiles[cell] for cell in _ordered(tiles)}
+    return Circuit(number, (spine,), laid), ordered
+
+
+def note_settle_asks(cells: dict) -> tuple:
+    """Every cell of :data:`NOTE_FAMILIES`: its shape update from each side
+    and its neighbor update, cell by cell in ``(y, z, x)`` order."""
+    asks = []
+    for cell in _ordered(cells):
+        if _family_word(cells[cell], NOTE_FAMILIES) is None:
+            continue
+        at = _where(cell)
+        asks.extend(f"shape:{side}{at}" for side in SIDES)
+        asks.append(f"neighbor{at}")
+    return tuple(asks)
+
+
+@functools.lru_cache(maxsize=32)
+def note_settle_cases(number: int) -> tuple:
+    """Every configuration of note settle circuit ``number``, as cases, as
+    :func:`settle_cases` makes them: at rest, the model's settle of the
+    circuit as written; its lever thrown and settled again from rest, each
+    note block powered or not as the settle leaves it, at rest; and that
+    with the end lamp flipped, which the game must not find at rest -- the
+    lamp, never a note block, since a note block flipped away from rest is
+    a changing pose the grid does not answer."""
+    made, tiles = note_circuit(number)
+    spine = made.spines[0]
+    tiles = tiles or None
+    rest = _settled(PlanView.of(made.cells, block_entities=tiles), made.cells)
+    out = [Generated("note_settle", SETTLE_SLOTS * number, O, _laid(rest),
+                     note_settle_asks(rest), circuit=number, kind="rest",
+                     written=made.cells, loads=_readings(rest, spine.lamps), tiles=tiles)]
+    view = PlanView.of(rest, block_entities=tiles)
+    thrown = redstone.worked(rest[spine.lever])
+    active = _settled(view, rest, forced={spine.lever: thrown})
+    out.append(Generated("note_settle", SETTLE_SLOTS * number + 1, O, _laid(active),
+                         note_settle_asks(active), circuit=number, kind="worked",
+                         driver=spine.lever, loads=_readings(active, spine.lamps),
+                         tiles=tiles))
+    twin = {**active, spine.end: _flipped(active[spine.end])}
+    out.append(Generated("note_settle", SETTLE_SLOTS * number + 2, O, _laid(twin),
+                         note_settle_asks(twin), circuit=number, kind="twin",
+                         driver=spine.lever, lamp=spine.end,
+                         loads=_readings(twin, spine.lamps), tiles=tiles))
+    return tuple(out)
+
+
 def case(sweep: str, index: int, pools: Pools | None = None):
     """The case ``index`` of ``sweep``, made again from its index and the
     pools (:func:`make_pools`' where none are given): a :class:`Generated`,
@@ -3606,15 +4017,17 @@ _DRAWN = {"wire_shape": wire_shape_case, "signal": signal_case, "update": update
           "analog": analog_case, "item_update": item_update_case,
           "containers": containers_case, "sensor_update": sensor_update_case,
           "trapdoor_update": trapdoor_update_case, "lectern_analog": lectern_analog_case,
-          "bulb_update": bulb_update_case}
+          "bulb_update": bulb_update_case, "note_update": note_update_case}
 _CONFIGURATIONS = {"settle": settle_cases, "item_settle": item_settle_cases,
                    "sensor_settle": sensor_settle_cases,
                    "trapdoor_settle": trapdoor_settle_cases,
-                   "lectern_settle": lectern_settle_cases}
+                   "lectern_settle": lectern_settle_cases,
+                   "note_settle": note_settle_cases}
 #: Each settle sweep's circuit, as its grammar writes it, by number.
 _CIRCUITS = {"settle": circuit, "item_settle": item_circuit,
              "sensor_settle": sensor_circuit, "trapdoor_settle": trapdoor_circuit,
-             "lectern_settle": lambda number: lectern_circuit(number)[0]}
+             "lectern_settle": lambda number: lectern_circuit(number)[0],
+             "note_settle": lambda number: note_circuit(number)[0]}
 
 
 def sweep_cases(sweep: str, pools: Pools) -> tuple:
@@ -3694,6 +4107,22 @@ GROUP5_PREMISES = (
      ("neighborChanged", "onPlace", "checkAndFlip")),
 )
 
+#: The note block's methods among :data:`PREMISES`, which a fixture vendored
+#: before the two note sweeps does not digest: its neighbor update, which
+#: ``note_update`` asks only where it is at rest -- where ``powered`` moves,
+#: the update writes it through ``Level.setBlockAndUpdate``, in the tick of
+#: the update and with no tick scheduled, and a rise sounds the note first
+#: (``playNote``) through ``Level.blockEvent``, neither of which the grid
+#: answers (:data:`NOTE_UNASKED`); its shape update and ``setInstrument``,
+#: which both sweeps ask; and ``triggerEvent``, the sound's block event,
+#: which no sweep asks. So the write rests on these digests and on the
+#: ``notes`` family's game run, and a game update that moves any of them is
+#: named.
+GROUP8_PREMISES = (
+    ("net.minecraft.world.level.block.NoteBlock",
+     ("neighborChanged", "playNote", "updateShape", "setInstrument", "triggerEvent")),
+)
+
 #: The methods whose bytecode ``heaton_voxel.craft.redstone`` ports, by
 #: class and name: every overload of each is digested.
 PREMISES = (
@@ -3770,6 +4199,7 @@ PREMISES = (
     *SENSOR_PREMISES,
     *TRAPDOOR_PREMISES,
     *GROUP5_PREMISES,
+    *GROUP8_PREMISES,
 )
 
 
@@ -4053,7 +4483,7 @@ def check_cases(cases, game) -> list:
                         f"the hand case {made.name} expected {token} = {wanted}, the "
                         f"game answered {by_token[token]}: the expectation or the "
                         f"game changed; read the bytecode again")
-        elif made.sweep in ("settle", "sensor_settle", "trapdoor_settle"):
+        elif made.sweep in ("settle", "sensor_settle", "trapdoor_settle", "note_settle"):
             words = made.sweep.replace("_", " ")
             if made.kind == "stood":
                 for token, answer_ in by_token.items():
@@ -4218,6 +4648,8 @@ def stratum(made: Generated, said) -> str:
         return _lectern_stratum(made, by_token)
     if made.sweep == "bulb_update":
         return _bulb_stratum(made, by_token)
+    if made.sweep == "note_update":
+        return _note_stratum(made, by_token)
     if made.sweep == "containers":
         center = made.cells.get(O)
         chain = classes_of(center.name) if center is not None else ()
@@ -4441,12 +4873,13 @@ ENTITIES_WHY = ("none: every entity query answers an empty list, recorded where 
 #: The sweeps phase 1 vendored, in their order.
 PHASE1_SWEEPS = ("hand", "wire_shape", "signal", "update", "settle")
 
-#: The sweeps gate 4 holds, in their order: all seventeen, each as the
+#: The sweeps gate 4 holds, in their order: all nineteen, each as the
 #: fixture holds it while the game asked is the fixture's -- but a sweep of
 #: :data:`~fixtures.redstone_cases.NEW_SWEEPS` the fixture does not hold
 #: yet, which is said to be new. Each classifies its cells by a table
 #: written out here (:data:`PHASE1_FAMILIES`, :data:`PHASE2_FAMILIES`,
-#: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`, :data:`GROUP5_FAMILIES`),
+#: :data:`GROUP1_FAMILIES`, :data:`GROUP2_FAMILIES`, :data:`GROUP5_FAMILIES`,
+#: :data:`GROUP8_FAMILIES`),
 #: so a family the model gains moves none of them.
 HELD_SWEEPS = SWEEPS
 
@@ -4597,7 +5030,9 @@ def read_back(text: str) -> Redstone:
 #: detector's ticker and what it runs, a trapdoor's toggle by hand, its
 #: shape, the ladder's and the climb over one, a lectern's page turn and the
 #: tick that clears it, and the copper bulb's update, which acts only on a
-#: ``ServerLevel`` (:data:`BULB_UNASKED`). A digest of one that moves is held by no answer here, so
+#: ``ServerLevel`` (:data:`BULB_UNASKED`), and a note block's ``playNote`` and
+#: ``triggerEvent``, the sound a rise plays (:data:`NOTE_UNASKED`). A digest
+#: of one that moves is held by no answer here, so
 #: :func:`premise_changes` says the rules' game runs decide it, a prompt to
 #: read the bytecode again.
 UNASKED_PREMISES = frozenset({
@@ -4617,6 +5052,19 @@ UNASKED_PREMISES = frozenset({
     ("net.minecraft.world.level.block.CopperBulbBlock", "neighborChanged"),
     ("net.minecraft.world.level.block.CopperBulbBlock", "onPlace"),
     ("net.minecraft.world.level.block.CopperBulbBlock", "checkAndFlip"),
+    ("net.minecraft.world.level.block.NoteBlock", "playNote"),
+    ("net.minecraft.world.level.block.NoteBlock", "triggerEvent"),
+})
+
+
+#: The ported methods a sweep asks only in part, so that a digest of one that
+#: moves may have moved in the half no answer here holds: the note block's
+#: ``neighborChanged``, whose neighbor update ``note_update`` asks only where
+#: the note block rests, never the write of ``powered`` a change makes
+#: (:data:`NOTE_UNASKED`). :func:`premise_changes` says the sweep and the
+#: rules' game runs decide it, a prompt to read the bytecode again.
+PARTLY_ASKED_PREMISES = frozenset({
+    ("net.minecraft.world.level.block.NoteBlock", "neighborChanged"),
 })
 
 
@@ -4625,7 +5073,8 @@ def premise_changes(found: dict, path: str) -> list:
     fixture's, in words: informational, never a gate. A method the fixture
     does not digest is new to it, and one the run did not digest is gone;
     a method of :data:`UNASKED_PREMISES` is decided by the rules' game runs,
-    since no sweep asks it, and every other by the sweeps."""
+    since no sweep asks it, one of :data:`PARTLY_ASKED_PREMISES` by the
+    sweep and the game runs both, and every other by the sweeps."""
     try:
         with open(path, encoding="utf-8") as handle:
             committed = json.load(handle).get("premises", {})
@@ -4645,6 +5094,10 @@ def premise_changes(found: dict, path: str) -> list:
             if (owner, short_name) in UNASKED_PREMISES:
                 lines.append(f"{short} {what}: no sweep asks it, so the rules' "
                              f"game runs decide; read its bytecode again")
+            elif (owner, short_name) in PARTLY_ASKED_PREMISES:
+                lines.append(f"{short} {what}: the sweep asks it only in part, so "
+                             f"the sweep and the rules' game runs decide; read its "
+                             f"bytecode again")
             else:
                 lines.append(f"{short} {what}: the sweep decides")
     return lines
@@ -4865,6 +5318,16 @@ def main(argv=None) -> int:
         print(f"the model cannot say whether {bulbs['unknown']} bulb update centers are "
               f"powered, which the sweep draws so that it can; nothing asked",
               file=sys.stderr)
+        return 1
+    notes = by_sweep["note_update"]
+    poses = note_poses(notes)
+    print(NOTE_UNASKED.format(cases=len(notes), **poses))
+    noted = note_faults(notes)
+    if noted:
+        print(f"the note update sweep's draw is not what it must be, {len(noted)} "
+              f"faults; nothing asked", file=sys.stderr)
+        for fault in noted[:20]:
+            print(f"  {fault}", file=sys.stderr)
         return 1
     unasked = unasked_faults(updates)
     if unasked:

@@ -1,14 +1,17 @@
 """What a block or an entity holds, as values with no world in them: a stack
-of items (:class:`Stack`), a book a lectern holds (:class:`Book`), what one
-block entity holds (:class:`Contents`), and an item frame, a minecart or a
-painting in a cell (:class:`Occupant`, with :class:`Placed` for one read
-back).
+of items (:class:`Stack`), what a firework rocket carries
+(:class:`Fireworks`, its stars :class:`Star`), a book a lectern holds
+(:class:`Book`), what one block entity holds (:class:`Contents`), and an
+item frame, a minecart or a painting in a cell (:class:`Occupant`, with
+:class:`Placed` for one read back).
 
 Each value is immutable, hashable and picklable, and built by constructors
 named by what it holds::
 
     Stack("iron_ingot", 64)
     Stack("stick").named("Filter")
+    Stack("firework_rocket", 16, fireworks=Fireworks(
+        flight=2, stars=(Star("large_ball", ("red", "white")),)))
     Contents.hopper([Stack("iron_ingot", 64)], cooldown=0)
     Contents.furnace(input=Stack("raw_iron", 8), fuel=Stack("coal", 2))
     Contents.comparator(5)
@@ -50,6 +53,14 @@ game leaves one, open at a page the game would not move as it loads it
 26.3), or a writable one. What it reads is
 ``LecternBlockEntity.getRedstoneSignal``'s float32 arithmetic.
 
+**A rocket carries its fireworks** (:class:`Fireworks`, :class:`Star`): a
+flight of 1 to 3 and its stars, each a shape, the dyes' colors it bursts
+in and fades to, and whether it trails and twinkles -- every flight, shape
+and color the probe's cases read at every game, and nothing else. A stack
+writes the ``minecraft:fireworks`` component as the game's codec writes
+it, only where it differs from the rocket item's own default, flight 1
+and no star.
+
 **What a comparator reads** is the static model's arithmetic, the game's
 own float32 ``getRedstoneSignalFromContainer``
 (:func:`~heaton_voxel.craft.redstone.container_strength` and
@@ -90,6 +101,7 @@ from ..nbt import (
     TAG_COMPOUND,
     TAG_DOUBLE,
     TAG_FLOAT,
+    TAG_INT,
     NBTError,
     TagByte,
     TagByteArray,
@@ -119,9 +131,10 @@ from .item_registry import (
 from .redstone import OPPOSITE, STEP, _f32, container_strength, least_count
 
 __all__ = ["BOOK_PAGES", "Book", "CONTAINERS", "COMPONENTS", "Contents",
-           "ENTITY_KINDS", "FACINGS",
+           "ENTITY_KINDS", "FACINGS", "FIREWORK_COLORS", "FIREWORK_FLIGHTS",
+           "FIREWORK_SHAPES", "Fireworks",
            "KINDS", "MINECART_KINDS", "Occupant", "PAINTING_VARIANTS",
-           "Placed", "Stack",
+           "Placed", "ROCKET_STARS", "Stack", "Star",
            "container_signal", "entity_version_fault", "kind_of", "noun",
            "version_fault"]
 
@@ -159,14 +172,51 @@ ENTITY_KINDS = ("minecraft:chest_minecart", "minecraft:glow_item_frame",
                 "minecraft:hopper_minecart", "minecraft:item_frame", "minecraft:minecart",
                 "minecraft:painting")
 
-#: The item components a value here writes: a stack's name, and a book's
-#: content, written or writable (:class:`Book`).
-COMPONENTS = ("minecraft:custom_name", "minecraft:writable_book_content",
-              "minecraft:written_book_content")
+#: The item components a value here writes: a stack's name, a rocket's
+#: flight and stars (:class:`Fireworks`), and a book's content, written or
+#: writable (:class:`Book`).
+COMPONENTS = ("minecraft:custom_name", "minecraft:fireworks",
+              "minecraft:writable_book_content", "minecraft:written_book_content")
 
-#: The components a :class:`Stack` carries: its name, alone. A book's
-#: content is a :class:`Book`'s to write.
-_STACK_COMPONENTS = ("minecraft:custom_name",)
+#: The components a :class:`Stack` carries: its name, and a rocket's
+#: :class:`Fireworks`. A book's content is a :class:`Book`'s to write.
+_STACK_COMPONENTS = ("minecraft:custom_name", "minecraft:fireworks")
+
+#: The one component the contents table has read since its first run: a
+#: stack carrying any other is refused at ``nbt`` until
+#: ``contents_facts.COMPONENTS`` names it.
+_FIRST_READ = ("minecraft:custom_name",)
+
+#: The flights a rocket is written at: the three the game's crafting makes
+#: and the probe's cases read (``fixtures/contents_cases.py``). The codec
+#: holds an unsigned byte, 0 to 255, and wraps a number past it to a byte
+#: as it loads one.
+FIREWORK_FLIGHTS = (1, 2, 3)
+
+#: The shapes a star bursts in, as the codec names them, in the order of
+#: ``FireworkExplosion.Shape`` (javap, 26.2, 26.3 and 26.4).
+FIREWORK_SHAPES = ("small_ball", "large_ball", "star", "creeper", "burst")
+
+#: The color each dye gives a star, as an RGB int, by the dye's name in
+#: ``DyeColor`` order: ``DyeColor.getFireworkColor`` in 26.2 and 26.3, and
+#: in 26.4, where the dye no longer holds it, ``FireworkExplosion``'s
+#: ``DEFAULT_COLOR_TINTS``, the same sixteen in the same order (javap, all
+#: three). A star's colors and fade are among these alone: the codec takes
+#: any int, and no other was read.
+FIREWORK_COLORS = MappingProxyType({
+    "white": 15790320, "orange": 15435844, "magenta": 12801229,
+    "light_blue": 6719955, "yellow": 14602026, "lime": 4312372,
+    "pink": 14188952, "gray": 4408131, "light_gray": 11250603,
+    "cyan": 2651799, "purple": 8073150, "blue": 2437522, "brown": 5320730,
+    "green": 3887386, "red": 11743532, "black": 1973019})
+
+#: The most stars a rocket carries: the codec's own cap
+#: (``Fireworks.CODEC``'s ``sizeLimitedListOf(256)``, javap, all three).
+ROCKET_STARS = 256
+
+_FIREWORKS = "minecraft:fireworks"
+_ROCKET = "minecraft:firework_rocket"
+_DYE_OF = MappingProxyType({rgb: name for name, rgb in FIREWORK_COLORS.items()})
 
 #: The most pages a book holds: a writable book's own cap
 #: (``WritableBookContent.MAX_PAGES``, 100, javap, 26.3), which signing
@@ -616,20 +666,52 @@ def _component(name) -> str:
 
 def _components(components) -> tuple:
     """``components``, None or ``{id: value}``, as ``((id, value), ...)`` in
-    id order, each held as :class:`Stack` documents."""
+    id order, each held as :class:`Stack` documents: a name as text, a
+    rocket's ``minecraft:fireworks`` as a :class:`Fireworks`."""
     if components is None:
         return ()
     if not isinstance(components, Mapping):
         raise TypeError(f"components are a mapping of a component's id to its "
                         f"value, as {{'custom_name': 'Filter'}}, not "
                         f"{components!r}")
-    held: dict[str, str] = {}
+    held: dict = {}
     for name, value in components.items():
         whole = _component(name)
         if whole in held:
             raise NBTError(f"{whole} is given twice")
-        held[whole] = _name_text(value)
-    return tuple(sorted(held.items()))
+        if whole == _FIREWORKS:
+            if not isinstance(value, Fireworks):
+                raise TypeError(f"{_FIREWORKS} is a Fireworks value, as "
+                                f"Fireworks(flight=2), not {value!r}")
+            held[whole] = value
+        else:
+            held[whole] = _name_text(value)
+    return tuple(sorted(held.items(), key=lambda pair: pair[0]))
+
+
+def _component_tag(value):
+    """A component's value as a stack's ``components`` holds it."""
+    return value._tag() if isinstance(value, Fireworks) else TagString(value)
+
+
+def _unread_component(stacks, facts):
+    """The first ``(stack, component)`` among ``stacks`` whose component
+    the contents table has not read (``contents_facts.COMPONENTS``), but
+    for those of :data:`_FIRST_READ`; None where there is none."""
+    read = getattr(facts, "COMPONENTS", ())
+    for stack in stacks:
+        for name, _ in stack.components:
+            if name not in _FIRST_READ and name not in read:
+                return stack, name
+    return None
+
+
+def _unread_refusal(what: str, data_version, found) -> Refused:
+    """The refusal of ``what`` holding a stack whose component is unread."""
+    stack, name = found
+    return _refused(f"{what} holding {stack.describe()} cannot be stored at "
+                    f"DataVersion {data_version}: what {name} holds has not been "
+                    f"read from the game yet (tools/probe_contents.py reads it)")
 
 
 def _not_stacks(value) -> TypeError:
@@ -808,8 +890,15 @@ class Stack:
     registry (any id it does not hold goes to the item checks, whose
     ``IllegalItem`` passes through unchanged: an item the game lacks, the
     empty stack's air, a block named as an item); ``count`` is 1 to the
-    item's stack size; ``components`` is None or ``{id: value}``, whose one
-    component is ``minecraft:custom_name``, the stack's name, as text.
+    item's stack size; ``components`` is None or ``{id: value}``, its
+    components ``minecraft:custom_name``, the stack's name, as text, and
+    ``minecraft:fireworks``, a :class:`Fireworks`; and ``fireworks``, the
+    same as that component, is what a ``minecraft:firework_rocket``
+    carries and no other item: ``Stack("firework_rocket", 16,
+    fireworks=Fireworks(flight=2))``. A rocket's :attr:`fireworks` is
+    always a value, ``Fireworks()`` where none was given, and the stack
+    writes the component only where it differs from that, the rocket
+    item's own default, as the game's stack codec writes a stack.
 
     Immutable and hashable: two stacks are equal when their item, count and
     components are. A copy is the stack itself, and a pickle rebuilds it
@@ -820,12 +909,14 @@ class Stack:
     (the item checks' words), and one no contents case carries; a name that
     is no text (``TypeError``), and one holding a character SNBT writes as
     it stands that no canonical text holds -- DEL, a C1 control, the line
-    or paragraph separator, a lone surrogate.
+    or paragraph separator, a lone surrogate; fireworks that are no
+    :class:`Fireworks` (``TypeError``), given both ways, or given to any
+    item but a firework rocket.
     """
 
     __slots__ = ("item", "count", "components", "_key")
 
-    def __init__(self, item, count=1, *, components=None):
+    def __init__(self, item, count=1, *, components=None, fireworks=None):
         whole = _checked(item, "item")
         if isinstance(count, bool) or not isinstance(count, int):
             raise TypeError(f"a stack's count is a whole number, not {count!r}")
@@ -836,6 +927,21 @@ class Stack:
         if count > most:
             raise NBTError(f"a stack of {whole} is at most {most}, not {count}")
         held = _components(components)
+        if fireworks is not None:
+            if not isinstance(fireworks, Fireworks):
+                raise TypeError(f"fireworks= is a Fireworks value, as "
+                                f"Fireworks(flight=2), not {fireworks!r}")
+            if any(name == _FIREWORKS for name, _ in held):
+                raise NBTError(f"{_FIREWORKS} is given twice: as fireworks= and "
+                               f"in components")
+            held = tuple(sorted(held + ((_FIREWORKS, fireworks),),
+                                key=lambda pair: pair[0]))
+        if any(name == _FIREWORKS for name, _ in held):
+            if whole != _ROCKET:
+                raise NBTError(f"fireworks= is what a {_ROCKET} carries, and no "
+                               f"other item: not {whole}")
+            held = tuple(pair for pair in held
+                         if not (pair[0] == _FIREWORKS and pair[1] == Fireworks()))
         set_ = object.__setattr__
         set_(self, "item", whole)
         set_(self, "count", int(count))
@@ -869,12 +975,23 @@ class Stack:
         count = f", {self.count}" if self.count != 1 else ""
         name = self.name
         named = f".named({name!r})" if name is not None else ""
-        return f"Stack({self.item!r}{count}){named}"
+        carried = dict(self.components).get(_FIREWORKS)
+        fireworks = f", fireworks={carried!r}" if carried is not None else ""
+        return f"Stack({self.item!r}{count}{fireworks}){named}"
 
     @property
     def name(self) -> str | None:
         """The stack's name (``minecraft:custom_name``), or None."""
         return dict(self.components).get(_CUSTOM_NAME)
+
+    @property
+    def fireworks(self) -> "Fireworks | None":
+        """What a firework rocket carries (``minecraft:fireworks``),
+        ``Fireworks()`` where it carries the item's own default; None for
+        any other item."""
+        if self.item != _ROCKET:
+            return None
+        return dict(self.components).get(_FIREWORKS, Fireworks())
 
     @property
     def max_size(self) -> int:
@@ -894,8 +1011,12 @@ class Stack:
 
     def describe(self) -> str:
         """The stack in words, its item without ``minecraft:``:
-        ``"64 iron_ingot"``, ``"1 stick named 'Filter'"``."""
+        ``"64 iron_ingot"``, ``"1 stick named 'Filter'"``, ``"16
+        firework_rocket of flight 2, no star"``."""
         text = f"{self.count} {self.item.partition(':')[2]}"
+        fireworks = self.fireworks
+        if fireworks is not None:
+            text += f" of {fireworks.describe()}"
         name = self.name
         return f"{text} named {name!r}" if name is not None else text
 
@@ -907,7 +1028,7 @@ class Stack:
         pairs = [("count", TagInt(self.count)), ("id", TagString(self.item))]
         if self.components:
             pairs.append(("components", _compound(
-                (name, TagString(value)) for name, value in self.components)))
+                (name, _component_tag(value)) for name, value in self.components)))
         return _compound(pairs)
 
     def canonical(self) -> str:
@@ -918,8 +1039,8 @@ class Stack:
     def nbt(self, data_version, *, facts=None) -> TagCompound:
         """The stack as the game stores it at ``data_version``. Refused
         (``Refused``): a DataVersion no stack was read from the game at,
-        and an item or a component that version's game lacks (the item
-        checks' words)."""
+        an item or a component that version's game lacks (the item checks'
+        words), and a component the contents table has not read."""
         facts = _facts(facts)
         if data_version not in facts.PROBED_VERSIONS:
             raise _refused(f"a stack cannot be stored at DataVersion "
@@ -928,15 +1049,20 @@ class Stack:
         for name, kind in [(self.item, "item")] + [
                 (component, "component") for component, _ in self.components]:
             _checked(name, kind, data_version)
+        unread = _unread_component((self,), facts)
+        if unread is not None:
+            raise _unread_refusal("a stack", data_version, unread)
         return self._tag()
 
     @classmethod
     def read(cls, tag) -> "Stack":
         """The stack a stored compound holds: ``id``, ``count`` an int tag,
-        and ``components`` holding only ``minecraft:custom_name`` as text;
-        a ``Slot`` beside them is the container's, and set aside. Anything
-        else is an ``NBTError`` naming it, which a container reads as raw.
-        """
+        and ``components`` holding only ``minecraft:custom_name`` as text
+        and a rocket's ``minecraft:fireworks`` as :meth:`Fireworks.read`
+        reads it; a ``Slot`` beside them is the container's, and set aside.
+        Anything else is an ``NBTError`` naming it, which a container reads
+        as raw: among it a rocket stored carrying its item's own default,
+        which the game leaves out."""
         if not isinstance(tag, TagCompound):
             raise NBTError(f"a stack is a compound, not {type(tag).__name__}")
         for key in tag:
@@ -961,10 +1087,17 @@ class Stack:
                     raise NBTError(f"a stack read here carries "
                                    f"{_listed(_STACK_COMPONENTS)} alone, and this "
                                    f"one carries {key!r}")
+                if key == _FIREWORKS:
+                    named[key] = Fireworks.read(value)
+                    continue
                 if not isinstance(value, TagString):
                     raise NBTError(f"{key} is text, not {value!r}")
                 named[key] = str(value)
-        return cls(str(item), int(count), components=named)
+        stack = cls(str(item), int(count), components=named)
+        if named and _FIREWORKS in named and _FIREWORKS not in dict(stack.components):
+            raise NBTError(f"a {_ROCKET} stored carrying {_FIREWORKS} at its item's "
+                           f"own default, which the game's stack codec leaves out")
+        return stack
 
     @classmethod
     def for_signal(cls, item, level, *, slots) -> tuple:
@@ -1266,6 +1399,346 @@ def _rebuilt_book(key) -> Book:
     writable, pages, title, author = key
     return Book.writable(pages) if writable else Book(pages, title=title,
                                                       author=author)
+
+
+# --------------------------------------------------------------------------
+# Fireworks
+# --------------------------------------------------------------------------
+
+
+def _flag(value, what: str) -> bool:
+    """``value`` as a star's ``what`` flag, or the refusal of it."""
+    if not isinstance(value, bool):
+        raise TypeError(f"a star's {what} is True or False, not {value!r}")
+    return value
+
+
+def _rgb(color, what: str) -> int:
+    """One of a star's ``what`` -- a dye's name or its RGB int -- as the
+    int, or the refusal of it."""
+    if isinstance(color, str):
+        name = color.partition(":")[2] if color.startswith("minecraft:") else color
+        if name in FIREWORK_COLORS:
+            return FIREWORK_COLORS[name]
+        raise NBTError(f"a star's {what} are dyes' colors, {_listed(FIREWORK_COLORS)}, "
+                       f"or their RGB ints, not {color!r}: the probe read no other")
+    if isinstance(color, bool) or not isinstance(color, int):
+        raise TypeError(f"a star's {what} are dyes' names or RGB ints, not {color!r}")
+    if color not in _DYE_OF:
+        raise NBTError(f"a star's {what} are the sixteen dyes' colors, and "
+                       f"{color} (0x{color & 0xFFFFFFFF:06X}) is none of them: "
+                       f"the codec takes any int, and the probe read no other")
+    return int(color)
+
+
+def _rgbs(colors, what: str) -> tuple:
+    """``colors``, a list or tuple of dyes' names or RGB ints, as a tuple
+    of ints, or the refusal of it."""
+    if isinstance(colors, (str, int)) or not isinstance(colors, (list, tuple)):
+        raise TypeError(f"a star's {what} are a list or tuple of colors, as "
+                        f"('red', 'blue'), not {colors!r}")
+    return tuple(_rgb(color, what) for color in colors)
+
+
+def _int_list(colors) -> TagList:
+    """Colors as the codec writes them: a list of int tags, never an int
+    array (``Codec.INT.listOf()``, as every game read saves it)."""
+    return TagList([TagInt(color) for color in colors], TAG_INT)
+
+
+def _read_colors(value, what: str) -> tuple:
+    """A stored star's ``what``, a list of ints, as a tuple of ints; an
+    NBTError otherwise."""
+    if not isinstance(value, TagList) or not all(
+            isinstance(color, TagInt) for color in value):
+        raise NBTError(f"a star's '{what}' read here is a list of ints, not "
+                       f"{value!r}")
+    return tuple(int(color) for color in value)
+
+
+class Star:
+    """One star a rocket bursts into: ``Star("large_ball", ("red",
+    "blue"), fade=("white",), trail=True, twinkle=True)``.
+
+    ``shape`` is one of :data:`FIREWORK_SHAPES`; ``colors`` one or more
+    dyes' colors, each a dye's name or its RGB int (:data:`FIREWORK_COLORS`),
+    held as the ints; ``fade`` none or more of the same, the colors it
+    fades to; ``trail`` and ``twinkle`` whether it trails and twinkles.
+    Written as ``FireworkExplosion.CODEC`` writes one: ``shape``,
+    ``colors`` and ``fade_colors`` lists of ints, ``has_trail`` and
+    ``has_twinkle`` bytes, each key left out at the codec's own default
+    (``optionalFieldOf``: an empty list, false) -- the form the probe's
+    cases hold to every game read.
+
+    Immutable and hashable: two stars are equal when their shape, colors,
+    fade and flags are. A pickle rebuilds one through its constructor.
+
+    Refused: a shape that is no name of the codec's; colors that are no
+    list or tuple, or none at all (``TypeError`` for the first); a color
+    that is no dye's name or RGB int, since the codec takes any int and
+    the probe read no other; flags that are not ``True`` or ``False``
+    (``TypeError``).
+    """
+
+    __slots__ = ("shape", "colors", "fade", "trail", "twinkle", "_key")
+
+    def __init__(self, shape, colors, fade=(), trail=False, twinkle=False):
+        if not isinstance(shape, str):
+            raise TypeError(f"a star's shape is named, as 'large_ball', not {shape!r}")
+        if shape not in FIREWORK_SHAPES:
+            raise NBTError(f"a star bursts in a {_listed(FIREWORK_SHAPES)}, not "
+                           f"{shape!r}")
+        held = _rgbs(colors, "colors")
+        if not held:
+            raise NBTError("a star has at least one color, as every star the "
+                           "game crafts does: the probe read none without")
+        faded = _rgbs(fade, "fade")
+        trail = _flag(trail, "trail")
+        twinkle = _flag(twinkle, "twinkle")
+        set_ = object.__setattr__
+        set_(self, "shape", shape)
+        set_(self, "colors", held)
+        set_(self, "fade", faded)
+        set_(self, "trail", trail)
+        set_(self, "twinkle", twinkle)
+        set_(self, "_key", (shape, held, faded, trail, twinkle))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a Star is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a Star is immutable")
+
+    def __copy__(self) -> "Star":
+        return self
+
+    def __deepcopy__(self, memo) -> "Star":
+        return self
+
+    def __reduce__(self):
+        return _rebuilt_star, self._key
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Star):
+            return NotImplemented
+        return self._key == other._key
+
+    def __hash__(self) -> int:
+        return hash((Star, self._key))
+
+    def __repr__(self) -> str:
+        names = tuple(_DYE_OF[color] for color in self.colors)
+        text = f"Star({self.shape!r}, {names!r}"
+        if self.fade:
+            text += f", fade={tuple(_DYE_OF[color] for color in self.fade)!r}"
+        if self.trail:
+            text += ", trail=True"
+        if self.twinkle:
+            text += ", twinkle=True"
+        return text + ")"
+
+    def describe(self) -> str:
+        """In words: ``"a large_ball of red and blue fading to white, with
+        a trail and a twinkle"``."""
+        text = (f"a {self.shape} of "
+                f"{_listed(_DYE_OF[color] for color in self.colors)}")
+        if self.fade:
+            text += f" fading to {_listed(_DYE_OF[color] for color in self.fade)}"
+        flags = [word for word, held in (("a trail", self.trail),
+                                         ("a twinkle", self.twinkle)) if held]
+        return f"{text}, with {_listed(flags)}" if flags else text
+
+    def _tag(self) -> TagCompound:
+        """The star as the codec writes it, each key left out at its
+        default."""
+        pairs = [("shape", TagString(self.shape)),
+                 ("colors", _int_list(self.colors))]
+        if self.fade:
+            pairs.append(("fade_colors", _int_list(self.fade)))
+        if self.trail:
+            pairs.append(("has_trail", TagByte(1)))
+        if self.twinkle:
+            pairs.append(("has_twinkle", TagByte(1)))
+        return _compound(pairs)
+
+    def canonical(self) -> str:
+        """The star as SNBT, the same at every DataVersion read."""
+        return to_snbt(self._tag())
+
+    @classmethod
+    def read(cls, tag) -> "Star":
+        """The star a stored compound holds, where it is one this class
+        writes: each key the codec writes, of its type, a flag at 1 where
+        it is there. Anything else is an ``NBTError`` naming it."""
+        if not isinstance(tag, TagCompound):
+            raise NBTError(f"a star is a compound, not {type(tag).__name__}")
+        known = ("colors", "fade_colors", "has_trail", "has_twinkle", "shape")
+        for key in tag:
+            if key not in known:
+                raise NBTError(f"a star read here holds {_listed(known)}, and this "
+                               f"one holds {key!r}")
+        shape = tag.get("shape")
+        if not isinstance(shape, TagString):
+            raise NBTError(f"a star names its shape in 'shape', not {shape!r}")
+        if "colors" not in tag:
+            raise NBTError("a star read here has its colors, and this one has none")
+        flags = {}
+        for key in ("has_trail", "has_twinkle"):
+            if key in tag:
+                if not (isinstance(tag[key], TagByte) and int(tag[key]) == 1):
+                    raise NBTError(f"a star read here holds '{key}' as 1b where it "
+                                   f"holds it at all, and this one holds "
+                                   f"{tag[key]!r}")
+                flags[key] = True
+        fade = tag.get("fade_colors")
+        fade = () if fade is None else _read_colors(fade, "fade_colors")
+        if "fade_colors" in tag and not fade:
+            raise NBTError("a star read here leaves 'fade_colors' out where it "
+                           "fades to nothing, as the codec writes it")
+        return cls(str(shape), _read_colors(tag["colors"], "colors"),
+                   fade=fade,
+                   trail=flags.get("has_trail", False),
+                   twinkle=flags.get("has_twinkle", False))
+
+
+def _rebuilt_star(shape, colors, fade, trail, twinkle) -> Star:
+    """A star rebuilt through its constructor, which is how one unpickles."""
+    return Star(shape, colors, fade=fade, trail=trail, twinkle=twinkle)
+
+
+def _flight(flight) -> int:
+    """``flight`` as a rocket's flight, or the refusal of it."""
+    if isinstance(flight, bool) or not isinstance(flight, int):
+        raise TypeError(f"a rocket's flight is a whole number, not {flight!r}")
+    if flight not in FIREWORK_FLIGHTS:
+        raise NBTError(f"a rocket's flight is 1 to 3, the flights the probe read, "
+                       f"not {flight}: the codec holds a byte and wraps a "
+                       f"number past it as it loads one")
+    return int(flight)
+
+
+class Fireworks:
+    """What a firework rocket carries, its ``minecraft:fireworks``
+    component: ``Fireworks(flight=2, stars=(Star("large_ball", ("red",)),))``.
+
+    ``flight`` is one of :data:`FIREWORK_FLIGHTS`, how long it climbs
+    before it bursts (``FireworkRocketEntity``'s lifetime, ``10 (1 +
+    flight)`` ticks and a little more at random); ``stars`` none or more
+    :class:`Star` values in order, at most :data:`ROCKET_STARS`. A rocket
+    with no star bursts with no light and harms nothing. ``Fireworks()``,
+    flight 1 and no star, is the rocket item's own default, which a stack
+    leaves out of what it writes, as the game's stack codec writes only
+    what differs from its item's defaults (``Items.FIREWORK_ROCKET``,
+    javap, all three games). Written as ``Fireworks.CODEC`` writes one:
+    ``flight_duration`` a byte, and ``explosions`` the stars, left out
+    where there are none.
+
+    Immutable and hashable: two are equal when their flight and stars are.
+    A pickle rebuilds one through its constructor.
+
+    Refused: a flight that is no whole number (``TypeError``), or not 1
+    to 3; stars that are no list or tuple of :class:`Star` values
+    (``TypeError``), and more than :data:`ROCKET_STARS`.
+    """
+
+    __slots__ = ("flight", "stars", "_key")
+
+    def __init__(self, flight=1, stars=()):
+        held = _flight(flight)
+        if isinstance(stars, Star) or not isinstance(stars, (list, tuple)):
+            raise TypeError(f"a rocket's stars are a list or tuple of Star values, "
+                            f"as (Star('small_ball', ('red',)),), not {stars!r}")
+        for star in stars:
+            if not isinstance(star, Star):
+                raise TypeError(f"a rocket's stars are Star values, not {star!r}")
+        if len(stars) > ROCKET_STARS:
+            raise NBTError(f"a rocket carries at most {ROCKET_STARS} stars, which "
+                           f"the codec refuses past, not {len(stars)}")
+        set_ = object.__setattr__
+        set_(self, "flight", held)
+        set_(self, "stars", tuple(stars))
+        set_(self, "_key", (held, tuple(stars)))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a Fireworks is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a Fireworks is immutable")
+
+    def __copy__(self) -> "Fireworks":
+        return self
+
+    def __deepcopy__(self, memo) -> "Fireworks":
+        return self
+
+    def __reduce__(self):
+        return _rebuilt_fireworks, self._key
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Fireworks):
+            return NotImplemented
+        return self._key == other._key
+
+    def __hash__(self) -> int:
+        return hash((Fireworks, self._key))
+
+    def __repr__(self) -> str:
+        if not self.stars:
+            return f"Fireworks(flight={self.flight})"
+        return f"Fireworks(flight={self.flight}, stars={self.stars!r})"
+
+    def describe(self) -> str:
+        """In words: ``"flight 2, no star"``, ``"flight 1, 1 star: a
+        small_ball of red"``."""
+        if not self.stars:
+            return f"flight {self.flight}, no star"
+        count = len(self.stars)
+        return (f"flight {self.flight}, {count} star{'' if count == 1 else 's'}: "
+                f"{'; '.join(star.describe() for star in self.stars)}")
+
+    def _tag(self) -> TagCompound:
+        """The component as the codec writes it: ``explosions`` where there
+        are stars, ``flight_duration`` a byte."""
+        pairs = [("flight_duration", TagByte(self.flight))]
+        if self.stars:
+            pairs.append(("explosions", TagList([star._tag() for star in self.stars],
+                                                TAG_COMPOUND)))
+        return _compound(pairs)
+
+    def canonical(self) -> str:
+        """The component as SNBT, the same at every DataVersion read:
+        ``{flight_duration:2b}``."""
+        return to_snbt(self._tag())
+
+    @classmethod
+    def read(cls, tag) -> "Fireworks":
+        """The component a stored compound holds, where it is one this
+        class writes: ``flight_duration`` a byte, ``explosions`` a list of
+        stars where there are any. Anything else is an ``NBTError`` naming
+        it, which a container reads as raw."""
+        if not isinstance(tag, TagCompound):
+            raise NBTError(f"{_FIREWORKS} is a compound, not {type(tag).__name__}")
+        for key in tag:
+            if key not in ("explosions", "flight_duration"):
+                raise NBTError(f"{_FIREWORKS} read here holds 'explosions' and "
+                               f"'flight_duration', and this one holds {key!r}")
+        flight = tag.get("flight_duration")
+        if not isinstance(flight, TagByte):
+            raise NBTError(f"a rocket's 'flight_duration' read here is a byte, not "
+                           f"{flight!r}")
+        stars = tag.get("explosions")
+        if stars is None:
+            return cls(int(flight) & 0xFF)
+        if not isinstance(stars, TagList) or len(stars) == 0:
+            raise NBTError("a rocket's 'explosions' read here is a list of its "
+                           "stars, left out where there are none")
+        return cls(int(flight) & 0xFF, tuple(Star.read(star) for star in stars))
+
+
+def _rebuilt_fireworks(flight, stars) -> Fireworks:
+    """Fireworks rebuilt through its constructor, which is how one
+    unpickles."""
+    return Fireworks(flight, stars)
 
 
 # --------------------------------------------------------------------------
@@ -1771,7 +2244,9 @@ class Contents:
 
         Refused (``Refused``): a DataVersion no block entity was read from
         the game at; an id that version's game lacks (the item checks'
-        words); a raw value at any DataVersion but its own."""
+        words); a component the contents table has not read -- a book's, a
+        rocket's -- which a value holding it waits on the probe for; a raw
+        value at any DataVersion but its own."""
         if self._raw is not None:
             if data_version != self._raw_version:
                 raise _refused(
@@ -1793,6 +2268,9 @@ class Contents:
                            f"stored at DataVersion {data_version}: what "
                            f"{self.book.component} holds has not been read from "
                            f"the game yet (tools/probe_contents.py reads it)")
+        unread = _unread_component((stack for _, stack in self._items), facts)
+        if unread is not None:
+            raise _unread_refusal(what, data_version, unread)
         written = facts.empty(self.kind, data_version)
         if written is None:
             raise _refused(f"{what} cannot be stored at DataVersion "
@@ -2615,6 +3093,9 @@ class Occupant:
         placed = self.placement(cell, uuid=uuid)
         for name, kind in [(self.kind, "entity")] + _held(self._stacks()):
             _checked(name, kind, data_version)
+        unread = _unread_component((stack for _, stack in self._stacks()), facts)
+        if unread is not None:
+            raise _unread_refusal(what, data_version, unread)
         written = facts.entity_empty(self.kind, data_version)
         if written is None:
             raise _refused(f"{what} cannot be stored at DataVersion "

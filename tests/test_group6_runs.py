@@ -945,11 +945,14 @@ class PlayTests(unittest.TestCase):
     """What the sixth group's runs taught the shipped play table: nothing."""
 
     def test_the_play_table_keeps_its_eighteen_entries_and_the_repeaters_powered(self):
-        """``proven.PLAYED`` holds the eighteen entries group 5 left, the
-        repeater's still ``powered`` alone -- no scenario of the group reads
-        a repeater's ``locked`` -- and every block any passing record of the
-        four families played is in the table with what it played."""
-        self.assertEqual(len(proven.PLAYED), 18)
+        """``proven.PLAYED`` holds the eighteen entries group 5 left, besides
+        those groups after this one added (``group3.PLAYED_LATER`` less the
+        bulb, which is group 5's), the repeater's still ``powered`` alone --
+        no scenario of the group reads a repeater's ``locked`` -- and every
+        block any passing record of the four families played is in the
+        table with what it played."""
+        later = group3.PLAYED_LATER - {BULB}
+        self.assertEqual(len(set(proven.PLAYED) - later), 18)
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         self.assertEqual(proven.PLAYED[REPEATER], frozenset({"powered"}))

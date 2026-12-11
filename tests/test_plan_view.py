@@ -1784,6 +1784,10 @@ class StoredItemsTests(unittest.TestCase):
         text holds the stacks the saved one holds, stack for stack, and drops
         as many entries as the game left out -- each witness's effect among
         them, an entry the game dropped dropped here, a count it kept kept.
+        A witness may drop only a part of a stack the game keeps -- a
+        component, or an element of one, its effect's path running past
+        ``Items/<n>`` -- and there the entry is kept here too, whole, at
+        its slot and count, and counted apart from the entries dropped.
         A witness of a block entity that holds no slots -- a lectern's, whose
         book is no ``Items`` list -- is no container's, and not read here."""
         fixture = contents_cases.read_contents()
@@ -1794,7 +1798,7 @@ class StoredItemsTests(unittest.TestCase):
                     and block_entity_of(witness.block)[0] in contents.CONTAINERS):
                 read.append((name, witness.given, witness.game,
                              block_entity_of(witness.block)[1], witness.effect))
-        dropped = kept = 0
+        dropped = kept = partial = 0
         for name, given, saved, slots, effect in read:
             entries = parse_snbt(given).get("Items", TagList())
             for version, text in saved.items():
@@ -1809,8 +1813,20 @@ class StoredItemsTests(unittest.TestCase):
                                      - len(parse_snbt(text).get("Items", TagList())))
                     if effect is None or not effect[1].startswith("Items/"):
                         continue
-                    entry = int(effect[1].split("/")[1])
-                    if effect[0] == "dropped":
+                    path = effect[1].split("/")
+                    entry = int(path[1])
+                    if effect[0] == "dropped" and len(path) > 2:
+                        # A part of a stack -- a component, or an element
+                        # within one -- that the game left out of a stack
+                        # it kept: the entry is kept whole, at its slot
+                        # and count.
+                        slot = int(entries[entry].get("Slot", 0))
+                        self.assertEqual(one.dropped, ())
+                        self.assertEqual([stack.count for stack in one.stacks
+                                          if stack.slot == slot],
+                                         [int(entries[entry].get("count", 1))])
+                        partial += 1
+                    elif effect[0] == "dropped":
                         self.assertTrue(any(why.startswith(f"entry {entry}:")
                                             for why in one.dropped), one.dropped)
                         dropped += 1
@@ -1821,6 +1837,7 @@ class StoredItemsTests(unittest.TestCase):
                         kept += 1
         self.assertGreater(dropped, 0)
         self.assertGreater(kept, 0)
+        self.assertGreater(partial, 0)
 
     def test_the_values_read_every_container_case_as_this_reads_it(self):
         """The values of ``craft.contents`` and this reading read one

@@ -114,8 +114,9 @@ class BookTests(unittest.TestCase):
         self.assertEqual(book.component, WRITTEN)
         self.assertIn(stock.BOOK, item_registry.ITEM_IDS)
 
-    def test_the_contents_components_are_the_books_and_the_name(self):
-        self.assertEqual(COMPONENTS, ("minecraft:custom_name", WRITABLE, WRITTEN))
+    def test_the_contents_components_are_the_books_the_name_and_the_rockets(self):
+        self.assertEqual(COMPONENTS, ("minecraft:custom_name", "minecraft:fireworks",
+                                      WRITABLE, WRITTEN))
         self.assertLessEqual(set(COMPONENTS), item_registry.COMPONENT_IDS
                              - item_registry.TRANSIENT_COMPONENTS)
 

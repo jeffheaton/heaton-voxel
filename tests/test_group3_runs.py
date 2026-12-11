@@ -146,10 +146,13 @@ CANE = "minecraft:sugar_cane"
 
 #: The shipped play table's entries that groups after the third added, each
 #: held by its own group's ``PlayTests``: the later track's fifth group's
-#: waxed copper bulb (``tests/test_group5_runs.py``). A group whose runs
-#: teach the table a block adds it here, so this group's test still says
-#: what the third group's runs left and nothing else.
-PLAYED_LATER = frozenset({"minecraft:waxed_copper_bulb"})
+#: waxed copper bulb (``tests/test_group5_runs.py``), and its eighth
+#: group's note block and dispenser, whose ``powered`` and ``triggered`` the
+#: sequencer's and the show's runs played (``tests/test_group8_runs.py``).
+#: A group whose runs teach the table a block adds it here, so this group's
+#: test still says what the third group's runs left and nothing else.
+PLAYED_LATER = frozenset({"minecraft:waxed_copper_bulb", "minecraft:note_block",
+                          "minecraft:dispenser"})
 
 
 def _samples(rule: str) -> tuple:

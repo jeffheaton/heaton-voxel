@@ -42,10 +42,11 @@ here starts the game.
   ``tests/test_motion_rigs.py``'s ``SLICE_MET`` says: the observer by
   ObserverTap's records alone, the daylight detector by NightLights' and
   DaylightClock's.
-* ``SweepTests``: the committed ``fixtures/redstone.json`` holding all
-  seventeen sweeps, group 1's two sensor sweeps, group 2's two trapdoor
-  sweeps and group 5's lectern and bulb sweeps among them, so no sweep is
-  new any more (``NEW_SWEEPS`` empty).
+* ``SweepTests``: the committed ``fixtures/redstone.json`` holding the
+  seventeen sweeps vendored before the note block's, group 1's two sensor
+  sweeps, group 2's two trapdoor sweeps and group 5's lectern and bulb
+  sweeps among them, and the code's nineteen, the two note sweeps last,
+  held with ``NEW_SWEEPS`` naming those two and with it empty.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ import functools
 import json
 import os
 import unittest
+from unittest import mock
 
 from heaton_voxel.blocks import BlockState
 from heaton_voxel.craft.build.machines import catalog, proven
@@ -611,37 +613,61 @@ class SliceMetTests(unittest.TestCase):
                                  if r["verdict"] == "pass"}, set(FRAMES), case_id)
 
 
+#: The two sweeps that ask of the note block, last, which ``NEW_SWEEPS``
+#: names until ``python tools/probe_redstone.py --version 26.4`` vendors
+#: them, and which the tests hold in both states.
+NOTE_SWEEPS = ("note_update", "note_settle")
+#: The lectern's and the bulb's three, just before them.
+GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
+
+
 class SweepTests(unittest.TestCase):
     """The committed signal-model fixture, holding every sweep."""
 
-    def test_the_committed_fixture_holds_all_seventeen_sweeps_and_none_is_new(self):
-        """``fixtures/redstone.json`` holds all seventeen sweeps the code
-        names, in their order, each with cases -- the two that ask of the
-        observer and the daylight detector, and the two that ask of the
-        trapdoor, among them, each pair vendored by ``python
-        tools/probe_redstone.py --version 26.3`` on 2026-11-30, and the
-        three that ask of the lectern and the waxed copper bulb after them
-        -- so ``NEW_SWEEPS``, the probe's allowance for a sweep the
-        committed fixture does not hold yet, is empty, and every sweep is
-        expected of it."""
-        self.assertEqual(redstone_cases.NEW_SWEEPS, ())
-        self.assertEqual(len(redstone_cases.SWEEPS), 17)
-        self.assertEqual(redstone_cases.SWEEPS[12:14],
-                         ("trapdoor_update", "trapdoor_settle"))
-        self.assertEqual(redstone_cases.SWEEPS[-3:],
-                         ("lectern_analog", "lectern_settle", "bulb_update"))
+    def test_the_committed_fixture_holds_every_sweep_but_the_note_sweeps_it_lacks(self):
+        """``fixtures/redstone.json`` holds the seventeen sweeps vendored
+        before the note block's, in the code's order, each with cases --
+        the two that ask of the observer and the daylight detector, and the
+        two that ask of the trapdoor, among them, each pair vendored by
+        ``python tools/probe_redstone.py --version 26.3`` on 2026-11-30, and
+        the three that ask of the lectern and the waxed copper bulb after
+        them. The code names nineteen, the two that ask of the note block
+        last, and ``NEW_SWEEPS``, the probe's allowance for a sweep the
+        committed fixture does not hold yet, names those two until the run
+        that vendors them and is empty after it: held in both states, so
+        that emptying it moves nothing here."""
+        self.assertIn(redstone_cases.NEW_SWEEPS, (NOTE_SWEEPS, ()))
+        sweeps = redstone_cases.SWEEPS
+        self.assertEqual(len(sweeps), 19)
+        self.assertEqual(sweeps[12:14], ("trapdoor_update", "trapdoor_settle"))
+        self.assertEqual(sweeps[-5:-2], GROUP5_SWEEPS)
+        self.assertEqual(sweeps[-2:], NOTE_SWEEPS)
         with open(redstone_cases.FIXTURE_REDSTONE, encoding="utf-8") as handle:
             document = json.load(handle)
-        held = list(document["sweeps"])
-        self.assertEqual(held, list(redstone_cases.SWEEPS))
-        self.assertIn("sensor_update", held)
-        self.assertIn("sensor_settle", held)
+        held = tuple(document["sweeps"])
         counted = {name: 0 for name in held}
         for case in document["cases"]:
             counted[case["sweep"]] += 1
         self.assertEqual([name for name, count in counted.items() if not count], [])
-        self.assertEqual(redstone_cases.expected_sweeps(held), redstone_cases.SWEEPS)
-        self.assertEqual(redstone_cases.expected_sweeps(()), redstone_cases.SWEEPS)
+        self.assertEqual(held[:17], sweeps[:17])
+        # The fixture as it stands against ``NEW_SWEEPS`` as it stands,
+        # unpatched: the note sweeps named while it holds seventeen, or once
+        # it holds them; emptied only once it holds all nineteen.
+        self.assertEqual(redstone_cases.expected_sweeps(held), held)
+        # Both states of ``NEW_SWEEPS``: naming the note sweeps, the fixture
+        # as committed is what it is expected to hold; emptied, the fixture
+        # the run that vendors them writes -- this one with the two added,
+        # last -- is every sweep.
+        vendored = held + tuple(name for name in NOTE_SWEEPS if name not in held)
+        self.assertEqual(vendored, sweeps)
+        for new, fixture in ((NOTE_SWEEPS, held), ((), vendored)):
+            with self.subTest(new=new), \
+                    mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
+                self.assertEqual(redstone_cases.expected_sweeps(fixture), fixture)
+                self.assertEqual(redstone_cases.expected_sweeps(()),
+                                 tuple(name for name in sweeps if name not in new))
+        self.assertIn("sensor_update", held)
+        self.assertIn("sensor_settle", held)
 
 
 if __name__ == "__main__":

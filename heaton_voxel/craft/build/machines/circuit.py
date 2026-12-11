@@ -344,6 +344,7 @@ _KIND_WORDS = {
     "water": ("water source", "water sources"),
     "lectern": ("lectern", "lecterns"),
     "bulb": ("copper bulb", "copper bulbs"),
+    "note": ("note block", "note blocks"),
 }
 
 #: The memo entries that do not depend on where a circuit is placed, which
@@ -868,6 +869,8 @@ def _noun(part: Part, state: BlockState) -> str:
         return "dust"
     if part.kind == "water":
         return "a water source"
+    if part.kind == "note":
+        return "a note block"
     if part.contents is not None:
         return noun(part.contents.kind)
     article = "an" if part.kind[0] in "aeiou" else "a"
@@ -4602,12 +4605,15 @@ class Circuit:
         """A cell said as the part in it: ``lever at (0, 0, 0)``, a
         furnace by the block it is, ``smoker at (1, 0, 0)``, and a button,
         a plate, a trapdoor or a copper bulb by its block, ``iron_trapdoor
-        at (0, -1, 0)``."""
+        at (0, -1, 0)``, and a note block as one, ``note block at (0, 0,
+        0)``."""
         part = self._owner(cell)
         if part.kind in ("block", "found", "furnace"):
             word = _bare(self._blocks[cell].name)
         elif part.kind in ("button", "plate", "trapdoor", "bulb"):
             word = _bare(part.intent["block"])
+        elif part.kind == "note":
+            word = "note block"
         else:
             word = part.kind
         return f"{word} at {cell}"

@@ -16,12 +16,13 @@ refused), the fixture (composed, read back and composed again byte for
 byte, each committed case made again from its index and the stored pools),
 the tiles a case carries (sent to the Java and kept in the fixture as the
 game writes a tag, a case with none keeping its line), gate 4 (every one of
-the seventeen sweeps refused where it comes out otherwise than the fixture of
+the nineteen sweeps refused where it comes out otherwise than the fixture of
 the same game holds it, a sweep the fixture holds no record of among them
-but one ``NEW_SWEEPS`` names, which is said to be new) and the freeze it
-rests on (the phase 1 sweeps, the phase 2 sweeps, the sensor sweeps and the
-trapdoor sweeps classify by families written out in the probe, whatever the
-model judges).
+but one ``NEW_SWEEPS`` names, which is said to be new, held with
+``NEW_SWEEPS`` naming the two note sweeps and with it empty) and the freeze
+it rests on (the phase 1 sweeps, the phase 2 sweeps, the sensor sweeps, the
+trapdoor sweeps and the note sweeps classify by families written out in the
+probe, whatever the model judges).
 The Java half is a file of its own, read whole and run itself, and the
 exchange it reads states the level its cases are asked in where a run
 gives one (``level.txt``, ``virtual.txt``), the getter stage's
@@ -81,7 +82,7 @@ from fixtures.redstone_cases import (
     read_redstone,
     state_text,
 )
-from heaton_voxel.blocks import BlockState
+from heaton_voxel.blocks import AIR_BLOCKS, BlockState
 from heaton_voxel.craft import redstone
 from heaton_voxel.craft._plan import PlanView, loads_as
 from heaton_voxel.craft.block_facts import DATA_VERSION, GAME_VERSION, classes_of
@@ -129,7 +130,8 @@ SMALL_COUNTS = {"wire_shape": 30, "signal": 24, "update": 40, "settle": 4,
                 "analog": 10, "item_update": 10, "containers": 8, "item_settle": 1,
                 "sensor_update": 12, "sensor_settle": 2,
                 "trapdoor_update": 16, "trapdoor_settle": 4,
-                "lectern_analog": 16, "lectern_settle": 2, "bulb_update": 16}
+                "lectern_analog": 16, "lectern_settle": 2, "bulb_update": 16,
+                "note_update": 40, "note_settle": 2}
 SMALL_CAPS = dict(SMALL_COUNTS)
 #: Smaller still, for the gate's runs, which ask what a run does with the
 #: fixture at its target rather than what it draws, and for any other run
@@ -139,7 +141,8 @@ GATE_COUNTS = {"wire_shape": 4, "signal": 4, "update": 4, "settle": 1,
                "analog": 2, "item_update": 2, "containers": 2, "item_settle": 1,
                "sensor_update": 2, "sensor_settle": 1,
                "trapdoor_update": 4, "trapdoor_settle": 1,
-               "lectern_analog": 4, "lectern_settle": 1, "bulb_update": 4}
+               "lectern_analog": 4, "lectern_settle": 1, "bulb_update": 4,
+               "note_update": 32, "note_settle": 1}
 #: How many of the hand cases of the items a run asks where it judges none
 #: of them, as the counts above cut the drawn sweeps: the first eight -- a
 #: hopper locking, unlocking and ticking on its own and a dropper firing,
@@ -898,12 +901,13 @@ class RefusalTests(_Scratch):
 
     def test_a_changed_answer_in_any_sweep_refuses(self):
         """Every sweep is compared, not one: an answer changed in each of
-        the seventeen is counted and named, and nothing is written."""
+        the nineteen is counted and named, and nothing is written."""
         changed = {"hand": 3, "wire_shape": 7, "signal": 5, "update": 11, "settle": 1,
                    "hand_items": 50, "analog": 4, "item_update": 6, "containers": 2,
                    "item_settle": 1, "sensor_update": 9, "sensor_settle": 2,
                    "trapdoor_update": 5, "trapdoor_settle": 1,
-                   "lectern_analog": 8, "lectern_settle": 1, "bulb_update": 3}
+                   "lectern_analog": 8, "lectern_settle": 1, "bulb_update": 3,
+                   "note_update": 6, "note_settle": 1}
         self.assertEqual(sorted(changed), sorted(probe.SWEEPS))
 
         def change(made, said):
@@ -914,7 +918,7 @@ class RefusalTests(_Scratch):
         code, out, _err = _run(["--version", GAME_VERSION, "--out", self.target],
                                game=_Game(change), hand_items=None)
         self.assertEqual(code, 1)
-        self.assertIn("17 answers disagree", out)
+        self.assertIn("19 answers disagree", out)
         for sweep, index in changed.items():
             self.assertRegex(out, rf"(?m)^  {sweep} {index}[:( ]", sweep)
         self.assertFalse(os.path.exists(self.target))
@@ -1269,6 +1273,7 @@ class CompositionTests(_Scratch):
         living = "net.minecraft.world.entity.LivingEntity"
         lectern = "net.minecraft.world.level.block.LecternBlock"
         bulb = "net.minecraft.world.level.block.CopperBulbBlock"
+        note = "net.minecraft.world.level.block.NoteBlock"
         found = {lamp: "9" * 64,
                  f"{observer}.tick(Lx;)V": "8" * 64,
                  f"{observer}.updateShape(Lx;)Lx;": "7" * 64,
@@ -1279,7 +1284,9 @@ class CompositionTests(_Scratch):
                  f"{living}.trapdoorUsableAsLadder(Lx;)Z": "c" * 64,
                  f"{lectern}.getAnalogOutputSignal(Lx;)I": "d" * 64,
                  f"{lectern}.signalPageChange(Lx;)V": "e" * 64,
-                 f"{bulb}.checkAndFlip(Lx;)V": "f" * 64}
+                 f"{bulb}.checkAndFlip(Lx;)V": "f" * 64,
+                 f"{note}.neighborChanged(Lx;)V": "1" * 64,
+                 f"{note}.playNote(Lx;)V": "2" * 64}
         path = os.path.join(self.dir, "premises.json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({"premises": committed}, handle)
@@ -1297,20 +1304,29 @@ class CompositionTests(_Scratch):
             "LecternBlock.getAnalogOutputSignal is new to the fixture: the sweep decides",
             "LecternBlock.signalPageChange is new to the fixture" + unasked,
             "CopperBulbBlock.checkAndFlip is new to the fixture" + unasked,
+            # Asked only at rest: a digest that moves may have moved in the
+            # write of ``powered`` no answer holds.
+            "NoteBlock.neighborChanged is new to the fixture: the sweep asks it "
+            "only in part, so the sweep and the rules' game runs decide; read "
+            "its bytecode again",
+            "NoteBlock.playNote is new to the fixture" + unasked,
         ]))
         self.assertEqual(probe.premise_changes(committed, path), [])
-        # Every unasked premise is a sensor, a trapdoor, a lectern or a bulb
-        # premise the tables name.
+        # Every unasked premise is a sensor, a trapdoor, a lectern, a bulb or
+        # a note block premise the tables name.
         named = {(owner, name) for owner, names in (*probe.SENSOR_PREMISES,
                                                     *probe.TRAPDOOR_PREMISES,
-                                                    *probe.GROUP5_PREMISES)
+                                                    *probe.GROUP5_PREMISES,
+                                                    *probe.GROUP8_PREMISES)
                  for name in names}
         self.assertLessEqual(probe.UNASKED_PREMISES, named)
+        self.assertLessEqual(probe.PARTLY_ASKED_PREMISES, named)
+        self.assertFalse(probe.PARTLY_ASKED_PREMISES & probe.UNASKED_PREMISES)
 
     def test_check_writes_nothing_and_prints_a_moved_premise_that_decides_nothing(self):
         """The fixture at the target is the game's own, as a run of these
         sweeps wrote it, but for its premises: ``--check`` prints each
-        premise that moved, holds all seventeen sweeps to the fixture and finds
+        premise that moved, holds all nineteen sweeps to the fixture and finds
         every one as it holds them (gate 4), and writes nothing. The run
         asks every hand case of the items, as the run that wrote it did: a
         hand sweep cut short is a sweep that moved."""
@@ -1328,7 +1344,7 @@ class CompositionTests(_Scratch):
         self.assertIn("Probe.method changed since the fixture: the sweep decides", out)
         self.assertIn("Gone.away is gone since the fixture: the sweep decides", out)
         self.assertEqual(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 17)
+        self.assertEqual(len(probe.HELD_SWEEPS), 19)
         for name in probe.HELD_SWEEPS:
             self.assertIn(f"gate 4: the sweep {name} came out as committed\n", out)
         self.assertNotIn("is new", out)
@@ -1677,7 +1693,7 @@ class TileTests(_Scratch):
 
 class GateTests(_Scratch):
     """Gate 4: while the game asked is the one the fixture at the target was
-    asked of, each of the seventeen sweeps must come out as that fixture holds
+    asked of, each of the nineteen sweeps must come out as that fixture holds
     it -- its record and its committed cases, read back -- or nothing is
     written, a sweep it holds no record of refused but one of
     ``NEW_SWEEPS``, which is said to be new; a fixture of another game, or
@@ -1757,7 +1773,7 @@ class GateTests(_Scratch):
 
     def test_each_way_a_sweep_can_move_is_named(self):
         """``sweeps_moved`` names the first thing each moved sweep parts
-        at, of all seventeen: a record's field, its strata, a committed case's
+        at, of all nineteen: a record's field, its strata, a committed case's
         field, a case gone, a record gone -- but the record of a sweep of
         ``NEW_SWEEPS``, which is new, and refused once ``NEW_SWEEPS`` no
         longer names it; a sweep that did not move is not named, and a state
@@ -1868,16 +1884,16 @@ class GateTests(_Scratch):
         is refused naming that sweep alone, and so is one lacking a new sweep
         once ``NEW_SWEEPS`` names it no longer; and a new sweep the fixture
         does record is held as any other, a moved one refused. The
-        allowance is asked with ``NEW_SWEEPS`` naming the two trapdoor
-        sweeps, as it does until the fixture holds them, so the test stands
-        once it is emptied."""
+        allowance is asked with ``NEW_SWEEPS`` naming the two note sweeps,
+        as it does until the fixture holds them, so the test stands once it
+        is emptied."""
         self.assertIs(probe.NEW_SWEEPS, redstone_cases.NEW_SWEEPS)
-        self.assertLessEqual(set(probe.NEW_SWEEPS), set(TRAPDOOR_SWEEPS))
-        self.assertLessEqual(set(TRAPDOOR_SWEEPS), set(probe.HELD_SWEEPS))
-        self.assertEqual(probe.NEW.format(name="trapdoor_update"),
-                         "gate 4: the sweep trapdoor_update is new: the committed fixture "
+        self.assertIn(probe.NEW_SWEEPS, (NOTE_SWEEPS, ()))
+        self.assertLessEqual(set(NOTE_SWEEPS), set(probe.HELD_SWEEPS))
+        self.assertEqual(probe.NEW.format(name="note_update"),
+                         "gate 4: the sweep note_update is new: the committed fixture "
                          "does not hold it yet")
-        named = mock.patch.object(probe, "NEW_SWEEPS", TRAPDOOR_SWEEPS)
+        named = mock.patch.object(probe, "NEW_SWEEPS", NOTE_SWEEPS)
         named.start()
         self.addCleanup(named.stop)
 
@@ -1915,22 +1931,22 @@ class GateTests(_Scratch):
         self.assertNotIn("came out as committed", out)
         self._unchanged(data)
 
-        data = self._target(without("trapdoor_settle"))
+        data = self._target(without("note_settle"))
         with mock.patch.object(probe, "NEW_SWEEPS", ()):
             code, out, _err = check()
         self.assertEqual(code, 1, out)
-        self.assertIn(probe.MOVED.format(name="trapdoor_settle")
+        self.assertIn(probe.MOVED.format(name="note_settle")
                       + "\n  the committed fixture holds no record of it\n", out)
         self.assertNotIn("is new", out)
         self._unchanged(data)
 
         def moved(document):
-            document["sweeps"]["trapdoor_update"]["answers"] = "0" * 64
+            document["sweeps"]["note_update"]["answers"] = "0" * 64
 
         data = self._target(moved)
         code, out, _err = check()
         self.assertEqual(code, 1, out)
-        self.assertIn(probe.MOVED.format(name="trapdoor_update") + "\n  its record's "
+        self.assertIn(probe.MOVED.format(name="note_update") + "\n  its record's "
                       "answers: '" + "0" * 64 + "' committed", out)
         self.assertNotIn("is new", out)
         self._unchanged(data)
@@ -2189,11 +2205,15 @@ class FreezeTests(unittest.TestCase):
 # --------------------------------------------------------------------------
 
 
-#: The two sweeps that ask of the trapdoor, which ``NEW_SWEEPS`` names until
-#: the committed fixture holds them.
+#: The two sweeps that ask of the trapdoor, which the committed fixture has
+#: held since 2026-11-30.
 TRAPDOOR_SWEEPS = ("trapdoor_update", "trapdoor_settle")
-#: The three that ask of the lectern and the waxed copper bulb, last.
+#: The three that ask of the lectern and the waxed copper bulb.
 GROUP5_SWEEPS = ("lectern_analog", "lectern_settle", "bulb_update")
+#: The two that ask of the note block, last, which ``NEW_SWEEPS`` names
+#: until ``python tools/probe_redstone.py --version 26.4`` vendors them and
+#: is emptied after it: the tests hold both states.
+NOTE_SWEEPS = ("note_update", "note_settle")
 
 
 class HeldSweepTests(unittest.TestCase):
@@ -2201,33 +2221,52 @@ class HeldSweepTests(unittest.TestCase):
     ``NEW_SWEEPS`` it does not hold yet (``expected_sweeps``): so the test
     is green before the run that vendors a new sweep and after it, and a
     committed sweep gone from the fixture is red. Gate 4 holds all
-    seventeen."""
+    nineteen. ``NEW_SWEEPS`` names the two note sweeps or nothing, and
+    every test here holds both."""
 
     def test_the_committed_fixture_holds_every_sweep_but_a_new_one_it_lacks(self):
         held = _vendored().sweeps
+        self.assertIn(probe.NEW_SWEEPS, (NOTE_SWEEPS, ()))
         self.assertEqual(list(held), list(redstone_cases.expected_sweeps(held)))
         self.assertLessEqual(set(probe.SWEEPS) - set(held), set(probe.NEW_SWEEPS))
         self.assertIs(probe.HELD_SWEEPS, probe.SWEEPS)
-        self.assertEqual(len(probe.HELD_SWEEPS), 17)
+        self.assertEqual(len(probe.HELD_SWEEPS), 19)
         self.assertEqual(probe.SWEEPS[12:14], TRAPDOOR_SWEEPS)
-        self.assertEqual(probe.SWEEPS[-3:], GROUP5_SWEEPS)
+        self.assertEqual(probe.SWEEPS[-5:-2], GROUP5_SWEEPS)
+        self.assertEqual(probe.SWEEPS[-2:], NOTE_SWEEPS)
+        self.assertLessEqual(set(probe.SWEEPS) - set(NOTE_SWEEPS), set(held))
+        # Both states: naming the note sweeps, the fixture as it stands and
+        # as the run that vendors them leaves it; emptied, only the latter.
+        vendored = tuple(held) + tuple(name for name in NOTE_SWEEPS if name not in held)
+        self.assertEqual(vendored, probe.SWEEPS)
+        for new in (NOTE_SWEEPS, ()):
+            with self.subTest(new=new), \
+                    mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
+                expected = redstone_cases.expected_sweeps
+                self.assertEqual(expected(vendored), vendored)
+                if new:
+                    self.assertEqual(expected(held), tuple(held))
+                elif set(NOTE_SWEEPS) - set(held):
+                    self.assertNotEqual(expected(held), tuple(held))
 
-    @mock.patch.object(redstone_cases, "NEW_SWEEPS", TRAPDOOR_SWEEPS)
     def test_expected_sweeps_leaves_out_a_new_sweep_alone_and_only_where_it_is_not_held(self):
         sweeps = redstone_cases.SWEEPS
-        others = tuple(name for name in sweeps if name not in TRAPDOOR_SWEEPS)
-        self.assertEqual(len(others), 15)
-        expected = redstone_cases.expected_sweeps
-        self.assertEqual(expected(others), others)
-        self.assertEqual(expected(sweeps), sweeps)
-        self.assertEqual(expected(reversed(sweeps)), sweeps)
-        self.assertEqual(expected(("hand",)), others)
-        self.assertEqual(expected(()), others)
-        self.assertEqual(expected((*others, "trapdoor_settle")),
-                         tuple(name for name in sweeps if name != "trapdoor_update"))
-        self.assertEqual(expected((*others, "no_such_sweep")), others)
-        with mock.patch.object(redstone_cases, "NEW_SWEEPS", ()):
-            self.assertEqual(expected(others), sweeps)
+        for new in (NOTE_SWEEPS, TRAPDOOR_SWEEPS):
+            with self.subTest(new=new), \
+                    mock.patch.object(redstone_cases, "NEW_SWEEPS", new):
+                others = tuple(name for name in sweeps if name not in new)
+                self.assertEqual(len(others), 17)
+                expected = redstone_cases.expected_sweeps
+                self.assertEqual(expected(others), others)
+                self.assertEqual(expected(sweeps), sweeps)
+                self.assertEqual(expected(reversed(sweeps)), sweeps)
+                self.assertEqual(expected(("hand",)), others)
+                self.assertEqual(expected(()), others)
+                self.assertEqual(expected((*others, new[1])),
+                                 tuple(name for name in sweeps if name != new[0]))
+                self.assertEqual(expected((*others, "no_such_sweep")), others)
+                with mock.patch.object(redstone_cases, "NEW_SWEEPS", ()):
+                    self.assertEqual(expected(others), sweeps)
 
 
 def _observer(facing: str, powered: bool = False) -> BlockState:
@@ -2511,9 +2550,10 @@ class SensorSweepTests(unittest.TestCase):
                                        for method in methods})
         self.assertEqual(probe.PREMISES[-len(probe.SENSOR_PREMISES)
                                         - len(probe.TRAPDOOR_PREMISES)
-                                        - len(probe.GROUP5_PREMISES):],
+                                        - len(probe.GROUP5_PREMISES)
+                                        - len(probe.GROUP8_PREMISES):],
                          (*probe.SENSOR_PREMISES, *probe.TRAPDOOR_PREMISES,
-                          *probe.GROUP5_PREMISES))
+                          *probe.GROUP5_PREMISES, *probe.GROUP8_PREMISES))
 
 
 class TrapdoorSweepTests(unittest.TestCase):
@@ -2553,7 +2593,7 @@ class TrapdoorSweepTests(unittest.TestCase):
                          (4096, 256))
         self.assertEqual((probe.CAPS["trapdoor_update"], probe.CAPS["trapdoor_settle"]),
                          (96, 12))
-        self.assertLessEqual(set(redstone_cases.NEW_SWEEPS), set(TRAPDOOR_SWEEPS))
+        self.assertFalse(set(redstone_cases.NEW_SWEEPS) & set(TRAPDOOR_SWEEPS))
         self.assertIn("trapdoor_settle", redstone_cases.SETTLE_SWEEPS)
         self.assertIn("stood", redstone_cases.SETTLE_KINDS)
         self.assertLessEqual({"open", "shut"}, set(redstone_cases.LOAD_READINGS))
@@ -2911,6 +2951,389 @@ class TrapdoorSweepTests(unittest.TestCase):
         self.assertEqual(trapdoor & unasked, trapdoor - {
             "net.minecraft.world.level.block.TrapDoorBlock.neighborChanged",
             "net.minecraft.world.level.block.TrapDoorBlock.updateShape"})
+
+
+NOTE = "minecraft:note_block"
+
+
+def _blind_north(original):
+    """``redstone._powered`` with a note block blind to the signal from its
+    north side: a mutation of the note block's signal reading, every other
+    block read as ``original`` reads it."""
+    def powered(view, cell):
+        state = view.state(cell)
+        if state is None or state.name != NOTE:
+            return original(view, cell)
+        x, y, z = cell
+        return redstone._any_positive(
+            redstone._signal(view, (x + dx, y + dy, z + dz), back, False)
+            for side, (dx, dy, dz), back in redstone._AROUND if side != "north")
+    return powered
+
+
+def _below_only(original):
+    """``redstone._note_instrument`` with a head over a note block giving it
+    nothing: a mutation of the instrument rule, the block under it read
+    whatever stands over it."""
+    def instrument(view, cell):
+        x, y, z = cell
+        under = view.state((x, y - 1, z))
+        if under is None:
+            return original(view, cell)
+        if probe.works_above_note_block(under.name):
+            return "harp", "a head under it"
+        return probe.instrument_of(under.name), "the block under it"
+    return instrument
+
+
+def _grid_refusal(made) -> str:
+    """The read the game's grid refuses a note update case at that asks its
+    neighbor update where the note block would change: a rise whose stored
+    instrument is a head's, or under air, sounds the note first
+    (``NoteBlock.playNote``, javap 26.4, 0-37), refused at
+    ``Level.blockEvent``; any other change writes ``powered`` through
+    ``Level.setBlockAndUpdate``."""
+    center = made.cells[O]
+    if center.properties["powered"] == "false":
+        heads = {probe.instrument_of(head) for head in probe.NOTE_HEADS}
+        over = made.cells.get((0, 1, 0))
+        if center.properties["instrument"] in heads or over is None \
+                or over.name in AIR_BLOCKS:
+            return "Level.blockEvent"
+    return "Level.setBlockAndUpdate"
+
+
+class _GridGame(_Game):
+    """The model as it stands unpatched, answering as the game's grid does:
+    every case of every sweep answered by the model with ``patched``'s
+    patches lifted, and a note update case that asks its neighbor update
+    where the unpatched model reads the note block changing refused at the
+    read the grid refuses (:func:`_grid_refusal`) -- the game side refusing,
+    exit 2. ``patched`` is the patch objects to lift while it answers."""
+
+    def __init__(self, *patched):
+        super().__init__()
+        self.patched = patched
+
+    def __call__(self, cases, classpath, work):
+        for patch in self.patched:
+            patch.stop()
+        try:
+            for made in cases:
+                if made.sweep == "note_update" and "neighbor" in made.asks \
+                        and not probe._note_rests(made.cells, made.tiles):
+                    raise probe.GameFailed(
+                        f"the game side refused note_update {made.index}: a read the "
+                        f"grid does not answer: {_grid_refusal(made)}")
+            said = [answers(PlanView.of(made.cells, block_entities=made.tiles),
+                            made.asks, made.center) for made in cases]
+        finally:
+            for patch in self.patched:
+                patch.start()
+        self.asked.append(len(cases))
+        self.answered.extend(zip(cases, said))
+        return probe.Asked(said, {"net.minecraft.Probe.method()V": "0" * 64}, 224)
+
+
+class NoteSweepTests(unittest.TestCase):
+    """The two sweeps that ask of the note block: ``note_update``, a note
+    block at the center of a ball of radius 2 in each of four poses of its
+    ``powered`` and its ``instrument``, its six shape updates and its
+    signal asked everywhere and its neighbor update only where the model
+    reads it at rest, since the grid answers no write of ``powered``;
+    ``note_settle``, a line powering a note block and the one beside it,
+    its twin the end lamp flipped and never a note block; the three counts
+    a run prints; the draw refused before the game is asked where it is not
+    what the sweep must be; a mutation of the note block's signal reading
+    and one of its instrument rule, each caught; the table they classify
+    by, written out; and their premises."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pools = probe.make_pools()
+
+    def test_a_case_is_made_the_same_twice_and_the_sweeps_differ(self):
+        for index in (0, 7, 131):
+            first = probe.case("note_update", index, self.pools)
+            assert_same_case(self, first, probe.case("note_update", index, self.pools),
+                             f"note_update {index}")
+        for index in (0, 1, 2, 6, 7):
+            afresh = {each.index: each
+                      for each in probe.note_settle_cases.__wrapped__(index // 5)}
+            assert_same_case(self, probe.case("note_settle", index), afresh[index],
+                             f"note_settle {index}")
+        self.assertIsNone(probe.case("note_settle", 3))
+        self.assertNotEqual(probe.case("note_update", 3, self.pools).cells,
+                            probe.case("note_update", 4, self.pools).cells)
+        self.assertNotEqual(probe.note_circuit(1)[0].cells, probe.note_circuit(2)[0].cells)
+        self.assertEqual((probe.SWEEP_IDS["note_update"], probe.SWEEP_IDS["note_settle"]),
+                         (16, 17))
+        self.assertEqual((probe.COUNTS["note_update"], probe.COUNTS["note_settle"]),
+                         (4096, 256))
+        self.assertEqual((probe.CAPS["note_update"], probe.CAPS["note_settle"]),
+                         (80, 24))
+        self.assertIn("note_settle", redstone_cases.SETTLE_SWEEPS)
+        self.assertEqual(redstone_cases.SWEEPS[-2:], NOTE_SWEEPS)
+        self.assertIn(redstone_cases.NEW_SWEEPS, (NOTE_SWEEPS, ()))
+
+    def test_each_neighborhood_holds_four_poses_of_powered_and_instrument(self):
+        """A neighborhood's four cases share every cell but the note block's
+        own state, which takes each of :data:`NOTE_POSES` by ``index % 4``:
+        ``powered`` false and true, the instrument the blocks over and under
+        give it (the probe's own reading of the facts) and another. Every
+        case asks the six shape updates and ``has``."""
+        for neighborhood in (0, 5, 117):
+            made = [probe.case("note_update", 4 * neighborhood + pose, self.pools)
+                    for pose in range(4)]
+            rest = [{cell: state for cell, state in each.cells.items() if cell != O}
+                    for each in made]
+            self.assertTrue(all(cells == rest[0] for cells in rest), neighborhood)
+            given = probe._given_instrument(made[0].cells.get((0, 1, 0)),
+                                            made[0].cells.get((0, -1, 0)))
+            for pose, each in enumerate(made):
+                powered, tuned = probe.NOTE_POSES[pose]
+                props = each.cells[O].properties
+                self.assertEqual(each.cells[O].name, NOTE)
+                self.assertEqual(props["powered"], str(powered).lower())
+                self.assertEqual(props["instrument"] == given, tuned)
+                self.assertEqual(each.asks[:7], (*(f"shape:{side}" for side in probe.SIDES),
+                                                 "has"))
+                self.assertIn(each.asks[7:], ((), ("neighbor",)))
+
+    def test_the_probes_instrument_rule_is_the_models_on_every_drawn_case(self):
+        """The probe writes the instrument the blocks give by its own
+        reading of the facts, never the model's, and the two agree over the
+        sweep's first thousand cases: every tuned pose rests in its shape
+        updates by the model, and every other is stale from below and above
+        alone."""
+        for made in _first_cases("note_update", 1000):
+            view = PlanView.of(made.cells, block_entities=made.tiles)
+            found = redstone.next_update(view, O)
+            props = made.cells[O].properties
+            tuned = probe.NOTE_POSES[made.index % 4][1]
+            moved = {side for side, _state in found.shape}
+            self.assertEqual(moved, set() if tuned else {"down", "up"}, made.index)
+
+    def test_the_write_is_not_asked(self):
+        """``NoteBlock.neighborChanged`` writes ``powered`` through
+        ``Level.setBlockAndUpdate``, which the grid does not answer, so no
+        case of either sweep asks a neighbor update of a note block the
+        model reads changing: a note update case asks it exactly where the
+        model reads it at rest, and every note settle configuration's note
+        blocks are at rest, a twin's flipped cell a lamp."""
+        for made in _first_cases("note_update", 400):
+            rests = probe._note_rests(made.cells, made.tiles)
+            self.assertIsNotNone(rests, made.index)
+            self.assertEqual("neighbor" in made.asks, rests, made.index)
+            if "neighbor" in made.asks:
+                view = PlanView.of(made.cells, block_entities=made.tiles)
+                self.assertEqual(answer(view, "neighbor", O), "none", made.index)
+        for number in range(12):
+            for made in probe.note_settle_cases(number):
+                view = PlanView.of(made.cells, block_entities=made.tiles)
+                notes = [cell for cell, state in made.cells.items() if state.name == NOTE]
+                self.assertEqual(len(notes), 2, number)
+                for cell in notes:
+                    token = "neighbor@" + ",".join(map(str, cell))
+                    self.assertEqual(answer(view, token, O), "none",
+                                     (number, made.kind, cell))
+                if made.kind == "twin":
+                    self.assertEqual(made.cells[made.lamp].name, "minecraft:redstone_lamp")
+        self.assertIn("left unasked", probe.NOTE_UNASKED)
+        self.assertIn("Level.setBlockAndUpdate", probe.NOTE_UNASKED)
+
+    def test_the_whole_sweep_counts_its_poses_and_draws_what_it_must(self):
+        """Over all 4,096 cases half rest, a neighborhood's two ``powered``
+        poses one at rest and one not; the rising and falling are the
+        rest, the counts a run prints, summing to the cases; each pose rests
+        in at least a quarter of its cells; and nothing is wrong with the
+        draw."""
+        made = _first_cases("note_update", 4096)
+        poses = probe.note_poses(made)
+        self.assertEqual(poses, {"resting": 2048, "rising": 1302, "falling": 746,
+                                 "unknown": 0})
+        self.assertEqual(sum(poses.values()), 4096)
+        self.assertEqual(probe.note_faults(made), [])
+        unpowered = [each for each in made
+                     if each.cells[O].properties["powered"] == "false"]
+        asked = sum("neighbor" in each.asks for each in unpowered)
+        self.assertEqual((len(unpowered), asked), (2048, poses["falling"]))
+        self.assertGreaterEqual(4 * asked, len(unpowered))
+        self.assertGreaterEqual(4 * (2048 - poses["falling"]), 2048)
+
+    def test_a_run_prints_the_three_counts(self):
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-note-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out", target],
+                               counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(target))
+        made = _first_cases("note_update", GATE_COUNTS["note_update"])
+        poses = probe.note_poses(made)
+        self.assertEqual(sum(poses[key] for key in ("resting", "rising", "falling")),
+                         len(made))
+        self.assertTrue(poses["rising"] and poses["resting"])
+        line = probe.NOTE_UNASKED.format(cases=len(made), **poses)
+        self.assertIn(line + "\n", out)
+        self.assertRegex(line, r"\Anote_update: 32 cases, \d+ asked their neighbor update, "
+                               r"where the model reads them at rest; \d+ rise and \d+ fall")
+
+    def test_a_draw_that_asks_a_changing_pose_is_refused_before_the_game(self):
+        """A probe whose rest test said every pose rests would ask the
+        game the write it cannot answer: the draw is refused first, exit 1,
+        naming the cases, and nothing is asked; and so is one that leaves a
+        resting pose unasked, or counts that do not match the draw."""
+        made = list(_first_cases("note_update", 32))
+        self.assertEqual(probe.note_faults(made), [])
+        with mock.patch.object(probe, "_note_rests", lambda cells, tiles: True):
+            loud = [probe.case("note_update", index, self.pools) for index in range(32)]
+        faults = probe.note_faults(loud)
+        self.assertTrue(any("its neighbor update is asked, where the model reads it "
+                            "changing" in fault for fault in faults), faults)
+        quiet = [each._replace(asks=each.asks[:7]) for each in made]
+        self.assertTrue(any("left unasked, where the model reads it at rest" in fault
+                            for fault in probe.note_faults(quiet)))
+        self.assertTrue(any("half" in fault for fault in probe.note_faults(made[:-1])))
+        game = _Game()
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-note-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        with mock.patch.object(probe, "_note_rests", lambda cells, tiles: True):
+            code, _out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=game, counts=GATE_COUNTS, caps=GATE_COUNTS)
+        self.assertEqual(code, 1)
+        self.assertIn("the note update sweep's draw is not what it must be", err)
+        self.assertEqual(game.asked, [])
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_mutation_of_the_note_blocks_signal_reading_is_caught(self):
+        """A note block blind to the signal from its north reads the
+        neighborhood of cases 64 to 67 otherwise than the game: the sweep
+        then asks a neighbor update of a pose the game finds changing,
+        which the grid refuses (exit 2) -- case 64 a rise, refused at
+        ``Level.blockEvent``, as the game's grid refused it -- and ``has``
+        disagrees there; the unmutated run over the same cases passes."""
+        counts = {**GATE_COUNTS, "note_update": 68}
+        made = probe.case("note_update", 64, self.pools)
+        view = PlanView.of(made.cells, block_entities=made.tiles)
+        truth = answer(view, "has", O)
+        blind = mock.patch.object(redstone, "_powered", _blind_north(redstone._powered))
+        blind.start()
+        try:
+            self.assertNotEqual(answer(view, "has", O), truth)
+            mutated = [probe.case("note_update", index, self.pools)
+                       for index in range(64, 68)]
+        finally:
+            blind.stop()
+        honest = [probe.case("note_update", index, self.pools) for index in range(64, 68)]
+        self.assertNotEqual([each.asks for each in mutated], [each.asks for each in honest])
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-note-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        code, out, _err = _run(["--version", GAME_VERSION, "--check", "--out", target],
+                               game=_GridGame(), counts=counts, caps=counts)
+        self.assertEqual(code, 0, out)
+        blind = mock.patch.object(redstone, "_powered", _blind_north(redstone._powered))
+        blind.start()
+        try:
+            code, _out, err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=_GridGame(blind), counts=counts, caps=counts)
+        finally:
+            blind.stop()
+        self.assertEqual(code, 2)
+        self.assertIn("note_update 64: a read the grid does not answer: "
+                      "Level.blockEvent", err)
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_mutation_of_the_instrument_rule_is_caught_by_a_shape_update(self):
+        """A model whose note block takes no instrument from a head over it
+        answers a shape update from below or above otherwise than the game
+        for every case with a head there -- the first, 0 to 3 -- so the run
+        refuses, exit 1, naming a shape update, and writes nothing."""
+        made = probe.case("note_update", 0, self.pools)
+        self.assertTrue(probe.works_above_note_block(made.cells[(0, 1, 0)].name))
+        scratch = tempfile.mkdtemp(prefix="probe-redstone-note-")
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        target = os.path.join(scratch, "redstone.json")
+        deaf = mock.patch.object(redstone, "_note_instrument",
+                                 _below_only(redstone._note_instrument))
+        deaf.start()
+        try:
+            code, out, _err = _run(["--version", GAME_VERSION, "--out", target],
+                                   game=_GridGame(deaf), counts=GATE_COUNTS,
+                                   caps=GATE_COUNTS)
+        finally:
+            deaf.stop()
+        self.assertEqual(code, 1, out)
+        self.assertIn("answers disagree", out)
+        self.assertRegex(out, r"note_update 0\b")
+        self.assertRegex(out, r"shape:(down|up): the game same, the model "
+                              r"minecraft:note_block\[instrument=harp,")
+        self.assertFalse(os.path.exists(target))
+
+    def test_a_settle_configuration_is_at_rest_but_its_flipped_lamp(self):
+        """Gate 2 over the model's own answers: every note block, repeater,
+        dust, lever and lamp of a note settle configuration is at rest,
+        the thrown lever powering the first note block and so the one
+        beside it, and a twin's flipped lamp is not; and a twin whose lamp
+        the game found at rest is refused."""
+        made = [each for number in range(8) for each in probe.note_settle_cases(number)]
+        said = [_model_answers(each) for each in made]
+        self.assertEqual(probe.check_cases(made, said), [])
+        worked = [each for each in made if each.kind == "worked"]
+        for each in worked:
+            notes = sorted(cell for cell, state in each.cells.items() if state.name == NOTE)
+            self.assertEqual({each.cells[cell].properties["powered"] for cell in notes},
+                             {"true"}, each.circuit)
+        twin = next(each for each in made if each.kind == "twin")
+        lamp = ",".join(map(str, twin.lamp))
+        rested = [("none" if token.endswith("@" + lamp) and token.startswith("neighbor")
+                   else answer_) for token, answer_ in zip(twin.asks, _model_answers(twin))]
+        faults = probe.check_cases([twin], [rested])
+        self.assertTrue(any("the twin's flipped lamp" in fault for fault in faults), faults)
+
+    def test_the_note_families_are_a_copy_written_out(self):
+        """``GROUP8_FAMILIES`` is the note block alone, written out, not the
+        model's table, its word the one the model judges it by today; a note
+        settle configuration asks of it and the six classes of phase 1
+        (``NOTE_FAMILIES``)."""
+        self.assertEqual(dict(probe.GROUP8_FAMILIES), {"NoteBlock": "note"})
+        self.assertIsNot(probe.GROUP8_FAMILIES, redstone.FAMILIES)
+        self.assertEqual(dict(probe.NOTE_FAMILIES),
+                         {**probe.PHASE1_FAMILIES, "NoteBlock": "note"})
+        for name, word in probe.NOTE_FAMILIES.items():
+            self.assertEqual(redstone.FAMILIES.get(name), word, name)
+        self.assertEqual(classes_of(NOTE)[0], "NoteBlock")
+        made = probe.note_settle_cases(0)[0]
+        asked = {token.partition("@")[2] for token in made.asks}
+        for cell in made.cells:
+            word = probe._family_word(made.cells[cell], probe.NOTE_FAMILIES)
+            self.assertEqual(",".join(map(str, cell)) in asked, word is not None, cell)
+        note = next(state for state in made.cells.values() if state.name == NOTE)
+        with mock.patch.object(redstone, "FAMILIES",
+                               MappingProxyType({**redstone.FAMILIES,
+                                                 "NoteBlock": "changed"})):
+            self.assertEqual(probe._family_word(note, probe.NOTE_FAMILIES), "note")
+
+    def test_the_note_blocks_methods_are_among_the_premises_and_the_unasked_named(self):
+        named = {f"{owner}.{method}" for owner, methods in probe.PREMISES
+                 for method in methods}
+        note = {f"net.minecraft.world.level.block.NoteBlock.{method}"
+                for method in ("neighborChanged", "playNote", "updateShape",
+                               "setInstrument", "triggerEvent")}
+        self.assertEqual({f"{owner}.{method}" for owner, methods in probe.GROUP8_PREMISES
+                          for method in methods}, note)
+        self.assertLessEqual(note, named)
+        unasked = {f"{owner}.{method}" for owner, method in probe.UNASKED_PREMISES}
+        self.assertEqual(note & unasked, {
+            "net.minecraft.world.level.block.NoteBlock.playNote",
+            "net.minecraft.world.level.block.NoteBlock.triggerEvent"})
+        # ``neighborChanged`` is asked only where the note block rests, so a
+        # moved digest of it is the sweep's and the game runs' both.
+        partly = {f"{owner}.{method}" for owner, method in probe.PARTLY_ASKED_PREMISES}
+        self.assertEqual(note & partly, {
+            "net.minecraft.world.level.block.NoteBlock.neighborChanged"})
 
 
 class HandItemTests(unittest.TestCase):

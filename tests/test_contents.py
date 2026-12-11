@@ -77,9 +77,11 @@ from heaton_voxel.craft.contents import (
     MINECART_KINDS,
     Book,
     Contents,
+    Fireworks,
     Occupant,
     Placed,
     Stack,
+    Star,
     container_signal,
     entity_version_fault,
     kind_of,
@@ -331,7 +333,9 @@ def spelled(given: str):
     """What the constructors make of a witness's hand-written ``given``.
 
     What each constructor takes is read off it -- a container's stacks by
-    slot, each with its name; a hopper's cooldown and a comparator's
+    slot, each with its name and a rocket's flight and stars, read as
+    numbers and handed to ``Fireworks`` and ``Star``; a hopper's cooldown
+    and a comparator's
     output; a lectern's book (``Book.read``) and the page it is open at; a
     frame's item, the side its ``Facing`` hangs it on, its turn and its two
     flags; a painting's variant and the side its ``facing``, a byte of the
@@ -347,11 +351,24 @@ def spelled(given: str):
     tag = parse_snbt(given)
     kind = str(tag["id"])
 
+    def star(entry):
+        return Star(str(entry["shape"]), tuple(int(color) for color in entry["colors"]),
+                    fade=tuple(int(color) for color in entry.get("fade_colors", ())),
+                    trail=bool(int(entry.get("has_trail", TagByte(0)))),
+                    twinkle=bool(int(entry.get("has_twinkle", TagByte(0)))))
+
+    def component(name, value):
+        if name == "minecraft:fireworks":
+            return Fireworks(int(value.get("flight_duration", TagByte(0))),
+                             tuple(star(entry) for entry in value.get("explosions", ())))
+        return str(value)
+
     def stack(entry):
         names = entry.get("components")
         return Stack(str(entry["id"]), int(entry["count"]),
                      components=None if names is None
-                     else {str(name): str(text) for name, text in names.items()})
+                     else {str(name): component(str(name), value)
+                           for name, value in names.items()})
 
     stacks = {}
     for entry in tag.get("Items", ()):
@@ -2783,9 +2800,11 @@ class ReadTests(unittest.TestCase):
         and an item it lacks; the frame holding the one item it kept of
         five, turned the one eighth it kept of nine; each cart it emptied of
         a slot past its size; the lectern whose page past its book it moved
-        to the last. The stack it kept past its size, and the written book
-        it kept not resolved, are no value here, and read raw: kept as
-        stored, never refused."""
+        to the last; the dispenser whose rocket it kept with 256 of its 257
+        stars. The stack it kept past its size, the written book it kept
+        not resolved, and the rocket whose flight past a byte it loaded as
+        a flight of 0, are no value here, and read raw: kept as stored,
+        never refused."""
         fixture = vendored()
         expected = {
             "w.unknown_key": Contents.hopper(),
@@ -2798,6 +2817,10 @@ class ReadTests(unittest.TestCase):
             "w.hopper_cart_slot_past_size": Occupant.minecart("hopper"),
             "w.page_past_book": Contents.lectern(Book(15, title="Key"), 14),
             "w.book_no_resolved": None,
+            "w.flight_past_byte": None,
+            "w.stars_past_cap": Contents.dispenser([Stack(
+                "firework_rocket", fireworks=Fireworks(
+                    1, (Star("small_ball", ("red",)),) * 256))]),
         }
         self.assertEqual(sorted(expected), sorted(witness.name for witness
                                                   in contents_cases.WITNESSES))
