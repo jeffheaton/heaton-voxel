@@ -8,7 +8,7 @@ namespace HeatonVoxel
 {
     public static class HeatonVoxelVersion
     {
-        public const string Version = "0.1.0";
+        public const string Version = "1.0.1";
         public const string BuildDate = "";
         public const int Build = 0;
     }

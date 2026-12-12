@@ -16,7 +16,7 @@
     <!-- One release, two packages: this version moves with pyproject.toml's,
          and tests/test_architecture.py holds them equal. -->
     <PackageId>HeatonVoxel</PackageId>
-    <Version>0.1.0</Version>
+    <Version>1.0.1</Version>
     <Authors>Jeff Heaton</Authors>
     <Copyright>Copyright 2026 Jeff Heaton</Copyright>
     <PackageProjectUrl>https://github.com/jeffheaton/heaton-voxel</PackageProjectUrl>

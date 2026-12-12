@@ -8,6 +8,6 @@ it builds the wheel, stamping ``BUILD_DATE`` (UTC, ISO 8601) and ``BUILD``
 carries the values below: no date, build 0, meaning "not a release build".
 """
 
-VERSION = "0.1.0"
+VERSION = "1.0.1"
 BUILD_DATE = ""
 BUILD = 0
