@@ -40,16 +40,16 @@ do it for you.
    gh secret set AWS_DEFAULT_REGION -R jeffheaton/heaton-voxel
    ```
 
-2. **PyPI.** The project doesn't exist yet, so add a *pending publisher* at
-   <https://pypi.org/manage/account/publishing/> with:
-   - PyPI project name: `heaton-voxel`
+2. **PyPI.** A trusted publisher for the project, at
+   <https://pypi.org/manage/project/heaton-voxel/settings/publishing/>:
    - Owner: `jeffheaton`
    - Repository name: `heaton-voxel`
    - Workflow name: `deploy-lib.yml`
    - Environment name: leave blank
 
-   The first deploy creates the project and turns the pending publisher into
-   a trusted one. Dynaface's PyPI deploy uses a stored `PYPI_API_TOKEN`;
+   It was added as a *pending* publisher before the project existed, and the
+   first deploy, 0.1.0 on 2026-11-08, created the project and made it a
+   trusted one. Dynaface's PyPI deploy uses a stored `PYPI_API_TOKEN`;
    this one uses Trusted Publishing, as both NuGet deploys already do. A
    token for a project not yet on PyPI could only have been an account-wide
    one, and this way no PyPI credential is kept anywhere.
@@ -61,8 +61,8 @@ do it for you.
 
    The deploy logs in as `jeffheaton` (`NuGet/login`'s `user`), and the
    package belongs to that account. As dynaface found, a new policy is
-   provisional and expires if it isn't used within about a week, so add it
-   close to the first release.
+   provisional and expires if it isn't used within about a week; this one
+   was used by the 0.1.0 deploy, which made it permanent.
 4. **Codecov.** Add `jeffheaton/heaton-voxel` at <https://app.codecov.io/gh>,
    or give the Codecov GitHub app access to it. The test workflows upload
    with OIDC, so no token is stored. Until it is added, the coverage badges
@@ -109,9 +109,10 @@ release, publish the next version. Rerunning a build at the same version
 replaces what is staged on S3, so a deploy always publishes the latest build
 of that version.
 
-## Before the first release
+## Releases so far
 
-- The PyPI, NuGet and Python-versions badges read "not found" until the first
-  deploy. The others work as soon as the workflows have run on `main`.
-- The Unity app takes the C# library as a DLL built from a checkout, not from
-  NuGet. Its `tools/update_library.py` is how a release reaches it.
+- **0.1.0**, 2026-11-08: the first, to both registries.
+
+The Unity app takes the C# library as a DLL built from a checkout, not from
+NuGet, and carries the same version. Its `tools/update_library.py` is how a
+release reaches it.

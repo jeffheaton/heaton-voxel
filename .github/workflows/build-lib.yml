@@ -17,7 +17,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The suite runs here under coverage, which traces every line and is
+    # several times slower than a plain run: Test Library's coverage run took
+    # 51 minutes at 8,115 tests (2026-12-12), and that job was given 90 by
+    # 2f77735 after the old 45 stopped it. This one ran 18 minutes at 0.1.0's
+    # 4,779 and was never raised with it.
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v7
