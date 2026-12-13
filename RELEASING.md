@@ -102,6 +102,30 @@ do it for you.
 
    The two builds of one release should come from one commit. The second
    deploy then finds the tag already where it belongs.
+6. Make the release page on GitHub at `v<version>`. The deploys tag the
+   release but make no page. Attach the app's two zips to it under names
+   with no version in them, `HeatonVoxel-macos.zip` and
+   `HeatonVoxel-windows.zip`. The download buttons on
+   <https://www.heatonresearch.com/voxel/> fetch those names from the
+   newest release (`releases/latest/download/...`), so a release without
+   them breaks both buttons. That includes a release that changes only the
+   library: attach the latest app build's zips again. The zips are on the
+   app's own release, signed and notarized, once its **Deploy App** has
+   run:
+
+   ```bash
+   mkdir zips && cd zips
+   gh release download v<app version> -R jeffheaton/heaton-voxel-unity -p 'HeatonVoxel-*.zip'
+   mv HeatonVoxel-<app version>-macos.zip HeatonVoxel-macos.zip
+   mv HeatonVoxel-<app version>-windows.zip HeatonVoxel-windows.zip
+   gh release create v<version> -R jeffheaton/heaton-voxel --verify-tag \
+     --title "Heaton Voxel <version>" --notes-file <notes> \
+     HeatonVoxel-macos.zip HeatonVoxel-windows.zip
+   ```
+
+   Then check that both
+   `https://github.com/jeffheaton/heaton-voxel/releases/latest/download/HeatonVoxel-<macos|windows>.zip`
+   links download the new zips.
 
 A version, once on PyPI or NuGet.org, can't be uploaded again. NuGet's push
 skips a duplicate rather than failing; PyPI's refuses it. To fix a bad
@@ -112,6 +136,8 @@ of that version.
 ## Releases so far
 
 - **0.1.0**, 2026-11-08: the first, to both registries.
+- **1.0.1**, 2026-12-13: Minecraft 26.4, at the app's version. The first
+  with a release page, carrying the app's zips.
 
 The Unity app takes the C# library as a DLL built from a checkout, not from
 NuGet, and carries the same version. Its `tools/update_library.py` is how a
