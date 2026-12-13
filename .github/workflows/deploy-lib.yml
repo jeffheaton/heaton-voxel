@@ -64,10 +64,17 @@ jobs:
         run: |
           COMMIT=$(python3 -c "import json, os; print(json.load(open(os.environ['RECORD']))['commit'])")
           echo "COMMIT=$COMMIT" >> "$GITHUB_ENV"
-          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)
-          if [ -z "$ref" ]; then
-            echo "v$VERSION is not tagged yet; it will be, at $COMMIT"
-            exit 0
+          # On a 404 gh prints GitHub's error body to stdout, --jq or not, so
+          # only its exit code and its HTTP status say there is no tag; read
+          # as a tag, that body refused 1.0.1's first deploys (2026-12-13).
+          # Any other failure is refused, never taken for no tag.
+          if ! ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>"$RUNNER_TEMP/tag-error.txt"); then
+            if grep -q 'HTTP 404' "$RUNNER_TEMP/tag-error.txt"; then
+              echo "v$VERSION is not tagged yet; it will be, at $COMMIT"
+              exit 0
+            fi
+            echo "::error::Could not read the tag v$VERSION: $(cat "$RUNNER_TEMP/tag-error.txt")"
+            exit 1
           fi
           sha=${ref#* }
           if [ "${ref% *}" = tag ]; then
