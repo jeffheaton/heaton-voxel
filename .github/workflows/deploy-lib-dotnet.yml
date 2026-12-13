@@ -107,10 +107,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.event.inputs.version }}
+        # The PyPI and NuGet deploys may run at once, each finding no tag
+        # and creating one, and the second create is refused: 1.0.1's NuGet
+        # deploy failed that way at its last step (2026-12-13). GitHub
+        # refuses a create over an existing tag as 422 or as 404, by the
+        # commit asked for, so a refused create of any kind reads the tag
+        # back and passes only where it stands at this build's commit.
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
-            echo "v$VERSION already tagged (checked above)"
-          else
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$COMMIT" > /dev/null
+          if gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$COMMIT" > /dev/null 2>"$RUNNER_TEMP/tag-error.txt"; then
             echo "Tagged v$VERSION at $COMMIT"
+            exit 0
           fi
+          if ! ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>/dev/null); then
+            echo "::error::Could not tag v$VERSION: $(cat "$RUNNER_TEMP/tag-error.txt")"
+            exit 1
+          fi
+          sha=${ref#* }
+          if [ "${ref% *}" = tag ]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .object.sha)
+          fi
+          if [ "$sha" != "$COMMIT" ]; then
+            echo "::error::v$VERSION stands at $sha, not $COMMIT, the commit this build came from."
+            exit 1
+          fi
+          echo "v$VERSION is already at $COMMIT"
