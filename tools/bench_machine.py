@@ -1499,8 +1499,10 @@ WOODEN_BUTTON_HOLD = 30
 #: The clock a ``("time", clock)`` step may set, as a scenario's ``SetTime``
 #: may: 0 to 24000, a day's game ticks.
 TIME_RANGE = (0, 24000)
-#: The ticks a ``("grow", ...)`` step may run for, as ``Bench.java``'s
-#: ``random_tick_abs`` takes them: 1 to 72000.
+#: The ticks a ``("grow", ...)`` step may run for: 1 to 72000, the bound
+#: ``Bench.java``'s ``random_tick_abs`` held before harness H1. The driver
+#: takes up to ``MAX_TICKS``, 240,000, since then; a seeded run keeps the
+#: narrower range, which every seeded file's growth stands well inside.
 GROW_RANGE = (1, 72000)
 #: The reads every seeded run takes, before its puts and after its wait;
 #: a ``("read", name)`` step names another.

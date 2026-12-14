@@ -152,6 +152,9 @@ AIR = "minecraft:air"
 LEVER = "minecraft:lever"
 NOTE_BLOCK = "minecraft:note_block"
 DISPENSER = "minecraft:dispenser"
+#: What harness H1's self-test ``bench.grow_until_state`` grows, whose
+#: ``age`` it taught the play table.
+WART = "minecraft:nether_wart"
 PISTON = "minecraft:piston"
 WIRE = "minecraft:redstone_wire"
 BAMBOO_BLOCK = "minecraft:bamboo"
@@ -485,7 +488,8 @@ class RecordTests(unittest.TestCase):
         before = probe_tests.FAMILIES_BEFORE_GROUP8
         self.assertEqual(set(FAMILIES) & before, set())
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if {verdict.family for verdict in found} <= before}
+                   if {verdict.family for verdict in found} <= before
+                   and probe_tests.before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)), BEFORE)
         self.assertEqual(set(earlier) & pins, set())
         # The probe's pins count the same group the same way.
@@ -500,10 +504,15 @@ class RecordTests(unittest.TestCase):
                          (BEFORE[0] + VERDICTS, BEFORE[1] + LAYOUTS))
         self.assertEqual(probe_tests.AFTER_GROUP8, AFTER)
         self.assertLessEqual(set(FAMILIES), set(probe_tests.FAMILIES))
-        # The whole table as it stands, which the next group moves.
+        # The whole table as it stands, which harness H1's cascade moved by
+        # its 71 self-tests, one verdict a layout, and the next group moves.
+        self.assertEqual(probe_tests.AFTER_H1, (AFTER[0] + probe_tests.H1_BENCH[0],
+                                                AFTER[1] + probe_tests.H1_BENCH[1]))
         self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
-                          len(proven.VERDICTS), len(proven.TILINGS)), (*AFTER, TILINGS))
-        self.assertEqual((probe_tests.SHIPPED_VERDICTS, probe_tests.SHIPPED_LAYOUTS), AFTER)
+                          len(proven.VERDICTS), len(proven.TILINGS)),
+                         (*probe_tests.AFTER_H1, TILINGS))
+        self.assertEqual((probe_tests.SHIPPED_VERDICTS, probe_tests.SHIPPED_LAYOUTS),
+                         probe_tests.AFTER_H1)
         self.assertEqual(len(proven.CLASSES), 2)
 
 
@@ -919,15 +928,25 @@ class PlayTests(unittest.TestCase):
     block's ``powered`` and the dispenser's ``triggered``, and nothing of
     bamboo."""
 
-    def test_the_play_table_holds_twenty_entries_the_note_block_and_dispenser_new(self):
+    def test_the_play_table_holds_the_note_block_and_dispenser_new(self):
         """``proven.PLAYED`` holds the eighteen entries group 5 left and two
         more: the note block's ``powered``, which every sequencer record
         played, and the dispenser's ``triggered``, which every show record
         played -- both in ``group3.PLAYED_LATER`` -- and the union of what
         the three families' passing records played is in the table; the
         farm played only what the table held before, a lever's, a piston's
-        and a dust's."""
-        self.assertEqual(len(proven.PLAYED), 20)
+        and a dust's. Harness H1's cascade added a twenty-first, nether
+        wart's ``age``, which its self-test ``bench.grow_until_state``
+        played and no machine record did."""
+        self.assertEqual(len(proven.PLAYED), 21)
+        self.assertEqual(proven.PLAYED[WART], frozenset({"age"}))
+        self.assertIn(WART, group3.PLAYED_LATER)
+        bench = probe_tests.shipped_case(probe_tests.shipped("bench.json"),
+                                         "bench.grow_until_state")
+        self.assertEqual(bench["played"], {WART: ["age"]})
+        self.assertEqual([record["rule"] for record in probe_tests.shipped("bench.json")["cases"]
+                          if record["verdict"] == "pass" and WART in (record["played"] or {})],
+                         ["bench.grow_until_state"])
         self.assertEqual(set(proven.PLAYED),
                          group3.PLAYED_BEFORE | {group3.CANE} | group3.PLAYED_LATER)
         self.assertLessEqual({NOTE_BLOCK, DISPENSER}, group3.PLAYED_LATER)
@@ -946,9 +965,13 @@ class PlayTests(unittest.TestCase):
             self.assertLessEqual(names, proven.PLAYED[block], block)
         for block in _FARM_PLAY:
             self.assertIn(block, group3.PLAYED_BEFORE)
-        # No record of a family before the group played either.
+        # No record of a family before the group played either -- but for
+        # harness H1's self-tests, which came after it: a format-4 case's
+        # dispenser fires a rocket the end sweep must never see.
         for family in probe_tests.FAMILIES_BEFORE_GROUP8:
             for record in cases_of(family):
+                if family == "bench" and record["rule"] not in probe_tests.BENCH_BEFORE_H1:
+                    continue
                 with self.subTest(family=family, rule=record["rule"]):
                     self.assertFalse({NOTE_BLOCK, DISPENSER} & set(record["played"] or {}))
 
@@ -1005,6 +1028,8 @@ class EarlierTests(unittest.TestCase):
         self.assertEqual(set(families), set(probe_tests.FAMILIES))
         counted: dict = {}
         for pin, found in proven.VERDICTS.items():
+            if not probe_tests.before_h1(found):
+                continue  # harness H1's self-tests, which came after the group
             names = {verdict.family for verdict in found}
             if names <= before:
                 for verdict in found:

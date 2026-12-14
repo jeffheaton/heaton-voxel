@@ -58,6 +58,16 @@ bench's, which ``tools/probe_machines.py`` drives:
   the level stage; a kind it answers with nothing, or where it is not
   there, is refused by name.
 
+A :class:`CopiesCase` may also carry a ``plan``, the driver's four plan
+fields (``PLAN_FIELDS``: ``entities``, ``reach``, ``explosive``,
+``clock``), written into its input only where each is not the driver's
+default, and a ``dimension`` its test instance names only where it is not
+the overworld; a case with neither writes the input and instance every
+case wrote before them. Its ``environment`` is a batch's id, whose
+definition is the bench's own or one of ``ENVIRONMENTS`` (``bench``,
+``night_spawn``, ``noon_spawn``, ``turning``, ``ticking``,
+``no_conversion``), each the bench's rules with its own on top.
+
 A protocol-2 execution forces every chunk under its copies and each
 player's own chunk, stands its players (each move registered with the chunk
 map), awaits readiness within ``await_seconds`` of wall clock -- the server
@@ -100,6 +110,28 @@ still         ``timeout``                                holds until the box rea
                                                          last stimulus
 random_tick   ``from``, ``to``, ``ticks``, ``until``     the box random-ticked once a
               (``at``, ``block``), optional              tick, in the background
+spawn         ``name``, ``type``, ``at``, ``nbt``,       entities made at the cell,
+              ``count``, ``finalize``, ``free_will``,    keyed ``spawned:<name>``
+              ``rebase``
+player        ``at``, or ``remove``                      a mock player stood there,
+                                                         or taken away
+hurt          a filter, ``amount``, ``by``               each living match hurt by a
+                                                         player, a fall or generic
+use_item      ``at``, ``item``, ``face``                 the item used as the player
+                                                         uses it
+ride          ``key``, or ``dismount``                   the player mounts the keyed
+                                                         entity, or gets off
+effect        ``id``, ``ticks``, ``amplifier``           an effect on the player
+raid          ``at``                                     a raid started there by the
+                                                         player
+place         ``at``, ``state``                          the state written with a
+                                                         full update
+biome         ``biome``, ``in``                          the biome filled over a box
+structure     ``id``, ``in``                             a structure's start over a
+                                                         box, for the spawn rules
+count         ``name``, ``entities`` (a filter),         the entities a filter takes,
+              ``xp``                                     counted, by type and key
+discard       a filter                                   each match discarded
 ============  =========================================  ==============================
 
 A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
@@ -108,13 +140,17 @@ A ``holds`` is ``{"item", "count"}``: the container at ``at`` holds exactly
 ``from`` to ``to``. Items are counted by their ids, components aside.
 
 ``use``, ``press``, ``pulse``, ``drop``, ``time``, ``put`` and
-``random_tick`` are stimuli: each copy's last stimulus becomes that tick,
-and a ``wait_until``, ``watch`` or ``still`` counts its window from it. A use or press that
+``random_tick`` are stimuli, and of H1's ops ``spawn``, ``hurt``,
+``use_item``, ``ride``, ``raid``, ``place``, ``biome``, ``structure``,
+``effect`` and ``discard`` (``player`` and ``count`` are not): each copy's last
+stimulus becomes that tick, and a ``wait_until``, ``watch`` or ``still``
+counts its window from it, where it names no ``window`` of its own. A use or press that
 finds no lever or button, a pulse at a block entity, or a put that finds
 no container or one that does not take the stack, is recorded as not done
-(a put saying why): the machine's failure, never the harness's. The ops in
-``RESERVED_OPS`` arrive with the phase each names and are refused by name,
-as is any op not listed.
+(a put saying why): the machine's failure, never the harness's. An op not
+listed is refused by name. ``RESERVED_OPS`` names the ops a later phase is
+to bring, each refused by name until it does, and holds none today: H1
+built the two it held.
 
 A ``random_tick`` gives the box random ticks, which the bench's rules
 otherwise hold at none (``random_tick_speed`` 0): from the call after the
@@ -122,7 +158,8 @@ step's, once a game tick and before the samples, every cell of the box in
 ``y``, ``z``, ``x`` order whose state ``isRandomlyTicking()`` is handed
 ``state.randomTick(level, pos, level.getRandom())`` -- a block's tick, never
 a fluid's. Each copy's growth ends at the step's tick plus ``ticks`` (1 to
-72000), as a ``wait`` of ``ticks`` ends, so the box takes ``ticks - 1``
+the driver's ``MAX_TICKS``, 240000, which bounds every tick count a step
+takes), as a ``wait`` of ``ticks`` ends, so the box takes ``ticks - 1``
 random ticks; or sooner, in the tick its ``until`` cell holds that block
 (an id the game has, written whole), read after the box was ticked. An
 execution does not end while one runs. It runs in the driver's call, after
@@ -183,8 +220,9 @@ Protocol 1's steps are phase 0's, and run as they ran then: ``snapshot``,
 (until the chunks under its box tick), ``read_abs``, ``pull_abs``,
 ``force_abs``, ``player_abs``, ``place_abs`` and ``snapshot_abs``. Phase 2
 added two more at absolute cells, for reading back a world this library
-wrote, which ``run(seed=)`` loads, and the core set's third group one, for
-growing what stands there; none changes the others:
+wrote, which ``run(seed=)`` loads, the core set's third group one, for
+growing what stands there, and H1 three, for making, taking away and
+hurting entities there; none changes the others:
 
 ===============  =========================================  ==============================
 op               parameters                                 does
@@ -198,6 +236,14 @@ entities_abs     ``from``, ``to``                           every entity in the 
 random_tick_abs  ``from``, ``to``, ``ticks``, ``until``     protocol 2's ``random_tick``
                  (``at``, ``block``), optional              there; the run does not end
                                                             while it runs
+spawn_abs        ``type``, ``at``, ``nbt``, ``count``,      protocol 2's ``spawn`` there,
+                 ``finalize``, ``free_will``, ``rebase``    recording the UUIDs made;
+                                                            nothing that explodes
+discard_abs      ``type``, ``from``, ``to``, ``where``      protocol 2's ``discard`` over
+                                                            the box, counted by type
+hurt_abs         ``type``, ``from``, ``to``, ``where``,     protocol 2's ``hurt`` over
+                 ``amount``, ``by``                         the box, ``by`` a player the
+                                                            last ``player_abs``
 ===============  =========================================  ==============================
 
 Usage::
@@ -223,6 +269,8 @@ import time
 # The only XML read is the game's own report, written moments ago.
 import xml.etree.ElementTree as ElementTree  # nosec B405
 from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import NamedTuple
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
@@ -272,10 +320,11 @@ _STAMP = re.compile(r"\[[^\]]*\](?: \[[^\]]*\])?")
 #: The steps protocol 2 performs, in the order the module docstring lists them.
 STEP_OPS = ("snapshot", "wake", "record", "wait_until", "watch", "use", "press",
             "pulse", "drop", "time", "wait", "sample", "put", "loose", "still",
-            "random_tick")
+            "random_tick", "spawn", "player", "hurt", "use_item", "ride", "effect",
+            "raid", "place", "biome", "structure", "count", "discard")
 #: The ops a later phase brings, each with that phase; the driver refuses
-#: them by name until then.
-RESERVED_OPS = {"spawn": "4", "player": "5"}
+#: them by name until then. H1 built the two it held, so none is.
+RESERVED_OPS = {}
 #: The sweep kinds the driver answers, each with the keys of every answer it
 #: gives: one answer a case, in the order the cases were asked. ``entities``
 #: is the driver's own; ``asks`` is the level stage's
@@ -310,11 +359,85 @@ BENCH_CLOCK = 6000
 _ENVIRONMENT_NAME = re.compile(rf"{NAMESPACE}:[a-z0-9_]+")
 
 
+class Environment(NamedTuple):
+    """One named environment: every game rule it sets (the bench's, with its
+    own on top), the overworld clock it pins and the weather it sets, the
+    three arguments :func:`environment_definition` takes."""
+
+    rules: object
+    clock: int
+    weather: str
+
+
+def _over_bench(**changes) -> MappingProxyType:
+    # The bench's rules with an environment's own on top: a rule the bench
+    # sets keeps its place, and one it does not is appended after them.
+    rules = dict(BENCH_RULES)
+    rules.update({f"minecraft:{name}": value for name, value in changes.items()})
+    return MappingProxyType(rules)
+
+
+#: The environments a case runs in, by the name its scenario's ``Plan``
+#: gives (``scenario.ENVIRONMENT_NAMES``, in the same order), each on top
+#: of the bench's own rules: ``bench`` is :func:`environment_definition`'s
+#: defaults; ``night_spawn`` turns natural spawning on, mobs and monsters,
+#: at 18000, and ``noon_spawn`` the same at noon; ``turning`` lets the
+#: clock run, from 12000; ``ticking`` gives random ticks at the game's own
+#: speed, 3; ``no_conversion`` turns off the rule that makes a water source
+#: between two. Each rule id and its kind are 26.4's own (``GameRules``,
+#: javap, 2026-12-13): every rule here but ``random_tick_speed``, an integer
+#: of at least 0, is a boolean. The runner batches a launch's tests by
+#: environment, so a case in any of these but ``bench`` runs in a batch of
+#: its own environment, never beside the bench's cases.
+ENVIRONMENTS = MappingProxyType({
+    "bench": Environment(_over_bench(), BENCH_CLOCK, "clear"),
+    "night_spawn": Environment(_over_bench(spawn_mobs=True, spawn_monsters=True),
+                               18000, "clear"),
+    "noon_spawn": Environment(_over_bench(spawn_mobs=True, spawn_monsters=True),
+                              BENCH_CLOCK, "clear"),
+    "turning": Environment(_over_bench(advance_time=True), 12000, "clear"),
+    "ticking": Environment(_over_bench(random_tick_speed=3), BENCH_CLOCK, "clear"),
+    "no_conversion": Environment(_over_bench(water_source_conversion=False),
+                                 BENCH_CLOCK, "clear"),
+})
+#: The game's own default of every rule an environment here sets (26.4,
+#: ``GameRules``, javap, 2026-12-13): the driver records a result's rules
+#: only where they are off their defaults, so a rule an environment sets to
+#: its default is absent from the record, which is how ``night_spawn``'s
+#: spawning and ``turning``'s clock read in a result.
+RULE_DEFAULTS = MappingProxyType({
+    "minecraft:advance_time": True,
+    "minecraft:advance_weather": True,
+    "minecraft:random_tick_speed": 3,
+    "minecraft:spawn_mobs": True,
+    "minecraft:spawn_monsters": True,
+    "minecraft:spawn_patrols": True,
+    "minecraft:spawn_phantoms": True,
+    "minecraft:spawn_wandering_traders": True,
+    "minecraft:spawn_wardens": True,
+    "minecraft:water_source_conversion": True,
+})
+#: The fields an input may carry beside its steps for the driver's
+#: ``readPlan`` (``tools/gametest/Bench.java``), each with the value the
+#: driver reads where it is absent: whether the case makes or reads
+#: entities, how far its claim reaches past its box (0 to
+#: :data:`MAX_REACH`), whether it holds anything that explodes (which needs
+#: ``entities``), and whether it reads the clock.
+PLAN_FIELDS = MappingProxyType({"entities": False, "reach": 0, "explosive": False,
+                                "clock": False})
+#: The most a plan's ``reach`` may be, as the driver bounds it.
+MAX_REACH = 192
+#: The dimension the runner places a test in where its instance names none.
+OVERWORLD = "minecraft:overworld"
+_DIMENSION = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
+
+
 def environment_definition(*, rules=BENCH_RULES, clock_time: int = BENCH_CLOCK,
                            weather: str = "clear") -> dict:
     """A test environment, as the jar's ``TestEnvironmentDefinition`` codecs
     read one: the game rules set, the overworld clock at ``clock_time``
-    (noon, and frozen by the rules) and the weather. Every batch the runner
+    (by default the bench's noon, which its rules hold still) and the
+    weather. Every batch the runner
     makes is one environment and one dimension, so a different environment
     is a new name, never an edit of the bench's. The rules are copied, so
     the definition shares nothing with ``BENCH_RULES``."""
@@ -325,12 +448,59 @@ def environment_definition(*, rules=BENCH_RULES, clock_time: int = BENCH_CLOCK,
         {"type": "minecraft:weather", "weather": weather}]}
 
 
-def token_instance(case_id: str, environment: str) -> dict:
+def named_environment(name: str) -> dict:
+    """The definition of the environment :data:`ENVIRONMENTS` names
+    ``name``; ``named_environment("bench")`` is :func:`environment_definition`'s
+    defaults, the same text. A name it does not hold is refused by name."""
+    if name not in ENVIRONMENTS:
+        raise ValueError(f"environment {name!r}: one of {', '.join(ENVIRONMENTS)}")
+    rules, clock, weather = ENVIRONMENTS[name]
+    return environment_definition(rules=rules, clock_time=clock, weather=weather)
+
+
+def plan_fields(plan, label: str = "plan") -> dict:
+    """What an input carries of ``plan``, the driver's fields
+    (:data:`PLAN_FIELDS`), in that order: each field whose value is not the
+    one the driver reads where it is absent, so a plan of nothing, or of
+    every default, adds nothing, and an input stays as it was before the
+    fields were. ``entities``, ``explosive`` and ``clock`` are booleans and
+    ``reach`` a whole number from 0 to :data:`MAX_REACH`; a field the driver
+    does not read, a value of another kind and ``explosive`` without
+    ``entities`` (which the driver refuses too: a charge is an entity, and
+    only the entity sweep takes it) are each refused by name."""
+    if not isinstance(plan, dict):
+        raise ValueError(f"{label}: a plan is a dict of {', '.join(PLAN_FIELDS)}, "
+                         f"not {plan!r}")
+    unread = [key for key in plan if key not in PLAN_FIELDS]
+    if unread:
+        raise ValueError(f"{label}: the driver reads no plan field {unread[0]!r}, "
+                         f"only {', '.join(PLAN_FIELDS)}")
+    for key in ("entities", "explosive", "clock"):
+        if key in plan and type(plan[key]) is not bool:
+            raise ValueError(f"{label}: {key} is true or false, not {plan[key]!r}")
+    reach = plan.get("reach", 0)
+    if type(reach) is not int or not 0 <= reach <= MAX_REACH:
+        raise ValueError(f"{label}: reach is a whole number from 0 to {MAX_REACH}, "
+                         f"not {reach!r}")
+    if plan.get("explosive") and not plan.get("entities"):
+        raise ValueError(f"{label}: explosive is true and entities is not: a charge "
+                         f"is an entity, and only the entity sweep takes it")
+    return {key: plan[key] for key, absent in PLAN_FIELDS.items()
+            if key in plan and plan[key] != absent}
+
+
+def token_instance(case_id: str, environment: str, dimension: str | None = None) -> dict:
     """A token test's instance: the jar's 1x1x1 air for the runner to place
-    and fence, and the function the driver registers under the case's id."""
-    return {"type": "minecraft:function", "environment": environment,
+    and fence, and the function the driver registers under the case's id;
+    with ``dimension`` its ``"dimension"`` too, last, written only where it
+    is given, so an instance with none is the seven keys it always was and
+    the runner places it in the overworld."""
+    data = {"type": "minecraft:function", "environment": environment,
             "function": f"{NAMESPACE}:{case_id}", "structure": TOKEN_STRUCTURE,
             "max_ticks": TOKEN_MAX_TICKS, "setup_ticks": 0, "required": True}
+    if dimension is not None:
+        data["dimension"] = dimension
+    return data
 
 
 @dataclass
@@ -394,6 +564,13 @@ class CopiesCase:
     the low corner of the layout's cells, where the hash is taken. The
     driver's ``run`` counts the case's executions from 1 and takes that
     entry. ``environment`` names the batch the runner puts the test in.
+    ``dimension`` is the dimension the runner places it in, None for the
+    overworld, which an instance that names none is placed in; naming the
+    overworld is refused, so that a case in it keeps its instance's seven
+    keys. ``plan`` holds the driver's plan fields (:data:`PLAN_FIELDS`),
+    merged into the input after its steps where each is not the driver's
+    default (:func:`plan_fields`), so a case with no plan writes the nine
+    keys every case wrote before them.
     """
 
     id: str
@@ -402,17 +579,31 @@ class CopiesCase:
     runs: list
     environment: str
     await_seconds: float = 300.0
+    dimension: str | None = None
+    plan: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        if self.dimension is not None:
+            if not isinstance(self.dimension, str) or not _DIMENSION.fullmatch(self.dimension):
+                raise ValueError(f"{self.id}: dimension {self.dimension!r} is no "
+                                 f"namespaced id")
+            if self.dimension == OVERWORLD:
+                raise ValueError(f"{self.id}: dimension {OVERWORLD} is the runner's "
+                                 f"default: give None, and the instance names none")
+        plan_fields(self.plan, self.id)
 
     def instance(self) -> dict:
-        return token_instance(self.id, self.environment)
+        return token_instance(self.id, self.environment, self.dimension)
 
     def scenario(self) -> dict:
         width, height, length = self.structure.size
-        return {"protocol": PROTOCOL, "id": self.id, "mode": "copies",
+        data = {"protocol": PROTOCOL, "id": self.id, "mode": "copies",
                 "structure": f"{NAMESPACE}:{self.id}",
                 "size": [width, height, length], "margin": MARGIN,
                 "await_seconds": self.await_seconds,
                 "runs": self.runs, "steps": self.steps}
+        data.update(plan_fields(self.plan, self.id))
+        return data
 
 
 @dataclass
@@ -528,22 +719,61 @@ def pack_metadata(version_info: dict) -> dict:
                      "min_format": major, "max_format": major}}
 
 
+def _named_in(name: str) -> str | None:
+    # The environment of ENVIRONMENTS, other than the bench, an id's name
+    # is a batch of: the name itself, or the name and an underscore before
+    # whatever numbers the batch (its dimension, its ordinal).
+    local = name.split(":", 1)[1]
+    for named in ENVIRONMENTS:
+        if named != "bench" and (local == named or local.startswith(named + "_")):
+            return named
+    return None
+
+
 def pack_environments(cases, environments=None) -> dict:
     """The test environments a pack defines, by id: every one given, and the
     bench's own (:func:`environment_definition`) for each environment in
     this namespace a case names and nobody defined. An id is
     ``heaton_voxel:<name>``, a lowercase name; the jar's own environments,
-    ``minecraft:default`` among them, are the jar's to define."""
+    ``minecraft:default`` among them, are the jar's to define.
+
+    A definition given is the definition itself, or the name of one of
+    :data:`ENVIRONMENTS` (:func:`named_environment`), so a batch of
+    ``night_spawn`` cases is given as ``{"heaton_voxel:night_spawn_3":
+    "night_spawn"}``. An id a case names whose name is a batch of one of
+    those environments but the bench's -- the name, or the name and an
+    underscore before more -- and that nobody defined is refused, never
+    given the bench's rules: a case planned to spawn, turn or tick would
+    otherwise run quietly at the bench's. For the same reason such an id
+    given by name must be given its own environment's name; a definition
+    given whole is the caller's own, and is taken as it is."""
     definitions = {}
     for name, definition in sorted((environments or {}).items()):
         if not _ENVIRONMENT_NAME.fullmatch(name):
             raise ValueError(f"environment {name!r}: a pack defines {NAMESPACE}:<name> only")
+        if isinstance(definition, str):
+            named = _named_in(name) if _ENVIRONMENT_NAME.fullmatch(name) else None
+            if named is not None and definition != named:
+                raise ValueError(f"environment {name!r} is a batch of {named}, "
+                                 f"given as {definition!r}")
+            try:
+                definition = named_environment(definition)
+            except ValueError as error:
+                raise ValueError(f"environment {name!r}: {error}") from None
+        elif not isinstance(definition, dict):
+            raise ValueError(f"environment {name!r}: a definition or the name of one "
+                             f"of {', '.join(ENVIRONMENTS)}, not {definition!r}")
         definitions[name] = definition
     for case in cases:
         name = case.environment
         if name.startswith(f"{NAMESPACE}:") and name not in definitions:
             if not _ENVIRONMENT_NAME.fullmatch(name):
                 raise ValueError(f"{case.id}: environment {name!r} is no {NAMESPACE}:<name>")
+            named = _named_in(name)
+            if named is not None:
+                raise ValueError(f"{case.id}: environment {name!r} is a batch of "
+                                 f"{named}, and nobody defined it: give it as "
+                                 f"{{{name!r}: {named!r}}}")
             definitions[name] = environment_definition()
     return definitions
 
@@ -836,7 +1066,8 @@ def run(cases, version: str = "26.4", *, tests: str | None = None,
     many times. ``seed`` is a directory of world files copied into the test
     world before it opens -- region files under ``dimensions/...`` -- so the
     game loads chunks this library wrote. ``environments`` are test
-    environment definitions by id, for the pack (:func:`pack_environments`).
+    environment definitions by id, each a definition or the name of one of
+    :data:`ENVIRONMENTS`, for the pack (:func:`pack_environments`).
     The work directory is a fresh temporary one, also the server's working
     directory (the game writes ``logs/`` into its working directory and
     deletes and recreates the universe it is given), and is removed

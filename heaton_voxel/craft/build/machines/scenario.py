@@ -46,10 +46,34 @@ written, never changes. Format 2 is format 1's steps and three more:
 :class:`Still`, which holds until no piston of the box is moving, and whose
 snapshots taken at once after it are the scenario's poses
 (:meth:`Scenario.poses`); format 4 is format 3's and :class:`Grow`, random
-ticks for a box. Every item a step names
-is held by the item checks (``craft.iteminfo``) and kept as the whole id
-they give back, a bare name being minecraft's. The ops ``spawn`` (phase 4)
-and ``player`` (5) are reserved, and refused naming their phase.
+ticks for a box; format 5 is format 4's, sixteen steps more -- the
+entities' (:class:`Spawn`, :class:`Present`, :class:`Entities`,
+:class:`Follow`, :class:`Discard`), a player's (:class:`Stand`,
+:class:`Hurt`, :class:`UseItem`, :class:`Ride`, :class:`Effect`,
+:class:`Raid`), the world's (:class:`Place`, :class:`Biome`,
+:class:`Structure`), the clock's (:class:`AwaitClock`) and one read
+(:class:`Read`) -- and new keywords on old steps, each at its default
+leaving the step's JSON as it was: a range (``at_least``, ``at_most``) on
+:class:`Holds` and :class:`Lying`, a keyed entity's container on
+:class:`Holds` (``entity=``), the entities on :class:`Snapshot`,
+:class:`Still` and :class:`Unchanged`, an ``until`` state on
+:class:`Grow`, and ``since="step"`` on :class:`Expect`,
+:class:`WaitUntil`, :class:`Holds` and :class:`Lying`. Every item a step
+names is held by the item checks (``craft.iteminfo``) and kept as the
+whole id they give back, a bare name being minecraft's. No op is
+reserved any more: ``spawn`` and ``player`` are :class:`Spawn` and
+:class:`Stand`.
+
+**A scenario's plan** (:class:`Plan`) says what the case needs of the
+bench beside its steps: the environment it runs in, its dimension, the
+reach past its box its new steps may name, whether it may hold an
+explosive, the entity types the end sweep may find fresh and the
+containment findings it is built to meet. Three more are derived, never
+stated: :attr:`Scenario.entities` (a step compiling to an op or keyword of
+:data:`ENTITY_OPS`, or an explosive plan), :attr:`Scenario.clock` (an
+:class:`AwaitClock`, or the ``turning`` environment) and
+:attr:`Scenario.players` (a :class:`Stand`). A plan turns with nothing,
+since it holds no cell.
 
 ===============  ============  ============================================
 step             op            what it does
@@ -103,15 +127,48 @@ step             op            what it does
                                ``ticks`` or ``until`` a cell holds a
                                block, in the background; a stimulus, and
                                the case is judged on its expectations alone
+``Spawn``        spawn         ``count`` entities of a tag made at a cell
+                               and keyed ``spawned:<name>``; a stimulus
+``Present``      present       the entities in a box counted, exactly or
+                               in a range, at once or by ``within`` ticks
+                               after the step; named, a measure
+``Entities``     entities      the entities in a box counted and recorded,
+                               never judged
+``Follow``       follow        one keyed entity recorded every ``every``
+                               ticks, in the background, its brain's
+                               bits judged by ``expect``
+``Discard``      discard       the entities in a box taken away; a stimulus
+``Stand``        player        the copy's one player stood at a cell;
+                               setup, before the wake
+``Hurt``         hurt          the entities in a box hurt; a stimulus
+``UseItem``      use_item      the player uses an item at a cell; a
+                               stimulus
+``Ride``         ride          the player rides a keyed entity; a stimulus
+``Effect``       effect        an effect given the player; a stimulus
+``Raid``         raid          a raid begun at a cell; a stimulus
+``Place``        place         a block state placed with a full update; a
+                               stimulus
+``Biome``        biome         a box filled with a biome; setup; with
+                               ``expect``, the cells it sets judged
+``Structure``    structure     a structure's start laid over a box; setup
+``AwaitClock``   await_clock   hold until the clock reads ``at_least``, or
+                               ``within`` ticks after the step; named, a
+                               measure
+``Read``         read          one read the driver records -- a fluid, a
+                               biome, a raid, the player, the mobs that
+                               spawn at a cell -- and what it must hold
 ===============  ============  ============================================
 
 **A scenario's digest** is the hex sha256 of ``b"heaton-voxel scenario
 1\\n"`` and the canonical JSON of ``{"steps": [...]}`` (keys sorted, no
 spaces, ASCII): the scenario's own name is not in it, so renaming one
 reruns nothing, while a step's name is, since it names an observation. The
-header has said ``scenario 1`` since format 1, and formats 2, 3 and 4 only
-add steps, so no scenario written in an earlier format's steps digests
-otherwise.
+header has said ``scenario 1`` since format 1, and formats 2, 3, 4 and 5
+only add steps and defaulted parameters, so no scenario written in an
+earlier format's steps digests otherwise. A plan that is not the default
+appends ``\\nplan `` and the canonical JSON of its fields that are not at
+their defaults; a scenario with the default plan digests as it always
+did.
 
 **Cases.** :func:`compile_cases` turns a layout schematic and its
 scenarios through each frame -- the layout flipped along x when mirrored,
@@ -177,36 +234,43 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping
+from types import MappingProxyType
 from typing import NamedTuple
 
 from ....blocks import AIR_BLOCKS, BlockState
 from ....nbt import (NBTError, TagByteArray, TagCompound, TagIntArray, TagList,
-                     TagLongArray)
+                     TagLongArray, TagString)
 from ....schem import (Schematic, directional_leftovers, properties_mirrored,
                        properties_rotated_cw)
 from ....schem.structure import STRUCTURE_VOID
-from ....snbt import to_snbt
+from ....snbt import parse_snbt, to_snbt
 from ...block_facts import MAX_PUSH_DEPTH, block_entity_of, classes_of
 from ...blockinfo import check_state
 from ...contents import (Contents, Occupant, entity_version_fault, kind_of, noun,
                          version_fault)
 from ...errors import IllegalBlock, IllegalItem
 from ...geometry import COMPASS, turn
-from ...iteminfo import check_item, stack_size
+from ...iteminfo import check_entity, check_item, stack_size
 from . import proven
 from .layout import cells_box, layout_digest
 
 __all__ = [
-    "Case", "CaseRecord", "Delay", "Drop", "Expect", "FACINGS", "FIXTURE_FORMAT",
-    "FOOTPRINT_LOW", "FRAMES", "HashClass", "Holds", "INTERIOR_CLASSES",
-    "LOCAL_FAMILY", "Lying", "NEVER_PLAY", "POSITIONAL_BLOCKS", "Press", "Pulse",
-    "Grow", "Put", "SCENARIO_FORMAT", "Sample", "Scenario", "SetTime", "Snapshot", "Step",
-    "STIMULI", "Still", "TRAVELS", "Unchanged", "Use", "Wait", "WaitUntil", "Wake",
+    "AwaitClock", "Biome", "Case", "CaseRecord", "DIMENSIONS", "Delay", "Discard",
+    "Drop", "ENTITY_OPS", "ENVIRONMENT_NAMES", "EXPLOSIVES", "Effect", "Entities",
+    "Expect", "FACINGS", "FIXTURE_FORMAT", "FOOTPRINT_LOW", "FRAMES", "Follow",
+    "HashClass", "Holds", "Hurt", "INTERIOR_CLASSES", "LOCAL_FAMILY", "Lying",
+    "MOB_CATEGORIES", "NEVER_PLAY", "POSITIONAL_BLOCKS", "Place", "Plan", "Present",
+    "Press", "Pulse", "Raid", "Read", "Ride", "Grow", "Put", "SCENARIO_FORMAT",
+    "Sample", "Scenario", "SetTime", "Snapshot", "Spawn", "Stand", "Step",
+    "STIMULI", "Still", "Structure", "TRAVELS", "Unchanged", "Use", "UseItem",
+    "Wait", "WaitUntil", "Wake",
     "bucket", "compile_cases", "compile_rig_steps", "covers",
     "failed_text", "fixture_cases", "fixture_verdicts", "hash_class",
-    "layout_block_entities", "layout_cells", "layout_entities", "map_order",
+    "layout_block_entities", "layout_cells", "layout_entities", "layout_explosives",
+    "map_order",
     "nearest_interior", "pin_message", "position_hash", "read_cases",
     "read_local_verdicts", "read_verdicts", "rendering_digest",
     "schematic_digest", "seamed_fraction", "site_class", "ticker_ordered",
@@ -215,11 +279,13 @@ __all__ = [
 
 #: The scenario format this module writes and reads: format 1's steps,
 #: :class:`Put`, :class:`Holds` and :class:`Lying` (format 2),
-#: :class:`Still` (format 3), and :class:`Grow` (format 4). A format that
-#: only adds steps or defaulted parameters moves no digest, since the
-#: digest's header stays format 1's; a change to what a step already means
-#: is a new format, and every verdict pinned to the old one reruns.
-SCENARIO_FORMAT = 4
+#: :class:`Still` (format 3), :class:`Grow` (format 4), and the entities',
+#: the player's, the world's and the clock's steps, the new keywords on
+#: old steps and a scenario's :class:`Plan` (format 5). A format that only
+#: adds steps or defaulted parameters moves no digest, since the digest's
+#: header stays format 1's; a change to what a step already means is a new
+#: format, and every verdict pinned to the old one reruns.
+SCENARIO_FORMAT = 5
 
 #: The words a fixture record's ``travels`` gives each travel it saw: one
 #: extension or one retraction of the piston in a cell.
@@ -237,9 +303,10 @@ _ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+\Z")
 
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 
-#: The longest any step holds the steps: an hour at 20 ticks a second,
-#: three of the game's days.
-_MAX_TICKS = 72000
+#: The longest any step holds the steps: 240,000 ticks, ten of the game's
+#: days, the driver's ``MAX_TICKS`` -- one bound for every step, where
+#: format 4 held each to 72,000.
+_MAX_TICKS = 240000
 
 #: The slots a :class:`Put` may name: the most any one block's container
 #: has, a chest's, a barrel's or a shulker box's 27 (``block_facts``'
@@ -404,6 +471,274 @@ def _params(data, op: str, allowed: tuple, required: tuple) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Format 5's tables and the values its steps take
+# --------------------------------------------------------------------------
+
+#: The game's mob categories, ``MobCategory``'s eight in 26.4 (javap), by
+#: the names the game gives them: what :class:`Read`'s ``mobs`` names, and
+#: what an entity type ``category:<name>`` names in a :class:`Present`.
+MOB_CATEGORIES = ("monster", "creature", "ambient", "axolotls",
+                  "underground_water_creature", "water_creature", "water_ambient",
+                  "misc")
+
+#: The environments a :class:`Plan` may name, ``bench`` first: the names
+#: ``tools/game_harness.py``'s ``ENVIRONMENTS`` gives, each on top of the
+#: bench's own rules.
+ENVIRONMENT_NAMES = ("bench", "night_spawn", "noon_spawn", "turning", "ticking",
+                     "no_conversion")
+
+#: The dimensions a :class:`Plan` may name, the overworld first.
+DIMENSIONS = ("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end")
+
+#: The driver's ops that read or make entities, and so need its
+#: ``"entities": true``: each op with the keywords of its step that do, an
+#: empty set where the op itself does (``needsEntities`` in
+#: ``tools/gametest/Bench.java``). A step compiling to any of them makes
+#: its scenario's :attr:`Scenario.entities` true.
+ENTITY_OPS = MappingProxyType({
+    "count": frozenset(), "discard": frozenset(), "hurt": frozenset(),
+    "ride": frozenset(), "spawn": frozenset(), "use_item": frozenset(),
+    "player": frozenset(), "raid": frozenset(),
+    "sample": frozenset({"entity"}), "snapshot": frozenset({"entities"}),
+    "still": frozenset({"entities"}), "wait_until": frozenset({"entities", "entity"}),
+    "watch": frozenset({"entities"}), "record": frozenset({"entity"}),
+})
+
+#: What explodes, as the driver lists it (``EXPLOSIVE_TYPES``,
+#: ``EXPLOSIVE_BLOCKS``, ``EXPLOSIVE_ITEMS``): a :class:`Spawn` of an
+#: entity type of ``types`` (its riders' too), a :class:`Place` of a block
+#: of ``blocks`` and a :class:`UseItem` of an item of ``items`` need a
+#: :class:`Plan` with ``explosive=True``; so do a :class:`Put` or a
+#: :class:`Drop` of an item of ``items``, and a layout whose block entities
+#: or entities hold one (:func:`layout_explosives`, which :class:`Case`
+#: refuses): a dispenser makes primed TNT of ``tnt``, a TNT minecart of
+#: ``tnt_minecart`` on a rail and a mob of a spawn egg, and a hopper may
+#: carry a dropped or a put item into one. Written as bare names, each
+#: minecraft's: the entity types and items are held to the game's
+#: registries by ``tests/test_scenario_format5.py``, and all three lists to
+#: the driver's by ``tests/test_bench_driver.py``.
+EXPLOSIVES = MappingProxyType({
+    kind: frozenset("minecraft:" + name for name in names)
+    for kind, names in (
+        ("types", ("tnt", "tnt_minecart", "creeper", "end_crystal", "wither",
+                   "fireball", "wither_skull", "ghast")),
+        ("blocks", ("tnt",)),
+        ("items", ("tnt", "tnt_minecart", "end_crystal", "creeper_spawn_egg",
+                   "ghast_spawn_egg", "wither_spawn_egg", "fire_charge")))})
+
+#: The most entities a :class:`Present` counts: the driver's bound on an
+#: entities condition's count.
+_MOST_ENTITIES = 1000000
+
+#: The furthest past its box a plan may reach: the driver's bound.
+_MOST_REACH = 192
+
+#: What may hurt an entity in a :class:`Hurt`.
+_HURT_BY = ("player", "fall", "generic")
+
+#: The flags a :class:`Follow` may record of a living entity.
+_FOLLOW_FLAGS = ("panic", "sleeping")
+
+#: The faces a :class:`UseItem` may click.
+_FACES = ("down", "up", "north", "south", "west", "east")
+
+#: What a window counts from: the last stimulus, or the step itself.
+_SINCE = ("stimulus", "step")
+
+#: A keyed entity: one the layout placed, ``placed:<x>,<y>,<z>:<type>``;
+#: one a :class:`UseItem` made, ``used:<x>,<y>,<z>:<type>``, each a second
+#: of one type in one cell ``#2`` and one bound again at a later tick
+#: ``@<tick>``; or one a :class:`Spawn` made, ``spawned:<name>``, or
+#: ``spawned:<name>:<i>`` of a count over one.
+_CELL_KEY = re.compile(r"(placed|used):(-?[0-9]+),(-?[0-9]+),(-?[0-9]+):"
+                       r"([a-z0-9_.-]+:[a-z0-9_./-]+)(#[2-9][0-9]*|#[1-9][0-9]+)?"
+                       r"(@[0-9]+)?\Z")
+_SPAWN_KEY = re.compile(r"spawned:([a-z][a-z0-9_]*)(?::([1-9][0-9]*))?\Z")
+
+
+def _flag(value, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise NBTError(f"{what} is True or False, not {value!r}")
+    return value
+
+
+def _since(value, what: str) -> str:
+    if value not in _SINCE:
+        raise NBTError(f"{what} is 'stimulus' (the last stimulus, the default) or "
+                       f"'step' (the step itself), not {value!r}")
+    return value
+
+
+def _windowed(since, within: int, what: str) -> str:
+    """An observation's ``since``, held to its window: an observation read
+    at once (``within=0``) has none to count, so takes the default alone."""
+    since = _since(since, f"{what}: since")
+    if since == "step" and within == 0:
+        raise NBTError(f"{what}: since='step' counts a window from the step, and "
+                       f"one read at once (within=0) has no window")
+    return since
+
+
+def _json_text(value) -> str:
+    """``value``'s canonical JSON: keys sorted, no spaces, ASCII."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def _key(value, what: str) -> str:
+    """``value`` as a keyed entity's key (:data:`_CELL_KEY`,
+    :data:`_SPAWN_KEY`), or an NBTError naming it."""
+    if not isinstance(value, str) or not (_CELL_KEY.match(value)
+                                          or _SPAWN_KEY.match(value)):
+        raise NBTError(f"{what} is a keyed entity's key -- placed:<x>,<y>,<z>:<type>, "
+                       f"used:<x>,<y>,<z>:<type> or spawned:<name>[:<i>] -- not "
+                       f"{value!r}")
+    return value
+
+
+def _mapped_key(key: str, cell) -> str:
+    """A key turned with its scenario: a placed or used key's cell through
+    ``cell``, a spawned key as it is."""
+    found = _CELL_KEY.match(key)
+    if found is None:
+        return key
+    kind, x, y, z, kind_id, second, rebound = found.groups()
+    mx, my, mz = cell((int(x), int(y), int(z)))
+    return f"{kind}:{mx},{my},{mz}:{kind_id}{second or ''}{rebound or ''}"
+
+
+def _entity_type(value, what: str, *, anything: bool = True) -> str:
+    """An entity type as a step names one: an id the game saves
+    (``iteminfo.check_entity``, a bare name being minecraft's), a ``#tag``
+    of the form ``#namespace:path``, ``category:<name>`` of
+    :data:`MOB_CATEGORIES`, or ``*`` for any, where ``anything``."""
+    if not isinstance(value, str):
+        raise NBTError(f"{what} is an entity type, not {value!r}")
+    if value == "*":
+        if anything:
+            return value
+        raise NBTError(f"{what} names entity types, and '*' names them all")
+    if value.startswith("category:"):
+        name = value[len("category:"):]
+        if name not in MOB_CATEGORIES:
+            raise NBTError(f"{what}: {value} names a mob category the game lacks: "
+                           f"it has {', '.join(MOB_CATEGORIES)}")
+        return value
+    if value.startswith("#"):
+        _an_id(value[1:], f"{what}'s tag")
+        return value
+    try:
+        return check_entity(value)
+    except IllegalItem as refused:
+        raise IllegalItem(f"{what}: {refused}", refused.faults, kind=refused.kind,
+                          suggestions=refused.suggestions) from None
+    except TypeError:
+        raise NBTError(f"{what} is an entity type, not {value!r}") from None
+
+
+def _corners(low, high, what: str) -> tuple:
+    """Two corners as a box's low and high, each a cell or a port's name;
+    while either is a port's name the two are kept as given."""
+    low = _place(low, f"{what}: low")
+    high = _place(high, f"{what}: high")
+    if not isinstance(low, str) and not isinstance(high, str):
+        low, high = tuple(map(min, low, high)), tuple(map(max, low, high))
+    return low, high
+
+
+def _number(value, what: str) -> float | int:
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value)):
+        raise NBTError(f"{what} is a number, not {value!r}")
+    return value
+
+
+def _range(count, at_least, at_most, most: int, what: str) -> tuple:
+    """``(count, at_least, at_most)``: a count, or a range of one or both
+    bounds, never both a count and a range; each 0 to ``most``."""
+    if count is not None and (at_least is not None or at_most is not None):
+        raise NBTError(f"{what} asks a count or a range (at_least, at_most), "
+                       f"never both")
+    if count is None and at_least is None and at_most is None:
+        raise NBTError(f"{what} asks nothing: give it a count, or at_least, at_most "
+                       f"or both")
+    count = None if count is None else _ranged(count, 0, most, f"{what}: count")
+    at_least = None if at_least is None else _ranged(at_least, 0, most, f"{what}: at_least")
+    at_most = None if at_most is None else _ranged(at_most, 0, most, f"{what}: at_most")
+    if at_least is not None and at_most is not None and at_least > at_most:
+        raise NBTError(f"{what}: at_least is {at_least} and at_most {at_most}, a "
+                       f"range nothing is in")
+    return count, at_least, at_most
+
+
+def _names(values, what: str, check) -> tuple:
+    """A sequence of names, each held by ``check``, none twice, kept in its
+    order."""
+    if isinstance(values, (str, bytes, Mapping)):
+        raise NBTError(f"{what} is a sequence, not {values!r}")
+    try:
+        given = list(values)
+    except TypeError:
+        raise NBTError(f"{what} is a sequence, not {values!r}") from None
+    out = tuple(check(value, f"{what}: an entry") for value in given)
+    if len(set(out)) != len(out):
+        raise NBTError(f"{what} names one entry twice: {list(out)}")
+    return out
+
+
+def _path(value, what: str) -> str:
+    if not isinstance(value, str) or not value or value.strip() != value:
+        raise NBTError(f"{what} is a path, a non-empty str, not {value!r}")
+    return value
+
+
+def _predicate(value, what: str):
+    """What an nbt path or a read's path must hold: a value (a str, a whole
+    number, a number or True or False), ``{"present": bool}``, or one or
+    both of ``{"at_least": n, "at_most": n}``. As canonical JSON's value."""
+    if isinstance(value, (str, bool, int, float)) and not (
+            isinstance(value, float) and not math.isfinite(value)):
+        return value
+    if not isinstance(value, Mapping) or not value:
+        raise NBTError(f"{what} is a value, {{'present': True or False}} or "
+                       f"{{'at_least': n, 'at_most': n}}, not {value!r}")
+    keys = set(value)
+    if keys == {"present"}:
+        return {"present": _flag(value["present"], f"{what}: present")}
+    if keys <= {"at_least", "at_most"}:
+        return {key: _number(value[key], f"{what}: {key}") for key in sorted(keys)}
+    raise NBTError(f"{what} asks present, or at_least and at_most, not "
+                   f"{sorted(keys)}")
+
+
+def _where(value, what: str):
+    """A :class:`Present`'s ``where``: a mapping of ``key`` (a key),
+    ``resting`` and ``baby`` (True or False) and ``nbt`` (paths to what
+    each must hold), as canonical JSON; None or an empty mapping is none."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise NBTError(f"{what} is a mapping of key, resting, baby and nbt, not "
+                       f"{value!r}")
+    unknown = sorted(set(value) - {"key", "resting", "baby", "nbt"})
+    if unknown:
+        raise NBTError(f"{what} asks key, resting, baby and nbt, not {unknown[0]!r}")
+    out: dict = {}
+    if "key" in value:
+        out["key"] = _key(value["key"], f"{what}: key")
+    for flag in ("resting", "baby"):
+        if flag in value:
+            out[flag] = _flag(value[flag], f"{what}: {flag}")
+    if "nbt" in value:
+        paths = value["nbt"]
+        if not isinstance(paths, Mapping) or not paths:
+            raise NBTError(f"{what}: nbt maps paths to what each holds, not {paths!r}")
+        out["nbt"] = {_path(path, f"{what}: an nbt path"):
+                      _predicate(want, f"{what}: nbt {path}")
+                      for path, want in paths.items()}
+    return _json_text(out) if out else None
+
+
+# --------------------------------------------------------------------------
 # Steps
 # --------------------------------------------------------------------------
 
@@ -427,6 +762,12 @@ class Step:
     stimulus = False
     #: Field names, in constructor order.
     _fields: tuple = ()
+    #: Whether its cells may lie within its plan's reach (format 5's steps)
+    #: or only within the layout's box and its margin (every step before).
+    _reaches = False
+    #: Whether it acts through the copy's player, so needs a :class:`Stand`
+    #: before it.
+    _needs_player = False
 
     def _values(self) -> tuple:
         return tuple(getattr(self, "_" + name) for name in self._fields)
@@ -505,6 +846,16 @@ class Step:
         and the most it runs beside them."""
         return (0, 0)
 
+    def _ops(self) -> tuple:
+        """``((op, keywords), ...)``: the driver's ops the step compiles to,
+        each with the keywords of its step that decide what it asks, by
+        which :data:`ENTITY_OPS` is read."""
+        return ((self.op, frozenset()),)
+
+    def keys(self) -> tuple:
+        """Every keyed entity's key the step names, in field order."""
+        return ()
+
 
 class _AtStep(Step):
     """A step at one cell."""
@@ -565,7 +916,9 @@ class Drop(Step):
     ``item`` is held by the item checks (``iteminfo.check_item``), which
     refuse an item the game lacks before the game is asked, and kept as the
     whole id they give back, a bare name being minecraft's; ``count`` is 1
-    to as many as one stack of it holds (``iteminfo.stack_size``)."""
+    to as many as one stack of it holds (``iteminfo.stack_size``). An item
+    of :data:`EXPLOSIVES` needs an explosive plan, since a hopper may carry
+    it into a dispenser, which makes an explosive of it."""
 
     __slots__ = ("_at", "_item", "_count")
     op = "drop"
@@ -621,7 +974,10 @@ class Put(Step):
     slot must be empty, or hold the same item with room for ``count`` more:
     a put the game cannot make -- no container there, a slot past its
     size, another item in it, more than it takes, an item it refuses --
-    changes nothing and is the case's failure, never the harness's."""
+    changes nothing and is the case's failure, never the harness's. An item
+    of :data:`EXPLOSIVES` needs an explosive plan, whatever the container:
+    a dispenser makes an explosive of it, and a hopper may carry it into
+    one."""
 
     __slots__ = ("_at", "_item", "_count", "_slot")
     op = "put"
@@ -733,7 +1089,7 @@ class SetTime(Step):
 
 
 class Wait(Step):
-    """Hold the steps ``ticks`` ticks (1 to 72000)."""
+    """Hold the steps ``ticks`` ticks (1 to 240000)."""
 
     __slots__ = ("_ticks",)
     op = "wait"
@@ -813,24 +1169,63 @@ class Wake(Step):
 
 
 class Snapshot(Step):
-    """Every state and block entity of the box, under ``name``."""
+    """Every state and block entity of the box, under ``name``.
 
-    __slots__ = ("_name",)
+    With ``entities=True`` (format 5), every entity of the copy's claim
+    besides -- its key, type, cell, whether it rests, its vehicle -- and,
+    of each, the NBT at the paths ``nbt`` names and the live brain's
+    memories ``brain`` names (each ``namespace:path``); ``nbt`` and
+    ``brain`` ask nothing without ``entities``. A snapshot of entities is
+    what an :class:`Unchanged` with ``entities=True`` compares with."""
+
+    __slots__ = ("_name", "_entities", "_nbt", "_brain")
     op = "snapshot"
-    _fields = ("name",)
+    _fields = ("name", "entities", "nbt", "brain")
 
-    def __init__(self, name):
-        self._set(name=_named(name, "Snapshot: name"))
+    def __init__(self, name, entities=False, nbt=(), brain=()):
+        entities = _flag(entities, "Snapshot: entities")
+        nbt = _names(nbt, "Snapshot: nbt", _path)
+        brain = _names(brain, "Snapshot: brain", _an_id)
+        if (nbt or brain) and not entities:
+            raise NBTError("Snapshot: nbt and brain are read of its entities, and "
+                           "it takes none: give it entities=True")
+        self._set(name=_named(name, "Snapshot: name"), entities=entities, nbt=nbt,
+                  brain=brain)
 
     name = property(lambda self: self._name, doc="The snapshot's name.")
+    entities = property(lambda self: self._entities,
+                        doc="Whether the claim's entities are taken too.")
+    nbt = property(lambda self: self._nbt, doc="The NBT paths read of each entity.")
+    brain = property(lambda self: self._brain, doc="The memories read of each entity.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._name)]
+        if self._entities:
+            parts.append("entities=True")
+        if self._nbt:
+            parts.append(f"nbt={self._nbt!r}")
+        if self._brain:
+            parts.append(f"brain={self._brain!r}")
+        return parts
 
     def _params(self) -> dict:
-        return {"name": self._name}
+        params: dict = {"name": self._name}
+        if self._entities:
+            params["entities"] = True
+        if self._nbt:
+            params["nbt"] = list(self._nbt)
+        if self._brain:
+            params["brain"] = list(self._brain)
+        return params
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("name",), ("name",))
-        return cls(params["name"])
+        params = _params(data, cls.op, ("brain", "entities", "name", "nbt"), ("name",))
+        return cls(params["name"], params.get("entities", False), params.get("nbt", ()),
+                   params.get("brain", ()))
+
+    def _ops(self):
+        return (("snapshot", frozenset({"entities"} if self._entities else ())),)
 
 
 class _StateCheck(Step):
@@ -878,23 +1273,32 @@ def _check_props(props, block, what: str):
 class Expect(_StateCheck):
     """An assertion: the cell holds ``block`` (if given) and every
     ``props`` value, at once (``within=0``) or by the tick ``within`` (0 to
-    72000) after the **last stimulus** before this step -- the scenario's
+    240000) after the **last stimulus** before this step -- the scenario's
     tick 0 if none has run. Named, its count of ticks from that stimulus is
-    a measure."""
+    a measure.
 
-    __slots__ = ("_at", "_props", "_block", "_within", "_name")
+    ``since="step"`` (format 5) counts the window from this step instead of
+    the last stimulus, the driver's ``"window": "step"``; an assertion read
+    at once has no window, so it takes the default alone."""
+
+    __slots__ = ("_at", "_props", "_block", "_within", "_name", "_since")
     op = "expect"
-    _fields = ("at", "props", "block", "within", "name")
+    _fields = ("at", "props", "block", "within", "name", "since")
 
-    def __init__(self, at, props=None, *, block=None, within=0, name=None):
+    def __init__(self, at, props=None, *, block=None, within=0, name=None,
+                 since="stimulus"):
         pairs, block = _check_props(props, block, "Expect")
+        within = _ranged(within, 0, _MAX_TICKS, "Expect: within")
+        since = _windowed(since, within, "Expect")
         self._set(at=_place(at, "Expect: at"), props=pairs, block=block,
-                  within=_ranged(within, 0, _MAX_TICKS, "Expect: within"),
-                  name=_maybe_named(name, "Expect: name"))
+                  within=within, name=_maybe_named(name, "Expect: name"),
+                  since=since)
 
     within = property(lambda self: self._within,
                       doc="Ticks after the last stimulus it may take.")
     name = property(lambda self: self._name, doc="Its measure's name, or None.")
+    since = property(lambda self: self._since,
+                     doc="What its window counts from: 'stimulus' or 'step'.")
 
     @property
     def measure(self):
@@ -910,6 +1314,8 @@ class Expect(_StateCheck):
             parts.append(f"within={self._within!r}")
         if self._name is not None:
             parts.append(f"name={self._name!r}")
+        if self._since != "stimulus":
+            parts.append(f"since={self._since!r}")
         return parts
 
     def _params(self) -> dict:
@@ -922,25 +1328,31 @@ class Expect(_StateCheck):
             params["within"] = self._within
         if self._name is not None:
             params["name"] = self._name
+        if self._since != "stimulus":
+            params["since"] = self._since
         return params
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("at", "block", "name", "props", "within"),
-                         ("at",))
+        params = _params(data, cls.op, ("at", "block", "name", "props", "since",
+                                        "within"), ("at",))
         return cls(params["at"], params.get("props"), block=params.get("block"),
-                   within=params.get("within", 0), name=params.get("name"))
+                   within=params.get("within", 0), name=params.get("name"),
+                   since=params.get("since", "stimulus"))
 
     def _mapped(self, cell, props):
         return Expect(cell(self._at), self._turned(props), block=self._block,
-                      within=self._within, name=self._name)
+                      within=self._within, name=self._name, since=self._since)
 
     def _resolved(self, lookup):
         return Expect(lookup(self._at), self.props, block=self._block,
-                      within=self._within, name=self._name)
+                      within=self._within, name=self._name, since=self._since)
 
     def _span(self):
         return (self._within, 0)
+
+    def _ops(self):
+        return (("record" if self._within == 0 else "wait_until", frozenset()),)
 
 
 class Unchanged(Step):
@@ -950,24 +1362,31 @@ class Unchanged(Step):
     container's contents, and a hopper's ``TransferCooldown``, are in that
     text. Written as an ``expect`` with ``unchanged_since``. A rig's
     ``("unchanged", since)`` compiles to one comparing block entities
-    (:func:`compile_rig_steps`)."""
+    (:func:`compile_rig_steps`).
 
-    __slots__ = ("_since", "_block_entities", "_name")
+    With ``entities=True`` (format 5) the claim's entities are compared
+    too, as a :class:`Snapshot` with ``entities=True`` takes them, so the
+    snapshot ``since`` names must have taken them."""
+
+    __slots__ = ("_since", "_block_entities", "_name", "_entities")
     op = "expect"
-    _fields = ("since", "block_entities", "name")
+    _fields = ("since", "block_entities", "name", "entities")
 
-    def __init__(self, since, *, block_entities=False, name=None):
+    def __init__(self, since, *, block_entities=False, name=None, entities=False):
         if not isinstance(block_entities, bool):
             raise NBTError(f"Unchanged: block_entities is True or False, "
                            f"not {block_entities!r}")
         self._set(since=_named(since, "Unchanged: since"),
                   block_entities=block_entities,
-                  name=_maybe_named(name, "Unchanged: name"))
+                  name=_maybe_named(name, "Unchanged: name"),
+                  entities=_flag(entities, "Unchanged: entities"))
 
     since = property(lambda self: self._since, doc="The snapshot compared.")
     block_entities = property(lambda self: self._block_entities,
                               doc="Whether block entities are compared too.")
     name = property(lambda self: self._name, doc="Its name, or None.")
+    entities = property(lambda self: self._entities,
+                        doc="Whether the claim's entities are compared too.")
 
     def _repr_parts(self) -> list:
         parts = [repr(self._since)]
@@ -975,6 +1394,8 @@ class Unchanged(Step):
             parts.append("block_entities=True")
         if self._name is not None:
             parts.append(f"name={self._name!r}")
+        if self._entities:
+            parts.append("entities=True")
         return parts
 
     def _params(self) -> dict:
@@ -983,36 +1404,46 @@ class Unchanged(Step):
             params["block_entities"] = True
         if self._name is not None:
             params["name"] = self._name
+        if self._entities:
+            params["entities"] = True
         return params
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("block_entities", "name", "unchanged_since"),
-                         ("unchanged_since",))
+        params = _params(data, cls.op, ("block_entities", "entities", "name",
+                                        "unchanged_since"), ("unchanged_since",))
         return cls(params["unchanged_since"],
                    block_entities=params.get("block_entities", False),
-                   name=params.get("name"))
+                   name=params.get("name"), entities=params.get("entities", False))
+
+    def _ops(self):
+        # Compiled to a snapshot the judge compares with ``since``.
+        return (("snapshot", frozenset({"entities"} if self._entities else ())),)
 
 
 class WaitUntil(_StateCheck):
     """Hold the steps until the cell holds ``block`` and ``props``, or until
-    ``timeout`` ticks (0 to 72000) after the last stimulus. Never an
+    ``timeout`` ticks (0 to 240000) after the last stimulus. Never an
     assertion: its count of ticks from that stimulus, or none, is the
-    measure ``name``."""
+    measure ``name``. ``since="step"`` (format 5) counts the timeout from
+    this step instead."""
 
-    __slots__ = ("_at", "_props", "_timeout", "_name", "_block")
+    __slots__ = ("_at", "_props", "_timeout", "_name", "_block", "_since")
     op = "wait_until"
-    _fields = ("at", "props", "timeout", "name", "block")
+    _fields = ("at", "props", "timeout", "name", "block", "since")
 
-    def __init__(self, at, props, *, timeout, name, block=None):
+    def __init__(self, at, props, *, timeout, name, block=None, since="stimulus"):
         pairs, block = _check_props(props, block, "WaitUntil")
         self._set(at=_place(at, "WaitUntil: at"), props=pairs,
                   timeout=_ranged(timeout, 0, _MAX_TICKS, "WaitUntil: timeout"),
-                  name=_named(name, "WaitUntil: name"), block=block)
+                  name=_named(name, "WaitUntil: name"), block=block,
+                  since=_since(since, "WaitUntil: since"))
 
     timeout = property(lambda self: self._timeout,
                        doc="Ticks after the last stimulus it waits at most.")
     name = property(lambda self: self._name, doc="Its measure's name.")
+    since = property(lambda self: self._since,
+                     doc="What its timeout counts from: 'stimulus' or 'step'.")
 
     @property
     def measure(self):
@@ -1024,6 +1455,8 @@ class WaitUntil(_StateCheck):
                  f"timeout={self._timeout!r}", f"name={self._name!r}"]
         if self._block is not None:
             parts.append(f"block={self._block!r}")
+        if self._since != "stimulus":
+            parts.append(f"since={self._since!r}")
         return parts
 
     def _params(self) -> dict:
@@ -1033,22 +1466,25 @@ class WaitUntil(_StateCheck):
             params["props"] = dict(self._props)
         if self._block is not None:
             params["block"] = self._block
+        if self._since != "stimulus":
+            params["since"] = self._since
         return params
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("at", "block", "name", "props", "timeout"),
-                         ("at", "name", "timeout"))
+        params = _params(data, cls.op, ("at", "block", "name", "props", "since",
+                                        "timeout"), ("at", "name", "timeout"))
         return cls(params["at"], params.get("props"), timeout=params["timeout"],
-                   name=params["name"], block=params.get("block"))
+                   name=params["name"], block=params.get("block"),
+                   since=params.get("since", "stimulus"))
 
     def _mapped(self, cell, props):
         return WaitUntil(cell(self._at), self._turned(props), timeout=self._timeout,
-                         name=self._name, block=self._block)
+                         name=self._name, block=self._block, since=self._since)
 
     def _resolved(self, lookup):
         return WaitUntil(lookup(self._at), self.props, timeout=self._timeout,
-                         name=self._name, block=self._block)
+                         name=self._name, block=self._block, since=self._since)
 
     def _span(self):
         return (self._timeout, 0)
@@ -1070,8 +1506,8 @@ def _half(value, what: str) -> tuple:
 
 class Delay(Step):
     """An assertion: after the last stimulus, the first tick ``then`` holds
-    is exactly ``ticks`` (0 to 72000) after the first tick ``first`` holds,
-    each half a pair ``(cell, props)``; ``timeout`` (1 to 72000) bounds the
+    is exactly ``ticks`` (0 to 240000) after the first tick ``first`` holds,
+    each half a pair ``(cell, props)``; ``timeout`` (1 to 240000) bounds the
     wait. Named, the difference is a measure: a repeater's delay is read
     this way."""
 
@@ -1156,7 +1592,7 @@ class Delay(Step):
 
 class Sample(Step):
     """Those cells' states recorded every ``every`` ticks (1 to 1200) for
-    ``ticks`` ticks (1 to 72000), in the background: the next step runs at
+    ``ticks`` ticks (1 to 240000), in the background: the next step runs at
     once. For clocks; never an assertion."""
 
     __slots__ = ("_cells", "_every", "_ticks", "_name")
@@ -1211,101 +1647,192 @@ class Sample(Step):
         return (0, self._ticks)
 
 
-def _counted(item, count, within, name, what: str) -> dict:
+def _counted(item, count, within, name, what: str, *, at_least=None, at_most=None,
+             since="stimulus") -> dict:
     """What :class:`Holds` and :class:`Lying` share, held: an item held by
     the item checks or None for every item together, a count of 0 to
-    100000, a window of 0 to 72000 ticks and an optional name."""
+    100000 or a range (``at_least``, ``at_most``, one or both, never with a
+    count), a window of 0 to 240000 ticks, an optional name and what the
+    window counts from."""
+    count, at_least, at_most = _range(count, at_least, at_most, _MOST_ITEMS, what)
+    within = _ranged(within, 0, _MAX_TICKS, f"{what}: within")
     return {"item": None if item is None else _item(item, f"{what}: item"),
-            "count": _ranged(count, 0, _MOST_ITEMS, f"{what}: count"),
-            "within": _ranged(within, 0, _MAX_TICKS, f"{what}: within"),
-            "name": _maybe_named(name, f"{what}: name")}
+            "count": count, "at_least": at_least, "at_most": at_most,
+            "within": within, "name": _maybe_named(name, f"{what}: name"),
+            "since": _windowed(since, within, what)}
 
 
 class _CountStep(Step):
     """What :class:`Holds` and :class:`Lying` share: an item or None, a
-    count, a window and a name, and how their JSON and their reprs write
-    the four."""
+    count or a range, a window, a name and what the window counts from,
+    and how their JSON and their reprs write them."""
 
     __slots__ = ()
 
     item = property(lambda self: self._item,
                     doc="The item's whole id, or None for every item together.")
-    count = property(lambda self: self._count, doc="How many, exactly.")
+    count = property(lambda self: self._count,
+                     doc="How many, exactly, or None where a range is asked.")
+    at_least = property(lambda self: self._at_least,
+                        doc="The fewest the range takes, or None.")
+    at_most = property(lambda self: self._at_most,
+                       doc="The most the range takes, or None.")
     within = property(lambda self: self._within,
                       doc="Ticks after the last stimulus it may take.")
     name = property(lambda self: self._name, doc="Its measure's name, or None.")
+    since = property(lambda self: self._since,
+                     doc="What its window counts from: 'stimulus' or 'step'.")
 
     @property
     def measure(self):
         return self._name
 
+    def _counted_values(self) -> dict:
+        return {"count": self._count, "within": self._within, "name": self._name,
+                "at_least": self._at_least, "at_most": self._at_most,
+                "since": self._since}
+
     def _counted_repr(self) -> list:
         parts = [repr(self._item), repr(self._count)]
+        if self._at_least is not None:
+            parts.append(f"at_least={self._at_least!r}")
+        if self._at_most is not None:
+            parts.append(f"at_most={self._at_most!r}")
         if self._within:
             parts.append(f"within={self._within!r}")
         if self._name is not None:
             parts.append(f"name={self._name!r}")
+        if self._since != "stimulus":
+            parts.append(f"since={self._since!r}")
         return parts
 
     def _counted_params(self) -> dict:
-        params: dict = {"count": self._count}
+        params: dict = {}
+        if self._count is not None:
+            params["count"] = self._count
+        if self._at_least is not None:
+            params["at_least"] = self._at_least
+        if self._at_most is not None:
+            params["at_most"] = self._at_most
         if self._item is not None:
             params["item"] = self._item
         if self._within:
             params["within"] = self._within
         if self._name is not None:
             params["name"] = self._name
+        if self._since != "stimulus":
+            params["since"] = self._since
         return params
+
+    @staticmethod
+    def _counted_from(params) -> dict:
+        return {"within": params.get("within", 0), "name": params.get("name"),
+                "at_least": params.get("at_least"), "at_most": params.get("at_most"),
+                "since": params.get("since", "stimulus")}
 
     def _span(self):
         return (self._within, 0)
+
+
+_COUNTED_PARAMS = ("at_least", "at_most", "count", "item", "name", "since", "within")
+
+
+def _count_given(params, op: str) -> None:
+    """A count, or a range, in a :class:`Holds`' or a :class:`Lying`'s JSON."""
+    if not {"count", "at_least", "at_most"} & set(params):
+        raise NBTError(f"step {op!r} needs the parameter 'count' (or 'at_least', "
+                       f"'at_most' or both, in scenario format {SCENARIO_FORMAT})")
 
 
 class Holds(_CountStep):
     """An assertion: the container at ``at`` holds exactly ``count`` (0 to
     100000) of ``item``, summed over its slots -- or of every item together
     where ``item`` is None -- at once (``within=0``) or by the tick
-    ``within`` (0 to 72000) after the last stimulus before this step, as
+    ``within`` (0 to 240000) after the last stimulus before this step, as
     :class:`Expect` counts. Items are counted by their ids, whatever
     components a stack carries, and ``item`` is held by the item checks and
     kept as the whole id, as :class:`Put`'s is. No container at ``at`` is
     the case's failure. Named, its count of ticks from that stimulus is a
-    measure."""
+    measure.
 
-    __slots__ = ("_at", "_item", "_count", "_within", "_name")
+    Format 5: in place of ``count`` a range, ``at_least`` and ``at_most``
+    (one or both), which is how a scenario says a count is chance; in place
+    of ``at`` (given as None), ``entity``, the key of a keyed entity that
+    holds items (a chest cart's), counted as a block container's are -- a
+    key bound to no container is the copy's finding; and ``since="step"``,
+    as :class:`Expect` takes it."""
+
+    __slots__ = ("_at", "_item", "_count", "_within", "_name", "_at_least",
+                 "_at_most", "_since", "_entity")
     op = "holds"
-    _fields = ("at", "item", "count", "within", "name")
+    _fields = ("at", "item", "count", "within", "name", "at_least", "at_most",
+               "since", "entity")
 
-    def __init__(self, at, item, count, *, within=0, name=None):
-        at = _place(at, "Holds: at")
-        self._set(at=at, **_counted(item, count, within, name, "Holds"))
+    def __init__(self, at, item, count=None, *, within=0, name=None, at_least=None,
+                 at_most=None, entity=None, since="stimulus"):
+        if entity is None:
+            at = _place(at, "Holds: at")
+        else:
+            entity = _key(entity, "Holds: entity")
+            if at is not None:
+                raise NBTError(f"Holds counts what the container at a cell holds, or "
+                               f"what a keyed entity holds, and names both: at {at!r} "
+                               f"and entity {entity!r}")
+        self._set(at=at, entity=entity,
+                  **_counted(item, count, within, name, "Holds", at_least=at_least,
+                             at_most=at_most, since=since))
 
     at = property(lambda self: self._at,
-                  doc="The container's cell, or a port's name.")
+                  doc="The container's cell, a port's name, or None for an entity.")
+    entity = property(lambda self: self._entity,
+                      doc="The key of the entity whose items are counted, or None.")
 
     def _repr_parts(self) -> list:
-        return [repr(self._at)] + self._counted_repr()
+        parts = [repr(self._at)] + self._counted_repr()
+        if self._entity is not None:
+            parts.append(f"entity={self._entity!r}")
+        return parts
 
     def _params(self) -> dict:
-        return {"at": _json_place(self._at), **self._counted_params()}
+        params = self._counted_params()
+        if self._entity is None:
+            params["at"] = _json_place(self._at)
+        else:
+            params["entity"] = self._entity
+        return params
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("at", "count", "item", "name", "within"),
-                         ("at", "count"))
-        return cls(params["at"], params.get("item"), params["count"],
-                   within=params.get("within", 0), name=params.get("name"))
+        params = _params(data, cls.op, ("at", "entity") + _COUNTED_PARAMS, ())
+        if "at" not in params and "entity" not in params:
+            raise NBTError(f"step {cls.op!r} needs the parameter 'at' (or "
+                           f"'entity', in scenario format {SCENARIO_FORMAT})")
+        _count_given(params, cls.op)
+        return cls(params.get("at"), params.get("item"), params.get("count"),
+                   entity=params.get("entity"), **cls._counted_from(params))
 
     def cells(self) -> tuple:
-        return (self._at,)
+        return () if self._at is None else (self._at,)
+
+    def keys(self) -> tuple:
+        return () if self._entity is None else (self._entity,)
+
+    def _with(self, at, entity):
+        return Holds(at, self._item, entity=entity, **self._counted_values())
 
     def _mapped(self, cell, props):
-        return Holds(cell(self._at), self._item, self._count, within=self._within,
-                     name=self._name)
+        if self._entity is not None:
+            return self._with(None, _mapped_key(self._entity, cell))
+        return self._with(cell(self._at), None)
 
     def _resolved(self, lookup):
-        return Holds(lookup(self._at), self._item, self._count, within=self._within,
-                     name=self._name)
+        if self._entity is not None:
+            return self
+        return self._with(lookup(self._at), None)
+
+    def _ops(self):
+        op = "record" if self._within == 0 else "wait_until"
+        return ((op, frozenset({"entity"} if self._entity is not None else ())),)
 
 
 class Lying(_CountStep):
@@ -1313,7 +1840,8 @@ class Lying(_CountStep):
     cells between two corners hold exactly ``count`` (0 to 100000) of
     ``item`` together -- or of every item where ``item`` is None -- at once
     or by the tick ``within`` after the last stimulus, as :class:`Holds`
-    asks of a container. Named, a measure.
+    asks of a container. Named, a measure. Format 5: a range in place of
+    ``count``, and ``since="step"``, as :class:`Holds` takes them.
 
     The corners are any two cells, kept as the box's ``low`` and ``high``,
     so ``Lying(a, b, ...)`` and ``Lying(b, a, ...)`` are one step and a
@@ -1321,16 +1849,21 @@ class Lying(_CountStep):
     as given, and taken low and high once the scenario is resolved. Written
     with ``from`` the low corner and ``to`` the high."""
 
-    __slots__ = ("_low", "_high", "_item", "_count", "_within", "_name")
+    __slots__ = ("_low", "_high", "_item", "_count", "_within", "_name",
+                 "_at_least", "_at_most", "_since")
     op = "lying"
-    _fields = ("low", "high", "item", "count", "within", "name")
+    _fields = ("low", "high", "item", "count", "within", "name", "at_least",
+               "at_most", "since")
 
-    def __init__(self, corner1, corner2, item, count, *, within=0, name=None):
+    def __init__(self, corner1, corner2, item, count=None, *, within=0, name=None,
+                 at_least=None, at_most=None, since="stimulus"):
         low = _place(corner1, "Lying: corner1")
         high = _place(corner2, "Lying: corner2")
         if not isinstance(low, str) and not isinstance(high, str):
             low, high = tuple(map(min, low, high)), tuple(map(max, low, high))
-        self._set(low=low, high=high, **_counted(item, count, within, name, "Lying"))
+        self._set(low=low, high=high,
+                  **_counted(item, count, within, name, "Lying", at_least=at_least,
+                             at_most=at_most, since=since))
 
     low = property(lambda self: self._low,
                    doc="The box's low corner, or a port's name until resolved.")
@@ -1346,28 +1879,32 @@ class Lying(_CountStep):
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("count", "from", "item", "name", "to", "within"),
-                         ("count", "from", "to"))
-        return cls(params["from"], params["to"], params.get("item"), params["count"],
-                   within=params.get("within", 0), name=params.get("name"))
+        params = _params(data, cls.op, ("from", "to") + _COUNTED_PARAMS,
+                         ("from", "to"))
+        _count_given(params, cls.op)
+        return cls(params["from"], params["to"], params.get("item"), params.get("count"),
+                   **cls._counted_from(params))
 
     def cells(self) -> tuple:
         return (self._low, self._high)
 
     def _mapped(self, cell, props):
-        return Lying(cell(self._low), cell(self._high), self._item, self._count,
-                     within=self._within, name=self._name)
+        return Lying(cell(self._low), cell(self._high), self._item,
+                     **self._counted_values())
 
     def _resolved(self, lookup):
-        return Lying(lookup(self._low), lookup(self._high), self._item, self._count,
-                     within=self._within, name=self._name)
+        return Lying(lookup(self._low), lookup(self._high), self._item,
+                     **self._counted_values())
+
+    def _ops(self):
+        return (("loose" if self._within == 0 else "wait_until", frozenset()),)
 
 
 class Still(Step):
     """An assertion: hold the steps until the box is still -- no cell of
     it, its margin included, holds a moving piston and no scheduled block
     or fluid tick is pending in it, on two readings running -- or until
-    ``timeout`` ticks (0 to 72000) after the **last stimulus** before this
+    ``timeout`` ticks (0 to 240000) after the **last stimulus** before this
     step, the scenario's tick 0 if none has run; the box not still by then
     is the case's failure. It names no cell: it asks the whole box. Not a
     stimulus.
@@ -1391,19 +1928,27 @@ class Still(Step):
     an entity in flight, a pushed block of sand falling as one among them;
     a :class:`Pulse` still standing. A scenario that needs those waits for
     them by their own steps. A :class:`Snapshot` taken at once after it is
-    a pose (:meth:`Scenario.poses`)."""
+    a pose (:meth:`Scenario.poses`).
 
-    __slots__ = ("_timeout", "_name")
+    ``entities`` (format 5), entity types as :class:`Present` names them,
+    asks besides that no entity of those types in the copy's claim moved
+    between the two readings: each rests, and stands where the reading
+    before found it."""
+
+    __slots__ = ("_timeout", "_name", "_entities")
     op = "still"
-    _fields = ("timeout", "name")
+    _fields = ("timeout", "name", "entities")
 
-    def __init__(self, *, timeout, name=None):
+    def __init__(self, *, timeout, name=None, entities=()):
         self._set(timeout=_ranged(timeout, 0, _MAX_TICKS, "Still: timeout"),
-                  name=_maybe_named(name, "Still: name"))
+                  name=_maybe_named(name, "Still: name"),
+                  entities=_names(entities, "Still: entities", _entity_type))
 
     timeout = property(lambda self: self._timeout,
                        doc="Ticks after the last stimulus it waits at most.")
     name = property(lambda self: self._name, doc="Its measure's name, or None.")
+    entities = property(lambda self: self._entities,
+                        doc="The entity types that must rest too.")
 
     @property
     def measure(self):
@@ -1413,18 +1958,26 @@ class Still(Step):
         parts = [f"timeout={self._timeout!r}"]
         if self._name is not None:
             parts.append(f"name={self._name!r}")
+        if self._entities:
+            parts.append(f"entities={self._entities!r}")
         return parts
 
     def _params(self) -> dict:
         params: dict = {"timeout": self._timeout}
         if self._name is not None:
             params["name"] = self._name
+        if self._entities:
+            params["entities"] = list(self._entities)
         return params
 
     @classmethod
     def _from_params(cls, data):
-        params = _params(data, cls.op, ("name", "timeout"), ("timeout",))
-        return cls(timeout=params["timeout"], name=params.get("name"))
+        params = _params(data, cls.op, ("entities", "name", "timeout"), ("timeout",))
+        return cls(timeout=params["timeout"], name=params.get("name"),
+                   entities=params.get("entities", ()))
+
+    def _ops(self):
+        return (("still", frozenset({"entities"} if self._entities else ())),)
 
     def _span(self):
         # Its last reading may fall one tick past the timeout: the second
@@ -1437,7 +1990,7 @@ class Grow(Step):
     a game tick, every cell of the box between two corners whose state the
     game says ticks at random (``isRandomlyTicking``) is handed its own
     ``randomTick`` with the level's random -- a crop's, a stem's, a cane's
-    growth -- for ``ticks`` (2 to 72000), or until ``until``, ``(cell,
+    growth -- for ``ticks`` (2 to 240000), or until ``until``, ``(cell,
     block id)``: the first tick that cell holds that block, read after the
     box was ticked, the block one the game has (``blockinfo.check_state``,
     refused here rather than by the driver inside a launched game). The bench's rules hold the game's own random ticks at
@@ -1450,7 +2003,7 @@ class Grow(Step):
     ticks, at the ticks between: a sugar cane on sand beside water, every
     cell of its column ticked, is three high 31 ticks after the step. So a
     ``Grow`` of 1 would tick nothing, and is refused; the driver takes 1
-    to 72000. A
+    to 240000. A
     ``Grow(low, high, 8)`` followed by a ``Wait(8)`` puts its box seven ticks
     ahead of a growth begun after the wait. The steps go on beside it: it
     holds nothing, and the execution does not end while it runs.
@@ -1475,8 +2028,11 @@ class Grow(Step):
     A case whose scenario holds one is judged on its assertions alone,
     since it draws on the level's random. The corners are kept as the box's
     ``low`` and ``high``, as :class:`Lying` keeps them; while either is a
-    port's name the two are kept as given. Written ``["random_tick",
-    {"from", "to", "ticks", "until": {"at", "block"}}]``, ``until`` left out
+    port's name the two are kept as given. Format 5's ``until`` may be
+    ``(cell, block id, props)``: the first tick that cell holds that block
+    with those properties, each one the block takes (a wart at ``age``
+    3), turning with the scenario. Written ``["random_tick", {"from", "to",
+    "ticks", "until": {"at", "block", "props"}}]``, ``props`` and ``until`` left out
     where there is none."""
 
     __slots__ = ("_low", "_high", "_ticks", "_until")
@@ -1497,11 +2053,24 @@ class Grow(Step):
                     pair = tuple(until)
                 except TypeError:
                     pair = None
-            if pair is None or len(pair) != 2:
-                raise NBTError(f"Grow: until is (cell, block id), or None, "
-                               f"not {until!r}")
-            until = (_place(pair[0], "Grow: until's cell"),
+            if pair is None or len(pair) not in (2, 3) or (
+                    len(pair) == 3 and isinstance(pair[0], (int, float))):
+                raise NBTError(f"Grow: until is (cell, block id) or (cell, block id, "
+                               f"props), or None, not {until!r}")
+            found = (_place(pair[0], "Grow: until's cell"),
                      _a_block(pair[1], "Grow: until's block"))
+            if len(pair) == 3:
+                props = _props(pair[2], "Grow: until's props")
+                if not props:
+                    raise NBTError("Grow: until's props ask no property: give a "
+                                   "(cell, block id) pair for the block alone")
+                try:
+                    check_state((found[1], dict(props)))
+                except IllegalBlock as refused:
+                    raise IllegalBlock(f"Grow: until's props: {refused}",
+                                       suggestions=refused.suggestions) from None
+                found += (props,)
+            until = found
         self._set(low=low, high=high,
                   ticks=_ranged(ticks, 2, _MAX_TICKS, "Grow: ticks"), until=until)
 
@@ -1509,14 +2078,20 @@ class Grow(Step):
                    doc="The box's low corner, or a port's name until resolved.")
     high = property(lambda self: self._high,
                     doc="The box's high corner, or a port's name until resolved.")
-    ticks = property(lambda self: self._ticks, doc="How long, 2 to 72000.")
-    until = property(lambda self: self._until,
-                     doc="``(cell, block id)`` that ends it, or None.")
+    ticks = property(lambda self: self._ticks, doc="How long, 2 to 240000.")
+
+    @property
+    def until(self):
+        """``(cell, block id)`` that ends it, ``(cell, block id, props)``
+        with the props a new dict in name order, or None."""
+        if self._until is None or len(self._until) == 2:
+            return self._until
+        return (self._until[0], self._until[1], dict(self._until[2]))
 
     def _repr_parts(self) -> list:
         parts = [repr(self._low), repr(self._high), repr(self._ticks)]
         if self._until is not None:
-            parts.append(f"until={self._until!r}")
+            parts.append(f"until={self.until!r}")
         return parts
 
     def _params(self) -> dict:
@@ -1525,6 +2100,8 @@ class Grow(Step):
         if self._until is not None:
             params["until"] = {"at": _json_place(self._until[0]),
                                "block": self._until[1]}
+            if len(self._until) == 3:
+                params["until"]["props"] = dict(self._until[2])
         return params
 
     @classmethod
@@ -1533,10 +2110,13 @@ class Grow(Step):
                          ("from", "ticks", "to"))
         until = params.get("until")
         if until is not None:
-            if not isinstance(until, Mapping) or set(until) != {"at", "block"}:
+            if not isinstance(until, Mapping) or not (
+                    {"at", "block"} <= set(until) <= {"at", "block", "props"}):
                 raise NBTError(f"step {cls.op!r}: its until is a JSON object of "
-                               f"'at' and 'block', not {until!r}")
-            until = (until["at"], until["block"])
+                               f"'at' and 'block', and 'props' where it asks them, "
+                               f"not {until!r}")
+            until = ((until["at"], until["block"], until["props"]) if "props" in until
+                     else (until["at"], until["block"]))
         return cls(params["from"], params["to"], params["ticks"], until=until)
 
     def cells(self) -> tuple:
@@ -1544,12 +2124,18 @@ class Grow(Step):
             return (self._low, self._high)
         return (self._low, self._high, self._until[0])
 
-    def _with(self, cell):
-        until = None if self._until is None else (cell(self._until[0]), self._until[1])
+    def _with(self, cell, props=None):
+        until = self._until
+        if until is not None:
+            moved = (cell(until[0]), until[1])
+            if len(until) == 3:
+                given = dict(until[2])
+                moved += (given if props is None else props(given, until[1]),)
+            until = moved
         return Grow(cell(self._low), cell(self._high), self._ticks, until=until)
 
     def _mapped(self, cell, props):
-        return self._with(cell)
+        return self._with(cell, props)
 
     def _resolved(self, lookup):
         return self._with(lookup)
@@ -1558,30 +2144,1214 @@ class Grow(Step):
         return (0, self._ticks)
 
 
-#: The steps that work a machine. A window counts from the last of them.
-STIMULI = (Use, Press, Pulse, Drop, SetTime, Put, Grow)
+# --------------------------------------------------------------------------
+# Format 5's steps
+# --------------------------------------------------------------------------
 
-#: Ops later phases bring, refused by name until then.
-_RESERVED = {"spawn": "4", "player": "5"}
+
+def _entity_tag(value, what: str) -> TagCompound:
+    """A :class:`Spawn`'s tag: SNBT text or a compound, parsed
+    (``parse_snbt``), holding an ``id`` the item checks know as an entity
+    type the game saves (``iteminfo.check_entity``) and that is no player,
+    whose id comes back whole."""
+    if isinstance(value, TagCompound):
+        tag = parse_snbt(to_snbt(value))
+    elif isinstance(value, str):
+        try:
+            tag = parse_snbt(value)
+        except (NBTError, ValueError) as error:
+            raise NBTError(f"{what} is SNBT the game reads, and {error}") from None
+    else:
+        raise NBTError(f"{what} is an entity's SNBT, holding its id, not {value!r}")
+    if not isinstance(tag, TagCompound):
+        raise NBTError(f"{what} is a compound, {{id: ...}}, not {to_snbt(tag)}")
+    _whole_ids(tag, what)
+    return tag
+
+
+def _whole_ids(tag: TagCompound, what: str) -> None:
+    """The ``id`` of ``tag`` and of every rider in its ``Passengers``, at
+    any depth, made whole in place (``iteminfo.check_entity``), each held
+    to a type the game saves: the driver refuses an explosive by its whole
+    id, so a bare one must never reach it. ``Passengers`` is a list of
+    compounds, each holding its id, or the tag holds none."""
+    found = tag.get("id")
+    if not isinstance(found, TagString):
+        raise NBTError(f"{what} names no id: an entity's SNBT holds its type as "
+                       f"id, a string")
+    kind = _entity_type(str(found), f"{what}: id", anything=False)
+    if ":" not in kind or kind.startswith(("#", "category:")):
+        raise NBTError(f"{what}: id is an entity type, not {kind!r}")
+    tag["id"] = TagString(kind)
+    if "Passengers" not in tag:
+        return
+    riders = tag["Passengers"]
+    if not isinstance(riders, TagList) or not all(
+            isinstance(rider, TagCompound) for rider in riders):
+        raise NBTError(f"{what}: Passengers is a list of the riders' compounds, "
+                       f"each holding its id, not {to_snbt(riders)}")
+    for index, rider in enumerate(riders):
+        _whole_ids(rider, f"{what}: Passengers[{index}]")
+
+
+def _riders(tag: TagCompound) -> list:
+    """The ids of an entity's tag and every rider in its ``Passengers``,
+    each whole (a bare name minecraft's, as the game reads it), as the
+    driver reads them for explosives."""
+    found = []
+    kind = tag.get("id")
+    if isinstance(kind, TagString):
+        kind = str(kind)
+        if not kind.startswith(("#", "category:")) and kind != "*":
+            kind = "minecraft" + kind if kind.startswith(":") else (
+                kind if ":" in kind else "minecraft:" + kind)
+        found.append(kind)
+    riders = tag.get("Passengers")
+    if isinstance(riders, TagList):
+        for rider in riders:
+            if isinstance(rider, TagCompound):
+                found.extend(_riders(rider))
+    return found
+
+
+def _rebase(value, what: str) -> tuple:
+    """A :class:`Spawn`'s ``rebase``: ``{"time": [paths], "pos": [paths]}``,
+    either or both, as sorted ``(name, paths)`` pairs."""
+    if value is None:
+        return ()
+    if not isinstance(value, Mapping) or not value:
+        raise NBTError(f"{what} maps time and pos to paths, not {value!r}")
+    unknown = sorted(set(value) - {"time", "pos"})
+    if unknown:
+        raise NBTError(f"{what} takes time and pos, not {unknown[0]!r}")
+    out = []
+    for name in sorted(value):
+        paths = _names(value[name], f"{what}: {name}", _path)
+        if not paths:
+            raise NBTError(f"{what}: {name} names no path")
+        out.append((name, paths))
+    return tuple(out)
+
+
+class Spawn(Step):
+    """``count`` (1 to 64) entities made from ``nbt`` at the floor center of
+    the cell ``at``, as the game's ``/summon`` makes one, keyed
+    ``spawned:<name>``, or ``spawned:<name>:<i>`` from 1 where ``count`` is
+    over one. A stimulus; its cell may lie within the plan's reach.
+
+    ``nbt`` is the entity's SNBT, its type as ``id`` among it
+    (``{id:"zombie",PersistenceRequired:1b}``, a bare name minecraft's),
+    parsed here (``parse_snbt``) and kept as its canonical text, its id and
+    the id of every rider in its ``Passengers``, at any depth, written whole
+    and held to the types the game saves (``iteminfo.check_entity``), since
+    the driver refuses an explosive by its whole id;
+    nothing more of the tag is vouched for, and nothing in it turns with
+    the scenario. A
+    type of :data:`EXPLOSIVES`, the entity's or a rider's, needs an
+    explosive plan.
+
+    **What the flags are.** ``NoAI`` in the tag is the game's own: a mob
+    with no AI does not move at all, not even to fall, and hangs exactly
+    where it is made (the harness spike's X6: a NoAI pig two cells over a
+    floor stood at the same place at tick 1 and tick 200, motion 0, in 10
+    copies of 10). ``free_will=False`` is the driver's
+    ``Mob.removeFreeWill``: the mob keeps its body -- it falls, is pushed,
+    crammed and carried by a bubble column (X6: on the floor 6 ticks after
+    it was made two cells over it, in every copy) -- and loses its goals,
+    so a passive mob that must still fall is spawned this way.
+    ``finalize=True`` hands it ``Mob.finalizeSpawn`` at the cell's
+    difficulty, as a natural spawn is handed (its equipment, a villager's
+    type). ``rebase`` adds, at the spawn, the game time to the longs at
+    the ``time`` paths and the copy's position to the positions at the
+    ``pos`` paths. The driver adds nothing to the tag.
+
+    **Persistence.** ``Mob.checkDespawn`` runs for every mob every tick,
+    whatever its ``NoAI`` (javap, 26.4). With no player in the level it
+    does nothing; with one anywhere in it, a mob that is not persistent
+    and whose type is removed when far away -- every monster, and no
+    animal, villager or golem -- is discarded at once where the nearest
+    player is further than its category's despawn distance (128 for a
+    monster), and by a chance of 1 in 800 a tick once it has idled 600
+    ticks more than 32 from that player. Regions stand 128 apart and more,
+    so to a case that stands no player another case's player in the same
+    batch is always further than 128: the planner batches the cases that
+    stand a player apart from those that stand none. A case that stands
+    its own keeps its monsters within 32 of the player, spawns them with
+    ``PersistenceRequired:1b``, or judges them by a range."""
+
+    __slots__ = ("_name", "_at", "_nbt", "_count", "_free_will", "_finalize",
+                 "_rebase")
+    op = "spawn"
+    stimulus = True
+    _reaches = True
+    _fields = ("name", "at", "nbt", "count", "free_will", "finalize", "rebase")
+
+    def __init__(self, name, at, nbt, count=1, free_will=True, finalize=False,
+                 rebase=None):
+        tag = _entity_tag(nbt, "Spawn: nbt")
+        self._set(name=_named(name, "Spawn: name"), at=_place(at, "Spawn: at"),
+                  nbt=to_snbt(tag), count=_ranged(count, 1, 64, "Spawn: count"),
+                  free_will=_flag(free_will, "Spawn: free_will"),
+                  finalize=_flag(finalize, "Spawn: finalize"),
+                  rebase=_rebase(rebase, "Spawn: rebase"))
+
+    name = property(lambda self: self._name, doc="The name its keys carry.")
+    at = property(lambda self: self._at, doc="The cell, or a port's name.")
+    nbt = property(lambda self: self._nbt, doc="The tag's canonical SNBT.")
+    count = property(lambda self: self._count, doc="How many, 1 to 64.")
+    free_will = property(lambda self: self._free_will,
+                         doc="False where the mob's goals are taken away.")
+    finalize = property(lambda self: self._finalize,
+                        doc="Whether it is finalized as a natural spawn is.")
+
+    @property
+    def type(self) -> str:
+        """The entity type's whole id."""
+        return str(parse_snbt(self._nbt)["id"])
+
+    @property
+    def rebase(self):
+        """``{"time": [...], "pos": [...]}``, a new dict, or None."""
+        return {name: list(paths) for name, paths in self._rebase} or None
+
+    def riders(self) -> tuple:
+        """The type of the entity and of each rider its tag carries."""
+        return tuple(_riders(parse_snbt(self._nbt)))
+
+    def spawned_keys(self) -> tuple:
+        """The keys the driver binds what it makes to."""
+        if self._count == 1:
+            return (f"spawned:{self._name}",)
+        return tuple(f"spawned:{self._name}:{i}" for i in range(1, self._count + 1))
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._name), repr(self._at), repr(self._nbt)]
+        if self._count != 1:
+            parts.append(f"count={self._count!r}")
+        if not self._free_will:
+            parts.append("free_will=False")
+        if self._finalize:
+            parts.append("finalize=True")
+        if self._rebase:
+            parts.append(f"rebase={self.rebase!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"name": self._name, "at": _json_place(self._at),
+                        "nbt": self._nbt}
+        if self._count != 1:
+            params["count"] = self._count
+        if not self._free_will:
+            params["free_will"] = False
+        if self._finalize:
+            params["finalize"] = True
+        if self._rebase:
+            params["rebase"] = self.rebase
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "count", "finalize", "free_will", "name",
+                                        "nbt", "rebase"), ("at", "name", "nbt"))
+        return cls(params["name"], params["at"], params["nbt"], params.get("count", 1),
+                   params.get("free_will", True), params.get("finalize", False),
+                   params.get("rebase"))
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _with(self, at):
+        return Spawn(self._name, at, self._nbt, self._count, self._free_will,
+                     self._finalize, self.rebase)
+
+    def _mapped(self, cell, props):
+        return self._with(cell(self._at))
+
+    def _resolved(self, lookup):
+        return self._with(lookup(self._at))
+
+
+class _BoxStep(Step):
+    """A step over the entities of a type in a box between two corners,
+    kept as the box's ``low`` and ``high`` as :class:`Lying` keeps them;
+    its corners may lie within the plan's reach."""
+
+    __slots__ = ()
+    _reaches = True
+
+    what = property(lambda self: self._what,
+                    doc="The entity type: an id, a #tag, category:<name> or *.")
+    low = property(lambda self: self._low,
+                   doc="The box's low corner, or a port's name until resolved.")
+    high = property(lambda self: self._high,
+                    doc="The box's high corner, or a port's name until resolved.")
+
+    def cells(self) -> tuple:
+        return (self._low, self._high)
+
+    def _box_params(self) -> dict:
+        return {"type": self._what, "from": _json_place(self._low),
+                "to": _json_place(self._high)}
+
+    def _moved(self, cell, keys) -> dict:
+        """The step's fields with its corners through ``cell`` and its keys
+        through ``keys``."""
+        values = {name: getattr(self, "_" + name) for name in self._fields}
+        values["low"], values["high"] = cell(self._low), cell(self._high)
+        return values
+
+    def _remade(self, values):
+        raise NotImplementedError
+
+    def _mapped(self, cell, props):
+        return self._remade(self._moved(cell, lambda key: _mapped_key(key, cell)))
+
+    def _resolved(self, lookup):
+        return self._remade(self._moved(lookup, lambda key: key))
+
+
+class Present(_BoxStep):
+    """An assertion: the live entities of type ``what`` -- an id, a
+    ``#tag``, ``category:<name>`` of :data:`MOB_CATEGORIES`, or ``*`` --
+    whose boxes meet the box between two corners number exactly ``count``,
+    or lie in a range (``at_least``, ``at_most``, one or both, how a
+    scenario says a count is chance), at once (``within=0``, judged here
+    from the driver's count) or by the tick ``within`` after **this step**
+    (a window the driver counts from the step). ``where`` narrows them:
+    ``key`` (a keyed entity's key), ``resting`` and ``baby`` (True or
+    False), and ``nbt``, paths to a value, ``{"present": bool}`` or
+    ``{"at_least": n, "at_most": n}``. Never a player. Named, its count of
+    ticks from the step is a measure."""
+
+    __slots__ = ("_what", "_low", "_high", "_where", "_count", "_at_least",
+                 "_at_most", "_within", "_name")
+    op = "present"
+    _fields = ("what", "low", "high", "where", "count", "at_least", "at_most",
+               "within", "name")
+
+    def __init__(self, what, low, high, where=None, *, count=None, at_least=None,
+                 at_most=None, within=0, name=None):
+        low, high = _corners(low, high, "Present")
+        count, at_least, at_most = _range(count, at_least, at_most, _MOST_ENTITIES,
+                                          "Present")
+        self._set(what=_entity_type(what, "Present: what"), low=low, high=high,
+                  where=_where(where, "Present: where"), count=count,
+                  at_least=at_least, at_most=at_most,
+                  within=_ranged(within, 0, _MAX_TICKS, "Present: within"),
+                  name=_maybe_named(name, "Present: name"))
+
+    count = property(lambda self: self._count, doc="How many, exactly, or None.")
+    at_least = property(lambda self: self._at_least, doc="The fewest, or None.")
+    at_most = property(lambda self: self._at_most, doc="The most, or None.")
+    within = property(lambda self: self._within,
+                      doc="Ticks after the step it may take.")
+    name = property(lambda self: self._name, doc="Its measure's name, or None.")
+
+    @property
+    def where(self):
+        """The narrowing asked, a new dict, or None."""
+        return None if self._where is None else json.loads(self._where)
+
+    @property
+    def measure(self):
+        return self._name
+
+    def keys(self) -> tuple:
+        where = self.where or {}
+        return (where["key"],) if "key" in where else ()
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._what), repr(self._low), repr(self._high)]
+        if self._where is not None:
+            parts.append(repr(self.where))
+        for name in ("count", "at_least", "at_most"):
+            if getattr(self, "_" + name) is not None:
+                parts.append(f"{name}={getattr(self, '_' + name)!r}")
+        if self._within:
+            parts.append(f"within={self._within!r}")
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params = self._box_params()
+        if self._where is not None:
+            params["where"] = self.where
+        for name in ("count", "at_least", "at_most"):
+            if getattr(self, "_" + name) is not None:
+                params[name] = getattr(self, "_" + name)
+        if self._within:
+            params["within"] = self._within
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at_least", "at_most", "count", "from", "name",
+                                        "to", "type", "where", "within"),
+                         ("from", "to", "type"))
+        return cls(params["type"], params["from"], params["to"], params.get("where"),
+                   count=params.get("count"), at_least=params.get("at_least"),
+                   at_most=params.get("at_most"), within=params.get("within", 0),
+                   name=params.get("name"))
+
+    def _moved(self, cell, keys):
+        values = super()._moved(cell, keys)
+        where = self.where
+        if where is not None and "key" in where:
+            where["key"] = keys(where["key"])
+        values["where"] = where
+        return values
+
+    def _remade(self, values):
+        return Present(values["what"], values["low"], values["high"], values["where"],
+                       count=values["count"], at_least=values["at_least"],
+                       at_most=values["at_most"], within=values["within"],
+                       name=values["name"])
+
+    def _span(self):
+        return (self._within, 0)
+
+    def _ops(self):
+        if self._within == 0:
+            return (("count", frozenset()),)
+        return (("wait_until", frozenset({"entities"})),)
+
+
+class Entities(_BoxStep):
+    """The live entities of type ``what`` in the box between two corners,
+    counted and recorded under ``name``, never judged: with, of each, the
+    NBT at the paths ``nbt`` names and the live brain's memories ``brain``
+    names (each ``namespace:path``). Read at once; never a player."""
+
+    __slots__ = ("_name", "_what", "_low", "_high", "_nbt", "_brain")
+    op = "entities"
+    _fields = ("name", "what", "low", "high", "nbt", "brain")
+
+    def __init__(self, name, what, low, high, nbt=(), brain=()):
+        low, high = _corners(low, high, "Entities")
+        self._set(name=_named(name, "Entities: name"),
+                  what=_entity_type(what, "Entities: what"), low=low, high=high,
+                  nbt=_names(nbt, "Entities: nbt", _path),
+                  brain=_names(brain, "Entities: brain", _an_id))
+
+    name = property(lambda self: self._name, doc="The record's name.")
+    nbt = property(lambda self: self._nbt, doc="The NBT paths read of each.")
+    brain = property(lambda self: self._brain, doc="The memories read of each.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._name), repr(self._what), repr(self._low), repr(self._high)]
+        if self._nbt:
+            parts.append(f"nbt={self._nbt!r}")
+        if self._brain:
+            parts.append(f"brain={self._brain!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params = {"name": self._name, **self._box_params()}
+        if self._nbt:
+            params["nbt"] = list(self._nbt)
+        if self._brain:
+            params["brain"] = list(self._brain)
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("brain", "from", "name", "nbt", "to", "type"),
+                         ("from", "name", "to", "type"))
+        return cls(params["name"], params["type"], params["from"], params["to"],
+                   params.get("nbt", ()), params.get("brain", ()))
+
+    def _remade(self, values):
+        return Entities(values["name"], values["what"], values["low"], values["high"],
+                        values["nbt"], values["brain"])
+
+    def _ops(self):
+        return (("count", frozenset()),)
+
+
+class Follow(Step):
+    """One keyed entity, ``key``, recorded every ``every`` ticks (1 to 1200)
+    for ``ticks`` ticks (1 to 240000) under ``name``, in the background, as
+    :class:`Sample` records cells: its cell and motion, and the live brain's
+    memories ``brain`` names and the flags ``flags`` names (``panic``,
+    ``sleeping``), one bit a row each. It holds where every row found the
+    key and, with ``moved`` given, where its rows hold more than one cell
+    exactly when ``moved`` is True.
+
+    ``expect`` judges those bits: it maps a memory of ``brain`` or a flag of
+    ``flags`` to True, where some row must read it on (the memory present,
+    the flag set) within the follow, or False, where no row may; a name it
+    gives that the follow does not record is refused. Without it the bits
+    are recorded and not judged, and the step's JSON is as it was."""
+
+    __slots__ = ("_name", "_key", "_every", "_ticks", "_moved", "_brain", "_flags",
+                 "_expect")
+    op = "follow"
+    _reaches = True
+    _fields = ("name", "key", "every", "ticks", "moved", "brain", "flags", "expect")
+
+    def __init__(self, name, key, every, ticks, moved=None, brain=(), flags=(), *,
+                 expect=None):
+        if moved is not None:
+            _flag(moved, "Follow: moved")
+        brain = _names(brain, "Follow: brain", _an_id)
+        flags = _names(flags, "Follow: flags", _follow_flag)
+        self._set(name=_named(name, "Follow: name"), key=_key(key, "Follow: key"),
+                  every=_ranged(every, 1, 1200, "Follow: every"),
+                  ticks=_ranged(ticks, 1, _MAX_TICKS, "Follow: ticks"), moved=moved,
+                  brain=brain, flags=flags,
+                  expect=_follow_expect(expect, brain, flags, "Follow: expect"))
+
+    name = property(lambda self: self._name, doc="The sample's name.")
+    key = property(lambda self: self._key, doc="The key followed.")
+    every = property(lambda self: self._every, doc="Ticks between rows.")
+    ticks = property(lambda self: self._ticks, doc="How long it records.")
+    moved = property(lambda self: self._moved,
+                     doc="Whether it must move (True), stay (False), or None.")
+    brain = property(lambda self: self._brain, doc="The memories recorded.")
+    flags = property(lambda self: self._flags, doc="The flags recorded.")
+
+    @property
+    def expect(self):
+        """What the rows' bits must show, a new dict of a memory or a flag to
+        True (on in some row) or False (on in none), or None."""
+        return None if self._expect is None else json.loads(self._expect)
+
+    def keys(self) -> tuple:
+        return (self._key,)
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._name), repr(self._key), repr(self._every), repr(self._ticks)]
+        if self._moved is not None:
+            parts.append(f"moved={self._moved!r}")
+        if self._brain:
+            parts.append(f"brain={self._brain!r}")
+        if self._flags:
+            parts.append(f"flags={self._flags!r}")
+        if self._expect is not None:
+            parts.append(f"expect={self.expect!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"name": self._name, "key": self._key, "every": self._every,
+                        "ticks": self._ticks}
+        if self._moved is not None:
+            params["moved"] = self._moved
+        if self._brain:
+            params["brain"] = list(self._brain)
+        if self._flags:
+            params["flags"] = list(self._flags)
+        if self._expect is not None:
+            params["expect"] = self.expect
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("brain", "every", "expect", "flags", "key",
+                                        "moved", "name", "ticks"),
+                         ("every", "key", "name", "ticks"))
+        return cls(params["name"], params["key"], params["every"], params["ticks"],
+                   params.get("moved"), params.get("brain", ()), params.get("flags", ()),
+                   expect=params.get("expect"))
+
+    def _with(self, key):
+        return Follow(self._name, key, self._every, self._ticks, self._moved,
+                      self._brain, self._flags, expect=self.expect)
+
+    def _mapped(self, cell, props):
+        return self._with(_mapped_key(self._key, cell))
+
+    def _span(self):
+        return (0, self._ticks)
+
+    def _ops(self):
+        return (("sample", frozenset({"entity"})),)
+
+
+def _follow_expect(value, brain: tuple, flags: tuple, what: str):
+    """A :class:`Follow`'s ``expect``: each memory of ``brain`` or flag of
+    ``flags`` it names to True or False, as canonical JSON, or None."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or not value:
+        raise NBTError(f"{what} maps a memory or a flag the follow records to True "
+                       f"(on in some row) or False (on in none), not {value!r}")
+    recorded = (*brain, *flags)
+    out = {}
+    for name, want in value.items():
+        if name not in recorded:
+            raise NBTError(f"{what} names {name!r}, which the follow does not record: "
+                           f"it records {', '.join(recorded) or 'no memory and no flag'}")
+        out[name] = _flag(want, f"{what}: {name}")
+    return _json_text(out)
+
+
+def _follow_flag(value, what: str) -> str:
+    if value not in _FOLLOW_FLAGS:
+        raise NBTError(f"{what} is one of {', '.join(_FOLLOW_FLAGS)}, not {value!r}")
+    return value
+
+
+class Discard(_BoxStep):
+    """The live entities of type ``what`` in the box between two corners
+    taken away, never a player. A stimulus; its corners may lie within the
+    plan's reach, and no further."""
+
+    __slots__ = ("_what", "_low", "_high")
+    op = "discard"
+    stimulus = True
+    _fields = ("what", "low", "high")
+
+    def __init__(self, what, low, high):
+        low, high = _corners(low, high, "Discard")
+        self._set(what=_entity_type(what, "Discard: what"), low=low, high=high)
+
+    def _params(self) -> dict:
+        return self._box_params()
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("from", "to", "type"), ("from", "to", "type"))
+        return cls(params["type"], params["from"], params["to"])
+
+    def _remade(self, values):
+        return Discard(values["what"], values["low"], values["high"])
+
+
+class Stand(_AtStep):
+    """The copy's one player stood at the floor center of ``at`` -- the
+    test framework's mock player, which is taken away as the execution
+    ends. Setup: it stands before the wake, and a scenario stands at most
+    one. Its cell may lie within the plan's reach. A player in the level is
+    what lets the game take a monster away that is not persistent
+    (:class:`Spawn`)."""
+
+    __slots__ = ()
+    op = "player"
+    _reaches = True
+
+
+class Hurt(_BoxStep):
+    """The live entities of type ``what`` in the box between two corners
+    hurt by ``amount`` (a number, 0 or more), ``by`` the copy's player
+    (``player``, which needs a :class:`Stand` before it), a fall
+    (``fall``) or nothing (``generic``). A stimulus."""
+
+    __slots__ = ("_what", "_low", "_high", "_amount", "_by")
+    op = "hurt"
+    stimulus = True
+    _fields = ("what", "low", "high", "amount", "by")
+
+    def __init__(self, what, low, high, amount, by="player"):
+        low, high = _corners(low, high, "Hurt")
+        amount = _number(amount, "Hurt: amount")
+        if amount < 0:
+            raise NBTError(f"Hurt: amount is a number, 0 or more, not {amount!r}")
+        if by not in _HURT_BY:
+            raise NBTError(f"Hurt: by is one of {', '.join(_HURT_BY)}, not {by!r}")
+        self._set(what=_entity_type(what, "Hurt: what"), low=low, high=high,
+                  amount=amount, by=by)
+
+    amount = property(lambda self: self._amount, doc="The damage.")
+    by = property(lambda self: self._by, doc="player, fall or generic.")
+
+    @property
+    def _needs_player(self):
+        return self._by == "player"
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._what), repr(self._low), repr(self._high), repr(self._amount)]
+        if self._by != "player":
+            parts.append(f"by={self._by!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params = {**self._box_params(), "amount": self._amount}
+        if self._by != "player":
+            params["by"] = self._by
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("amount", "by", "from", "to", "type"),
+                         ("amount", "from", "to", "type"))
+        return cls(params["type"], params["from"], params["to"], params["amount"],
+                   params.get("by", "player"))
+
+    def _remade(self, values):
+        return Hurt(values["what"], values["low"], values["high"], values["amount"],
+                    values["by"])
+
+
+class UseItem(Step):
+    """The copy's player uses ``item`` at ``at``: on the face ``face`` of
+    the cell beside it that face names (``ItemStack.useOn``), or with no
+    face, in the air at ``at`` (``Item.use``). What it makes is keyed
+    ``used:<x>,<y>,<z>:<type>``. A stimulus that needs a :class:`Stand`
+    before it; an item of :data:`EXPLOSIVES` needs an explosive plan. The
+    face turns with the scenario."""
+
+    __slots__ = ("_at", "_item", "_face")
+    op = "use_item"
+    stimulus = True
+    _reaches = True
+    _needs_player = True
+    _fields = ("at", "item", "face")
+
+    def __init__(self, at, item, face=None):
+        if face is not None and face not in _FACES:
+            raise NBTError(f"UseItem: face is one of {', '.join(_FACES)}, or None, "
+                           f"not {face!r}")
+        self._set(at=_place(at, "UseItem: at"), item=_item(item, "UseItem: item"),
+                  face=face)
+
+    at = property(lambda self: self._at, doc="The cell, or a port's name.")
+    item = property(lambda self: self._item, doc="The item's whole id.")
+    face = property(lambda self: self._face, doc="The face clicked, or None.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._at), repr(self._item)]
+        if self._face is not None:
+            parts.append(f"face={self._face!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params = {"at": _json_place(self._at), "item": self._item}
+        if self._face is not None:
+            params["face"] = self._face
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "face", "item"), ("at", "item"))
+        return cls(params["at"], params["item"], params.get("face"))
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        face = self._face
+        if face is not None and props is not None:
+            face = props({"facing": face}, None)["facing"]
+        return UseItem(cell(self._at), self._item, face)
+
+    def _resolved(self, lookup):
+        return UseItem(lookup(self._at), self._item, self._face)
+
+
+class Ride(Step):
+    """The copy's player rides the keyed entity ``key``. A stimulus that
+    needs a :class:`Stand` before it."""
+
+    __slots__ = ("_key",)
+    op = "ride"
+    stimulus = True
+    _needs_player = True
+    _fields = ("key",)
+
+    def __init__(self, key):
+        self._set(key=_key(key, "Ride: key"))
+
+    key = property(lambda self: self._key, doc="The key ridden.")
+
+    def keys(self) -> tuple:
+        return (self._key,)
+
+    def _params(self) -> dict:
+        return {"key": self._key}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("key",), ("key",))
+        return cls(params["key"])
+
+    def _mapped(self, cell, props):
+        return Ride(_mapped_key(self._key, cell))
+
+
+class Effect(Step):
+    """The effect ``id`` given the copy's player for ``ticks`` (1 to
+    240000) at ``amplifier`` (0 to 255). A stimulus that needs a
+    :class:`Stand` before it."""
+
+    __slots__ = ("_id", "_ticks", "_amplifier")
+    op = "effect"
+    stimulus = True
+    _needs_player = True
+    _fields = ("id", "ticks", "amplifier")
+
+    def __init__(self, id, ticks, amplifier=0):  # noqa: A002 -- the game's word
+        self._set(id=_an_id(id, "Effect: id"),
+                  ticks=_ranged(ticks, 1, _MAX_TICKS, "Effect: ticks"),
+                  amplifier=_ranged(amplifier, 0, 255, "Effect: amplifier"))
+
+    id = property(lambda self: self._id, doc="The effect's id.")
+    ticks = property(lambda self: self._ticks, doc="How long it lasts.")
+    amplifier = property(lambda self: self._amplifier, doc="Its amplifier.")
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._id), repr(self._ticks)]
+        if self._amplifier:
+            parts.append(f"amplifier={self._amplifier!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"id": self._id, "ticks": self._ticks}
+        if self._amplifier:
+            params["amplifier"] = self._amplifier
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("amplifier", "id", "ticks"), ("id", "ticks"))
+        return cls(params["id"], params["ticks"], params.get("amplifier", 0))
+
+
+class Raid(_AtStep):
+    """A raid begun or extended at ``at`` for the copy's player, as the
+    level's raids are asked to (``Raids.createOrExtendRaid``), and recorded
+    with whether the cell is a village. A stimulus that needs a
+    :class:`Stand` before it; its cell may lie within the plan's reach."""
+
+    __slots__ = ()
+    op = "raid"
+    stimulus = True
+    _reaches = True
+    _needs_player = True
+
+
+class Place(Step):
+    """The block state ``state`` placed at ``at`` with a full update. A
+    stimulus; its cell may lie within the plan's reach. The state is held
+    to the game's registry (``blockinfo.check_state``) and kept as written,
+    its properties turning with the scenario; a block of
+    :data:`EXPLOSIVES` needs an explosive plan."""
+
+    __slots__ = ("_at", "_state")
+    op = "place"
+    stimulus = True
+    _reaches = True
+    _fields = ("at", "state")
+
+    def __init__(self, at, state):
+        self._set(at=_place(at, "Place: at"), state=_a_state(state, "Place: state"))
+
+    at = property(lambda self: self._at, doc="The cell, or a port's name.")
+    state = property(lambda self: self._state, doc="The state's text.")
+
+    @property
+    def block(self) -> str:
+        """The state's block id."""
+        return BlockState.parse(self._state).name
+
+    def _params(self) -> dict:
+        return {"at": _json_place(self._at), "state": self._state}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "state"), ("at", "state"))
+        return cls(params["at"], params["state"])
+
+    def cells(self) -> tuple:
+        return (self._at,)
+
+    def _mapped(self, cell, props):
+        state = BlockState.parse(self._state)
+        if props is not None and state.properties:
+            turned = props(dict(state.properties), state.name)
+            state = BlockState(state.name, dict(turned))
+        return Place(cell(self._at), str(state))
+
+    def _resolved(self, lookup):
+        return Place(lookup(self._at), self._state)
+
+
+def _a_state(value, what: str) -> str:
+    """A block state's text, held to the game's registry: refused as
+    :func:`_a_block` refuses, and naming every property or value its block
+    does not take."""
+    if not isinstance(value, str):
+        raise NBTError(f"{what} is a block state's text, not {value!r}")
+    try:
+        state = BlockState.parse(value)
+    except (NBTError, ValueError) as error:
+        raise NBTError(f"{what} is a block state's text, and {error}") from None
+    _an_id(state.name, what)
+    try:
+        check_state(state)
+    except IllegalBlock as refused:
+        raise IllegalBlock(f"{what}: {refused}", suggestions=refused.suggestions) from None
+    return str(state)
+
+
+#: The most cells a :class:`Biome`'s ``expect`` may count: the driver
+#: sums a fill's ``set`` in a Java ``int``.
+_BIOME_SET_MOST = 2 ** 31 - 1
+
+
+def _biome_expect(value, what: str):
+    """A :class:`Biome`'s ``expect``: ``{"set": n}``, or ``{"set":
+    {"at_least": n, "at_most": n}}`` with one or both bounds, each a whole
+    number from 0 to 2 ** 31 - 1, the most the driver's Java ``int`` sums,
+    as canonical JSON; or None."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or set(value) != {"set"}:
+        raise NBTError(f"{what} asks set, the cells its fill sets, and nothing "
+                       f"else: {{'set': n}} or {{'set': {{'at_least': n, "
+                       f"'at_most': n}}}}, not {value!r}")
+    want = value["set"]
+    if isinstance(want, Mapping):
+        unknown = sorted(set(want) - {"at_least", "at_most"})
+        if unknown or not want:
+            raise NBTError(f"{what}: set is a count or a range of at_least and "
+                           f"at_most, not {dict(want)!r}")
+        _, at_least, at_most = _range(None, want.get("at_least"), want.get("at_most"),
+                                      _BIOME_SET_MOST, f"{what}: set")
+        bounds = {key: bound for key, bound in (("at_least", at_least),
+                                                ("at_most", at_most))
+                  if bound is not None}
+        return _json_text({"set": bounds})
+    return _json_text({"set": _ranged(want, 0, _BIOME_SET_MOST, f"{what}: set")})
+
+
+class Biome(Step):
+    """The box between two corners filled with ``biome`` -- or, with no
+    corners, the layout's own box, which the probe writes. Setup: it stands
+    before the wake. Its corners may lie within the plan's reach, and no
+    further.
+
+    ``expect`` asks what the fill's event counts as ``set``, the game's
+    quart cells it changed: ``{"set": n}``, or ``{"set": {"at_least": n,
+    "at_most": n}}`` with one or both bounds. A fill of the biome its box
+    already holds sets none, the driver's reading of the game's
+    ``ERROR_NO_BIOMES_SET``. Without it the count is recorded and not
+    judged, since the quart cells a box meets move with the copy's site;
+    :meth:`holds` is the one test of a count against it. Left out, the
+    step's JSON is what it always was."""
+
+    __slots__ = ("_biome", "_low", "_high", "_expect")
+    op = "biome"
+    _reaches = True
+    _fields = ("biome", "low", "high", "expect")
+
+    def __init__(self, biome, low=None, high=None, *, expect=None):
+        if (low is None) != (high is None):
+            raise NBTError("Biome: give both corners of its box, or neither for the "
+                           "layout's own")
+        if low is not None:
+            low, high = _corners(low, high, "Biome")
+        self._set(biome=_an_id(biome, "Biome: biome"), low=low, high=high,
+                  expect=_biome_expect(expect, "Biome: expect"))
+
+    biome = property(lambda self: self._biome, doc="The biome's id.")
+    low = property(lambda self: self._low, doc="The box's low corner, or None.")
+    high = property(lambda self: self._high, doc="The box's high corner, or None.")
+
+    @property
+    def expect(self):
+        """What the fill must set, a new dict, or None."""
+        return None if self._expect is None else json.loads(self._expect)
+
+    def holds(self, set_count) -> bool:
+        """Whether a fill that set ``set_count`` cells holds this step's
+        ``expect``: always, where it has none. ``set_count`` is a whole
+        number from 0, or the step refuses it as no count."""
+        if not _whole(set_count) or set_count < 0:
+            raise NBTError(f"Biome: a fill sets a whole number of cells from 0, "
+                           f"not {set_count!r}")
+        if self._expect is None:
+            return True
+        want = self.expect["set"]
+        if isinstance(want, int):
+            return set_count == want
+        return (want.get("at_least", 0) <= set_count
+                and set_count <= want.get("at_most", _BIOME_SET_MOST))
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._biome)]
+        if self._low is not None:
+            parts += [repr(self._low), repr(self._high)]
+        if self._expect is not None:
+            parts.append(f"expect={self.expect!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"biome": self._biome}
+        if self._low is not None:
+            params["from"], params["to"] = _json_place(self._low), _json_place(self._high)
+        if self._expect is not None:
+            params["expect"] = self.expect
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("biome", "expect", "from", "to"), ("biome",))
+        return cls(params["biome"], params.get("from"), params.get("to"),
+                   expect=params.get("expect"))
+
+    def cells(self) -> tuple:
+        return () if self._low is None else (self._low, self._high)
+
+    def _mapped(self, cell, props):
+        if self._low is None:
+            return self
+        return Biome(self._biome, cell(self._low), cell(self._high), expect=self.expect)
+
+    def _resolved(self, lookup):
+        if self._low is None:
+            return self
+        return Biome(self._biome, lookup(self._low), lookup(self._high),
+                     expect=self.expect)
+
+
+class Structure(Step):
+    """The start of the structure ``id`` laid over the box between two
+    corners, so the game's spawn rules find the box inside it. Setup: it
+    stands before the wake; its corners may lie within the plan's reach."""
+
+    __slots__ = ("_id", "_low", "_high")
+    op = "structure"
+    _reaches = True
+    _fields = ("id", "low", "high")
+
+    def __init__(self, id, low, high):  # noqa: A002 -- the game's word
+        low, high = _corners(low, high, "Structure")
+        self._set(id=_an_id(id, "Structure: id"), low=low, high=high)
+
+    id = property(lambda self: self._id, doc="The structure's id.")
+    low = property(lambda self: self._low, doc="The box's low corner.")
+    high = property(lambda self: self._high, doc="The box's high corner.")
+
+    def _params(self) -> dict:
+        return {"id": self._id, "from": _json_place(self._low),
+                "to": _json_place(self._high)}
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("from", "id", "to"), ("from", "id", "to"))
+        return cls(params["id"], params["from"], params["to"])
+
+    def cells(self) -> tuple:
+        return (self._low, self._high)
+
+    def _mapped(self, cell, props):
+        return Structure(self._id, cell(self._low), cell(self._high))
+
+    def _resolved(self, lookup):
+        return Structure(self._id, lookup(self._low), lookup(self._high))
+
+
+#: The most a clock may be asked to read: a Java int, as the driver reads it.
+_MOST_CLOCK = (1 << 31) - 1
+
+
+class AwaitClock(Step):
+    """Hold the steps until the overworld's clock reads ``at_least`` or
+    more, or until ``within`` ticks (0 to 240000) after **this step**. The
+    clock is absolute: it passes 24000 and never wraps, counted from the
+    :class:`SetTime` a scenario that awaits it must set as its step 0.
+    Never an assertion: named, its count of ticks from the step, or none,
+    is a measure."""
+
+    __slots__ = ("_at_least", "_within", "_name")
+    op = "await_clock"
+    _fields = ("at_least", "within", "name")
+
+    def __init__(self, at_least, within, name=None):
+        self._set(at_least=_ranged(at_least, 0, _MOST_CLOCK, "AwaitClock: at_least"),
+                  within=_ranged(within, 0, _MAX_TICKS, "AwaitClock: within"),
+                  name=_maybe_named(name, "AwaitClock: name"))
+
+    at_least = property(lambda self: self._at_least, doc="The clock awaited.")
+    within = property(lambda self: self._within, doc="Ticks after the step at most.")
+    name = property(lambda self: self._name, doc="Its measure's name, or None.")
+
+    @property
+    def measure(self):
+        return self._name
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._at_least), repr(self._within)]
+        if self._name is not None:
+            parts.append(f"name={self._name!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"at_least": self._at_least, "within": self._within}
+        if self._name is not None:
+            params["name"] = self._name
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at_least", "name", "within"),
+                         ("at_least", "within"))
+        return cls(params["at_least"], params["within"], params.get("name"))
+
+    def _span(self):
+        return (self._within, 0)
+
+    def _ops(self):
+        return (("wait_until", frozenset({"clock"})),)
+
+
+#: What a :class:`Read` may read: each at a cell but ``player``.
+_READS = ("fluid", "biome", "raid", "player", "mobs")
+
+
+def _read_expect(value, what: str):
+    """A :class:`Read`'s ``expect``: dotted paths of the event to what each
+    holds, as canonical JSON, or None."""
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or not value:
+        raise NBTError(f"{what} maps dotted paths of the read to what each holds, "
+                       f"not {value!r}")
+    return _json_text({_path(path, f"{what}: a path"): _predicate(want, f"{what}: {path}")
+                       for path, want in value.items()})
+
+
+class Read(Step):
+    """One read the driver records under ``name``, named by exactly one of
+    its keywords: ``fluid`` (the fluid at ``at``: its id, amount and whether
+    it is a source), ``biome`` (the biome at ``at``), ``raid`` (the raid at
+    ``at``, or none), ``player`` (the copy's player, with its effects; no
+    cell, and a :class:`Stand` before it), or ``mobs``, a name of
+    :data:`MOB_CATEGORIES` (the mobs of that category, with their weights,
+    the generator's ``getMobsAt`` lists at ``at``, structures and biome
+    with it). ``expect`` maps a dotted path of the read to a value,
+    ``{"at_least": n, "at_most": n}`` or ``{"present": bool}``, and the read
+    holds where each does; without it, the read is recorded and not judged.
+    Read at once; its cell may lie within the plan's reach."""
+
+    __slots__ = ("_name", "_at", "_read", "_mobs", "_expect")
+    op = "read"
+    _reaches = True
+    _fields = ("name", "at", "read", "mobs", "expect")
+
+    def __init__(self, name, at=None, *, fluid=False, biome=False, raid=False,
+                 player=False, mobs=None, expect=None):
+        asked = [word for word, given in (("fluid", fluid), ("biome", biome),
+                                          ("raid", raid), ("player", player))
+                 if _flag(given, f"Read: {word}")]
+        if mobs is not None:
+            if mobs not in MOB_CATEGORIES:
+                raise NBTError(f"Read: mobs names a mob category, one of "
+                               f"{', '.join(MOB_CATEGORIES)}, not {mobs!r}")
+            asked.append("mobs")
+        if len(asked) != 1:
+            raise NBTError(f"Read names exactly one read, of {', '.join(_READS)}, "
+                           f"and this names {', '.join(asked) or 'none'}")
+        read = asked[0]
+        if read == "player":
+            if at is not None:
+                raise NBTError(f"Read: the player is read where it stands, and names "
+                               f"no cell, not {at!r}")
+        else:
+            at = _place(at, f"Read: at ({read} is read at a cell)")
+        self._set(name=_named(name, "Read: name"), at=at, read=read, mobs=mobs,
+                  expect=_read_expect(expect, "Read: expect"))
+
+    name = property(lambda self: self._name, doc="The read's name.")
+    at = property(lambda self: self._at, doc="The cell, a port's name, or None.")
+    read = property(lambda self: self._read, doc="Which read: one of fluid, "
+                    "biome, raid, player and mobs.")
+    mobs = property(lambda self: self._mobs, doc="The mob category, or None.")
+
+    @property
+    def _needs_player(self):
+        return self._read == "player"
+
+    @property
+    def expect(self):
+        """What the read must hold, a new dict, or None."""
+        return None if self._expect is None else json.loads(self._expect)
+
+    def _repr_parts(self) -> list:
+        parts = [repr(self._name)]
+        if self._at is not None:
+            parts.append(repr(self._at))
+        parts.append(f"mobs={self._mobs!r}" if self._read == "mobs"
+                     else f"{self._read}=True")
+        if self._expect is not None:
+            parts.append(f"expect={self.expect!r}")
+        return parts
+
+    def _params(self) -> dict:
+        params: dict = {"name": self._name,
+                        self._read: self._mobs if self._read == "mobs" else True}
+        if self._at is not None:
+            params["at"] = _json_place(self._at)
+        if self._expect is not None:
+            params["expect"] = self.expect
+        return params
+
+    @classmethod
+    def _from_params(cls, data):
+        params = _params(data, cls.op, ("at", "biome", "expect", "fluid", "mobs",
+                                        "name", "player", "raid"), ("name",))
+        return cls(params["name"], params.get("at"), fluid=params.get("fluid", False),
+                   biome=params.get("biome", False), raid=params.get("raid", False),
+                   player=params.get("player", False), mobs=params.get("mobs"),
+                   expect=params.get("expect"))
+
+    def _kwargs(self) -> dict:
+        given = {"mobs": self._mobs} if self._read == "mobs" else {self._read: True}
+        return {**given, "expect": self.expect}
+
+    def cells(self) -> tuple:
+        return () if self._at is None else (self._at,)
+
+    def _mapped(self, cell, props):
+        at = None if self._at is None else cell(self._at)
+        return Read(self._name, at, **self._kwargs())
+
+    def _resolved(self, lookup):
+        at = None if self._at is None else lookup(self._at)
+        return Read(self._name, at, **self._kwargs())
+
+    def _ops(self):
+        return (("record", frozenset({self._read})),)
+
+
+#: The steps that work a machine. A window counts from the last of them.
+STIMULI = (Use, Press, Pulse, Drop, SetTime, Put, Grow, Spawn, Discard, Hurt, UseItem,
+           Ride, Effect, Raid, Place)
+
+#: The steps that set a case up, before the wake: what stands where the
+#: machine runs, never a stimulus.
+_SETUP = (Stand, Biome, Structure)
+
+#: Ops later formats bring, refused by name until then: none, since
+#: format 5 brought ``spawn`` and ``player``.
+_RESERVED: dict = {}
 
 _BY_OP = {step.op: step for step in (Use, Press, Drop, Pulse, SetTime, Wait, Wake,
                                      Snapshot, WaitUntil, Delay, Sample, Put, Holds,
-                                     Lying, Still, Grow)}
+                                     Lying, Still, Grow, Spawn, Present, Entities,
+                                     Follow, Discard, Stand, Hurt, UseItem, Ride,
+                                     Effect, Raid, Place, Biome, Structure, AwaitClock,
+                                     Read)}
 
 #: The observations a step's name tells apart, so a scenario names each once.
-_OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying, Still)
+_OBSERVATIONS = (Expect, Unchanged, WaitUntil, Delay, Holds, Lying, Still, Present,
+                 Entities, AwaitClock, Read)
 
 #: What the steps share, which no scenario holds as a step.
-_ABSTRACT = (Step, _AtStep, _StateCheck, _CountStep)
+_ABSTRACT = (Step, _AtStep, _StateCheck, _CountStep, _BoxStep)
 
 
 def _read_at_once(step) -> bool:
     """Whether ``step`` is an observation the driver reads in the tick it
-    comes to, holding nothing: an :class:`Expect`, :class:`Holds` or
-    :class:`Lying` with ``within=0``, or an :class:`Unchanged`."""
-    if isinstance(step, Unchanged):
+    comes to, holding nothing: an :class:`Expect`, :class:`Holds`,
+    :class:`Lying` or :class:`Present` with ``within=0``, an
+    :class:`Unchanged`, an :class:`Entities` or a :class:`Read`."""
+    if isinstance(step, (Unchanged, Entities, Read)):
         return True
-    return isinstance(step, (Expect, Holds, Lying)) and step.within == 0
+    return isinstance(step, (Expect, Holds, Lying, Present)) and step.within == 0
 
 
 def _step_from_json(data) -> Step:
@@ -1606,6 +3376,189 @@ def _step_from_json(data) -> Step:
 
 
 # --------------------------------------------------------------------------
+# A scenario's plan
+# --------------------------------------------------------------------------
+
+#: The trips a plan may name that carry no text of their own; the others are
+#: ``biome: <error>``, ``raid: <error>`` and ``left: <type>``.
+_PLAIN_TRIPS = ("escaped", "fuse_guard")
+_TEXT_TRIPS = ("biome: ", "raid: ", "left: ")
+
+#: A plan's fields, in constructor order, each with its default.
+_PLAN_DEFAULTS = (("environment", "bench"), ("dimension", "minecraft:overworld"),
+                  ("reach", 0), ("explosive", False), ("leaves", ()), ("trips", ()))
+
+
+def _trip(value, what: str) -> str:
+    if isinstance(value, str) and (value in _PLAIN_TRIPS or any(
+            value.startswith(head) and value[len(head):].strip()
+            for head in _TEXT_TRIPS)):
+        return value
+    raise NBTError(f"{what} is a containment finding -- escaped, fuse_guard, "
+                   f"'biome: <error>', 'raid: <error>' or 'left: <type>' -- "
+                   f"not {value!r}")
+
+
+def _leaf(value, what: str) -> str:
+    return _entity_type(value, what, anything=False)
+
+
+class Plan:
+    """What a scenario needs of the bench beside its steps: an immutable
+    value with no cell in it, so a turn or a mirror carries it untouched.
+
+    ``environment`` is one of :data:`ENVIRONMENT_NAMES` -- the bench's own
+    rules (``bench``), or another set ``tools/game_harness.py`` names, each
+    run in a server of its own; ``dimension`` one of :data:`DIMENSIONS`;
+    ``reach`` (0 to 192) how far past the layout's box, each way and up and
+    ``min(reach, 4)`` down, a format 5 step's cells may lie, which the
+    driver forces and sweeps; ``explosive`` whether the scenario may make
+    an explosive (:data:`EXPLOSIVES`); ``leaves`` the entity types (an id,
+    a ``#tag`` or ``category:<name>``) the end sweep may find fresh without
+    a finding; and ``trips`` the containment findings the case is built to
+    meet -- ``escaped``, ``fuse_guard``, ``biome: <error>``, ``raid:
+    <error>``, ``left: <type>`` -- every copy meeting exactly those. Both
+    sequences are kept sorted, each entry once.
+
+    Equal and hashable by its fields. :meth:`to_json` writes the fields
+    that are not their defaults, the default plan an empty object."""
+
+    __slots__ = ("_environment", "_dimension", "_reach", "_explosive", "_leaves",
+                 "_trips")
+
+    def __init__(self, environment="bench", dimension="minecraft:overworld", reach=0,
+                 explosive=False, leaves=(), trips=()):
+        if environment not in ENVIRONMENT_NAMES:
+            raise NBTError(f"Plan: environment is one of {', '.join(ENVIRONMENT_NAMES)}, "
+                           f"not {environment!r}")
+        if dimension not in DIMENSIONS:
+            raise NBTError(f"Plan: dimension is one of {', '.join(DIMENSIONS)}, "
+                           f"not {dimension!r}")
+        set_ = object.__setattr__
+        set_(self, "_environment", environment)
+        set_(self, "_dimension", dimension)
+        set_(self, "_reach", _ranged(reach, 0, _MOST_REACH, "Plan: reach"))
+        set_(self, "_explosive", _flag(explosive, "Plan: explosive"))
+        set_(self, "_leaves", tuple(sorted(_names(leaves, "Plan: leaves", _leaf))))
+        set_(self, "_trips", tuple(sorted(_names(trips, "Plan: trips", _trip))))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a Plan is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("a Plan is immutable")
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        return Plan, tuple(getattr(self, "_" + name) for name, _ in _PLAN_DEFAULTS)
+
+    environment = property(lambda self: self._environment, doc="The environment.")
+    dimension = property(lambda self: self._dimension, doc="The dimension's id.")
+    reach = property(lambda self: self._reach, doc="Blocks past the box, 0 to 192.")
+    explosive = property(lambda self: self._explosive,
+                         doc="Whether it may make an explosive.")
+    leaves = property(lambda self: self._leaves,
+                      doc="The entity types the sweep may find fresh, sorted.")
+    trips = property(lambda self: self._trips,
+                     doc="The containment findings it is built to meet, sorted.")
+
+    def _key(self) -> tuple:
+        return tuple(getattr(self, "_" + name) for name, _ in _PLAN_DEFAULTS)
+
+    def __eq__(self, other) -> bool:
+        if not isinstance(other, Plan):
+            return NotImplemented
+        return self._key() == other._key()
+
+    def __hash__(self) -> int:
+        return hash((Plan,) + self._key())
+
+    def __bool__(self) -> bool:
+        """True where any field is not its default."""
+        return bool(self.to_json())
+
+    def __repr__(self) -> str:
+        given = ", ".join(f"{name}={value!r}" for name, value in self.to_json().items())
+        return f"Plan({given})"
+
+    def to_json(self) -> dict:
+        """The fields that are not their defaults, the sequences as lists."""
+        out: dict = {}
+        for name, default in _PLAN_DEFAULTS:
+            value = getattr(self, "_" + name)
+            if value != default:
+                out[name] = list(value) if isinstance(value, tuple) else value
+        return out
+
+    @classmethod
+    def from_json(cls, data) -> "Plan":
+        """The plan :meth:`to_json` wrote. Raises :class:`NBTError` naming
+        a field it does not have."""
+        if not isinstance(data, Mapping):
+            raise NBTError(f"a plan is a JSON object of its fields, not {data!r}")
+        known = [name for name, _ in _PLAN_DEFAULTS]
+        unknown = sorted(set(data) - set(known))
+        if unknown:
+            raise NBTError(f"scenario format {SCENARIO_FORMAT}: a plan has the fields "
+                           f"{', '.join(known)}, not {unknown[0]!r}")
+        return cls(**data)
+
+
+_DEFAULT_PLAN = Plan()
+
+
+def _spawned_key(key: str, spawned: Mapping, what: str) -> None:
+    """A ``spawned:`` key held to the spawns before it: one named, and an
+    index within its count (none where it made one)."""
+    found = _SPAWN_KEY.match(key)
+    if found is None:
+        return
+    name, index = found.group(1), found.group(2)
+    if name not in spawned:
+        raise NBTError(f"{what} names the key {key!r}, and no Spawn before it is "
+                       f"named {name!r}")
+    count = spawned[name]
+    if count == 1 and index is not None:
+        raise NBTError(f"{what} names the key {key!r}, and the Spawn {name!r} makes "
+                       f"one, keyed spawned:{name}")
+    if count > 1 and (index is None or int(index) > count):
+        raise NBTError(f"{what} names the key {key!r}, and the Spawn {name!r} makes "
+                       f"{count}, keyed spawned:{name}:1 to spawned:{name}:{count}")
+
+
+def _explosive_check(step, plan: Plan, what: str) -> None:
+    """A spawn, a placement or a use of an explosive (:data:`EXPLOSIVES`)
+    refused where the plan is not explosive, and a put or a drop of an
+    explosive item: a dispenser, or a hopper feeding one, makes an
+    explosive of it, which no step names, so the driver's guard for one,
+    the fuse sweep, runs only under an explosive plan."""
+    if plan.explosive:
+        return
+    found = None
+    if isinstance(step, Spawn):
+        found = next((kind for kind in step.riders() if kind in EXPLOSIVES["types"]),
+                     None)
+    elif isinstance(step, Place) and step.block in EXPLOSIVES["blocks"]:
+        found = step.block
+    elif isinstance(step, UseItem) and step.item in EXPLOSIVES["items"]:
+        found = step.item
+    elif isinstance(step, (Put, Drop)) and step.item in EXPLOSIVES["items"]:
+        raise NBTError(f"{what}, {step!r}, {'puts' if isinstance(step, Put) else 'drops'}"
+                       f" an explosive item, {step.item}, which a dispenser makes an "
+                       f"explosive, and the scenario's plan is not explosive: give it "
+                       f"Plan(explosive=True)")
+    if found is not None:
+        raise NBTError(f"{what}, {step!r}, makes an explosive, {found}, and the "
+                       f"scenario's plan is not explosive: give it "
+                       f"Plan(explosive=True)")
+
+
+# --------------------------------------------------------------------------
 # Scenarios
 # --------------------------------------------------------------------------
 
@@ -1614,29 +3567,50 @@ class Scenario:
     """A named sequence of steps: what the game is asked of a layout.
 
     ``name`` is ``[a-z][a-z0-9_]*``; ``steps`` a non-empty sequence of
-    :class:`Step` values. Refused as made: no steps (an NBTError); a value
-    that is not a step (a TypeError); two snapshots of one name; an
-    :class:`Unchanged` naming no earlier snapshot; two named observations
-    (:class:`Expect`, :class:`Unchanged`, :class:`WaitUntil`,
-    :class:`Delay`, :class:`Holds`, :class:`Lying`, :class:`Still`) of one
-    name, since a failure is told apart by its step's name; two samples of
-    one name.
-    Equal and hashable by name and steps.
+    :class:`Step` values; ``plan`` a :class:`Plan`, or None for the default.
+    Refused as made: no steps (an NBTError); a value that is not a step (a
+    TypeError); two snapshots of one name; an :class:`Unchanged` naming no
+    earlier snapshot, or comparing entities with one that took none; two
+    named observations (:class:`Expect`, :class:`Unchanged`,
+    :class:`WaitUntil`, :class:`Delay`, :class:`Holds`, :class:`Lying`,
+    :class:`Still`, :class:`Present`, :class:`Entities`,
+    :class:`AwaitClock`, :class:`Read`) of one name, since a failure is told
+    apart by its step's name; two samples (:class:`Sample`,
+    :class:`Follow`) of one name. Format 5 refuses besides: two
+    :class:`Spawn` of one name, and a ``spawned:`` key naming no earlier
+    spawn or past its count; a second :class:`Stand`, and a step that acts
+    through the player (:class:`Effect`, :class:`Read` of the player,
+    :class:`UseItem`, :class:`Ride`, :class:`Raid`, :class:`Hurt` by the
+    player) with no :class:`Stand` before it; an explosive
+    (:data:`EXPLOSIVES`) spawned, placed or used, or an explosive item put
+    or dropped, without an explosive plan;
+    a scenario that reads the clock (:attr:`clock`) without a
+    :class:`SetTime` as its step 0; a :class:`SetTime`, or a scenario that
+    reads the clock, whose plan's dimension is not the overworld, since the
+    driver sets the overworld's clock alone; and ``leaves`` or ``trips`` in the plan
+    of a scenario with no entities, which no sweep reads.
+    Equal and hashable by name, steps and plan.
     """
 
-    __slots__ = ("_name", "_steps")
+    __slots__ = ("_name", "_steps", "_plan")
 
-    def __init__(self, name, steps):
+    def __init__(self, name, steps, plan=None):
         name = _named(name, "a scenario's name")
         if isinstance(steps, (str, bytes, Mapping)):
             raise TypeError(f"scenario {name!r}: steps is a sequence of "
                             f"steps, not {steps!r}")
+        if plan is None:
+            plan = _DEFAULT_PLAN
+        elif not isinstance(plan, Plan):
+            raise TypeError(f"scenario {name!r}: plan is a Plan, or None, not {plan!r}")
         steps = tuple(steps)
         if not steps:
             raise NBTError(f"scenario {name!r} has no steps")
-        snapshots: set = set()
+        snapshots: dict = {}
         observed: set = set()
         samples: set = set()
+        spawned: dict = {}
+        stood = None
         for index, step in enumerate(steps):
             if not isinstance(step, Step) or type(step) in _ABSTRACT:
                 raise TypeError(f"scenario {name!r}: step {index} is not a "
@@ -1645,12 +3619,18 @@ class Scenario:
                 if step.name in snapshots:
                     raise NBTError(f"scenario {name!r} takes two snapshots "
                                    f"named {step.name!r}")
-                snapshots.add(step.name)
-            elif isinstance(step, Unchanged) and step.since not in snapshots:
-                raise NBTError(f"scenario {name!r}: step {index} compares "
-                               f"with the snapshot {step.since!r}, which no "
-                               f"earlier step takes")
-            if isinstance(step, Sample):
+                snapshots[step.name] = step
+            elif isinstance(step, Unchanged):
+                if step.since not in snapshots:
+                    raise NBTError(f"scenario {name!r}: step {index} compares "
+                                   f"with the snapshot {step.since!r}, which no "
+                                   f"earlier step takes")
+                if step.entities and not snapshots[step.since].entities:
+                    raise NBTError(f"scenario {name!r}: step {index} compares the "
+                                   f"entities with the snapshot {step.since!r}, "
+                                   f"which took none: give that Snapshot "
+                                   f"entities=True")
+            if isinstance(step, (Sample, Follow)):
                 if step.name in samples:
                     raise NBTError(f"scenario {name!r} takes two samples "
                                    f"named {step.name!r}")
@@ -1661,8 +3641,51 @@ class Scenario:
                     raise NBTError(f"scenario {name!r} names two observations "
                                    f"{label!r}")
                 observed.add(label)
+            if isinstance(step, Spawn):
+                if step.name in spawned:
+                    raise NBTError(f"scenario {name!r} spawns twice under the "
+                                   f"name {step.name!r}: a spawn's name keys what "
+                                   f"it makes")
+                spawned[step.name] = step.count
+            if isinstance(step, Stand):
+                if stood is not None:
+                    raise NBTError(f"scenario {name!r}: step {index} stands a "
+                                   f"second player, and a copy has one (step "
+                                   f"{stood} stood it)")
+                stood = index
+            if isinstance(step, SetTime) and plan.dimension != "minecraft:overworld":
+                raise NBTError(f"scenario {name!r}: step {index}, {step!r}, sets "
+                               f"the clock, and the case stands in "
+                               f"{plan.dimension}: the driver sets the "
+                               f"overworld's clock alone, and refuses a time "
+                               f"in any other level")
+            if step._needs_player and stood is None:
+                raise NBTError(f"scenario {name!r}: step {index}, {step!r}, acts "
+                               f"through the copy's player, and no Stand before "
+                               f"it stands one")
+            for key in step.keys():
+                _spawned_key(key, spawned, f"scenario {name!r}: step {index}")
+            _explosive_check(step, plan, f"scenario {name!r}: step {index}")
         object.__setattr__(self, "_name", name)
         object.__setattr__(self, "_steps", steps)
+        object.__setattr__(self, "_plan", plan)
+        why = ("its environment turns it" if plan.environment == "turning"
+               else "an AwaitClock awaits it")
+        if self.clock and plan.dimension != "minecraft:overworld":
+            raise NBTError(f"scenario {name!r} reads the clock -- {why} -- and "
+                           f"stands in {plan.dimension}: it must set the clock "
+                           f"as its step 0, and the driver sets the overworld's "
+                           f"clock alone, so it could never run")
+        if self.clock and not isinstance(steps[0], SetTime):
+            raise NBTError(f"scenario {name!r} reads the clock -- {why} "
+                           f"-- and does not set it as its step 0: the clock "
+                           f"runs through the chunk wait, so a case that does "
+                           f"not set it starts at no known hour")
+        if (plan.leaves or plan.trips) and not self.entities:
+            raise NBTError(f"scenario {name!r}: its plan names "
+                           f"{'leaves' if plan.leaves else 'trips'}, which the "
+                           f"end sweep reads, and the scenario holds no entity "
+                           f"step, so nothing sweeps it")
 
     def __setattr__(self, name, value):
         raise AttributeError("a Scenario is immutable")
@@ -1677,7 +3700,9 @@ class Scenario:
         return self
 
     def __reduce__(self):
-        return Scenario, (self._name, self._steps)
+        if self._plan == _DEFAULT_PLAN:
+            return Scenario, (self._name, self._steps)
+        return Scenario, (self._name, self._steps, self._plan)
 
     @property
     def name(self) -> str:
@@ -1689,16 +3714,70 @@ class Scenario:
         """The steps, in order."""
         return self._steps
 
+    @property
+    def plan(self) -> Plan:
+        """Its :class:`Plan`, the default where none was given."""
+        return self._plan
+
+    def ops(self) -> tuple:
+        """``((op, keywords), ...)``: every driver op its steps compile to,
+        with the keywords that decide what each asks, in step order."""
+        return tuple(pair for step in self._steps for pair in step._ops())
+
+    @property
+    def entities(self) -> bool:
+        """Derived: whether any step compiles to an op or keyword of
+        :data:`ENTITY_OPS`, or the plan is explosive -- the driver's
+        ``"entities": true``, never stated."""
+        if self._plan.explosive:
+            return True
+        for op, keywords in self.ops():
+            wanted = ENTITY_OPS.get(op)
+            if wanted is not None and (not wanted or wanted & keywords):
+                return True
+        return False
+
+    @property
+    def clock(self) -> bool:
+        """Derived: whether it reads the clock -- an :class:`AwaitClock`,
+        or the ``turning`` environment."""
+        return (self._plan.environment == "turning"
+                or any(isinstance(step, AwaitClock) for step in self._steps))
+
+    @property
+    def players(self) -> int:
+        """Derived: the players it stands, 0 or 1 (a :class:`Stand`)."""
+        return sum(isinstance(step, Stand) for step in self._steps)
+
+    def plan_record(self):
+        """What a record's ``plan`` field says of it: the plan's fields that
+        are not their defaults, and the derived three where each is not
+        false; None where there is nothing to say, so a record without
+        format 5's plan is written as it was."""
+        out = self._plan.to_json()
+        if self.entities:
+            out["entities"] = True
+        if self.clock:
+            out["clock"] = True
+        if self.players:
+            out["players"] = self.players
+        return out or None
+
     def __eq__(self, other) -> bool:
         if not isinstance(other, Scenario):
             return NotImplemented
-        return (self._name, self._steps) == (other._name, other._steps)
+        return ((self._name, self._steps, self._plan)
+                == (other._name, other._steps, other._plan))
 
     def __hash__(self) -> int:
-        return hash((Scenario, self._name, self._steps))
+        if self._plan == _DEFAULT_PLAN:
+            return hash((Scenario, self._name, self._steps))
+        return hash((Scenario, self._name, self._steps, self._plan))
 
     def __repr__(self) -> str:
-        return f"Scenario({self._name!r}, {len(self._steps)} steps)"
+        if self._plan == _DEFAULT_PLAN:
+            return f"Scenario({self._name!r}, {len(self._steps)} steps)"
+        return f"Scenario({self._name!r}, {len(self._steps)} steps, {self._plan!r})"
 
     def poses(self) -> tuple:
         """The scenario's poses, ``((still_index, snapshot_index, name),
@@ -1753,7 +3832,8 @@ class Scenario:
                                f"{place!r}, and the ports given are {known}")
             return table[place]
 
-        return Scenario(self._name, [step._resolved(lookup) for step in self._steps])
+        return Scenario(self._name, [step._resolved(lookup) for step in self._steps],
+                        self._plan)
 
     def mapped(self, cell, props=None) -> "Scenario":
         """This scenario with every cell through ``cell(c)`` and every props
@@ -1776,7 +3856,8 @@ class Scenario:
         def to_cell(place):
             return _cell(cell(place), f"scenario {self._name!r}: a mapped cell")
 
-        return Scenario(self._name, [step._mapped(to_cell, props) for step in self._steps])
+        return Scenario(self._name, [step._mapped(to_cell, props) for step in self._steps],
+                        self._plan)
 
     def cells(self) -> tuple:
         """Every cell (or port name) a step names, in step order."""
@@ -1794,8 +3875,13 @@ class Scenario:
         return max(clock, end)
 
     def to_json(self) -> dict:
-        """``{"name": ..., "steps": [[op, params], ...]}``."""
-        return {"name": self._name, "steps": [step.to_json() for step in self._steps]}
+        """``{"name": ..., "steps": [[op, params], ...]}``, and ``"plan"``
+        where the plan is not the default (:meth:`Plan.to_json`)."""
+        out = {"name": self._name, "steps": [step.to_json() for step in self._steps]}
+        plan = self._plan.to_json()
+        if plan:
+            out["plan"] = plan
+        return out
 
     @classmethod
     def from_json(cls, data) -> "Scenario":
@@ -1804,26 +3890,33 @@ class Scenario:
         if not isinstance(data, Mapping):
             raise NBTError(f"a scenario is a JSON object of 'name' and "
                            f"'steps', not {data!r}")
-        unknown = sorted(set(data) - {"name", "steps"})
+        unknown = sorted(set(data) - {"name", "steps", "plan"})
         if unknown or "name" not in data or "steps" not in data:
             raise NBTError(f"a scenario is a JSON object of 'name' and "
-                           f"'steps', and this one holds {sorted(data)}")
+                           f"'steps', and 'plan' where it has one, and this one "
+                           f"holds {sorted(data)}")
         steps = data["steps"]
         if not isinstance(steps, list):
             raise NBTError(f"scenario {data['name']!r}: its steps are a "
                            f"JSON list, not {steps!r}")
-        return cls(data["name"], [Step.from_json(step) for step in steps])
+        plan = Plan.from_json(data["plan"]) if "plan" in data else None
+        return cls(data["name"], [Step.from_json(step) for step in steps], plan)
 
     def digest(self) -> str:
         """The hex sha256 of the scenario's steps, written as canonical
-        JSON after ``heaton-voxel scenario 1``. Its name is not in it.
-        Raises :class:`NBTError` while a port is left unresolved."""
+        JSON after ``heaton-voxel scenario 1``, and, where the plan is not
+        the default, ``\nplan `` and the canonical JSON of its fields that
+        are not their defaults. Its name is not in it, so the digest of a
+        scenario with the default plan is what it always was. Raises
+        :class:`NBTError` while a port is left unresolved."""
         names = self.ports()
         if names:
             raise NBTError(f"scenario {self._name!r} still names the ports "
                            f"{', '.join(names)}: a digest is of cells")
-        text = json.dumps({"steps": [step.to_json() for step in self._steps]},
-                          sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        text = _json_text({"steps": [step.to_json() for step in self._steps]})
+        plan = self._plan.to_json()
+        if plan:
+            text += "\nplan " + _json_text(plan)
         return hashlib.sha256(_DIGEST_HEADER + text.encode("ascii")).hexdigest()
 
 
@@ -2071,6 +4164,72 @@ def _keepers_without(schematic, cells) -> list:
     return faults
 
 
+def _held_ids(tag) -> list:
+    """The whole id of every item ``tag`` holds, a stack's under ``Items``
+    or ``Item`` at any depth, a bare name minecraft's, in the tag's own
+    order."""
+    found = []
+
+    def stacks(value):
+        if isinstance(value, TagCompound):
+            yield value
+        elif isinstance(value, TagList):
+            for element in value:
+                if isinstance(element, TagCompound):
+                    yield element
+
+    def walk(compound):
+        for key, value in compound.items():
+            if key in ("Items", "Item"):
+                for stack in stacks(value):
+                    item = stack.get("id")
+                    if isinstance(item, str):
+                        found.append(item if ":" in item else "minecraft:" + item)
+            if isinstance(value, TagCompound):
+                walk(value)
+            elif isinstance(value, TagList):
+                for element in value:
+                    if isinstance(element, TagCompound):
+                        walk(element)
+
+    if isinstance(tag, TagCompound):
+        walk(tag)
+    return found
+
+
+def layout_explosives(schematic) -> list:
+    """Each explosive item (:data:`EXPLOSIVES` ``items``) that
+    ``schematic``'s block entities and entities hold, as a phrase naming
+    the item and where it is held -- ``"minecraft:tnt in the block entity
+    at (1, 0, 2)"``, ``"minecraft:tnt in entity 0, at (3, 1, 0)"`` -- the
+    block entities in ``(y, z, x)`` order, then the entities in the
+    schematic's own. A dispenser makes an explosive of such an item --
+    primed TNT of ``tnt``, a TNT minecart of ``tnt_minecart`` on a rail, a
+    mob of a spawn egg -- and a hopper may carry one into a dispenser, so a
+    layout holding one is planned explosive (:class:`Case` refuses it
+    otherwise), as one holding an explosive block or entity is. Neither
+    the driver's ``checkTemplate`` nor its fuse sweep looks inside a
+    container. ``TypeError`` for anything but a
+    :class:`~heaton_voxel.schem.Schematic`."""
+    schematic = _a_layout(schematic)
+    found = []
+    stored = schematic.block_entities
+    for cell in sorted(stored, key=_yzx):
+        found += [f"{item} in the block entity at {cell}"
+                  for item in _held_ids(stored[cell]) if item in EXPLOSIVES["items"]]
+    for index, tag in enumerate(schematic.entities):
+        held = [item for item in _held_ids(tag) if item in EXPLOSIVES["items"]]
+        if not held:
+            continue
+        pos = tag.get("Pos") if isinstance(tag, TagCompound) else None
+        where = f"entity {index}"
+        if isinstance(pos, TagList) and len(pos) == 3 \
+                and all(isinstance(value, (int, float)) for value in pos):
+            where += f", at {tuple(math.floor(value) for value in pos)}"
+        found += [f"{item} in {where}" for item in held]
+    return found
+
+
 def _read_contents(schematic, cells) -> tuple:
     """``(block_entities, entities)``: the tails ``layout.layout_digest``
     takes for ``schematic``'s block entities, ``{cell: "<kind>
@@ -2262,7 +4421,14 @@ def _at_rest_rule(family: str, expect: str, scenario: Scenario, what: str) -> No
     one clock, and a clock one of them sets after its start lands mid-step
     in the others (measured on 2026-11-30: a night light and a daylight
     clock, each setting the clock twice in one scenario, failed in six and
-    four of their eight frames)."""
+    four of their eight frames).
+
+    Format 5's setup steps -- :class:`Stand`, :class:`Biome` and
+    :class:`Structure` -- set the stage too, so they may stand before the
+    wake beside a step 0 :class:`SetTime`, and only there: once the machine
+    is awake the stage is set. Its stimuli need the wake before them as
+    the old ones do. A scenario that reads the clock sets it as its step 0,
+    which :class:`Scenario` holds of every family."""
     if expect not in _VERDICT_WORDS:
         raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
                        f"not {expect!r}")
@@ -2283,6 +4449,12 @@ def _at_rest_rule(family: str, expect: str, scenario: Scenario, what: str) -> No
                            f"SetTime one of them reaches mid-scenario lands "
                            f"mid-step in the others; set the clock once, as "
                            f"step 0, and give each time a scenario of its own")
+        if isinstance(step, _SETUP):
+            if awake:
+                raise NBTError(f"{what}: step {index}, {step!r}, sets the stage "
+                               f"after the machine is awake: a Stand, a Biome or a "
+                               f"Structure stands before the Wake(changes=0)")
+            continue
         if isinstance(step, Wake):
             if step.changes is None:
                 raise NBTError(f"{what}: step {index} wakes without judging "
@@ -2296,13 +4468,37 @@ def _at_rest_rule(family: str, expect: str, scenario: Scenario, what: str) -> No
                            f"wakes it first")
 
 
-def _inside(cells, size, what: str) -> None:
-    """Every cell within the box ``size`` grown by one, the margin."""
+def _inside(cells, size, what: str, reach: int | None = None) -> None:
+    """Every cell within the box ``size`` grown by one, the margin -- or,
+    given a ``reach``, grown by one and ``reach`` more each way and up and
+    ``min(reach, 4)`` more down, where a format 5 step may name cells."""
+    if reach is None:
+        for cell in cells:
+            if not all(-1 <= c <= n for c, n in zip(cell, size)):
+                raise NBTError(f"{what}: the cell {cell} lies outside the layout's "
+                               f"{size[0]}x{size[1]}x{size[2]} box and the margin "
+                               f"of one cell round it")
+        return
+    down = min(reach, 4)
+    lows = (-1 - reach, -1 - down, -1 - reach)
     for cell in cells:
-        if not all(-1 <= c <= n for c, n in zip(cell, size)):
-            raise NBTError(f"{what}: the cell {cell} lies outside the layout's "
-                           f"{size[0]}x{size[1]}x{size[2]} box and the margin "
-                           f"of one cell round it")
+        if not all(low <= c <= n + reach for c, low, n in zip(cell, lows, size)):
+            raise NBTError(f"{what}: the cell {cell} lies past the plan's reach, "
+                           f"{reach} round the layout's {size[0]}x{size[1]}x{size[2]} "
+                           f"box and its margin ({min(reach, 4)} down): name a "
+                           f"reach that holds it, at most {_MOST_REACH}")
+
+
+def _inside_steps(scenario: Scenario, size, what: str, origin=(0, 0, 0)) -> None:
+    """Each step's cells, moved by ``origin``, within the layout's margin
+    (:func:`_inside`), and a format 5 step's within its plan's reach."""
+    reach = scenario.plan.reach
+    for index, step in enumerate(scenario.steps):
+        cells = [tuple(c + o for c, o in zip(cell, origin)) for cell in step.cells()]
+        if step._reaches:
+            _inside(cells, size, f"{what}, step {index} ({type(step).__name__})", reach)
+        else:
+            _inside(cells, size, what)
 
 
 def _contained(local: Scenario, scenario: Scenario, layout, what: str) -> None:
@@ -2313,7 +4509,9 @@ def _contained(local: Scenario, scenario: Scenario, layout, what: str) -> None:
     ``local`` writes them."""
     width, height, length = layout.size
     for index, (written, step) in enumerate(zip(local.steps, scenario.steps)):
-        if not isinstance(step, (Put, Holds)):
+        if not isinstance(step, (Put, Holds)) or step.at is None:
+            # A Holds of a keyed entity (format 5) counts what the entity
+            # holds, which the driver finds by its key.
             continue
         doing = (f"puts into {written.at}" if isinstance(step, Put)
                  else f"counts what {written.at} holds")
@@ -2368,7 +4566,9 @@ class Case:
     written; and, outside ``bench``, an ``expect`` other than pass or fail,
     a stimulus before a ``Wake(changes=0)`` (a :class:`SetTime` as step 0
     excepted), a :class:`SetTime` anywhere but step 0, and a
-    ``Wake(changes=None)``.
+    ``Wake(changes=None)``; and a layout whose block entities or entities
+    hold an explosive item (:func:`layout_explosives`) under a plan that is
+    not explosive.
 
     Immutable, and not hashable: it holds a schematic. Two cases are equal
     when every field is, a layout by what it holds.
@@ -2417,7 +4617,18 @@ class Case:
             raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
                            f"not {expect!r}")
         _at_rest_rule(family, expect, local, what)
-        _inside(scenario.cells(), layout.size, f"{what}, scenario {scenario.name!r}")
+        _inside_steps(scenario, layout.size, f"{what}, scenario {scenario.name!r}")
+        if local.plan != scenario.plan:
+            raise NBTError(f"{what}: its compiled scenario {scenario.name!r} has "
+                           f"another plan than its scenario: a turn carries a plan "
+                           f"untouched")
+        if not scenario.plan.explosive:
+            held = layout_explosives(layout)
+            if held:
+                raise NBTError(f"{what}: its layout holds an explosive item, "
+                               f"{'; '.join(held)}, which a dispenser makes an "
+                               f"explosive, and its plan is not explosive: give "
+                               f"its scenario Plan(explosive=True)")
         _contained(local, scenario, layout, what)
         set_ = object.__setattr__
         set_(self, "_rule", rule)
@@ -2457,6 +4668,13 @@ class Case:
     local = property(lambda self: self._local)
     scenario = property(lambda self: self._scenario)
     expect = property(lambda self: self._expect)
+
+    @property
+    def plan(self) -> "Plan":
+        """The scenario's :class:`Plan`, read off it: a case holds no slot
+        of its own for it, so no case id moves (the local scenario's digest
+        names a plan that is not the default)."""
+        return self._scenario.plan
 
     @property
     def id(self) -> str:
@@ -2596,8 +4814,8 @@ def compile_cases(rule, family, layout, scenarios, *, origin=(0, 0, 0),
             raise NBTError(f"{what}: expect is one of {', '.join(_VERDICT_WORDS)}, "
                            f"not {expect!r}")
         _at_rest_rule(family, expect, scenario, f"{what}, scenario {scenario.name!r}")
-        shifted = [tuple(c + o for c, o in zip(cell, origin)) for cell in scenario.cells()]
-        _inside(shifted, layout.size, f"{what}, scenario {scenario.name!r}")
+        _inside_steps(scenario, layout.size, f"{what}, scenario {scenario.name!r}",
+                      origin)
     found = layout_digest(cells, block_entities=block_entities, entities=entities)
     if pin is None:
         pin = found
@@ -3377,6 +5595,15 @@ class CaseRecord(NamedTuple):
     #: item ids a unit, or none where the tiles name no class (its
     #: ``items``); None where the record holds no tiling.
     items: tuple | None = None
+    #: What the record's ``plan`` says (format 5): the scenario's plan
+    #: fields that are not their defaults, and ``entities``, ``clock`` and
+    #: ``players`` where each was derived; None where the record holds none,
+    #: as no record of a scenario with the default plan and no entity does.
+    plan: dict | None = None
+    #: The record's ``containment`` (format 5): ``{"trips": [...],
+    #: "swept": {...}}`` summed over its copies, or None where it holds
+    #: none.
+    containment: dict | None = None
 
 
 def verdicts(pin) -> tuple:
@@ -3509,6 +5736,7 @@ def _check_case(case, index: int, source) -> None:
          "class and placed_class are written together, or neither is: a "
          "class is looked up by both")
     _check_tiling(case, need)
+    _check_plan_fields(case, need)
     if case.get("travels") is not None:
         need(_travels_shaped(case["travels"]), f"travels is a list of [pose, "
              f"[[x, y, z, \"extend\" or \"retract\"], ...]], not "
@@ -3598,6 +5826,60 @@ def _check_groups_met(case, need) -> None:
     need(kept + met - len(groups) <= copies, f"the {len(groups)} groups it keeps "
          f"stand for {kept} copies, and the {met - len(groups)} it left out for "
          f"at least one each, which is more than its {copies} copies")
+
+
+#: The derived fields a record's ``plan`` may hold beside a plan's own.
+_DERIVED_PLAN = ("entities", "clock", "players")
+
+
+def _check_plan_fields(case, need) -> None:
+    """A record's optional ``plan`` and ``containment`` (format 5), each
+    written only where there is something to say: ``plan`` a non-empty
+    object of a :class:`Plan`'s fields that are not their defaults and the
+    derived ``entities`` and ``clock`` (true) and ``players`` (1);
+    ``containment`` ``{"trips": [...], "swept": {...}}``, its trips the
+    findings a plan names."""
+    plan = case.get("plan")
+    if plan is not None:
+        need(isinstance(plan, Mapping) and plan, f"plan is a non-empty object of "
+             f"the plan's fields, or absent, not {plan!r}")
+        own = {key: value for key, value in plan.items() if key not in _DERIVED_PLAN}
+        try:
+            written = Plan.from_json(own).to_json()
+        except (NBTError, TypeError) as error:
+            need(False, f"plan holds {own!r}, which is no plan: {error}")
+        need(written == own, f"plan holds {own!r}, and a record writes a plan's "
+             f"fields that are not their defaults, as {written!r}")
+        for key in ("entities", "clock"):
+            need(plan.get(key, True) is True, f"plan's {key} is written true, or "
+                 f"left out, not {plan.get(key)!r}")
+        players = plan.get("players", 1)
+        need(type(players) is int and players == 1,
+             f"plan's players is 1, or left out, not {plan.get('players')!r}")
+        # What a scenario derives from its plan and steps, held as
+        # plan_record writes it: an explosive plan, leaves, trips or a
+        # player each make its entities true, and a turning environment
+        # its clock.
+        implied = [key for key in ("explosive", "leaves", "trips", "players")
+                   if key in plan]
+        need(not implied or plan.get("entities") is True,
+             f"plan holds {implied[0] if implied else ''}, which makes a "
+             f"scenario's entities true, and writes no entities: true")
+        need(own.get("environment") != "turning" or plan.get("clock") is True,
+             "plan's environment turns the clock, and it writes no clock: true")
+    held = case.get("containment")
+    if held is not None:
+        need(isinstance(held, Mapping) and set(held) == {"trips", "swept"},
+             f"containment is an object of trips and swept, not {held!r}")
+        trips = held["trips"]
+        need(isinstance(trips, list), f"containment's trips is a list, not {trips!r}")
+        try:
+            for trip in trips:
+                _trip(trip, "containment: a trip")
+        except NBTError as error:
+            need(False, str(error))
+        need(isinstance(held["swept"], Mapping), f"containment's swept is an "
+             f"object, not {held['swept']!r}")
 
 
 #: The four keys a record of a tiled circuit's case carries, together or
@@ -3877,7 +6159,10 @@ def fixture_cases(data, *, source="a verdict fixture") -> tuple:
         placed_class=case.get("placed_class"), tiling=case.get("tiling"),
         placed_tiling=case.get("placed_tiling"), tiles=case.get("tiles"),
         items=(None if case.get("items") is None
-               else tuple(tuple(filling) for filling in case["items"])))
+               else tuple(tuple(filling) for filling in case["items"])),
+        plan=None if case.get("plan") is None else dict(case["plan"]),
+        containment=(None if case.get("containment") is None
+                     else dict(case["containment"])))
         for case in cases)
 
 
@@ -3931,8 +6216,10 @@ LOCAL_FAMILY = "local"
 #: The trace events that work a machine, and those that observe it: a pass
 #: says what a machine does only where an observation follows a stimulus.
 _STIMULUS_OPS = frozenset({"use", "press", "pulse", "drop", "time", "put",
-                           "random_tick"})
-_OBSERVATION_OPS = frozenset({"record", "wait_until", "watch", "loose", "still"})
+                           "random_tick", "spawn", "discard", "hurt", "use_item",
+                           "ride", "effect", "raid", "place"})
+_OBSERVATION_OPS = frozenset({"record", "wait_until", "watch", "loose", "still",
+                              "count"})
 
 
 def _flags(names) -> str:

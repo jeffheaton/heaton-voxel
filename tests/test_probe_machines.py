@@ -90,6 +90,7 @@ def _load(name: str):
 
 pm = _load("probe_machines")
 gh = _load("game_harness")
+bench_cases = _load("bench_cases")
 
 DV = 5136
 VERSION = {"id": "26.4", "world_version": 5136,
@@ -713,8 +714,40 @@ FAMILIES_BEFORE_GROUP8 = frozenset({
 #: before them, and their 72 over 9. Fixed, as :data:`AFTER_GROUP7` is.
 AFTER_GROUP8 = (1493, 366)
 
+#: The bench self-tests harness H1 adds (``tools/bench_cases.py``, its
+#: DESIGN section 3): 38 rules and 33 twins, each one case run in one frame,
+#: so one verdict over one layout apiece. Fixed, as :data:`GROUP3_BENCH` is.
+H1_BENCH = (71, 71)
+
+#: The bench's self-tests as the shipped table held them before H1's
+#: cascade: the twelve rules ``fixtures/machines/bench.json`` named at
+#: ``da829d4``, its 33 records. Every other rule the bench names is one of
+#: H1's 71, which the cascade vendored beside them on 2026-12-14.
+BENCH_BEFORE_H1 = frozenset({
+    "bench.clear_order", "bench.hopper_cooldown", "bench.hopper_cooldown_rest",
+    "bench.lamp_line", "bench.lamp_line_twin", "bench.locational",
+    "bench.observer_fires", "bench.observer_rest", "bench.random_tick",
+    "bench.random_tick_twin", "bench.ticker_race", "bench.ticker_race_2"})
+
+
+def before_h1(found) -> bool:
+    """Whether a pin's verdicts stood in the shipped table before H1's
+    cascade: every family's but the self-tests H1 added to the bench. A
+    count of what stood before some group leaves those out, as it leaves
+    out what any later group vendored -- they came after group 8, though
+    the bench is a family every group names before it."""
+    return all(verdict.family != "bench" or verdict.rule in BENCH_BEFORE_H1
+               for verdict in found)
+
+#: The shipped table's size once H1's cascade has vendored the bench again
+#: (``python tools/probe_machines.py --version 26.4 --family bench``): the
+#: 1,493 verdicts over 366 layouts after group 8, and H1's 71 over 71. Until
+#: that run, ``proven.py`` holds :data:`AFTER_GROUP8`, and every test that
+#: holds the table to this is red by design.
+AFTER_H1 = (AFTER_GROUP8[0] + H1_BENCH[0], AFTER_GROUP8[1] + H1_BENCH[1])
+
 #: The shipped table's size as it stands: the whole of ``proven.VERDICTS``.
-SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_GROUP8
+SHIPPED_VERDICTS, SHIPPED_LAYOUTS = AFTER_H1
 
 
 def shipped_families() -> dict:
@@ -1393,7 +1426,11 @@ class PlanTests(_Sequences):
     def test_batches_within_their_chunk_and_case_limits(self):
         # The self-tests of the bench's first kinds, each holding no block
         # entity, whose sizes and loads span what a batch is cut by.
-        cases = [case for case in SELF_TESTS if case.rule not in (
+        # tools/bench_cases.py's, which name environments and dimensions of
+        # their own, are planned in tests/test_probe_plan_h1.py.
+        added = {rule for rule, _, _ in
+                 bench_cases.builds(DV, lambda rule, *a, **k: (rule, None, None))}
+        cases = [case for case in SELF_TESTS if case.rule not in added and case.rule not in (
             "bench.ticker_race", "bench.hopper_cooldown", "bench.hopper_cooldown_rest")]
         cases += [box_case((11, 2, 12)), box_case((12, 2, 11))]
         clock = box_case((3, 2, 3), steps=(Wake(), SetTime(13000)), name="clock")
@@ -1922,29 +1959,32 @@ class ProtocolTests(unittest.TestCase):
         """Phase 2's two ops are protocol 2's steps after phase 1's: ``put``,
         a player's put into a container, and ``loose``, the item entities in
         a box; phase 3's ``still``, the box come still, follows them, and
-        the core set's third group's ``random_tick``, the growth step, last.
-        ``put`` and ``random_tick`` are off the reserved list, which keeps
-        the two ops later phases bring, and no op is both. The module
-        docstring's first table lists the steps in ``STEP_OPS`` order, and
-        its second names protocol 1's three new ops. This pins the harness's
-        own lists and text, which ``Bench.java`` keeps alike by hand (held
-        below)."""
+        the core set's third group's ``random_tick``, the growth step, after
+        it; then H1's twelve, ``spawn`` and ``player`` among them, so the
+        reserved list is empty and no op is both. The module docstring's
+        first table lists the steps in ``STEP_OPS`` order, and its second
+        names protocol 1's six new ops, H1's three ``_abs`` forms last. This
+        pins the harness's own lists and text, which ``Bench.java`` keeps
+        alike by hand (held below)."""
         self.assertEqual(gh.STEP_OPS, (
             "snapshot", "wake", "record", "wait_until", "watch", "use", "press", "pulse",
-            "drop", "time", "wait", "sample", "put", "loose", "still", "random_tick"))
-        self.assertEqual(gh.RESERVED_OPS, {"spawn": "4", "player": "5"})
+            "drop", "time", "wait", "sample", "put", "loose", "still", "random_tick",
+            "spawn", "player", "hurt", "use_item", "ride", "effect", "raid", "place", "biome",
+            "structure", "count", "discard"))
+        self.assertEqual(gh.RESERVED_OPS, {})
         self.assertFalse(set(gh.STEP_OPS) & set(gh.RESERVED_OPS))
         steps, protocol_one = docstring_tables(gh.__doc__)
         self.assertEqual(tuple(steps), gh.STEP_OPS)
-        self.assertEqual(protocol_one, ["put_abs", "entities_abs", "random_tick_abs"])
+        self.assertEqual(protocol_one, ["put_abs", "entities_abs", "random_tick_abs",
+                                        "spawn_abs", "discard_abs", "hurt_abs"])
         with open(gh.BENCH_JAVA, encoding="utf-8") as handle:
             code = java_code(handle.read())
-        self.assertIn('Map.of(\n                "spawn", "4", "player", "5");', code)
+        self.assertIn("static final Map<String, String> RESERVED = Map.of();", code)
         self.assertNotIn('"random_tick", "MC"', code)
 
     def test_random_tick_grows_the_box_after_the_levels_tick(self):
-        """The driver's growth step: checked as a box, its ticks 1 to 72000
-        and its until's ``at`` inside the box and its block one the game
+        """The driver's growth step: checked as a box, its ticks 1 to
+        ``MAX_TICKS`` and its until's ``at`` inside the box and its block one the game
         has; each copy's growth its own, an event ``random_tick`` naming the
         box, the ticks and the until, and the copy's last stimulus; ticked
         once a call after the pulses end and before the samples, every cell
@@ -1956,7 +1996,7 @@ class ProtocolTests(unittest.TestCase):
         text."""
         check = java_code(bench_java_method("void check(JsonObject step)"))
         grow = check[check.index('case "random_tick"'):check.index('case "still"')]
-        for words in ("box(step);", 'integer(step.get("ticks"), "ticks", 1, 72000);',
+        for words in ("box(step);", 'integer(step.get("ticks"), "ticks", 1, MAX_TICKS);',
                       'inside(until.get("at"));', 'Growth.block(string(until, "block")'):
             self.assertIn(words, grow)
         perform = java_code(bench_java_method("void randomTick(JsonObject step, long now)"))
@@ -1995,14 +2035,14 @@ class ProtocolTests(unittest.TestCase):
                 self.assertIn("still", ops)
 
     def test_still_reads_the_box_twice_running_and_records_its_counts(self):
-        """The driver's ``still``: its timeout refused outside 0 to 72000 in
-        the driver's own words; one event a copy, op ``still``, holding
+        """The driver's ``still``: its timeout refused outside 0 to
+        ``MAX_TICKS`` in the driver's own words; one event a copy, op ``still``, holding
         its ``since``, then its ``satisfied``, ``moving`` and ``pending``; a
         reading counting the moving pistons in the box and the block and
         fluid ticks scheduled there, the wake's own count of what is
         pending. This pins the driver's own text."""
         check = bench_java_method("void check(JsonObject step)")
-        self.assertIn('", not an integer from 0 to 72000"', check)
+        self.assertIn('", not an integer from 0 to " + MAX_TICKS', check)
         still = java_code(bench_java_method("Hold still(JsonObject step, long now)"))
         self.assertIn('event(now, "still")', still)
         self.assertIn("step.get(\"timeout\")", still)
@@ -4605,10 +4645,21 @@ class GateTests(unittest.TestCase):
         with the command, runs what it picked and comes out 0."""
         newer = dict(VERSION, id="26.5", world_version=5200)
         self.assertNotIn(5200, contents_facts.PROBED_VERSIONS)
-        plain = {c.rule for c in SELF_TESTS if not c.layout.block_entities}
-        holding = sorted({c.rule for c in SELF_TESTS if c.layout.block_entities})
-        self.assertEqual(holding, ["bench.hopper_cooldown", "bench.hopper_cooldown_rest",
-                                   "bench.ticker_race", "bench.ticker_race_2"])
+        self.assertNotIn(5200, contents_facts.ENTITY_VERSIONS)
+        plain = {c.rule for c in SELF_TESTS
+                 if not c.layout.block_entities and not c.layout.entities}
+        holding = {c.rule for c in SELF_TESTS if c.layout.block_entities}
+        # tools/bench_cases.py's cases come after the committed twelve; a
+        # case of theirs holding a block entity or an entity is refused at
+        # 5200 as the committed hoppers are, and held below by name too.
+        added = {rule for rule, _, _ in
+                 bench_cases.builds(5136, lambda rule, *a, **k: (rule, None, None))}
+        self.assertEqual(sorted(holding - added),
+                         ["bench.hopper_cooldown", "bench.hopper_cooldown_rest",
+                          "bench.ticker_race", "bench.ticker_race_2"])
+        entities = sorted({c.rule for c in SELF_TESTS
+                           if c.layout.entities and not c.layout.block_entities})
+        self.assertTrue(set(entities) <= added)
         self.assertEqual(sum(c.rule == "bench.ticker_race" for c in SELF_TESTS), 8)
         self.assertEqual(sum(c.rule == "bench.ticker_race_2" for c in SELF_TESTS), 8)
         cases = pm.self_tests(5200, rules=plain)
@@ -4623,9 +4674,14 @@ class GateTests(unittest.TestCase):
                       "bench.ticker_race_2 in all eight frames",
                       "bench.hopper_cooldown facing south",
                       "bench.hopper_cooldown_rest facing south",
+                      "hold block entities or entities",
                       "a hopper cannot be stored at DataVersion 5200",
                       "run tools/probe_contents.py with that game first"):
             self.assertIn(words, refused)
+        for rule in sorted((holding | set(entities)) & added):
+            self.assertIn(f"{rule} facing south", refused)
+        for rule in sorted(plain & added):
+            self.assertNotIn(f"{rule} facing south", refused)
         circuit = pm.compile_circuit_cases("stub.rule", "stubs", stub_circuit(),
                                            Scenario("s", (Wake(),)), expect="pass",
                                            data_version=5200)
@@ -8647,7 +8703,8 @@ class PinTests(unittest.TestCase):
                    & (set(GROUP2_FAMILIES) | set(GROUP3_FAMILIES) | set(GROUP4_FAMILIES)
                       | set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES)
                       | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES))
-                   and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)}
+                   and not {v.rule for v in found} & set(GROUP3_BENCH_RULES)
+                   and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP2)
         self.assertEqual((sum(len(found) for found in proven.VERDICTS.values()),
@@ -8744,13 +8801,29 @@ class PinTests(unittest.TestCase):
             (AFTER_GROUP6[0] + sum(n for n, _ in GROUP7_FAMILIES.values()),
              AFTER_GROUP6[1] + sum(n for _, n in GROUP7_FAMILIES.values())))
         self.assertEqual(
-            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            AFTER_GROUP8,
             (AFTER_GROUP7[0] + sum(n for n, _ in GROUP8_FAMILIES.values()),
              AFTER_GROUP7[1] + sum(n for _, n in GROUP8_FAMILIES.values())))
+        self.assertEqual(AFTER_GROUP8, (1493, 366))
+        self.assertEqual(
+            (sum(len(found) for found in proven.VERDICTS.values()), len(proven.VERDICTS)),
+            (AFTER_GROUP8[0] + H1_BENCH[0], AFTER_GROUP8[1] + H1_BENCH[1]))
         self.assertEqual({v.rule for vs in proven.VERDICTS.values() for v in vs
                           if v.rule in GROUP3_BENCH_RULES}, set(GROUP3_BENCH_RULES))
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_GROUP8)
-        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1493, 366))
+        # H1's self-tests are every bench verdict but the twelve rules
+        # before it, one a layout, and what stood before them is group 8's.
+        added = {pin: found for pin, found in proven.VERDICTS.items()
+                 if not before_h1(found)}
+        self.assertEqual((sum(len(found) for found in added.values()), len(added)),
+                         H1_BENCH)
+        self.assertEqual({v.family for found in added.values() for v in found}, {"bench"})
+        self.assertLessEqual(BENCH_BEFORE_H1,
+                             {v.rule for vs in proven.VERDICTS.values() for v in vs})
+        before = {pin: found for pin, found in proven.VERDICTS.items() if before_h1(found)}
+        self.assertEqual((sum(len(found) for found in before.values()), len(before)),
+                         AFTER_GROUP8)
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), AFTER_H1)
+        self.assertEqual((SHIPPED_VERDICTS, SHIPPED_LAYOUTS), (1564, 437))
         self.assertEqual((proven.GAME_VERSION, proven.DATA_VERSION), ("26.4", 5136))
 
     def test_the_shipped_table_names_the_third_groups_three_rules_at_26_4(self):
@@ -8843,7 +8916,8 @@ class PinTests(unittest.TestCase):
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
                    & (set(GROUP4_FAMILIES) | set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES)
-                      | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES))}
+                      | set(GROUP7_FAMILIES) | set(GROUP8_FAMILIES))
+                   and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP4)
         self.assertEqual(
@@ -8917,7 +8991,8 @@ class PinTests(unittest.TestCase):
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
                    if not {v.family for v in found}
                    & (set(GROUP5_FAMILIES) | set(GROUP6_FAMILIES) | set(GROUP7_FAMILIES)
-                      | set(GROUP8_FAMILIES))}
+                      | set(GROUP8_FAMILIES))
+                   and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP5)
         self.assertEqual(
@@ -8929,7 +9004,8 @@ class PinTests(unittest.TestCase):
         self.assertEqual(FAMILIES_BEFORE_GROUP6 & set(GROUP6_FAMILIES), set())
         self.assertLessEqual(FAMILIES_BEFORE_GROUP6 | set(GROUP6_FAMILIES), set(FAMILIES))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP6}
+                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP6
+                   and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          BEFORE_GROUP6)
         self.assertEqual(
@@ -8942,7 +9018,8 @@ class PinTests(unittest.TestCase):
         self.assertEqual(FAMILIES_BEFORE_GROUP7 & set(GROUP7_FAMILIES), set())
         self.assertLessEqual(FAMILIES_BEFORE_GROUP7 | set(GROUP7_FAMILIES), set(FAMILIES))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP7}
+                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP7
+                   and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          AFTER_GROUP6)
         self.assertEqual(
@@ -8955,7 +9032,8 @@ class PinTests(unittest.TestCase):
         self.assertEqual(FAMILIES_BEFORE_GROUP8 & set(GROUP8_FAMILIES), set())
         self.assertLessEqual(FAMILIES_BEFORE_GROUP8 | set(GROUP8_FAMILIES), set(FAMILIES))
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP8}
+                   if {v.family for v in found} <= FAMILIES_BEFORE_GROUP8
+                   and before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)),
                          AFTER_GROUP7)
         self.assertEqual(
@@ -9122,8 +9200,10 @@ class PinTests(unittest.TestCase):
         # bolt's casing ``line``. Its group 8 adds 72 cased and none that
         # mark none: every record of ``notes`` and ``shows``, the spine's
         # casing of the role ``course``, and of ``bamboos``, the farm's
-        # casing of the roles ``line`` and ``course``.
-        self.assertEqual((carried[True], carried[False]), (1096, 477))
+        # casing of the roles ``line`` and ``course``. Harness H1's cascade
+        # adds 71 that mark none and none cased: its self-tests, the bench's
+        # every one.
+        self.assertEqual((carried[True], carried[False]), (1096, 477 + H1_BENCH[0]))
 
     def test_every_records_travels_are_what_its_first_traces_poses_show(self):
         """Every record of every family fixture whose case's scenario reads
@@ -9218,7 +9298,8 @@ class PinTests(unittest.TestCase):
         pass, whose every copy must leave one trace -- is refused by
         ``traced`` itself, since the probe writes neither. A record that
         keeps its trace is its own judgment, and the shipped records that
-        keep none are DaylightClock's sixteen, the bench's grown cane, and
+        keep none are DaylightClock's sixteen, the bench's grown cane and
+        the ten of H1's self-tests whose pass is chance, and
         every passing record of the third group's farms -- CaneFarm's
         forty and GourdFarm's forty-eight -- and of the later track's group
         8's BambooFarm, thirty-two, whose growth the level's random times
@@ -9271,8 +9352,15 @@ class PinTests(unittest.TestCase):
             + [("gourds", f"gourd_farm_{gourd}_{n}", "harvest")
                for gourd in ("melon", "pumpkin") for n in (1, 2, 3)]
             + [("bamboos", f"bamboo_farm_{n}", "harvest") for n in (1, 2, 3, 7)])
+        # H1's self-tests whose pass is chance: a growth, a spawn, a
+        # sample, a turning clock, a raid and a structure's start.
+        h1 = [("bench", f"bench.{rule}", name) for rule, name in (
+            ("brain_read", "brain"), ("clock_wait", "clock"), ("count_range", "harvest"),
+            ("entity_sample", "sample"), ("env_night_spawn", "night"),
+            ("env_turning", "turning"), ("grow_until_state", "grow"),
+            ("player_near", "near"), ("raid", "raid"), ("structure", "fortress"))]
         self.assertEqual(untraced, sorted(
-            [("bench", "bench.random_tick", "grow")]
+            [("bench", "bench.random_tick", "grow")] + h1
             + [("clocks", "daylight_clock", "dusk")] * 8
             + [("clocks", "daylight_clock_night", "dawn")] * 8
             + [farm for farm in farms for _ in range(8)]))

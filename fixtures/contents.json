@@ -1583,7 +1583,7 @@
   }
  },
  "entities": {
-  "bench": "5bcb6cdd1e7400bca0aa7448b16dfa6d1cbb1e7210b4d2403f889e9d37a9c990",
+  "bench": "65a6f7373fb843811da436ef73f5748373573433d3bdc7166fa8bcebf543a429",
   "cases": {
    "cart.chest_empty": {
     "cell": [

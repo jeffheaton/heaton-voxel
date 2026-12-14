@@ -6205,11 +6205,15 @@ default, and `from_json` reads one back. **Format 2** is format 1's steps
 and three more, `Put`, `Holds` and `Lying`, and every item a step names is
 held by the item checks (`iteminfo.check_item`) and kept as the whole id
 they give back, a bare name being minecraft's; **format 3** adds `Still`,
-the step a moving machine is asked by; and **format 4** (`SCENARIO_FORMAT`)
+the step a moving machine is asked by; **format 4**
 adds `Grow`, the step a farm is asked by, which hands a box the random
-ticks the bench otherwise holds at none ("Growth in the bench", below). The
-ops `spawn` (phase 4) and `player` (5) are reserved, refused naming their
-phase; `put` and `random_tick` are steps.
+ticks the bench otherwise holds at none ("Growth in the bench", below).
+**Format 5** (`SCENARIO_FORMAT`, the harness change H1) adds the steps
+and keywords of entities, a player, the world and the clock, and a
+scenario's `Plan` ("Format 5: entities, players, the world and the
+clock", below); nothing is reserved any more (`_RESERVED` is empty, where
+`spawn` and `player` were refused naming their phase), and every step's
+bound in ticks is 240000 (`_MAX_TICKS`), where it was 72000.
 
 | step | op | what the game is asked |
 | --- | --- | --- |
@@ -6229,8 +6233,8 @@ phase; `put` and `random_tick` are steps.
 | `Sample(cells, *, every, ticks, name)` | `sample` | those cells recorded every `every` ticks, in the background |
 | `Holds(at, item, count, *, within=0, name=None)` | `holds` | the container at `at` holds exactly `count` (0 to 100000) of `item` -- of every item together where `item` is None -- summed over its slots by id, components aside, now or by `within` ticks after the last stimulus; no container there is the case's failure; named, a measure |
 | `Lying(corner1, corner2, item, count, *, within=0, name=None)` | `lying` | the live item entities whose boxes meet the box of cells between the two corners hold exactly `count` of `item` together, as `Holds` asks of a container; the corners kept low and high, written as `from` and `to`; named, a measure |
-| `Still(*, timeout, name=None)` | `still` | hold the steps until the box is still -- no cell of it, its margin included, holds a moving piston and no block or fluid tick is pending in it, on two readings running -- or until `timeout` ticks (0 to 72000) after the last stimulus; the box not still by then is the case's failure. It names no cell, and is no stimulus. Named, a measure: the ticks from the last stimulus to the first of the two still readings |
-| `Grow(low, high, ticks, *, until=None)` | `random_tick` | from the game tick after the step's, once a game tick, every cell of the box between the two corners whose state the game says ticks at random (`isRandomlyTicking`) handed its own `randomTick` with the level's random, in `y, z, x` order -- a crop's, a stem's, a cane's growth, never a fluid's -- for `ticks` (2 to 72000; the driver takes 1, which ticks nothing), or until `until`, `(cell, block id)`: the first tick that cell holds that block, read after the box was ticked, the block one the game has (`blockinfo.check_state`). The box takes `ticks - 1` random ticks and ends where a `Wait(ticks)` ends; each copy grows on its own, its `until` ending that copy's ticking alone. A stimulus, held by nothing: the steps go on beside it, and the execution does not end while it runs. The corners kept low and high, as `Lying` keeps them; written `["random_tick", {"from", "to", "ticks", "until": {"at", "block"}}]`, `until` left out where there is none |
+| `Still(*, timeout, name=None)` | `still` | hold the steps until the box is still -- no cell of it, its margin included, holds a moving piston and no block or fluid tick is pending in it, on two readings running -- or until `timeout` ticks (0 to 240000, 72000 before format 5) after the last stimulus; the box not still by then is the case's failure. It names no cell, and is no stimulus. Named, a measure: the ticks from the last stimulus to the first of the two still readings |
+| `Grow(low, high, ticks, *, until=None)` | `random_tick` | from the game tick after the step's, once a game tick, every cell of the box between the two corners whose state the game says ticks at random (`isRandomlyTicking`) handed its own `randomTick` with the level's random, in `y, z, x` order -- a crop's, a stem's, a cane's growth, never a fluid's -- for `ticks` (2 to 240000, 72000 before format 5; the driver takes 1, which ticks nothing), or until `until`, `(cell, block id)` or, from format 5, `(cell, block id, props)`: the first tick that cell holds that block, and each property `props` names at the value named (the property's own name for it, `"3"` and never `"03"`), read after the box was ticked, the block one the game has (`blockinfo.check_state`). The box takes `ticks - 1` random ticks and ends where a `Wait(ticks)` ends; each copy grows on its own, its `until` ending that copy's ticking alone. A stimulus, held by nothing: the steps go on beside it, and the execution does not end while it runs. The corners kept low and high, as `Lying` keeps them; written `["random_tick", {"from", "to", "ticks", "until": {"at", "block"}}]`, `until` left out where there is none |
 
 `STIMULI` are `Use`, `Press`, `Pulse`, `Drop`, `SetTime`, `Put` and `Grow`;
 outside the bench a `Grow`, like any stimulus, comes after a `Wake` that
@@ -6250,7 +6254,125 @@ measures of one name; it has `resolved(ports)`, `mapped(cell, props=None)`
 spaces, ASCII), so renaming a scenario reruns nothing while a step's name,
 which names an observation, is in it. Formats 2, 3 and 4 only add steps,
 and the header stays `heaton-voxel scenario 1`, so no scenario written in
-earlier steps digests otherwise.
+earlier steps digests otherwise. Format 5 adds `Scenario(name, steps,
+plan=None)`; where the plan is not the default, `\nplan ` and the canonical
+JSON of its fields that are not their defaults are appended before the
+digest is taken, so a scenario with the default plan digests as it always
+did, and a keyword added with a default, left out of a step's JSON, moves
+nothing.
+
+#### Format 5: entities, players, the world and the clock
+
+**`Plan(environment="bench", dimension="minecraft:overworld", reach=0,
+explosive=False, leaves=(), trips=())`** is what a scenario needs of the
+bench beside its steps, an immutable value with no cell in it, so a turn
+or a mirror carries it untouched, equal and hashable by its fields;
+`to_json()` writes the fields that are not their defaults. `environment`
+is one of `ENVIRONMENT_NAMES` (`bench`, `night_spawn`, `noon_spawn`,
+`turning`, `ticking`, `no_conversion`: `tools/game_harness.py`'s
+`ENVIRONMENTS`, each run in batches of its own); `dimension` one of
+`DIMENSIONS` (the overworld, `minecraft:the_nether`, `minecraft:the_end`);
+`reach` (0 to 192) how far past the layout's box, each way and up and
+`min(reach, 4)` down, a format-5 step's cells may lie -- the copy's
+*claim*, which the driver forces and sweeps; `explosive` whether the
+scenario or its layout may hold an explosive (`EXPLOSIVES`: the driver's
+lists of entity types, blocks and items); `leaves` the entity types (an
+id, a `#tag` or `category:<name>`) the end sweep may find arrived without
+a finding; and `trips` the containment findings the case is built to meet
+(`escaped`, `fuse_guard`, `biome: <error>`, `raid: <error>`, `left:
+<type>`): for a case that plans entities, each copy's trips must be
+exactly `plan.trips`, while a case with none that trips fails by the trip
+itself (the probe's gate 9, `tools/README.md`). Three things are derived and never stated:
+`Scenario.entities`, true where any step compiles to an op or keyword of
+`ENTITY_OPS` (the driver's own list of what needs `entities: true`) or
+the plan is explosive; `Scenario.clock`, an `AwaitClock` or the
+environment `turning`; and `Scenario.players`, 0 or 1, a `Stand`. A
+`Case` gains no slot (`case.plan` reads `case.scenario.plan`), so no case
+id moves.
+
+The steps format 5 adds, each refusing a `Mix` and a port left unresolved
+as the older ones do:
+
+| step | op | what the game is asked |
+| --- | --- | --- |
+| `Spawn(name, at, nbt, count=1, free_will=True, finalize=False, rebase=None)` | `spawn` | `count` (1 to 64) entities from the SNBT `nbt` at the floor center of `at`, keyed `spawned:<name>` (`:<i>` from 1 where `count` is over one); the tag is parsed and its id, and every rider's at any depth, written whole and held to the types the game saves (`iteminfo.check_entity`), and nothing more of it is vouched for. `NoAI` in the tag is the game's: the mob hangs where it is made, not even falling (the spike's X6). `free_will=False` is `Mob.removeFreeWill`: it keeps its body (falls, is pushed and carried) and loses its goals. `finalize=True` hands it `finalizeSpawn`, as a natural spawn is handed. `rebase` adds the game time and the copy's position at the paths it names. A monster spawned without `PersistenceRequired` is taken away by the game's own rule once a player stands anywhere in the level more than 128 off (below). A stimulus |
+| `Present(what, low, high, where=None, *, count= or at_least=, at_most=, within=0, name=None)` | `count`, or `wait_until` with a window | the live entities of type `what` (an id, a `#tag`, `category:<name>` of `MOB_CATEGORIES`, or `*`) whose boxes meet the box number exactly `count` or lie in the range -- a range is how a scenario says a count is chance -- at once, or by `within` ticks after **this step**; `where` narrows them by `key`, `resting`, `baby` and `nbt` paths (to a value, `{"present": bool}` or a range). Never a player. Named, a measure |
+| `Entities(name, what, low, high, nbt=(), brain=())` | `count` | the same entities recorded, with the NBT paths and live brain memories named, and not judged |
+| `Follow(name, key, every, ticks, moved=None, brain=(), flags=(), *, expect=None)` | `sample` | one keyed entity recorded every `every` ticks (1 to 1200) for `ticks`, in the background: its cell and motion, and one bit a row for each memory of `brain` and flag of `flags` (`panic`, `sleeping`). Holds where every row found the key and, with `moved`, where its rows hold more than one cell exactly when `moved` is True; `expect` maps a memory or flag to True (some row reads it on) or False (none may) |
+| `Discard(what, low, high)` | `discard` | the entities matched discarded, each with its riders. A stimulus |
+| `Stand(at)` | `player` | the copy's one player, the test framework's mock player, stood at the floor center of `at` and taken away as the execution ends. Setup, before the wake; at most one a scenario |
+| `Hurt(what, low, high, amount, by="player")` | `hurt` | each match hurt by `amount`, by the player's attack, `fall` or `generic`. A stimulus |
+| `UseItem(at, item, face=None)` | `use_item` | the item in the player's main hand, used at `at` as a player uses it (the clicked cell `at` stepped by `face`). A stimulus |
+| `Ride(key)` | `ride` | the player rides the keyed entity. A stimulus |
+| `Effect(id, ticks, amplifier=0)` | `effect` | a mob effect on the player; needs a `Stand`. A stimulus |
+| `Raid(at)` | `raid` | `Raids.createOrExtendRaid` of the copy's player at `at`, which needs a `Stand`; the event records the raid or none, and whether the level calls `at` a village. A stimulus |
+| `Place(at, state)` | `place` | the state set with a full update. A stimulus |
+| `Biome(biome, low=None, high=None, *, expect=None)` | `biome` | the biome filled over the box (the layout's where none is named), as `/fillbiome` fills it. Setup, before the wake |
+| `Structure(id, low, high)` | `structure` | a structure start added over the box, so the game's spawn rules find it (a nether fortress's wither skeletons, the spike's X9). Setup, before the wake |
+| `AwaitClock(at_least, within, name=None)` | `wait_until {clock}` | hold until the overworld clock, absolute and never wrapped at 24,000, reaches `at_least`, within `within` ticks of this step |
+| `Read(name, at=None, *, fluid=False, biome=False, raid=False, player=False, mobs=None, expect=None)` | `record` | **exactly one** read, recorded under `name`: `fluid` at `at` (id, amount, whether a source), `biome` at `at`, `raid` at `at` (or none), `player` (the stood player, with its effects; no cell, and a `Stand` before it), or `mobs`, a name of `MOB_CATEGORIES` (`monster`, `creature`, `ambient`, `axolotls`, `underground_water_creature`, `water_creature`, `water_ambient`, `misc`: the spawn list the generator gives at `at`). `expect` maps a dotted path of the read to a value, a range or `{"present": bool}`; without it the read is recorded and not judged |
+
+And keywords on the older steps, each left out of the step's JSON at its
+default: `Holds(..., at_least=, at_most=, entity=)` (a count or a range,
+never both; `entity`, a key in place of `at`, a container entity such as a
+chest minecart, its items totaled as a block container's are);
+`Lying(..., at_least=, at_most=)`; `Still(..., entities=())` (the types
+that must also rest: each resting and within 1/1024 of a block of where
+the reading before found it); `Snapshot(name, entities=False, nbt=(),
+brain=())`; `Unchanged(..., entities=False)`; `Grow(..., until=(cell,
+block, props))`; and `since="stimulus"` or `"step"` on `Expect`,
+`WaitUntil`, `Holds` and `Lying`, the window counted from the last
+stimulus as before or from the step itself.
+
+**Rules.** The at-rest rule (`_at_rest_rule`), held for every case
+outside the bench family, keeps the setup steps `Stand`, `Biome` and
+`Structure` (`_SETUP`) before the `Wake(changes=0)`, the new stimuli after
+it as the old, and `SetTime` at step 0 or nowhere; a bench case may set
+the stage anywhere. Of every family, `Scenario` holds that a scenario
+that reads the clock -- an `AwaitClock`, or the `turning`
+environment -- must set it as step 0, since the clock runs through a
+case's chunk wait and one that does not set it starts at no known hour.
+The driver sets the overworld's clock alone, so a `SetTime`, or a
+scenario that reads the clock, is refused in any other dimension. A plan
+that names `leaves` or `trips` with no entity step is refused, since
+nothing would sweep it. A cell or
+box of a format-5 step may lie within `plan.reach` of the layout, an older
+step's within the box as before; an entity step whose box the reach
+leaves outside, and a `Discard` or `Biome` past it, are refused by name.
+A `Spawn`, `Place` or `UseItem` naming an explosive needs
+`plan.explosive`, as does a layout holding one (`layout_explosives`),
+which the probe also refuses unless the box is walled in obsidian on all
+six faces. A step that acts through the player (`Effect`, `Hurt`
+by the player, `UseItem`, `Ride`, `Raid`, `Read(player=True)`) is refused with no
+`Stand` before it.
+
+**Despawning, which a scenario must be planned round.** `Mob.checkDespawn`
+(javap 26.4) runs for every mob every tick, `NoAI` or not. With no player
+in the level it does nothing; with one anywhere, a mob that is not
+persistent and whose type is removed when far away (every monster; no
+animal, villager or golem) is discarded at once where the nearest player
+is more than its category's despawn distance off (128 for a monster), and
+by a chance of 1 in 800 a tick once it has idled 600 ticks more than 32
+off. The probe therefore never batches a case that stands a player with
+one that does not, and refuses a playerless case whose layout stores a
+monster without `PersistenceRequired`; a case that stands its own player
+keeps its monsters within 32 of it, spawns them persistent, or counts
+them by a range.
+
+**Judged on assertions.** A scenario holding a `Spawn`, a `Stand`, a
+`Raid`, a `Structure` or a range, or run in an environment that spawns,
+turns or ticks, draws on the level's random, so the probe judges it on
+its assertions alone and a rerun holds its verdict and not its trace
+(`deterministic_required`, `trace_by_chance`).
+
+`STIMULI` gains `Spawn`, `Discard`, `Hurt`, `UseItem`, `Ride`, `Effect`,
+`Raid` and `Place`, and the driver counts each of their ops a stimulus,
+`effect` among them (its handler sets the copy's last stimulus), and
+`biome` and `structure` besides, but not `player` or `count`. The probe's
+judgment does not yet agree on `Effect`: it counts no stimulus there,
+pinned so in `tests/test_probe_judge_h1.py`, an open fault between the
+probe and the driver that no case meets, none having a window right
+after an `Effect`.
 
 **Growth in the bench.** The bench's rules hold the game's own random ticks
 at none (`random_tick_speed` 0, `game_harness.BENCH_RULES`), so a case's
@@ -6280,6 +6402,13 @@ never after, so a driver that ticked twice a tick, late or seldom fails at
 which nothing in the box changes for 40 ticks, which shows the growth
 stopped in the tick the stem attached; and `bench.random_tick_twin`, the
 cane alone with the box grown beside it, which must fail at `grown`.
+Format 5 added 71 more self-tests (`tools/bench_cases.py`, listed in
+`tools/README.md`), among them `bench.grow_until_state`, a nether wart
+grown until its `age` is 3, which makes the family 104 cases; in the
+harness pilot's P-bench (2026-12-13), a development run, all 104 gave
+their expected verdict, and again in P-refreeze and P-final (2026-12-14),
+the second on the driver to be frozen, and `fixtures/machines/bench.json` holds them
+once the cascade has vendored them.
 
 **Why `Still` reads twice.** A block event the driver's stimulus queues --
 a piston's, which `checkIfExtend` queues at the neighbor update a lever

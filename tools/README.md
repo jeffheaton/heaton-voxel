@@ -165,6 +165,32 @@ resting cart kept every byte as stamped through 600 ticks, `Motion`
 `[0.0d,0.0d,0.0d]` and `OnGround` 1b included: off rails and on its cell's
 floor, a cart's tick moves it nowhere.
 
+**Environments by name, and a dimension a case** (H1).
+`game_harness.ENVIRONMENTS` names each test environment a case may run
+in, each `(rules, clock, weather)` on top of `BENCH_RULES`, clear weather
+in all:
+
+| name | differs from `bench` by |
+| --- | --- |
+| `bench` | nothing: no time, weather, random ticks or spawning, the clock at 6000 |
+| `night_spawn` | `spawn_mobs` and `spawn_monsters` on; the clock at 18000 |
+| `noon_spawn` | the same at 6000 |
+| `turning` | `advance_time` on, from 12000 |
+| `ticking` | `random_tick_speed` 3 |
+| `no_conversion` | `water_source_conversion` off |
+
+A `bench` batch is still named `heaton_voxel:bench_<n>` and its
+definition's content is today's; any other is
+`heaton_voxel:<environment>_<n>`, and `..._<dimension>_<n>` outside the
+overworld (`heaton_voxel:night_spawn_the_nether_26` in the pilot's
+P-bench), its definition written by `pack_environments`.
+`token_instance(case_id, environment, dimension=None)` and
+`CopiesCase.dimension` write `"dimension"` only where it is not the
+overworld, and `CopiesCase.plan` merges the four driver plan fields
+(`PLAN_FIELDS`: `entities`, `reach`, `explosive`, `clock`) into the input
+only where set, so a committed case's input holds exactly its nine keys
+and its test instance its seven.
+
 **The game writes `logs/` into its working directory**, and deletes and
 recreates the universe it is given, so every run works in a temporary
 directory of its own -- the pack, the inputs, the results, the universe, the
@@ -268,8 +294,13 @@ stack, recorded as not done (a put saying why), the machine's failure and
 never the harness's; `wait`; `sample` cells in the background; `loose`,
 the item entities in a box counted by item; and `still` (`timeout`), which
 holds until the box reads still twice running, or `timeout` ticks after the
-last stimulus. Items are counted by their ids, components aside. `spawn`
-and `player` are reserved for the phases that bring them.
+last stimulus. Items are counted by their ids, components aside. These are
+the ops every committed case compiles to. The harness change H1
+(2026-12-13) added twelve more -- `spawn`, `count`, `discard`, `hurt`,
+`use_item`, `ride`, `effect`, `player`, `raid`, `place`, `biome` and
+`structure` -- and keywords on the old ones, each run only for an input
+that asks for it ("Entities, players, the world and the clock", below);
+`RESERVED_OPS` is empty, where `spawn` and `player` were refused by name.
 
 **`random_tick`** (`from`, `to`, `ticks`, and `until`, `{at, block}`,
 optional; `scenario.Grow`, scenario format 4) gives a box the random ticks
@@ -278,11 +309,15 @@ the bench's rules otherwise hold at none (`random_tick_speed` 0,
 tick and before the samples, every cell of the box in `y, z, x` order whose
 state `isRandomlyTicking()` is handed `state.randomTick(level, pos,
 level.getRandom())` -- a block's own random tick, never a fluid's. Each
-copy's growth ends at the step's tick plus `ticks` (1 to 72000; `Grow`
+copy's growth ends at the step's tick plus `ticks` (1 to 240000, the
+driver's one bound, `MAX_TICKS`, since H1, where it was 72000; `Grow`
 asks 2 or more, since 1 ticks nothing), as a `wait` of `ticks` ends, so the
 box takes `ticks - 1` random ticks; or sooner, in the tick its `until` cell
-holds that block (an id the game has, written whole), read after the box
-was ticked, which ends that copy's ticking alone. Its event is
+holds that block (an id the game has, written whole) and, since H1, the
+properties its `props` names, each by the property's own name for the
+value (`"3"`, never `"03"` or `"+3"`, which `IntegerProperty.getValue`
+would parse to the same 3 and the comparison would never meet), read
+after the box was ticked, which ends that copy's ticking alone. Its event is
 `random_tick` with the box, `ticks` and `until`, and an execution does not
 end while one runs. **When it runs**: in the driver's call, after the
 level's whole tick (`MinecraftServer.tickChildren` runs the test
@@ -315,7 +350,13 @@ by another is a box nothing is about to move. A lever beside a piston,
 pulled at tick 20, reads still at 20, moving at 21 and 22, and still at 23
 and 24: satisfied at 23. Its event is `{tick, op: "still", label, since,
 satisfied, moving, pending}`, the last two the counts at the copy's last
-reading; `check` refuses a timeout outside 0 to 72000. It does not see what
+reading; `check` refuses a timeout outside 0 to 240000 (72000 before
+H1). With `entities` (a list of types, H1), a reading is still only where,
+besides, no entity of those types in the copy's claim moved since the
+reading before -- each resting, its horizontal speed squared under 1e-8,
+and within 1/1024 of a block of where that reading found it, since a cart
+coasting on plain rail falls under the speed test before it stops -- and
+the event adds `entities_moving`. It does not see what
 a container holds, an entity in flight (a pushed block of sand falling
 among them), or a `pulse` still standing.
 
@@ -357,10 +398,134 @@ not done; a `record` at a container and a `holds` condition the container's
 placed, each `{id, pos, nbt}`, as the template places them, each with a
 `UUID` the level gave it.
 
+#### Entities, players, the world and the clock (H1)
+
+The harness change H1 (designed 2026-12-13 in the notes,
+`later/harness/DESIGN.md`) gave the driver what tranches B to E of the
+machine catalog need: entities as things a case makes, keys and counts,
+a mock player, the world round a case (a biome, a structure start, a
+fluid, another dimension) and a clock that runs. **Rule 2 of the change:
+none of it runs for an input that does not ask for it.** An input
+(`in/<id>.json`) may carry four plan fields, read once by
+`Copies.readPlan` (`game_harness.PLAN_FIELDS`, merged into the input only
+where set, so a committed case's input still holds its nine keys):
+
+| field | default | what it turns on |
+| --- | --- | --- |
+| `entities` | false | entity keys, the entity ops, the per-call escape guard and the end sweep |
+| `reach` | 0 | how far a step's cells may lie past the box: `reach` each way and up, `min(reach, 4)` down (the copy's *claim*); 0 to 192 (`MAX_REACH`). The reach's chunks are forced with the copy's, appended after the list the pristine loop makes |
+| `explosive` | false | an explosive block, item or entity type in the layout or a step (the driver's three lists, `EXPLOSIVE_TYPES` and the block and item lists beside it, which `scenario.EXPLOSIVES` copies); refused without `entities`, since a charge is an entity and the end sweep takes it |
+| `clock` | false | the `clock` condition, every event's `detail` stamped with `clock` and `game_time`, and turn-taking |
+
+Every statement H1 added runs under a plan field, under an op no committed
+case names, or under a field no committed step carries; four loosened
+refusals and three empty hooks (`sweep()`, `stampClock()`, `handOn()`,
+each `Copies` override's first statement its guard, pinned by text in
+`tests/test_bench_driver.py`) are the only reach past that, and
+`LevelStage.Asks`, which extends `Bench.Execution`, runs none of them.
+`PROTOCOL` stays 2. A new op or field named by an input without the field
+it needs is refused by name before placement (`needsEntities`); so is an
+explosive without `explosive`, a `clock` condition without `clock`, an
+entity type that is not a whole id (`zombie` for `minecraft:zombie`), and
+a cell past the reach.
+
+The new ops, each documented at its method in `Bench.java`:
+
+| op | what the game is asked | needs |
+| --- | --- | --- |
+| `spawn` `{name, at, nbt, count, finalize, free_will, rebase}` | entities made from the tag at the cell's floor center, as `/summon` makes one, keyed `spawned:<name>[:i]`; `free_will: false` is `Mob.removeFreeWill` (it keeps its body and loses its goals), `finalize` hands it `finalizeSpawn`, `rebase` adds the game time and the copy's position to the paths it names. The driver adds nothing to the tag. A stimulus | `entities` |
+| `count` `{name, entities: filter, xp}` | the live entities a filter matches (type as an id, `#tag` or `category:<name>`; a box; a key; `resting`, `baby`; NBT paths), recorded with `count`, `by_type`, `keys` and `considered`; with `xp`, every experience orb's value summed | `entities` |
+| `discard` `{filter}` | what the filter matches discarded, each with its riders. A stimulus | `entities` |
+| `player` `{at}`, `{remove: true}` | the copy's one mock player stood at the cell, each move registered with the chunk map, and taken off the server's list as the execution ends (`release()`) | `entities` |
+| `hurt` `{filter, amount, by}` | `LivingEntity.hurtServer` for each match, `by` the player's attack, `fall` or `generic`. A stimulus | `entities` |
+| `use_item` `{at, item, face}` | the item set in the player's main hand and used as a player uses it, the clicked cell `at.relative(face)`. A stimulus | `entities` |
+| `ride` `{key}`, `{dismount: true}` | `Entity.startRiding` of the copy's player. A stimulus | `entities` |
+| `effect` `{id, ticks, amplifier}` | a mob effect on the copy's player, a stimulus; a copy with no player stood is a harness fault naming it (`playerOf`) | a stood player |
+| `raid` `{at}` | `Raids.createOrExtendRaid` of the copy's player at the cell: the raid or null, and whether the level calls the cell a village. A stimulus | `entities`, a stood player |
+| `place` `{at, state}` | a block state set with `Block.UPDATE_ALL`. A stimulus | none |
+| `biome` `{biome, from, to}` | the biome filled through `FillBiomeCommand.fill`, a chunk column and 64 rows at a time, `ERROR_NO_BIOMES_SET` read as `set: 0`. Setup | none; a box past the copy needs `reach` |
+| `structure` `{id, from, to}` | a `StructureStart` added over the box, so the spawn rules find it (a borrowed `NetherFortressPieces.BridgeStraight`: `StructurePiece.createTag` writes a piece's id from the frozen `BuiltInRegistries.STRUCTURE_PIECE`, so a piece type of the harness's own could not be saved; javap 26.4). Setup | none |
+
+And new fields on old ops: a `wait_until` or `watch` condition
+`{entities: filter}` (a count, or `at_least` and `at_most`) and `{clock:
+{at_least: T}}` (the overworld clock, absolute, past 24,000 and never
+wrapped); `holds` and `loose` with `at_least`/`at_most` beside `count`; a
+`wait_until` or `record` naming `entity: <key>` in place of `at`, for a
+keyed container entity (a chest minecart), its items totaled as a block
+container's are; `snapshot {entities: true, nbt: [paths], brain:
+[memories]}`; `sample {entity: <key>}` (the entity's cell and motion, and
+the live brain's memories and the flags `panic` and `sleeping`, one bit a
+row); `still {entities: [types]}` (above); `record` with exactly one of
+`player` (the player, with its `effects`), `raid`, `mobs` (a
+`MobCategory` name: the spawn list at the cell), `biome` and `fluid`
+(`{id, amount, source}`) -- the spike's `poi` and `spawning` reads were cut,
+the owner's list of kept reads naming neither; and `window: "step"` or
+`"stimulus"` on any windowed step. An `entities` or `clock` condition
+counts its window from its own step, any other from the last stimulus as
+before; a step that names `window`, or is such a condition, adds
+`window_from`, `timeout` and `expires` to its event, and no other event
+changes. The driver counts `spawn`, `hurt`, `use_item`, `ride`,
+`effect`, `raid`, `place`, `biome`, `structure` and `discard` as stimuli
+(each op's handler sets the copy's `lastStimulus`), and not `player` or
+`count`; `scenario.STIMULI` lists `Effect` as one too. The probe's
+judgment does not yet agree: its `Effect` branch counts no stimulus,
+pinned so in `tests/test_probe_judge_h1.py`, an open fault between the
+probe and the driver that no case meets, none having a window right after
+an `Effect`.
+
+**Keys.** Under `entities`, an entity the layout placed is keyed
+`placed:<x>,<y>,<z>:<type>`, one a step made `spawned:<name>[:i]`, one a
+`use_item` made `used:<cell>:<type>`, `#2` on a second match; a copy
+writes its `keys` (key to UUID), and an entity bound to no key reads `key:
+null`. Only the root of a spawn is bound: its riders are the sweep's
+`fresh`, which the probe takes back out (`spawned_riders`).
+
+**Containment.** Each call, under `entities`, each keyed entity still
+alive is found by UUID and, the first time it stands outside its copy's
+claim, an `escaped` event records its key, cell and tick, the key joins
+the copy's `escaped`, and it is discarded there and then with what rides
+it (a rider keyed alone outside the claim while its vehicle is inside is
+listed and discarded alone, with `riding` naming the vehicle). At the
+execution's end the **sweep** discards every entity but a player in the
+claim, counted by type under `swept.keyed` or `swept.fresh`; under a
+reach, every entity in the copy's forced chunks outside the claim, under
+`swept.strays`; every keyed entity still alive anywhere, listed under
+`escaped` and discarded; then `swept.alive`, each key looked up again,
+which must read 0. Every discard first empties a container entity and
+takes what its own discard makes within `MADE_REACH` (2 blocks), up to
+`MADE_ROUNDS` (8) rounds, counted under `swept.made`, since
+`Entity.discard` drops a chest cart's stacks (`chestVehicleRemoved`,
+`Containers.dropContents`, javap 26.4). Under `explosive` a **fuse
+guard** scans every primed TNT after each call and again after the steps,
+and takes any inside a copy's claim at fuse 10 or less, recording a
+`fuse_guard` event (the case's trip, gate 9's to read); one taken outside
+every claim is the harness fault `fuse_guard_outside`.
+
+**Turn-taking.** A vendoring run's five repeats start in one batch, and a
+later execution's step-0 `time` would rewind the day under the earlier
+ones, so the executions of an input planned `clock` run one at a time:
+`Copies.TURNS` holds each id's runs not yet finished, an execution is the
+turn-holder while its run is the lowest, one not holding the turn waits
+before placement (its chunks forced and loading meanwhile, its tick 0 the
+tick it is placed), the wait is not charged to its 300 s await
+(`await.turn_waited` records it), and `finish()` hands the turn on in a
+`finally`, whatever ended the execution.
+
+**Protocol 1** gained `spawn_abs`, `discard_abs` and `hurt_abs`, each the
+protocol-2 method handed absolute cells, as `put_abs` is `put`, and
+`random_tick_abs`'s bound and `until` props moved with `random_tick`'s.
+
+**The result** gains, per copy and only where there is something to say,
+`keys`, `swept` and `escaped`, and per event what each new op found. The
+environment's clock is now read by `Level.getOverworldClockTime`, the
+clock every environment sets, in any dimension: `getDefaultClockTime`
+reads the level's own dimension type's clock, which the nether has none
+of, and answers 0 there (javap 26.4; the pilot's P-bench, below).
+
 ### `probe_machines.py`
 
 The steward's tool: it compiles the cases, plans where every copy stands,
-runs the harness, judges every copy, holds the whole run to eight gates, and
+runs the harness, judges every copy, holds the whole run to nine gates, and
 only then writes. A fault anywhere stops the run with every other fault
 listed, and nothing is written.
 
@@ -403,7 +568,34 @@ the box changes for 40 ticks, which shows the growth stopped in the tick
 the stem attached (a stop the vendoring run's ten copies witness, one copy
 of `--quick` perhaps not); and `bench.random_tick_twin`, the cane alone
 with the box grown beside it, which must fail at `grown`. That is 33 cases,
-the 31 vendored before the third group and these two. `--family parts` is
+the 31 vendored before the third group and these two.
+
+H1 added 71 more, built in `tools/bench_cases.py` (`builds`, which
+`_self_test_builds` appends after the committed 33): **38 rules and 33
+twins, 104 cases in all**, every one facing south, each rule a layout of
+its own (where a twin differs only in its scenario or environment, or two
+rules would share a layout, the later swaps a named inert cell, the floor
+under the low corner polished andesite or polished diorite for stone).
+Two rules and their twins are positional, `bench.count_range` and
+`bench.tnt_duplication`; every other new case runs one copy an execution.
+Each holds one thing the change added, and each twin must fail:
+
+| rows | what they hold |
+| --- | --- |
+| `entity_identity`, `entities_snapshot`, `entity_count`, `free_will`, `entity_holds`, `still_entities`, `entity_sample`, `escape`, `discard_reach` | keys, counts, snapshots and samples of entities, a cart's chest by key, `still {entities}`, an escape discarded where it happened (`escape_twin` planned `trips=("escaped",)`, failing by gate 9 alone), a count and a discard within reach |
+| `count_range`, `grow_until_state`, `window`, `long_step` | ranges, a growth's `until` props, a window counted from the step, a wait of 100,000 ticks (`long_step` has a parser twin: 240,001 refused on both sides) |
+| `spawn`, `spawn_rebase`, `brain_read` | a spawn read back, a villager's `last_slept` rebased, a villager's live memory `nearest_hostile` and flag `panic` through an open slot (its twin glazes the slot) |
+| `discard`, `fuse_guard`, `tnt_duplication` | a primed TNT counted, discarded and its box unchanged; the fuse guard taking it at fuse 10 (`fuse_guard` planned `trips=("fuse_guard",)`, its own twin, expected to fail by gate 9 alone); the duplicator `dup.floor_fan` stroked once in its obsidian shell, at every class |
+| `player_near`, `mob_alone`, `player_hurt`, `player_use`, `player_bucket`, `player_ride`, `player_effect`, `raid` | a spawner beside a player; a plain zombie in a playerless case, still there at 200 while the batching rule holds (its twin stands a player 140 off at reach 144 and loses the zombie within 5 ticks); orbs from a player's kill; an item used; a bucket placing a source; a ridden cart; an effect read back with its amplifier; a raid started and read |
+| `place`, `place_fluid`, `env_no_conversion`, `biome`, `biome_box`, `nether_copy`, `env_night_spawn`, `env_turning`, `clock_wait`, `structure` | a block placed, a fluid read, `no_conversion` (a source between two sources stays flowing), a biome filled and read, a fill past 32,768 blocks, the lamp line in the nether, a monster at night over `mushroom_fields`, a detector under a turning clock, `AwaitClock(18000)` from 12000 met at tick 6,000, and a fortress start with its wither skeleton in the nether under `night_spawn` |
+| `format4_entities` | a dispenser firing a rocket out of the box under format 4's steps alone: gate 9's second clause is its check in every run, and the pilot held its record to the pristine driver's |
+
+The five rules with no game twin are `fuse_guard` (its own),
+`discard_reach` and `long_step` (parser twins), `player_ride` (its other
+half is in the case) and `format4_entities`. In the pilot's P-bench
+(2026-12-13, below) all 104 gave their expected verdict and gate 9 read
+`47 cases contained, 2 tripped as built`, the two `fuse_guard` and
+`escape_twin`. `--family parts` is
 `craft.build.machines.rigs`, the 146 rig cases, rigs and twins together, in
 the identity frame: the 54 of the parts that carry a signal and the 92 of
 those that hold or carry items. `--family motion` is the 50 piston rigs of
@@ -572,6 +764,59 @@ sets the clock in a batch of its own. Mock players stand where
 `"none"` since 2026-11-23, every cluster having come ready with no player in
 the level.
 
+**Planning for entities** (H1; `plan_sweep`, `plan_launch`,
+`runnable_faults`, `launch_bound`). A case's scenario plan
+(`scenario.Plan`, API.md) says what it needs; the planner reads it so:
+
+- *Batches* are by `(environment, dimension)`. The pass that numbers them
+  takes, each in planning order, the cases that set no clock and stand no
+  player, then those that stand a player, then those that set the clock,
+  so a list with no player case is batched exactly as before. A batch's
+  cases **all stand a player or none does**, and at most
+  `PLAYERS_PER_BATCH` (16) players stand in one. Why: `Mob.checkDespawn`
+  (javap 26.4) runs for every mob every tick, `NoAI` or not; with no
+  player in the level it does nothing, and with one anywhere a monster
+  that is not persistent is discarded at once where the nearest player is
+  more than 128 off (its category's despawn distance), and by a chance of 1
+  in 800 a tick once it has idled 600 ticks more than 32 off. Regions
+  stand `CASE_GAP` (128) apart and more, so another case's player is
+  always "more than 128 off": a plain zombie in a playerless case would be
+  gone on its first tick or not by which cases shared its batch.
+  `bench.mob_alone` and its twin hold the rule (below). A case that stands
+  its own player keeps its monsters within 32 of it, spawns them
+  persistent, or counts them by a range.
+- Three kinds of case stand **alone in a batch**, as a clock-setting case
+  always has: a `turning` case (its executions take turns), an
+  `explosive` case (so one guard meets one case's charges), and a case
+  that fills a biome past its own box.
+- *Reach spaces the copies.* A case's region is its claim, `CASE_GAP`
+  measured from the box grown by its reach; the z stride grows by twice
+  the widest reach in the launch (unchanged at reach 0, every committed
+  case's); two copies whose claims meet, or a reaching copy whose forced
+  chunks another copy forces, are refused by name before any launch, since
+  the end sweep takes what stands in a reaching copy's forced chunks as its
+  own strays. A positional case with a reach, or one that stands a player,
+  is refused.
+- `runnable_faults` refuses, before any launch: a layout or scenario
+  holding an explosive without `plan.explosive`; an explosive case whose
+  layout does not wall its charge in obsidian on all six sides of its box
+  (the owner's "behind obsidian"); a playerless case whose layout holds a
+  monster stored without `PersistenceRequired`; and a clock case whose
+  steps' ticks times its repeats pass `TOKEN_MAX_TICKS / 2` (500,000),
+  since a waiting execution's ticks count against the runner's own
+  timeout.
+- `launch_bound` gains `LAUNCH_SECONDS_PER_SERIAL_TICK` (0.05 s, a server
+  held to 20 ticks a second) for every tick a clock case's executions run
+  one after another, so a launch of serial cases is not stopped as hung.
+- `deterministic_required` and `trace_by_chance` are true, beside their
+  older clauses, of a scenario holding a `Spawn`, a `Stand`, a `Raid`, a
+  `Structure` or a range (`at_least`/`at_most`, how a scenario says a count
+  is chance), and of an environment that spawns, turns or ticks: such a
+  case is judged on its assertions, and a rerun holds its verdict and not
+  its trace. `normalize` leaves every `detail` object out and sorts a
+  snapshot's entities by `(key or "", type, cell, the listed paths)`, so
+  two unkeyed entities in the level's order make one trace.
+
 **Judgment.** Each copy is normalized to its trace -- what the game did at
 each scenario tick, at the layout's cells, its position and the run's
 identity left out. A copy holds when every assertion of the scenario holds,
@@ -716,6 +961,25 @@ every property a passing case changed after its wake, less the build's own
    name, which the level stage holds of the resolver. A fault of gate 8
    refuses a vendoring run whatever the case expects, and a twin's poses
    are held as a rig's are.
+
+9. containment (H1; `copy_trips`, `containment_faults`): each copy's
+   *trips*, read from its result -- `escaped` (an escaped key, or anything
+   under `swept.strays`), `fuse_guard` (an event of that op), `biome:
+   <error>` and `raid: <error>` (such an event carrying an error; the
+   driver's `raid` writes none today, so the second is reserved), and
+   `left: <type>` for each type the sweep found arrive that `plan.leaves`
+   does not name (its spawns' riders taken back out). A copy that tripped
+   does not hold, its failure `containment: <trip>`. The run is then
+   faulted for: a case whose scenario derives `entities` whose copies'
+   trips are not exactly `plan.trips`, copy by copy; **a case that names no
+   plan field whose copy carries `keys`, `swept` or `escaped`, or any event
+   of a new op -- rule 2 as a standing gate over every family, in every
+   run, development or not**; a planned copy that recorded no sweep, or
+   whose `swept.alive` is not 0; and a planned copy whose discards made
+   something (`swept.made`), which the sweep should have emptied first. No
+   case is built to meet the last two. A run that judged a planned case
+   ends `gate 9: <n> cases contained, <t> tripped as built`; one of the
+   families before H1, which plan none, ends as it did.
 
 Before any launch it refuses a case the protocol cannot run -- a layout
 brought in at another DataVersion than the running game's; a layout holding
@@ -1973,6 +2237,95 @@ of `fixtures/modern/` padded with finished air chunks:
 Neither run changed this tool. The seeded judge's refusals of an entity
 whose text does not read and of a count asked of a cell with no container
 came after both, and find nothing in the vendored result still.
+
+### The pilot kit, and a driver change proven before its `--all`
+
+A change to `gametest/Bench.java` moves the driver digest every family
+fixture names, so every family is rerun by one `--all`; before that run,
+the change is proven by development runs that write nothing here. H1's
+kit for it lives in the notes, not in this repository (the owner's
+default): `heaton-voxel-machines-notes/later/harness/pilot/` (`K` below),
+its raw output under `/tmp/claude-501/harness-h1/` (`R`), every launch
+through the game lock. Each script refuses a write under the repository
+or the saves (an audit hook), and digests `fixtures/`, `proven.py` and
+`contents_facts.py` before and after every launch:
+
+| script | what it does |
+| --- | --- |
+| `run_pilot.py --cases NAME... [--quick] [--repeats N] [--driver pristine] [--dry-run]` | real cases built by `K/cases/<name>.py` (`tnt`, `turns`, `carts`, `villagers`, `spawning`, `bodies`, `raid`, `yields`, `abs`), compiled, planned, run and judged by the probe's own code, gate 3 and gate 9, one line a case; each case's `needs` lists the event fields its machine's judgment will read, and a missing one is a failure. `--driver pristine` runs the driver of `da829d4`, checked by its sha256 |
+| `inputs.py --base da829d4` | no JVM: `--all`'s plan under an archive of the base and under the checkout, compared twice over every committed case's input, test instance, environment and structure -- literally, the new cases left out, and with positions and batch ordinals masked, the new cases in |
+| `census.py --families ...` | no JVM: every op and condition form the committed cases compile to, a family, and whether the families named meet them all |
+| `ab.py --families ... --quick --records` | one plan, three launches: the pristine driver twice (A, A') and the checkout once (B); lists every path of the results that differs between A and B and not between A and A', and holds each record B gives to its committed one, a chance case's trace and measures aside |
+| `seeded.py KIND [--mask-uuids]` | makes a seeded world by `bench_machine.py`'s own `--make-*`, runs the command it prints with `--vendor` sent to `R`, and compares the file with the committed one |
+| `hashes.py --snapshot DIR` / `--against DIR`, `accept.py --before DIR` | the cascade's comparisons: which files moved, and in each moved fixture which fields, against what the design allows |
+
+**The pilot, 2026-12-13**, on 26.4, every run a development run and every
+guarded file the same after it as before. The runs did not all use one
+driver: the driver column is the first twelve hex digits of the sha256
+of `Bench.java` each ran on, read from its `code_sha` files or its log's
+`driver checkout:` line. `4f303fd5fb45` came before the end sweep gained
+`swept.strays` and `swept.made` and before `bench.raid`'s reach became 110
+(`bench_cases.RAID_REACH`), so the bench launch, `inputs.py` and `ab.py`
+were run again on `623082b50a40` on 2026-12-14 (P-refreeze), its bench
+launch forcing 30,999 chunks where P-bench's forced 30,547. The
+checkout's driver was then edited once more, at 00:53 that day, and is
+`65a6f7373fb8`: it differs from `623082b50a40` in 16 lines, every one a
+`//` comment (the stimulus comment near line 1392; replaying over the
+driver before it the edit that made `623082b50a40` gives that digest byte
+for byte, and its diff against the checkout is those 16 lines), so the
+code is the code P-refreeze ran, and `65a6f7373fb8` is the digest to be
+frozen; the final review's runs that day were made on it (P-final). No
+driver is frozen yet (the notes hold no `FREEZE.txt`); from the freeze
+on nobody edits `Bench.java`, its comments included, since any byte
+moves the digest every fixture will name.
+
+| run | driver | command | result |
+| --- | --- | --- | --- |
+| P-x8 | `b685f18fadc9` | `--rule bench.discard`, `bench.discard_twin` and `bench.fuse_guard` at `--quick`; `run_pilot.py --cases tnt --quick` | X8 (a): one TNT primed at tick 1 (its fuse at most 79), discarded at tick 11 and the box unchanged at tick 201; its twin failing at the count. X8 (b): `bench.fuse_guard` failing by `containment: fuse_guard` alone, gate 9 `1 cases contained, 1 tripped as built`, no `fuse_guard_outside`. X8 (c): the fourth group's slime engine carrying a TNT, a powered obsidian fuse east of, over and south of its landing and none, each 32 of 32 copies held facing south: none primed in flight, exactly one primed at the fuse where there was one, the engine whole at its far dock. The three probe launches 5.6 to 6.1 s each, the kit's 12.1 s |
+| P-bench | `4f303fd5fb45` | `--family bench --quick`; `--family bench --launches 1` | all 104 cases their expected verdict both times; gate 5 silent on the 33 committed cases; `gate 9: 47 cases contained, 2 tripped as built`. `--quick` 101 s, 23 batches and 3,697 chunks; `--launches 1` 432 s, its launch 406.1 s, 32 batches and 30,547 chunks, no players at the launch level. Two attempts before it were refused: below |
+| P-rule2 | `4f303fd5fb45` | `inputs.py`, `census.py`, seven families at `--quick`, `ab.py` over eight | `1573 committed cases: 0 differ (literal, the new cases left out)`, `... 0 differ beyond position and batch ordinal; 71 new`; 21 forms over the committed cases of 33 families, all met by `bench`, `parts`, `shows`, `canes`, `paintings`, `bolts`, `clocks` and `sensors`; every family `0 paths differ beyond chance` and `0 record fields moved`; `bench.format4_entities` the same trace under both drivers (`593c0e40...`). The family runs 11 to 158 s, `ab.py` 1,261 s |
+| P-turns | `4f303fd5fb45` | `run_pilot.py --cases turns --repeats 5` | `pilot.turns_day`: five executions, each placed in the game tick the one before ended, each reading clock 12000 at its own tick 0 and 12400 at tick 400; `pilot.turns_fault` (an await of 0.001 s): five `chunks not ready` faults, none by the runner's timeout, so the turn was handed on after every fault. The server 5.9 s |
+| P-abs | `4f303fd5fb45` | `seeded.py hopper_run --mask-uuids`, `lifts`, `farms`; `run_pilot.py --cases abs` | `lifts` and `farms` byte for byte the committed files, `hopper_run` the same with 4 UUIDs masked; `spawn_abs`, `entities_abs`, `hurt_abs` and `discard_abs` over a seeded world counting a pig 1, then 0. Each launch 4.6 to 4.9 s |
+| P-spike | `623082b50a40` (attempts 1 and 2: `4f303fd5fb45`, `5fc8384032f1`) | `run_pilot.py --cases carts villagers spawning bodies raid`, and again at `--repeats 5` | the spike's experiments through format-5 steps, every answer SPIKE.md gives: a cart station's stop one trace over 5 copies, a villager keeping its workstation, a golem injected with `rebase` and a penned watcher, a spawner and a kill by `Hurt` with orbs, a pig up a bubble column and a mob with no free will in still water, a raid; `gate 9: 8 cases contained`. The five-repeat launch 14.5 s. Two attempts before it were refused: below |
+| P-yield | `623082b50a40` | `run_pilot.py --cases yields` | the mob tower's shell at reach 128 with the surface filled to `mushroom_fields`, a player stood: at night 13.5 monsters on average in the room, 4.5 in the claim outside it (on its roof), 0 past the claim; at noon 13.6, 0 and 0. The launch 9.0 s |
+| P-refreeze | `623082b50a40` | `hashes.py --snapshot`; `--family bench --launches 1`; `inputs.py --base da829d4`; `ab.py` over the eight families of P-rule2 at `--quick --records`; `hashes.py --against` (2026-12-14) | all 104 bench cases their expected verdict, `gate 9: 47 cases contained, 2 tripped as built`, the launch 104 cases in 32 batches and 30,999 chunks, no players, its server 211.1 s and the command 225 s; `1573 committed cases: 0 differ (literal, the new cases left out)` and `... 0 differ beyond position and batch ordinal; 71 new`; the census 21 forms, 0 missed; every family `0 paths differ beyond chance` and `0 record fields moved`, `bench.format4_entities` the same trace under both drivers (`593c0e40...`), each launch 7.5 to 110.5 s and `ab.py` 1,092 s; `0 files moved` |
+| P-final | `65a6f7373fb8` | `--family bench --launches 1`; `run_pilot.py --cases tnt`, `--cases turns` and again at `--repeats 5`, `--cases abs`; `seeded.py hopper_run --mask-uuids`, `lifts`, `farms` (2026-12-14, the final review's) | all 104 bench cases their expected verdict and gate 9 as P-refreeze's, the launch the same 32 batches and 30,999 chunks, its server 213.1 s; `pilot.bomber_east`, `_above`, `_south` and `_unfused` each 272 of 272, `gate 9: 4 cases contained, 0 tripped as built`; `pilot.turns_day` 5 of 5 executions placed in turn and reading clock 12000 at tick 0, `pilot.turns_fault` 5 `chunks not ready` faults, 0 by the runner's timeout; the pig counted 1, then 0; `lifts` and `farms` byte for byte the committed files, `hopper_run` the same with 4 UUIDs masked. Each seeded launch 4.5 to 4.7 s |
+
+What the refused attempts taught is in CLAUDE.md's lessons, each naming
+its run.
+
+**The cascade.** After the freeze (the driver's sha256 to be written in
+the notes' `later/harness/FREEZE.txt`, which does not exist yet), only the steward runs, one JVM at a time:
+`python3 K/hashes.py --snapshot DIR` and `probe_machines.py --version 26.4
+--all --heap 24G --dry-run`; `probe_contents.py --version 26.4 --version
+26.3 --version 26.2`; `probe_level.py --version 26.4 --older 26.3 --older
+26.2`; `probe_machines.py --version 26.4 --all --heap 24G` in the
+background; `seeded.py` for `hopper_run` (masked), `lifts` and `farms`;
+then `hashes.py --against DIR` and `accept.py --before DIR`. Accepted
+when every committed record is still there with every field equal but
+its seams and what `trace_by_chance` frees, each header only `bench`
+moved (`bench.json` also its calibration and `hash_samples`, held by
+re-deriving each sample's hash), `proven.py`'s committed verdicts as they
+were and the new ones each its expected verdict, and exactly the files
+those three runs write changed. Measured by H1's cascade on 2026-12-14:
+
+| run | took | wrote |
+| --- | --- | --- |
+| `--all --dry-run` | 28.1 s | nothing: 1,644 cases, 470 batches and 1,252,589 and 1,255,331 chunks a launch |
+| `probe_contents.py` | 13.0 s | `fixtures/contents.json`, `contents_facts.py`, each only its driver digest moved |
+| `probe_level.py` | 34.7 s | `fixtures/level_stage.json`, only `drivers.bench` moved |
+| `--all --heap 24G` | 32,780 s, two launches of 14,879.5 and 16,140.2 s | 33 family fixtures (1,644 records) and `proven.py` (1,564 verdicts over 437 layouts, 1,102,833 bytes) |
+| `seeded.py` | 5.8, 6.4 and 6.0 s of server | nothing here: `hopper_run` as committed with 4 UUIDs masked, `lifts` and `farms` byte for byte |
+
+Its acceptance found five fields its list had not named, and the owner
+accepted both kinds the same day, so the list now names them: a chance
+record's `wake_changes`, which four NightLights twins at midnight moved
+with their trace, as in the `--all` of 2026-12-01; and `PLAYED` gaining
+an entry a self-test alone teaches, nether wart's `age` from
+`bench.grow_until_state`, since `played_union` takes every passing record,
+the bench's among them. A self-test that grows, places or plays a block no
+machine does teaches the shipped play table that block; say so in its
+design, since every machine then treats that property as play.
 
 ## The signal model's probe: `probe_redstone.py`
 

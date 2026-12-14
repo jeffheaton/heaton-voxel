@@ -49,6 +49,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -61,6 +62,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -77,6 +79,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestMainUtil;
 import net.minecraft.gametest.framework.TestFunctionLoader;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -88,10 +93,41 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.EntitySpawnRequest;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.raid.Raid;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.server.commands.FillBiomeCommand;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.structures.NetherFortressPieces;
+import net.minecraft.util.random.Weighted;
+import com.mojang.datafixers.util.Either;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.Holder;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
@@ -99,6 +135,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -322,6 +359,11 @@ public class Bench {
             } else {
                 total = totals.getOrDefault(item.getAsString(), 0);
             }
+            if (!asked.has("count")) {
+                // H1 (D4): a range where the condition names no count.
+                return (!asked.has("at_least") || total >= asked.get("at_least").getAsInt())
+                        && (!asked.has("at_most") || total <= asked.get("at_most").getAsInt());
+            }
             return total == asked.get("count").getAsInt();
         }
 
@@ -424,13 +466,36 @@ public class Bench {
     //
     // What it does: once a game tick, every cell of the box in y, z, x
     // order whose state isRandomlyTicking is handed state.randomTick(level,
-    // pos, level.getRandom()) -- the block's own random tick, never a
-    // fluid's, so water and lava are not ticked. A growth begun at tick t
+    // pos, level.getRandom()) -- the block's own random tick. A liquid
+    // block is such a block: LiquidBlock.isRandomlyTicking and randomTick
+    // hand on to its FluidState (javap 26.4), so a lava block, source or
+    // flow, is ticked here through LavaFluid.randomTick, once a call (the
+    // spike's X12 lights fire with it). Water has no random tick:
+    // WaterFluid and FlowingFluid do not override Fluid.randomTick, which
+    // returns. The game's own tick also hands a picked cell's FluidState a
+    // random tick of its own after the block's (ServerLevel.tickChunk,
+    // 203-218 and 221-245, javap 26.4), which this op does not: a picked
+    // lava block gets two there and one here, and the fluid of a
+    // waterlogged block none here, which loses nothing while lava is the
+    // one fluid that ticks and no block holds it. A growth begun at tick t
     // ticks the box at every tick after t, before what the driver samples
     // there, and ends at t + ticks, as a wait of ticks ends: ticks - 1
     // random ticks in all. With an until, it ends sooner, in the first tick
     // its until cell holds that block, read after the box was ticked.
-    record Growth(List<BlockPos> cells, long end, BlockPos until, String block) {
+    //
+    // S2 (D14): an until may name props beside its block, each property at
+    // the value named, as a condition's props are; the growth then ends in
+    // the first tick its cell holds that block with every one of them, by
+    // the test a condition gets (Execution.holds). withProps is that until,
+    // null where it names no props: every growth a committed case starts,
+    // since protocol 2's check refused any key of an until but at and block
+    // until H1, so the four-argument form, and the tick's last statement,
+    // are what they were.
+    record Growth(List<BlockPos> cells, long end, BlockPos until, String block, JsonObject withProps) {
+        Growth(List<BlockPos> cells, long end, BlockPos until, String block) {
+            this(cells, end, until, block, null);
+        }
+
         // The cells of an absolute box, in y, z, x order.
         static List<BlockPos> box(BlockPos low, BlockPos high) {
             List<BlockPos> cells = new ArrayList<>();
@@ -456,6 +521,9 @@ public class Bench {
                     state.randomTick(level, pos, level.getRandom());
                 }
             }
+            if (withProps != null) {
+                return until != null && Execution.holds(level.getBlockState(until), withProps);
+            }
             return until != null
                     && BuiltInRegistries.BLOCK.getKey(level.getBlockState(until).getBlock()).toString().equals(block);
         }
@@ -464,6 +532,47 @@ public class Bench {
         // ones that are over taken out.
         static void due(ServerLevel level, List<Growth> growths, long now) {
             growths.removeIf(growth -> growth.tick(level, now));
+        }
+
+        // S2 (D14): the props an until names beside its block: an object of
+        // at least one property, each a string, a property the block's own
+        // state definition has (StateDefinition.getProperty) and a value it
+        // takes by its own name of it (ownName: Property.getValue, then
+        // Property.getName of what it read, javap 26.4). An until that could never
+        // hold would run its growth out to its ticks without a word, so it
+        // is refused by name.
+        static void props(String block, JsonElement element, String what) {
+            if (element == null || !element.isJsonObject() || element.getAsJsonObject().size() == 0) {
+                throw new IllegalArgumentException(what + ": an until's props is " + element
+                        + ", not an object of one or more properties");
+            }
+            var definition = BuiltInRegistries.BLOCK.getValue(Identifier.parse(block)).getStateDefinition();
+            for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+                JsonElement value = entry.getValue();
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException(what + ": props " + entry.getKey() + " is " + value
+                            + ", not a string");
+                }
+                Property<?> property = definition.getProperty(entry.getKey());
+                if (property == null) {
+                    throw new IllegalArgumentException(what + ": " + block + " has no property " + entry.getKey());
+                }
+                if (!ownName(property, value.getAsString())) {
+                    throw new IllegalArgumentException(what + ": " + block + "'s " + entry.getKey()
+                            + " takes no value " + value.getAsString() + " by that name");
+                }
+            }
+        }
+
+        // Whether a property takes a value by its own name of it. Its
+        // getValue reads more spellings than its getName writes
+        // (IntegerProperty.getValue is Integer.parseInt and a range test,
+        // javap 26.4, so "03" and "+3" are 3), while a growth's until ends
+        // by comparing names (Execution.holds), so a value given in another
+        // spelling would never hold.
+        static <T extends Comparable<T>> boolean ownName(Property<T> property, String given) {
+            Optional<T> parsed = property.getValue(given);
+            return parsed.isPresent() && property.getName(parsed.get()).equals(given);
         }
 
         // A block a growth's until names: one BuiltInRegistries.BLOCK holds,
@@ -780,12 +889,121 @@ public class Bench {
                             BlockPos.ZERO));
                     events.add(event);
                 }
+                case "spawn_abs" -> {
+                    // Protocol 2's spawn at absolute cells (rule 4: one
+                    // implementation an op, Copies.spawnAt): "type", "at",
+                    // and "nbt", "count" (1 to 64), "finalize", "free_will"
+                    // and "rebase" as spawn takes them, rebase.pos adding
+                    // nothing, since the cells are the world's. What explodes
+                    // is refused: protocol 1 has no fuse guard. The event:
+                    // the UUIDs made, what failed and why.
+                    String type = Execution.string(step, "type");
+                    Identifier id = Identifier.tryParse(type);
+                    // A whole id, as spawn asks: a bare one would miss the
+                    // explosive list and the player test below.
+                    if (id == null || !id.toString().equals(type)) {
+                        throw new IllegalArgumentException("spawn_abs: type " + type + ": not a whole id");
+                    }
+                    if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)
+                            || type.equals("minecraft:player")) {
+                        throw new IllegalArgumentException("spawn_abs: no entity type " + type + " it spawns");
+                    }
+                    CompoundTag tag;
+                    try {
+                        tag = step.has("nbt") ? TagParser.parseCompoundFully(Execution.string(step, "nbt"))
+                                : new CompoundTag();
+                    } catch (com.mojang.brigadier.exceptions.CommandSyntaxException error) {
+                        throw new IllegalArgumentException("spawn_abs: nbt: " + error.getMessage());
+                    }
+                    tag.putString("id", type);
+                    List<String> explosives = new ArrayList<>();
+                    Copies.explosiveEntities(tag, explosives, "spawn_abs");
+                    if (!explosives.isEmpty()) {
+                        throw new IllegalArgumentException("spawn_abs: " + new TreeSet<>(explosives)
+                                + " explode, and protocol 1 has no fuse guard");
+                    }
+                    int count = Execution.integer(step, "count", 1, 64, 1);
+                    boolean finalize = Copies.flag(step, "finalize");
+                    boolean freeWill = !step.has("free_will") || Copies.flag(step, "free_will");
+                    JsonObject rebase = step.has("rebase") ? Execution.object(step.get("rebase"), "rebase")
+                            : new JsonObject();
+                    BlockPos at = relative(step, "at");
+                    JsonObject event = event(tick, op);
+                    event.add("at", step.get("at"));
+                    event.addProperty("type", type);
+                    event.addProperty("free_will", freeWill);
+                    event.addProperty("finalize", finalize);
+                    JsonArray uuids = new JsonArray();
+                    JsonArray failed = new JsonArray();
+                    for (int i = 0; i < count; i++) {
+                        Copies.Spawned spawned = Copies.spawnAt(level, at, step, BlockPos.ZERO, finalize, freeWill,
+                                rebase);
+                        if (spawned.entity() == null) {
+                            failed.add(spawned.why());
+                        } else {
+                            uuids.add(spawned.entity().getUUID().toString());
+                        }
+                    }
+                    event.add("uuids", uuids);
+                    if (!failed.isEmpty()) {
+                        event.add("failed", failed);
+                    }
+                    events.add(event);
+                }
+                case "discard_abs" -> {
+                    // Protocol 2's discard at absolute cells (rule 4,
+                    // Copies.discardAll): every live entity but a player of
+                    // "type" whose box meets the box "from" "to", passing
+                    // "where", discarded; the event counts them by type and
+                    // lists their UUIDs.
+                    Copies.absFilter(step, op);
+                    List<Entity> found = Copies.absMatching(level, step);
+                    JsonObject event = event(tick, op);
+                    event.add("from", step.get("from"));
+                    event.add("to", step.get("to"));
+                    Copies.describeAbs(found, event);
+                    Copies.discardAll(found);
+                    events.add(event);
+                }
+                case "hurt_abs" -> {
+                    // Protocol 2's hurt at absolute cells (rule 4,
+                    // Copies.hurtAll): the same filter as discard_abs, an
+                    // "amount", and "by" a player (the last player_abs stood),
+                    // a fall or the generic source.
+                    Copies.absFilter(step, op);
+                    JsonElement amount = step.get("amount");
+                    if (amount == null || !amount.isJsonPrimitive() || !amount.getAsJsonPrimitive().isNumber()
+                            || amount.getAsDouble() < 0) {
+                        throw new IllegalArgumentException("hurt_abs: amount is " + amount + ", not a number");
+                    }
+                    String by = Execution.string(step, "by");
+                    if (!by.equals("player") && !by.equals("fall") && !by.equals("generic")) {
+                        throw new IllegalArgumentException("hurt_abs: by is " + by + ", not player, fall or generic");
+                    }
+                    ServerPlayer player = null;
+                    if (by.equals("player")) {
+                        for (ServerPlayer stood : players) {
+                            if (!stood.isRemoved()) {
+                                player = stood;
+                            }
+                        }
+                        if (player == null) {
+                            throw new IllegalArgumentException("hurt_abs: by a player, and no player_abs stands");
+                        }
+                    }
+                    JsonObject event = event(tick, op);
+                    event.add("from", step.get("from"));
+                    event.add("to", step.get("to"));
+                    event.add("hits", Copies.hurtAll(level, Copies.absMatching(level, step),
+                            Copies.damage(level, by, player), amount.getAsFloat(), entity -> null));
+                    events.add(event);
+                }
                 case "spawn_watch" -> spawnWatch(tick, step);
                 case "random_tick_abs" -> {
                     // Protocol 2's random_tick at absolute cells, for a
                     // world this library wrote (see Growth): from the next
                     // tick, the box from "from" to "to" ticked once a tick,
-                    // before the samplers, for "ticks" (1 to 72000), or
+                    // before the samplers, for "ticks" (1 to MAX_TICKS), or
                     // until the cell "until" {at, block} holds that block.
                     // The run does not end while it runs.
                     BlockPos from = relative(step, "from");
@@ -794,9 +1012,10 @@ public class Bench {
                         throw new IllegalArgumentException("random_tick_abs: the box from " + step.get("from")
                                 + " to " + step.get("to") + " runs backward");
                     }
-                    long ticks = Execution.integer(step.get("ticks"), "ticks", 1, 72000);
+                    long ticks = Execution.integer(step.get("ticks"), "ticks", 1, Execution.MAX_TICKS);
                     BlockPos until = null;
                     String block = null;
+                    JsonObject withProps = null;
                     JsonObject event = event(tick, op);
                     event.add("from", step.get("from"));
                     event.add("to", step.get("to"));
@@ -805,9 +1024,15 @@ public class Bench {
                         JsonObject asked = Execution.object(step.get("until"), "until");
                         until = relative(asked, "at");
                         block = Growth.block(Execution.string(asked, "block"), "random_tick_abs");
+                        // S2 (D14): props beside the block, as protocol 2's
+                        // until takes them.
+                        if (asked.has("props")) {
+                            Growth.props(block, asked.get("props"), "random_tick_abs");
+                            withProps = asked;
+                        }
                         event.add("until", asked);
                     }
-                    growths.add(new Growth(Growth.box(from, to), tick + ticks, until, block));
+                    growths.add(new Growth(Growth.box(from, to), tick + ticks, until, block, withProps));
                     events.add(event);
                 }
                 default -> throw new IllegalArgumentException("unknown step " + op);
@@ -1126,12 +1351,30 @@ public class Bench {
     //   still      {timeout}                     holds until the box reads still twice
     //                                            running, or until timeout ticks after
     //                                            the copy's last stimulus (see still())
-    //   random_tick {from, to, ticks, until: {at, block}}
+    //   random_tick {from, to, ticks, until: {at, block, props}}
     //                                            the box random-ticked once a tick from
     //                                            the next call, before the samples, for
-    //                                            ticks (1 to 72000), or until the until
-    //                                            cell holds that block, in the
-    //                                            background (see Growth)
+    //                                            ticks (1 to 240000), or until the until
+    //                                            cell holds that block, with each
+    //                                            property props names (H1, optional) at
+    //                                            its value, in the background (see
+    //                                            Growth)
+    //
+    // H1 added twelve more, each refused without the plan field it needs
+    // (needsEntities, and the explosive lists): spawn, player, hurt,
+    // use_item, ride, effect, raid, place, biome, structure, count and
+    // discard, each documented at its method; and to protocol 1, spawn_abs,
+    // discard_abs and hurt_abs. An input's plan fields, "entities", "reach",
+    // "explosive" and "clock", are read by readPlan; an input that names
+    // none runs as it did before them. Every tick bound is MAX_TICKS.
+    //
+    // H1's second segment added no op, only fields, each refused without
+    // the plan field it needs: a still's "entities" (the types that must
+    // rest too, see stillEntities), a wait_until's or record's "entity" (a
+    // keyed entity's items, see recordEntity), a record's "fluid" (the
+    // fluid state at its cell), an until's "props"; the per-call escape
+    // guard under "entities" (see escapes), and the clock's turns under
+    // "clock" (see myTurn).
     //
     // A condition names a cell, "at", and asks any of "props" (each property
     // at the value named), "block" (the block's id) and "holds": {"item",
@@ -1145,11 +1388,26 @@ public class Bench {
     // (see Contents.item), and a box's corners are cells of the structure's
     // box, from no higher than to on any axis.
     //
-    // use, press, pulse, drop, put, time and random_tick are stimuli: each
-    // copy's last stimulus becomes that tick, and a wait_until, watch or
-    // still counts its window from it. A use or press that finds no lever or
-    // button, a pulse at a block entity, and a put a player could not make
-    // are recorded as not done: the machine's failure, never the harness's.
+    // use, press, pulse, drop, put, time and random_tick are stimuli, and of
+    // H1's ops spawn, hurt, use_item, ride, effect, raid, place, biome,
+    // structure and discard (player and count are not): each copy's last stimulus
+    // becomes that tick, and a wait_until, watch or still counts its window
+    // from it, but where its "window" says "step", or where a wait_until's
+    // or watch's condition asks "entities" or "clock" and it names no
+    // window: those count from the step (see windowFromStep). biome and
+    // structure set the last stimulus here though scenario.STIMULI, the
+    // steps that work a machine, does not name Biome or Structure: they
+    // are setup (scenario._SETUP), which _at_rest_rule holds before the
+    // wake outside the bench, so there a window they start is one that
+    // follows the wake with no stimulus between, counted from the last
+    // setup or time step as it would be from a time step alone; and
+    // probe_machines' judge sets its last stimulus at each of the two as
+    // this does, so an event's since and the judge's origin agree, in the
+    // bench too. Left so on purpose: a change to either side moves the
+    // other (tests/test_bench_driver.py's SetupStimulusTests). A use or press
+    // that finds no lever or button, a pulse at a block entity, and a put a
+    // player could not make are recorded as not done: the machine's
+    // failure, never the harness's.
     // A random_tick is each copy's own: its until is read in that copy, and
     // ends that copy's ticking alone. It runs in the driver's call, after
     // the level's whole tick, where the game's own random ticks fall between
@@ -1157,8 +1415,7 @@ public class Bench {
     // execution does not end while one runs. A windowed step after it is
     // the execution's, as every step is: it ends when every copy has met it
     // or run out its window, and the next step begins for all of them
-    // together. spawn and player are reserved for the phases that bring
-    // them.
+    // together.
     //
     // The result, out/<id>#<run>.json, compact and written whole: a header
     // (protocol, id, run, mode, game, data_version, features, disabled,
@@ -1254,9 +1511,15 @@ public class Bench {
         // nearer than this could meet a token's barriers or its clearing.
         static final int GRID_CLEARANCE = 256;
 
-        // The ops a later phase brings, and the phase.
-        static final Map<String, String> RESERVED = Map.of(
-                "spawn", "4", "player", "5");
+        // The longest any step may run or wait, in game ticks: every tick
+        // bound a step is checked against, of both protocols, ten in-game
+        // days. It was 72000 in each place before H1 made it one constant,
+        // and a wait was unbounded.
+        static final int MAX_TICKS = 240000;
+
+        // The ops a later phase brings, and the phase. H1 built the two the
+        // driver once reserved, spawn and player, so nothing is reserved.
+        static final Map<String, String> RESERVED = Map.of();
 
         static final Comparator<Long> CHUNK_ORDER = Comparator
                 .comparingInt((Long chunk) -> ChunkPos.getX(chunk))
@@ -1372,6 +1635,25 @@ public class Bench {
 
         abstract void call(long tick);
 
+        // H1's three hooks, each called by finish() and each nothing here,
+        // so the calibration, the sweeps and the level stage's execution
+        // (LevelStage.Asks) run nothing new. Copies overrides all three, each
+        // override's first statement the plan field it runs under.
+        //
+        // sweep(): what the execution's copies made, taken away as it ends,
+        // before complete().
+        void sweep() {
+        }
+
+        // stampClock(): the clock on every event not yet stamped.
+        void stampClock() {
+        }
+
+        // handOn(): the clock's turn handed to the next execution of the
+        // input, after everything else, whatever ended this one.
+        void handOn() {
+        }
+
         // What the mode adds to the result as it ends.
         abstract void complete();
 
@@ -1404,7 +1686,13 @@ public class Bench {
 
         // What the batch's test environment left in the level: every game
         // rule off its default, the clock and the weather. An environment
-        // that did not apply shows here, never in a machine's trace.
+        // that did not apply shows here, never in a machine's trace. The
+        // clock is the overworld's, the one the environment sets
+        // (TestEnvironmentDefinition$ClockTime through the server's
+        // clockManager), read by Level.getOverworldClockTime in any
+        // dimension: getDefaultClockTime reads the level's own dimension
+        // type's clock, which the nether has none of, and answers 0 there
+        // (Optional.orElse(0), javap 26.4).
         JsonObject environment() {
             JsonObject json = new JsonObject();
             try {
@@ -1419,7 +1707,7 @@ public class Bench {
                 JsonObject values = new JsonObject();
                 changed.forEach(values::addProperty);
                 json.add("rules", values);
-                json.addProperty("clock", level.getDefaultClockTime());
+                json.addProperty("clock", level.getOverworldClockTime());
                 json.addProperty("raining", level.isRaining());
                 json.addProperty("thundering", level.isThundering());
             } catch (Throwable error) {
@@ -1498,24 +1786,46 @@ public class Bench {
             }
             finished = true;
             try {
-                complete();
-            } catch (Throwable error) {
-                error.printStackTrace();
-                fault("driver error: " + error);
+                // The end sweep and the clock's last stamp, before the result
+                // is composed and in a try of their own, so an execution
+                // ended by a fault sweeps too. Nothing for any execution but
+                // a Copies planned for them.
+                try {
+                    sweep();
+                    stampClock();
+                } catch (Throwable error) {
+                    error.printStackTrace();
+                    fault("driver error: " + error);
+                }
+                try {
+                    complete();
+                } catch (Throwable error) {
+                    error.printStackTrace();
+                    fault("driver error: " + error);
+                }
+                if (!result.has("faults")) {
+                    result.add("faults", faults);
+                }
+                Path file = out.resolve(input.id + "#" + run + ".json");
+                Path partial = out.resolve(input.id + "#" + run + ".json.partial");
+                try {
+                    Files.writeString(partial, COMPACT.toJson(result), StandardCharsets.UTF_8);
+                    Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException error) {
+                    // No result file is the harness fault the Python side names.
+                    error.printStackTrace();
+                }
+                release();
+            } finally {
+                // The clock's turn goes on whatever ended the execution, a
+                // fault before placement among it. Nothing but for a Copies
+                // planned "clock".
+                try {
+                    handOn();
+                } catch (Throwable error) {
+                    error.printStackTrace();
+                }
             }
-            if (!result.has("faults")) {
-                result.add("faults", faults);
-            }
-            Path file = out.resolve(input.id + "#" + run + ".json");
-            Path partial = out.resolve(input.id + "#" + run + ".json.partial");
-            try {
-                Files.writeString(partial, COMPACT.toJson(result), StandardCharsets.UTF_8);
-                Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException error) {
-                // No result file is the harness fault the Python side names.
-                error.printStackTrace();
-            }
-            release();
         }
 
         // The runner's own readiness test for a test's chunks, and what a
@@ -1972,7 +2282,7 @@ public class Bench {
         final List<Long> waiting = new ArrayList<>();
         final List<Long> boxChunks = new ArrayList<>();
         final List<Pulse> pulses = new ArrayList<>();
-        final List<Sampler> samplers = new ArrayList<>();
+        final List<Sampled> samplers = new ArrayList<>();
         final List<Growth> growths = new ArrayList<>();
         final JsonObject awaited = new JsonObject();
         boolean placed;
@@ -1981,8 +2291,77 @@ public class Bench {
         Hold hold;
         int overdue;
 
+        // ---- H1: the plan fields, each off unless the input names it. Every
+        // statement H1 added runs under one of them, under the case of an op
+        // no committed case names, or under a has() test of a field no
+        // committed step carries, so an input that names none is read, run
+        // and recorded exactly as before.
+        //
+        //   "entities": true   placed entities keyed, the escape list and
+        //                      the end sweep of everything the copy keyed
+        //                      or made
+        //   "reach": 0..192    cells past the structure's box, each way in x
+        //                      and z and up, and min(reach, 4) down, that an
+        //                      entity box, a biome box, a place, spawn or
+        //                      player cell may name; the chunks under it are
+        //                      forced and awaited with the copy's own
+        //   "explosive": true  the level-wide fuse guard every tick, and
+        //                      primed TNT swept at the end; refused without
+        //                      "entities", since a charge is an entity and
+        //                      the sweep that takes it is the entity sweep
+        //   "clock": true      every event's "detail" carries the clock and
+        //                      the game time, and the input's executions
+        //                      take turns
+        boolean planEntities;
+        int reach;
+        // The index of the step check() is reading, under "clock" only (the
+        // time rule).
+        int checking;
+        boolean explosive;
+        boolean planClock;
+
+        // The executions planned explosive that have placed and not ended,
+        // by level, and the game time each level's fuse guard last scanned
+        // at: one scan a level a game tick, whichever execution comes first
+        // (a batch's executions share their level).
+        static final Map<ServerLevel, List<Copies>> EXPLOSIVE = new IdentityHashMap<>();
+        static final Map<ServerLevel, Long> FUSE_SCANNED = new IdentityHashMap<>();
+
         Copies(Input input, GameTestHelper helper, Path out, int run) {
             super(input, helper, out, run);
+        }
+
+        static boolean flag(JsonObject json, String key) {
+            JsonElement element = json.get(key);
+            if (element == null) {
+                return false;
+            }
+            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+                throw new IllegalArgumentException(key + " is " + element + ", not true or false");
+            }
+            return element.getAsBoolean();
+        }
+
+        void readPlan(JsonObject json) {
+            // Read whole before any is set: a refused plan leaves every field
+            // false, so finish()'s hooks do nothing for it (no level-wide TNT
+            // sweep for an input that was never placed).
+            boolean entities = flag(json, "entities");
+            int planReach = integer(json, "reach", 0, 192, 0);
+            boolean explodes = flag(json, "explosive");
+            boolean clock = flag(json, "clock");
+            if (explodes && !entities) {
+                throw new IllegalArgumentException("explosive is true and entities is not: a charge is an entity, "
+                        + "and only the entity sweep takes it");
+            }
+            planEntities = entities;
+            reach = planReach;
+            explosive = explodes;
+            planClock = clock;
+            // S2 (D15): the run joins its input's turns, under "clock" only.
+            if (planClock) {
+                TURNS.computeIfAbsent(input.id, id -> new TreeSet<>()).add(run);
+            }
         }
 
         @Override
@@ -2006,6 +2385,13 @@ public class Bench {
             for (JsonElement stand : stands) {
                 int[] at = cell(stand, "a player's cell");
                 needed.add(ChunkPos.pack(at[0] >> 4, at[2] >> 4));
+            }
+            // H1: the chunks under each copy's reach, forced and awaited with
+            // its own. At reach 0 the list is the loop's above, as it was.
+            if (reach > 0) {
+                for (Copy copy : copies) {
+                    needed.addAll(copy.reachChunks);
+                }
             }
             boxChunks.addAll(under);
             for (long chunk : needed) {
@@ -2031,6 +2417,7 @@ public class Bench {
             volume = sizeX * sizeY * sizeZ;
             margin = integer(json, "margin", 0, 64, 1);
             awaitSeconds = number(json, "await_seconds", 300.0);
+            readPlan(json);
             String structure = string(json, "structure");
             JsonArray runs = list(json, "runs");
             if (run > runs.size()) {
@@ -2050,6 +2437,9 @@ public class Bench {
             for (int i = 0; i < given.size(); i++) {
                 try {
                     JsonObject step = object(given.get(i), "the step");
+                    if (planClock) {
+                        checking = i;
+                    }
                     check(step);
                     steps.add(step);
                 } catch (IllegalArgumentException error) {
@@ -2063,6 +2453,17 @@ public class Bench {
                 fault("structure " + structure + ": not in the data pack");
             } else {
                 template = found.get();
+                // H1: what explodes in the template, held to "explosive", is
+                // asked only of an input planned "entities" or "explosive";
+                // for every other input Python refuses an explosive layout
+                // before any launch, so no unplanned input runs this.
+                if (planEntities || explosive) {
+                    try {
+                        checkTemplate(template);
+                    } catch (IllegalArgumentException error) {
+                        fault("structure " + structure + ": " + error.getMessage());
+                    }
+                }
                 Vec3i actual = template.getSize();
                 if (actual.getX() != sizeX || actual.getY() != sizeY || actual.getZ() != sizeZ) {
                     fault("structure " + structure + " is " + actual.getX() + " x " + actual.getY() + " x "
@@ -2088,27 +2489,102 @@ public class Bench {
             if (RESERVED.containsKey(op)) {
                 throw new IllegalArgumentException("op " + op + ": reserved for phase " + RESERVED.get(op));
             }
+            String needs = needsEntities(step, op);
+            if (needs != null && !planEntities) {
+                throw new IllegalArgumentException(needs + ": only under \"entities\": true, which keys what the "
+                        + "copy placed and sweeps what the case made");
+            }
             switch (op) {
                 case "snapshot" -> {
                     String name = string(step, "name");
                     if (name.isEmpty() || name.equals("_placed")) {
                         throw new IllegalArgumentException("snapshot \"" + name + "\": the name is not one a step takes");
                     }
+                    if (step.has("entities")) {
+                        snapshotEntities(step.get("entities"));
+                    }
                 }
-                case "wake" -> integer(step, "settle", 0, 72000, 20);
-                case "record", "use", "press" -> inside(step.get("at"));
+                case "wake" -> integer(step, "settle", 0, MAX_TICKS, 20);
+                case "record" -> {
+                    if (extraRecord(step)) {
+                        checkExtraRecord(step);
+                    } else if (step.has("entity")) {
+                        checkEntityRecord(step);
+                    } else {
+                        inside(step.get("at"));
+                    }
+                }
+                case "use", "press" -> inside(step.get("at"));
+                case "spawn" -> checkSpawn(step);
+                case "player" -> {
+                    if (step.has("remove")) {
+                        if (!flag(step, "remove") || step.has("at")) {
+                            throw new IllegalArgumentException("player: remove is true, and names no cell");
+                        }
+                    } else {
+                        reachable(step.get("at"), "at");
+                        // A mock player is never ticked as a player (its
+                        // Player.tick runs only from a connection's packet
+                        // listener, javap 26.4), and H1 does not tick it:
+                        // the spike's "tick" is refused by name.
+                        if (step.has("tick")) {
+                            throw new IllegalArgumentException("player: tick is not taken; a stood player is "
+                                    + "never ticked as a player");
+                        }
+                    }
+                }
+                case "hurt" -> {
+                    filter(step, false);
+                    JsonElement amount = step.get("amount");
+                    if (amount == null || !amount.isJsonPrimitive() || !amount.getAsJsonPrimitive().isNumber()
+                            || amount.getAsDouble() < 0) {
+                        throw new IllegalArgumentException("hurt: amount is " + amount + ", not a number");
+                    }
+                    String by = string(step, "by");
+                    if (!by.equals("player") && !by.equals("fall") && !by.equals("generic")) {
+                        throw new IllegalArgumentException("hurt: by is " + by + ", not player, fall or generic");
+                    }
+                }
+                case "use_item" -> {
+                    reachable(step.get("at"), "at");
+                    Contents.item(string(step, "item"), "use_item");
+                    if (EXPLOSIVE_ITEMS.contains(string(step, "item")) && !explosive) {
+                        throw new IllegalArgumentException("use_item " + string(step, "item")
+                                + ": only under \"explosive\": true");
+                    }
+                    if (step.has("face") && Direction.byName(string(step, "face")) == null) {
+                        throw new IllegalArgumentException("use_item: no such face " + step.get("face"));
+                    }
+                }
+                case "ride" -> {
+                    if (step.has("dismount")) {
+                        if (!flag(step, "dismount") || step.has("key")) {
+                            throw new IllegalArgumentException("ride: dismount is true, and names no key");
+                        }
+                    } else {
+                        string(step, "key");
+                    }
+                }
+                case "effect" -> {
+                    effect(string(step, "id"));
+                    integer(step.get("ticks"), "ticks", 1, MAX_TICKS);
+                    integer(step, "amplifier", 0, 255, 0);
+                }
+                case "raid" -> reachable(step.get("at"), "at");
                 case "wait_until" -> {
                     condition(step, false);
-                    integer(step.get("timeout"), "timeout", 0, 72000);
+                    integer(step.get("timeout"), "timeout", 0, MAX_TICKS);
+                    window(step);
                 }
                 case "watch" -> {
                     condition(object(step.get("first"), "first"), true);
                     condition(object(step.get("then"), "then"), true);
-                    integer(step.get("timeout"), "timeout", 0, 72000);
+                    integer(step.get("timeout"), "timeout", 0, MAX_TICKS);
+                    window(step);
                 }
                 case "pulse" -> {
                     inside(step.get("at"));
-                    integer(step.get("ticks"), "ticks", 1, 72000);
+                    integer(step.get("ticks"), "ticks", 1, MAX_TICKS);
                 }
                 case "drop" -> {
                     inside(step.get("at"));
@@ -2124,32 +2600,73 @@ public class Bench {
                 case "loose" -> box(step);
                 case "random_tick" -> {
                     box(step);
-                    integer(step.get("ticks"), "ticks", 1, 72000);
+                    integer(step.get("ticks"), "ticks", 1, MAX_TICKS);
                     if (step.has("until")) {
                         JsonObject until = object(step.get("until"), "until");
+                        // S2 (D14): props joins at and block, a refusal
+                        // loosened; no committed until names it.
                         for (String key : until.keySet()) {
-                            if (!key.equals("at") && !key.equals("block")) {
-                                throw new IllegalArgumentException("random_tick: an until names at and block, not "
-                                        + key);
+                            if (!key.equals("at") && !key.equals("block") && !key.equals("props")) {
+                                throw new IllegalArgumentException("random_tick: an until names at, block and "
+                                        + "props, not " + key);
                             }
                         }
                         inside(until.get("at"));
                         Growth.block(string(until, "block"), "random_tick");
+                        if (until.has("props")) {
+                            Growth.props(string(until, "block"), until.get("props"), "random_tick");
+                        }
                     }
                 }
                 case "still" -> {
                     JsonElement timeout = step.get("timeout");
                     if (timeout == null || !timeout.isJsonPrimitive() || !timeout.getAsJsonPrimitive().isNumber()
                             || timeout.getAsDouble() != Math.rint(timeout.getAsDouble())
-                            || timeout.getAsDouble() < 0 || timeout.getAsDouble() > 72000) {
+                            || timeout.getAsDouble() < 0 || timeout.getAsDouble() > MAX_TICKS) {
                         throw new IllegalArgumentException("timeout is " + timeout
-                                + ", not an integer from 0 to 72000");
+                                + ", not an integer from 0 to " + MAX_TICKS);
+                    }
+                    if (step.has("entities")) {
+                        stillEntityTypes(step);
                     }
                 }
-                case "time" -> integer(step.get("time"), "time", 0, Integer.MAX_VALUE);
-                case "wait" -> integer(step.get("ticks"), "ticks", 1, Integer.MAX_VALUE);
+                case "time" -> {
+                    integer(step.get("time"), "time", 0, Integer.MAX_VALUE);
+                    // D12: helper.setTime sets the overworld's clock whatever
+                    // the level, so a time outside the overworld is refused.
+                    if (level.dimension() != Level.OVERWORLD) {
+                        throw new IllegalArgumentException("time: the case stands in "
+                                + level.dimension().identifier() + ", and time sets the overworld's clock");
+                    }
+                    // D15: under "clock": true, time only as the case's first
+                    // step, which makes the clock at placement a known number.
+                    if (planClock && checking != 0) {
+                        throw new IllegalArgumentException("time: under \"clock\": true, only as step 0");
+                    }
+                }
+                case "place" -> {
+                    reachable(step.get("at"), "at");
+                    BlockState state = blockState(string(step, "state"));
+                    String placed = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                    if (EXPLOSIVE_BLOCKS.contains(placed) && !explosive) {
+                        throw new IllegalArgumentException("place " + placed + ": only under \"explosive\": true");
+                    }
+                }
+                case "biome" -> {
+                    biome(string(step, "biome"));
+                    reachBox(step.get("in"), "in");
+                }
+                case "structure" -> {
+                    structure(string(step, "id"));
+                    reachBox(step.get("in"), "in");
+                }
+                case "wait" -> integer(step.get("ticks"), "ticks", 1, MAX_TICKS);
                 case "sample" -> {
                     string(step, "name");
+                    if (step.has("entity")) {
+                        checkEntitySample(step);
+                        break;
+                    }
                     JsonArray cells = list(step, "cells");
                     if (cells.isEmpty() || cells.size() > 64) {
                         throw new IllegalArgumentException("sample: " + cells.size() + " cells, not 1 to 64");
@@ -2157,13 +2674,519 @@ public class Bench {
                     for (JsonElement cell : cells) {
                         inside(cell);
                     }
-                    integer(step.get("every"), "every", 1, 72000);
-                    integer(step.get("ticks"), "ticks", 1, 72000);
+                    integer(step.get("every"), "every", 1, MAX_TICKS);
+                    integer(step.get("ticks"), "ticks", 1, MAX_TICKS);
                 }
+                case "count" -> {
+                    string(step, "name");
+                    filter(object(step.get("entities"), "entities"), false);
+                    if (step.has("xp")) {
+                        flag(step, "xp");
+                    }
+                }
+                case "discard" -> filter(step, false);
                 default -> throw new IllegalArgumentException("op " + op + ": no such op");
             }
             if (step.has("label")) {
                 string(step, "label");
+            }
+        }
+
+        // ---- H1: what the new steps and conditions take.
+
+        // The spike check's finding 3: what explodes, held to "explosive": true
+        // (the fuse guard, the TNT sweep, and the runner's obsidian shell).
+        // The five the check named, and three more that explode where they
+        // land or die: a ghast's fireball (LargeFireball), a wither's skull,
+        // and the ghast that shoots one. A small fireball sets fire and is
+        // not here.
+        static final Set<String> EXPLOSIVE_TYPES = Set.of("minecraft:tnt", "minecraft:tnt_minecart",
+                "minecraft:creeper", "minecraft:end_crystal", "minecraft:wither", "minecraft:fireball",
+                "minecraft:wither_skull", "minecraft:ghast");
+        // A block that primes into a PrimedTnt.
+        static final Set<String> EXPLOSIVE_BLOCKS = Set.of("minecraft:tnt");
+        // The items use_item would make one of them with.
+        static final Set<String> EXPLOSIVE_ITEMS = Set.of("minecraft:tnt", "minecraft:tnt_minecart",
+                "minecraft:end_crystal", "minecraft:creeper_spawn_egg", "minecraft:ghast_spawn_egg",
+                "minecraft:wither_spawn_egg", "minecraft:fire_charge");
+        // The shortest fuse a TNT may be made with: PrimedTnt.tick takes one
+        // off and explodes at 0 or less (javap 26.4, 66-100), and the guard
+        // takes 10 or less, so a fuse under 12 is either discarded unburned
+        // or, made where no guard runs before the level ticks, a detonation.
+        static final int SHORTEST_FUSE = 12;
+
+        // The spike check's finding 4: a TNT's or a TNT cart's fuse as its
+        // compound gives it (PrimedTnt.readAdditionalSaveData reads "fuse"
+        // as a short, 80 where absent; MinecartTNT's is an int, -1 unlit),
+        // refused under SHORTEST_FUSE.
+        static void fuseOf(String type, CompoundTag tag, String what) {
+            if (!type.equals("minecraft:tnt") && !type.equals("minecraft:tnt_minecart")) {
+                return;
+            }
+            Tag fuse = tag.get("fuse");
+            if (fuse == null) {
+                return;
+            }
+            if (!(fuse instanceof NumericTag number)) {
+                throw new IllegalArgumentException(what + ": a " + type + "'s fuse is " + fuse + ", not a number");
+            }
+            long value = number.longValue();
+            boolean lit = type.equals("minecraft:tnt") || value >= 0;
+            if (lit && value < SHORTEST_FUSE) {
+                throw new IllegalArgumentException(what + ": a " + type + " with fuse " + value + ", under "
+                        + SHORTEST_FUSE + ": it would burn out before the fuse guard could take it");
+            }
+        }
+
+        // What explodes in an entity's compound and its passengers.
+        static void explosiveEntities(CompoundTag tag, List<String> found, String what) {
+            // An id as the game reads it (EntityType.by parses it whole), so
+            // a passenger or a template entity stored bare ("creeper") is
+            // caught as its whole id.
+            Identifier parsed = Identifier.tryParse(tag.getStringOr("id", ""));
+            String id = parsed == null ? "" : parsed.toString();
+            if (EXPLOSIVE_TYPES.contains(id)) {
+                found.add(id);
+                fuseOf(id, tag, what);
+            }
+            if (tag.get("Passengers") instanceof net.minecraft.nbt.ListTag riders) {
+                for (Tag rider : riders) {
+                    if (rider instanceof CompoundTag compound) {
+                        explosiveEntities(compound, found, what);
+                    }
+                }
+            }
+        }
+
+        // The spike check's finding 3: a template holding TNT, or an entity that
+        // explodes, is refused unless the plan is explosive. The blocks by
+        // StructureTemplate.filterBlocks over the palette a placement takes,
+        // the only one a bench structure has (javap 26.4; NbtUtils
+        // .writeBlockState writes "id" in 26.4, and the saved palette's keys
+        // move with the state codec, a
+        // bare id or {id, properties} in 26.4, so the template is asked
+        // rather than its NBT), the entities off what StructureTemplate.save
+        // writes under "entities", each entry's nbt with its id; and an
+        // explosive one's lit TNT held to SHORTEST_FUSE.
+        void checkTemplate(StructureTemplate template) {
+            List<String> found = new ArrayList<>();
+            for (String id : EXPLOSIVE_BLOCKS) {
+                Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
+                int cells = template.filterBlocks(BlockPos.ZERO, new StructurePlaceSettings(), block).size();
+                if (cells > 0) {
+                    found.add(id + " (" + cells + " cells)");
+                }
+            }
+            CompoundTag saved = template.save(new CompoundTag());
+            if (saved.get("entities") instanceof net.minecraft.nbt.ListTag entities) {
+                for (Tag entity : entities) {
+                    if (entity instanceof CompoundTag info && info.get("nbt") instanceof CompoundTag nbt) {
+                        explosiveEntities(nbt, found, "structure");
+                    }
+                }
+            }
+            if (!found.isEmpty() && !explosive) {
+                throw new IllegalArgumentException("structure holds " + new TreeSet<>(found)
+                        + ": only under \"explosive\": true");
+            }
+        }
+
+        // The spike check's findings 2 and 3: a step that reads entities by key or
+        // filter, or makes them, is held to "entities": true -- with S2's
+        // three (a still naming entities, and a holds condition or a record
+        // naming a keyed entity), the list scenario.ENTITY_OPS mirrors,
+        // which tests/test_bench_driver.py holds equal to this switch. Without it the
+        // placed entities are never keyed (so a placed: key or a where.key
+        // matches nothing, and reads as gone or 0), and the end sweep never
+        // runs (so what spawn, use_item, a player or a raid made stays in the
+        // batch's level). The op that needs it, or null.
+        static String needsEntities(JsonObject step, String op) {
+            switch (op) {
+                case "count", "discard", "hurt", "ride", "spawn", "use_item", "player", "raid" -> {
+                    return "op " + op;
+                }
+                case "sample" -> {
+                    return step.has("entity") ? "an entity sample" : null;
+                }
+                case "snapshot" -> {
+                    return step.has("entities") ? "a snapshot of entities" : null;
+                }
+                case "wait_until" -> {
+                    // S2 (D4): a holds condition naming a keyed entity.
+                    return step.has("entities") ? "an entities condition"
+                            : step.has("entity") ? "an entity's items" : null;
+                }
+                case "record" -> {
+                    // S2 (D4): a record of a keyed entity's items.
+                    return step.has("entity") ? "an entity's items" : null;
+                }
+                case "still" -> {
+                    // S2 (D5): a still that also asks entities to rest.
+                    return step.has("entities") ? "a still over entities" : null;
+                }
+                case "watch" -> {
+                    for (String side : new String[] {"first", "then"}) {
+                        JsonElement asked = step.get(side);
+                        if (asked != null && asked.isJsonObject() && asked.getAsJsonObject().has("entities")) {
+                            return "an entities condition";
+                        }
+                    }
+                    return null;
+                }
+                default -> {
+                    return null;
+                }
+            }
+        }
+
+        // A wait's "window": "step" or "stimulus", where it names one.
+        static void window(JsonObject step) {
+            if (step.has("window")) {
+                String from = string(step, "window");
+                if (!from.equals("step") && !from.equals("stimulus")) {
+                    throw new IllegalArgumentException("window is " + from + ", not step or stimulus");
+                }
+            }
+        }
+
+        // A cell inside the copy's box grown by the plan's reach.
+        int[] reachable(JsonElement at, String what) {
+            int[] cell = cell(at, what);
+            int down = Math.min(reach, 4);
+            if (cell[0] < -margin - reach || cell[0] >= sizeX - margin + reach
+                    || cell[1] < -margin - down || cell[1] >= sizeY - margin + reach
+                    || cell[2] < -margin - reach || cell[2] >= sizeZ - margin + reach) {
+                throw new IllegalArgumentException(what + " " + at + " is outside the structure's box and its reach of "
+                        + reach);
+            }
+            return cell;
+        }
+
+        // A box a new step names, [x0, y0, z0, x1, y1, z1] layout-relative,
+        // inside the reach and no corner past the other.
+        int[] reachBox(JsonElement element, String what) {
+            if (element == null || !element.isJsonArray() || element.getAsJsonArray().size() != 6) {
+                throw new IllegalArgumentException(what + " is " + element + ", not six integers");
+            }
+            JsonArray array = element.getAsJsonArray();
+            JsonArray low = new JsonArray();
+            JsonArray high = new JsonArray();
+            for (int i = 0; i < 3; i++) {
+                low.add(array.get(i));
+                high.add(array.get(i + 3));
+            }
+            int[] from = reachable(low, what);
+            int[] to = reachable(high, what);
+            for (int axis = 0; axis < 3; axis++) {
+                if (from[axis] > to[axis]) {
+                    throw new IllegalArgumentException(what + " " + element + " runs backward along "
+                            + "xyz".charAt(axis));
+                }
+            }
+            return new int[] {from[0], from[1], from[2], to[0], to[1], to[2]};
+        }
+
+        // An entity type as a filter names it: an id, "#<tag>",
+        // "category:<name>" or "*".
+        static void entityType(String type) {
+            if (type.equals("*")) {
+                return;
+            }
+            if (type.startsWith("category:")) {
+                String name = type.substring("category:".length());
+                for (MobCategory category : MobCategory.values()) {
+                    if (category.getName().equals(name)) {
+                        return;
+                    }
+                }
+                throw new IllegalArgumentException("type " + type + ": no such mob category");
+            }
+            String id = type.startsWith("#") ? type.substring(1) : type;
+            Identifier parsed = Identifier.tryParse(id);
+            if (parsed == null || !parsed.toString().equals(id)) {
+                throw new IllegalArgumentException("type " + type + ": not a whole id");
+            }
+            if (!type.startsWith("#") && !BuiltInRegistries.ENTITY_TYPE.containsKey(parsed)) {
+                throw new IllegalArgumentException("type " + type + ": the game has no such entity type");
+            }
+            // The spike check's finding 2: a tag the entity-type registry does not
+            // hold matches nothing, so it would count 0 forever. Asked of
+            // the registry's bound tags (HolderGetter.get(TagKey), javap
+            // 26.4), which the server binds as it loads its data packs,
+            // before any test is read.
+            if (type.startsWith("#") && BuiltInRegistries.ENTITY_TYPE
+                    .get(TagKey.create(Registries.ENTITY_TYPE, parsed)).isEmpty()) {
+                throw new IllegalArgumentException("type " + type + ": the game has no entity type tag " + id);
+            }
+        }
+
+        // An entity filter: {type, in, where}, and as a condition one of
+        // count, at_least, at_most besides.
+        void filter(JsonObject filter, boolean condition) {
+            entityType(string(filter, "type"));
+            reachBox(filter.get("in"), "in");
+            if (filter.has("where")) {
+                JsonObject where = object(filter.get("where"), "where");
+                for (Map.Entry<String, JsonElement> entry : where.entrySet()) {
+                    switch (entry.getKey()) {
+                        case "key" -> string(where, "key");
+                        case "resting", "baby" -> flag(where, entry.getKey());
+                        case "nbt" -> {
+                            for (Map.Entry<String, JsonElement> path : object(entry.getValue(), "nbt").entrySet()) {
+                                predicate(path.getKey(), path.getValue());
+                            }
+                        }
+                        default -> throw new IllegalArgumentException("where: no such test " + entry.getKey());
+                    }
+                }
+            }
+            if (condition) {
+                if (filter.has("count")) {
+                    integer(filter.get("count"), "count", 0, 1000000);
+                    if (filter.has("at_least") || filter.has("at_most")) {
+                        throw new IllegalArgumentException("an entities condition asks count, or at_least and at_most");
+                    }
+                } else {
+                    if (!filter.has("at_least") && !filter.has("at_most")) {
+                        throw new IllegalArgumentException("an entities condition asks count, at_least or at_most");
+                    }
+                    if (filter.has("at_least")) {
+                        integer(filter.get("at_least"), "at_least", 0, 1000000);
+                    }
+                    if (filter.has("at_most")) {
+                        integer(filter.get("at_most"), "at_most", 0, 1000000);
+                    }
+                }
+            }
+        }
+
+        // An nbt test: a value, {present}, or {at_least, at_most}.
+        static void predicate(String path, JsonElement want) {
+            if (path.isEmpty()) {
+                throw new IllegalArgumentException("nbt: an empty path");
+            }
+            if (want.isJsonPrimitive()) {
+                return;
+            }
+            JsonObject test = object(want, "nbt " + path);
+            if (test.isEmpty()) {
+                throw new IllegalArgumentException("nbt " + path + ": asks nothing");
+            }
+            for (Map.Entry<String, JsonElement> entry : test.entrySet()) {
+                switch (entry.getKey()) {
+                    case "present" -> flag(test, "present");
+                    case "at_least", "at_most" -> {
+                        if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isNumber()) {
+                            throw new IllegalArgumentException("nbt " + path + ": " + entry.getKey() + " is "
+                                    + entry.getValue() + ", not a number");
+                        }
+                    }
+                    default -> throw new IllegalArgumentException("nbt " + path + ": no such test " + entry.getKey());
+                }
+            }
+        }
+
+        // A memory the live brain is asked of, by id: one
+        // BuiltInRegistries.MEMORY_MODULE_TYPE holds -- a defaulted registry,
+        // so an id it lacks is refused, never read as its default.
+        static MemoryModuleType<?> memory(String id) {
+            Identifier parsed = Identifier.tryParse(id);
+            if (parsed == null || !BuiltInRegistries.MEMORY_MODULE_TYPE.containsKey(parsed)) {
+                throw new IllegalArgumentException("brain: the game has no memory " + id);
+            }
+            return BuiltInRegistries.MEMORY_MODULE_TYPE.getValue(parsed);
+        }
+
+        static List<MemoryModuleType<?>> memories(JsonObject json) {
+            List<MemoryModuleType<?>> memories = new ArrayList<>();
+            if (json.has("brain")) {
+                for (JsonElement id : list(json, "brain")) {
+                    memories.add(memory(id.getAsString()));
+                }
+            }
+            return memories;
+        }
+
+        // A snapshot's entities: true, or {nbt: [paths], brain: [ids]}.
+        static void snapshotEntities(JsonElement element) {
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean()) {
+                return;
+            }
+            JsonObject asked = object(element, "entities");
+            for (String key : asked.keySet()) {
+                if (!key.equals("nbt") && !key.equals("brain")) {
+                    throw new IllegalArgumentException("snapshot entities: asks nbt and brain, not " + key);
+                }
+            }
+            if (asked.has("nbt")) {
+                for (JsonElement path : list(asked, "nbt")) {
+                    if (!path.isJsonPrimitive() || path.getAsString().isEmpty()) {
+                        throw new IllegalArgumentException("snapshot entities: an nbt path is " + path);
+                    }
+                }
+            }
+            memories(asked);
+        }
+
+        // The extra reads a record step may name, at most one; a record step
+        // naming none is read as before. Each has a self-test and a twin in
+        // the bench's family. The spike's "poi" and "spawning" reads had
+        // neither, and H1 cut them. S2 (D10) adds "fluid": the fluid at a
+        // cell, its id, amount and whether it is a source.
+        static final List<String> EXTRA_READS = List.of("player", "raid", "mobs", "biome", "fluid");
+
+        // S2 (D4): {label, entity: key}, a record of what a keyed entity
+        // holds, in place of a cell; nothing else.
+        static void checkEntityRecord(JsonObject step) {
+            for (String key : step.keySet()) {
+                if (!key.equals("op") && !key.equals("label") && !key.equals("entity")) {
+                    throw new IllegalArgumentException("record entity: names no " + key);
+                }
+            }
+            string(step, "entity");
+        }
+
+        // S2 (D5): a still's entities, one to 64 entity types as a filter
+        // names them (an id, "#<tag>", "category:<name>" or "*").
+        static void stillEntityTypes(JsonObject step) {
+            JsonArray types = list(step, "entities");
+            if (types.isEmpty() || types.size() > 64) {
+                throw new IllegalArgumentException("still: " + types.size() + " entity types, not 1 to 64");
+            }
+            for (JsonElement type : types) {
+                if (!type.isJsonPrimitive() || !type.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("still: an entity type is " + type + ", not a string");
+                }
+                entityType(type.getAsString());
+            }
+        }
+
+        static boolean extraRecord(JsonObject step) {
+            for (String read : EXTRA_READS) {
+                if (step.has(read)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void checkExtraRecord(JsonObject step) {
+            String read = null;
+            for (String key : step.keySet()) {
+                if (EXTRA_READS.contains(key)) {
+                    if (read != null) {
+                        throw new IllegalArgumentException("record: reads " + read + " or " + key + ", not both");
+                    }
+                    read = key;
+                } else if (!key.equals("op") && !key.equals("name") && !key.equals("label") && !key.equals("at")) {
+                    throw new IllegalArgumentException("record " + read + ": names no " + key);
+                }
+            }
+            string(step, "name");
+            if (read.equals("mobs")) {
+                category(string(step, "mobs"));
+            } else if (!flag(step, read)) {
+                throw new IllegalArgumentException("record: " + read + " is false, which reads nothing");
+            }
+            if (read.equals("player")) {
+                if (step.has("at")) {
+                    throw new IllegalArgumentException("record player: names no cell");
+                }
+            } else {
+                reachable(step.get("at"), "at");
+            }
+        }
+
+        // D6: {name, type, at, nbt, count, finalize, free_will, rebase:
+        // {time: [paths], pos: [paths]}}. A name is a step's once.
+        final Set<String> spawnNames = new java.util.HashSet<>();
+
+        void checkSpawn(JsonObject step) {
+            String name = string(step, "name");
+            if (name.isEmpty() || name.contains(":") || !spawnNames.add(name)) {
+                throw new IllegalArgumentException("spawn \"" + name + "\": empty, holding a colon, or named twice");
+            }
+            String type = string(step, "type");
+            Identifier id = Identifier.tryParse(type);
+            // A whole id, as entityType() asks of a filter: a bare one
+            // ("creeper") parses and is in the registry, and would miss
+            // EXPLOSIVE_TYPES, which holds whole ids.
+            if (id == null || !id.toString().equals(type)) {
+                throw new IllegalArgumentException("spawn: type " + type + ": not a whole id");
+            }
+            if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
+                throw new IllegalArgumentException("spawn: the game has no entity type " + type);
+            }
+            if (type.equals("minecraft:player")) {
+                throw new IllegalArgumentException("spawn: a player is stood by the player step");
+            }
+            reachable(step.get("at"), "at");
+            CompoundTag tag = new CompoundTag();
+            if (step.has("nbt")) {
+                try {
+                    tag = TagParser.parseCompoundFully(string(step, "nbt"));
+                } catch (com.mojang.brigadier.exceptions.CommandSyntaxException error) {
+                    throw new IllegalArgumentException("spawn: nbt: " + error.getMessage());
+                }
+            }
+            // The spike check's findings 3 and 4: what explodes only under
+            // "explosive": true, and no TNT lit shorter than the guard reads.
+            tag.putString("id", type);
+            List<String> explosives = new ArrayList<>();
+            explosiveEntities(tag, explosives, "spawn " + name);
+            if (!explosives.isEmpty() && !explosive) {
+                throw new IllegalArgumentException("spawn " + name + ": " + new TreeSet<>(explosives)
+                        + " only under \"explosive\": true");
+            }
+            integer(step, "count", 1, 64, 1);
+            if (step.has("finalize")) {
+                flag(step, "finalize");
+            }
+            if (step.has("free_will")) {
+                flag(step, "free_will");
+            }
+            if (step.has("rebase")) {
+                JsonObject rebase = object(step.get("rebase"), "rebase");
+                for (Map.Entry<String, JsonElement> entry : rebase.entrySet()) {
+                    if (!entry.getKey().equals("time") && !entry.getKey().equals("pos")) {
+                        throw new IllegalArgumentException("rebase: takes time and pos, not " + entry.getKey());
+                    }
+                    for (JsonElement path : list(rebase, entry.getKey())) {
+                        if (!path.isJsonPrimitive() || path.getAsString().isEmpty()) {
+                            throw new IllegalArgumentException("rebase " + entry.getKey() + ": a path is " + path);
+                        }
+                    }
+                }
+            }
+        }
+
+        static Holder<MobEffect> effect(String id) {
+            Identifier parsed = Identifier.tryParse(id);
+            Optional<Holder.Reference<MobEffect>> holder = parsed == null ? Optional.empty()
+                    : BuiltInRegistries.MOB_EFFECT.get(parsed);
+            if (holder.isEmpty()) {
+                throw new IllegalArgumentException("effect: the game has no effect " + id);
+            }
+            return holder.get();
+        }
+
+        // An entity sampler: {name, entity: key, ticks, every: 1, brain:
+        // [ids], flags: ["panic", "sleeping"]}.
+        static void checkEntitySample(JsonObject step) {
+            string(step, "entity");
+            integer(step, "every", 1, MAX_TICKS, 1);
+            integer(step.get("ticks"), "ticks", 1, MAX_TICKS);
+            memories(step);
+            if (step.has("flags")) {
+                for (JsonElement flag : list(step, "flags")) {
+                    String name = flag.getAsString();
+                    if (!name.equals("panic") && !name.equals("sleeping")) {
+                        throw new IllegalArgumentException("sample: no such flag " + name);
+                    }
+                }
+            }
+            if (step.has("cells")) {
+                throw new IllegalArgumentException("sample: an entity sampler names no cells");
             }
         }
 
@@ -2172,6 +3195,52 @@ public class Bench {
         // box inside it and asks what lies loose there; never both. A watch
         // asks a cell's state alone.
         void condition(JsonObject condition, boolean stateOnly) {
+            // H1: an entities condition (D3) or a clock condition (D15)
+            // names nothing else.
+            if (condition.has("entities") || condition.has("clock")) {
+                for (String key : condition.keySet()) {
+                    if (!key.equals("entities") && !key.equals("clock") && !key.equals("op")
+                            && !key.equals("timeout") && !key.equals("label") && !key.equals("window")) {
+                        throw new IllegalArgumentException("an entities or clock condition names nothing else, not "
+                                + key);
+                    }
+                }
+                if (condition.has("entities") == condition.has("clock")) {
+                    throw new IllegalArgumentException("a condition asks entities or the clock, not both");
+                }
+                if (condition.has("entities")) {
+                    filter(object(condition.get("entities"), "entities"), true);
+                } else {
+                    // A clock condition needs the plan field, refused by name
+                    // before placement (1.1): its turns and stamps run under
+                    // it alone.
+                    if (!planClock) {
+                        throw new IllegalArgumentException("a clock condition: only under \"clock\": true");
+                    }
+                    clockCondition(object(condition.get("clock"), "clock"));
+                }
+                return;
+            }
+            // S2 (D4): a holds condition naming a keyed entity in place of a
+            // cell, and nothing else.
+            if (condition.has("entity")) {
+                if (stateOnly) {
+                    throw new IllegalArgumentException("a watch asks a cell's state, not what an entity holds");
+                }
+                for (String key : condition.keySet()) {
+                    if (!Set.of("entity", "holds", "op", "timeout", "label", "window").contains(key)) {
+                        throw new IllegalArgumentException("a condition naming an entity asks holds alone, not "
+                                + key);
+                    }
+                }
+                string(condition, "entity");
+                if (!condition.has("holds")) {
+                    throw new IllegalArgumentException("a condition naming the entity " + condition.get("entity")
+                            + " asks nothing: it asks holds");
+                }
+                asked(condition.get("holds"), "holds");
+                return;
+            }
             boolean box = condition.has("from") || condition.has("to");
             if (condition.has("at") == box) {
                 throw new IllegalArgumentException("a condition names a cell (at) or a box (from, to), and this "
@@ -2228,7 +3297,32 @@ public class Bench {
             if (item != null && !item.isJsonNull()) {
                 item(item, what);
             }
+            // H1 (D4's ranges): at_least and at_most where no
+            // count is named; a count is read as before.
+            if (!asked.has("count") && (asked.has("at_least") || asked.has("at_most"))) {
+                if (asked.has("at_least")) {
+                    integer(asked.get("at_least"), what + " at_least", 0, 100000);
+                }
+                if (asked.has("at_most")) {
+                    integer(asked.get("at_most"), what + " at_most", 0, 100000);
+                }
+                return;
+            }
             integer(asked.get("count"), what + " count", 0, 100000);
+        }
+
+        // D15: {"at_least": T}, the overworld's default clock.
+        static void clockCondition(JsonObject clock) {
+            for (String key : clock.keySet()) {
+                if (!key.equals("at_least")) {
+                    throw new IllegalArgumentException("clock: asks at_least, not " + key);
+                }
+            }
+            JsonElement at = clock.get("at_least");
+            if (at == null || !at.isJsonPrimitive() || !at.getAsJsonPrimitive().isNumber()
+                    || at.getAsDouble() != Math.rint(at.getAsDouble()) || at.getAsDouble() < 0) {
+                throw new IllegalArgumentException("clock: at_least is " + at + ", not a whole number");
+            }
         }
 
         // An item as a step or a condition names one: a string, and an item
@@ -2272,15 +3366,38 @@ public class Bench {
         @Override
         void call(long tick) {
             if (!placed) {
+                // S2 (D15): an input planned "clock" is placed only in its
+                // turn (myTurn notes the wait in awaited), so its tick 0 is
+                // the tick its step-0 time sets the clock at.
+                if (planClock && !myTurn(tick)) {
+                    return;
+                }
                 waiting.removeIf(chunk -> ready(level, chunk));
-                double seconds = seconds();
+                // Under "clock" the await's bound counts from the turn, not
+                // from the execution's start, and the whole wait is kept
+                // beside it.
+                double seconds = planClock ? turnSeconds() : seconds();
                 awaited.addProperty("ticks", tick);
                 awaited.addProperty("seconds", seconds);
+                if (planClock) {
+                    awaited.addProperty("start_seconds", seconds());
+                }
                 if (waiting.isEmpty()) {
                     place();
                     placed = true;
                     placedTime = level.getGameTime();
                     advance(0);
+                    // What placement and step 0 lit is guarded before the
+                    // level's next tick.
+                    if (explosive) {
+                        fuseGuard(true);
+                    }
+                    // S2 (D15): tick 0's events stamped in tick 0, so a
+                    // step-0 time reads the clock it set, not the next
+                    // tick's.
+                    if (planClock) {
+                        stampClock();
+                    }
                 } else if (seconds > awaitSeconds) {
                     long first = waiting.get(0);
                     awaited.addProperty("waiting", waiting.size());
@@ -2292,10 +3409,136 @@ public class Bench {
             }
             long now = level.getGameTime() - placedTime;
             guard(now);
+            if (explosive) {
+                fuseGuard(false);
+            }
+            // S2 (D8): every keyed entity that has left its copy's claim
+            // since the level last ticked, taken out before a step reads.
+            if (planEntities) {
+                escapes(now);
+            }
             endPulses(now);
             Growth.due(level, growths, now);
             sampleDue(now);
             advance(now);
+            // PrimedTnt.tick takes a fuse down by one and explodes at 0 or
+            // less (javap 26.4), so a TNT this call's steps made with
+            // fuse 1 would explode in the level's next tick, before the scan
+            // at the top of the next call. A second pass after the steps,
+            // over every execution's TNT, skipping the once-a-tick stamp.
+            if (explosive) {
+                fuseGuard(true);
+            }
+            stampClock();
+        }
+
+        // Under "clock": true, every event not yet stamped gains a "detail"
+        // with the overworld clock (Level.getOverworldClockTime, the clock
+        // every environment sets, in any dimension) and the game
+        // time; called at the end of every call and before the result is
+        // composed. Nothing at all without the plan field.
+        @Override
+        void stampClock() {
+            if (!planClock) {
+                return;
+            }
+            for (Copy copy : copies) {
+                for (int i = copy.stamped; i < copy.events.size(); i++) {
+                    JsonObject event = copy.events.get(i).getAsJsonObject();
+                    JsonObject detail = event.has("detail") && event.get("detail").isJsonObject()
+                            ? event.getAsJsonObject("detail") : new JsonObject();
+                    detail.addProperty("clock", level.getOverworldClockTime());
+                    detail.addProperty("game_time", level.getGameTime());
+                    event.add("detail", detail);
+                }
+                copy.stamped = copy.events.size();
+            }
+        }
+
+        // S2 (D15), the clock's turns. A vendoring run's repeats of a case
+        // start in one batch, and a later execution's step-0 time would
+        // rewind the day under the earlier ones, so the executions of an
+        // input planned "clock" run one at a time. TURNS holds, for each
+        // input id, the runs of it not yet finished, each added by readPlan
+        // under "clock" only; TURN_HELD the run that has taken the turn. An
+        // execution takes it where nobody holds it and its run is the
+        // lowest unfinished one -- no count of runs is assumed, and nothing
+        // waits on a run that was never made -- and keeps it until it ends,
+        // so a lower run that joins late never runs beside it. Every
+        // execution runs on the server thread.
+        static final Map<String, TreeSet<Integer>> TURNS = new HashMap<>();
+        static final Map<String, Integer> TURN_HELD = new HashMap<>();
+        // When this execution took the turn, System.nanoTime; 0 before.
+        long turnNanos;
+
+        // Whether the execution holds its input's turn, taking it if it is
+        // free and this run is the lowest unfinished one. awaited's
+        // "turn_waited" is the tick of the latest call that waited, and once
+        // held the tick it was taken at.
+        boolean myTurn(long tick) {
+            if (turnNanos == 0) {
+                TreeSet<Integer> runs = TURNS.get(input.id);
+                if (TURN_HELD.containsKey(input.id) || runs == null || runs.isEmpty() || runs.first() != run) {
+                    awaited.addProperty("turn_waited", tick);
+                    return false;
+                }
+                TURN_HELD.put(input.id, run);
+                turnNanos = System.nanoTime();
+                awaited.addProperty("turn_waited", tick);
+            }
+            return true;
+        }
+
+        // Seconds since the execution took its turn.
+        double turnSeconds() {
+            return Math.round((System.nanoTime() - turnNanos) / 1e6) / 1e3;
+        }
+
+        // The clock's turn handed on as the execution ends, whatever ended
+        // it (finish() calls this in a finally): its run out of TURNS, the
+        // id's entry with it once empty, and the turn let go if it held it.
+        @Override
+        void handOn() {
+            if (!planClock) {
+                return;
+            }
+            TreeSet<Integer> runs = TURNS.get(input.id);
+            if (runs != null) {
+                runs.remove(run);
+                if (runs.isEmpty()) {
+                    TURNS.remove(input.id);
+                }
+            }
+            Integer held = TURN_HELD.get(input.id);
+            if (held != null && held == run) {
+                TURN_HELD.remove(input.id);
+            }
+        }
+
+        static BlockState blockState(String text) {
+            try {
+                return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, text, false).blockState();
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException error) {
+                throw new IllegalArgumentException("state " + text + ": " + error.getMessage());
+            }
+        }
+
+        // D10: one state written at a cell with Block.UPDATE_ALL, as protocol
+        // 1's place_abs writes it; the state before and after in the event.
+        // A stimulus.
+        void placeBlock(JsonObject step, long now) {
+            BlockState state = blockState(step.get("state").getAsString());
+            for (Copy copy : copies) {
+                BlockPos at = copy.world(step.get("at"));
+                JsonObject event = event(now, "place");
+                label(event, step);
+                event.add("at", step.get("at"));
+                event.addProperty("was", text(level.getBlockState(at)));
+                event.addProperty("set", level.setBlock(at, state, Block.UPDATE_ALL));
+                event.addProperty("state", text(level.getBlockState(at)));
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
         }
 
         // Every copy placed in one call, in list order, as the runner places
@@ -2338,6 +3581,25 @@ public class Bench {
                     snapshot.add("entities", entities);
                 }
                 copy.snapshots.add("_placed", snapshot);
+                if (planEntities) {
+                    copy.bindPlaced();
+                }
+                // Under "explosive" only: a primed TNT placed with fuse 10 or
+                // less is a fault (checkTemplate refuses one under 12 before
+                // this; this is the belt to its braces). The guard's pass at
+                // the end of this call takes it.
+                if (explosive) {
+                    for (PrimedTnt tnt : level.getEntitiesOfClass(PrimedTnt.class, AABB.of(copy.box),
+                            Entity::isAlive)) {
+                        if (tnt.getFuse() <= 10) {
+                            fault("copy " + copy.label + ": a primed TNT placed at " + copy.cellOf(tnt)
+                                    + " with fuse " + tnt.getFuse());
+                        }
+                    }
+                }
+            }
+            if (explosive) {
+                EXPLOSIVE.computeIfAbsent(level, key -> new ArrayList<>()).add(this);
             }
         }
 
@@ -2392,13 +3654,23 @@ public class Bench {
                 case "snapshot" -> {
                     String name = step.get("name").getAsString();
                     for (Copy copy : copies) {
-                        copy.snapshots.add(name, copy.snapshot(now));
+                        JsonObject snapshot = copy.snapshot(now);
+                        if (step.has("entities")) {
+                            snapshot.add("entities", entityList(copy, step.get("entities"), name));
+                        }
+                        copy.snapshots.add(name, snapshot);
                     }
                 }
                 case "wake" -> {
                     return wake(step, now);
                 }
-                case "record" -> record(step, now);
+                case "record" -> {
+                    if (extraRecord(step)) {
+                        recordExtra(step, now);
+                    } else {
+                        record(step, now);
+                    }
+                }
                 case "wait_until" -> {
                     return waitUntil(step, now);
                 }
@@ -2419,8 +3691,26 @@ public class Bench {
                     long until = now + step.get("ticks").getAsLong();
                     return tick -> tick >= until;
                 }
-                case "sample" -> sample(step, now);
+                case "sample" -> {
+                    if (step.has("entity")) {
+                        entitySample(step, now);
+                    } else {
+                        sample(step, now);
+                    }
+                }
                 case "random_tick" -> randomTick(step, now);
+                case "count" -> count(step, now);
+                case "discard" -> discard(step, now);
+                case "spawn" -> spawn(step, now);
+                case "player" -> player(step, now);
+                case "hurt" -> hurt(step, now);
+                case "use_item" -> useItem(step, now);
+                case "ride" -> ride(step, now);
+                case "effect" -> effect(step, now);
+                case "raid" -> raid(step, now);
+                case "place" -> placeBlock(step, now);
+                case "biome" -> fillBiome(step, now);
+                case "structure" -> addStructure(step, now);
                 default -> throw new IllegalStateException("op " + op);
             }
             return null;
@@ -2442,7 +3732,7 @@ public class Bench {
         // it (Copy.contents), and the scheduled ticks still pending in the
         // box, block and fluid. Copy by copy.
         Hold wake(JsonObject step, long now) {
-            int settle = integer(step, "settle", 0, 72000, 20);
+            int settle = integer(step, "settle", 0, MAX_TICKS, 20);
             for (Copy copy : copies) {
                 BlockState[] before = copy.states();
                 copy.wakeStates = before;
@@ -2508,6 +3798,10 @@ public class Bench {
         }
 
         void record(JsonObject step, long now) {
+            if (step.has("entity")) {
+                recordEntity(step, now);
+                return;
+            }
             for (Copy copy : copies) {
                 BlockPos pos = copy.world(step.get("at"));
                 JsonObject event = event(now, "record");
@@ -2531,21 +3825,59 @@ public class Bench {
         // once, so a condition already met, or a window already past, holds
         // nothing. Each copy records the tick it was satisfied (or null) and
         // what it found then (observe).
+        //
+        // H1 (D16, the spike check's finding 1): an entities or clock condition,
+        // or any step naming "window": "step", counts its window from the
+        // step itself (now), not from the last stimulus; "window":
+        // "stimulus" keeps the old origin for those. Snapshot, count, record
+        // and sample are no stimuli, so after a long wait a window counted
+        // from the last stimulus is past before the step is read, and the
+        // wait returns satisfied null at once. Such a step's event adds
+        // "window_from", "timeout" and "expires" (the last tick the
+        // condition is asked); a step with neither keeps its old event.
+        static boolean windowFromStep(JsonObject step, boolean special) {
+            if (step.has("window")) {
+                return step.get("window").getAsString().equals("step");
+            }
+            return special;
+        }
+
+        static void windowDetail(JsonObject event, JsonObject step, boolean fromStep, long origin, int timeout) {
+            if (!fromStep && !step.has("window")) {
+                return;
+            }
+            event.addProperty("window_from", fromStep ? "step" : "stimulus");
+            event.addProperty("timeout", timeout);
+            event.addProperty("expires", origin + timeout);
+        }
+
         Hold waitUntil(JsonObject step, long now) {
+            if (step.has("entity")) {
+                return waitUntilEntity(step, now);
+            }
             int timeout = step.get("timeout").getAsInt();
             boolean box = step.has("from");
+            // H1: an entities (D3) or clock (D15) condition.
+            boolean special = step.has("entities") || step.has("clock");
+            boolean fromStep = windowFromStep(step, special);
             int count = copies.size();
             BlockPos[] cells = new BlockPos[count];
             AABB[] boxes = new AABB[count];
             long[] since = new long[count];
+            // The tick each copy's window counts from: the step, or its last
+            // stimulus.
+            long[] origin = new long[count];
             boolean[] done = new boolean[count];
             JsonObject[] events = new JsonObject[count];
             for (int i = 0; i < count; i++) {
                 Copy copy = copies.get(i);
                 since[i] = copy.lastStimulus;
+                origin[i] = fromStep ? now : since[i];
                 JsonObject event = event(now, "wait_until");
                 label(event, step);
-                if (box) {
+                if (special) {
+                    event.addProperty("asks", step.has("entities") ? "entities" : "clock");
+                } else if (box) {
                     boxes[i] = copy.box(step);
                     event.add("from", step.get("from"));
                     event.add("to", step.get("to"));
@@ -2554,6 +3886,10 @@ public class Bench {
                     event.add("at", step.get("at"));
                 }
                 event.addProperty("since", since[i]);
+                windowDetail(event, step, fromStep, origin[i], timeout);
+                if (special && step.has("entities")) {
+                    unboundKeys(copy, step.getAsJsonObject("entities"), event, "wait_until");
+                }
                 copy.events.add(event);
                 events[i] = event;
             }
@@ -2563,11 +3899,15 @@ public class Bench {
                     if (done[i]) {
                         continue;
                     }
-                    boolean held = holdsAt(cells[i], boxes[i], step);
-                    if (held || tick >= since[i] + timeout) {
+                    boolean held = special ? specialHolds(copies.get(i), step) : holdsAt(cells[i], boxes[i], step);
+                    if (held || tick >= origin[i] + timeout) {
                         done[i] = true;
                         events[i].add("satisfied", held ? new JsonPrimitive(tick) : JsonNull.INSTANCE);
-                        observe(cells[i], boxes[i], step, events[i]);
+                        if (special) {
+                            specialObserve(copies.get(i), step, events[i]);
+                        } else {
+                            observe(cells[i], boxes[i], step, events[i]);
+                        }
                     } else {
                         all = false;
                     }
@@ -2619,10 +3959,12 @@ public class Bench {
             JsonObject first = step.getAsJsonObject("first");
             JsonObject then = step.getAsJsonObject("then");
             int timeout = step.get("timeout").getAsInt();
+            boolean fromStep = windowFromStep(step, special(first) || special(then));
             int count = copies.size();
             BlockPos[] firstAt = new BlockPos[count];
             BlockPos[] thenAt = new BlockPos[count];
             long[] since = new long[count];
+            long[] origin = new long[count];
             long[] seenFirst = new long[count];
             long[] seenThen = new long[count];
             boolean[] done = new boolean[count];
@@ -2631,12 +3973,19 @@ public class Bench {
             Arrays.fill(seenThen, -1);
             for (int i = 0; i < count; i++) {
                 Copy copy = copies.get(i);
-                firstAt[i] = copy.world(first.get("at"));
-                thenAt[i] = copy.world(then.get("at"));
+                firstAt[i] = special(first) ? null : copy.world(first.get("at"));
+                thenAt[i] = special(then) ? null : copy.world(then.get("at"));
                 since[i] = copy.lastStimulus;
+                origin[i] = fromStep ? now : since[i];
                 JsonObject event = event(now, "watch");
                 label(event, step);
                 event.addProperty("since", since[i]);
+                windowDetail(event, step, fromStep, origin[i], timeout);
+                for (JsonObject asked : new JsonObject[] {first, then}) {
+                    if (asked.has("entities")) {
+                        unboundKeys(copy, asked.getAsJsonObject("entities"), event, "watch");
+                    }
+                }
                 copy.events.add(event);
                 events[i] = event;
             }
@@ -2646,13 +3995,15 @@ public class Bench {
                     if (done[i]) {
                         continue;
                     }
-                    if (seenFirst[i] < 0 && holds(level.getBlockState(firstAt[i]), first)) {
+                    if (seenFirst[i] < 0 && (firstAt[i] == null ? specialHolds(copies.get(i), first)
+                            : holds(level.getBlockState(firstAt[i]), first))) {
                         seenFirst[i] = tick;
                     }
-                    if (seenThen[i] < 0 && holds(level.getBlockState(thenAt[i]), then)) {
+                    if (seenThen[i] < 0 && (thenAt[i] == null ? specialHolds(copies.get(i), then)
+                            : holds(level.getBlockState(thenAt[i]), then))) {
                         seenThen[i] = tick;
                     }
-                    if (seenFirst[i] >= 0 && seenThen[i] >= 0 || tick >= since[i] + timeout) {
+                    if (seenFirst[i] >= 0 && seenThen[i] >= 0 || tick >= origin[i] + timeout) {
                         done[i] = true;
                         events[i].add("first", seenFirst[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(seenFirst[i]));
                         events[i].add("then", seenThen[i] < 0 ? JsonNull.INSTANCE : new JsonPrimitive(seenThen[i]));
@@ -2696,6 +4047,9 @@ public class Bench {
         // pulse still standing: a scenario that needs those waits for them by
         // their own steps.
         Hold still(JsonObject step, long now) {
+            if (step.has("entities")) {
+                return stillEntities(step, now);
+            }
             int timeout = step.get("timeout").getAsInt();
             int count = copies.size();
             long[] since = new long[count];
@@ -2743,6 +4097,209 @@ public class Bench {
                 return all;
             };
             return check.done(now) ? null : check;
+        }
+
+        // ---- S2 (D4, D5): what a keyed entity holds, and a still that also
+        // asks entities to rest. Each is reached only from a step naming
+        // "entity" or "entities", which needsEntities holds to
+        // "entities": true.
+
+        // What a keyed entity that is a Container holds -- a chest or hopper
+        // cart (AbstractMinecartContainer), a chest boat: ContainerEntity
+        // extends Container (javap 26.4) -- summed by id over its slots as
+        // Contents.items sums a block container's; null where it is no
+        // Container.
+        static TreeMap<String, Integer> entityItems(Entity entity) {
+            if (!(entity instanceof Container container)) {
+                return null;
+            }
+            TreeMap<String, Integer> totals = new TreeMap<>();
+            for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                ItemStack stack = container.getItem(slot);
+                if (!stack.isEmpty()) {
+                    totals.merge(Contents.id(stack), stack.getCount(), Integer::sum);
+                }
+            }
+            return totals;
+        }
+
+        // The items of the container a key names in a copy, or null where
+        // the key is bound to no live Container: a key never bound, an
+        // entity gone, or one that holds no items. That is the copy's
+        // finding, read as "found": null, never a fault: a spawn refused in
+        // one copy, or a cart broken, leaves its key so.
+        TreeMap<String, Integer> keyedItems(Copy copy, String key) {
+            Entity entity = copy.entity(key);
+            return entity == null ? null : entityItems(entity);
+        }
+
+        // What a record or a wait_until of a keyed entity writes: "found",
+        // the entity's type where the key is bound to a live Container and
+        // null otherwise, and "items" where it is.
+        void observeEntity(Copy copy, String key, JsonObject event) {
+            Entity entity = copy.entity(key);
+            TreeMap<String, Integer> items = entity == null ? null : entityItems(entity);
+            event.add("found", items == null ? JsonNull.INSTANCE
+                    : new JsonPrimitive(EntityType.getKey(entity.getType()).toString()));
+            if (items != null) {
+                event.add("items", Contents.json(items));
+            }
+        }
+
+        // D4: record {label, entity: key}, in place of record {label, at}.
+        void recordEntity(JsonObject step, long now) {
+            String key = step.get("entity").getAsString();
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "record");
+                label(event, step);
+                event.addProperty("entity", key);
+                observeEntity(copy, key, event);
+                copy.events.add(event);
+            }
+        }
+
+        // D4: wait_until {label, entity: key, holds, timeout, window}, held
+        // as a holds condition at a cell is (waitUntil), its window counted
+        // from the last stimulus unless "window": "step" says otherwise; the
+        // event names the key where a cell's names its "at".
+        Hold waitUntilEntity(JsonObject step, long now) {
+            int timeout = step.get("timeout").getAsInt();
+            String key = step.get("entity").getAsString();
+            JsonObject holds = step.getAsJsonObject("holds");
+            boolean fromStep = windowFromStep(step, false);
+            int count = copies.size();
+            long[] origin = new long[count];
+            boolean[] done = new boolean[count];
+            JsonObject[] events = new JsonObject[count];
+            for (int i = 0; i < count; i++) {
+                Copy copy = copies.get(i);
+                long since = copy.lastStimulus;
+                origin[i] = fromStep ? now : since;
+                JsonObject event = event(now, "wait_until");
+                label(event, step);
+                event.addProperty("entity", key);
+                event.addProperty("since", since);
+                windowDetail(event, step, fromStep, origin[i], timeout);
+                copy.events.add(event);
+                events[i] = event;
+            }
+            Hold check = tick -> {
+                boolean all = true;
+                for (int i = 0; i < count; i++) {
+                    if (done[i]) {
+                        continue;
+                    }
+                    TreeMap<String, Integer> items = keyedItems(copies.get(i), key);
+                    boolean held = items != null && Contents.matches(items, holds);
+                    if (held || tick >= origin[i] + timeout) {
+                        done[i] = true;
+                        events[i].add("satisfied", held ? new JsonPrimitive(tick) : JsonNull.INSTANCE);
+                        observeEntity(copies.get(i), key, events[i]);
+                    } else {
+                        all = false;
+                    }
+                }
+                return all;
+            };
+            return check.done(now) ? null : check;
+        }
+
+        // D5: still {timeout, entities: [types]}, still as a plain still is
+        // (moving pistons, pending ticks, two readings running) and, at each
+        // reading, no entity of those types in the copy's claim (its box
+        // grown by the reach, as the end sweep takes it) moving: each is
+        // resting (horizontal motion squared under 1e-8, D2's rule) and
+        // stands within 1/1024 of a block of where the reading before found
+        // it -- a cart on plain rail is under the motion threshold before it
+        // is at exact zero (SPIKE), so its position is asked too. An entity
+        // the reading before did not find counts as moving, so the first
+        // reading, taken in the call that performs the step, is still only
+        // where no such entity stands in the claim. The event adds
+        // "entities_moving", the count at the last reading.
+        Hold stillEntities(JsonObject step, long now) {
+            int timeout = step.get("timeout").getAsInt();
+            List<String> types = new ArrayList<>();
+            for (JsonElement type : step.getAsJsonArray("entities")) {
+                types.add(type.getAsString());
+            }
+            int count = copies.size();
+            long[] since = new long[count];
+            long[] quietAt = new long[count];
+            boolean[] done = new boolean[count];
+            JsonObject[] events = new JsonObject[count];
+            List<Map<UUID, Vec3>> seen = new ArrayList<>();
+            Arrays.fill(quietAt, -1);
+            for (int i = 0; i < count; i++) {
+                Copy copy = copies.get(i);
+                since[i] = copy.lastStimulus;
+                JsonObject event = event(now, "still");
+                label(event, step);
+                event.addProperty("since", since[i]);
+                copy.events.add(event);
+                events[i] = event;
+                seen.add(new HashMap<>());
+            }
+            Hold check = tick -> {
+                boolean all = true;
+                for (int i = 0; i < count; i++) {
+                    if (done[i]) {
+                        continue;
+                    }
+                    Copy copy = copies.get(i);
+                    int moving = copy.moving();
+                    int pending = copy.pending();
+                    int entitiesMoving = entitiesMoving(copy, types, seen.get(i));
+                    boolean quiet = moving == 0 && pending == 0 && entitiesMoving == 0;
+                    long last = since[i] + timeout;
+                    JsonElement satisfied = null;
+                    if (quiet && quietAt[i] >= 0 && quietAt[i] <= last) {
+                        satisfied = new JsonPrimitive(quietAt[i]);
+                    } else if (tick > last) {
+                        satisfied = JsonNull.INSTANCE;
+                    }
+                    quietAt[i] = quiet ? tick : -1;
+                    if (satisfied != null) {
+                        done[i] = true;
+                        events[i].add("satisfied", satisfied);
+                        events[i].addProperty("moving", moving);
+                        events[i].addProperty("pending", pending);
+                        events[i].addProperty("entities_moving", entitiesMoving);
+                    } else {
+                        all = false;
+                    }
+                }
+                return all;
+            };
+            return check.done(now) ? null : check;
+        }
+
+        // The live entities but players of the named types in a copy's claim
+        // that moved since the reading before (see stillEntities); "before"
+        // is replaced by this reading's positions, by UUID.
+        int entitiesMoving(Copy copy, List<String> types, Map<UUID, Vec3> before) {
+            Map<UUID, Vec3> found = new HashMap<>();
+            int moved = 0;
+            double near = 1.0 / 1024;
+            for (Entity entity : level.getEntities((Entity) null, AABB.of(copy.reachBox),
+                    e -> !(e instanceof Player) && e.isAlive())) {
+                boolean typed = false;
+                for (String type : types) {
+                    typed |= typeMatches(entity, type);
+                }
+                if (!typed) {
+                    continue;
+                }
+                Vec3 pos = entity.position();
+                Vec3 was = before.get(entity.getUUID());
+                if (!resting(entity) || was == null || Math.abs(pos.x - was.x) > near
+                        || Math.abs(pos.y - was.y) > near || Math.abs(pos.z - was.z) > near) {
+                    moved++;
+                }
+                found.put(entity.getUUID(), pos);
+            }
+            before.clear();
+            before.putAll(found);
+            return moved;
         }
 
         // A lever pulled (LeverBlock.pull) or a button pressed
@@ -2891,8 +4448,16 @@ public class Bench {
             for (Copy copy : copies) {
                 BlockPos until = asked == null ? null : copy.world(asked.get("at"));
                 String block = asked == null ? null : asked.get("block").getAsString();
-                growths.add(new Growth(Growth.box(copy.world(step.get("from")), copy.world(step.get("to"))),
-                        now + ticks, until, block));
+                // S2 (D14): an until naming props ends the growth by them
+                // too; one naming none (every committed one) is the growth
+                // it was.
+                if (asked != null && asked.has("props")) {
+                    growths.add(new Growth(Growth.box(copy.world(step.get("from")), copy.world(step.get("to"))),
+                            now + ticks, until, block, asked));
+                } else {
+                    growths.add(new Growth(Growth.box(copy.world(step.get("from")), copy.world(step.get("to"))),
+                            now + ticks, until, block));
+                }
                 JsonObject event = event(now, "random_tick");
                 label(event, step);
                 event.add("from", step.get("from"));
@@ -2903,6 +4468,1601 @@ public class Bench {
                 }
                 copy.events.add(event);
                 copy.lastStimulus = now;
+            }
+        }
+
+        // ---- H1: entity reads (D2, D3), discard, the sweep and the fuse
+        // guard (D7).
+
+        // A level's entities in a stable order: cell (x, y, z), type, then
+        // the order the level made them.
+        static final Comparator<Entity> ENTITY_ORDER = Comparator
+                .comparingInt((Entity e) -> e.blockPosition().getX())
+                .thenComparingInt(e -> e.blockPosition().getY())
+                .thenComparingInt(e -> e.blockPosition().getZ())
+                .thenComparing(e -> EntityType.getKey(e.getType()).toString())
+                .thenComparingInt(Entity::getId);
+
+        static boolean special(JsonObject condition) {
+            return condition.has("entities") || condition.has("clock");
+        }
+
+        // A layout-relative box of six, as full blocks of the world.
+        AABB entityBox(Copy copy, JsonElement in) {
+            int[] b = reachBox(in, "in");
+            return AABB.encapsulatingFullBlocks(copy.origin.offset(b[0], b[1], b[2]),
+                    copy.origin.offset(b[3], b[4], b[5]));
+        }
+
+        // The live entities but players a filter takes in a copy, in
+        // ENTITY_ORDER: Level.getEntities over the box, then the type and
+        // every "where" test.
+        List<Entity> matching(Copy copy, JsonObject filter) {
+            return consider(copy, filter).found;
+        }
+
+        // What a filter considered and kept (the check's finding 2): every
+        // live entity but a player in the box whose type matches, those of
+        // them every "where" test keeps, and each where.nbt path that no
+        // considered entity had at all -- a mistyped path matches nothing,
+        // which this names rather than leaving a silent 0.
+        static final class Considered {
+            final List<Entity> typed = new ArrayList<>();
+            final List<Entity> found = new ArrayList<>();
+            final TreeSet<String> missing = new TreeSet<>();
+        }
+
+        Considered consider(Copy copy, JsonObject filter) {
+            String type = filter.get("type").getAsString();
+            JsonObject where = filter.has("where") ? filter.getAsJsonObject("where") : null;
+            Considered considered = new Considered();
+            for (Entity entity : level.getEntities((Entity) null, entityBox(copy, filter.get("in")),
+                    e -> !(e instanceof Player) && e.isAlive())) {
+                if (typeMatches(entity, type)) {
+                    considered.typed.add(entity);
+                    if (whereMatches(copy, entity, where)) {
+                        considered.found.add(entity);
+                    }
+                }
+            }
+            considered.typed.sort(ENTITY_ORDER);
+            considered.found.sort(ENTITY_ORDER);
+            if (where != null && where.has("nbt")) {
+                List<CompoundTag> saves = new ArrayList<>();
+                for (Entity entity : considered.typed) {
+                    saves.add(saved(entity));
+                }
+                for (String path : where.getAsJsonObject("nbt").keySet()) {
+                    boolean had = false;
+                    for (CompoundTag tag : saves) {
+                        if (leaf(tag, path) != null) {
+                            had = true;
+                            break;
+                        }
+                    }
+                    if (!had) {
+                        considered.missing.add(path);
+                    }
+                }
+            }
+            return considered;
+        }
+
+        // What an entities filter reads beside count, by_type and keys:
+        // "considered", the matches before where, and "nbt_missing" where a
+        // where.nbt path was had by none of them.
+        void describeConsidered(Copy copy, Considered considered, JsonObject event) {
+            describe(copy, considered.found, event);
+            event.addProperty("considered", considered.typed.size());
+            if (!considered.missing.isEmpty()) {
+                event.add("nbt_missing", strings(considered.missing));
+            }
+        }
+
+        // The spike check's finding 2: a where.key a copy never bound (a typo, or
+        // a placed: cell other than the one the entity's blockPosition gives)
+        // is a fault of the copy, named in the step's event as "unbound";
+        // one bound whose entity has left reads as it did (not matched, or
+        // gone). Asked once, as the step starts. True where the key is bound
+        // or none is named.
+        boolean unboundKeys(Copy copy, JsonObject filter, JsonObject event, String what) {
+            if (!filter.has("where") || !filter.getAsJsonObject("where").has("key")) {
+                return true;
+            }
+            return boundKey(copy, filter.getAsJsonObject("where").get("key").getAsString(), event, what);
+        }
+
+        boolean boundKey(Copy copy, String key, JsonObject event, String what) {
+            if (copy.keys.containsKey(key)) {
+                return true;
+            }
+            event.addProperty("unbound", key);
+            fault(what + ": copy " + copy.label + ": the key " + key + " was never bound (its keys: "
+                    + copy.keys.keySet() + ")");
+            return false;
+        }
+
+        // An id by EntityType.getKey; a category by MobCategory.getName; a
+        // tag asked of the type's built-in registry holder
+        // (EntityType.builtInRegistryHolder, javap 26.4: EntityType has no
+        // is(TagKey) of its own).
+        static boolean typeMatches(Entity entity, String type) {
+            if (type.equals("*")) {
+                return true;
+            }
+            if (type.startsWith("category:")) {
+                return entity.getType().getCategory().getName().equals(type.substring("category:".length()));
+            }
+            if (type.startsWith("#")) {
+                return entity.getType().builtInRegistryHolder()
+                        .is(TagKey.create(Registries.ENTITY_TYPE, Identifier.parse(type.substring(1))));
+            }
+            return EntityType.getKey(entity.getType()).toString().equals(type);
+        }
+
+        boolean whereMatches(Copy copy, Entity entity, JsonObject where) {
+            return whereMatches(entity, where, where != null && where.has("key") ? copy.key(entity) : null);
+        }
+
+        // The "where" tests of a filter, the entity's key given (null where
+        // it has none): shared by protocol 2's steps and protocol 1's _abs
+        // forms, which key nothing and so refuse a where.key.
+        static boolean whereMatches(Entity entity, JsonObject where, String key) {
+            if (where == null) {
+                return true;
+            }
+            if (where.has("key") && !where.get("key").getAsString().equals(key)) {
+                return false;
+            }
+            if (where.has("resting") && resting(entity) != where.get("resting").getAsBoolean()) {
+                return false;
+            }
+            if (where.has("baby")
+                    && (entity instanceof LivingEntity living && living.isBaby()) != where.get("baby").getAsBoolean()) {
+                return false;
+            }
+            if (where.has("nbt")) {
+                CompoundTag saved = saved(entity);
+                for (Map.Entry<String, JsonElement> test : where.getAsJsonObject("nbt").entrySet()) {
+                    if (!leafMatches(leaf(saved, test.getKey()), test.getValue())) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // D2's rule: horizontal motion squared under 1e-8.
+        static boolean resting(Entity entity) {
+            Vec3 motion = entity.getDeltaMovement();
+            return motion.x * motion.x + motion.z * motion.z < 1e-8;
+        }
+
+        // What Entity.saveWithoutId writes (javap 26.4), as Contents.entities
+        // saves an entity.
+        static CompoundTag saved(Entity entity) {
+            TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING,
+                    entity.registryAccess());
+            entity.saveWithoutId(output);
+            return output.buildResult();
+        }
+
+        // The tag at a dotted path of keys, or null where it names nothing.
+        static Tag leaf(CompoundTag root, String path) {
+            Tag at = root;
+            for (String part : path.split("\\.", -1)) {
+                if (!(at instanceof CompoundTag compound)) {
+                    return null;
+                }
+                at = compound.get(part);
+                if (at == null) {
+                    return null;
+                }
+            }
+            return at;
+        }
+
+        // A value: a string equals a StringTag's value or the leaf's SNBT
+        // text, a number a numeric leaf's value, a boolean a numeric leaf's
+        // nonzero; {present: b}; {at_least: n, at_most: n} on a numeric leaf.
+        static boolean leafMatches(Tag leaf, JsonElement want) {
+            if (want.isJsonObject()) {
+                JsonObject test = want.getAsJsonObject();
+                if (test.has("present") && (leaf != null) != test.get("present").getAsBoolean()) {
+                    return false;
+                }
+                if (test.has("at_least") || test.has("at_most")) {
+                    if (!(leaf instanceof NumericTag number)) {
+                        return false;
+                    }
+                    double value = number.doubleValue();
+                    if (test.has("at_least") && value < test.get("at_least").getAsDouble()) {
+                        return false;
+                    }
+                    if (test.has("at_most") && value > test.get("at_most").getAsDouble()) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (leaf == null) {
+                return false;
+            }
+            JsonPrimitive value = want.getAsJsonPrimitive();
+            if (value.isNumber()) {
+                return leaf instanceof NumericTag number && number.doubleValue() == value.getAsDouble();
+            }
+            if (value.isBoolean()) {
+                return leaf instanceof NumericTag number && (number.longValue() != 0) == value.getAsBoolean();
+            }
+            String text = value.getAsString();
+            return leaf instanceof StringTag string && string.value().equals(text) || leaf.toString().equals(text);
+        }
+
+        // count, by_type and the sorted keys of what a filter found.
+        static void describe(Copy copy, List<Entity> found, JsonObject event) {
+            TreeMap<String, Integer> byType = new TreeMap<>();
+            TreeSet<String> keys = new TreeSet<>();
+            for (Entity entity : found) {
+                byType.merge(EntityType.getKey(entity.getType()).toString(), 1, Integer::sum);
+                String key = copy.key(entity);
+                if (key != null) {
+                    keys.add(key);
+                }
+            }
+            event.addProperty("count", found.size());
+            event.add("by_type", Contents.json(byType));
+            event.add("keys", strings(keys));
+        }
+
+        boolean specialHolds(Copy copy, JsonObject condition) {
+            if (condition.has("clock")) {
+                return level.getOverworldClockTime() >= condition.getAsJsonObject("clock").get("at_least").getAsLong();
+            }
+            JsonObject filter = condition.getAsJsonObject("entities");
+            int found = matching(copy, filter).size();
+            if (filter.has("count")) {
+                return found == filter.get("count").getAsInt();
+            }
+            return (!filter.has("at_least") || found >= filter.get("at_least").getAsInt())
+                    && (!filter.has("at_most") || found <= filter.get("at_most").getAsInt());
+        }
+
+        void specialObserve(Copy copy, JsonObject condition, JsonObject event) {
+            if (condition.has("clock")) {
+                event.addProperty("clock", level.getOverworldClockTime());
+                event.addProperty("game_time", level.getGameTime());
+                return;
+            }
+            describeConsidered(copy, consider(copy, condition.getAsJsonObject("entities")), event);
+        }
+
+        // D3: {name, entities: filter, xp}. With xp, every experience orb in
+        // the filter's box summed as Value times Count off its saved NBT,
+        // and ExperienceOrb.getValue summed plainly beside it.
+        void count(JsonObject step, long now) {
+            JsonObject filter = step.getAsJsonObject("entities");
+            boolean xp = step.has("xp") && step.get("xp").getAsBoolean();
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "count");
+                label(event, step);
+                event.add("name", step.get("name"));
+                unboundKeys(copy, filter, event, "count " + step.get("name").getAsString());
+                describeConsidered(copy, consider(copy, filter), event);
+                if (xp) {
+                    long sum = 0;
+                    long plain = 0;
+                    int orbs = 0;
+                    for (ExperienceOrb orb : level.getEntitiesOfClass(ExperienceOrb.class,
+                            entityBox(copy, filter.get("in")), Entity::isAlive)) {
+                        CompoundTag saved = saved(orb);
+                        long value = saved.get("Value") instanceof NumericTag n ? n.longValue() : 0;
+                        long count = saved.get("Count") instanceof NumericTag n ? n.longValue() : 1;
+                        sum += value * count;
+                        plain += orb.getValue();
+                        orbs++;
+                    }
+                    event.addProperty("xp", sum);
+                    event.addProperty("xp_plain", plain);
+                    event.addProperty("orbs", orbs);
+                }
+                copy.events.add(event);
+            }
+        }
+
+        // D7: each match discarded (Entity.discard), never a player; a
+        // stimulus.
+        void discard(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "discard");
+                label(event, step);
+                unboundKeys(copy, step, event, "discard");
+                List<Entity> found = matching(copy, step);
+                describe(copy, found, event);
+                discardAll(found);
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // The one discard of both protocols (rule 4: protocol 2's discard
+        // and protocol 1's discard_abs): Entity.discard on each.
+        static void discardAll(List<Entity> found) {
+            for (Entity entity : found) {
+                entity.discard();
+            }
+        }
+
+        // Protocol 1's filter for discard_abs and hurt_abs: {type, from, to,
+        // where} over absolute cells, the same type and where tests as a
+        // protocol-2 filter's but a where.key, which protocol 1 never binds.
+        static void absFilter(JsonObject step, String op) {
+            entityType(string(step, "type"));
+            int[] from = cell(step.get("from"), "from");
+            int[] to = cell(step.get("to"), "to");
+            for (int axis = 0; axis < 3; axis++) {
+                if (from[axis] > to[axis]) {
+                    throw new IllegalArgumentException(op + ": the box from " + step.get("from") + " to "
+                            + step.get("to") + " runs backward");
+                }
+            }
+            if (step.has("where")) {
+                JsonObject where = object(step.get("where"), "where");
+                for (Map.Entry<String, JsonElement> entry : where.entrySet()) {
+                    switch (entry.getKey()) {
+                        case "resting", "baby" -> flag(where, entry.getKey());
+                        case "nbt" -> {
+                            for (Map.Entry<String, JsonElement> path : object(entry.getValue(), "nbt").entrySet()) {
+                                predicate(path.getKey(), path.getValue());
+                            }
+                        }
+                        default -> throw new IllegalArgumentException(op + ": where: no such test "
+                                + entry.getKey() + (entry.getKey().equals("key") ? " (protocol 1 keys nothing)" : ""));
+                    }
+                }
+            }
+        }
+
+        // What a protocol-1 filter takes: every live entity but a player
+        // whose box meets the absolute box from "from" to "to", of its type
+        // and passing its where, in ENTITY_ORDER.
+        static List<Entity> absMatching(ServerLevel level, JsonObject step) {
+            int[] from = cell(step.get("from"), "from");
+            int[] to = cell(step.get("to"), "to");
+            String type = step.get("type").getAsString();
+            JsonObject where = step.has("where") ? step.getAsJsonObject("where") : null;
+            List<Entity> found = new ArrayList<>();
+            for (Entity entity : level.getEntities((Entity) null, AABB.encapsulatingFullBlocks(
+                    new BlockPos(from[0], from[1], from[2]), new BlockPos(to[0], to[1], to[2])),
+                    e -> !(e instanceof Player) && e.isAlive())) {
+                if (typeMatches(entity, type) && whereMatches(entity, where, null)) {
+                    found.add(entity);
+                }
+            }
+            found.sort(ENTITY_ORDER);
+            return found;
+        }
+
+        // count, by_type and the UUIDs of what a protocol-1 filter found.
+        static void describeAbs(List<Entity> found, JsonObject event) {
+            TreeMap<String, Integer> byType = new TreeMap<>();
+            JsonArray uuids = new JsonArray();
+            for (Entity entity : found) {
+                byType.merge(EntityType.getKey(entity.getType()).toString(), 1, Integer::sum);
+                uuids.add(entity.getUUID().toString());
+            }
+            event.addProperty("count", found.size());
+            event.add("by_type", Contents.json(byType));
+            event.add("uuids", uuids);
+        }
+
+        // D2: a snapshot's entities, every one but a player meeting the
+        // copy's box grown by the reach, in ENTITY_ORDER: key (null for an
+        // entity no step keyed), type, cell, resting, vehicle (its key, or
+        // "unkeyed:<type>", or null), the nbt paths asked as SNBT (null where
+        // a path names nothing), the live brain where asked, and an unhashed
+        // detail of position, motion, on_ground and uuid.
+        JsonArray entityList(Copy copy, JsonElement asked, String what) {
+            List<String> paths = new ArrayList<>();
+            List<String> ids = new ArrayList<>();
+            List<MemoryModuleType<?>> memories = new ArrayList<>();
+            if (asked.isJsonObject()) {
+                JsonObject wanted = asked.getAsJsonObject();
+                if (wanted.has("nbt")) {
+                    for (JsonElement path : wanted.getAsJsonArray("nbt")) {
+                        paths.add(path.getAsString());
+                    }
+                }
+                if (wanted.has("brain")) {
+                    for (JsonElement id : wanted.getAsJsonArray("brain")) {
+                        ids.add(id.getAsString());
+                    }
+                    memories = memories(wanted);
+                }
+            }
+            List<Entity> found = new ArrayList<>(level.getEntities((Entity) null, AABB.of(copy.reachBox),
+                    e -> !(e instanceof Player)));
+            found.sort(ENTITY_ORDER);
+            JsonArray list = new JsonArray();
+            for (Entity entity : found) {
+                JsonObject json = new JsonObject();
+                json.addProperty("key", copy.key(entity));
+                json.addProperty("type", EntityType.getKey(entity.getType()).toString());
+                json.add("cell", copy.cellOf(entity));
+                json.addProperty("resting", resting(entity));
+                Entity vehicle = entity.getVehicle();
+                json.addProperty("vehicle", vehicle == null ? null : copy.key(vehicle) != null ? copy.key(vehicle)
+                        : "unkeyed:" + EntityType.getKey(vehicle.getType()));
+                if (!paths.isEmpty()) {
+                    CompoundTag saved = saved(entity);
+                    JsonObject nbt = new JsonObject();
+                    for (String path : paths) {
+                        Tag tag = leaf(saved, path);
+                        nbt.addProperty(path, tag == null ? null : tag.toString());
+                    }
+                    json.add("nbt", nbt);
+                }
+                if (!memories.isEmpty()) {
+                    if (entity instanceof LivingEntity living) {
+                        JsonObject brain = new JsonObject();
+                        for (int i = 0; i < memories.size(); i++) {
+                            brain.addProperty(ids.get(i), living.getBrain().hasMemoryValue(memories.get(i)));
+                        }
+                        json.add("brain", brain);
+                        TreeSet<String> activities = new TreeSet<>();
+                        for (Activity activity : living.getBrain().getActiveActivities()) {
+                            activities.add(activity.getName());
+                        }
+                        json.add("activities", strings(activities));
+                    } else {
+                        // No brain to read: null, never a fault, since a
+                        // snapshot lists every entity in the reach, and a
+                        // cart or an orb in it says nothing wrong.
+                        json.add("brain", JsonNull.INSTANCE);
+                    }
+                }
+                JsonObject detail = new JsonObject();
+                Vec3 at = entity.position();
+                JsonArray pos = new JsonArray();
+                pos.add(Double.toString(at.x - copy.origin.getX()));
+                pos.add(Double.toString(at.y - copy.origin.getY()));
+                pos.add(Double.toString(at.z - copy.origin.getZ()));
+                detail.add("pos", pos);
+                Vec3 motion = entity.getDeltaMovement();
+                JsonArray moving = new JsonArray();
+                moving.add(Double.toString(motion.x));
+                moving.add(Double.toString(motion.y));
+                moving.add(Double.toString(motion.z));
+                detail.add("motion", moving);
+                detail.addProperty("on_ground", entity.onGround());
+                detail.addProperty("uuid", entity.getUUID().toString());
+                json.add("detail", detail);
+                list.add(json);
+            }
+            return list;
+        }
+
+        // ---- H1: spawn (D6), the player and its acts (D9), and the extra
+        // reads (D16).
+
+        // The parent of a dotted path's last key, or null.
+        static CompoundTag parentOf(CompoundTag root, String path) {
+            int dot = path.lastIndexOf('.');
+            if (dot < 0) {
+                return root;
+            }
+            return leaf(root, path.substring(0, dot)) instanceof CompoundTag parent ? parent : null;
+        }
+
+        static String lastKey(String path) {
+            return path.substring(path.lastIndexOf('.') + 1);
+        }
+
+        // D6, modeled on SummonCommand.createEntity (javap 26.4): spawnAt
+        // in each copy, an entity it could not make a fault of the copy.
+        // Each entity spawned keyed spawned:<name>, or
+        // spawned:<name>:<i> from 1 with a count over 1. A stimulus.
+        // Each rider the step's own tag made is keyed too, <root key>/<n>
+        // from 1 in getIndirectPassengers order (preorder, as
+        // scenario.Spawn.riders lists them after the root), listed under
+        // the event's "riders" where there is one: what the scenario made is
+        // keyed, as bindPlaced keys a placed vehicle's riders, so the end
+        // sweep counts it under "keyed" and never "fresh" (D7), and a
+        // snapshot reads its key. A rider finalizeSpawn adds (a spider
+        // jockey's skeleton) is the game's, taken before it runs, so it
+        // stays fresh for plan.leaves to name.
+        void spawn(JsonObject step, long now) {
+            String name = step.get("name").getAsString();
+            int count = integer(step, "count", 1, 64, 1);
+            boolean finalize = step.has("finalize") && step.get("finalize").getAsBoolean();
+            boolean freeWill = !step.has("free_will") || step.get("free_will").getAsBoolean();
+            JsonObject rebase = step.has("rebase") ? step.getAsJsonObject("rebase") : new JsonObject();
+            for (Copy copy : copies) {
+                BlockPos at = copy.world(step.get("at"));
+                JsonObject event = event(now, "spawn");
+                label(event, step);
+                event.add("name", step.get("name"));
+                // What the mob was handed, echoed: the driver adds nothing to
+                // the tag, so persistence is the scenario's to say (D6).
+                event.addProperty("free_will", freeWill);
+                event.addProperty("finalize", finalize);
+                JsonArray keys = new JsonArray();
+                JsonArray riders = new JsonArray();
+                JsonArray failed = new JsonArray();
+                for (int i = 1; i <= count; i++) {
+                    String key = count == 1 ? "spawned:" + name : "spawned:" + name + ":" + i;
+                    Spawned spawned = spawnAt(level, at, step, copy.origin, finalize, freeWill, rebase);
+                    if (spawned.entity() == null) {
+                        fault("spawn " + key + ": copy " + copy.label + ": " + spawned.why());
+                        failed.add(key);
+                        continue;
+                    }
+                    copy.bind(key, spawned.entity());
+                    keys.add(key);
+                    int n = 0;
+                    for (Entity rider : spawned.riders()) {
+                        String riderKey = key + "/" + ++n;
+                        copy.bind(riderKey, rider);
+                        riders.add(riderKey);
+                    }
+                }
+                event.add("keys", keys);
+                if (!riders.isEmpty()) {
+                    event.add("riders", riders);
+                }
+                if (!failed.isEmpty()) {
+                    event.add("failed", failed);
+                }
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // What one spawn made at an absolute cell: the entity and the riders
+        // its tag made, in getIndirectPassengers order, or why none.
+        record Spawned(Entity entity, List<Entity> riders, String why) {
+            Spawned(String why) {
+                this(null, List.of(), why);
+            }
+        }
+
+        // The one spawn of both protocols (rule 4: protocol 2's spawn and
+        // protocol 1's spawn_abs): the step's SNBT parsed afresh, its id put,
+        // rebased on origin; EntityType.loadEntityRecursive(CompoundTag,
+        // Level, new EntitySpawnRequest(COMMAND, false), processor), the
+        // processor snapping the entity to the cell's floor center with its
+        // own rotation; Mob.finalizeSpawn at the cell's difficulty with
+        // finalize; Mob.removeFreeWill with free_will false; then
+        // ServerLevel.tryAddFreshEntityWithPassengers. The riders are read
+        // off the entity the tag made before finalizeSpawn runs.
+        static Spawned spawnAt(ServerLevel level, BlockPos at, JsonObject step, BlockPos origin, boolean finalize,
+                boolean freeWill, JsonObject rebase) {
+            CompoundTag tag;
+            try {
+                tag = step.has("nbt") ? TagParser.parseCompoundFully(step.get("nbt").getAsString())
+                        : new CompoundTag();
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException error) {
+                throw new IllegalStateException(error);
+            }
+            tag.putString("id", step.get("type").getAsString());
+            String missing = rebase(level, origin, tag, rebase);
+            if (missing != null) {
+                return new Spawned(missing);
+            }
+            Entity entity = EntityType.loadEntityRecursive(tag, level,
+                    new EntitySpawnRequest(EntitySpawnReason.COMMAND, false), loaded -> {
+                        loaded.snapTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, loaded.getYRot(),
+                                loaded.getXRot());
+                        return loaded;
+                    });
+            if (entity == null) {
+                return new Spawned("the game made no entity of it");
+            }
+            // The riders the tag made, before finalizeSpawn can add one of
+            // the game's.
+            List<Entity> riders = new ArrayList<>();
+            entity.getIndirectPassengers().forEach(riders::add);
+            if (entity instanceof Mob mob) {
+                if (finalize) {
+                    mob.finalizeSpawn(level, level.getCurrentDifficultyAt(entity.blockPosition()),
+                            EntitySpawnReason.COMMAND, null);
+                }
+                if (!freeWill) {
+                    mob.removeFreeWill();
+                }
+            }
+            if (!level.tryAddFreshEntityWithPassengers(entity)) {
+                return new Spawned("tryAddFreshEntityWithPassengers refused it (a UUID the level holds)");
+            }
+            return new Spawned(entity, List.copyOf(riders), null);
+        }
+
+        // rebase.time adds the game time to the long at each path; rebase.pos
+        // adds origin (a copy's, or zero for absolute cells) to the
+        // [I; x, y, z] at each. The first path that names nothing of that
+        // kind, or null.
+        static String rebase(ServerLevel level, BlockPos origin, CompoundTag tag, JsonObject rebase) {
+            if (rebase.has("time")) {
+                for (JsonElement element : rebase.getAsJsonArray("time")) {
+                    String path = element.getAsString();
+                    CompoundTag parent = parentOf(tag, path);
+                    if (parent == null || !(parent.get(lastKey(path)) instanceof NumericTag number)) {
+                        return "rebase time " + path + ": names no number";
+                    }
+                    parent.put(lastKey(path), LongTag.valueOf(number.longValue() + level.getGameTime()));
+                }
+            }
+            if (rebase.has("pos")) {
+                for (JsonElement element : rebase.getAsJsonArray("pos")) {
+                    String path = element.getAsString();
+                    CompoundTag parent = parentOf(tag, path);
+                    if (parent == null || !(parent.get(lastKey(path)) instanceof IntArrayTag array)
+                            || array.getAsIntArray().length != 3) {
+                        return "rebase pos " + path + ": names no [I; x, y, z]";
+                    }
+                    int[] cell = array.getAsIntArray();
+                    parent.put(lastKey(path), new IntArrayTag(new int[] {cell[0] + origin.getX(),
+                            cell[1] + origin.getY(), cell[2] + origin.getZ()}));
+                }
+            }
+            return null;
+        }
+
+        // A copy's player, or null after a fault naming the step.
+        ServerPlayer playerOf(Copy copy, String op) {
+            if (copy.player == null || copy.player.isRemoved()) {
+                fault(op + ": copy " + copy.label + ": no player stands");
+                return null;
+            }
+            return copy.player;
+        }
+
+        // D9: one mock player a copy, stood as standPlayers stands the run's
+        // (teleportTo the floor center, then ServerChunkCache.move), its
+        // chunk under the reach the case forced; {"remove": true} takes it
+        // out of the player list. Removed with the run's in release.
+        @SuppressWarnings("removal")  // the test framework's own mock player
+        void player(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "player");
+                label(event, step);
+                if (step.has("remove")) {
+                    if (copy.player != null) {
+                        players.remove(copy.player);
+                        level.getServer().getPlayerList().remove(copy.player);
+                        copy.player = null;
+                        copy.stand = null;
+                    }
+                    event.addProperty("removed", true);
+                } else {
+                    if (copy.player != null) {
+                        fault("player: copy " + copy.label + ": a player already stands");
+                        continue;
+                    }
+                    BlockPos at = copy.world(step.get("at"));
+                    ServerPlayer player = helper.makeMockServerPlayerInLevel();
+                    players.add(player);
+                    player.teleportTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+                    level.getChunkSource().move(player);
+                    copy.player = player;
+                    copy.stand = at;
+                    event.add("at", copy.cellOf(player));
+                }
+                copy.events.add(event);
+            }
+        }
+
+        // A mock player never ticks as a player. Its ServerPlayer.tick (the
+        // level's entity tick) moves its chunk tickets and little else;
+        // Player.tick, whose aiStep touches what the player stands in -- an
+        // experience orb's playerTouch among them -- runs only from
+        // ServerPlayer.doTick, which only ServerGamePacketListenerImpl.tick
+        // calls (javap 26.4), and the mock's listener is on no connection
+        // the server ticks. So a stood player picks nothing up; the spike's
+        // "tick": true, which called doTick once a game tick, was cut.
+
+        // D9: LivingEntity.hurtServer for each match, by a player's attack,
+        // a fall or the generic source; each key (or type) and what the game
+        // answered. A stimulus.
+        void hurt(JsonObject step, long now) {
+            float amount = step.get("amount").getAsFloat();
+            String by = step.get("by").getAsString();
+            for (Copy copy : copies) {
+                ServerPlayer player = null;
+                if (by.equals("player")) {
+                    player = playerOf(copy, "hurt");
+                    if (player == null) {
+                        continue;
+                    }
+                }
+                JsonObject event = event(now, "hurt");
+                label(event, step);
+                unboundKeys(copy, step, event, "hurt");
+                event.add("hits", hurtAll(level, matching(copy, step), damage(level, by, player), amount, copy::key));
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // The damage source a hurt names: a player's attack, a fall or the
+        // generic source.
+        static DamageSource damage(ServerLevel level, String by, ServerPlayer player) {
+            if (by.equals("player")) {
+                return level.damageSources().playerAttack(player);
+            }
+            return by.equals("fall") ? level.damageSources().fall() : level.damageSources().generic();
+        }
+
+        // The one hurt of both protocols (rule 4: protocol 2's hurt and
+        // protocol 1's hurt_abs): LivingEntity.hurtServer on each living
+        // entity of found, and per hit its key (null for none), its type,
+        // what the game answered and the health left.
+        static JsonArray hurtAll(ServerLevel level, List<Entity> found, DamageSource source, float amount,
+                java.util.function.Function<Entity, String> keyOf) {
+            JsonArray hits = new JsonArray();
+            for (Entity entity : found) {
+                if (!(entity instanceof LivingEntity living)) {
+                    continue;
+                }
+                JsonObject hit = new JsonObject();
+                hit.addProperty("key", keyOf.apply(entity));
+                hit.addProperty("type", EntityType.getKey(entity.getType()).toString());
+                hit.addProperty("hurt", living.hurtServer(level, source, amount));
+                hit.addProperty("health", Float.toString(living.getHealth()));
+                hits.add(hit);
+            }
+            return hits;
+        }
+
+        JsonObject states(Copy copy, List<BlockPos> cells) {
+            JsonObject json = new JsonObject();
+            for (BlockPos cell : cells) {
+                BlockPos rel = cell.subtract(copy.origin);
+                json.addProperty(rel.getX() + "," + rel.getY() + "," + rel.getZ(), text(level.getBlockState(cell)));
+            }
+            return json;
+        }
+
+        // D9: an item used as a player uses it. With a face,
+        // GameTestHelper.placeAt, whose click lands on the cell one past at
+        // on that side (javap 26.4, placeAt 4-49); with none, the item put in
+        // the main hand and GameTestHelper.useItemOnBlock at at, the player
+        // then put back where it stood. The event: the clicked cell, the
+        // states of at, its six neighbors and, with a face, the cell two
+        // past it, before and after, and the entities new in the 3 by 3 by
+        // 3 round the clicked cell, keyed used:<x>,<y>,<z>:<type> (#2, #3).
+        // A stimulus.
+        void useItem(JsonObject step, long now) {
+            Item item = Contents.item(step.get("item").getAsString(), "use_item");
+            Direction face = step.has("face") ? Direction.byName(step.get("face").getAsString()) : null;
+            for (Copy copy : copies) {
+                ServerPlayer player = playerOf(copy, "use_item");
+                if (player == null) {
+                    continue;
+                }
+                BlockPos at = copy.world(step.get("at"));
+                BlockPos clicked = face == null ? at : at.relative(face);
+                List<BlockPos> cells = new ArrayList<>();
+                cells.add(at);
+                for (Direction direction : Direction.values()) {
+                    cells.add(at.relative(direction));
+                }
+                if (face != null) {
+                    cells.add(at.relative(face, 2));
+                }
+                AABB round = AABB.encapsulatingFullBlocks(clicked.offset(-1, -1, -1), clicked.offset(1, 1, 1));
+                Set<UUID> before = new java.util.HashSet<>();
+                for (Entity entity : level.getEntities((Entity) null, round, e -> !(e instanceof Player))) {
+                    before.add(entity.getUUID());
+                }
+                JsonObject event = event(now, "use_item");
+                label(event, step);
+                event.add("clicked", copy.cellOf(clicked));
+                event.add("before", states(copy, cells));
+                // The stack goes in the main hand first on both paths:
+                // placeAt's UseOnContext reads the item from the player's
+                // hand (UseOnContext(Player, InteractionHand,
+                // BlockHitResult), javap 26.4), not from the stack placeAt is
+                // handed, so with an empty hand nothing is placed.
+                ItemStack stack = new ItemStack(item);
+                player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                // GameTestHelper.placeAt and useItemOnBlock (javap 26.4)
+                // written out, so that the answer each returns to nothing is
+                // kept: placeAt's BlockHitResult at the clicked cell's
+                // center, on face, and ItemStack.useOn; useItemOnBlock's
+                // player set at the bottom center of at, turned to look at its
+                // center, and Item.use.
+                Object answer;
+                if (face != null) {
+                    BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(clicked), face, clicked, false);
+                    answer = stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+                } else {
+                    player.setPos(Vec3.atBottomCenterOf(at));
+                    player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(at));
+                    answer = item.use(level, player, InteractionHand.MAIN_HAND);
+                    player.teleportTo(copy.stand.getX() + 0.5, copy.stand.getY(), copy.stand.getZ() + 0.5);
+                    level.getChunkSource().move(player);
+                }
+                event.add("after", states(copy, cells));
+                event.addProperty("answer", String.valueOf(answer));
+                List<Entity> made = new ArrayList<>();
+                for (Entity entity : level.getEntities((Entity) null, round, e -> !(e instanceof Player))) {
+                    if (!before.contains(entity.getUUID())) {
+                        made.add(entity);
+                    }
+                }
+                made.sort(Comparator.comparingInt(Entity::getId));
+                Map<String, Integer> seen = new HashMap<>();
+                JsonArray keys = new JsonArray();
+                for (Entity entity : made) {
+                    BlockPos cell = entity.blockPosition().subtract(copy.origin);
+                    String base = "used:" + cell.getX() + "," + cell.getY() + "," + cell.getZ() + ":"
+                            + EntityType.getKey(entity.getType());
+                    int n = seen.merge(base, 1, Integer::sum);
+                    String key = n == 1 ? base : base + "#" + n;
+                    if (copy.keys.containsKey(key)) {
+                        key = key + "@" + now;
+                    }
+                    copy.bind(key, entity);
+                    keys.add(key);
+                }
+                event.add("new", keys);
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // D9: Entity.startRiding(entity) of the copy's player, its answer in
+        // the event; dismount is stopRiding. A stimulus.
+        void ride(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                ServerPlayer player = playerOf(copy, "ride");
+                if (player == null) {
+                    continue;
+                }
+                JsonObject event = event(now, "ride");
+                label(event, step);
+                if (step.has("dismount")) {
+                    player.stopRiding();
+                    event.addProperty("dismount", true);
+                } else {
+                    String key = step.get("key").getAsString();
+                    event.addProperty("key", key);
+                    if (boundKey(copy, key, event, "ride")) {
+                        Entity vehicle = copy.entity(key);
+                        event.addProperty("ridden", vehicle != null && player.startRiding(vehicle));
+                        if (vehicle == null) {
+                            event.addProperty("gone", true);
+                        }
+                    } else {
+                        event.addProperty("ridden", false);
+                    }
+                }
+                event.addProperty("passenger", player.isPassenger());
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // D9: an effect on the copy's player, hasEffect after it. A
+        // stimulus, as DESIGN 2.1's table and scenario.STIMULI call it: the
+        // windows after it count from it.
+        void effect(JsonObject step, long now) {
+            Holder<MobEffect> holder = effect(step.get("id").getAsString());
+            int ticks = step.get("ticks").getAsInt();
+            int amplifier = integer(step, "amplifier", 0, 255, 0);
+            for (Copy copy : copies) {
+                ServerPlayer player = playerOf(copy, "effect");
+                if (player == null) {
+                    continue;
+                }
+                player.addEffect(new MobEffectInstance(holder, ticks, amplifier));
+                JsonObject event = event(now, "effect");
+                label(event, step);
+                event.add("id", step.get("id"));
+                event.addProperty("has", player.hasEffect(holder));
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        JsonObject raidJson(Copy copy, Raid raid) {
+            JsonObject json = new JsonObject();
+            java.util.OptionalInt id = level.getRaids().getId(raid);
+            json.addProperty("id", id.isPresent() ? id.getAsInt() : null);
+            json.add("center", copy.cellOf(raid.getCenter()));
+            json.addProperty("center_is_village", level.isVillage(raid.getCenter()));
+            json.addProperty("active", raid.isActive());
+            json.addProperty("started", raid.isStarted());
+            json.addProperty("between_waves", raid.isBetweenWaves());
+            json.addProperty("over", raid.isOver());
+            json.addProperty("stopped", raid.isStopped());
+            json.addProperty("victory", raid.isVictory());
+            json.addProperty("loss", raid.isLoss());
+            json.addProperty("omen", raid.getRaidOmenLevel());
+            json.addProperty("groups", raid.getGroupsSpawned());
+            json.addProperty("raiders_alive", raid.getTotalRaidersAlive());
+            return json;
+        }
+
+        // D9: Raids.createOrExtendRaid(player, at); the raid or null, and
+        // whether the level calls at a village either way. A stimulus.
+        // It writes no "error" or "errors": a raid that made none is null,
+        // which no gate trips on -- what the raid led to is the steps after
+        // it -- and a copy with no player stood writes no event and faults
+        // (playerOf). So the trip "raid: <error>" of DESIGN 2.5, which
+        // probe_machines.copy_trips reads, is reserved: no event of this
+        // driver carries one.
+        void raid(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                ServerPlayer player = playerOf(copy, "raid");
+                if (player == null) {
+                    continue;
+                }
+                BlockPos at = copy.world(step.get("at"));
+                Raid raid = level.getRaids().createOrExtendRaid(player, at);
+                JsonObject event = event(now, "raid");
+                label(event, step);
+                event.add("raid", raid == null ? JsonNull.INSTANCE : raidJson(copy, raid));
+                event.addProperty("is_village", level.isVillage(at));
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // The extra reads (EXTRA_READS), each an event "record" with the
+        // read's name.
+        void recordExtra(JsonObject step, long now) {
+            for (Copy copy : copies) {
+                JsonObject event = event(now, "record");
+                label(event, step);
+                event.add("name", step.get("name"));
+                BlockPos at = step.has("at") ? copy.world(step.get("at")) : null;
+                if (at != null) {
+                    event.add("at", step.get("at"));
+                }
+                if (step.has("player")) {
+                    ServerPlayer player = copy.player;
+                    if (player == null || player.isRemoved()) {
+                        event.add("player", JsonNull.INSTANCE);
+                    } else {
+                        JsonObject json = new JsonObject();
+                        json.addProperty("total_experience", player.totalExperience);
+                        json.addProperty("experience_level", player.experienceLevel);
+                        json.add("cell", copy.cellOf(player));
+                        Vec3 pos = player.position();
+                        JsonArray where = new JsonArray();
+                        where.add(Double.toString(pos.x - copy.origin.getX()));
+                        where.add(Double.toString(pos.y - copy.origin.getY()));
+                        where.add(Double.toString(pos.z - copy.origin.getZ()));
+                        json.add("pos", where);
+                        json.addProperty("passenger", player.isPassenger());
+                        json.addProperty("game_mode", player.gameMode.getGameModeForPlayer().getName());
+                        json.addProperty("may_build", player.getAbilities().mayBuild);
+                        Entity vehicle = player.getVehicle();
+                        json.addProperty("vehicle", vehicle == null ? null : copy.key(vehicle) != null
+                                ? copy.key(vehicle) : "unkeyed:" + EntityType.getKey(vehicle.getType()));
+                        json.add("effects", effects(player));
+                        event.add("player", json);
+                    }
+                } else if (step.has("raid")) {
+                    Raid raid = level.getRaidAt(at);
+                    event.add("raid", raid == null ? JsonNull.INSTANCE : raidJson(copy, raid));
+                    event.addProperty("is_village", level.isVillage(at));
+                } else if (step.has("mobs")) {
+                    recordMobs(copy, step, at, event);
+                } else if (step.has("biome")) {
+                    event.addProperty("biome", level.getBiome(at).getRegisteredName());
+                } else if (step.has("fluid")) {
+                    // S2 (D10): Level.getFluidState, its type by
+                    // BuiltInRegistries.FLUID (minecraft:empty where none),
+                    // FluidState.getAmount and isSource (javap 26.4).
+                    net.minecraft.world.level.material.FluidState fluid = level.getFluidState(at);
+                    JsonObject json = new JsonObject();
+                    json.addProperty("id", BuiltInRegistries.FLUID.getKey(fluid.getType()).toString());
+                    json.addProperty("amount", fluid.getAmount());
+                    json.addProperty("source", fluid.isSource());
+                    event.add("fluid", json);
+                }
+                copy.events.add(event);
+            }
+        }
+
+        // S2 (D16): the player read's effects, {id: {"amplifier", "duration"}}
+        // for each of LivingEntity.getActiveEffects, by the effect's
+        // registered id, in id order (javap 26.4: MobEffectInstance.getEffect,
+        // getAmplifier, getDuration; Holder.getRegisteredName). A stood mock
+        // player is never ticked as a player, so a duration read twice is the
+        // duration given: bench.player_effect holds that.
+        static JsonObject effects(ServerPlayer player) {
+            TreeMap<String, JsonObject> found = new TreeMap<>();
+            for (MobEffectInstance instance : player.getActiveEffects()) {
+                JsonObject json = new JsonObject();
+                json.addProperty("amplifier", instance.getAmplifier());
+                json.addProperty("duration", instance.getDuration());
+                found.put(instance.getEffect().getRegisteredName(), json);
+            }
+            JsonObject effects = new JsonObject();
+            found.forEach(effects::add);
+            return effects;
+        }
+
+        // Section 1.4's mobs read: ChunkGenerator.getMobsAt over the level's
+        // structure manager, unwrapped to [[type, weight], ...] in the
+        // list's order, and NaturalSpawner.isInNetherFortressBounds.
+        void recordMobs(Copy copy, JsonObject step, BlockPos at, JsonObject event) {
+            MobCategory category = category(step.get("mobs").getAsString());
+            JsonArray mobs = new JsonArray();
+            for (Weighted<MobSpawnSettings.SpawnerData> weighted : level.getChunkSource().getGenerator()
+                    .getMobsAt(level, level.structureManager(), category, at).unwrap()) {
+                JsonArray mob = new JsonArray();
+                mob.add(EntityType.getKey(weighted.value().type()).toString());
+                mob.add(weighted.weight());
+                mobs.add(mob);
+            }
+            event.add("mobs", mobs);
+            event.addProperty("category", category.getName());
+            event.addProperty("fortress_bounds",
+                    NaturalSpawner.isInNetherFortressBounds(at, level, category, level.structureManager()));
+        }
+
+        static MobCategory category(String name) {
+            for (MobCategory category : MobCategory.values()) {
+                if (category.getName().equals(name)) {
+                    return category;
+                }
+            }
+            throw new IllegalArgumentException("no mob category " + name);
+        }
+
+        // D11's holder, as GameTestHelper.setBiome takes it.
+        Holder<Biome> biome(String id) {
+            Identifier parsed = Identifier.tryParse(id);
+            Optional<? extends Holder<Biome>> holder = parsed == null ? Optional.empty()
+                    : level.registryAccess().lookupOrThrow(Registries.BIOME)
+                            .get(ResourceKey.create(Registries.BIOME, parsed));
+            if (holder.isEmpty()) {
+                throw new IllegalArgumentException("biome: the level has no biome " + id);
+            }
+            return holder.get();
+        }
+
+        Structure structure(String id) {
+            Identifier parsed = Identifier.tryParse(id);
+            Structure structure = parsed == null ? null
+                    : level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(parsed);
+            if (structure == null) {
+                throw new IllegalArgumentException("structure: the level has no structure " + id);
+            }
+            return structure;
+        }
+
+        // D11: FillBiomeCommand.fill a piece at a time, each no more than one
+        // chunk column across and 64 high; a right a fault of the copy but
+        // ERROR_NO_BIOMES_SET, which is the answer 0; the lefts summed.
+        void fillBiome(JsonObject step, long now) {
+            Holder<Biome> holder = biome(step.get("biome").getAsString());
+            int[] b = reachBox(step.get("in"), "in");
+            for (Copy copy : copies) {
+                BlockPos low = copy.origin.offset(b[0], b[1], b[2]);
+                BlockPos high = copy.origin.offset(b[3], b[4], b[5]);
+                int set = 0;
+                JsonArray errors = new JsonArray();
+                for (int x0 = low.getX(); x0 <= high.getX(); x0 = (x0 & ~15) + 16) {
+                    int x1 = Math.min(high.getX(), (x0 & ~15) + 15);
+                    for (int z0 = low.getZ(); z0 <= high.getZ(); z0 = (z0 & ~15) + 16) {
+                        int z1 = Math.min(high.getZ(), (z0 & ~15) + 15);
+                        for (int y0 = low.getY(); y0 <= high.getY(); y0 += 64) {
+                            int y1 = Math.min(high.getY(), y0 + 63);
+                            Either<Integer, com.mojang.brigadier.exceptions.CommandSyntaxException> answer =
+                                    FillBiomeCommand.fill(level, new BlockPos(x0, y0, z0), new BlockPos(x1, y1, z1),
+                                            holder);
+                            if (answer.left().isPresent()) {
+                                set += answer.left().get();
+                            } else {
+                                com.mojang.brigadier.exceptions.CommandSyntaxException error = answer.right().get();
+                                if (error.getType() != FillBiomeCommand.ERROR_NO_BIOMES_SET) {
+                                    errors.add(error.getMessage());
+                                }
+                            }
+                        }
+                    }
+                }
+                JsonObject event = event(now, "biome");
+                label(event, step);
+                event.add("biome", step.get("biome"));
+                // set alone: it is counted per block (FillBiomeCommand, javap
+                // 26.4), the same at every site, while how many pieces the
+                // fill took moves with where the copy's box falls against
+                // chunk borders, which would split the trace, and a detail
+                // is rule 2's only under a plan field.
+                event.addProperty("set", set);
+                if (!errors.isEmpty()) {
+                    event.add("errors", errors);
+                    fault("biome: copy " + copy.label + ": " + errors.get(0).getAsString());
+                }
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // D13: one NetherFortressPieces.BridgeStraight whose box is in, in a
+        // StructureStart under the structure the step names, set on the
+        // start's chunk (the chunk of in's low corner) and referenced from
+        // every chunk in meets. The event: the key and the start's box,
+        // which must equal in (Structure.adjustBoundingBox may grow it).
+        //
+        // The piece is borrowed, and stays so: StructurePiece.createTag
+        // writes the piece's id from the frozen registry
+        // BuiltInRegistries.STRUCTURE_PIECE (javap 26.4, offsets 11 to 26),
+        // so a piece type of our own has no key there and the chunk's next
+        // save throws. The piece is never placed; the spawn rules only find
+        // the start's box, which is all a step asks of it.
+        void addStructure(JsonObject step, long now) {
+            Structure structure = structure(step.get("id").getAsString());
+            int[] b = reachBox(step.get("in"), "in");
+            for (Copy copy : copies) {
+                BlockPos low = copy.origin.offset(b[0], b[1], b[2]);
+                BlockPos high = copy.origin.offset(b[3], b[4], b[5]);
+                BoundingBox box = BoundingBox.fromCorners(low, high);
+                ChunkPos home = ChunkPos.containing(low);
+                StructureStart start = new StructureStart(structure, home, 0, new PiecesContainer(List.of(
+                        new NetherFortressPieces.BridgeStraight(0, level.getRandom(), box, Direction.NORTH))));
+                ChunkAccess chunk = level.getChunk(home.x(), home.z());
+                chunk.setStartForStructure(structure, start);
+                chunk.markUnsaved();
+                int referenced = 0;
+                for (int cx = low.getX() >> 4; cx <= high.getX() >> 4; cx++) {
+                    for (int cz = low.getZ() >> 4; cz <= high.getZ() >> 4; cz++) {
+                        ChunkAccess other = level.getChunk(cx, cz);
+                        other.addReferenceForStructure(structure, home.pack());
+                        other.markUnsaved();
+                        referenced++;
+                    }
+                }
+                BoundingBox got = start.getBoundingBox();
+                JsonObject event = event(now, "structure");
+                label(event, step);
+                event.add("id", step.get("id"));
+                JsonArray startBox = new JsonArray();
+                BlockPos gotLow = new BlockPos(got.minX(), got.minY(), got.minZ()).subtract(copy.origin);
+                BlockPos gotHigh = new BlockPos(got.maxX(), got.maxY(), got.maxZ()).subtract(copy.origin);
+                startBox.add(gotLow.getX());
+                startBox.add(gotLow.getY());
+                startBox.add(gotLow.getZ());
+                startBox.add(gotHigh.getX());
+                startBox.add(gotHigh.getY());
+                startBox.add(gotHigh.getZ());
+                event.add("box", startBox);
+                event.addProperty("referenced", referenced);
+                if (!got.equals(box)) {
+                    fault("structure: copy " + copy.label + ": the start's box " + startBox + " is not in "
+                            + step.get("in"));
+                }
+                copy.events.add(event);
+                copy.lastStimulus = now;
+            }
+        }
+
+        // D16: an entity sampler in every copy, from now, in the background.
+        void entitySample(JsonObject step, long now) {
+            String name = step.get("name").getAsString();
+            int every = integer(step, "every", 1, MAX_TICKS, 1);
+            long end = now + step.get("ticks").getAsLong();
+            for (Copy copy : copies) {
+                EntitySampler sampler = new EntitySampler(copy, step, every, now, end);
+                copy.samples.add(name, sampler.json);
+                sampler.row(now);
+                if (!sampler.over(now)) {
+                    samplers.add(sampler);
+                }
+            }
+        }
+
+        // D7, the fuse guard: once a level a game tick, every PrimedTnt the
+        // level holds (ServerLevel.getEntities(EntityTypeTest, Predicate),
+        // javap 26.4) whose fuse is 10 or less (PrimedTnt.getFuse; 80 when
+        // primed) is discarded. One inside a copy's box grown by the reach,
+        // of any explosive execution of the level, is that copy's event
+        // fuse_guard; one outside every such box goes into the result of the
+        // execution with the copy nearest it, under fuse_guard_outside with
+        // its absolute cell, and faults that execution.
+        void fuseGuard(boolean again) {
+            long time = level.getGameTime();
+            if (!again) {
+                Long scanned = FUSE_SCANNED.get(level);
+                if (scanned != null && scanned == time) {
+                    return;
+                }
+                FUSE_SCANNED.put(level, time);
+            }
+            List<PrimedTnt> lit = new ArrayList<>(level.getEntities(EntityTypeTest.forClass(PrimedTnt.class),
+                    tnt -> tnt.isAlive() && tnt.getFuse() <= 10));
+            if (lit.isEmpty()) {
+                return;
+            }
+            lit.sort(ENTITY_ORDER);
+            List<Copies> live = EXPLOSIVE.getOrDefault(level, List.of());
+            for (PrimedTnt tnt : lit) {
+                BlockPos cell = tnt.blockPosition();
+                int fuse = tnt.getFuse();
+                tnt.discard();
+                Copies owner = null;
+                Copy inside = null;
+                Copies nearest = this;
+                long best = Long.MAX_VALUE;
+                for (Copies execution : live) {
+                    for (Copy copy : execution.copies) {
+                        if (!copy.stood) {
+                            continue;
+                        }
+                        if (inside == null && copy.reachBox.isInside(cell)) {
+                            owner = execution;
+                            inside = copy;
+                        }
+                        long dx = Math.max(0, Math.max(copy.reachBox.minX() - cell.getX(), cell.getX() - copy.reachBox.maxX()));
+                        long dy = Math.max(0, Math.max(copy.reachBox.minY() - cell.getY(), cell.getY() - copy.reachBox.maxY()));
+                        long dz = Math.max(0, Math.max(copy.reachBox.minZ() - cell.getZ(), cell.getZ() - copy.reachBox.maxZ()));
+                        long distance = dx * dx + dy * dy + dz * dz;
+                        if (distance < best) {
+                            best = distance;
+                            nearest = execution;
+                        }
+                    }
+                }
+                if (inside != null) {
+                    JsonObject event = event(time - owner.placedTime, "fuse_guard");
+                    event.add("cell", inside.cellOf(cell));
+                    event.addProperty("fuse", fuse);
+                    inside.events.add(event);
+                } else {
+                    JsonObject taken = new JsonObject();
+                    taken.add("cell", array(cell));
+                    taken.addProperty("fuse", fuse);
+                    taken.addProperty("tick", time - nearest.placedTime);
+                    if (!nearest.result.has("fuse_guard_outside")) {
+                        nearest.result.add("fuse_guard_outside", new JsonArray());
+                    }
+                    nearest.result.getAsJsonArray("fuse_guard_outside").add(taken);
+                    nearest.fault("fuse guard: a primed TNT outside every copy's reach at (" + cell.getX() + ", "
+                            + cell.getY() + ", " + cell.getZ() + "), fuse " + fuse);
+                }
+            }
+        }
+
+        // The end sweep, under "entities" (and so "explosive", which needs it)
+        // only. Planned explosive: every PrimedTnt the level holds discarded
+        // first, counted under swept_tnt -- but one inside a copy of another
+        // explosive execution of the level still running, which is that
+        // execution's to sweep (the plan's "every PrimedTnt the level holds"
+        // would end another case's charges mid-run in a batch of several).
+        // Then, for each copy: every entity but a player in its claim (the
+        // box grown by the reach) discarded with what rides it, counted by
+        // type under "keyed" where a step keyed it and "fresh" where none did;
+        // under a reach, then the copy's forced margin (below), its strays
+        // counted under "strays";
+        // then every keyed entity still alive anywhere, which left the claim,
+        // listed under "escaped" with its cell and discarded with what rides
+        // it, so the sweep takes everything it keyed; then "alive", every key
+        // looked up again by its UUID, which must read 0. A player riding
+        // anything swept is dismounted first and left to release(); what
+        // rides a player is the player's.
+        @Override
+        void sweep() {
+            if (!planEntities && !explosive) {
+                return;
+            }
+            List<Copies> live = EXPLOSIVE.get(level);
+            if (live != null) {
+                live.remove(this);
+                if (live.isEmpty()) {
+                    EXPLOSIVE.remove(level);
+                    FUSE_SCANNED.remove(level);
+                }
+            }
+            if (explosive) {
+                int count = 0;
+                for (PrimedTnt tnt : new ArrayList<>(level.getEntities(EntityTypeTest.forClass(PrimedTnt.class),
+                        Entity::isAlive))) {
+                    boolean others = false;
+                    for (Copies execution : live == null ? List.<Copies>of() : live) {
+                        for (Copy copy : execution.copies) {
+                            if (copy.stood && copy.reachBox.isInside(tnt.blockPosition())) {
+                                others = true;
+                            }
+                        }
+                    }
+                    if (!others) {
+                        tnt.discard();
+                        count++;
+                    }
+                }
+                result.addProperty("swept_tnt", count);
+            }
+            if (planEntities) {
+                for (Copy copy : copies) {
+                    if (!copy.stood) {
+                        continue;
+                    }
+                    TreeMap<String, Integer> keyed = new TreeMap<>();
+                    TreeMap<String, Integer> fresh = new TreeMap<>();
+                    for (Entity entity : new ArrayList<>(level.getEntities((Entity) null, AABB.of(copy.reachBox),
+                            e -> !(e instanceof Player)))) {
+                        if (entity.isRemoved() || entity.isPassenger() && entity.getVehicle() instanceof Player) {
+                            continue;
+                        }
+                        for (Entity gone : discardWithPassengers(entity, copy.made)) {
+                            (copy.key(gone) != null ? keyed : fresh)
+                                    .merge(EntityType.getKey(gone.getType()).toString(), 1, Integer::sum);
+                        }
+                    }
+                    // The forced margin (P-spike): the chunks a reach forces
+                    // are whole chunks, so they reach past the claim, and every
+                    // one is entity-ticking -- where a raid's wave can be put
+                    // (Raid.findRandomSpawnPos asks only isPositionEntityTicking
+                    // and hasChunksAt, javap 26.4) and where whatever walks out
+                    // of the claim keeps ticking. Nothing that reads the claim
+                    // sees it there, so under a reach the sweep takes every
+                    // entity but a player, or what rides one, standing in the
+                    // copy's forced chunks at any height and left after the
+                    // claim's sweep, each with what rides it, and counts each
+                    // by type under "strays", which gate 9 reads as an escape.
+                    // A tree holding a keyed entity is left to the listing of
+                    // keys below, which lists it escaped. The planner gives a
+                    // reach copy its forced chunks alone, so a stray is this
+                    // copy's; at reach 0 the chunks are shared and the sweep
+                    // looks at the claim alone, writing no "strays". The
+                    // claim is empty by then: what the claim's discards made
+                    // there, a chest cart's stacks, was emptied or taken by
+                    // discardWithPassengers and counted under "made", so a
+                    // stray stood outside the claim.
+                    TreeMap<String, Integer> strays = null;
+                    if (reach > 0) {
+                        strays = new TreeMap<>();
+                        AABB forced = new AABB((copy.reachBox.minX() >> 4) * 16.0, level.getMinY() - 64.0,
+                                (copy.reachBox.minZ() >> 4) * 16.0, ((copy.reachBox.maxX() >> 4) + 1) * 16.0,
+                                level.getMaxY() + 65.0, ((copy.reachBox.maxZ() >> 4) + 1) * 16.0);
+                        for (Entity entity : new ArrayList<>(level.getEntities((Entity) null, forced,
+                                e -> !(e instanceof Player)))) {
+                            if (entity.isRemoved() || entity.isPassenger()) {
+                                continue;
+                            }
+                            boolean holdsKey = copy.key(entity) != null;
+                            for (Entity rider : entity.getIndirectPassengers()) {
+                                holdsKey |= copy.key(rider) != null;
+                            }
+                            if (holdsKey) {
+                                continue;
+                            }
+                            for (Entity gone : discardWithPassengers(entity, copy.made)) {
+                                strays.merge(EntityType.getKey(gone.getType()).toString(), 1, Integer::sum);
+                            }
+                        }
+                    }
+                    // Every key still alive is listed first and only then
+                    // discarded, so a keyed rider is listed whether its keyed
+                    // vehicle's key sorts before its own or after.
+                    // What the per-call guard took (D8) stays listed first.
+                    if (copy.escaped == null) {
+                        copy.escaped = new JsonArray();
+                    }
+                    List<Entity> escapes = new ArrayList<>();
+                    for (Map.Entry<String, UUID> bound : copy.keys.entrySet()) {
+                        Entity entity = copy.entity(bound.getKey());
+                        if (entity != null) {
+                            JsonObject escape = new JsonObject();
+                            escape.addProperty("key", bound.getKey());
+                            escape.add("cell", copy.cellOf(entity));
+                            copy.escaped.add(escape);
+                            escapes.add(entity);
+                        }
+                    }
+                    for (Entity entity : escapes) {
+                        if (!entity.isRemoved()) {
+                            discardWithPassengers(entity, copy.made);
+                        }
+                    }
+                    int alive = 0;
+                    for (String key : copy.keys.keySet()) {
+                        if (copy.entity(key) != null) {
+                            alive++;
+                        }
+                    }
+                    copy.swept = new JsonObject();
+                    copy.swept.add("keyed", Contents.json(keyed));
+                    copy.swept.add("fresh", Contents.json(fresh));
+                    copy.swept.addProperty("alive", alive);
+                    if (strays != null) {
+                        copy.swept.add("strays", Contents.json(strays));
+                    }
+                    // What the copy's discards made, the end sweep's and the
+                    // escape guard's (discardWithPassengers), written only
+                    // where they made any; gate 9 refuses it.
+                    if (!copy.made.isEmpty()) {
+                        copy.swept.add("made", Contents.json(copy.made));
+                    }
+                }
+            }
+        }
+
+        // S2 (D8), the escape guard, under "entities" only (its call is
+        // guarded in call()): once a call, each keyed entity still alive is
+        // found by its UUID, and one whose cell stands outside its copy's
+        // claim (the box, its margin and the reach each way and up,
+        // min(reach, 4) down: reachBox) is an "escaped" event of its key and
+        // cell, joins the copy's escaped list with the tick, and is
+        // discarded there and then with what rides it, as the end sweep
+        // discards (discardWithPassengers): an escaped cart or mob would
+        // otherwise tick beside the batch's other executions until this one
+        // ended. Every key that stands outside is listed before any is
+        // discarded, so a keyed rider is listed whichever way its key sorts
+        // against its vehicle's, and a keyed rider whose own cell is still
+        // inside goes with its vehicle and is listed with it, "riding" its
+        // vehicle's key. A key is listed once: discarded, it reads
+        // gone from then on, which is right, the copy having tripped. The
+        // fresh entities a case makes have no key and are held to the claim
+        // by what reads them -- count, snapshot {entities} and still
+        // {entities} look inside the claim alone -- and by the end sweep.
+        void escapes(long now) {
+            for (Copy copy : copies) {
+                if (!copy.stood || copy.keys.isEmpty()) {
+                    continue;
+                }
+                List<Entity> outside = new ArrayList<>();
+                for (String key : copy.keys.keySet()) {
+                    Entity entity = copy.entity(key);
+                    if (entity == null || copy.reachBox.isInside(entity.blockPosition())) {
+                        continue;
+                    }
+                    escaped(copy, key, entity, null, now);
+                    outside.add(entity);
+                }
+                // A keyed rider whose own cell is still inside the claim goes
+                // with the vehicle that left it, so it is listed too, the
+                // vehicle's key beside it as "riding", or its key would read
+                // gone with nothing saying why.
+                int vehicles = outside.size();
+                for (int i = 0; i < vehicles; i++) {
+                    Entity vehicle = outside.get(i);
+                    for (Entity rider : vehicle.getIndirectPassengers()) {
+                        String key = copy.key(rider);
+                        if (key != null && !rider.isRemoved() && !outside.contains(rider)) {
+                            escaped(copy, key, rider, copy.key(vehicle), now);
+                            outside.add(rider);
+                        }
+                    }
+                }
+                for (Entity entity : outside) {
+                    if (!entity.isRemoved()) {
+                        discardWithPassengers(entity, copy.made);
+                    }
+                }
+            }
+        }
+
+        // One key's escape: an "escaped" event of its key and cell, and an
+        // entry of the copy's escaped with the tick; riding, where it is not
+        // null, the key of the vehicle that took it out of the claim.
+        void escaped(Copy copy, String key, Entity entity, String riding, long now) {
+            JsonObject event = event(now, "escaped");
+            event.addProperty("key", key);
+            event.add("cell", copy.cellOf(entity));
+            if (riding != null) {
+                event.addProperty("riding", riding);
+            }
+            copy.events.add(event);
+            if (copy.escaped == null) {
+                copy.escaped = new JsonArray();
+            }
+            JsonObject escape = new JsonObject();
+            escape.addProperty("key", key);
+            escape.add("cell", copy.cellOf(entity));
+            escape.addProperty("tick", now);
+            if (riding != null) {
+                escape.addProperty("riding", riding);
+            }
+            copy.escaped.add(escape);
+        }
+
+        // An entity and everything riding it, discarded, and the list of
+        // what was: Entity.setRemoved only dismounts an entity's passengers
+        // (javap 26.4), which would leave them in the level. A player riding
+        // it is dismounted first, with whatever rides the player, and left to
+        // release().
+        //
+        // A discard makes nothing (P-spike). Entity.discard removes with
+        // RemovalReason.DISCARDED, built (destroy true, save false), so
+        // shouldDestroy holds, and a chest or hopper minecart or a chest
+        // boat drops what it holds as it goes: AbstractMinecartContainer
+        // .remove and AbstractChestBoat.remove call ContainerEntity
+        // .chestVehicleRemoved, which calls Containers.dropContents where
+        // shouldDestroy and the entity_drops rule, which the bench keeps on,
+        // both hold (javap 26.4). P-spike's chest cart of 1,727 ingots, swept
+        // at rest in its claim, left about 100 item entities where the claim
+        // had just been swept, which the forced margin's pass then counted
+        // as strays and gate 9 read as an escape. So each ContainerEntity of
+        // a tree is emptied before any of it is discarded
+        // (clearChestVehicleContent: its loot table unpacked, then its stacks
+        // cleared). Other discards make things too -- a leashed boat drops
+        // its lead (AbstractBoat.remove), a mob under oozing or infested
+        // makes slimes or silverfish (LivingEntity.remove calls
+        // triggerOnDeathMobEffects under DISCARDED as under KILLED) -- so
+        // whatever is new within MADE_REACH of a round's discards once they
+        // are done is theirs: discarded the same way in the next round, up to
+        // MADE_ROUNDS rounds and then once more without a look, and counted
+        // by type into made, which the copy's sweep writes under "made" and
+        // gate 9 refuses, never under keyed, fresh or strays. Nothing ticks
+        // between the look before a round and the look after it, so what is
+        // new was made by the round. A player is never made or taken.
+        static final double MADE_REACH = 2.0;
+        static final int MADE_ROUNDS = 8;
+
+        static List<Entity> discardWithPassengers(Entity entity, TreeMap<String, Integer> made) {
+            Level level = entity.level();
+            List<Entity> gone = tree(entity);
+            List<Entity> batch = gone;
+            for (int round = 0; !batch.isEmpty(); round++) {
+                if (round > 0) {
+                    for (Entity each : batch) {
+                        made.merge(EntityType.getKey(each.getType()).toString(), 1, Integer::sum);
+                    }
+                }
+                if (round > MADE_ROUNDS) {
+                    discardEach(batch);
+                    break;
+                }
+                AABB around = null;
+                for (Entity each : batch) {
+                    AABB box = each.getBoundingBox();
+                    around = around == null ? box : around.minmax(box);
+                }
+                around = around.inflate(MADE_REACH);
+                Set<Entity> before = Collections.newSetFromMap(new IdentityHashMap<>());
+                before.addAll(level.getEntities((Entity) null, around, e -> true));
+                discardEach(batch);
+                List<Entity> next = new ArrayList<>();
+                Set<Entity> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+                for (Entity found : level.getEntities((Entity) null, around,
+                        e -> !before.contains(e) && !(e instanceof Player))) {
+                    Entity root = found.getRootVehicle();
+                    if (found.isRemoved() || root instanceof Player || !seen.add(root)) {
+                        continue;
+                    }
+                    next.addAll(tree(root));
+                }
+                batch = next;
+            }
+            return gone;
+        }
+
+        // An entity and everything riding it but a player, the entity
+        // first; a player riding any of it is dismounted first, with
+        // whatever rides the player.
+        static List<Entity> tree(Entity entity) {
+            List<Entity> riders = new ArrayList<>();
+            entity.getIndirectPassengers().forEach(riders::add);
+            for (Entity rider : riders) {
+                if (rider instanceof Player) {
+                    rider.stopRiding();
+                }
+            }
+            List<Entity> gone = new ArrayList<>();
+            entity.getIndirectPassengers().forEach(gone::add);
+            gone.removeIf(rider -> rider instanceof Player || rider.isRemoved());
+            gone.add(0, entity);
+            return gone;
+        }
+
+        // Each of a tree discarded, every container among it emptied first,
+        // so its discard drops nothing.
+        static void discardEach(List<Entity> tree) {
+            for (Entity each : tree) {
+                if (each instanceof ContainerEntity container) {
+                    container.clearChestVehicleContent();
+                }
+            }
+            for (Entity each : tree) {
+                each.discard();
             }
         }
 
@@ -2921,8 +6081,8 @@ public class Bench {
         }
 
         void sampleDue(long now) {
-            for (Iterator<Sampler> iterator = samplers.iterator(); iterator.hasNext(); ) {
-                Sampler sampler = iterator.next();
+            for (Iterator<Sampled> iterator = samplers.iterator(); iterator.hasNext(); ) {
+                Sampled sampler = iterator.next();
                 if ((now - sampler.start) % sampler.every == 0) {
                     sampler.row(now);
                 }
@@ -3032,6 +6192,87 @@ public class Bench {
                     for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
                         chunks.add(ChunkPos.pack(cx, cz));
                     }
+                }
+                // H1: the box grown by the reach, and its chunks, under
+                // "reach" only; at reach 0 the claim is the box.
+                if (reach > 0) {
+                    this.reachBox = new BoundingBox(box.minX() - reach, box.minY() - Math.min(reach, 4),
+                            box.minZ() - reach, box.maxX() + reach, box.maxY() + reach, box.maxZ() + reach);
+                    for (int cx = reachBox.minX() >> 4; cx <= reachBox.maxX() >> 4; cx++) {
+                        for (int cz = reachBox.minZ() >> 4; cz <= reachBox.maxZ() >> 4; cz++) {
+                            reachChunks.add(ChunkPos.pack(cx, cz));
+                        }
+                    }
+                } else {
+                    this.reachBox = box;
+                }
+            }
+
+            // ---- H1: the copy's entities, its reach and its player.
+
+            // The box grown by the plan's reach (the box itself at reach 0),
+            // and the chunks under it (none listed at reach 0, whose chunks
+            // are the copy's own).
+            final BoundingBox reachBox;
+            final List<Long> reachChunks = new ArrayList<>();
+            // Keys bound to the level's UUIDs, and back (D1).
+            final TreeMap<String, UUID> keys = new TreeMap<>();
+            final Map<UUID, String> keyOf = new HashMap<>();
+            // What the end sweep found, null where it did not run (D7).
+            JsonObject swept;
+            // What the copy's discards made (discardWithPassengers), by type.
+            final TreeMap<String, Integer> made = new TreeMap<>();
+            JsonArray escaped;
+            // How many of the copy's events carry the clock (D15).
+            int stamped;
+            // The copy's mock player and where it stands.
+            ServerPlayer player;
+            BlockPos stand;
+
+            void bind(String key, Entity entity) {
+                keys.put(key, entity.getUUID());
+                keyOf.put(entity.getUUID(), key);
+            }
+
+            // A key's entity, or null where it is gone or removed: never a
+            // fault.
+            Entity entity(String key) {
+                UUID uuid = keys.get(key);
+                if (uuid == null) {
+                    return null;
+                }
+                Entity entity = level.getEntity(uuid);
+                return entity == null || entity.isRemoved() ? null : entity;
+            }
+
+            String key(Entity entity) {
+                return keyOf.get(entity.getUUID());
+            }
+
+            // An entity's cell less the copy's origin.
+            JsonArray cellOf(Entity entity) {
+                return array(entity.blockPosition().subtract(origin));
+            }
+
+            JsonArray cellOf(BlockPos pos) {
+                return array(pos.subtract(origin));
+            }
+
+            // D1: every entity but a player in the copy's box as placed, keyed
+            // placed:<x>,<y>,<z>:<type> by its cell less the origin, a second
+            // of one type in one cell #2, a third #3, in Entity.getId order,
+            // the order the level made them.
+            void bindPlaced() {
+                List<Entity> found = new ArrayList<>(level.getEntities((Entity) null, AABB.of(box),
+                        e -> !(e instanceof Player)));
+                found.sort(Comparator.comparingInt(Entity::getId));
+                Map<String, Integer> seen = new HashMap<>();
+                for (Entity entity : found) {
+                    BlockPos cell = entity.blockPosition().subtract(origin);
+                    String base = "placed:" + cell.getX() + "," + cell.getY() + "," + cell.getZ() + ":"
+                            + EntityType.getKey(entity.getType());
+                    int n = seen.merge(base, 1, Integer::sum);
+                    bind(n == 1 ? base : base + "#" + n, entity);
                 }
             }
 
@@ -3214,6 +6455,19 @@ public class Bench {
                 json.add("events", events);
                 json.add("snapshots", snapshots);
                 json.add("samples", samples);
+                // Under "entities" only, so a case that names no plan field
+                // is recorded as before: an unplanned copy keys nothing.
+                if (planEntities) {
+                    JsonObject bound = new JsonObject();
+                    keys.forEach((key, uuid) -> bound.addProperty(key, uuid.toString()));
+                    json.add("keys", bound);
+                    if (swept != null) {
+                        json.add("swept", swept);
+                    }
+                    if (escaped != null) {
+                        json.add("escaped", escaped);
+                    }
+                }
                 return json;
             }
         }
@@ -3221,20 +6475,39 @@ public class Bench {
         // Some cells of one copy, read every so many ticks from the step that
         // starts it until its ticks are up: a row at start + k * every for
         // every k that stays within them, the start's own among them.
-        final class Sampler {
-            final List<BlockPos> cells = new ArrayList<>();
+        //
+        // H1 (D16): Sampled is what the pump asks of any sampler, the
+        // cell sampler below and the entity sampler; nothing of the cell
+        // sampler's rows or record moved.
+        abstract class Sampled {
             final int every;
             final long start;
             final long last;
-            final Map<String, Integer> palette = new HashMap<>();
-            final JsonArray names = new JsonArray();
-            final JsonArray rows = new JsonArray();
             final JsonObject json = new JsonObject();
 
-            Sampler(Copy copy, JsonArray at, int every, long start, long end) {
+            Sampled(int every, long start, long end) {
                 this.every = every;
                 this.start = start;
                 this.last = start + (end - start) / every * every;
+            }
+
+            abstract void row(long tick);
+
+            // Whether the last row's tick has come: asked at every call, not
+            // only at a row's, so it is the last row's tick that decides.
+            boolean over(long tick) {
+                return tick >= last;
+            }
+        }
+
+        final class Sampler extends Sampled {
+            final List<BlockPos> cells = new ArrayList<>();
+            final Map<String, Integer> palette = new HashMap<>();
+            final JsonArray names = new JsonArray();
+            final JsonArray rows = new JsonArray();
+
+            Sampler(Copy copy, JsonArray at, int every, long start, long end) {
+                super(every, start, end);
                 for (JsonElement cell : at) {
                     cells.add(copy.world(cell));
                 }
@@ -3244,6 +6517,7 @@ public class Bench {
                 json.add("rows", rows);
             }
 
+            @Override
             void row(long tick) {
                 JsonArray slots = new JsonArray();
                 for (BlockPos pos : cells) {
@@ -3261,11 +6535,105 @@ public class Bench {
                 row.add(slots);
                 rows.add(row);
             }
+        }
 
-            // Whether the last row's tick has come: asked at every call, not
-            // only at a row's, so it is the last row's tick that decides.
+        // D16: one entity, by its key, a row every "every" ticks from the
+        // step: [tick, cx, cy, cz, "x", "y", "z", "speed"], the cell and the
+        // position less the copy's origin and the horizontal speed, the
+        // doubles as Double.toString, then one 0 or 1 a memory of "brain"
+        // (Brain.hasMemoryValue) and a flag of "flags" ("panic",
+        // Brain.isActive(Activity.PANIC); "sleeping",
+        // LivingEntity.isSleeping). It ends when its ticks are up or its
+        // entity is gone, "gone" then the tick it was found gone. An entity
+        // that is no LivingEntity, asked of a brain or a flag, is a fault of
+        // the step, and its bits are null.
+        final class EntitySampler extends Sampled {
+            final Copy copy;
+            final String key;
+            final List<MemoryModuleType<?>> memories;
+            final List<String> flags = new ArrayList<>();
+            final JsonArray rows = new JsonArray();
+            boolean gone;
+            boolean faulted;
+
+            EntitySampler(Copy copy, JsonObject step, int every, long start, long end) {
+                super(every, start, end);
+                this.copy = copy;
+                this.key = step.get("entity").getAsString();
+                this.memories = memories(step);
+                if (step.has("flags")) {
+                    for (JsonElement flag : step.getAsJsonArray("flags")) {
+                        flags.add(flag.getAsString());
+                    }
+                }
+                json.addProperty("entity", key);
+                json.addProperty("every", every);
+                if (step.has("brain")) {
+                    json.add("brain", step.get("brain"));
+                }
+                if (step.has("flags")) {
+                    json.add("flags", step.get("flags"));
+                }
+                json.add("rows", rows);
+            }
+
+            @Override
+            void row(long tick) {
+                if (!copy.keys.containsKey(key)) {
+                    // The spike check's finding 2: never bound is a fault, not gone.
+                    if (!gone) {
+                        gone = true;
+                        json.addProperty("unbound", key);
+                        fault("sample " + key + ": copy " + copy.label + ": the key was never bound (its keys: "
+                                + copy.keys.keySet() + ")");
+                    }
+                    return;
+                }
+                Entity entity = copy.entity(key);
+                if (entity == null) {
+                    gone = true;
+                    json.addProperty("gone", tick);
+                    return;
+                }
+                JsonArray row = new JsonArray();
+                row.add(tick);
+                BlockPos cell = entity.blockPosition().subtract(copy.origin);
+                row.add(cell.getX());
+                row.add(cell.getY());
+                row.add(cell.getZ());
+                Vec3 at = entity.position();
+                row.add(Double.toString(at.x - copy.origin.getX()));
+                row.add(Double.toString(at.y - copy.origin.getY()));
+                row.add(Double.toString(at.z - copy.origin.getZ()));
+                Vec3 motion = entity.getDeltaMovement();
+                row.add(Double.toString(Math.sqrt(motion.x * motion.x + motion.z * motion.z)));
+                if (!memories.isEmpty() || !flags.isEmpty()) {
+                    if (entity instanceof LivingEntity living) {
+                        for (MemoryModuleType<?> memory : memories) {
+                            row.add(living.getBrain().hasMemoryValue(memory) ? 1 : 0);
+                        }
+                        for (String flag : flags) {
+                            boolean on = flag.equals("panic") ? living.getBrain().isActive(Activity.PANIC)
+                                    : living.isSleeping();
+                            row.add(on ? 1 : 0);
+                        }
+                    } else {
+                        for (int i = 0; i < memories.size() + flags.size(); i++) {
+                            row.add(JsonNull.INSTANCE);
+                        }
+                        if (!faulted) {
+                            faulted = true;
+                            fault("sample " + key + ": copy " + copy.label + ": a "
+                                    + EntityType.getKey(entity.getType()) + " is no LivingEntity, and has no brain");
+                        }
+                    }
+                }
+                rows.add(row);
+            }
+
+            @Override
             boolean over(long tick) {
-                return tick >= last;
+                return gone || tick >= last;
             }
         }
     }

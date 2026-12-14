@@ -211,7 +211,7 @@ class StepTests(unittest.TestCase):
         self.assertEqual((drop.at, drop.item, drop.count), ((1, 2, 3), "minecraft:stone", 7))
         self.assertEqual((Pulse([1, 2, 3], 9).at, Pulse((1, 2, 3), 9).ticks), ((1, 2, 3), 9))
         self.assertEqual(SetTime(0).time, 0)
-        self.assertEqual(Wait(72000).ticks, 72000)
+        self.assertEqual(Wait(240000).ticks, 240000)
         self.assertEqual((Wake().settle, Wake().changes), (20, 0))
         expect = Expect((5, 1, 2), {"lit": "true"}, block="minecraft:redstone_lamp",
                         within=4, name="lit_after")
@@ -300,7 +300,7 @@ class StepTests(unittest.TestCase):
             (lambda: Holds(cell, "minecraft:stik", 1), "Holds: item"),
             (lambda: Holds(cell, None, -1), "Holds: count"),
             (lambda: Holds(cell, None, 100001), "Holds: count"),
-            (lambda: Holds(cell, None, 0, within=72001), "Holds: within"),
+            (lambda: Holds(cell, None, 0, within=240001), "Holds: within"),
             (lambda: Holds(cell, None, 0, name="Full"), "Holds: name"),
             (lambda: Lying((0, 0), cell, None, 0), "Lying: corner1"),
             (lambda: Lying(cell, "_spill", None, 0), "Lying: corner2"),
@@ -313,7 +313,7 @@ class StepTests(unittest.TestCase):
             (lambda: SetTime(-1), "SetTime: time"),
             (lambda: SetTime(24001), "SetTime: time"),
             (lambda: Wait(0), "Wait: ticks"),
-            (lambda: Wait(72001), "Wait: ticks"),
+            (lambda: Wait(240001), "Wait: ticks"),
             (lambda: Wake(settle=1201), "Wake: settle"),
             (lambda: Wake(settle=-1), "Wake: settle"),
             (lambda: Wake(changes=-1), "Wake: changes"),
@@ -326,14 +326,14 @@ class StepTests(unittest.TestCase):
             (lambda: Expect(cell, {"lit": True}), "Expect: props"),
             (lambda: Expect(cell, "lit=true"), "Expect: props"),
             (lambda: Expect(cell, [("lit", "true"), ("lit", "false")]), "twice"),
-            (lambda: Expect(cell, {"lit": "true"}, within=72001), "Expect: within"),
+            (lambda: Expect(cell, {"lit": "true"}, within=240001), "Expect: within"),
             (lambda: Expect(cell, {"lit": "true"}, within=-1), "Expect: within"),
             (lambda: Expect(cell, block="redstone_lamp"), "Expect: block"),
             (lambda: Expect(cell, {"lit": "true"}, name="Lit"), "Expect: name"),
             (lambda: Unchanged("rest", block_entities=1), "Unchanged: block_entities"),
             (lambda: Unchanged("2rest"), "Unchanged: since"),
             (lambda: WaitUntil(cell, None, timeout=1, name="x"), "WaitUntil asks nothing"),
-            (lambda: WaitUntil(cell, {"a": "b"}, timeout=72001, name="x"),
+            (lambda: WaitUntil(cell, {"a": "b"}, timeout=240001, name="x"),
              "WaitUntil: timeout"),
             (lambda: WaitUntil(cell, {"a": "b"}, timeout=1, name=None), "WaitUntil: name"),
             (lambda: Delay(cell, (cell, {"a": "b"}), 0, timeout=1), "Delay: first"),
@@ -357,13 +357,15 @@ class StepTests(unittest.TestCase):
                     make()
                 self.assertIn(words, str(caught.exception))
 
-    def test_reserved_ops_are_refused_naming_their_phase(self):
-        for op, phase in (("spawn", "phase 4"), ("player", "phase 5")):
+    def test_no_op_is_reserved_since_format_five_brought_spawn_and_player(self):
+        self.assertEqual(sc._RESERVED, {})
+        for op, kind in (("spawn", sc.Spawn), ("player", sc.Stand)):
             with self.subTest(op=op):
                 with self.assertRaises(NBTError) as caught:
                     Step.from_json([op, {}])
-                self.assertIn(repr(op), str(caught.exception))
-                self.assertIn(phase, str(caught.exception))
+                self.assertIn(f"step {op!r} needs the parameter", str(caught.exception))
+                self.assertNotIn("reserved", str(caught.exception))
+                self.assertIs(sc._BY_OP[op], kind)
 
     def test_what_format_one_does_not_hold_is_refused(self):
         refusals = [
@@ -411,7 +413,10 @@ class StepTests(unittest.TestCase):
     def test_the_stimuli_are_the_steps_that_work_a_machine(self):
         stimuli = {type(step) for step in EVERY_STEP if step.stimulus}
         self.assertEqual(stimuli, {Use, Press, Pulse, Drop, SetTime, Put, Grow})
-        self.assertEqual(set(sc.STIMULI), stimuli)
+        # Format 5's stimuli, which EVERY_STEP (format 4's) does not hold.
+        self.assertEqual(set(sc.STIMULI), stimuli | {
+            sc.Spawn, sc.Discard, sc.Hurt, sc.UseItem, sc.Ride, sc.Effect, sc.Raid,
+            sc.Place})
 
     def test_a_repr_reads_as_the_constructor(self):
         for step in EVERY_STEP:
@@ -1252,7 +1257,7 @@ class ItemStepTests(unittest.TestCase):
             (["lying", {"count": 0, "from": [0, 0, 0]}],
              "step 'lying' needs the parameter 'to'"),
             (["put", {"at": [0, 0, 0], "item": "minecraft:stone", "within": 2}],
-             "step 'put' has no parameter 'within' in scenario format 4"),
+             "step 'put' has no parameter 'within' in scenario format 5"),
             (["holds", {"at": [0, 0, 0], "count": 0, "slot": 1}], "no parameter 'slot'"),
             (["lying", {"at": [0, 0, 0], "count": 0, "from": [0, 0, 0],
                         "to": [0, 0, 0]}], "no parameter 'at'"),
@@ -1376,15 +1381,15 @@ class ItemStepTests(unittest.TestCase):
              "Holds: count is a whole number from 0 to 100000, not 100001"),
             (lambda: Holds(CELL, None, 0), lambda: Holds(CELL, None, -1),
              "Holds: count is a whole number from 0 to 100000, not -1"),
-            (lambda: Holds(CELL, None, 0, within=72000),
-             lambda: Holds(CELL, None, 0, within=72001), "Holds: within"),
+            (lambda: Holds(CELL, None, 0, within=240000),
+             lambda: Holds(CELL, None, 0, within=240001), "Holds: within"),
             (lambda: Holds(CELL, None, 0, name="full"),
              lambda: Holds(CELL, None, 0, name="Full"), "Holds: name"),
             (lambda: Holds("chest", None, 0), lambda: Holds("Chest", None, 0), "Holds: at"),
             (lambda: Lying(CELL, CELL, None, 100000), lambda: Lying(CELL, CELL, None, 100001),
              "Lying: count is a whole number from 0 to 100000, not 100001"),
-            (lambda: Lying(CELL, CELL, None, 0, within=72000),
-             lambda: Lying(CELL, CELL, None, 0, within=72001), "Lying: within"),
+            (lambda: Lying(CELL, CELL, None, 0, within=240000),
+             lambda: Lying(CELL, CELL, None, 0, within=240001), "Lying: within"),
             (lambda: Lying(CELL, CELL, None, 0, name="spilled"),
              lambda: Lying(CELL, CELL, None, 0, name="_spilled"), "Lying: name"),
             (lambda: Lying((0, 0, 0), CELL, None, 0), lambda: Lying((0, 0), CELL, None, 0),
@@ -1525,16 +1530,17 @@ class ItemStepTests(unittest.TestCase):
 
 class FormatTests(unittest.TestCase):
     """Format 2 is format 1's steps and three more, format 3 is format 2's
-    and :class:`Still`, format 4 is format 3's and :class:`Grow`, and none
-    moves a digest: the header a scenario's
+    and :class:`Still`, format 4 is format 3's and :class:`Grow`, format 5
+    is format 4's and the entities', the player's, the world's and the
+    clock's steps, and none moves a digest: the header a scenario's
     digest is taken after has said ``scenario 1`` since format 1. So the
     scenarios the game was given before it digest as they did -- to the
     digests the vendored fixtures hold, read here and never written -- and
     a later format's step moves the digest of a scenario it joins, as any
     step does."""
 
-    def test_the_format_is_four_and_its_digest_is_taken_after_format_ones_header(self):
-        self.assertEqual(sc.SCENARIO_FORMAT, 4)
+    def test_the_format_is_five_and_its_digest_is_taken_after_format_ones_header(self):
+        self.assertEqual(sc.SCENARIO_FORMAT, 5)
         scenario = Scenario("carry", [
             Snapshot("rest"), Wake(), Put((0, 0, 0), "minecraft:iron_ingot", 64),
             Holds((2, 0, 3), "minecraft:iron_ingot", 64, within=640, name="all_in_chest"),
@@ -1579,7 +1585,7 @@ class FormatTests(unittest.TestCase):
         joined = Scenario("toggle", toggle().steps + (Put((0, 1, 1), "minecraft:stone"),))
         self.assertNotEqual(joined.digest(), toggle().digest())
 
-    def test_put_is_a_step_now_and_the_later_phases_ops_are_still_reserved(self):
+    def test_put_is_a_step_now_and_so_are_the_ops_once_reserved(self):
         data = ["put", {"at": [0, 0, 0], "item": "minecraft:stone"}]
         self.assertEqual(Step.from_json(data), Put((0, 0, 0), "minecraft:stone"))
         self.assertEqual(Put.from_json(data), Put((0, 0, 0), "minecraft:stone"))
@@ -1588,13 +1594,13 @@ class FormatTests(unittest.TestCase):
             Step.from_json(["put", {}])
         self.assertIn("step 'put' needs the parameter 'at'", str(caught.exception))
         self.assertNotIn("reserved", str(caught.exception))
-        for op, phase in (("spawn", "phase 4"), ("player", "phase 5")):
+        for op in ("spawn", "player"):
             with self.subTest(op=op):
+                self.assertNotIn(op, sc._RESERVED)
                 with self.assertRaises(NBTError) as caught:
                     Step.from_json([op, {}])
-                self.assertIn(f"the step {op!r} is reserved", str(caught.exception))
-                self.assertIn(phase, str(caught.exception))
-                self.assertIn("scenario format 4 has no such step", str(caught.exception))
+                self.assertIn(f"step {op!r} needs the parameter", str(caught.exception))
+                self.assertNotIn("reserved", str(caught.exception))
         self.assertNotIn("random_tick", sc._RESERVED)
         self.assertEqual(Step.from_json(["random_tick", {"from": [0, 0, 0], "to": [0, 2, 0],
                                                          "ticks": 40}]),
@@ -1806,7 +1812,7 @@ class StillTests(unittest.TestCase):
         self.assertEqual(Still(timeout=20).to_json(), ["still", {"timeout": 20}])
         self.assertEqual(Still(timeout=20, name="out").to_json(),
                          ["still", {"name": "out", "timeout": 20}])
-        for step in (Still(timeout=0), Still(timeout=72000, name="settled")):
+        for step in (Still(timeout=0), Still(timeout=240000, name="settled")):
             with self.subTest(step=step):
                 data = json.loads(json.dumps(step.to_json()))
                 self.assertEqual(Step.from_json(data), step)
@@ -1816,13 +1822,13 @@ class StillTests(unittest.TestCase):
         refusal(self, lambda: Step.from_json(["still", {}]),
                 "step 'still' needs the parameter 'timeout'")
         refusal(self, lambda: Step.from_json(["still", {"timeout": 2, "at": [0, 0, 0]}]),
-                "step 'still' has no parameter 'at' in scenario format 4")
+                "step 'still' has no parameter 'at' in scenario format 5")
 
     def test_its_refusals_name_its_field(self):
-        for value in (72001, -1, True, 2.0, "20", None):
+        for value in (240001, -1, True, 2.0, "20", None):
             with self.subTest(timeout=value):
                 refusal(self, lambda: Still(timeout=value),
-                        f"Still: timeout is a whole number from 0 to 72000, not "
+                        f"Still: timeout is a whole number from 0 to 240000, not "
                         f"{value!r}")
         for value in ("Out", "", 3):
             with self.subTest(name=value):
@@ -1847,7 +1853,7 @@ class StillTests(unittest.TestCase):
         self.assertIn("still", sc._OBSERVATION_OPS)
         self.assertNotIn("still", sc._STIMULUS_OPS)
         self.assertEqual(sc.TRAVELS, ("extend", "retract"))
-        self.assertEqual(sc.SCENARIO_FORMAT, 4)
+        self.assertEqual(sc.SCENARIO_FORMAT, 5)
 
     def test_a_format_two_scenarios_digest_is_what_it_was(self):
         on_off, = LampSwitch(casing="minecraft:stone").scenarios()
@@ -1912,12 +1918,12 @@ class GrowTests(unittest.TestCase):
 
     def test_its_refusals_name_its_field(self):
         # A growth of 1 ends in the tick after its step without ticking it.
-        for value in (0, 1, 72001, True, 2.0, None):
+        for value in (0, 1, 240001, True, 2.0, None):
             with self.subTest(ticks=value):
                 refusal(self, lambda: Grow((0, 0, 0), (0, 1, 0), value),
-                        f"Grow: ticks is a whole number from 2 to 72000, not {value!r}")
+                        f"Grow: ticks is a whole number from 2 to 240000, not {value!r}")
         self.assertEqual(Grow((0, 0, 0), (0, 1, 0), 2).ticks, 2)
-        self.assertEqual(Grow((0, 0, 0), (0, 1, 0), 72000).ticks, 72000)
+        self.assertEqual(Grow((0, 0, 0), (0, 1, 0), 240000).ticks, 240000)
         # An until block the game lacks is refused here, with the nearest
         # spellings, not by the driver inside a launched game.
         with self.assertRaises(IllegalBlock) as caught:
@@ -1947,7 +1953,7 @@ class GrowTests(unittest.TestCase):
                 "its until is a JSON object of 'at' and 'block'")
         refusal(self, lambda: Step.from_json(["random_tick", {
             "from": [0, 0, 0], "to": [0, 0, 0], "ticks": 1, "every": 2}]),
-                "step 'random_tick' has no parameter 'every' in scenario format 4")
+                "step 'random_tick' has no parameter 'every' in scenario format 5")
 
     def test_it_is_a_stimulus_that_runs_beside_the_steps(self):
         step = Grow((0, 1, 0), (1, 1, 2), 40)
@@ -3841,7 +3847,8 @@ class VerdictTests(unittest.TestCase):
                     tiling=case.get("tiling"), placed_tiling=case.get("placed_tiling"),
                     tiles=case.get("tiles"),
                     items=None if case.get("items") is None
-                    else tuple(tuple(filling) for filling in case["items"]))
+                    else tuple(tuple(filling) for filling in case["items"]),
+                    plan=case.get("plan"), containment=case.get("containment"))
                     for case in data["cases"]))
                 for pin, found in table.items():
                     self.assertEqual({verdict.family for verdict in found}, {data["family"]})
@@ -3900,6 +3907,19 @@ class VerdictTests(unittest.TestCase):
     #: 2026-12-01 wrote beside the ten.
     GROUP_THREE_BENCH = ("bench.random_tick", "bench.random_tick_twin")
 
+    @staticmethod
+    def h1_bench() -> tuple:
+        """The 71 self-tests harness H1 added (``tools/bench_cases.py``,
+        held row by row to its design's table by ``tests/test_bench_cases.py``),
+        which its cascade wrote beside the twelve on 2026-12-14: each row's
+        rule, and its twin where it has one."""
+        if __package__:
+            from tests.test_bench_cases import TABLE
+        else:
+            from test_bench_cases import TABLE
+        return tuple(f"bench.{rule}{suffix}" for rule, twin, _ in TABLE
+                     for suffix in (("", "_twin") if twin else ("",)))
+
     def test_the_bench_fixture_holds_each_self_test_as_the_game_judged_it(self):
         """``bench.json``, the bench's own self-tests, through both loaders:
         ``bench.lamp_line`` passed in all eight frames, every copy
@@ -3915,15 +3935,18 @@ class VerdictTests(unittest.TestCase):
         any copy. It holds the five phase 1 vendored, the three phase 2
         added (:data:`PHASE_TWO_BENCH`), the two phase 3 added
         (:data:`PHASE_THREE_BENCH`) and the two the third group added
-        (:data:`GROUP_THREE_BENCH`), and no rule but those: every family
-        was vendored again by the third group's run, so none is missing."""
+        (:data:`GROUP_THREE_BENCH`) and harness H1's 71 (:meth:`h1_bench`),
+        and no rule but those: every family was vendored again by H1's
+        cascade, so none is missing."""
         table, read = loaded("bench.json")
         records: dict = {}
         for record in read:
             records.setdefault(record.rule, []).append(record)
+        self.assertEqual(len(self.h1_bench()), 71)
         self.assertEqual(sorted(records), sorted(self.PHASE_ONE_BENCH + self.PHASE_TWO_BENCH
                                                  + self.PHASE_THREE_BENCH
-                                                 + self.GROUP_THREE_BENCH))
+                                                 + self.GROUP_THREE_BENCH
+                                                 + self.h1_bench()))
         grown, = records["bench.random_tick"]
         self.assertEqual((grown.verdict, grown.deterministic, grown.held, grown.copies,
                           grown.wake_changes, grown.measures, grown.game),

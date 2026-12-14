@@ -433,7 +433,8 @@ class RecordTests(unittest.TestCase):
         before = probe_tests.FAMILIES_BEFORE_GROUP6 - set(FAMILIES)
         self.assertLessEqual(set(FAMILIES), probe_tests.FAMILIES_BEFORE_GROUP6)
         earlier = {pin: found for pin, found in proven.VERDICTS.items()
-                   if {verdict.family for verdict in found} <= before}
+                   if {verdict.family for verdict in found} <= before
+                   and probe_tests.before_h1(found)}
         self.assertEqual((sum(len(found) for found in earlier.values()), len(earlier)), BEFORE)
         self.assertEqual(set(earlier) & pins, set())
         # The probe's pins count the same group the same way.

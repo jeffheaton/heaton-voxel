@@ -119,6 +119,20 @@ NAMES_ITEMS = {
     "heaton_voxel/craft/build/machines/proven.py": frozenset(item_registry.KINDS),
 }
 
+#: Ids the generated verdict table prints that are no block and no id of
+#: the registries above: the words harness H1's driver writes of a mob's
+#: brain, a tag and an effect when a self-test's step fails. A failure text
+#: is what the game answered, read off the frozen driver, so these pass in
+#: that file alone, each by name and what it is.
+VERDICT_WORDS = {
+    "minecraft:nearest_hostile": "a brain memory",
+    "minecraft:last_slept.value": "a brain memory, read at its value",
+    "minecraft:raiders": "an entity tag, #minecraft:raiders",
+    "minecraft:speed.amplifier": "a status effect, read at its amplifier",
+    "minecraft:speed.duration": "a status effect, read at its duration",
+}
+VERDICT_TABLE = "heaton_voxel/craft/build/machines/proven.py"
+
 #: The listed files a tool writes from what the game answered, never by
 #: hand: a kind listed for one is never stale, since which ids it names is
 #: the game's to say, and the next run may name none of a kind; the file
@@ -189,6 +203,8 @@ class BlockIdTests(unittest.TestCase):
             for path, line in sorted(where.items()):
                 if path in old or kinds & NAMES_ITEMS.get(path, frozenset()):
                     continue
+                if path == VERDICT_TABLE and name in VERDICT_WORDS:
+                    continue
                 hint = ""
                 if kinds:
                     which = _listed(kind for kind in item_registry.KINDS
@@ -201,6 +217,18 @@ class BlockIdTests(unittest.TestCase):
                                       "names of a kind their file is not "
                                       "listed for; a retired block name "
                                       "loads as air")
+
+    def test_a_verdict_word_is_no_block_and_no_registry_id(self):
+        """Each of :data:`VERDICT_WORDS` is a word of the verdict table's
+        failure texts and nothing the scan could read otherwise: no block,
+        no id of an item, entity, block entity or component, and named in
+        no hand-written file, where it would pass unread."""
+        for name in VERDICT_WORDS:
+            with self.subTest(name=name):
+                self.assertNotIn(name, self.blocks)
+                self.assertEqual(_kinds(name), frozenset())
+                self.assertTrue(self._needs_allowance(name))
+                self.assertLessEqual(set(self.named.get(name, {})), {VERDICT_TABLE})
 
     def test_every_allowance_to_name_other_ids_still_excuses_one(self):
         used = set()
